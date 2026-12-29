@@ -14,7 +14,8 @@
 //! runner is ported (decision 0200's slice CI-6, roadmap M0.87): two
 //! readers of one form, the second going with the script.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// The list, from the repository's root.
 pub const LIST: &str = "ci/machine-bound.tsv";
@@ -84,9 +85,57 @@ pub fn read(text: &str) -> Result<Listed, Unformed> {
     Ok(listed)
 }
 
+/// The machine-bound list at `root`, held to every program of the crates
+/// built, `every`, each program's tests as `listed` lists them, before the
+/// scope's programs, and a run's alone, are chosen from them: the list, or
+/// the stage failed by each row the programs do not bear out, said to
+/// `say`.
+///
+/// # Errors
+///
+/// The list could not be read, or is out of its form.
+pub(super) fn held(
+    root: &Path,
+    every: &[super::rounds::Unit],
+    listed: &mut dyn FnMut(&super::rounds::Unit) -> Result<BTreeSet<String>, String>,
+    say: &mut dyn FnMut(&str),
+) -> Result<Result<Listed, crate::run::Outcome>, super::Error> {
+    let list = root.join(LIST);
+    let text = std::fs::read_to_string(&list)
+        .map_err(|source| super::Error::Read { path: list, source })?;
+    let machine_bound = read(&text)?;
+    let findings = super::stale(every, &machine_bound, listed);
+    if findings.is_empty() {
+        return Ok(Ok(machine_bound));
+    }
+    for finding in &findings {
+        say(&format!("  FAIL  flakes: {finding}"));
+    }
+    Ok(Err(crate::run::Outcome::Failed(format!(
+        "flakes: {} row(s) of {LIST} the programs do not bear out",
+        findings.len()
+    ))))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Bound, read};
+    use std::collections::BTreeSet;
+
+    use super::{Bound, held, read};
+
+    /// Verifies: REQ-CI-660. Technique: error guessing, a checkout without
+    /// the list. Oracle: the error names the list's path.
+    #[test]
+    fn a_checkout_without_the_list_is_an_error_naming_it() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let mut quiet = |_: &str| {};
+        match held(root.path(), &[], &mut |_| Ok(BTreeSet::new()), &mut quiet) {
+            Err(crate::flakes::Error::Read { path, .. }) => {
+                assert_eq!(path, root.path().join(super::LIST));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 
     /// Verifies: REQ-CI-660. Technique: partition over a row's forms.
     /// Oracle: specification -- a whole program, tests gathered by their

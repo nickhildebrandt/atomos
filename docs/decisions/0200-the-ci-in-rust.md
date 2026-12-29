@@ -365,6 +365,14 @@ less running.)
   holds the plan, each job's log and `events.jsonl`, each job's start and
   end; the newest fifty runs are kept, the older removed as a run starts
   -- a run's directory was 16 to 60 KiB on build5, fifty at most 3 MiB.
+  **Amended 2026-12-29** (tierparts, review finding 2): measured again, a
+  run's directory is 16 KiB to 48 MiB, the recordings of its test programs
+  43 MiB of the most, so fifty are 2.4 GiB at most; and the first part of
+  the feature tier's run of parts keeps the archive of the tier's test
+  programs there besides, 191 GB, which goes as the next run starts unless
+  a run still reads it -- a machine keeps its newest run's archive alone
+  (the coordinator's ruling of 2026-12-29; docs/ci.md, "One archive a
+  machine").
   A failure ends the others and names `cargo xtask ci <stage>` to run it
   alone.
 - **The history out of `target/`.** Under
@@ -501,7 +509,13 @@ run as parallel lanes.
   The parts are `--tier feature <stages>`, never named by hand: every
   run's events open and close on its tree, and `cargo xtask ci
   land-verdict` holds their union to the tier's own plan (roadmap
-  M0.539; the division by measured times is 01-tierparts').
+  M0.539). Made concrete by the tier's parts (roadmap M0.606, 2026-12-29):
+  the parts are `--tier feature --part <i>/<n>`, the tier's test programs
+  divided by the longest-processing-time rule over the tree's measured
+  times (`ci/test-times.tsv`), the first part running every other job and
+  building the programs once into an archive the other parts take
+  (`--archive`), and the land-verdict proving the parts together
+  ([the CI](../ci.md#the-feature-tier-in-parts)).
 - **sccache**: builds are 4 % of a warm stage 2, and §13 would first ask
   for proof that it changes no output.
 - **The driver linking the product**, as `atomos-xtask` did: every product

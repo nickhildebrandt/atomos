@@ -29,6 +29,7 @@ fn judged(runs: &[Evidence], tree: &str) -> Verdict {
             tree,
             onto: ONTO,
             before: &|base| base == ONTO || base == EARLIER,
+            coverage: &|_| Ok(Vec::new()),
         },
     )
 }
@@ -917,8 +918,382 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
                 tree: TREE,
                 onto: ONTO,
                 before: &|_| true,
+                coverage: &|_| Ok(Vec::new()),
             }
         ),
         format!("Landing {{ tree: \"{TREE}\", onto: \"{ONTO}\", .. }}")
     );
+}
+
+// Requirement: REQ-CI-6167, the parts' coverage is judged in the
+// repository the verdict is asked in, and where none is, or the judge
+// cannot judge, the verdict says why. Technique: error guessing -- no
+// repository, and a directory that is none. Oracle: the reasons said.
+#[test]
+fn the_parts_coverage_unjudged_says_why() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let measures = super::Measures {
+        base: ONTO.to_owned(),
+        exports: Vec::new(),
+        left_out: Vec::new(),
+    };
+    let why = |root: Option<&std::path::Path>| {
+        atomos_error::said(&super::coverage_in(root, TREE, &measures).expect_err("unjudged"))
+    };
+    assert_eq!(why(None), "the repository could not be read");
+    let unnamed = why(Some(directory.path()));
+    assert!(
+        unnamed.starts_with("the checkout's tree could not be named"),
+        "{unnamed}"
+    );
+}
+
+/// Runs of parts of the tier's whole run (decision 0424 point 2, roadmap
+/// M0.606).
+mod parts {
+    use std::path::Path;
+
+    use super::super::{EXPORT, LEFT_OUT, Landing, MEASURED, Measures};
+    use super::{ONTO, TREE, git, machine, planned, reds, whole, written};
+    use crate::evidence::{Closing, Evidence, Opening, Verdict, exited_line};
+
+    /// What part `part` of `of` of the tier's whole run opens with.
+    fn opening(part: usize, of: usize) -> Opening {
+        Opening {
+            part: Some(part),
+            of: Some(of),
+            jobs: crate::plan::of_part(&planned(&machine()), part),
+            ..whole()
+        }
+    }
+
+    /// The events at `place` of part `part` of `of`: every job passed, and
+    /// each job that divides its tests -- an archive job none -- dividing
+    /// its one batch, `a` | `b`, and running its share of it.
+    fn part(place: &Path, part: usize, of: usize, opened: &Opening) -> Evidence {
+        let mut lines = vec![opened.line().expect("a line")];
+        for job in &opened.jobs {
+            lines.push(format!(r#"{{"event":"started","job":"{job}"}}"#));
+            let (stage, name) = job.split_once('/').expect("a job's id");
+            // An archive job builds and divides nothing.
+            if name != crate::plan::ARCHIVE && crate::plan::divides(stage.parse().expect("a stage"))
+            {
+                let mut parts = vec!["[]"; of];
+                parts[0] = r#"["a"]"#;
+                if of > 1 {
+                    parts[1] = r#"["b"]"#;
+                }
+                let ran = parts[part - 1];
+                lines.push(format!(
+                    r#"{{"event":"divided","job":"{job}","part":{part},"of":{of},"target":"{stage}/1","parts":[{}]}}"#,
+                    parts.join(",")
+                ));
+                lines.push(format!(
+                    r#"{{"event":"ran","job":"{job}","target":"{stage}/1","ran":{ran}}}"#
+                ));
+            }
+            lines.push(format!(
+                r#"{{"event":"ended","job":"{job}","outcome":"passed"}}"#
+            ));
+        }
+        lines.push(Closing::Tree(TREE.to_owned()).line().expect("a line"));
+        lines.push(exited_line(0).expect("a line"));
+        Evidence {
+            place: place.display().to_string(),
+            events: lines.join("\n") + "\n",
+        }
+    }
+
+    /// A run's directory below `root`, named `name`, holding a measure of
+    /// its coverage where `measured`, with one pass of a left-out test.
+    fn directory(root: &Path, name: &str, measured: bool) -> std::path::PathBuf {
+        let place = root.join(name);
+        let kept = place.join(MEASURED);
+        std::fs::create_dir_all(&kept).expect("the run's directory");
+        if measured {
+            std::fs::write(kept.join(EXPORT), "").expect("an export");
+            std::fs::write(kept.join("1.lcov"), "").expect("a pass");
+            std::fs::write(kept.join(LEFT_OUT), "test a/lib/a/old\t1.lcov\n").expect("passes");
+        }
+        place
+    }
+
+    /// The verdict over `runs`, the coverage judged by `coverage`.
+    fn judged(
+        runs: &[Evidence],
+        coverage: &dyn Fn(&Measures) -> Result<Vec<String>, String>,
+    ) -> Verdict {
+        super::super::judged(
+            runs,
+            &Landing {
+                tree: TREE,
+                onto: ONTO,
+                before: &|base| base == ONTO,
+                coverage,
+            },
+        )
+    }
+
+    // Requirement: REQ-CI-6165, the parts of the tier's whole run prove
+    // the tree together: the first ran every job of the tier's plan, the
+    // others the jobs that divide their tests, each part once, and the
+    // change's lines judged over every part's measure together, each part's
+    // export and passes handed to the judge, part 1 first. Technique: state,
+    // two parts. Oracle: the verdict's status, and the measures the judge
+    // was handed.
+    #[test]
+    fn the_parts_of_the_tier_prove_the_tree_together() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let first = directory(root.path(), "one", true);
+        let second = directory(root.path(), "two", true);
+        let handed = std::cell::RefCell::new(None);
+        let verdict = judged(
+            &[
+                part(&second, 2, 2, &opening(2, 2)),
+                part(&first, 1, 2, &opening(1, 2)),
+            ],
+            &|measures| {
+                handed.replace(Some(measures.clone()));
+                Ok(vec!["NOTE\tevery line of the change is covered".to_owned()])
+            },
+        );
+        assert_eq!(verdict.status(), 0, "{:?}", verdict.reds);
+        assert!(
+            verdict
+                .said
+                .contains(&"coverage: every line of the change is covered".to_owned()),
+            "{:?}",
+            verdict.said
+        );
+        let kept = |place: &Path, file: &str| place.join(MEASURED).join(file);
+        assert_eq!(
+            handed.into_inner(),
+            Some(Measures {
+                base: ONTO.to_owned(),
+                exports: vec![kept(&first, EXPORT), kept(&second, EXPORT)],
+                left_out: vec![
+                    ("test a/lib/a/old".to_owned(), kept(&first, "1.lcov")),
+                    ("test a/lib/a/old".to_owned(), kept(&second, "1.lcov")),
+                ],
+            })
+        );
+    }
+
+    // Requirement: REQ-CI-6165, a part missing makes the verdict refuse;
+    // so does a part after the first that ran a job that does not divide,
+    // and a part that kept no measure of its coverage. Technique: error
+    // guessing, a breaker each. Oracle: the red named.
+    #[test]
+    fn a_part_missing_or_out_of_its_plan_is_a_red() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let first = directory(root.path(), "one", true);
+        let second = directory(root.path(), "two", true);
+        let unmeasured = directory(root.path(), "three", false);
+        let none: &dyn Fn(&Measures) -> Result<Vec<String>, String> = &|_| Ok(Vec::new());
+        let alone = judged(&[part(&first, 1, 2, &opening(1, 2))], none);
+        assert_eq!(alone.status(), 1);
+        assert!(
+            reds(&alone).contains(&"part 2 of 2 has no run: a missing part is a red"),
+            "{:?}",
+            alone.reds
+        );
+        // A second part that ran the whole plan: not its part's jobs.
+        let overreaching = Opening {
+            jobs: planned(&machine()),
+            ..opening(2, 2)
+        };
+        let over = judged(
+            &[
+                part(&first, 1, 2, &opening(1, 2)),
+                part(&second, 2, 2, &overreaching),
+            ],
+            none,
+        );
+        assert!(
+            over.reds.iter().any(|red| red.ends_with(
+                "a whole run of the feature tier whose jobs are not the tier's plan on its \
+                 machine for part 2 of 2: every job in the first, the jobs that divide their \
+                 tests in the others"
+            )),
+            "{:?}",
+            over.reds
+        );
+        let unkept = judged(
+            &[
+                part(&first, 1, 2, &opening(1, 2)),
+                part(&unmeasured, 2, 2, &opening(2, 2)),
+            ],
+            none,
+        );
+        assert_eq!(
+            reds(&unkept),
+            vec![format!(
+                "{}: part 2 of 2 holds no measure of its coverage (coverage/measured.lcov): the \
+                 lines of the change are judged over every part's",
+                unmeasured.display()
+            )]
+        );
+    }
+
+    // Requirement: REQ-CI-6167, the verdict asked judges the parts'
+    // coverage together in the repository it is asked in. Technique:
+    // scenario through the verdict as asked, in a repository whose tree
+    // is not the parts'. Oracle: status 1, the judge's refusal a red.
+    #[test]
+    fn the_verdict_asked_judges_the_parts_coverage_in_its_repository() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let repository = root.path().join("repository");
+        std::fs::create_dir_all(&repository).expect("made");
+        git(&repository, &["init", "-q"]);
+        git(
+            &repository,
+            &[
+                "-c",
+                "user.name=the test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--no-verify",
+                "--allow-empty",
+                "-m",
+                "develop",
+            ],
+        );
+        let onto = git(&repository, &["rev-parse", "HEAD"]);
+        let mut words = vec![TREE.to_owned(), onto];
+        for (index, name) in [(1, "one"), (2, "two")] {
+            let place = directory(root.path(), name, true);
+            words.push(written(
+                root.path(),
+                &part(&place, index, 2, &opening(index, 2)),
+            ));
+        }
+        let (output, kept) = atomos_output::Output::kept(false);
+        assert_eq!(super::super::said_in(&repository, &words, &output), 1);
+        let said = kept.answered();
+        assert!(
+            said.contains("coverage: the parts' measures could not be judged together: "),
+            "{said}"
+        );
+    }
+
+    // Requirement: REQ-CI-6167, a part's list of the left-out tests'
+    // passes is a row and the export in its directory a line, and read.
+    // Technique: error guessing -- a line without its export, one naming a
+    // file outside the directory, a list that is a directory. Oracle: the
+    // red names the run, the list and the line.
+    #[test]
+    fn a_part_s_list_of_passes_out_of_its_form_or_unread_is_a_red() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let first = directory(root.path(), "one", true);
+        let second = directory(root.path(), "two", true);
+        let none: &dyn Fn(&Measures) -> Result<Vec<String>, String> = &|_| Ok(Vec::new());
+        let list = second.join(MEASURED).join(LEFT_OUT);
+        let runs = || {
+            [
+                part(&first, 1, 2, &opening(1, 2)),
+                part(&second, 2, 2, &opening(2, 2)),
+            ]
+        };
+        std::fs::write(
+            &list,
+            "test a/lib/a/old
+program a/test/b	../1.lcov
+",
+        )
+        .expect("written");
+        let formless = judged(&runs(), none);
+        assert_eq!(
+            reds(&formless),
+            [
+                format!(
+                    "{}: a line of coverage/left-out.tsv is no row and the export in its \
+                     directory: \"test a/lib/a/old\"",
+                    second.display()
+                ),
+                format!(
+                    "{}: a line of coverage/left-out.tsv is no row and the export in its \
+                     directory: \"program a/test/b\\t../1.lcov\"",
+                    second.display()
+                ),
+            ]
+        );
+        std::fs::remove_file(&list).expect("removed");
+        std::fs::create_dir(&list).expect("a directory in its place");
+        let unread = judged(&runs(), none);
+        assert!(
+            unread.reds.iter().any(|red| red.starts_with(&format!(
+                "{}: coverage/left-out.tsv could not be read: ",
+                second.display()
+            ))),
+            "{:?}",
+            unread.reds
+        );
+    }
+
+    // Requirement: REQ-CI-6167, what the judge fails of the parts' measures
+    // together fails the verdict, a judge that could not judge does, and
+    // parts of several bases are judged by none. Technique: partition by
+    // the judge's answer. Oracle: the reds named.
+    #[test]
+    fn the_judge_of_the_parts_coverage_fails_the_verdict_where_it_fails() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let first = directory(root.path(), "one", true);
+        let second = directory(root.path(), "two", true);
+        let runs = [
+            part(&first, 1, 2, &opening(1, 2)),
+            part(&second, 2, 2, &opening(2, 2)),
+        ];
+        let failed = judged(&runs, &|_| {
+            Ok(vec![
+                "FAIL\tcrates/a/src/lib.rs: line 3 uncovered".to_owned(),
+                "a line of no word".to_owned(),
+            ])
+        });
+        assert_eq!(
+            reds(&failed),
+            vec![
+                "coverage: crates/a/src/lib.rs: line 3 uncovered",
+                "coverage: the judge said a line that is neither FAIL nor NOTE: \"a line of no \
+                 word\"",
+            ]
+        );
+        let unjudged = judged(
+            &runs,
+            &|_| Err("the checkout holds another tree".to_owned()),
+        );
+        assert_eq!(
+            reds(&unjudged),
+            vec![
+                "coverage: the parts' measures could not be judged together: the checkout holds \
+                 another tree"
+            ]
+        );
+        let elsewhere = Opening {
+            base: Some(super::EARLIER.to_owned()),
+            ..opening(2, 2)
+        };
+        let based = super::super::judged(
+            &[
+                part(&first, 1, 2, &opening(1, 2)),
+                part(&second, 2, 2, &elsewhere),
+            ],
+            &Landing {
+                tree: TREE,
+                onto: ONTO,
+                before: &|_| true,
+                coverage: &|_| panic!("judged over several bases"),
+            },
+        );
+        assert_eq!(
+            reds(&based),
+            vec![
+                "the parts judged their change against several bases, or none: their coverage is \
+                 judged over one change"
+            ]
+        );
+    }
 }

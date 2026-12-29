@@ -230,15 +230,23 @@ pub fn of_this_process(program: String, arguments: Vec<String>) -> Result<Record
             what: format!("the directory {}", directory.display()),
         })?
         .to_owned();
-    let environment = std::env::vars_os()
+    Ok(Recorded::new(program, arguments, directory, environment()?))
+}
+
+/// This process's whole environment, as a recording holds it.
+///
+/// # Errors
+///
+/// A variable whose name or value is no text.
+pub fn environment() -> Result<BTreeMap<String, String>, Error> {
+    std::env::vars_os()
         .map(|(name, value)| match (name.to_str(), value.to_str()) {
             (Some(name), Some(value)) => Ok((name.to_owned(), value.to_owned())),
             _ => Err(Error::Unicode {
                 what: format!("the variable {}", name.to_string_lossy()),
             }),
         })
-        .collect::<Result<_, _>>()?;
-    Ok(Recorded::new(program, arguments, directory, environment))
+        .collect()
 }
 
 /// `recorded` appended to the recording at `path`, as one line.

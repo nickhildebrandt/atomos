@@ -9,7 +9,8 @@
 //!   (decision 0424): 0 everything ran and passed, 2 every job ran and
 //!   every failure was classified ([`CLASSIFIED`]), 4 something was skipped
 //!   ([`INCOMPLETE`]), 1 a job failed, 3 a usage error; `ci --part
-//!   <index>/<count> effect`, one part of the effect stage
+//!   <index>/<count> effect`, one part of the effect stage, and `ci --tier
+//!   feature --part <index>/<count>`, one part of the feature tier
 //!   ([`crate::partition`]); `ci land-verdict <tree> <onto> <run>...`, whether
 //!   runs prove a tree for the landing's tier ([`crate::landing`]);
 //! - `cargo xtask fix [<path>...]` -- the mechanical form written into the
@@ -336,17 +337,20 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     tasks:\n\
     \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
-    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
+    \x20                    effect, one part of the effect stage, and with --tier feature\n\
+    \x20                    --part <index>/<count>, one part of the feature tier, by\n\
+    \x20                    ci/test-times.tsv\n\
     \x20 ci land-verdict <tree> <onto> <run>...\n\
     \x20                    whether the runs prove the tree Git names <tree> for the feature\n\
     \x20                    tier, the landing's, onto the commit <onto>, asked in the\n\
     \x20                    repository that holds it: 0 proven, 2 proven with every failure\n\
     \x20                    classified, 1 not proven, each red named (decision 0424)\n\
     \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
-    \x20 parts times <history> <tier> <crate>/<target>...\n\
+    \x20 parts times <history> <tier> [<crate>/<target>...]\n\
     \x20                    a part's tests of a target, read from standard input; the one\n\
     \x20                    verdict over the parts' runs (0, 2 classified, 4 skipped, 1); the\n\
     \x20                    times' file written from a machine's history of the effect stage\n\
+    \x20                    and of the test programs\n\
     \x20 fix [<path>...]    the mechanical form written: derive order, import groups, a crate\n\
     \x20                    root's attributes, a manifest's sections and keys, then rustfmt,\n\
     \x20                    in the files the change touches or under the paths named; and the\n\
@@ -376,7 +380,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 verdict <job> <root> <run> <share>\n\
     \x20                    a test job's tests judged as a run starts it when the job's\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
-    \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
+    \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>] [--archive <archive>]\n\
     \x20                    a test of a run's record run again as its stage ran it\n\
     \x20 first-answer       a change's first answer: the crates it affects checked, then\n\
     \x20                    their tests run the nearest first, ending at the first red with\n\
@@ -656,6 +660,10 @@ pub enum Error {
     /// What the run leaves out by `ci/obsolete.tsv` could not be said.
     #[error("what the run leaves out could not be said")]
     Obsolete(#[from] crate::obsolete::Error),
+    /// The archive of the tier's test programs the run writes or takes
+    /// could not be made or held as read.
+    #[error("the archive of the tier's test programs could not be held as read")]
+    Archive(#[source] crate::programs::archive::Error),
     /// The directories of the runs before could not be pruned.
     #[error("the runs' directories under {} could not be pruned", path.display())]
     Unpruned {
@@ -726,9 +734,26 @@ pub enum Misused {
     /// A part that is none.
     #[error(transparent)]
     Part(#[from] crate::partition::Unparted),
-    /// `--part` beside another stage than the effect stage, or none.
-    #[error("--part runs a part of the effect stage, named alone: ci --part 1/2 effect")]
+    /// `--part` beside another stage than the effect stage, or with the
+    /// whole run of another tier than the feature tier.
+    #[error(
+        "--part runs a part of the effect stage, named alone, or of the feature tier's whole run: \
+         ci --part 1/2 effect, ci --tier feature --part 1/2"
+    )]
     Parted,
+    /// `--archive` with nothing after it.
+    #[error("--archive names no archive (expected the directory the first part's run wrote)")]
+    NoArchive,
+    /// A part of the tier's whole run after the first without `--archive`,
+    /// or `--archive` in another run: the first part builds the tier's test
+    /// programs, and the others take its archive.
+    #[error(
+        "--archive names, by its absolute path, the archive of the tier's test programs a part \
+         after the first takes, which the first part's run wrote (<run>/archive): ci --tier \
+         feature --part 2/3 --archive <directory>; the first part, and every other run, builds \
+         its own"
+    )]
+    Archive,
     /// An option that is none.
     #[error("unknown option: {0}")]
     Option(String),
@@ -795,6 +820,16 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
                 words.next();
                 asked.part = Some(words.peek().ok_or(Misused::NoPart)?.parse()?);
             }
+            "--archive" => {
+                words.next();
+                let named = std::path::PathBuf::from(words.peek().ok_or(Misused::NoArchive)?);
+                // By its absolute path: every job runs in a directory of its
+                // own choosing.
+                if !named.is_absolute() {
+                    return Err(Misused::Archive);
+                }
+                asked.archive = Some(named);
+            }
             "--list" | "-l" | "--help" | "-h" => return Ok(Command::List),
             option if option.starts_with("--") => return Err(Misused::Option(option.to_owned())),
             _ => break,
@@ -813,6 +848,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             if asked.part.is_some() {
                 return Err(Misused::Parted);
             }
+            if asked.archive.is_some() {
+                return Err(Misused::Archive);
+            }
             asked.stages = vec![Stage::Commit];
             asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
             return Ok(if planned {
@@ -825,9 +863,20 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     for word in rest {
         asked.stages.push(word.parse::<Stage>()?);
     }
-    // A part is the effect stage's alone: its tests are what is divided.
-    if asked.part.is_some() && asked.stages != [Stage::Effect] {
+    // A part is the effect stage's, named alone, or the feature tier's
+    // whole run's (decision 0424 point 2): their tests are what is divided.
+    if asked.part.is_some()
+        && asked.stages != [Stage::Effect]
+        && !(asked.stages.is_empty() && asked.tier == Some(Tier::Feature))
+    {
         return Err(Misused::Parted);
+    }
+    // A part of the tier's whole run after the first takes the first's
+    // archive, and only such a part: the first, and every other run, builds
+    // its own test programs (decision 0424 point 2).
+    let takes = asked.stages.is_empty() && asked.part.is_some_and(|part| part.index() > 1);
+    if takes != asked.archive.is_some() {
+        return Err(Misused::Archive);
     }
     Ok(if planned {
         Command::Plan(asked)
@@ -1214,6 +1263,9 @@ fn once(
     let work = work_asked(plan);
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
+    // The archive a later part is handed, held as read before the runs
+    // before are pruned ([`archive_read`]), so that the pruning leaves it.
+    let handed = archive_read(plan, None)?;
     let directory = run_directory(root, output)?;
     if plan.whole {
         swept(root, output);
@@ -1231,8 +1283,9 @@ fn once(
         run::said(&directory)
     });
     // Let go of when it is dropped, however the run ends: the lock is the
-    // driver's own, and the kernel lets it go with the driver.
-    let holder = held(root)?;
+    // driver's own, and the kernel lets it go with the driver. And the
+    // archive the run writes or takes, held as read until its jobs ended.
+    let holder = (held(root)?, handed, archive_read(plan, Some(&directory))?);
     let mut environment = environment_of(plan, &history, &directory);
     // The run's temporary directory, said once with its file system and
     // handed to every job ([`process::temporary`]).
@@ -1586,11 +1639,59 @@ fn opened(
         "ATOMOS_CI_PART".to_owned(),
         plan.part.map_or_default(|part| part.to_string()),
     ));
+    // The archive of the tier's test programs, empty where the run is no
+    // part of the tier's: the first part's below the run's directory,
+    // which its archive jobs write, a later part's as it was named
+    // ([`crate::programs::archive`]).
+    let directory = environment
+        .iter()
+        .find(|(name, _)| name == crate::inputs::RUN)
+        .map(|(_, value)| std::path::PathBuf::from(value));
+    environment.push((
+        crate::programs::archive::ARCHIVES.to_owned(),
+        archives_of(plan, directory.as_deref())
+            .map_or_else(String::new, |archives| archives.display().to_string()),
+    ));
     let revision = environment
         .iter()
         .find(|(name, _)| name == "ATOMOS_COMMIT")
         .map(|(_, value)| value.clone());
     crate::evidence::Opening::of(plan, tree, revision)
+}
+
+/// Where the archives of a run of `plan` lie, its run's directory
+/// `directory`: in the first part of the tier's whole run, the directory's
+/// `archive`, which its archive jobs write ([`plan::ARCHIVE`]); in a later
+/// part, the archive it was handed; none in any other run.
+fn archives_of(plan: &Plan, directory: Option<&Path>) -> Option<std::path::PathBuf> {
+    let part = plan.part.filter(|_| plan.whole)?;
+    if part.index() == 1 {
+        return directory.map(|directory| directory.join(plan::ARCHIVE));
+    }
+    plan.archive.clone()
+}
+
+/// The archive a run of `plan` reads, held as read for as long as the
+/// answer lives ([`crate::programs::archive::read_held`]) -- the run keeps
+/// it for as long as it goes on -- so that no run's start removes it under
+/// its jobs ([`run::pruned`]): with `directory` none, a later part's, as it
+/// was handed, where it lies there, asked before the runs before it are
+/// pruned; with the run's directory
+/// `directory`, the first part's own below it, made -- and a later part's
+/// again; none in any other run.
+///
+/// # Errors
+///
+/// [`Error::Archive`]: the archive could not be made or held.
+fn archive_read(
+    plan: &Plan,
+    directory: Option<&Path>,
+) -> Result<Option<atomos_syscall_process::locked::Locked>, Error> {
+    let Some(archive) = archives_of(plan, directory) else {
+        return Ok(None);
+    };
+    let own = directory.is_some_and(|directory| archive.starts_with(directory));
+    crate::programs::archive::read_held(&archive, own).map_err(Error::Archive)
 }
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
@@ -2166,8 +2267,9 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 /// build directory's `ci/` and named by when it starts, now
 /// ([`run::Name`]) -- whole, from `/`, so that every reader of it, a job in
 /// any directory among them, finds it -- the runs before it pruned to
-/// leave room for it and the QEMU records of a week ago with them; what
-/// is there and is no run's said on `output`, left to its owner.
+/// leave room for it and the QEMU records of a week ago and their archives
+/// with them, but an archive held as read ([`archive_read`]); what is
+/// there and is no run's said on `output`, left to its owner.
 ///
 /// # Errors
 ///

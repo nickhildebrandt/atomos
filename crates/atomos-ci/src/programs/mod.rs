@@ -28,12 +28,25 @@
 //!   binary it starts was built again since;
 //! - `run --jobs <count> --floor <seconds> --ceiling <seconds> --history
 //!   <file> --times <file> --tier <tier> --commit <commit> --results
-//!   <directory> --machine-bound <file> --jobserver environment|none`, each
-//!   named once, in any order: every program of the steps its standard
-//!   input names, side by side ([`schedule`]), each admitted from the run's
-//!   jobserver its environment names ([`pool`]) -- `none` where it is
-//!   started outside a run, by a test -- and run in the network [`bound`]
-//!   says, made as [`network`] makes it;
+//!   <directory> --machine-bound <file> --jobserver environment|none
+//!   --division <stage>/<batch> --divided-by <file>`, each named once, in
+//!   any order: every program of the steps its standard input names, side
+//!   by side ([`schedule`]), each admitted from the run's jobserver its
+//!   environment names ([`pool`]) -- `none` where it is started outside a
+//!   run, by a test -- and run in the network [`bound`] says, made as
+//!   [`network`] makes it; in a run of a part (`ATOMOS_CI_PART`), the
+//!   part's share of them alone, divided by the tree's times the file
+//!   `--divided-by` names, the division named `--division` and written to
+//!   the job's divisions (`ATOMOS_CI_DIVISION`; [`schedule::Share`]);
+//! - `archived <archive> <stage>/<set>-<batch> [<also>...]`: the steps its
+//!   standard input names, as `run` takes them, written into the archive
+//!   at `<archive>` as that batch, with every file below each `<also>` and
+//!   the job's environment, nothing run ([`archive::archived`]); and
+//!   `batches <archive> <stage> <set>`: the batches of a stage's set of
+//!   steps the archive holds, a line each in the order they ran. A `run`
+//!   whose environment names an archive to take ([`archive::TAKEN`]) lays
+//!   its batch out first and runs its steps from it, building nothing
+//!   ([`archive::laid`]);
 //! - `enter <runner> own|machine <low>-<high>|- -- <program>...`: the stage
 //!   of the driver's own every program is started through, in its network
 //!   ([`network`]), which fails the program that leaves a process running
@@ -41,6 +54,7 @@
 //! - `bond <stage> -- <program>...`: the program bound to its stage, which
 //!   it turns into ([`stage::bond`]).
 
+pub mod archive;
 pub mod bound;
 pub mod kept;
 pub mod network;
@@ -126,11 +140,52 @@ pub enum Error {
     /// its programs.
     #[error("the descriptors the runner was started with could not be kept from its programs")]
     Descriptors(#[source] atomos_syscall_process::Errno),
+    /// The part the run names is none.
+    #[error(transparent)]
+    Part(#[from] crate::partition::Unparted),
+    /// A run of a part names no file for its job's divisions.
+    #[error(
+        "a run of part {0} names no file for its job's divisions ({DIVISION}): a part's share is \
+         said where the run reads it"
+    )]
+    Undivided(String),
+    /// The tree's times could not be read, or are out of their form.
+    #[error("the tree's times {} could not be read: {why}", path.display())]
+    Times {
+        /// The file.
+        path: PathBuf,
+        /// Why, said.
+        why: String,
+    },
+    /// The archive could not be written, read or laid out.
+    #[error(transparent)]
+    Archive(#[from] archive::Error),
+    /// What this run is cannot be said for an archive's key.
+    #[error("the key of this run's archive cannot be said: {0}")]
+    Unkeyed(String),
+    /// The batch of the archive runs a step the part did not record.
+    #[error(
+        "the archive's batch {batch} runs step {step}, which this part's stage did not record: the \
+         parts recorded other steps"
+    )]
+    Unrecorded {
+        /// The batch.
+        batch: String,
+        /// The step's number.
+        step: String,
+    },
 }
+
+/// The variable a run names its part by, `<index>/<count>`, empty in a
+/// run of the whole.
+pub const PART: &str = "ATOMOS_CI_PART";
+
+/// The variable a run names the file of a job's divisions by.
+const DIVISION: &str = crate::partition::DIVISION;
 
 /// The names `programs run` takes, in the order [`run`] reads them: each
 /// named once, with its value.
-const RUN: [&str; 10] = [
+const RUN: [&str; 12] = [
     "--jobs",
     "--floor",
     "--ceiling",
@@ -141,6 +196,8 @@ const RUN: [&str; 10] = [
     "--results",
     "--machine-bound",
     "--jobserver",
+    "--division",
+    "--divided-by",
 ];
 
 /// How `cargo xtask programs` is used.
@@ -151,7 +208,11 @@ const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argum
                      \x20      cargo xtask programs run --jobs <count> --floor <seconds> \
                      --ceiling <seconds> --history <file> --times <file> --tier <tier> \
                      --commit <commit> --results <directory> --machine-bound <file> \
-                     --jobserver environment|none < steps\n\
+                     --jobserver environment|none --division <stage>/<set>-<batch> --divided-by \
+                     <file> < steps\n\
+                     \x20      cargo xtask programs archived <archive> <stage>/<set>-<batch> \
+                     [<also>...] < steps\n\
+                     \x20      cargo xtask programs batches <archive> <stage> <set>\n\
                      \x20      cargo xtask programs enter <runner> own|machine <low>-<high>|- -- \
                      <program> [<argument>...]\n\
                      \x20      cargo xtask programs bond <stage> -- <program> [<argument>...]";
@@ -211,6 +272,21 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             Some(values) => run(values, output),
             None => return usage(output),
         },
+        [part, into, batch, also @ ..] if part == "archived" => {
+            archived(Path::new(into), batch, also)
+        }
+        [part, from, stage, set] if part == "batches" => {
+            archive::batches(Path::new(from), stage, set)
+                .map(|batches| {
+                    output.answer(&batches.iter().fold(String::new(), |mut said, batch| {
+                        said.push_str(batch);
+                        said.push('\n');
+                        said
+                    }));
+                    ExitCode::SUCCESS
+                })
+                .map_err(Error::from)
+        }
         [part, rest @ ..] if part == "enter" => return stage::enter(rest, output),
         [part, rest @ ..] if part == "bond" => return stage::bond(rest, output),
         _ => return usage(output),
@@ -238,6 +314,135 @@ fn targeted(recorded: &Path, messages: &Path) -> Result<ExitCode, Error> {
     })?;
     recorded::write(recorded, &targets::targeted(&programs, &said)?)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The `archived` part: the steps on standard input written into the
+/// archive at `into` as `batch`, for this run's key ([`own_key`]), with
+/// every file below the paths `also` and this job's environment.
+fn archived(into: &Path, batch: &str, also: &[String]) -> Result<ExitCode, Error> {
+    let mut input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(Error::Input)?;
+    let steps = schedule::steps(&input)?;
+    let also: Vec<PathBuf> = also.iter().map(PathBuf::from).collect();
+    archive::archived(
+        into,
+        batch,
+        &steps,
+        &own_key()?,
+        &also,
+        &recorded::environment()?,
+    )?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The key of the archive this run writes or takes ([`key_of`]): the
+/// tree the driver names (`ATOMOS_CI_TREE`), and the target directory cargo
+/// builds in here (`CARGO_TARGET_DIR`), in the directory this program runs
+/// in.
+///
+/// # Errors
+///
+/// [`key_of`]'s, and a directory this program runs in that cannot be read.
+pub fn own_key() -> Result<archive::Key, Error> {
+    let here =
+        std::env::current_dir().map_err(|error| Error::Unkeyed(atomos_error::said(&error)))?;
+    key_of(
+        std::env::var(crate::inputs::TREE).ok(),
+        std::env::var_os("CARGO_TARGET_DIR"),
+        &here,
+    )
+}
+
+/// The key of an archive of the tree `tree`, built at `here`: that tree,
+/// the toolchain `rustc -vV` says in the work tree `here` is in, the work
+/// tree's root, and the target directory `target` -- the root's `target`
+/// where it is none or empty, below the root where it is relative.
+///
+/// # Errors
+///
+/// No tree named -- none, empty, or the one a run that could not name its
+/// tree names -- no toolchain said, or no work tree here.
+pub fn key_of(
+    tree: Option<String>,
+    target: Option<std::ffi::OsString>,
+    here: &Path,
+) -> Result<archive::Key, Error> {
+    // A tree the run could not name is no key: two such runs would take
+    // each other's archives.
+    let tree = tree
+        .filter(|tree| !tree.is_empty() && tree != crate::history::UNSAID)
+        .ok_or_else(|| Error::Unkeyed(format!("{} names no tree", crate::inputs::TREE)))?;
+    let root = crate::repository::root(here)
+        .map_err(|error| Error::Unkeyed(atomos_error::said(&error)))?;
+    let toolchain = toolchain_here(&root)?;
+    let target = target
+        .filter(|target| !target.is_empty())
+        .map_or_else(|| PathBuf::from("target"), PathBuf::from);
+    Ok(archive::Key {
+        tree,
+        toolchain,
+        target: root.join(target).display().to_string(),
+        root: root.display().to_string(),
+    })
+}
+
+/// The toolchain the work tree at `root` builds with, as `rustc -vV` says
+/// it there (`toolchain_by`).
+///
+/// # Errors
+///
+/// rustc could not be started, or said no release, commit and host.
+pub fn toolchain_here(root: &Path) -> Result<String, Error> {
+    toolchain_by("rustc", root)
+}
+
+/// The toolchain the program `rustc`, asked `-vV` in `root`, says
+/// ([`archive::toolchain_of`]).
+///
+/// # Errors
+///
+/// It could not be started, or said no release, commit and host.
+fn toolchain_by(rustc: &str, root: &Path) -> Result<String, Error> {
+    let asked = crate::process::Program::new(rustc)
+        .arg("-vV")
+        .current_dir(root);
+    let said = asked
+        .output(std::time::Duration::from_secs(120))
+        .map_err(|error| Error::Unkeyed(atomos_error::said(&error)))?;
+    archive::toolchain_of(&String::from_utf8_lossy(&said.output))
+        .filter(|_| said.exit.success())
+        .ok_or_else(|| Error::Unkeyed(format!("{rustc} -vV says no release, commit and host")))
+}
+
+/// The steps a run takes from the archive at `from`: the batch `batch`
+/// laid out ([`archive::laid`]), its recordings written into `results`,
+/// each step given the deadline `handed` -- the stage's own steps, as it
+/// recorded them -- names for it.
+///
+/// # Errors
+///
+/// The archive could not be laid out, or its batch runs a step the stage
+/// did not hand.
+fn taken(
+    from: &Path,
+    batch: &str,
+    handed: &[schedule::StepLine],
+    results: &Path,
+) -> Result<Vec<schedule::StepLine>, Error> {
+    let mut steps = archive::laid(from, batch, results, &own_key()?, &recorded::environment()?)?;
+    for step in &mut steps {
+        let own = handed
+            .iter()
+            .find(|line| line.number == step.number)
+            .ok_or_else(|| Error::Unrecorded {
+                batch: batch.to_owned(),
+                step: step.number.clone(),
+            })?;
+        step.deadline = own.deadline;
+    }
+    Ok(steps)
 }
 
 /// The `again` part.
@@ -276,7 +481,9 @@ fn run(
         results,
         bound,
         jobserver,
-    ]: [&String; 10],
+        division,
+        divided_by,
+    ]: [&String; 12],
     output: &Output,
 ) -> Result<ExitCode, Error> {
     // What its starter left open across the exec that started it -- the
@@ -303,6 +510,12 @@ fn run(
         .read_to_string(&mut input)
         .map_err(Error::Input)?;
     let steps = schedule::steps(&input)?;
+    // A part that takes the archive builds nothing: its batch's programs
+    // are laid out from it, and run as the archive recorded them.
+    let steps = match std::env::var_os(archive::TAKEN).filter(|from| !from.is_empty()) {
+        Some(from) => taken(Path::new(&from), division, &steps, Path::new(results))?,
+        None => steps,
+    };
     let setting = schedule::Setting {
         jobs: usize::try_from(jobs).unwrap_or(usize::MAX),
         floor: Duration::from_secs(floor),
@@ -316,6 +529,12 @@ fn run(
         bound: bound::MachineBound::read(Path::new(bound))?,
         order: schedule::Order::Slowest,
         ends_at_red: false,
+        share: share(
+            std::env::var(PART).ok().as_deref(),
+            std::env::var_os(DIVISION).map(PathBuf::from),
+            division,
+            Path::new(divided_by),
+        )?,
     };
     Ok(ExitCode::from(schedule::run(
         &setting,
@@ -325,12 +544,118 @@ fn run(
     )?))
 }
 
+/// The share of the programs of the part `part` names, `<index>/<count>`
+/// -- none where it is empty or unset, a run of the whole -- its division
+/// named `division`, weighed by the times in the file `times` and written
+/// to the file `into`.
+///
+/// # Errors
+///
+/// A part that is none, a part's run that names no file for its
+/// divisions, or times that cannot be read.
+fn share(
+    part: Option<&str>,
+    into: Option<PathBuf>,
+    division: &str,
+    times: &Path,
+) -> Result<Option<schedule::Share>, Error> {
+    let Some(part) = part.filter(|part| !part.is_empty()) else {
+        return Ok(None);
+    };
+    let part: crate::partition::Part = part.parse()?;
+    let into = into
+        .filter(|into| !into.as_os_str().is_empty())
+        .ok_or_else(|| Error::Undivided(part.to_string()))?;
+    let unread = |why: String| Error::Times {
+        path: times.to_owned(),
+        why,
+    };
+    let text =
+        std::fs::read_to_string(times).map_err(|error| unread(atomos_error::said(&error)))?;
+    let times =
+        crate::partition::Times::read(&text).map_err(|error| unread(atomos_error::said(&error)))?;
+    Ok(Some(schedule::Share {
+        part,
+        division: division.to_owned(),
+        times,
+        into,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::process::ExitCode;
 
-    use super::{RUN, counted, main, named, recorded};
+    use super::{Error, RUN, counted, key_of, main, named, recorded, share, toolchain_by};
+
+    /// Verifies: REQ-CI-6166. Technique: partition of the key's inputs --
+    /// no tree, the unnamed tree, a directory outside any work tree, and a
+    /// work tree with a relative target directory -- and of the toolchain's
+    /// answer: a program not there, one that says nothing. Oracle: the
+    /// refusal's reason, and the key's places below the work tree's root.
+    #[test]
+    fn a_key_names_a_tree_a_toolchain_and_the_work_tree_s_places() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let refused = |tree: Option<&str>, at: &std::path::Path| match key_of(
+            tree.map(str::to_owned),
+            None,
+            at,
+        ) {
+            Err(Error::Unkeyed(why)) => why,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(refused(None, here), "ATOMOS_CI_TREE names no tree");
+        assert_eq!(refused(Some(""), here), "ATOMOS_CI_TREE names no tree");
+        assert_eq!(
+            refused(Some(crate::history::UNSAID), here),
+            "ATOMOS_CI_TREE names no tree"
+        );
+        // The root of the file system is in no work tree.
+        assert_ne!(refused(Some("t1"), std::path::Path::new("/")), "");
+        let said = crate::process::Program::new("git")
+            .args(["init", "-q"])
+            .current_dir(here)
+            .output(atomos_testkit::timeout::Timeout::Start.duration())
+            .expect("git ran");
+        assert!(said.exit.success(), "{said:?}");
+        let root = crate::repository::root(here).expect("the work tree's root");
+        let key = key_of(Some("t1".to_owned()), Some("built".into()), &root).expect("a key");
+        assert_eq!(
+            (key.tree.as_str(), key.target, key.root),
+            (
+                "t1",
+                root.join("built").display().to_string(),
+                root.display().to_string()
+            )
+        );
+        assert_ne!(key.toolchain, "");
+        for rustc in ["/nonexistent/rustc", "true"] {
+            assert!(
+                matches!(toolchain_by(rustc, here), Err(Error::Unkeyed(_))),
+                "{rustc}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6164. Technique: error guessing -- a part's run
+    /// that names no file for its divisions, and times that are not there.
+    /// Oracle: the error names the part, and the times' file.
+    #[test]
+    fn a_part_without_its_divisions_or_its_times_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let times = directory.path().join("test-times.tsv");
+        let into = Some(directory.path().join("divisions"));
+        assert!(matches!(
+            share(Some("1/2"), None, "affected/1", &times),
+            Err(Error::Undivided(part)) if part == "1/2"
+        ));
+        assert!(matches!(
+            share(Some("1/2"), into, "affected/1", &times),
+            Err(Error::Times { path, .. }) if path == times
+        ));
+    }
 
     /// Verifies: REQ-CI-673. Technique: state transition. Oracle:
     /// specification -- the recording written again with each program's
@@ -403,17 +728,40 @@ mod tests {
             words.iter().map(|word| (*word).to_owned()).collect()
         };
         let mut whole: Vec<&str> = Vec::new();
-        for (name, value) in RUN
-            .iter()
-            .zip(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none"])
-        {
+        for (name, value) in RUN.iter().zip([
+            "4",
+            "1",
+            "1800",
+            "h",
+            "t",
+            "feature",
+            "c",
+            "r",
+            "b",
+            "none",
+            "affected/1",
+            "ci/test-times.tsv",
+        ]) {
             whole.extend([name, value]);
         }
         let words = given(&whole);
         let values = named(&words, &RUN).map(|values| values.map(String::as_str));
         assert_eq!(
             values,
-            Some(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none"])
+            Some([
+                "4",
+                "1",
+                "1800",
+                "h",
+                "t",
+                "feature",
+                "c",
+                "r",
+                "b",
+                "none",
+                "affected/1",
+                "ci/test-times.tsv",
+            ])
         );
         // In another order.
         let mut turned = whole.clone();

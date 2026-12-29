@@ -1381,6 +1381,60 @@ fn the_job_repeats_the_tests_a_change_adds_or_edits() {
     );
 }
 
+/// Verifies: REQ-CI-6166 and REQ-CI-6164. Technique: scenario through the
+/// job on a workspace of the test's own -- the first part's archive job,
+/// then a part that takes its archive. Oracle: specification -- the
+/// archive job builds the scope's programs, archives them and runs no
+/// round; the part lays them out, builds nothing, repeats its share and
+/// says the division and what it ran in the job's divisions.
+#[test]
+fn the_rounds_programs_are_archived_once_and_a_part_repeats_its_share() {
+    let directory = planted_workspace();
+    let root = directory.path();
+    let archive = root.join("run/archive/flakes");
+    let archive_said = archive.display().to_string();
+    let target = root.join("target");
+    let (status, log) = job_in(
+        root,
+        ("1", "1"),
+        &target,
+        &[
+            ("ATOMOS_CI_TREE", "t1"),
+            ("ATOMOS_CI_ARCHIVED", &archive_said),
+        ],
+    );
+    assert_eq!(status, Some(0), "{log}");
+    assert!(
+        log.contains("flakes: the scope's programs archived in ") && !log.contains("round 1 of 1"),
+        "{log}"
+    );
+    assert!(archive.join("key").is_file(), "{log}");
+    let divisions = root.join("run/divisions");
+    let divisions_said = divisions.display().to_string();
+    let (status, log) = job_in(
+        root,
+        ("1", "1"),
+        &target,
+        &[
+            ("ATOMOS_CI_TREE", "t1"),
+            ("ATOMOS_CI_ARCHIVE", &archive_said),
+            ("ATOMOS_CI_PART", "1/2"),
+            ("ATOMOS_CI_DIVISION", &divisions_said),
+        ],
+    );
+    assert_eq!(status, Some(0), "{log}");
+    assert!(
+        log.contains("flakes: the scope's programs laid out from the archive ")
+            && log.contains("flakes: part 1/2's share, "),
+        "{log}"
+    );
+    let divided = std::fs::read_to_string(&divisions).expect("the divisions");
+    assert!(
+        divided.contains(r#""event":"divided""#) && divided.contains(r#""event":"ran""#),
+        "{divided}"
+    );
+}
+
 /// Verifies: REQ-CI-655, REQ-CI-659. Technique: scenario through the job
 /// on a workspace of the test's own, a second program in the changed
 /// crate. Oracle: specification -- a run given a seed draws from it, and

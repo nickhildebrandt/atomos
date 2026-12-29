@@ -21,14 +21,18 @@
 //! each job passed, or failed by failures its run classified alone, each
 //! named; a job two runs ran must be accepted by both or by neither; a
 //! check that did not run proves nothing. Where the runs are parts of a stage, they are one
-//! division of it, each part once ([`crate::partition::parts_judged`]).
+//! division of it, each part once ([`crate::partition::parts_judged`]); where they are parts
+//! of the tier's whole run (decision 0424 point 2), the first ran every job of the tier's plan
+//! and the others the jobs that divide their tests ([`crate::plan::of_part`]), and the lines
+//! of the change are judged covered over what every part measured, together ([`Measures`]):
+//! no part's measure alone holds the lines another part's programs reached.
 //!
 //! The exit code: 0 the tree is proven; [`crate::task::CLASSIFIED`] it is
 //! proven, every failure classified and named; 1 it is not, each red named
 //! -- what is missing among them. A landing moves develop on 0 or 2 alone.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_output::Output;
@@ -61,8 +65,9 @@ pub const NARROWING: &[&str] = &[
 ];
 
 /// What a landing is: the tree it lands, as Git names it, the commit it
-/// lands onto, and whether a commit is that one or one before it, as the
-/// repository's history says.
+/// lands onto, whether a commit is that one or one before it, as the
+/// repository's history says, and how the coverage of a run of parts is
+/// judged over their measures together.
 pub struct Landing<'a> {
     /// The tree it lands.
     pub tree: &'a str,
@@ -70,7 +75,39 @@ pub struct Landing<'a> {
     pub onto: &'a str,
     /// Whether a commit, by its object name, is `onto` or one before it.
     pub before: &'a dyn Fn(&str) -> bool,
+    /// The lines of the change judged covered over the parts' measures
+    /// together, in the checkout of the tree ([`crate::coverage`]): what
+    /// the judge said, a line each, `FAIL` or `NOTE` and its words a tab
+    /// between, or why it could not judge.
+    pub coverage: &'a dyn Fn(&Measures) -> Result<Vec<String>, String>,
 }
+
+/// What the parts of the tier's whole run measured of the coverage, which
+/// no part judged alone: each part's export, and each pass of the tests
+/// `ci/obsolete.tsv` leaves out with its row, judged together against the
+/// commit the parts judged their change against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Measures {
+    /// The commit the parts judged their change against.
+    pub base: String,
+    /// Each part's lcov export, part 1 first.
+    pub exports: Vec<PathBuf>,
+    /// The passes of the left-out tests: each row, and its export.
+    pub left_out: Vec<(String, PathBuf)>,
+}
+
+/// Where a part of the tier's whole run keeps what its coverage measured,
+/// below its run's directory: `measured.lcov`, the export of its share of
+/// the tests, and `left-out.tsv`, a line a pass of the tests
+/// `ci/obsolete.tsv` leaves out, `<row>\t<export>`, the export's file
+/// beside it (`ci/legacy.sh`'s `coverage_kept`).
+pub const MEASURED: &str = "coverage";
+
+/// The export of a part's share, in [`MEASURED`].
+pub const EXPORT: &str = "measured.lcov";
+
+/// The list of a part's passes of the left-out tests, in [`MEASURED`].
+pub const LEFT_OUT: &str = "left-out.tsv";
 
 impl std::fmt::Debug for Landing<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -144,11 +181,20 @@ pub fn judged(runs: &[Evidence], landing: &Landing<'_>) -> Verdict {
                 TIER.word()
             ));
         }
-        if opening.whole && opening.jobs != opening.planned {
+        let planned = match opening.parted() {
+            Some((part, _)) if opening.whole => plan::of_part(&opening.planned, part),
+            _ => opening.planned.clone(),
+        };
+        if opening.whole && opening.jobs != planned {
             proves = false;
             verdict.reds.push(format!(
-                "{}: a whole run of the {} tier whose jobs are not the tier's plan on its machine",
-                run.place, opening.tier
+                "{}: a whole run of the {} tier whose jobs are not the tier's plan on its machine{}",
+                run.place,
+                opening.tier,
+                opening.parted().map_or_else(String::new, |(part, of)| format!(
+                    " for part {part} of {of}: every job in the first, the jobs that divide their \
+                     tests in the others"
+                ))
             ));
         }
         proves &= unnarrowed(run, opening, &mut verdict);
@@ -164,6 +210,9 @@ pub fn judged(runs: &[Evidence], landing: &Landing<'_>) -> Verdict {
         .collect();
     if !parted.is_empty() {
         crate::partition::parts_judged(&parted, &mut verdict);
+        if parted.iter().all(|(_, opening)| opening.whole) {
+            measures_judged(&parted, landing, &mut verdict);
+        }
     }
     // A check that did not run proves nothing.
     for skip in std::mem::take(&mut verdict.skips) {
@@ -174,6 +223,100 @@ pub fn judged(runs: &[Evidence], landing: &Landing<'_>) -> Verdict {
     agreed(&proving, &mut verdict);
     covered(&proving, &mut verdict);
     verdict
+}
+
+/// The coverage of the parts of the tier's whole run `parted` judged over
+/// their measures together ([`Landing::coverage`]): each part's export and
+/// passes read from its run's directory ([`MEASURED`]), every part judged
+/// against one base; a part with no measure, parts of several bases, a
+/// judge that could not judge, and every line the judge fails, each a red;
+/// what it notes, said.
+fn measures_judged(parted: &[(&Read, &Opening)], landing: &Landing<'_>, verdict: &mut Verdict) {
+    let mut ordered: Vec<&(&Read, &Opening)> = parted.iter().collect();
+    ordered.sort_by_key(|(_, opening)| opening.parted());
+    let bases: BTreeSet<Option<&String>> = ordered
+        .iter()
+        .map(|(_, opening)| opening.base.as_ref())
+        .collect();
+    let [Some(base)] = bases.into_iter().collect::<Vec<_>>()[..] else {
+        verdict.reds.push(
+            "the parts judged their change against several bases, or none: their coverage is \
+             judged over one change"
+                .to_owned(),
+        );
+        return;
+    };
+    let mut measures = Measures {
+        base: base.clone(),
+        exports: Vec::new(),
+        left_out: Vec::new(),
+    };
+    let mut whole = true;
+    for (run, opening) in ordered {
+        let kept = Path::new(&run.place).join(MEASURED);
+        let export = kept.join(EXPORT);
+        let (part, of) = opening.parted().unwrap_or_default();
+        if !export.is_file() {
+            whole = false;
+            verdict.reds.push(format!(
+                "{}: part {part} of {of} holds no measure of its coverage ({}): the lines of the \
+                 change are judged over every part's",
+                run.place,
+                Path::new(MEASURED).join(EXPORT).display()
+            ));
+            continue;
+        }
+        measures.exports.push(export);
+        match std::fs::read_to_string(kept.join(LEFT_OUT)) {
+            Ok(list) => {
+                for line in list.lines().filter(|line| !line.is_empty()) {
+                    match line.split_once('\t') {
+                        Some((row, file)) if !file.contains('/') => {
+                            measures.left_out.push((row.to_owned(), kept.join(file)));
+                        }
+                        _ => {
+                            whole = false;
+                            verdict.reds.push(format!(
+                                "{}: a line of {} is no row and the export in its directory: \
+                                 {line:?}",
+                                run.place,
+                                Path::new(MEASURED).join(LEFT_OUT).display()
+                            ));
+                        }
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                whole = false;
+                verdict.reds.push(format!(
+                    "{}: {} could not be read: {}",
+                    run.place,
+                    Path::new(MEASURED).join(LEFT_OUT).display(),
+                    atomos_error::said(&error)
+                ));
+            }
+        }
+    }
+    if !whole {
+        return;
+    }
+    match (landing.coverage)(&measures) {
+        Ok(lines) => {
+            for line in lines {
+                match line.split_once('\t') {
+                    Some(("NOTE", said)) => verdict.said.push(format!("coverage: {said}")),
+                    Some(("FAIL", red)) => verdict.reds.push(format!("coverage: {red}")),
+                    _ => verdict.reds.push(format!(
+                        "coverage: the judge said a line that is neither FAIL nor NOTE: {line:?}"
+                    )),
+                }
+            }
+        }
+        Err(why) => verdict.reds.push(format!(
+            "coverage: the parts' measures could not be judged together: {why}"
+        )),
+    }
 }
 
 /// Whether `run` ran its checks whole: no stage handed arguments, no
@@ -415,12 +558,16 @@ fn said_in(here: &Path, arguments: &[String], output: &Output) -> u8 {
             .is_some_and(|root| crate::repository::is_ancestor(root, base, onto))
     };
     let (found, unread) = evidence::gathered(runs);
+    let coverage = |measures: &Measures| {
+        coverage_in(root.as_deref(), tree, measures).map_err(|error| atomos_error::said(&error))
+    };
     let mut verdict = judged(
         &found,
         &Landing {
             tree,
             onto,
             before: &before,
+            coverage: &coverage,
         },
     );
     reds.extend(unread);
@@ -430,6 +577,33 @@ fn said_in(here: &Path, arguments: &[String], output: &Output) -> u8 {
         output.error("the runs do not prove the tree: the reds above");
     }
     verdict.status()
+}
+
+/// The parts' `measures` judged together in the checkout at `root`, which
+/// holds `tree` ([`crate::coverage::judged_together`]): what the judge
+/// said, a line each.
+///
+/// # Errors
+///
+/// No repository to judge in, or the judge's own.
+fn coverage_in(
+    root: Option<&Path>,
+    tree: &str,
+    measures: &Measures,
+) -> Result<Vec<String>, Unjudged> {
+    let root = root.ok_or(Unjudged::Unread)?;
+    Ok(crate::coverage::judged_together(root, tree, measures)?)
+}
+
+/// Why the parts' coverage could not be judged ([`coverage_in`]).
+#[derive(Debug, thiserror::Error)]
+enum Unjudged {
+    /// The verdict was asked outside a repository it could read.
+    #[error("the repository could not be read")]
+    Unread,
+    /// The judge could not judge.
+    #[error(transparent)]
+    Together(#[from] crate::coverage::Together),
 }
 
 #[cfg(test)]

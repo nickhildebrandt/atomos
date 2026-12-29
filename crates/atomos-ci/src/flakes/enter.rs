@@ -325,7 +325,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         return failed(&error);
     }
     let mut becoming = Program::new(&file).args(&rest);
-    for name in JOBSERVER {
+    // Neither the jobserver's variables nor a run of parts' are a test
+    // program's: a test that starts a runner of its own runs it whole.
+    for name in JOBSERVER.iter().chain(&crate::partition::OF_A_PART) {
         becoming = becoming.env_remove(name);
     }
     if let Some(zone) = &conditions.zone {

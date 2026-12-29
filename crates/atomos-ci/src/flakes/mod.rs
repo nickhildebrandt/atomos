@@ -129,6 +129,7 @@ pub mod bound;
 pub mod conditions;
 pub mod enter;
 pub mod groups;
+pub mod parts;
 pub mod record;
 pub mod rounds;
 
@@ -333,6 +334,10 @@ pub enum Error {
     /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.
     #[error("ATOMOS_CI_JOBSERVER is {0:?}, not environment")]
     Drawn(String),
+    /// The rounds' programs could not be divided among the parts, or the
+    /// archive of them written or laid out ([`parts`]).
+    #[error(transparent)]
+    Parted(#[from] parts::Error),
 }
 
 /// What the stage repeats.
@@ -1096,6 +1101,22 @@ pub fn built(
     within: Duration,
     say: &mut dyn FnMut(&str),
 ) -> Result<Built, Error> {
+    let messages = built_said(cargo, root, scope, within, say)?;
+    made(cargo, (root, target), &messages)
+}
+
+/// [`built`]'s build, and cargo's messages of it.
+///
+/// # Errors
+///
+/// cargo failed, its errors said to `say`.
+fn built_said(
+    cargo: &Program,
+    root: &Path,
+    scope: &Scope,
+    within: Duration,
+    say: &mut dyn FnMut(&str),
+) -> Result<String, Error> {
     let workspace = workspace(root)?;
     let built = cargo
         .clone()
@@ -1114,16 +1135,28 @@ pub fn built(
             status: built.exit.status(),
         });
     }
-    let messages = String::from_utf8_lossy(&built.output);
+    Ok(String::from_utf8_lossy(&built.output).into_owned())
+}
+
+/// What a build of test programs by `cargo` in the repository at `root`
+/// into the target directory `target` made, as cargo's `messages` of it
+/// say ([`built`]): each program, the directories cargo would put on their
+/// loader's path and what it would tell each of its package.
+///
+/// # Errors
+///
+/// The toolchain or the workspace's packages could not be asked
+/// ([`Error::Unplaced`]).
+fn made(cargo: &Program, (root, target): (&Path, &Path), messages: &str) -> Result<Built, Error> {
     let profile = target.join(PROFILE);
     Ok(Built {
-        units: units(&messages),
+        units: units(messages),
         linked: crate::admission::library_path(
-            &crate::admission::linked(&messages, &profile),
+            &crate::admission::linked(messages, &profile),
             Some(&profile),
             &crate::admission::toolchain(root)?,
         ),
-        told: crate::admission::told(root, cargo, &crate::admission::scripts(&messages))?,
+        told: crate::admission::told(root, cargo, &crate::admission::scripts(messages))?,
     })
 }
 
@@ -1149,9 +1182,9 @@ fn starving(
     }
 }
 
-/// The programs of `scope` built at `root` by `cargo` ([`built`]), the build's time
-/// in `target` said to `say`, as the cost of a directory of its own is
-/// measured (decision 0200, 2026-12-28).
+/// cargo's messages of the programs of `scope` built at `root` by `cargo`
+/// ([`built`]), the build's time in `target` said to `say`, as the cost of
+/// a directory of its own is measured (decision 0200, 2026-12-28).
 ///
 /// # Errors
 ///
@@ -1162,15 +1195,30 @@ fn built_timed(
     scope: &Scope,
     target: &Path,
     say: &mut dyn FnMut(&str),
-) -> Result<Built, Error> {
+) -> Result<String, Error> {
     let building = std::time::Instant::now();
-    let every = built(cargo, (root, target), scope, BUILT_WITHIN, say)?;
+    let messages = built_said(cargo, root, scope, BUILT_WITHIN, say)?;
     say(&format!(
         "flakes: the scope's programs built in {} s in {}",
         building.elapsed().as_secs(),
         target.display()
     ));
-    Ok(every)
+    Ok(messages)
+}
+
+/// This run's directory under `logs`, made fresh after the old ones are
+/// pruned, and its stamp, the moment it was made.
+fn run_directory_of(logs: &Path) -> Result<(String, PathBuf), Error> {
+    pruned(logs);
+    let stamp = jiff::Timestamp::now()
+        .strftime("%Y%m%dT%H%M%SZ")
+        .to_string();
+    let out = logs.join(&stamp);
+    std::fs::create_dir_all(&out).map_err(|source| Error::Made {
+        path: out.clone(),
+        source,
+    })?;
+    Ok((stamp, out))
 }
 
 /// [`run`]'s work, each line said to `say`.
@@ -1191,38 +1239,33 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     }
     let (cargo, target) = (Program::cargo(), target(root));
     let logs = target.join("flakes");
-    pruned(&logs);
-    let stamp = jiff::Timestamp::now()
-        .strftime("%Y%m%dT%H%M%SZ")
-        .to_string();
-    let out = logs.join(&stamp);
-    std::fs::create_dir_all(&out).map_err(|source| Error::Made {
-        path: out.clone(),
-        source,
-    })?;
-    let every = built_timed(&cargo, root, &scope, &target, say)?;
+    let (stamp, out) = run_directory_of(&logs)?;
+    let Some(every) = parts::built_or_taken(
+        &|name| std::env::var(name).ok(),
+        &|| crate::programs::own_key().map_err(parts::Error::from),
+        &mut |say| built_timed(&cargo, root, &scope, &target, say),
+        &mut |messages| made(&cargo, (root, &target), messages),
+        say,
+    )?
+    else {
+        return Ok(Outcome::Passed);
+    };
     // What every program the stage starts is handed, listed or run.
     let placed = crate::admission::placed(root, &every.linked, &|name| std::env::var_os(name))?;
-    let list = root.join(bound::LIST);
-    let text =
-        std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
-    let machine_bound = bound::read(&text)?;
-    // The list is held to every program of the crates built, before the
-    // scope's programs, and a run's alone, are chosen from them.
-    let findings = stale(&every.units, &machine_bound, &mut |unit| {
-        listed(unit, &placed, &every.told).map_err(|error| atomos_error::said(&error))
-    });
-    if !findings.is_empty() {
-        for finding in &findings {
-            say(&format!("  FAIL  flakes: {finding}"));
-        }
-        return Ok(Outcome::Failed(format!(
-            "flakes: {} row(s) of {} the programs do not bear out",
-            findings.len(),
-            bound::LIST
-        )));
-    }
+    let held = bound::held(
+        root,
+        &every.units,
+        &mut |unit| listed(unit, &placed, &every.told).map_err(|error| atomos_error::said(&error)),
+        say,
+    )?;
+    let machine_bound = match held {
+        Ok(listed) => listed,
+        Err(failed) => return Ok(failed),
+    };
     let units = narrowed(scoped(every.units, &scope, say), programs.as_deref())?;
+    // In a run of parts, the part's share of the programs alone (decision
+    // 0424 point 2).
+    let (units, divided_into) = parts::parted_here(units, say)?;
     let today = crate::verdict::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
@@ -1273,6 +1316,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &mut admission,
     );
     let kept = kept_added(&kept_at, &units, &whole_runs(&units, &ran.under), today)?;
+    parts::ran_said(&units, divided_into.as_deref())?;
     ended?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
     Ok(judged(

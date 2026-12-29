@@ -159,6 +159,9 @@ pub struct Setting {
     /// run ([`crate::first_answer`]), which wants the first red and not
     /// every red. A stage's run runs every program to its end.
     pub ends_at_red: bool,
+    /// Where the run is a part of its stage or its tier: the part's share
+    /// of the programs ([`Share`]); none where it runs them all.
+    pub share: Option<Share>,
 }
 
 /// The order a run's programs start in, as far as the machine has room for
@@ -174,6 +177,25 @@ pub enum Order {
     /// answer's order, in which the tests of the crates a change edited
     /// answer before their dependents'.
     Nearest(BTreeMap<String, usize>),
+}
+
+/// A part's share of the programs of the steps run together (decision 0424
+/// point 2): every planned program a unit, named by its step, its place in
+/// the step and its key, weighed by the tree's times of its key, and the
+/// units divided by the longest-processing-time rule
+/// ([`crate::partition::divided_by_weight`]); the part runs its own alone.
+#[derive(Debug, Clone)]
+pub struct Share {
+    /// The part, of how many.
+    pub part: crate::partition::Part,
+    /// What the division is named in the run's events: the job and the
+    /// batch of steps run together, `<stage>/<batch>`.
+    pub division: String,
+    /// The tree's times ([`crate::partition::TIMES`]).
+    pub times: crate::partition::Times,
+    /// The file the run's job writes its divisions to
+    /// ([`crate::partition::DIVISION`]).
+    pub into: PathBuf,
 }
 
 /// A step, as the runner's standard input names it: its number, its
@@ -223,6 +245,14 @@ pub enum Error {
     /// The run's jobserver could not be drawn on.
     #[error(transparent)]
     Pool(#[from] pool::Error),
+    /// The programs are no division of themselves, which the construction
+    /// never makes: one named twice.
+    #[error(transparent)]
+    Divided(#[from] crate::partition::Unpartitioned),
+    /// The division, or what the part ran of it, could not be said as a
+    /// line of the run's events.
+    #[error("the division of {0} could not be written as JSON")]
+    Json(String),
 }
 
 /// The steps `text` names, a line each: `<number> <deadline> <recording>
@@ -505,12 +535,9 @@ impl Planned {
             let program = Program::new(&words[0])
                 .args(&words[1..])
                 .current_dir(&self.recorded.directory)
-                .environment(
-                    self.recorded
-                        .environment
-                        .iter()
-                        .filter(|(name, _)| !pool::withheld(name)),
-                );
+                .environment(self.recorded.environment.iter().filter(|(name, _)| {
+                    !pool::withheld(name) && !crate::partition::OF_A_PART.contains(&name.as_str())
+                }));
             match program.start(&log, None) {
                 Ok(started) => {
                     self.state = State::Running(Box::new(started), Instant::now());
@@ -704,6 +731,9 @@ pub fn run(
     let share = counted(shared_out(cores, setting.jobs));
     let cores = counted(cores);
     let mut programs = planned(setting, steps, (&known, &elsewhere), &own, share)?;
+    if let Some(share) = &setting.share {
+        programs = shared(share, &setting.results, steps, programs)?;
+    }
     // Noted from here on, once the programs are planned: a signal before
     // ends the runner as it would end any program, before it started one.
     note_signals(&[Signal::INT, Signal::TERM, Signal::HUP]).map_err(Error::Signals)?;
@@ -736,6 +766,9 @@ pub fn run(
             (step, at_red),
             programs.iter().filter(|program| program.step == number),
         )?;
+    }
+    if let Some(share) = &setting.share {
+        ran_said(share, &programs)?;
     }
     for unkept in kept_times(setting, &programs) {
         output.error(&unkept);
@@ -788,6 +821,126 @@ fn other_machines(times: &Path, say: &dyn Fn(String)) -> Vec<PathBuf> {
         .collect();
     others.sort();
     others
+}
+
+/// The name of the unit `program` is in a part's division: its step's
+/// number, its place among the step's programs -- its log's, as
+/// [`planned`] numbers them -- and its key, `<step>.<place> <key>`: the
+/// same on every part, which records and plans the same steps.
+fn unit(program: &Planned) -> String {
+    let place = program
+        .log
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".program"))
+        .unwrap_or_default();
+    format!("{place} {}", program.key)
+}
+
+/// Of `programs`, those of `share`'s part: every one a unit weighed by the
+/// tree's time of its key ([`crate::partition::PROGRAMS`]), divided, and the
+/// whole division appended to the job's divisions as a line of the run's
+/// events ([`crate::partition::Divided`]); and for each step, in
+/// `<step>.parted` in `results`, how many of its programs the part runs of
+/// how many, which the stage says in place of a count of none.
+///
+/// # Errors
+///
+/// A division that is none, which the construction never makes, or a file
+/// that could not be written.
+fn shared(
+    share: &Share,
+    results: &Path,
+    steps: &[StepLine],
+    programs: Vec<Planned>,
+) -> Result<Vec<Planned>, Error> {
+    let weighed: Vec<(String, u64)> = programs
+        .iter()
+        .map(|program| {
+            (
+                unit(program),
+                share.times.weight(crate::partition::PROGRAMS, &program.key),
+            )
+        })
+        .collect();
+    let division =
+        crate::partition::divided_by_weight(&share.division, &weighed, share.part.count())?;
+    let ours: std::collections::BTreeSet<&str> =
+        division.of(share.part).iter().map(String::as_str).collect();
+    let divided = crate::partition::Divided {
+        part: share.part.index(),
+        of: share.part.count(),
+        division: division.clone(),
+    };
+    said_line(share, divided.line())?;
+    let (own, others): (Vec<Planned>, Vec<Planned>) = programs
+        .into_iter()
+        .partition(|program| ours.contains(unit(program).as_str()));
+    for (number, step) in steps.iter().enumerate() {
+        let counted = |programs: &[Planned]| {
+            programs
+                .iter()
+                .filter(|program| program.step == number)
+                .count()
+        };
+        let (mine, theirs) = (counted(&own), counted(&others));
+        let path = results.join(format!("{}.parted", step.number));
+        std::fs::write(&path, format!("{mine} {}\n", mine + theirs))
+            .map_err(|source| Error::Written { path, source })?;
+    }
+    Ok(own)
+}
+
+/// What `share`'s part ran of its programs to their end -- started, and not
+/// cut short by a signal to the run -- appended to the job's divisions as a
+/// line of the run's events ([`crate::partition::Ran`]), which the verdict
+/// holds to the part's share.
+///
+/// # Errors
+///
+/// The line could not be written.
+fn ran_said(share: &Share, programs: &[Planned]) -> Result<(), Error> {
+    let mut tests: Vec<String> = programs
+        .iter()
+        .filter(|program| {
+            matches!(
+                program.state,
+                State::Ended {
+                    spawned: true,
+                    cut_short: false,
+                    ..
+                }
+            )
+        })
+        .map(unit)
+        .collect();
+    tests.sort();
+    let ran = crate::partition::Ran {
+        target: share.division.clone(),
+        tests,
+    };
+    said_line(share, ran.line())
+}
+
+/// `line`, an event of the run's as `atomos-json` wrote it -- which a list
+/// of names never fails -- appended to `share`'s divisions.
+fn said_line(share: &Share, line: Result<String, atomos_json::Error>) -> Result<(), Error> {
+    appended(
+        &share.into,
+        &line.map_err(|_| Error::Json(share.division.clone()))?,
+    )
+}
+
+/// `line` and its end appended to the file at `path`, made where it is
+/// not ([`crate::evidence::appended`], the CI's one way to add to a record
+/// of its own).
+fn appended(path: &Path, line: &str) -> Result<(), Error> {
+    crate::evidence::appended(path, crate::evidence::Absent::Made, &format!("{line}\n")).map_err(
+        |source| Error::Written {
+            path: path.to_owned(),
+            source,
+        },
+    )
 }
 
 /// The programs of `steps`, each run of each recorded program as
@@ -1253,6 +1406,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Slowest,
             ends_at_red,
+            share: None,
         };
         let cases = [
             (State::Waiting, false),
@@ -1616,6 +1770,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Slowest,
             ends_at_red: false,
+            share: None,
         };
         let lines = history_lines(&setting("feature"), "abc1234", &programs).expect("written");
         assert_eq!(lines.lines().count(), 1, "{lines}");
@@ -1666,6 +1821,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Slowest,
             ends_at_red: false,
+            share: None,
         };
         let history = results.path().join("history.tsv");
         let times = results.path().join("times.tsv");
@@ -1737,6 +1893,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Nearest(std::collections::BTreeMap::new()),
             ends_at_red: true,
+            share: None,
         };
         assert_eq!(kept_times(&setting, &[program]), Vec::<String>::new());
         assert!(!history.exists() && !times.exists());
@@ -2223,6 +2380,344 @@ mod tests {
                 assert!(close, "{}: {done:?} {said:?}", case.name);
             }
             assert_eq!(seen.ran, case.python.ran, "{}", case.name);
+        }
+    }
+
+    /// A part's share of the programs (decision 0424 point 2, roadmap
+    /// M0.606).
+    mod shares {
+        use std::collections::{BTreeMap, BTreeSet};
+        use std::fmt::Write as _;
+        use std::path::Path;
+        use std::time::Duration;
+
+        use proptest::prelude::*;
+
+        use super::super::{
+            Error, Planned, Share, State, Status, StepLine, ran_said, said_line, shared, unit,
+        };
+        use crate::deadline::{Basis, Deadline};
+        use crate::partition::{Divided, PROGRAMS, Part, Ran, Times};
+        use crate::programs::bound::Network;
+        use crate::programs::recorded::Recorded;
+
+        /// The program at `place` of step `step`, of `key`, waiting.
+        fn waiting(results: &Path, step: usize, place: usize, key: &str) -> Planned {
+            Planned {
+                step,
+                recorded: Recorded::new(
+                    "/bin/sh".to_owned(),
+                    Vec::new(),
+                    "/".to_owned(),
+                    BTreeMap::new(),
+                ),
+                arguments: Vec::new(),
+                network: Network::Own,
+                key: key.to_owned(),
+                log: results.join(format!("{step}.{place}.program")),
+                need: 1.0,
+                measured: true,
+                deadline: Deadline {
+                    within: Duration::from_secs(60),
+                    basis: Basis::Floor,
+                },
+                record: None,
+                state: State::Waiting,
+            }
+        }
+
+        /// The steps `0..count`, each named by its number.
+        fn steps(results: &Path, count: usize) -> Vec<StepLine> {
+            (0..count)
+                .map(|number| StepLine {
+                    number: number.to_string(),
+                    deadline: Duration::from_secs(60),
+                    recorded: results.join(format!("{number}.recorded")),
+                    network: Network::Own,
+                })
+                .collect()
+        }
+
+        /// The programs of `layout`, a step and a key each, in order: each
+        /// placed after the step's programs before it.
+        fn planned(results: &Path, layout: &[(usize, String)]) -> Vec<Planned> {
+            let mut places: BTreeMap<usize, usize> = BTreeMap::new();
+            layout
+                .iter()
+                .map(|(step, key)| {
+                    let place = places.entry(*step).or_default();
+                    let program = waiting(results, *step, *place, key);
+                    *place += 1;
+                    program
+                })
+                .collect()
+        }
+
+        /// The tree's times of the programs' keys, `<key>\t<seconds>`.
+        fn times(rows: &[(&str, &str)]) -> Times {
+            let mut file = String::from("# kind: data\n# columns:\ttarget\ttest\tseconds\n");
+            for (key, seconds) in rows {
+                let _ = writeln!(file, "{PROGRAMS}\t{key}\t{seconds}");
+            }
+            Times::read(&file).expect("the times")
+        }
+
+        /// The share of part `index` of `count`, written into `into`.
+        fn share(index: usize, count: usize, times: &Times, into: &Path) -> Share {
+            Share {
+                part: Part::new(index, count).expect("a part"),
+                division: "affected/1".to_owned(),
+                times: times.clone(),
+                into: into.to_owned(),
+            }
+        }
+
+        /// Technique: error guessing -- the divisions' file in a directory
+        /// that is not there, the steps' shares in one, and a line
+        /// `atomos-json` refused. Oracle: each error names its file, or the
+        /// division its line was of.
+        #[test]
+        fn a_share_that_cannot_be_said_names_its_file() {
+            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let times = times(&[]);
+            let steps = steps(results.path(), 1);
+            let layout = [(0, "k".to_owned())];
+            let gone = results.path().join("gone");
+            let divisions = results.path().join("divisions");
+            let unwritten = |share: &Share, results: &Path| match shared(
+                share,
+                results,
+                &steps,
+                planned(results, &layout),
+            ) {
+                Err(Error::Written { path, .. }) => path,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(
+                unwritten(
+                    &share(1, 2, &times, &gone.join("divisions")),
+                    results.path()
+                ),
+                gone.join("divisions")
+            );
+            assert_eq!(
+                unwritten(&share(1, 2, &times, &divisions), &gone),
+                gone.join("0.parted")
+            );
+            let refused = atomos_json::from_str::<u8>("no number").expect_err("no number");
+            match said_line(&share(1, 2, &times, &divisions), Err(refused)) {
+                Err(Error::Json(division)) => assert_eq!(division, "affected/1"),
+                other => panic!("{other:?}"),
+            }
+        }
+
+        /// The lines of the file at `path`.
+        fn lines(path: &Path) -> Vec<String> {
+            std::fs::read_to_string(path)
+                .expect("written")
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        }
+
+        // Requirement: REQ-CI-6164, a part runs its share of the steps'
+        // programs, the heaviest by the tree's times first, each to the
+        // part that holds the least, and says the whole division and how
+        // many of each step's programs are its own. Technique: a worked
+        // example. Oracle: the longest-processing-time rule by hand.
+        #[test]
+        fn a_part_runs_its_share_of_the_programs_and_says_the_whole_division() {
+            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let into = results.path().join("divisions");
+            let layout = [
+                (0, "a target slow 000000000001".to_owned()),
+                (0, "a target quick 000000000002".to_owned()),
+                (1, "b target middle 000000000003".to_owned()),
+                (1, "b target new 000000000004".to_owned()),
+            ];
+            // slow 9, middle 5, quick 4; new unmeasured weighs as the
+            // longest, 9: slow -> 1 (9, 0); new -> 2 (9, 9); middle -> 1
+            // (14, 9); quick -> 2 (14, 13).
+            let times = times(&[
+                ("a target slow 000000000001", "9"),
+                ("a target quick 000000000002", "4"),
+                ("b target middle 000000000003", "5"),
+            ]);
+            let steps = steps(results.path(), 2);
+            let own = shared(
+                &share(1, 2, &times, &into),
+                results.path(),
+                &steps,
+                planned(results.path(), &layout),
+            )
+            .expect("shared");
+            let units: Vec<String> = own.iter().map(unit).collect();
+            assert_eq!(
+                units,
+                vec![
+                    "0.0 a target slow 000000000001".to_owned(),
+                    "1.0 b target middle 000000000003".to_owned(),
+                ]
+            );
+            let parted = |step: usize| {
+                std::fs::read_to_string(results.path().join(format!("{step}.parted")))
+                    .expect("its share said")
+            };
+            assert_eq!(parted(0), "1 2\n");
+            assert_eq!(parted(1), "1 2\n");
+            let written = lines(&into);
+            assert_eq!(written.len(), 1, "{written:?}");
+            let divided: Divided = atomos_json::from_str(&written[0]).expect("a division");
+            assert_eq!((divided.part, divided.of), (1, 2));
+            assert_eq!(divided.division.target, "affected/1");
+            assert_eq!(
+                divided.division.parts,
+                vec![
+                    vec![
+                        "0.0 a target slow 000000000001".to_owned(),
+                        "1.0 b target middle 000000000003".to_owned(),
+                    ],
+                    vec![
+                        "0.1 a target quick 000000000002".to_owned(),
+                        "1.1 b target new 000000000004".to_owned(),
+                    ],
+                ]
+            );
+            // A step none of whose programs is the part's says so.
+            let other = shared(
+                &share(2, 2, &times, &into),
+                results.path(),
+                &steps[..1],
+                planned(results.path(), &layout[..1]),
+            )
+            .expect("shared");
+            assert!(other.is_empty());
+            assert_eq!(parted(0), "0 1\n");
+        }
+
+        // Requirement: REQ-CI-6164, what a part ran to its end is said,
+        // and nothing it did not: a program never started, or one a
+        // signal to the run cut short, is not. Technique: partition by
+        // how a program ended. Oracle: the verdict's reading of `ran`.
+        #[test]
+        fn a_part_says_the_programs_it_ran_to_their_end() {
+            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let into = results.path().join("divisions");
+            let ended = |spawned: bool, cut_short: bool| State::Ended {
+                status: Status::Exited(0),
+                took: Duration::from_secs(1),
+                cores: 1.0,
+                spawned,
+                cut_short,
+                late: None,
+                ran: Duration::from_secs(1),
+            };
+            let mut programs = planned(
+                results.path(),
+                &[
+                    (0, "k one 1".to_owned()),
+                    (0, "k two 2".to_owned()),
+                    (0, "k three 3".to_owned()),
+                    (0, "k four 4".to_owned()),
+                ],
+            );
+            programs[0].state = ended(true, false);
+            programs[1].state = ended(false, false);
+            programs[2].state = ended(true, true);
+            ran_said(&share(1, 1, &Times::default(), &into), &programs).expect("said");
+            let said: Ran = atomos_json::from_str(&lines(&into)[0]).expect("a line of what ran");
+            assert_eq!(said.target, "affected/1");
+            assert_eq!(said.tests, vec!["0.0 k one 1".to_owned()]);
+        }
+
+        /// A layout of programs: each step's number and key, and each key's
+        /// time in tenths of a second, and a count of parts.
+        type Layout = (Vec<(usize, String)>, Vec<(String, u32)>, usize);
+
+        /// A layout of programs: up to five steps, keys of a small alphabet
+        /// (the same key in two steps among them), and their times, about
+        /// half of them measured; and a count of parts.
+        fn any_layout() -> impl Strategy<Value = Layout> {
+            (
+                proptest::collection::vec((0..5_usize, "[a-f]{1,3}"), 0..40),
+                proptest::collection::vec(0_u32..5_000, 40),
+                1..=crate::partition::MOST_PARTS,
+            )
+                .prop_map(|(layout, tenths, count)| {
+                    let keys: BTreeSet<String> =
+                        layout.iter().map(|(_, key)| key.clone()).collect();
+                    let measured = keys
+                        .into_iter()
+                        .zip(tenths)
+                        .filter(|(_, tenths)| tenths % 2 == 0)
+                        .collect();
+                    (layout, measured, count)
+                })
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            // Requirement: REQ-CI-6164, every program of the steps runs in
+            // exactly one part, whatever the steps and the count, each part
+            // dividing alike without asking the others, and no part holds
+            // more than the mean of the parts and the longest program.
+            // Technique: property over arbitrary steps. Oracle: the
+            // partition's definition and Graham's bound.
+            #[test]
+            fn every_program_runs_in_exactly_one_part((layout, measured, count) in any_layout()) {
+                let results = tempfile::tempdir().expect("a directory of the test's own");
+                let rows: Vec<(String, String)> = measured
+                    .iter()
+                    .map(|(key, tenths)| (key.clone(), format!("{}.{}", tenths / 10, tenths % 10)))
+                    .collect();
+                let rows: Vec<(&str, &str)> =
+                    rows.iter().map(|(key, seconds)| (key.as_str(), seconds.as_str())).collect();
+                let times = times(&rows);
+                let steps = steps(results.path(), 5);
+                let all: Vec<String> =
+                    planned(results.path(), &layout).iter().map(unit).collect();
+                let mut seen: Vec<String> = Vec::new();
+                let mut divisions = BTreeSet::new();
+                let weight = |name: &str| {
+                    let key = name.split_once(' ').map_or(name, |(_, key)| key);
+                    times.weight(PROGRAMS, key)
+                };
+                let total: u64 = all.iter().map(|name| weight(name)).sum();
+                let longest = all.iter().map(|name| weight(name)).max().unwrap_or(0);
+                for index in 1..=count {
+                    let into = results.path().join(format!("divisions-{index}"));
+                    let own = shared(
+                        &share(index, count, &times, &into),
+                        results.path(),
+                        &steps,
+                        planned(results.path(), &layout),
+                    )
+                    .expect("shared");
+                    let load: u64 = own.iter().map(|program| weight(&unit(program))).sum();
+                    prop_assert!(
+                        load * count as u64 <= total + longest * count as u64,
+                        "{load} of {total} over {count} parts, the longest {longest}"
+                    );
+                    seen.extend(own.iter().map(unit));
+                    let divided: Divided =
+                        atomos_json::from_str(&lines(&into)[0]).expect("a division");
+                    prop_assert_eq!(divided.part, index);
+                    divisions.insert(atomos_json::to_string(&divided.division).expect("json"));
+                    for (number, _) in steps.iter().enumerate() {
+                        let text = std::fs::read_to_string(
+                            results.path().join(format!("{number}.parted")),
+                        )
+                        .expect("its share said");
+                        let in_step = layout.iter().filter(|(step, _)| *step == number).count();
+                        let mine = own.iter().filter(|program| program.step == number).count();
+                        prop_assert_eq!(text, format!("{mine} {in_step}\n"));
+                    }
+                }
+                prop_assert_eq!(divisions.len(), 1, "the parts divided otherwise");
+                let unique: BTreeSet<&String> = seen.iter().collect();
+                prop_assert_eq!(seen.len(), all.len());
+                prop_assert_eq!(unique, all.iter().collect::<BTreeSet<_>>());
+            }
         }
     }
 }

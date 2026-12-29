@@ -23,6 +23,9 @@ cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask ci --part 1/2 effect # part 1 of 2 of the effect stage, on one machine
+cargo xtask ci --tier feature --part 1/2   # part 1 of 2 of stage 2: every job, and the archive
+cargo xtask ci --tier feature --part 2/2 --archive <run>/archive   # part 2: its share, from part 1's programs
+cargo xtask rerun <run> <test> --archive <run>/archive/<stage>  # a part's red repeated on another machine
 cargo xtask parts verdict <run> <run>  # the one exit code over every part's run
 cargo xtask ci land-verdict <tree> <onto> <run>...  # whether the runs prove the tree for the landing's tier
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
@@ -956,10 +959,10 @@ are divided by the longest-processing-time rule over their measured times,
 the longest first, each to the part that holds the least time so far, the
 lowest part on a tie, so that no part holds more than the mean of the parts
 and the longest test (Graham, 1969). The times are the tree's own,
-[`ci/effect-times.tsv`](../ci/effect-times.tsv): each test's median of its
+[`ci/test-times.tsv`](../ci/test-times.tsv): each test's median of its
 last five passed runs in the tier, the same statistic the stage orders its
 tests by, written by `cargo xtask parts times <history> <tier>
-<crate>/<target>...` from a machine's history -- that of the machine that
+<programs' history> <programs' tier> <crate>/<target>...` from a machine's history -- that of the machine that
 ran the most of the tier's effect runs, its rows copied as written -- and
 never read from the machine a part runs on. So two machines given the same tree and the same count reach
 the same division without asking each other. A test the file does not hold
@@ -1005,6 +1008,168 @@ test alone took 2562 s, beside a sum of 36,656 s, 1,745 s per machine where
 21 run at once. Two parts halve the sum, not that test. Until the longest
 tests are shortened or split (the block after classtestcost), landing
 lines run the stage whole; the parts are its groundwork.
+
+## The feature tier in parts
+
+Stage 2 runs whole on one machine, or as `n` parts on `n` machines at
+once (decision 0424 point 2, roadmap M0.606):
+
+```sh
+cargo xtask ci --tier feature --part 1/2                        # on one build VM
+cargo xtask ci --tier feature --part 2/2 --archive <part 1's run>/archive   # on another
+cargo xtask ci land-verdict <tree> <onto> <run of part 1> <run of part 2>
+```
+
+A later part starts once the first part's archive jobs have ended and
+their archive lies on its machine at the path it is handed -- the queue's
+to carry; the first part goes on with its own jobs meanwhile. A part that
+finds no archive there, or one without the set of steps it records, fails
+each step saying so, never running a step it did not take.
+
+**Every test job in parts.** The jobs that run test programs -- affected,
+mechanism, coverage's one measurement and flakes -- divide them among the
+parts; every other job of the tier runs whole in the first part, and the
+later parts run the dividing jobs alone (`atomos_ci::plan::of_part`).
+Each set of test steps a stage runs together divides its programs by the
+effect stage's rule: the longest-processing-time rule over the tree's own
+measured times, the longest first, each to the part that holds the least so
+far, so that no part holds more than the mean of the parts and the longest
+program. The times are [`ci/test-times.tsv`](../ci/test-times.tsv), the
+effect stage's file made general: its rows of target `programs` hold each
+test program's median of its last five passed runs in the tier, by the key
+the machines' histories keep it under (`<package> <build> <program>
+<arguments>`), written by the same call, `cargo xtask parts times
+<history> <tier> <programs' history> <programs' tier> <crate>/<target>...`,
+from a machine's `programs.tsv` in the directory and tier named for them --
+each half from the machine and tier that ran the most of it, the whole file
+written at once -- never read from the machine a part runs on.
+The flakes rounds divide their programs by the same rule, each weighing
+one: the rounds are bounded by their budget, not by a program's time, and
+the histories time the test steps' programs by keys that name no round's
+program -- so each part repeats as many, give or take one. Each program is in exactly one part by construction (a
+property test over arbitrary programs and counts); every part writes the
+whole division of each batch into its events and the programs it ran to
+their end, and the verdict holds the two to each other.
+
+**Built once.** The first part plans an archive job before each stage
+whose programs it builds -- `affected/archive`, `mechanism/archive`,
+`coverage/archive`, `flakes/archive` -- in the stage's own build
+directory, so that the stage's own job waits for it there. The archive job
+records and builds every step as the stage would, and writes each batch
+into `<run>/archive/<stage>` (`atomos_ci::programs::archive`) instead of
+running it: the steps' recordings, the steps as the runner is handed them,
+the job's environment, and every file the programs start or read -- the
+test programs, the binaries their tests start by `CARGO_BIN_EXE_<name>`,
+the libraries beside them, a workspace crate's build-script output a test
+reads by `OUT_DIR`, a measurement's links -- each copied once, by its
+device, inode and time of writing, so that a file a later build replaced
+is a copy of its own. Every part's stage job, the first's too, takes the
+archive (`ATOMOS_CI_ARCHIVE`, which the driver sets from `--archive` or
+the first part's run): it records nothing, builds nothing, lays each
+batch out at the very paths it was built at, writes each recording with
+the binaries as they now lie and with its own job's environment in place
+of the writer's (cargo's variables of a program kept as recorded), and
+runs its share. A part refuses an archive of another tree, toolchain,
+workspace or target directory, each difference named, and lays nothing
+out. The parts' coverage: each part measures its share and keeps its
+export in its run's `coverage/`, and the land-verdict judges the change's
+lines over every part's together (`cargo xtask coverage` over the
+union); the coverage breaker, the feature-gated tests and the passes of
+`ci/obsolete.tsv` run whole in the first part.
+
+**One archive a machine.** The archive of one tree is 191 GB (below), so
+a machine keeps its newest run's alone: as a run starts, every earlier
+run's `<run>/archive` in its build directory is removed with the runs'
+directories it prunes (`atomos_ci::run::pruned`) -- but never one a run
+still reads. Every run that writes or takes an archive holds it read, a
+shared `flock(2)` on its `held` file, for as long as it runs, and a later
+part takes that lock on the archive it is handed before it prunes; the
+removal takes the lock alone, at once, and leaves an archive whose lock
+another holds (`atomos_ci::programs::archive::unread_removed`). A reader
+that is no run -- the queue carrying the archive to the later parts, a
+`cargo xtask rerun --archive` by hand -- holds the same lock while it
+reads: `flock -s <run>/archive/held <command>`.
+The run directories without their archives are 16 KiB to 48 MiB, the
+recordings of the programs most of the most (build5 and build7,
+2026-12-29), and the newest fifty are kept (`atomos_ci::run::KEPT_RUNS`).
+
+cargo-nextest's archive (`cargo nextest archive`, `--archive-file`,
+`--workspace-remap`) is the prior art. Taken from it: the programs with a
+file of how each is started, the binaries their tests start, the build
+scripts' output, and a key held before anything is laid out. Not taken:
+nextest remaps the workspace and the target directory to where the reader
+holds them, which leaves `env!("CARGO_MANIFEST_DIR")` and every other
+compiled-in path naming the writer's places -- atomos's tests use them
+throughout -- so here the reader lays every file out at the path the
+writer read it from, and a build VM holds a gate's tree at the same path as
+every other (`vm-gate.sh`).
+
+**Order.** Within a part, the runner starts its share in the measured
+order stage 2 already uses (stage2order): the longest program first, by the
+machine's own history.
+
+**What the verdict needs of the parts.** Each part's run directory
+whole, its `events.jsonl` and its `coverage/` -- the export of the share
+it measured, `measured.lcov`, and its passes of the tests
+`ci/obsolete.tsv` leaves out -- where the verdict is asked: `vm-gate.sh`
+brings a green run's events home, never its `coverage/`, so carrying it
+is the queue's, with the archive. And the verdict is asked in a checkout
+at the parts' own path: an export names each file by its absolute path,
+and the coverage judge reads only the files below the checkout it judges
+in, so a checkout elsewhere finds no file the measure names.
+
+**The verdict.** `cargo xtask ci land-verdict <tree> <onto> <run>...`
+proves the parts together: the first part ran every job of the tier's
+plan with its archive jobs, the later parts the jobs that divide their
+tests, each part once of one division, each batch's division the same in
+every part and each part's programs ran its share; a part missing is a
+red. A test step that must find tests is judged over every part's count:
+each part says how many tests its share of the step found
+(`cargo xtask parts counted <tests> <step>`, written beside its
+divisions), and a step none of whose parts found one is a red, as it is
+in a run of the whole -- a part alone cannot tell, as its share may hold
+none of the programs that run the step's tests. A part's red repeats on another machine from the archive
+(`cargo xtask rerun <run> <test> --archive <run>/archive/<stage>`): its
+program is laid out at the path it ran from, and an archive of another
+tree than the working tree's is refused.
+
+**How many parts.** Three, once the archive reaches the later parts'
+machines in time -- the fewest whose tier stayed under the QEMU stage's
+2,965 s (above, "The effect stage in parts") in every run. Measured
+2026-12-29 (tierparts) on build VMs of the lane class, D64ads_v7, beside
+other lanes' work (64 cores, their load 43 to 188): each part run in turn
+on one VM, the tier's wall read as though the parts had run at once --
+the first part's, or the moment its archive jobs ended and the longest
+later part after it, whichever is later -- three runs each, the first
+on a VM from cold:
+
+| Parts | Each run's wall (s) | Built by (s) |
+| --- | --- | --- |
+| 1, whole | 3,345; 6,934; 2,765 | -- |
+| 2 | 3,013; 3,443; 2,618 | 1,232; 1,572; 188 |
+| 3 | 2,121; 1,872; 1,480 | 1,079; 211; 229 |
+| 4 | 3,587; 3,507; 1,684 | 1,598; 226; 332 |
+
+The build is the first part's archive jobs: from cold, 41 to 51 % of
+the parts' wall; warm, 6 to 20 %. The walls swung with the machines'
+load -- the whole tier took 2,765 s under a load of 75 and 6,934 s
+under 144 -- and one, two or four parts stayed under the QEMU stage's
+in one run of three; three parts did in all three. The archive of one tree is
+191 GB -- the coverage build's programs 108 GB, the affected tests' 78
+GB, the flakes rounds' 6 GB. The build VMs reach no machine but this
+host, at 34 MB/s from a VM and 11.8 MB/s to one: carried that way, the
+archive takes over six hours to one later part, longer than the whole
+tier. Until the queue's machines share a store or reach each other, the
+tier runs whole, and the parts are the groundwork.
+
+The figures' limits: they come from two trees, neither the one that
+landed -- three and four parts and the first runs of one and two from
+290bdd995ee7, the later runs of one and two from 5dbd6ea4d6fd, where one
+tree was asked -- and on 290bdd995ee7 the first part's coverage job
+stopped at the feature-gated pass, so the first part's wall there is
+understated by that pass; the machines were shared with other lanes'
+work. The count waits for a measurement on the queue's own machines, one
+tree, before it is relied on (roadmap M0.606).
 
 ## The host's tools, checked first
 
