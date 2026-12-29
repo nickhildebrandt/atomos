@@ -284,7 +284,7 @@ impl<'a, S> Tree<'a, S> {
         }
         let value = attributes::normalised(written)?;
         Ok(match self.types.get(&(element, attribute.name)) {
-            Some(true) => attributes::tokenized(value),
+            Some(true) => attributes::tokenised(value),
             _ => value,
         })
     }

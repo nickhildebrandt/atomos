@@ -128,7 +128,7 @@ const IN_INTO: (u32, u32) = (60, 560);
 /// field held and which part of it was selected, and what the text area
 /// held, as its script wrote them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Said {
+struct PageLine {
     event: String,
     password: String,
     selected: String,
@@ -136,7 +136,7 @@ struct Said {
 }
 
 /// Every line the page said so far, in order.
-fn page_lines(port: u16, key: &Path) -> Vec<Said> {
+fn page_lines(port: u16, key: &Path) -> Vec<PageLine> {
     let lines = as_ada(
         port,
         key,
@@ -148,13 +148,13 @@ fn page_lines(port: u16, key: &Path) -> Vec<Said> {
 
 /// A console line of the page's, read: what follows `COPIEDSECRETS ` up to
 /// ` end`.
-fn said_line(line: &str) -> Option<Said> {
+fn said_line(line: &str) -> Option<PageLine> {
     let (_, rest) = line.split_once("COPIEDSECRETS ")?;
     let (rest, _) = rest.split_once(" end")?;
     let (event, rest) = rest.split_once(" password=")?;
     let (password, rest) = rest.split_once(" selected=")?;
     let (selected, into) = rest.split_once(" into=")?;
-    Some(Said {
+    Some(PageLine {
         event: event.to_owned(),
         password: password.to_owned(),
         selected: selected.to_owned(),
@@ -165,8 +165,8 @@ fn said_line(line: &str) -> Option<Said> {
 /// Waits until the page says a line after the first `seen` whose event
 /// begins with one of `events`, and returns it with the count of lines up
 /// to it.
-fn until_the_page_says(port: u16, key: &Path, seen: usize, events: &[&str]) -> (Said, usize) {
-    let wanted = |line: &Said| events.iter().any(|event| line.event.starts_with(event));
+fn until_the_page_says(port: u16, key: &Path, seen: usize, events: &[&str]) -> (PageLine, usize) {
+    let wanted = |line: &PageLine| events.iter().any(|event| line.event.starts_with(event));
     let lines = as_ada_until(
         port,
         key,
@@ -180,7 +180,7 @@ fn until_the_page_says(port: u16, key: &Path, seen: usize, events: &[&str]) -> (
                 .any(|line| wanted(&line))
         },
     );
-    let all: Vec<Said> = lines.lines().filter_map(said_line).collect();
+    let all: Vec<PageLine> = lines.lines().filter_map(said_line).collect();
     let (index, line) = all
         .iter()
         .enumerate()
@@ -342,7 +342,7 @@ pub(crate) fn nothing_is_copied_out_of_a_password_field(machine: &Machine, port:
     drag(&mut qmp_of(machine), IN_PASSWORD, IN_INTO, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (released, next) = until_the_page_says(port, key, seen, &["mouseup:0@"]);
-    let during: Vec<Said> = page_lines(port, key)
+    let during: Vec<PageLine> = page_lines(port, key)
         .into_iter()
         .skip(seen)
         .take(next - seen)

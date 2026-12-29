@@ -184,13 +184,15 @@ fn a_system_call_or_none(word: &str) -> bool {
 }
 
 /// The value of `field` in `entry`, or the empty word.
-fn of<'a>(entry: &'a Entry, field: &atomos_journal::entry::FieldName) -> &'a str {
+fn entry_field<'a>(entry: &'a Entry, field: &atomos_journal::entry::FieldName) -> &'a str {
     entry.get(field.word()).map_or("", String::as_str)
 }
 
 /// How long `entry` says its app did not answer.
 fn unanswered(entry: &Entry) -> u128 {
-    of(entry, &UNANSWERED_MS).parse().unwrap_or_default()
+    entry_field(entry, &UNANSWERED_MS)
+        .parse()
+        .unwrap_or_default()
 }
 
 /// Whether `entry` was said as `message`.
@@ -217,7 +219,7 @@ fn one_hang(outside: &Entry, inside: &Entry) -> bool {
     let (seen, felt) = (stood(outside), stood(inside));
     said_as(outside, &APP_DID_NOT_ANSWER)
         && said_as(inside, &MAIN_LOOP_DID_NOT_ANSWER)
-        && of(outside, &APP_ID) == of(inside, &APP_ID)
+        && entry_field(outside, &APP_ID) == entry_field(inside, &APP_ID)
         && seen.start() <= felt.end()
         && felt.start() <= seen.end()
 }
@@ -241,9 +243,9 @@ fn hangs(entries: &[Entry]) -> usize {
 /// reached the quarter second open: not answered yet, and said then, not
 /// as late as a second.
 fn said_open(entry: &Entry) -> bool {
-    of(entry, &APP_ID) == APP
+    entry_field(entry, &APP_ID) == APP
         && said_as(entry, &APP_DID_NOT_ANSWER)
-        && of(entry, &ANSWERED) == "no"
+        && entry_field(entry, &ANSWERED) == "no"
         && (UNANSWERED.as_millis()..UNANSWERED_LONG.as_millis()).contains(&unanswered(entry))
 }
 
@@ -349,7 +351,7 @@ fn stopped_and_given(
     given.give(machine);
     let open = journal.until("the Calculator's hang, said open", since, said_open);
     assert!(
-        of(&open, &AWAITED)
+        entry_field(&open, &AWAITED)
             .split(' ')
             .any(|awaited| awaited == given.word())
             && open.get("PRIORITY").map(String::as_str) == Some("5"),
@@ -370,12 +372,12 @@ fn stopped_given_and_continued(
     let since = stopped_and_given(machine, journal, (port, key, root), unit, given);
     in_a_second(port, key, unit, "SIGCONT");
     let late = journal.until("the Calculator's late answer", since, |entry| {
-        of(entry, &APP_ID) == APP
+        entry_field(entry, &APP_ID) == APP
             && said_as(entry, &APP_DID_NOT_ANSWER)
-            && of(entry, &ANSWERED) == "yes"
+            && entry_field(entry, &ANSWERED) == "yes"
     });
     assert!(
-        of(&late, &AWAITED)
+        entry_field(&late, &AWAITED)
             .split(' ')
             .any(|awaited| awaited == given.word())
             && unanswered(&late) >= UNANSWERED_LONG.as_millis(),
@@ -418,14 +420,16 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let since = stopped_and_given(machine, &mut journal, (port, key, root), &unit, Given::Key);
     in_a_second(port, key, &unit, "SIGCONT");
     let late = journal.until("the Calculator's late answer", since, |entry| {
-        of(entry, &APP_ID) == APP
+        entry_field(entry, &APP_ID) == APP
             && said_as(entry, &APP_DID_NOT_ANSWER)
-            && of(entry, &ANSWERED) == "yes"
+            && entry_field(entry, &ANSWERED) == "yes"
     });
     assert!(
-        of(&late, &ANSWERED) == "yes"
-            && of(&late, &AWAITED).split(' ').any(|given| given == "press")
-            && of(&late, &VISIBLE) == "yes"
+        entry_field(&late, &ANSWERED) == "yes"
+            && entry_field(&late, &AWAITED)
+                .split(' ')
+                .any(|given| given == "press")
+            && entry_field(&late, &VISIBLE) == "yes"
             && unanswered(&late) >= UNANSWERED_LONG.as_millis()
             && late.get("PRIORITY").map(String::as_str) == Some("4"),
         "the compositor said the Calculator's hang otherwise: {late:#?}"
@@ -452,7 +456,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let held = journal.until(
         "the Calculator's own word of its main loop",
         since,
-        |entry| of(entry, &APP_ID) == APP && said_as(entry, &MAIN_LOOP_DID_NOT_ANSWER),
+        |entry| entry_field(entry, &APP_ID) == APP && said_as(entry, &MAIN_LOOP_DID_NOT_ANSWER),
     );
     as_ada(
         port,
@@ -461,9 +465,9 @@ pub(crate) fn an_app_that_hangs_is_recorded(
         "the Calculator could not be given the processor again",
     );
     assert!(
-        HANDLERS.contains(&of(&held, &HANDLER))
-            && a_system_call_or_none(of(&held, &SYSTEM_CALL))
-            && !of(&held, &WAIT_CHANNEL).is_empty()
+        HANDLERS.contains(&entry_field(&held, &HANDLER))
+            && a_system_call_or_none(entry_field(&held, &SYSTEM_CALL))
+            && !entry_field(&held, &WAIT_CHANNEL).is_empty()
             && unanswered(&held) >= UNANSWERED.as_millis()
             && held.get("_SYSTEMD_USER_UNIT") == Some(&unit)
             && !held.contains_key(AWAITED.word()),
@@ -481,13 +485,13 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let since = stopped_and_given(machine, &mut journal, (port, key, root), &unit, Given::Key);
     in_a_second(port, key, &unit, "SIGKILL");
     let never = journal.until("the Calculator's unanswered ping", since, |entry| {
-        of(entry, &APP_ID) == APP
-            && of(entry, &ANSWERED) == "no"
+        entry_field(entry, &APP_ID) == APP
+            && entry_field(entry, &ANSWERED) == "no"
             && said_as(entry, &APP_DID_NOT_ANSWER)
             && unanswered(entry) >= UNANSWERED_LONG.as_millis()
     });
     assert!(
-        of(&never, &AWAITED)
+        entry_field(&never, &AWAITED)
             .split(' ')
             .any(|given| given == "press")
             && unanswered(&never) >= UNANSWERED_LONG.as_millis(),

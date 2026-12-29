@@ -427,8 +427,8 @@ fn attribute_list<'a>(rest: &mut Rest<'a>, types: &mut Types<'a>) -> Result<(), 
         if !rest.spaced() {
             return Err(misread(rest));
         }
-        let tokenized = attribute_type(rest)?;
-        types.entry((element, attribute)).or_insert(tokenized);
+        let tokenised = attribute_type(rest)?;
+        types.entry((element, attribute)).or_insert(tokenised);
         if !rest.spaced() {
             return Err(misread(rest));
         }
@@ -448,7 +448,7 @@ fn attribute_list<'a>(rest: &mut Rest<'a>, types: &mut Types<'a>) -> Result<(), 
     }
 }
 
-/// An attribute's type (productions 54 to 59): `CDATA`, a tokenized type,
+/// An attribute's type (productions 54 to 59): `CDATA`, a tokenised type,
 /// a notation's names or an enumeration of name tokens; whether it is
 /// other than `CDATA`.
 fn attribute_type(rest: &mut Rest<'_>) -> Result<bool, Invalid> {
@@ -657,7 +657,8 @@ mod tests {
             " a [<!ATTLIST a b NOTATION (n | m) #FIXED 'n' c NMTOKENS 'a &amp; b'>]>",
             " a [<!ATTLIST a>]>",
         ] {
-            let declared = document_type(text).unwrap_or_else(|error| panic!("{text:?}: {error}"));
+            let declared = document_type(text)
+                .unwrap_or_else(|error| panic!("{text:?}: {}", atomos_error::said(&error)));
             assert_eq!((declared.name, declared.length), ("a", text.len()));
         }
         let declared = document_type(
