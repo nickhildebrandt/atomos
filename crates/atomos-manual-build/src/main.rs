@@ -33,10 +33,13 @@
 //! icon pack is drawn from, taken in from its release (decision 0393);
 //! every file of the repository generated from the tree, written again or
 //! compared with what its generator writes (`ci/generated.tsv`,
-//! STD-STRUCT-15); and a release of Rust's verified by its signed
-//! manifest, for the CI's toolchain snapshot, whose scheduled job runs a
-//! copy of this program outside any checkout (roadmap M0.279): that task
-//! alone reads no target directory.
+//! STD-STRUCT-15); a release of Rust's verified by its signed manifest,
+//! for the CI's toolchain snapshot, whose scheduled job runs a copy of
+//! this program outside any checkout (roadmap M0.279); and the template
+//! engine's work on three templates pinned in this program, which the
+//! bench runs itself, in the release's own build of this program, and
+//! counts (`engine`; roadmap M0.166, measurement 0517). Those two read no
+//! target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -51,6 +54,7 @@
 mod compliance;
 mod corpora;
 mod desktop;
+mod engine;
 mod generated;
 mod icons;
 mod intrusion_rules;
@@ -446,6 +450,9 @@ enum Error {
     /// The traffic generator's corpus's.
     #[error(transparent)]
     IntrusionTraffic(#[from] intrusion_traffic::Error),
+    /// The template engine's pinned templates'.
+    #[error(transparent)]
+    Engine(#[from] engine::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -517,6 +524,16 @@ enum Task {
         /// Its signature, the `.asc` beside it.
         signature: PathBuf,
     },
+    /// `__engine render`: one of the template engine's templates pinned in
+    /// this program compiled and rendered a number of times, as its caller
+    /// does, for the bench to count: reads no target directory, no modules
+    /// and no file.
+    Engine {
+        /// Which template.
+        template: engine::Template,
+        /// How many times.
+        times: u32,
+    },
 }
 
 /// The command `invocation` names run, where it is one of this program's,
@@ -554,6 +571,14 @@ fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
             return said(
                 rust::verify(&manifest, &signature, std::time::SystemTime::now())
                     .map(|release| output.answer(&format!("{release}\n"))),
+                output,
+            );
+        }
+        Task::Engine { template, times } => {
+            return said(
+                engine::rendered(template, times).map(|made| {
+                    output.answer(&format!("{times} rendering(s), {made} bytes the last\n"));
+                }),
                 output,
             );
         }
@@ -758,6 +783,22 @@ fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
         return Ok(Some(Task::Rust {
             manifest: operand(invocation, 0)?,
             signature: required(invocation, &declared::SIGNATURE)?,
+        }));
+    }
+    if is(&declared::ENGINE_RENDER) {
+        let name: String = required(invocation, &declared::TEMPLATE)?;
+        let times: std::num::NonZeroU32 = required(invocation, &grammar::TIMES)?;
+        // The tree's choice is the templates' names: a name it takes that
+        // is none is a fault of the tree.
+        let Some(template) = engine::Template::named(&name) else {
+            return Err(Misread::Unreadable {
+                of: declared::TEMPLATE.spelled(),
+                why: format!("{name} is no template of this program's"),
+            });
+        };
+        return Ok(Some(Task::Engine {
+            template,
+            times: times.get(),
         }));
     }
     built_task(invocation)
