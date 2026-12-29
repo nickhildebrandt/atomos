@@ -1385,6 +1385,7 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
         "recorded open, to be said"
     );
     let _earlier = world.session.take_said();
+    let _presented = world.session.take_presented();
     let mut lines = Vec::new();
     let mut detail = Recording::default();
     world.session.say_said(
