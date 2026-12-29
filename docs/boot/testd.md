@@ -2313,8 +2313,14 @@ keeper of its own clock: the daemon stops its time service
 (`atomos-time.service`, `atomos-time-steer.socket` and
 `atomos-time-steer.service`), which would steer the clock as well, and
 holds the prober's clock to a true clock itself, one way on either clock:
-it sets it to the true time at every time request `serve-time` hands on and
-every second besides (`clock_settime(2)`), marks the kernel's clock
+it steps it by how far the true clock is ahead of it, read against it,
+at every time request `serve-time` hands on and every second besides
+(`clock_adjtime(2)`'s `ADJ_SETOFFSET`) -- a length, which the kernel adds
+to the clock as it is when the step is made, never a time read before, so
+that a prober held off its processor after that reading is not left
+behind by the hold (inferred, and not reproduced, to be the cause of the
+clocked tests' step a poll late with 21 machines on a host, 2026-12-28;
+M5.276) -- marks the kernel's clock
 synchronised (`clock_adjtime(2)`: its status rewritten empty -- unsynchronised
 no more, no leap second, its own discipline off -- no frequency correction,
 its errors 10 ms), and writes the record anew. Which clock is true is the one thing that differs:
@@ -2322,11 +2328,13 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
 - **On the real clock**, the hypervisor's, `/dev/ptp_kvm`, read by the
   daemon's own reader (`PTP_SYS_OFFSET`, which every PTP clock answers, the
   narrowest of five readings taken: a window of microseconds, far inside
-  the 10 ms the clock is kept to): the host's, which the machine's follows
-  too. Between two settings the prober's clock runs at
-  the hypervisor's pace, and a flood's span is read off the prober's
-  monotonic clock. The world serves the host's time from the daemon's first
-  setting on, with no keeper of the prober's to converge first.
+  the 10 ms the clock is kept to), each against the prober's clock in the
+  one call: the host's, which the machine's follows too, its step whole
+  however long the prober is held. Between two steps the prober's clock
+  runs at the hypervisor's pace, and a flood's span is read off the
+  prober's monotonic clock. The world serves the host's time from the
+  daemon's first step on, with no keeper of the prober's to converge
+  first.
 - **On the virtual clock** no clock outside the machine keeps pace with its
   own, which leaps to its next timer whenever it idles and runs at its
   instructions' pace while it works
@@ -2346,8 +2354,13 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
   second of the host's, under a second where it works and up to a minute
   where it idles
   ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
+  The answer is read against the prober's clock as it comes, so the step
+  mends a hold after that reading alone: a hold between the answer's coming
+  and the reading still leaves the clock behind by it, as how late the
+  answer came does (the harness's query of QEMU, up to 325 ms in
+  measurement 0120).
 
-On either, the time it sets, records and answers is the true time moved by
+On either, the time it steps to, records and answers is the true time moved by
 the world file's `offset`, where a test hands one: one reading, so that the
 prober's clock and the world's time servers never disagree.
 

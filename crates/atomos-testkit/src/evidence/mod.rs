@@ -1131,6 +1131,27 @@ fn export_entries(export: &[u8]) -> Vec<Vec<Field>> {
     entries
 }
 
+/// The entries of the journal `export`, read as a record reads them, each
+/// its fields' names and values as text: what a test reads of the journal
+/// a machine wrote ([`crate::qemu::JOURNAL`]), its debug entries among them.
+#[must_use]
+pub fn journal_entries(export: &[u8]) -> Vec<Vec<(String, String)>> {
+    export_entries(export)
+        .into_iter()
+        .map(|entry| {
+            entry
+                .into_iter()
+                .map(|field| {
+                    (
+                        String::from_utf8_lossy(&field.name).into_owned(),
+                        String::from_utf8_lossy(&field.value).into_owned(),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// The journals in the workspace `workspace`: every file named
 /// `journal.export` or `<machine>.journal.export` under it, in the order of
 /// their paths, found as [`consoles_in`] finds consoles.
