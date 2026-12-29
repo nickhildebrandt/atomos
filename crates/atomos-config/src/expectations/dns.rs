@@ -17,7 +17,7 @@ use super::{
 };
 use crate::schema::Config;
 use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution, TLS_PORT};
-use crate::schema::networks::Role;
+use crate::schema::networks::Served;
 
 /// The names the world answers, by what each is for.
 pub(super) const REACHED: &str = world::REACHED.0;
@@ -606,7 +606,7 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
 /// while it still waits, rather than after every resolver it could ask has
 /// timed out.
 fn alone(config: &Config) -> Vec<Expectation> {
-    if !config.provides_a_network()
+    if !config.resolves_for_a_network()
         || config
             .networks
             .iter()
@@ -891,13 +891,12 @@ fn of_the_project(config: &Config) -> Vec<Expectation> {
 /// the running machine, or the absence of any, because a file that says
 /// where to ask proves nothing about whether anybody answers (§7).
 fn itself(config: &Config) -> Vec<Expectation> {
-    // Decided by the roles: the first network this machine runs, when it runs
-    // one, and otherwise the first it joins -- or by the `dns` block, where
-    // it runs a resolver it provides no network for.
+    // Decided by the roles: the first network this machine runs and serves
+    // the DNS of, when it serves one (roadmap M3.172), and otherwise the
+    // first it is on -- or by the `dns` block, where it runs a resolver it
+    // serves no network's DNS with.
     let Some(decided_by) = config
-        .networks
-        .iter()
-        .find(|network| network.role.value == Role::Provider)
+        .first_serving(Served::Dns)
         .or_else(|| config.networks.first())
     else {
         return Vec::new();
@@ -967,7 +966,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
     // A machine that provides no network runs its resolver for its `dns`
     // block, which says so.
     let origin = match resolution {
-        Resolution::Local(Forwarding::Upstream(block)) if !config.provides_a_network() => {
+        Resolution::Local(Forwarding::Upstream(block)) if !config.resolves_for_a_network() => {
             Origin::written(
                 "dns.upstream",
                 block

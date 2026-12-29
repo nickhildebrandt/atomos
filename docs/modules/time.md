@@ -14,7 +14,11 @@ atomos's own ([decision 0207](../decisions/0207-the-time-service.md)). A
 machine that runs a network (`role: provider`) keeps it the same way and
 also serves it there, with a fourth process of the same program,
 `atomos-time serve`, because the DHCP option [`kea`](kea.md) hands out
-says "the clock is here", and something has to be there.
+says "the clock is here", and something has to be there -- unless the
+network's `without` leaves its time out (roadmap M3.172,
+[networks](networks.md#the-services-of-a-network-one-by-one)); then neither
+the server nor the option is there. Its names cannot be left out without
+it: the clock is asked for by the name the resolver answers.
 
 It matters more than it sounds. A network of machines that disagree about
 the time is one where every certificate is arguable, every log is

@@ -28,11 +28,15 @@ project says of each network and of the domain:
   | Only joins networks, by DHCP or PPPoE, or at a fixed address on a network the project's machine runs, with no `dns` block | What its networks name | `/etc/resolv.conf` is a link to the file NetworkManager writes under `/run`, so that NetworkManager, confined, never writes into `/etc`; beside a fixed address, its profile names the address of the network's provider, whose resolver knows the project's names. No resolver of its own runs |
   | Holds fixed addresses on networks nobody here runs, none its way out, and has no `dns` block | Nobody | The same link, and nothing in the file it points at |
 - **Where the resolver forwards to** — the `dns` block, written by `unbound`.
-- **Every `provider` network served**: its names by [`unbound`](unbound.md),
-  its subdomain answered here, and where it has a pool, addresses by
-  [`kea`](kea.md), with a router, a resolver and a clock. A `consumer` network gets nothing,
-  and that is the claim worth making: a DHCP server on somebody else's uplink
-  breaks their network and is invisible from ours.
+- **Every `provider` network served**, by default with everything atomos
+  serves on a network and each service left out on its own
+  ([below](#the-services-of-a-network-one-by-one)): its names by
+  [`unbound`](unbound.md), its subdomain answered here, its time by
+  [`time`](time.md), and where it has a pool, addresses by [`kea`](kea.md),
+  with a router, and the resolver and the clock that are served there. A
+  `consumer` network gets nothing, and that is the claim worth making: a DHCP
+  server on somebody else's uplink breaks their network and is invisible
+  from ours.
 - **On a client of a network kept apart** -- a network a machine of the
   project provides and keeps its clients apart on, the standard (Q-492) --
   the agent observes it for a device that reaches this machine directly,
@@ -76,7 +80,7 @@ The build log shows it as these steps, in this order:
 | `Configure DNS forwarding (Unbound): <a>, <b>`, or `… over TLS: …` | A `dns` block exists: the machine asks its own resolver | Where the machine asks is one fact about the machine |
 | `Configure DNS for this machine's own names alone (Unbound): it has no way out` | The machine provides a network and has no way out (Q-268) | The same fact, with nobody to ask |
 | `Configure DHCP (Kea) on: <a>, <b>` | A `provider` network has `dhcp` | Kea is one server for every network it hands addresses out on; on a member of a router pair the step also says each network's failover, a line each |
-| `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+| `Configure DHCP and DNS for network <name>`, `Configure DNS for …` without a pool, or `Configure DHCP for …` where `without` leaves its DNS out | Once per `provider` network that serves its names or hands addresses out | Adding a second network does not redo the first, because each has its own cache key |
 | `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
 | `Observe <network>, <network> for a device that reaches this machine directly` | The machine is a client of a network a machine of its project provides and keeps apart | One file for the machine, `/etc/atomos/isolation` -- each such network and its provider's address there -- and the observer's unit |
 | `Observe <way out>, <way out> for a network that overlaps what a tunnel carries` | A way out takes its address by DHCP and a tunnel of the machine carries anything (attack-r7-1) | One file for the machine, `/etc/atomos/overlap` -- each such way out and each tunnel's prefixes -- and the observer's unit |
@@ -107,6 +111,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
 | `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
+| `without` | list of `dns`, `ntp` | nothing left out | no | What its provider does not serve on it of all atomos serves on a network ([below](#the-services-of-a-network-one-by-one)): `[ntp]`, its time; `[dns, ntp]`, its names and its time -- `dns` alone is refused, as the clock is asked for by the name the resolver answers. DHCP is left out by leaving out `dhcp`, and `dhcp` here is refused; so are an empty list, a service twice, a `subdomain` beside `dns`, and the field on a network nobody of the project provides | Yes |
 
 **The machine's**, in its file under `networks`:
 
@@ -145,6 +150,46 @@ and everything [`unbound`](unbound.md#parameters) and
 [`kea`](kea.md#parameters) decide about a served network. The schema's own account is in
 [networks say what this machine is, not which socket](../schema/README.md#networks-say-what-this-machine-is-not-which-socket).
 
+## The services of a network, one by one
+
+A network a machine of the project provides is served everything atomos
+serves on a network: addresses (DHCP, where its `dhcp` run is written), its
+names (DNS) and its time (NTP) -- the best by default, nobody has to choose
+(the owner, 2026-12-22 20:21). Each is left out on its own (20:19; roadmap
+M3.172), DNS and NTP by naming them in the network's `without`, DHCP by
+leaving out its run. A part left out is the person's own business: atomos
+neither configures nor connects what takes its place. What follows from one
+left out is said once, by the one set every reader asks
+(`Network::served` in `atomos-config`):
+
+| Left out | What goes with it |
+| --- | --- |
+| DHCP | Kea for the network, its opening on 67/udp, and what names its leases |
+| DNS | the resolver's file of the network, its openings on 53, its subdomain and the names of its leases ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)), the project's DNS allowances there -- and, once it is built, the DNS bypass closure (M5.61); the network's DHCP tells its clients the project's own resolvers instead -- each machine of the project on it whose service speaks `dns` there, at its address -- or none; the project's machines there are told no resolver of the provider's, and the provider asks its own resolver only for its `dns` block's sake |
+| NTP | the time server there, its opening on 123/udp and NTS's, the clock the network's DHCP names, and the clock the project's machines there ask first |
+
+The time service needs the resolver on its network: its clients ask for the
+clock by the name its certificate is for (NTS, Q-263), which the resolver
+answers -- so `without: [dns]` alone is refused, and `[dns, ntp]` leaves both
+out, until a network can name the resolver its machines ask instead
+(roadmap M3.361). No other variant exists ("nicht auf die Spitze treiben").
+
+**Each network's services are one machine's, across the project**
+([decision 0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md)
+point 1, the owner's CD-F6 (a)). What serves a network takes a control of
+it: `control:dhcpv4@<network>`, `dns@`, `ntp@` for what its provider serves,
+`mdns-reflection@` where a router reflects there, and `dhcpv4@` or `dhcpv6@`
+for a service of the person's that speaks DHCP or DHCPv6 there -- the
+protocols whose clients find a server by a broadcast every server answers.
+Every machine's claims are judged together once the project is assembled,
+and two holders of one control are refused, naming both where each is
+written: two DHCP servers on one network both answer its clients, and which
+answers first decides what a client is told. Atomos's part of a router pair
+is the pair's, one holder; a service on a member is that member's. The way out is to leave
+atomos's part out -- its `dhcp`, or its `without` -- or to keep the other
+from the network. A service that speaks DNS or NTP takes no control: a
+client asks it only where it is told to.
+
 ## Prerequisites
 
 - **Needs** [`networkmanager`](networkmanager.md) on its machine (Q-464): it
@@ -175,11 +220,12 @@ and everything [`unbound`](unbound.md#parameters) and
 ## Declared ports
 
 This module opens nothing itself. [`firewall`](firewall.md) reads the same
-block and opens, on the interface of each `provider` network and nowhere else:
-53/udp and 53/tcp for the resolver (see [`unbound`](unbound.md#declared-ports)),
-67/udp for DHCP (see [`kea`](kea.md#declared-ports), which Kea's packet socket
-does not pass through), and 123/udp for the clock
-(see [`time`](time.md#declared-ports)). A `consumer` network gets no opening.
+block and opens, on the interface of each `provider` network and nowhere
+else, what is served there: 53/udp and 53/tcp for the resolver (see
+[`unbound`](unbound.md#declared-ports)), 67/udp for DHCP (see
+[`kea`](kea.md#declared-ports), which Kea's packet socket does not pass
+through), and 123/udp for the clock (see [`time`](time.md#declared-ports)) --
+none of what the network's `without` leaves out. A `consumer` network gets no opening.
 On a member of a router pair, each network the pair hands addresses out on
 -- provided, with `dhcp` -- also opens 8001/tcp from the partner's address
 alone, for the DHCP failover

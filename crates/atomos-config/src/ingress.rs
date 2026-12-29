@@ -49,7 +49,7 @@ use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::NETWORKS;
 
 use crate::error::{Anchor, Contradiction, Error};
-use crate::schema::networks::{Fixed, Network, Role};
+use crate::schema::networks::{Fixed, Network, Role, Served};
 use crate::schema::{Config, at};
 
 /// Each interface the program is attached to, in the networks' order, each
@@ -157,7 +157,7 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                 .address
                 .value
                 .fixed()
-                .filter(|_| provides && network.dhcp.is_some())
+                .filter(|_| network.serves(Served::Dhcp))
                 .map(Fixed::first);
             if subnet.is_some() {
                 protections.insert(Protection::Dhcp);

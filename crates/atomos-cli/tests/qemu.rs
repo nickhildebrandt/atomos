@@ -216,6 +216,10 @@ mod host_taken;
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]
 mod answered;
+// Two DHCP servers of one project's machines on one network, refused; one
+// left out, booted (roadmap M3.172).
+#[path = "qemu/handed_out.rs"]
+mod handed_out;
 // The same router measured in the real world (measurement 0176), behind the
 // `real-world` feature.
 #[path = "qemu/real_world.rs"]
