@@ -165,7 +165,7 @@ impl NtpAssociationMode {
     }
 
     /// The three bits the wire carries it as.
-    const fn to_bits(self) -> u8 {
+    pub(crate) const fn to_bits(self) -> u8 {
         match self {
             Self::Reserved => 0,
             Self::SymmetricActive => 1,
