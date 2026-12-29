@@ -203,6 +203,28 @@ pub(crate) const RULE: Rule = Rule {
     // held to the one form, `said`'s, read against the oracle of what a
     // report and a text are; measurement 0182 counts it a project rule.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "error",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "expect_err",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "format",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "panic",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "to_string",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -318,6 +340,16 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
     // part of the check one): no secret reaches the journal through a
     // foreign cause's message.
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "secret",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: SECRET_PLACES,

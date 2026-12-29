@@ -843,6 +843,10 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
             the ledger keeps its entry; commit by commit, the ledger only grows and no cause it \
             held enters again",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "rs",
+        unreached: Some(crate::classes::CARGO),
+    }],
     places: &[LIST, LEDGER],
     compared: Some(Compared {
         subject: LEDGER,
@@ -871,6 +875,24 @@ pub(crate) const SECURITY: ChangeRule = ChangeRule {
             whose trace names requirements of the specification all outside the security \
             characteristic",
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "bin",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "lib",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "M0",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "security",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     places: SECURITY_PLACES,
     compared: None,
     held: Some(unguarded),

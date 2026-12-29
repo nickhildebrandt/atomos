@@ -43,7 +43,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{self, is_test};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Construction, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SCHEMA-1";
@@ -596,7 +596,21 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every type the reader reads from text is reached from a file a person writes, \
             through fields each read by its own type, and its description destructures it \
             whole, every field serde reads bound by its name and given to a `Field::of`",
-    class: Class::Construction,
+    // The trait a type read from text is described by, whose description
+    // destructures it whole: a field it does not name does not compile.
+    class: Class::Construction(&[Construction::Item(
+        "atomos_config::schema::registry::Described",
+    )]),
+    spellings: &[
+        crate::Spelling {
+            text: "derive",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "serde",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+    ],
     set: Set::Lint,
     // Reached from a root, matched to the tree: a type's finding rests on
     // every file that reads it.
