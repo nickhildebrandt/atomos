@@ -2315,9 +2315,14 @@ The base's first list of sources was the images' package closures, and it
 lacked what atomos's own programs link beyond them: Giac and its
 libraries, jemalloc, liblz4 (archreview-r23 §7; the debianexit report
 §1.6). So the list is data of the line now, `atomos-base-line`'s
-`data/list.yaml` (its form `atomos_recipe::list`, roadmap M24.8), and
-every program of atomos's that ships is held to it by the libraries its
-`DT_NEEDED` names.
+`data/list.yaml` (its form `atomos_recipe::list`, roadmap M24.8): every
+program of atomos's that ships is held to it by the libraries its
+`DT_NEEDED` names, and every example image by the sources of its packages,
+as its build record names them -- so that no source the images carry
+leaves Debian without its disposition (archreview-r43: of the sources of
+four real images, 142 had none, among them netbase's `/etc/services`, the
+public suffix list and the tools units call by name, which no `DT_NEEDED`
+shows).
 
 An entry is a source, by the name an image's build record knows it by --
 its Debian source package's, while images are laid from Debian's packages
@@ -2325,10 +2330,15 @@ its Debian source package's, while images are laid from Debian's packages
 that build it, an image's or the toolchain's, one at least -- a source may
 be built by several, as Debian's `linux` is the kernel's headers and the
 kernel, and a recipe is one source's; **`planned`**, the roadmap row that
-is to write its recipe, with the libraries that recipe will ship;
-**`replaced`**, the decision that puts atomos's own in its place, with the
-libraries atomos's programs link of it until then (the own interface
-library in place of the GNOME stack, D-20261226-1736); **`module`**, built
+is to write its recipe, with the libraries that recipe will ship -- and,
+for a source the base keeps only because others link it, those sources
+(`linked_by`), each one the base keeps: it leaves with the last of them
+(GLib, which PipeWire, BlueZ and others link); **`replaced`**, the
+decision that puts atomos's own in its place, the roadmap row that builds
+that and, once it exists, its crate (`crate`), with the libraries
+atomos's programs link of it until then (the own interface library in
+place of GTK, libadwaita and the drawing beneath them, D-20261226-1736);
+**`module`**, built
 from its pinned source by a module's own recipe and laid by that module,
 with the recipe -- one the build registers
 (`atomos_base_line::module_recipes`), its release pinned by its content and
@@ -2339,42 +2349,65 @@ M24.14); **`finished`**,
 taken finished from its project, with the decision -- and no package of
 the hosts beside it, which would be Debian's build of it; **`host`**, it stays
 on the build hosts and reaches no image, with the decision (dpkg's tools
-for the command line's own package, decision 0069). Beside it,
-**`development`** names the build hosts' packages of `ci/tools.tsv` that
+for the command line's own package, decision 0069); **`left_out`**, an
+image's packages bring it today and no image laid from the recipes will,
+with its reason in the recipes' one vocabulary of justification -- a
+decision; a roadmap row, the one whose recipe leaves it out by a switch,
+whose own program takes its place, or M24.29 for Debian's machinery of
+packages, which the exit from Debian leaves behind; or a measurement --,
+but never a departure from a decision still open, which leaves nothing
+out until its owner rules, nor an upstream's citation, which names a line
+of a release the list names none of, and never with a package of the
+hosts beside it, whose development files a program is built against. A plan or a
+replacement of a source an image carries need name no library. Beside a
+source left out or replaced, **`asked`** names the examples that still ask
+for one of its packages by name and the brief that changes them. Beside
+any, **`development`** names the build hosts' packages of `ci/tools.tsv` that
 carry its headers, its links or its tools today, which the base's SDK
 takes off the hosts -- Debian's LLVM 19 among them, planned under M24.8,
 whose official release from the base replaces it (the r51 addendum).
 
 What the list answers is which source provides a library: the source whose
 recipe ships a file by that name in the line's library directory -- a file
-or a link of its runtime part -- or whose plan, replacement or module's
-recipe names it. A library laid in a directory of its own provides nothing
-to the loader's search, one rule for systemd's private library and
-Chromium's own Vulkan loader in `/usr/lib/chromium` ([Chromium](#chromium));
-laid in the library directory beside another source's, it is refused. It is
-refused where a library or a development package would be two sources',
-where an entry names a recipe the line does not have or a module's recipe
-the build registers none of, and where a recipe of the line is no entry's.
+or a link of its runtime part -- or whose plan or module's recipe names it.
+A library laid in a directory of its own provides nothing to the loader's
+search, one rule for systemd's private library and Chromium's own Vulkan
+loader in `/usr/lib/chromium` ([Chromium](#chromium)); laid in the library
+directory beside another source's, it is refused. It is refused where a
+library or a development package would be two sources', where an entry
+names a recipe the line does not have or a module's recipe the build
+registers none of, where a recipe of the line is no entry's, and where a
+source kept for its linkers names one the base does not keep -- the
+refusal names those that still link it.
 
-A planned or a replaced library counts as provided until the base is laid
-from the recipes (the coordinator's ruling of 2026-12-27): the list says
-what the base is to have. Those no recipe of the line ships yet are
-counted: the effect stage prints them by program, and their number is kept
+An entry is **settled** once nothing it says waits (the coordinator's
+ruling of 2026-12-29): a replacement is not while the row that builds it
+is below 100, and no entry is while an example still asks for what it
+takes away. A replaced source provides no library: while its replacement
+is to stand, C-RECIPES-3 holds its row open and the libraries atomos's
+programs link of it are awaited, counted among the unbuilt; once the row
+is done, the entry names its crate, which the workspace has, and no
+library, so that a program that still links one lacks it.
+
+A planned library counts as provided until the base is laid from the
+recipes (the coordinator's ruling of 2026-12-27): the list says what the
+base is to have. Those no recipe of the line ships yet, and those a
+replacement still to stand takes away, are counted: the effect stage prints them by program, and their number is kept
 beside the list, `atomos_base_line::UNBUILT`, which may only fall -- the
 stage fails where the programs need more, and where they need fewer until
 the number is lowered to their count. From the first image laid from the
 recipes (`base::lay`'s first caller), a planned library is no provider
 (M24.8).
 
-Three checks hold the list to the rest of the repository:
+Four checks hold the list to the rest of the repository:
 
 - **C-RECIPES-1, the effect stage**
   (`crates/atomos-cli/tests/qemu/provided.rs`) reads every program of
   atomos's table that an image carries or a machine's test runs -- the
   programs the stage builds, as they ship -- by the one ELF reader, and
-  fails naming each program and each library no source provides -- before
+  fails naming each program and each library the base lacks -- before
   an image is laid without it -- and where the count of those only planned
-  or replaced is not `UNBUILT`. A `module` library is provided and not
+  or awaited from a replacement is not `UNBUILT`. A `module` library is provided and not
   counted: it is built today, from its pin, and the number is what still
   comes from Debian. The entry's libraries are held equal to the sysroot's
   pin of its recipe (`crates/atomos-base-line/tests/list.rs`), which
@@ -2385,7 +2418,34 @@ Three checks hold the list to the rest of the repository:
   `ci/tools.tsv`, as Debian Policy 8.4 names a development package, is one
   an entry names, and every package an entry names is a package row there;
 - **C-RECIPES-3, the roadmap** (`crates/atomos-base-line/tests/list.rs`):
-  every plan names a row of it whose Done column is below 100.
+  every plan, and every source left out by a row, names a row of it whose
+  Done column is below 100; a replacement whose row is done names its
+  crate, which the workspace has, and no library;
+- **C-RECIPES-4, the example images**
+  (`crates/atomos-cli/tests/qemu/warmed.rs`): each example's own test of
+  the effect stage builds it from a checkout, reads every machine's build
+  record by the build's own reader of records
+  (`atomos_engine::recorded::Recorded::sources`: each package's `Source`,
+  as dpkg keeps it, or its own name where dpkg names none), and fails
+  naming each source the list has no entry for, with the machines that
+  carry it. A source a package was built using (`Built-Using`) is none of
+  its own: its code is the building source's, whose recipe takes it. And
+  each machine's file is read for the packages it asks for by name -- its
+  `packages`, its services' `package` --: one whose source the list leaves
+  out or replaces fails, unless its entry names the example in `asked`,
+  and an `asked` that names an example no longer asking fails as well.
+
+What none of the four holds: an entry that no example image carries any
+more, that no program of atomos's links and that is kept for no linker --
+a plan of a source whose last caller left -- passes the reader,
+C-RECIPES-3 and C-RECIPES-4 for good, a dead plan on an open row. Before
+the list held every source of the example images, the reader refused a
+plan or a replacement that named no library (`Malformed::ForNothing`);
+that cannot hold now, since a source an image carries is reason enough
+for an entry. Holding it takes one test that sees every example's records
+at once: the per-example tests see one each, and the release tier's cache
+test, which builds them all, must keep its red meaning the cache (M24.8,
+**Left**).
 
 The first reading of every release program's `DT_NEEDED` (2026-12-27,
 develop cd29e401d4) found eight sources that no roadmap row named among
@@ -2393,11 +2453,13 @@ its recipes: libglvnd, tpm2-tss, libinput, libxkbcommon, cairo, pango,
 gdk-pixbuf and graphene. The rows were amended on the coordinator's ruling
 of 2026-12-27: libglvnd is built with Mesa (M24.17), tpm2-tss with the
 system recipes (M24.19), libinput and libxkbcommon by M24.22, which the
-GNOME stack left for the own interface library (D-20261226-1736); GLib,
-GTK, libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
-beneath GTK are `replaced` in the list. GStreamer's core and base set are
-`replaced` by decision 0399 since 2026-12-29: atomos Media takes their
-place, and no recipe builds GStreamer, gst-plugins-rs or orc.
+GNOME stack left for the own interface library (D-20261226-1736); GTK,
+libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
+beneath GTK are `replaced` in the list, and GLib is planned under M24.22
+for the foreign programs that link it (the coordinator's ruling of
+2026-12-29). GStreamer's core and base set are `replaced` by decision 0399
+since 2026-12-29: atomos Media takes their place (M22.214), and no recipe
+builds GStreamer, gst-plugins-rs or orc.
 
 ## Caveats
 
