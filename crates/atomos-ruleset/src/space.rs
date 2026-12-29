@@ -581,9 +581,19 @@ impl Atoms {
         self.without(other).is_empty()
     }
 
-    /// Its atoms, in order.
+    /// Its atoms, in order: a word at a time, each of its set bits taken
+    /// lowest first, not every atom of the dimension asked in turn.
     pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.size).filter(|atom| self.contains(*atom))
+        self.words.iter().enumerate().flat_map(|(index, word)| {
+            let mut rest = *word;
+            std::iter::from_fn(move || {
+                (rest != 0).then(|| {
+                    let bit = rest.trailing_zeros() as usize;
+                    rest &= rest - 1;
+                    index * 64 + bit
+                })
+            })
+        })
     }
 }
 
