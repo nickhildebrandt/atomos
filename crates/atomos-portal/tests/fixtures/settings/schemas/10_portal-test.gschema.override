@@ -1,3 +1,6 @@
-# A default for the desktop atomos names, as a vendor's override gives one.
+# Defaults for the desktop atomos names, as a vendor's override gives them.
+[org.gnome.desktop.interface:atomos]
+gtk-theme='Adwaita-dark'
+
 [org.gnome.desktop.wm.preferences:atomos]
 button-layout='appmenu:minimize,close'
