@@ -38,16 +38,7 @@ use proptest::prelude::{
     BoxedStrategy, Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
 };
 
-use common::{node, path, reason, unit, valid_name};
-
-/// The structured value `form` is.
-fn structured_of(form: Form) -> Structured {
-    Structured::new(form).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-fn line(text: &str) -> Line {
-    Line::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
+use common::{line, node, path, reason, structured_of, unit, valid_name};
 
 fn section(text: &str) -> SectionName {
     SectionName::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -488,7 +479,7 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                     "exclusive path:/etc/group",
                     "exclusive path:/etc/passwd",
                 ],
-                &["contributions accounts"],
+                &["contributions accounts", "source-date"],
                 &[],
             ],
             Place::Computed,
