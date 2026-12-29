@@ -267,6 +267,11 @@ pub(crate) struct World<S: Screen = Headless> {
     /// How many steps in a row found the session's time already reached
     /// ([`World::step`]).
     unmoved: u32,
+    /// The empty directory the session places its clients' processes and
+    /// ends their apps' units under unless a test names its own: Force
+    /// Quit reaches nothing of the machine the test runs on (CONTRIBUTING
+    /// §7), whatever unit the test runs in.
+    _unplaced: tempfile::TempDir,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -408,11 +413,18 @@ impl<S: Screen> World<S> {
     /// `session` and its client on `connection`, introduced -- on
     /// `stepped` already, where the test moves the screen's clock.
     fn of_client(
-        session: Session<S>,
+        mut session: Session<S>,
         connection: Connection,
         queue: EventQueue<Told>,
         stepped: Option<Stepped>,
     ) -> Self {
+        let unplaced = tempfile::tempdir().expect("an empty directory");
+        session
+            .desktop_mut()
+            .place_units_under(atomos_compositor::desktop::Placing {
+                processes: unplaced.path().to_owned(),
+                groups: unplaced.path().to_owned(),
+            });
         let mut world = Self {
             session,
             connection,
@@ -420,6 +432,7 @@ impl<S: Screen> World<S> {
             told: Told::default(),
             stepped,
             unmoved: 0,
+            _unplaced: unplaced,
         };
         world.introduce();
         world
