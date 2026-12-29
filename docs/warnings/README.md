@@ -222,6 +222,7 @@ Each held entry's own impact:
 | [`state-in-memory`](state-in-memory.md) | low |
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | high |
+| [`pool-headroom-lowered`](pool-headroom-lowered.md) | medium |
 | [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | low |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
@@ -488,6 +489,7 @@ space of the identifiers here.
 | [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | operational | -- |
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
 | [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | reliability | A pool survives fewer failed disks than the standard | held until acknowledged | pool |
+| [`pool-headroom-lowered`](pool-headroom-lowered.md) | reliability | A pool keeps a written share of itself free, not its medium's | held until acknowledged | pool |
 | [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | reliability | A dataset keeps only some of its metadata twice | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |

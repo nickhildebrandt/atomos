@@ -299,6 +299,7 @@ it is one of a closed set, `block` where it holds others.
 | `pools.accelerate.sync` | standard | boolean | the installation's plan's, by the disks it finds |
 | `pools.accelerate.reads` | fact | boolean | none: never the plan's own |
 | `pools.encrypted` | standard | boolean | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
+| `pools.headroom` | standard | share | a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made (Q-509) |
 | `pools.external` | fact | boolean | false |
 | `pools.datasets` | list | list of block | none: no dataset of the operator's own on it |
 | `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |

@@ -1,0 +1,9 @@
+#!/bin/sh
+# A stand-in for `atomos-pools` in the tests of the backup's programs, asked
+# `shared` alone, as a hub's delegation asks it: the call recorded. The
+# share it sets is reckoned by atomos-zfs-model's `Room::beside` and
+# `Room::shared`, tested there, and set through libzfs on a hub's machine
+# (the QEMU test of a hub's pulls).
+set -eu
+[ "${1-}" = shared ] || { echo "usage: atomos-pools shared <pool> <dataset>..." >&2; exit 2; }
+echo "atomos-pools $*" >> "$S/calls"

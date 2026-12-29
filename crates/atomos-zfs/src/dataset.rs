@@ -44,6 +44,28 @@ pub enum Property {
     /// path kept of where it stood, for its sender to resume from
     /// ([`crate::Zfs::send_resumed`]), `ZFS_PROP_RECEIVE_RESUME_TOKEN`.
     ResumeToken,
+    /// `refreservation`, in bytes, `0` for none,
+    /// `ZFS_PROP_REFRESERVATION`.
+    Refreservation,
+    /// `reservation`, in bytes, `0` for none, `ZFS_PROP_RESERVATION`.
+    Reservation,
+    /// `compression`, by its name, `ZFS_PROP_COMPRESSION`.
+    Compression,
+    /// `atime`, `on` or `off`, `ZFS_PROP_ATIME`.
+    Atime,
+    /// `xattr`, by its name, `ZFS_PROP_XATTR`.
+    Xattr,
+    /// `acltype`, by the first name OpenZFS's table gives its value --
+    /// `posix` for what `posixacl` names too -- `ZFS_PROP_ACLTYPE`.
+    Acltype,
+    /// `setuid`, `on` or `off`, `ZFS_PROP_SETUID`.
+    Setuid,
+    /// `devices`, `on` or `off`, `ZFS_PROP_DEVICES`.
+    Devices,
+    /// `mountpoint`: a path, `legacy` or `none`, `ZFS_PROP_MOUNTPOINT`.
+    Mountpoint,
+    /// `canmount`: `on`, `off` or `noauto`, `ZFS_PROP_CANMOUNT`.
+    Canmount,
 }
 
 impl Property {
@@ -54,7 +76,39 @@ impl Property {
             Self::Used => ffi::ZFS_PROP_USED,
             Self::Available => ffi::ZFS_PROP_AVAILABLE,
             Self::ResumeToken => ffi::ZFS_PROP_RECEIVE_RESUME_TOKEN,
+            Self::Refreservation => ffi::ZFS_PROP_REFRESERVATION,
+            Self::Reservation => ffi::ZFS_PROP_RESERVATION,
+            Self::Compression => ffi::ZFS_PROP_COMPRESSION,
+            Self::Atime => ffi::ZFS_PROP_ATIME,
+            Self::Xattr => ffi::ZFS_PROP_XATTR,
+            Self::Acltype => ffi::ZFS_PROP_ACLTYPE,
+            Self::Setuid => ffi::ZFS_PROP_SETUID,
+            Self::Devices => ffi::ZFS_PROP_DEVICES,
+            Self::Mountpoint => ffi::ZFS_PROP_MOUNTPOINT,
+            Self::Canmount => ffi::ZFS_PROP_CANMOUNT,
         }
+    }
+
+    /// The property ZFS names `name`, among those atomos reads; none for
+    /// any other.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "keystatus" => Self::KeyStatus,
+            "used" => Self::Used,
+            "available" => Self::Available,
+            "refreservation" => Self::Refreservation,
+            "reservation" => Self::Reservation,
+            "compression" => Self::Compression,
+            "atime" => Self::Atime,
+            "xattr" => Self::Xattr,
+            "acltype" => Self::Acltype,
+            "setuid" => Self::Setuid,
+            "devices" => Self::Devices,
+            "mountpoint" => Self::Mountpoint,
+            "canmount" => Self::Canmount,
+            _ => return None,
+        })
     }
 }
 
@@ -153,7 +207,7 @@ fn for_room(refused: Error, property: &str) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::for_room;
+    use super::{Property, for_room};
     use crate::raw::ffi;
     use crate::{Error, LibraryCode};
 
@@ -186,5 +240,36 @@ mod tests {
             for_room(Error::Nul("a".to_owned()), "reservation"),
             Error::Nul(_)
         ));
+    }
+
+    /// Verifies: decision 0054 and zfs-tuning §12.2 (each property of the
+    /// root atomos gives a pool read back through ZFS's own library, by
+    /// the name `zfs get` takes). Technique: decision table over every name
+    /// and one ZFS has that atomos does not read. Oracle: `zfs_prop_t` of
+    /// OpenZFS 2.4.5's `<sys/fs/zfs.h>`, as the generated binding says it.
+    #[test]
+    fn a_property_is_read_by_the_number_zfs_gives_its_name() {
+        for (name, number) in [
+            ("keystatus", ffi::ZFS_PROP_KEYSTATUS),
+            ("used", ffi::ZFS_PROP_USED),
+            ("available", ffi::ZFS_PROP_AVAILABLE),
+            ("refreservation", ffi::ZFS_PROP_REFRESERVATION),
+            ("reservation", ffi::ZFS_PROP_RESERVATION),
+            ("compression", ffi::ZFS_PROP_COMPRESSION),
+            ("atime", ffi::ZFS_PROP_ATIME),
+            ("xattr", ffi::ZFS_PROP_XATTR),
+            ("acltype", ffi::ZFS_PROP_ACLTYPE),
+            ("setuid", ffi::ZFS_PROP_SETUID),
+            ("devices", ffi::ZFS_PROP_DEVICES),
+            ("mountpoint", ffi::ZFS_PROP_MOUNTPOINT),
+            ("canmount", ffi::ZFS_PROP_CANMOUNT),
+        ] {
+            assert_eq!(
+                Property::named(name).map(Property::number),
+                Some(number),
+                "{name}"
+            );
+        }
+        assert_eq!(Property::named("quota"), None);
     }
 }

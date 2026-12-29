@@ -73,6 +73,7 @@ use std::ffi::{CString, c_int};
 use std::path::Path;
 
 use atomos_zfs_model::encryption::Encryption;
+use atomos_zfs_model::made::Made;
 use atomos_zfs_model::names::Snapshot;
 use atomos_zfs_model::nvlist::{self, NvList, Value};
 use atomos_zfs_model::pin;
@@ -385,13 +386,17 @@ impl Zfs {
     }
 
     /// The filesystem `name` made, never mounted (`lzc_create()`,
-    /// `<libzfs_core.h>`): where `key` is given, its own encryption root,
-    /// of the encryption `key.0`, wrapped by the raw key `key.1`, handed
-    /// over from memory -- `keyformat=raw`, `keylocation=prompt`, and no
-    /// file ever holds the key. The kernel reads the encryption and the
-    /// key's format as the numbers of its own enumerations
-    /// (`dsl_crypto_params_create_nvlist()`, `module/zfs/dsl_crypt.c`), and
-    /// they are handed as those.
+    /// `<libzfs_core.h>`), with each of `made`: where `key` is given, its
+    /// own encryption root, of the encryption `key.0`, wrapped by the raw
+    /// key `key.1`, handed over from memory -- `keyformat=raw`,
+    /// `keylocation=prompt`, and no file ever holds the key. The kernel
+    /// reads the encryption and the key's format as the numbers of its own
+    /// enumerations (`dsl_crypto_params_create_nvlist()`,
+    /// `module/zfs/dsl_crypt.c`), and they are handed as those; each of
+    /// `made` as [`Made::properties`] types it. A property the kernel
+    /// refuses -- a reservation the pool has no room for -- refuses the
+    /// making, the dataset made for it destroyed again; one cut between the
+    /// two is left made without it (`zfs_ioc_create()`).
     ///
     /// # Errors
     ///
@@ -399,7 +404,12 @@ impl Zfs {
     /// [`Error::Kernel`], with the kernel's reason; [`Error::Nul`]; a list
     /// that cannot be handed over.
     #[doc(alias = "lzc_create")]
-    pub fn make(&self, name: &str, key: Option<(Encryption, &[u8])>) -> Result<(), Error> {
+    pub fn make(
+        &self,
+        name: &str,
+        key: Option<(Encryption, &[u8])>,
+        made: &[Made],
+    ) -> Result<(), Error> {
         let named = c_string(name)?;
         let properties = match key {
             Some((_, wrapping)) if wrapping.len() != WRAPPING_KEY => {
@@ -414,7 +424,7 @@ impl Zfs {
                 .with("keylocation", Value::String("prompt".to_owned())),
             None => NvList::new(),
         };
-        let properties = list(&properties)?;
+        let properties = list(&atomos_zfs_model::made::listed(properties, made))?;
         match self
             .library
             .make(&named, &properties, key.map(|(_, wrapping)| wrapping))
@@ -1173,7 +1183,7 @@ mod tests {
             fn made(&self, name: &str, encrypted: bool) -> Dataset {
                 let dataset = self.dataset(name);
                 let key = encrypted.then_some((Encryption::Aes256Gcm, KEY.as_slice()));
-                if let Err(error) = self.zfs.make(dataset.as_str(), key) {
+                if let Err(error) = self.zfs.make(dataset.as_str(), key, &[]) {
                     panic!("{dataset} was not made: {}", atomos_error::said(&error));
                 }
                 dataset

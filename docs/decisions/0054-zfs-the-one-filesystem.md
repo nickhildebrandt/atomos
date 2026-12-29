@@ -285,6 +285,27 @@ initramfs needs no ZFS and no key is unlocked early.
 > no longer carried in the UKI or held in memory. What follows from it here
 > stands: ZFS holds the pools and never the system.
 
+> **Amended 2026-12-29** (poolhardening; archreview-r7 R7-4, r14 R14-8, r28
+> R28-9; Q-509, Q-370, Q-499): every pool's root has `setuid=off` and
+> `devices=off` beside the properties above, so that a dataset mounted by
+> a person's own `zfs mount`, a check's `mount -t zfs` or a copy restored
+> honours no set-user-ID file and no device node; every pool atomos creates
+> keeps its headroom, `<pool>/atomos-headroom`, an empty dataset whose
+> `refreservation` is a tenth of its room on rotational disks and a
+> twentieth on flash, made once by its first import and judged by the room
+> watch; and a pool is created with its role's `failmode` -- `continue` on
+> disks anybody can take out, `wait` elsewhere, never `panic` -- each
+> state of each role answered in one table
+> ([storage](../modules/storage.md#each-pool-by-its-role-in-every-state)),
+> both modes measured with a member gone under a writer
+> ([measurement 0529](../measurements/0529-what-a-pool-does-in-each-state-by-its-role.md)).
+> A dataset that holds people's files -- one the configuration declares --
+> is made with `normalization=formD`, which takes `utf8only=on`, so that a
+> name and its other Unicode form are one file (the owner's
+> D-20261224-0145, -0146); one that holds programs' data is made as ZFS
+> makes one. A name that is no UTF-8 is refused there; the names of a ZIP
+> archive from Windows or macOS are read as UTF-8 (measurement 0529).
+
 - **The source is upstream OpenZFS**, its current stable release series
   (Q-371), from the project's signed release tarball, whose key atomos
   carries by fingerprint. It is **the named exception to §12c's rule that

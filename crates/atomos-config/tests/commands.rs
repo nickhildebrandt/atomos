@@ -22,6 +22,11 @@ const PROGRAMS: &[(&str, &str)] = &[
     // Debian's: every image a claim is asked of carries it in atomos's test
     // layer.
     (atomos_config::expectations::reading::TESTD, "atomos-testd"),
+    // The pools' program, by its path: a pool's reservations and properties
+    // read back through ZFS's library (`storage:reserved`,
+    // `storage:properties`). No package of Debian's: every image with a
+    // pool carries it.
+    (atomos_config::schema::storage::CHECKER, "atomos-pools"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),

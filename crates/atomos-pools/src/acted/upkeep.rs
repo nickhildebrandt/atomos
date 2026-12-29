@@ -8,14 +8,17 @@
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::message::pools::{POOL_ROOM_NOT_RESERVED, POOL_SCRUBBED};
-use atomos_pools_model::acts::Told;
-use atomos_pools_model::acts::upkeep::{self, Journal, Room};
+use atomos_journal::message::pools::{POOL_ROOM_NOT_RESERVED, POOL_SCRUBBED, POOL_SHARE_GIVEN};
+use atomos_pools_model::Machine;
+use atomos_pools_model::acts::upkeep::{self, Room};
+use atomos_pools_model::acts::{Told, properties};
+use atomos_pools_model::headroom::{self, Share};
 use atomos_zfs::Zfs;
+use atomos_zfs::dataset::Property;
 
 /// The room each dataset of `room` keeps on the pool `pool` set as its
-/// `reservation`, the journal's as `journal` says: one refused for room
-/// asked once more after the frees the pool defers are free
+/// `reservation`, the journal's for `journals` journals: one refused for
+/// room asked once more after the frees the pool defers are free
 /// ([`Zfs::settled`]), one the pool still has no room for said, and the
 /// unit failed, the rest set all the same.
 ///
@@ -24,14 +27,14 @@ use atomos_zfs::Zfs;
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn reserved(
     zfs: &Zfs,
-    (pool, journal): (&str, Journal),
+    (pool, journals): (&str, u64),
     room: &[(String, Room)],
     told: &mut Told,
 ) -> Result<(), String> {
     let size = zfs.pool(pool).map_err(|why| said(&why))?.size();
     let size = sized(pool, size)?;
     for (one, kept) in room {
-        let bytes = kept.bytes(size, journal);
+        let bytes = kept.bytes(size, journals);
         let set = zfs.settled(pool, || {
             zfs.dataset(one)
                 .and_then(|dataset| dataset.set("reservation", &bytes.to_string()))
@@ -44,6 +47,122 @@ pub(super) fn reserved(
         }
     }
     Ok(())
+}
+
+/// The room each dataset of `room` keeps on the pool `pool` read back --
+/// its `reservation` -- and judged against what [`reserved`] sets, the
+/// journal's for `journals` journals ([`upkeep::kept`]): a claim's check.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn kept(
+    zfs: &Zfs,
+    (pool, journals): (&str, u64),
+    room: &[(String, Room)],
+    told: &mut Told,
+) -> Result<(), String> {
+    let size = zfs.pool(pool).map_err(|why| said(&why))?.size();
+    let size = sized(pool, size)?;
+    let found: Vec<Option<u64>> = room
+        .iter()
+        .map(|(one, _)| {
+            zfs.dataset(one)
+                .ok()
+                .and_then(|dataset| dataset.property(Property::Reservation))
+                .and_then(|bytes| bytes.parse().ok())
+        })
+        .collect();
+    told.heard_from(upkeep::kept(pool, (size, journals), room, &found));
+    Ok(())
+}
+
+/// The properties atomos gives the pool `pool` read back and judged
+/// ([`properties::judged`]): its failure mode against `failmode`, each of
+/// `root` of its root dataset, and its headroom against the share of
+/// `share` the machine reads of its members' disks
+/// ([`headroom::share`]): a claim's check.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn properties(
+    zfs: &Zfs,
+    machine: &Machine,
+    (pool, failmode, share): (&str, &str, Share),
+    root: &[(String, String)],
+    told: &mut Told,
+) -> Result<(), String> {
+    let looked = zfs.pool(pool).map_err(|why| said(&why))?;
+    let state = looked.state().map_err(|why| said(&why))?;
+    let (members, absent) = state.leaves();
+    let percent = headroom::share(machine, (&members, absent.len()), share);
+    let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let read = properties::Read {
+        failmode: looked.failmode().map(str::to_owned),
+        root: root
+            .iter()
+            .map(|(name, _)| Property::named(name).and_then(|named| dataset.property(named)))
+            .collect(),
+        headroom: reservation_of(zfs, &headroom::dataset(pool))?,
+        room: dataset.room(),
+    };
+    told.heard_from(properties::judged(pool, (failmode, root), percent, &read));
+    Ok(())
+}
+
+/// Each dataset of `datasets` -- one for each machine a backup hub
+/// receives -- bounded by a quota: its even share of the room the pool
+/// `pool`'s datasets have beside its headroom
+/// ([`atomos_zfs_model::state::Room::beside`],
+/// [`atomos_zfs_model::state::Room::shared`]; Q-454, Q-509), each said.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn shared(
+    zfs: &Zfs,
+    pool: &str,
+    datasets: &[String],
+    told: &mut Told,
+) -> Result<(), String> {
+    let room = zfs.dataset(pool).map_err(|why| said(&why))?.room();
+    let room = roomed(&format!("the pool {pool}"), room)?;
+    let kept = reservation_of(zfs, &headroom::dataset(pool))?.unwrap_or(0);
+    let parts = u64::try_from(datasets.len()).unwrap_or(u64::MAX);
+    let quota = room.beside(kept).shared(parts);
+    for one in datasets {
+        zfs.dataset(one)
+            .and_then(|dataset| dataset.set("quota", &quota.to_string()))
+            .map_err(|why| said(&why))?;
+        told.say(
+            Priority::Info,
+            &POOL_SHARE_GIVEN,
+            format!(
+                "{one} is received below a quota of {quota} bytes, its share of the pool {pool}"
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// The `refreservation` of the headroom `headroom`, in bytes; none where it
+/// is not there.
+///
+/// # Errors
+///
+/// Why ZFS could not be asked, or the reservation of one that is there
+/// could not be read.
+fn reservation_of(zfs: &Zfs, headroom: &str) -> Result<Option<u64>, String> {
+    if !zfs.exists(headroom).map_err(|why| said(&why))? {
+        return Ok(None);
+    }
+    zfs.dataset(headroom)
+        .map_err(|why| said(&why))?
+        .property(Property::Refreservation)
+        .and_then(|kept| kept.parse().ok())
+        .map(Some)
+        .ok_or_else(|| format!("the reservation of {headroom} cannot be read"))
 }
 
 /// The pool `pool` scrubbed, and the scrub waited for.
@@ -103,15 +222,21 @@ pub(super) fn checked(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), Stri
 }
 
 /// How full the datasets of the pool `pool` are, read of its root
-/// dataset, checked against `full` per cent.
+/// dataset beside what its headroom keeps -- nothing where it has none --,
+/// checked against `full` per cent.
 ///
 /// # Errors
 ///
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn watched(zfs: &Zfs, (pool, full): (&str, u64), told: &mut Told) -> Result<(), String> {
     let room = zfs.dataset(pool).map_err(|why| said(&why))?.room();
-    let room = roomed(pool, room)?;
-    told.heard_from(upkeep::watched(pool, room, full));
+    let room = roomed(&format!("the pool {pool}"), room)?;
+    // Its reservation, not its use: an empty dataset uses a few blocks of
+    // its own once its reservation is let go, which it keeps for nobody.
+    let kept = reservation_of(zfs, &headroom::dataset(pool))
+        .map_err(|why| format!("{why}: the pool is not watched"))?
+        .unwrap_or(0);
+    told.heard_from(upkeep::watched(pool, (room, kept), full));
     Ok(())
 }
 
@@ -122,13 +247,13 @@ fn sized(pool: &str, size: Option<u64>) -> Result<u64, String> {
     size.ok_or_else(|| format!("the size of the pool {pool} cannot be read: no room is kept"))
 }
 
-/// The room of the pool `pool`, as reading its root dataset answered
-/// (`room`), or why it is not watched.
+/// The room of `what` -- a pool, as its root dataset says it, or a dataset
+/// -- as reading it answered (`room`), or why the pool is not watched.
 fn roomed(
-    pool: &str,
+    what: &str,
     room: Option<atomos_zfs_model::state::Room>,
 ) -> Result<atomos_zfs_model::state::Room, String> {
-    room.ok_or_else(|| format!("the room of the pool {pool} cannot be read"))
+    room.ok_or_else(|| format!("the room of {what} cannot be read"))
 }
 
 #[cfg(test)]
@@ -152,9 +277,9 @@ mod tests {
             used: 1,
             available: 2,
         };
-        assert_eq!(roomed("data", Some(room)), Ok(room));
+        assert_eq!(roomed("the pool data", Some(room)), Ok(room));
         assert_eq!(
-            roomed("data", None),
+            roomed("the pool data", None),
             Err("the room of the pool data cannot be read".to_owned())
         );
     }
