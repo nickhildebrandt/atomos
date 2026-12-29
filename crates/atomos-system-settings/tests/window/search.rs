@@ -19,6 +19,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_system_settings_model::panel::Panel;
 
 use super::{act, drained, drawn_and_named, nowhere, part, scratch, until, window_on};
@@ -127,7 +128,7 @@ fn narrow() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
     window.opened_at(Panel::System);
-    window.set_default_size(360, 294);
+    window.set_default_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     atomos_desktop_testkit::picture::presented(&window)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     drained();
@@ -135,7 +136,7 @@ fn narrow() {
     assert!(split.is_collapsed());
     assert!(!split.shows_content());
     assert_eq!(
-        atomos_desktop_testkit::layout::fits(&window, 360, 294),
+        atomos_desktop_testkit::layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     drawn_and_named(&window, "narrow");

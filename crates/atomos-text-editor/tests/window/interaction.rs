@@ -13,12 +13,12 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::help;
-use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, layout, picture, warnings};
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::window::Window;
 
@@ -326,7 +326,7 @@ fn fullscreen_offered(window: &Window) -> bool {
 /// `<topic>/narrowest.png`.
 fn narrowest(window: &Window, topic: &str) {
     assert_eq!(
-        layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new(),
         "{topic}"
     );
@@ -459,7 +459,7 @@ fn compact_header() {
     assert_eq!(layout::fits(&window, 1280, 800), Vec::<String>::new());
     assert!(shown(&tooltipped("New Tab")) && shown(&properties));
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     assert!(!shown(&tooltipped("New Tab")), "New Tab is in the header");

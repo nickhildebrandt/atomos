@@ -103,6 +103,8 @@ atomos-cryptography = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The desktop's smallest size (R23.7), which the windows are held to.
+atomos-layout = { workspace = true }
 # The decode helper's `main`, which this test binary runs where it is
 # started under the helper's name: the helper the tests' windows start.
 atomos-picture-loader = { workspace = true }
