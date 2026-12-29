@@ -1303,7 +1303,7 @@ mod tests {
                     on_quorum,
                 },
                 machine,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
         }
     }
@@ -2092,7 +2092,7 @@ mod tests {
                     on_quorum: OnQuorum::Kept,
                 },
                 &away,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .expect_err("cut off")
         };
@@ -2193,7 +2193,7 @@ mod tests {
                     on_quorum: OnQuorum::Kept,
                 },
                 &machine,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .map_err(|error| atomos_error::said(error.as_ref()));
             (answered, clock.passed())
@@ -2272,7 +2272,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &failing,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("failed");
         let said = atomos_error::said(failed.as_ref());
@@ -2296,7 +2296,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &other,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("another");
         let said = atomos_error::said(failed.as_ref());
@@ -2346,7 +2346,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no project");
         let said = atomos_error::said(refused.as_ref());
@@ -2509,7 +2509,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no settings");
         let said = atomos_error::said(refused.as_ref());

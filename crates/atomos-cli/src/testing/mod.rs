@@ -2076,7 +2076,7 @@ mod tests {
             keys: directory.path().join("keys"),
             root: directory.path().join("root"),
         };
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let sampled = built(Some("sensor"))
             .sampled(Vec::new(), &output)
             .expect("one device");
@@ -2128,7 +2128,7 @@ mod tests {
         let refused = super::test(
             &crate::reading::Place::File(image.clone()),
             &asked,
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("refused");
         assert_eq!(
@@ -2160,8 +2160,9 @@ mod tests {
             ..asked_plainly(&asking)
         };
         let place = crate::reading::Place::File(Path::new("/srv/project/gw.atomos.yaml").into());
-        let refused = super::built_then_tested(&place, &asked, &atomos_output::Output::new(false))
-            .expect_err("refused");
+        let refused =
+            super::built_then_tested(&place, &asked, &atomos_output::Output::kept(false).0)
+                .expect_err("refused");
         assert!(!cache.exists(), "no cache made");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
@@ -2446,7 +2447,7 @@ mod tests {
             &path,
             (&configuration, &configuration),
             &asked,
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         ) else {
             panic!("tested without its request's content");
         };

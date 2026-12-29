@@ -139,7 +139,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         .collect();
     said.extend(stepped.iter().cloned());
     if arguments.json {
-        atomos_output::answer(&report.json(&said).context("writing the report as JSON")?);
+        output.answer(&report.json(&said).context("writing the report as JSON")?);
     } else {
         for image in &report.images {
             output.summary(&table(image, weighing, &on));

@@ -885,7 +885,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let into = directory.path().join("kept");
     let program = std::env::current_exe().expect("this test");
-    let said = atomos_testkit::run::test_output(NAME, KEEPING, &into, Timeout::Start)
+    let said = atomos_testkit::child_output::test_output(NAME, KEEPING, &into, Timeout::Start)
         .expect("the child ran");
     // The job's log of this test program, as the runner writes it: the
     // program named, then what it said on both its streams.

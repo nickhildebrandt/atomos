@@ -24,6 +24,7 @@ use std::process::ExitCode;
 
 use atomos_cryptography::password::Cost;
 use atomos_keyring::device_vault::{self, Kept, Place};
+use atomos_output::Output;
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
@@ -37,8 +38,15 @@ use crate::holding::holds_exactly;
 /// The pool's size: four pages, the device vault's file well within it.
 const POOL: &str = "size=16k,mode=0700";
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() -> ExitCode {
-    let arguments = match Arguments::of_process() {
+    // The help, the version and a refused command line are answered through
+    // the process's one display, made for them alone; a run's is made once
+    // the pool is mounted, on the one thread there is.
+    let arguments = match Arguments::of_process(|| Output::new(false)) {
         Ok(arguments) => arguments,
         Err(status) => return status,
     };
@@ -60,7 +68,8 @@ fn main() -> ExitCode {
             Ok(())
         },
     )];
-    let conclusion = atomos_test_harness::run(&arguments, Threads::Asked, trials);
+    let conclusion =
+        atomos_test_harness::run(&arguments, Threads::Asked, trials, &Output::new(false));
     // The pool gone before its directory is: a mount point is not removed.
     let _ = atomos_syscall::mount::unmount(directory.path(), UnmountFlags::DETACH);
     conclusion.exit_code()

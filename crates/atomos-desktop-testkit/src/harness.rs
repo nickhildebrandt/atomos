@@ -51,6 +51,7 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_output::Output;
 use atomos_test_harness::{Arguments, Threads, Trial};
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
@@ -309,8 +310,9 @@ impl Harness {
     /// the run ended where it did not end by itself.
     pub fn run(self) -> Result<ExitCode, Error> {
         // The help, the version and a refused command line are answered
-        // before anything starts.
-        let arguments = match Arguments::of_process() {
+        // before anything starts, through the process's one display, made
+        // for them alone; a run's is made where it runs its tests.
+        let arguments = match Arguments::of_process(shown) {
             Ok(arguments) => arguments,
             Err(status) => return Ok(status),
         };
@@ -344,6 +346,7 @@ impl Harness {
                 &arguments,
                 Threads::Main,
                 trials(&self.tests, record.as_ref(), self.language),
+                &shown(),
             );
             // The session's fakes, where a test started them, end with the
             // tests.
@@ -407,6 +410,17 @@ impl Harness {
         let mut started = command.spawn().map_err(Error::Start)?;
         waited(&mut started, Timeout::Scenario.duration())
     }
+}
+
+/// The process's one display, made at the entry a desktop test program's
+/// `main` calls, [`Harness::run`] (CONTRIBUTING §6b): for the help, the
+/// version or the refusal, or for the run of the tests, never both.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the entry a desktop test program's main calls makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
+fn shown() -> Output {
+    Output::new(false)
 }
 
 /// The data directories of the tests' process: `named` first, then

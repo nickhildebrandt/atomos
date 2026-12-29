@@ -939,9 +939,18 @@ mod tests {
             []
         );
         // Said, and the console handed on whole.
+        let (output, kept) = Output::kept(false);
+        assert_eq!(told_while_broken(&output, "gw.efi", said.to_owned()), said);
         assert_eq!(
-            told_while_broken(&Output::new(false), "gw.efi", said.to_owned()),
-            said
+            kept.status(),
+            "note: what gw.efi's console said while b:two was broken, its last 2 lines:\n\
+             [ 1.1] systemd[1]: Stopping wpa_supplicant.service - WPA supplicant...\n\
+             [ 1.3] dbus-daemon[4]: [system] Activating via systemd: service \
+             name='fi.w1.wpa_supplicant1'\n\
+             note: what gw.efi's console said while c:three was broken, its last 1 lines:\n\
+             [ 1.5] systemd[1]: Started atomos-broken.service.\n",
+            "{}",
+            kept.status()
         );
     }
 
@@ -1101,7 +1110,7 @@ mod tests {
         .collect();
         let unbroken = BTreeMap::from([("b:unbroken".to_owned(), "b:".to_owned())]);
         let horizons = BTreeSet::from(["tests:h1".to_owned(), "tests:h2".to_owned()]);
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let counting = super::Counting::saying(&output, asked.len(), "broken");
         let lines = super::each_from_a_network(
             (&output, &counting),
@@ -1153,7 +1162,7 @@ mod tests {
     fn what_is_broken_from_the_networks_is_what_the_prober_saw_hold() {
         // Technique: partition -- broken from the networks or not. Oracle:
         // Q-239's count, each claim that held once.
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let first = "TESTD probed ok a:one [a:1]\nTESTD probed failed a:two [a:2]\tno\n";
         let prober = "TESTD probed ok tests:three [tests.three:3:5]\n";
         let image = "TESTD ok b:one [b:1]\nTESTD failed b:two [b:2]\tno\n";

@@ -1229,12 +1229,12 @@ pub(crate) fn show(
     })?;
     let bytes = secret.expose_secret();
     if let Ok(text) = std::str::from_utf8(bytes) {
-        atomos_output::answer(text);
+        output.answer(text);
     } else {
         output.note(&format!(
             "{entry} is no text, and is printed in base64 -- `base64 -d` gives its bytes back"
         ));
-        atomos_output::answer(&atomos_cryptography::base64::encode(bytes));
+        output.answer(&atomos_cryptography::base64::encode(bytes));
     }
     Ok(())
 }
