@@ -1384,8 +1384,27 @@ fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
 /// key rotate`, a cluster's authorities never, and a key atomos kept that no
 /// machine derives now not at all -- or, where the machines do not read,
 /// why that cannot be said. A machine's own vault and passphrase are a
-/// compartment's ([`kept_anew`]).
+/// compartment's ([`kept_anew`]). The entries the admission register and the
+/// project ledger keep ([`crate::register::ENTRIES`]) are none of these: the
+/// seeds of their checkpoint keys cannot be rotated yet, and what else they
+/// keep is no secret.
 fn rotation(entry: &str, rotations: &Rotations) -> String {
+    if entry == crate::register::SEED
+        || entry == crate::register::BEGUN
+        || entry == crate::ledger::SEED
+    {
+        return "the seed of the checkpoint key of the project's admission register or of its \
+                ledger, kept by atomos: it cannot be rotated yet -- whoever holds a copy signs \
+                checkpoints every replica takes, until its rotation is built (decision 0349, \
+                amended 2026-12-29; block keykinds) -- and the vault's commands refuse to delete \
+                or change it"
+            .to_owned();
+    }
+    if crate::register::ENTRIES.contains(&entry) {
+        return "kept by atomos for the project ledger -- what its replica is held to -- and no \
+                secret: nothing to rotate, and the vault's commands refuse to delete or change it"
+            .to_owned();
+    }
     if entry == atomos_vault::ssh::ENTRY {
         return "made by atomos, at once -- whoever holds it certifies a host every machine and \
                 administrator of the project takes: `atomos key rotate ssh-host-authority \
@@ -1813,6 +1832,37 @@ mod tests {
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")
         );
+    }
+
+    #[test]
+    fn the_register_s_and_the_ledger_s_entries_are_said_as_not_rotated_yet() {
+        // Breaker of F3 of the review of 05c12a81901: the seeds of the
+        // register's and the ledger's checkpoint keys were said as kept for
+        // nothing, which `atomos vault delete` takes out -- and the vault's
+        // commands refuse that. Technique: partition of the entries
+        // `crate::register::ENTRIES` names; oracle: the coordinator's
+        // ruling of 2026-12-29 -- named as entries that cannot be rotated
+        // yet.
+        let rotations = crate::derived::Rotations::Read(std::collections::BTreeMap::new());
+        for seed in [
+            "register_checkpoint",
+            "register_checkpoint_begun",
+            "ledger_checkpoint",
+        ] {
+            let said = rotation(seed, &rotations);
+            assert!(said.contains("it cannot be rotated yet"), "{said}");
+            assert!(!said.contains("`atomos vault delete"), "{said}");
+        }
+        for kept in ["ledger_checkpoint_held", "ledger_checkpoint_origin"] {
+            let said = rotation(kept, &rotations);
+            assert!(said.contains("no secret: nothing to rotate"), "{said}");
+        }
+        for entry in crate::register::ENTRIES {
+            assert!(
+                !rotation(entry, &rotations).contains("nothing reads it"),
+                "{entry}"
+            );
+        }
     }
 
     #[test]
