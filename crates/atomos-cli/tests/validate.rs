@@ -37,6 +37,10 @@ mod projects;
 // their own.
 #[path = "validate/storage.rs"]
 mod storage;
+// One machine validated beside another machine's refused file, a seam of
+// its own.
+#[path = "validate/told.rs"]
+mod told;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2904,5 +2908,13 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_storage_design_s_examples_validate_as_their_golden_copies_say",
         body: storage::the_storage_design_s_examples_validate_as_their_golden_copies_say,
+    },
+    Test {
+        name: "a_machine_told_nothing_of_a_refused_file_validates_and_says_the_refusal_whole",
+        body: told::a_machine_told_nothing_of_a_refused_file_validates_and_says_the_refusal_whole,
+    },
+    Test {
+        name: "a_variable_another_machine_cannot_fill_is_that_machine_s_refusal",
+        body: told::a_variable_another_machine_cannot_fill_is_that_machine_s_refusal,
     },
 ];

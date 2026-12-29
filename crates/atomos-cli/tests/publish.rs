@@ -108,6 +108,140 @@ fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
     assert!(!said.contains("not reached"), "{said}");
 }
 
+/// Verifies: REQ-CONFIG-712. Technique: scenario. Oracle: specification.
+///
+/// Three machines, the file of one refused, the publication of one told
+/// nothing of it (R82-12): the reading goes on and says the refusal whole,
+/// and the publication is held where it would be with every file sound --
+/// at the db certificate -- never at the other machine's file.
+#[test]
+fn a_publication_of_a_machine_told_nothing_of_a_refused_file_goes_on_and_says_it() {
+    let at = administered_by_ada("beside", &["gw", "nas", "desk"]);
+    let project = at.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(
+        &project,
+        text.replacen(
+            "machines:\n",
+            "networks:\n  - name: lan\n    internet: none\nmachines:\n",
+            1,
+        ),
+    )
+    .expect("a network");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: lan\nvault:\n  unlock: passphrase\nupdates:\n  \
+         reachable_from: [lan]\n",
+    )
+    .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let nas = at.join("nas.atomos.yaml");
+    let text = std::fs::read_to_string(&nas).expect("the nas");
+    std::fs::write(&nas, format!("{text}colour: blue\n")).expect("a key no machine has");
+    std::fs::create_dir_all(at.join("atomos.project.keys")).expect("the project's keys");
+    let (_, public) = atomos_cryptography::tls::Identity::generated().expect("a key");
+    std::fs::write(at.join("atomos.project.keys/receiver-gw.pem"), public)
+        .expect("its receiver's key");
+    let (ok, said) = run(
+        &at,
+        &[
+            "publish",
+            "gw.atomos.yaml",
+            "--image",
+            "gw.efi",
+            "--at",
+            "127.0.0.1",
+            "--port",
+            "9",
+            "--keys",
+            "keys",
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok, "{said}");
+    let warned: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("warning[another-machine-refused]"))
+        .collect();
+    // Once, though the publication reads gw twice: for the key it is taken
+    // by, and as it pushes.
+    assert_eq!(warned.len(), 2, "{said}");
+    assert!(
+        warned[0].contains("the file of nas is refused, and gw is told nothing it says"),
+        "{said}"
+    );
+    assert!(
+        warned[1].contains("the file of nas beyond what it tells the others"),
+        "{said}"
+    );
+    assert!(said.contains("colour"), "{said}");
+    assert!(
+        said.contains("keys/secure-boot-db.crt is not there, and a version is held to the db"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-CONFIG-713. Technique: scenario. Oracle: specification.
+///
+/// Three machines, the file of one on a network the published machine
+/// provides refused (R82-12, R89-5): the publication stops before anything
+/// is asked of the machine, naming the fact it is told -- the machines on
+/// its network -- and whose file says it, and saying the refusal.
+#[test]
+fn a_publication_of_a_machine_told_a_fact_of_a_refused_file_stops_naming_it() {
+    let at = administered_by_ada("told", &["gw", "nas", "desk"]);
+    let project = at.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(
+        &project,
+        text.replacen(
+            "machines:\n",
+            "networks:\n  - name: lan\n    range: 10.7.0.0/24\n    internet: none\nmachines:\n",
+            1,
+        ),
+    )
+    .expect("a network");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n\
+         updates:\n  reachable_from: [lan]\n",
+    )
+    .expect("a provider");
+    std::fs::write(at.join("nas.atomos.yaml"), "networks:\n  - network: lan\n")
+        .expect("a machine on its network");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let nas = at.join("nas.atomos.yaml");
+    let text = std::fs::read_to_string(&nas).expect("the nas");
+    std::fs::write(&nas, format!("{text}colour: blue\n")).expect("a key no machine has");
+    let (ok, said) = run(
+        &at,
+        &[
+            "publish",
+            "gw.atomos.yaml",
+            "--image",
+            "gw.efi",
+            "--at",
+            "127.0.0.1",
+            "--port",
+            "9",
+            "--keys",
+            "keys",
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(
+            "gw is told the machines on the network \"lan\" it provides -- their names, \
+             addresses and openings there, which nas's file says, and nas's file is refused"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("colour"), "{said}");
+    assert!(!said.contains("warning[another-machine-refused]"), "{said}");
+    assert!(!said.contains("secure-boot-db.crt"), "{said}");
+}
+
 #[test]
 fn a_publication_is_of_one_machine_and_names_how_many_it_was_given() {
     // A project's directory names each of its machines: a version is

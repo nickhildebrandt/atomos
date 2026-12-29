@@ -113,7 +113,7 @@ fn write(
     yes: (bool, Option<&str>),
     output: &Output,
 ) -> Result<(), Error> {
-    let (project, machines, settings) = match delivered(config)? {
+    let (project, machines, settings) = match delivered(config, output)? {
         Delivered::Medium(project, machines) => {
             // Each installed onto a computer's disks, as `atomos install`
             // installs one: refused where nothing would seal its vault.
@@ -463,10 +463,12 @@ enum Delivered {
 }
 
 /// What `config` names delivered: a virtual machine named alone -- or the
-/// one machine of its project -- its disk; otherwise the project's medium,
+/// one machine of its project -- its disk, read as a command about it alone
+/// reads it ([`reading::Resolution::machine`]), another machine's refusal
+/// that tells it nothing said on `output`; otherwise the project's medium,
 /// every machine of it installed from a medium, in its order, each with its
 /// configuration as assembled.
-fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
+fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error> {
     let named = reading::places(config)?;
     let Some(Place::Machine { project, .. }) = named.first() else {
         anyhow::bail!(
@@ -475,6 +477,19 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
             config.unwrap_or(Path::new(".")).display()
         );
     };
+    // Another machine's refusal is said where the virtual machine alone is
+    // delivered: the medium is of every machine, refused for any one's file.
+    if let [place @ Place::Machine { name, .. }] = &named[..] {
+        let asked = project.machine(name)?;
+        if asked.machine.config.target.value == Target::Vm {
+            project.elsewhere(output, &asked.machine.config, &asked.refused);
+            return Ok(Delivered::Virtual(Box::new(Installed {
+                place: place.clone(),
+                name: name.clone(),
+                config: asked.machine.config,
+            })));
+        }
+    }
     // The project's places and its machines assembled are both its list of
     // machines, in its order: every one, assembled once with the others.
     let mut machines: Vec<Installed> = project
@@ -487,13 +502,6 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
             config: machine.config.clone(),
         })
         .collect();
-    if let [Place::Machine { name, .. }] = &named[..]
-        && let Some(at) = machines
-            .iter()
-            .position(|machine| machine.name == *name && machine.config.target.value == Target::Vm)
-    {
-        return Ok(Delivered::Virtual(Box::new(machines.swap_remove(at))));
-    }
     machines.retain(|machine| machine.config.target.value != Target::Vm);
     if machines.is_empty() {
         anyhow::bail!(
@@ -787,6 +795,40 @@ mod tests {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 
+    /// Verifies: REQ-CONFIG-712, REQ-CONFIG-714. Technique: partition. Oracle: specification.
+    ///
+    /// A virtual machine named alone, beside a machine whose file is
+    /// refused and tells it nothing: its disk is delivered, the virtual
+    /// machine read as a command about it alone reads it; the project's
+    /// medium, of every machine, is refused for the other's file.
+    #[test]
+    fn a_virtual_machine_named_alone_is_read_alone_beside_a_refused_file() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let project = at.join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+             - name: vm\n    instances: one\n  - name: desk\n    instances: one\n",
+        )
+        .expect("a project");
+        std::fs::write(at.join("vm.atomos.yaml"), "target: vm\n").expect("a machine");
+        std::fs::write(at.join("desk.atomos.yaml"), "# a desk\n").expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let desk = at.join("desk.atomos.yaml");
+        let text = std::fs::read_to_string(&desk).expect("the desk");
+        std::fs::write(&desk, format!("{text}colour: blue\n")).expect("refused");
+        let output = Output::new(false);
+        let delivered =
+            super::delivered(Some(&at.join("vm.atomos.yaml")), &output).map(|delivered| {
+                matches!(delivered, super::Delivered::Virtual(installed) if installed.name == "vm")
+            });
+        assert!(delivered.expect("its disk"), "the virtual machine's disk");
+        // The project's medium, of the desk too.
+        let said = refused(super::delivered(Some(&project), &output).map(|_| ()));
+        assert!(said.contains("colour"), "{said}");
+    }
+
     #[test]
     fn a_build_s_files_replaced_after_they_were_verified_are_never_written() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -799,7 +841,7 @@ mod tests {
         // `replaced`, then the medium laid out and written.
         let replaced_then_written = |replaced: &dyn Fn()| -> Result<(), anyhow::Error> {
             let super::Delivered::Medium(project, machines) =
-                super::delivered(Some(&at.join("atomos.project.yaml")))?
+                super::delivered(Some(&at.join("atomos.project.yaml")), &output)?
             else {
                 panic!("the office's medium");
             };

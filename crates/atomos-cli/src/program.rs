@@ -1159,7 +1159,7 @@ mod tests {
         assert_eq!(unbuilt.to_string(), "a build failed");
     }
 
-    /// Verifies: REQ-BUILD-741, REQ-CONFIG-712. Technique: partition.
+    /// Verifies: REQ-BUILD-741, REQ-CONFIG-716. Technique: partition.
     /// Oracle: specification.
     ///
     /// Two machines of a project, each bound by a settings file of its own
@@ -1354,7 +1354,7 @@ mod tests {
         assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn settings_are_given_once_for_each_machine_and_never_beside_a_finished_image() {
         // Partition over the commands that take `--settings`: given again
@@ -1397,7 +1397,7 @@ mod tests {
         assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn one_machine_of_a_project_tested_matches_every_machine_s_settings_before_anything() {
         // Partition of `atomos test` over what it tests: one machine of a

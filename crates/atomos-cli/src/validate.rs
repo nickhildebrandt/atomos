@@ -803,6 +803,7 @@ mod tests {
                             .unwrap_or_else(|error| {
                                 panic!("{case}: {}", atomos_error::said(error.as_ref()))
                             })
+                            .machine
                             .config;
                         let route = atomos_output::Output::new(false).route("Bind");
                         let (display, mut read) = checked(place, &route, &Reading::on(&route))

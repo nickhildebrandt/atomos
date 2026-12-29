@@ -408,7 +408,7 @@ entered by the block that adds it.
 | Q-116 | - | in force | REQ-NET-431, REQ-NET-571, REQ-TEST-573 |
 | Q-117 | - | in force in part; superseded in part by Q-375 | REQ-BUILD-104, REQ-BUILD-105, REQ-BUILD-349, REQ-BUILD-350 |
 | Q-118 | - | superseded by Q-370 | REQ-BUILD-122, REQ-FORMAT-163, REQ-IMAGE-34, REQ-VM-16 |
-| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709, REQ-CONFIG-712, REQ-INSTALL-33, REQ-INSTALL-42, REQ-NET-432, REQ-NET-433, REQ-NET-434, REQ-STORAGE-1 |
+| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709, REQ-CONFIG-716, REQ-INSTALL-33, REQ-INSTALL-42, REQ-NET-432, REQ-NET-433, REQ-NET-434, REQ-STORAGE-1 |
 | Q-120 | amended 2026-12-20 | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md), Q-405 | REQ-NET-430, REQ-VAULT-135, REQ-VM-17 |
 | Q-121 | - | in force | REQ-NET-427, REQ-NET-435 |
 | Q-122 | - | in force | REQ-BUILD-351, REQ-BUILD-352, REQ-CONFIG-12, REQ-CONFIG-13, REQ-VAULT-33, REQ-VAULT-248 |
@@ -562,7 +562,7 @@ entered by the block that adds it.
 | Q-270 | - | in force | REQ-CONFIG-45, REQ-CONFIG-240, REQ-CONFIG-241, REQ-CONFIG-338, REQ-CONFIG-339, REQ-CONFIG-516, REQ-CONFIG-563, REQ-DOCS-44, REQ-DOCS-45 |
 | Q-271 | - | in force in part; superseded in part by Q-491 | REQ-CLI-106, REQ-CLI-107, REQ-CLI-185, REQ-CLI-210, REQ-CONFIG-324, REQ-CONFIG-534 |
 | Q-272 | - | in force | REQ-CLUSTER-54, REQ-FIREWALL-63, REQ-FIREWALL-92, REQ-NET-470, REQ-NET-471, REQ-NET-572, REQ-NET-573 |
-| Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-712, REQ-NET-472 |
+| Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-716, REQ-NET-472 |
 | Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577, REQ-NET-844 |
 | Q-275 | - | in force | REQ-CONFIG-341, REQ-CONFIG-342, REQ-NET-474 |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
@@ -1317,13 +1317,14 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | REQ-MODULE-219, REQ-TEST-574 |
 | M3.151 | - | in force | REQ-CONFIG-205, REQ-CONFIG-206, REQ-CONFIG-586, REQ-TEST-140, REQ-TEST-141, REQ-TEST-142, REQ-TEST-229, REQ-TEST-578, REQ-TEST-579, REQ-TESTIMAGE-6 |
-| M3.198 | - | in force | REQ-CONFIG-712, REQ-TEST-595 |
+| M3.198 | - | in force | REQ-CONFIG-716, REQ-TEST-595 |
 | M3.228 | - | in force | REQ-CI-624 |
 | M3.241 | - | in force | REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
 | M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M3.188 | - | in force | REQ-CONFIG-615, REQ-CONFIG-616, REQ-NET-420, REQ-NET-748, REQ-NET-749 |
 | M3.302 | - | in force | REQ-CONTAINER-102, REQ-TEST-864, REQ-TEST-865, REQ-TEST-866, REQ-TEST-867 |
 | M3.340 | - | in force | none: one reader and writer of systemd's unit files, whose behaviour is systemd's own (systemd.syntax(7)), its sites' requirements their own areas' (REQ-BOOT-215) |
+| M3.344 | - | in force | REQ-CONFIG-712, REQ-CONFIG-713, REQ-CONFIG-714, REQ-CONFIG-725 |
 | M3.348 | - | in force | REQ-CI-6162 |
 | M3.353 | - | in force | REQ-CI-6162 |
 | M4.1 | - | in force | REQ-DEP-260, REQ-SIGN-1, REQ-SIGN-40 |

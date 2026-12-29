@@ -63,8 +63,10 @@ const READERS: &[&str] = &[
 const PLACES: &[&str] = &["crates/atomos-config/src/"];
 
 /// The types a file a person writes is read into, and its variables, read
-/// alone before the rest of either file can be read.
-const ROOTS: [&str; 3] = ["ImageFile", "Project", "Declarations"];
+/// alone before the rest of either file can be read; and what a refused
+/// machine's file tells the project's others (`project::told::Facing`), its
+/// networks and pools read alone from that file.
+const ROOTS: [&str; 4] = ["ImageFile", "Project", "Declarations", "Facing"];
 
 /// A type that derives `Deserialize`, as the reader declares it.
 struct Read {
@@ -440,7 +442,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     format!(
                         "`{name}` is read from text and reached from no file a person writes \
                          -- neither `ImageFile`'s nor `Project`'s fields, nor the variables \
-                         read alone: reach it through a field, or derive no Deserialize"
+                         or a refused machine's facing read alone: reach it through a field, \
+                         or derive no Deserialize"
                     ),
                 ));
                 continue;

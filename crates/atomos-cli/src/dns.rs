@@ -1653,7 +1653,7 @@ mod tests {
         assert_eq!(scope, ["gw01"]);
         let project = Path::new(OFFICE).join("atomos.project.yaml");
         let project = crate::reading::resolution(&project).expect("the project reads");
-        let router = &project.machine("gw01").expect("the router").config;
+        let router = &project.machine("gw01").expect("the router").machine.config;
         // Every network it serves, its administrators' among them: the
         // comment offers each, and the person keeps those the name is for.
         assert_eq!(served(router), ["private", "admin"]);
@@ -1661,7 +1661,7 @@ mod tests {
             served_addresses(router),
             [address(ROUTER), address("192.168.11.1")]
         );
-        let server = &project.machine("files").expect("the server").config;
+        let server = &project.machine("files").expect("the server").machine.config;
         assert_eq!(served(server), Vec::<String>::new());
         assert_eq!(served_addresses(server), Vec::<Ipv4Addr>::new());
     }
