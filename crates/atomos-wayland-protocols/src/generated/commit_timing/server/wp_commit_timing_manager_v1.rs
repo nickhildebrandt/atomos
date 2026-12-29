@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::commit_timing::interfaces::WP_COMMIT_TIMING_MANAGER_V1_INTERFACE;
 use crate::commit_timing::server::wp_commit_timer_v1;
@@ -82,7 +85,7 @@ pub const REQUEST_GET_TIMER_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_GET_TIMER_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// unbind from the commit timing interface
@@ -95,6 +98,21 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// request commit timer interface for surface
     ///
     /// ```text
@@ -111,12 +129,11 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
             Self::GetTimer { .. } => 1,
         }
     }
@@ -202,6 +219,8 @@ impl std::hash::Hash for WpCommitTimingManagerV1 {
 impl Resource for WpCommitTimingManagerV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -224,7 +243,7 @@ impl Resource for WpCommitTimingManagerV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -241,8 +260,8 @@ impl Resource for WpCommitTimingManagerV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -258,8 +277,9 @@ impl Resource for WpCommitTimingManagerV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -267,8 +287,8 @@ impl Resource for WpCommitTimingManagerV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_get_timer(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_get_timer(display, permit, arguments).map(Parsed::Making),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -293,24 +313,43 @@ impl Resource for WpCommitTimingManagerV1 {
 /// `get_timer`, read from its arguments; none where they are not what its table says.
 fn read_get_timer(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(surface))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(wp_commit_timer_v1::WpCommitTimerV1::from_id(display, id).ok()?);
+    let id = permit
+        .new_object(wp_commit_timer_v1::WpCommitTimerV1::from_id(display, id).ok()?);
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
-    Some(Request::GetTimer { id, surface })
+    Some(Making::GetTimer { id, surface })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for WpCommitTimingManagerV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl WpCommitTimingManagerV1 {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WP_COMMIT_TIMING_MANAGER_V1_INTERFACE.name,
         opcode,
