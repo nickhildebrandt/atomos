@@ -3,7 +3,10 @@
 //! §5d rule 4: a program's library is no other program's dependency.
 //!
 //! A program is a member with a `src/main.rs`; its `src/lib.rs` holds what
-//! its own fuzz targets and integration tests link, and what the
+//! its own fuzz targets and integration tests link -- the tests through the
+//! crate's development dependency on itself, where they turn on a feature
+//! of the library no program has (`atomos-compositor`'s `harness`) --, and
+//! what the
 //! workspace's own tasks link ([`TASKS`]) -- and nothing another crate
 //! needs of it: a protocol between two programs, a record one writes and
 //! another reads, a socket's place, lives in an interface crate both
@@ -67,7 +70,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         for (kind, linked) in workspace.every_edge(member) {
             let linked = linked.name.as_str();
-            if !is_program(tree, &workspace, linked) {
+            // The program's own targets link it: its tests, by the crate's
+            // dependency on itself.
+            if linked == member.name || !is_program(tree, &workspace, linked) {
                 continue;
             }
             if list.admits(&[member.name.as_str(), linked]) {
@@ -157,7 +162,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
     holds: "every crate any of whose targets -- its build, its build script, its tests -- links \
-            a program's library is one of the workspace's tasks or a debt of \
+            another program's library is one of the workspace's tasks or a debt of \
             ci/program-libraries.tsv, and every row of that list is such an edge",
     // Positive (decision 0279): what each linker of a program is, against
     // the members and their files.
@@ -283,6 +288,25 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program whose own tests turn on a feature of its library",
+            files: &[
+                ROOT_OF_THREE,
+                (
+                    "crates/atomos-b/Cargo.toml",
+                    "[package]\nname = \"atomos-b\"\n\n[features]\nharness = []\n\n\
+                     [dev-dependencies]\natomos-b = { features = [\"harness\"], path = \".\" }\n",
+                ),
+                MAIN,
+                TASK,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n",
+                ),
+                HEADER,
+            ],
+            links: &[],
+        },
+        Case {
             name: "a library without a program, which every crate may link",
             files: &[
                 ROOT_OF_THREE,
@@ -393,8 +417,10 @@ mod tests {
     /// Verifies: REQ-CI-782. Technique: partition, the crates the rule
     /// lets link a program. Oracle: specification, §5d rule 4's own set: the
     /// workspace's tasks and a debt of the list; a program's own tests,
-    /// which run it with its consumer's library; and a crate with no
-    /// program, which is no program's library.
+    /// which run it with its consumer's library, or link its own library
+    /// with a feature only they turn on; and a crate with no program,
+    /// which is no program's library. Breaker: a program's dependency on
+    /// itself judged as another crate's is said for the fourth passer.
     #[test]
     fn the_tasks_a_debt_and_a_program_s_own_tests_link_it_and_anyone_a_library() {
         for passer in RULE.passers {
