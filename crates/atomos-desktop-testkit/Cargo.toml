@@ -48,6 +48,9 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The one reader of command lines, by whose tree an app's start lines are
+# read and its answers to its command line written (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
 # takes.
@@ -96,6 +99,9 @@ atomos-test-harness = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The one line a program says to `--version`, which an app's is held to
+# (decision 0068).
+atomos-version = { workspace = true }
 # The test world: a compositor of the server library alone, which a
 # component of the shell is started on as its unit starts it (`world`; the
 # coordinator's ruling of 2026-12-28 03:48 on leakshell): never the

@@ -84,13 +84,15 @@
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
 //! 0103); of this project it depends on `atomos-version`,
-//! `atomos-journal`, `atomos-error`, `atomos-gettext`, whose [`Message`]
-//! names every message of the desktop, `atomos-textdomain`, the motion's
-//! and the label colours' models, `atomos-dbus`, whose answer of who a
-//! sender is [`credentials`] reads into the same type, `atomos-syscall` (the
-//! watchdog's reading of its main thread: its thread ID, and the names of
-//! the system calls it waits in) and `atomos-syscall-process` (the main
-//! thread's `Pid`, by which the watchdog reads it in `/proc`).
+//! `atomos-journal`, `atomos-error`, `atomos-arguments`, the one reader of
+//! command lines, whose tree of each app [`program::Program`] names,
+//! `atomos-gettext`, whose [`Message`] names every message of the desktop,
+//! `atomos-textdomain`, the motion's and the label colours' models,
+//! `atomos-dbus`, whose answer of who a sender is [`credentials`] reads
+//! into the same type, `atomos-syscall` (the watchdog's reading of its main
+//! thread: its thread ID, and the names of the system calls it waits in)
+//! and `atomos-syscall-process` (the main thread's `Pid`, by which the
+//! watchdog reads it in `/proc`).
 //!
 //! [`Message`]: atomos_gettext::Message
 
