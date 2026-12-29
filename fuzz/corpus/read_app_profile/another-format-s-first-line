@@ -1,0 +1,5 @@
+0# atomos-cache
+app: de.ts13.atomos.Clocks
+bus: {}
+confinement: {}
+network: {}

@@ -366,7 +366,7 @@ fn shows_the_resources(picture: &Picture) -> bool {
 /// newest, raised and focused, on the page `ada`'s setting names; the
 /// pointer is moved to [`RESTING`] and let rest there.
 fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, key: &Path) {
-    let unit = atomos_peer::unit::app_unit(MONITOR);
+    let unit = atomos_app_id::app_unit(MONITOR);
     as_ada(
         port,
         key,
