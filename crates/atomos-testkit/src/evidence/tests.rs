@@ -14,7 +14,7 @@ use atomos_syscall_process::random::Seeded;
 
 use super::{
     Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-    begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
+    begin_timed, end, heard, journal_entries, journal_masked, phase, placed, program, reset,
     shutting_down, started, swept, told, waiting,
 };
 use crate::run::Run;
@@ -863,25 +863,7 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
     }
 }
 
-/// The entries of `export` as text, each field a name and a value.
-fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
-    export_entries(export)
-        .into_iter()
-        .map(|entry| {
-            entry
-                .into_iter()
-                .map(|field| {
-                    (
-                        String::from_utf8(field.name).expect("a name"),
-                        String::from_utf8_lossy(&field.value).into_owned(),
-                    )
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// A field `name` of the value `value`, as [`entries_of`] gives one.
+/// A field `name` of the value `value`, as [`journal_entries`] gives one.
 fn field(name: &str, value: &str) -> (String, String) {
     (name.to_owned(), value.to_owned())
 }
@@ -945,7 +927,7 @@ fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
         ]
     };
     assert_eq!(
-        entries_of(&journal_masked(&export, &typed)),
+        journal_entries(&journal_masked(&export, &typed)),
         [
             vec![field("MESSAGE", "token <withheld>"), field("_PID", "7")],
             vec![field("MESSAGE", "nothing here")],
@@ -992,7 +974,7 @@ fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_non
          MESSAGE=Private-MAC: 0a\n_PID=3\n\nMESSAGE=n\n_PID=3\n\n\
          MESSAGE=key {age}\n_PID=4\n\nMESSAGE=n\n_PID=4\n\n"
     );
-    let kept = entries_of(&journal_masked(export.as_bytes(), &[]));
+    let kept = journal_entries(&journal_masked(export.as_bytes(), &[]));
     let messages: Vec<&str> = kept.iter().map(|entry| entry[0].1.as_str()).collect();
     let expected = [&["<withheld>"; 7][..], &["n", "key <withheld>", "n"]].concat();
     assert_eq!(messages, expected);
@@ -1053,12 +1035,12 @@ fn an_entry_cut_short_keeps_its_whole_fields_and_every_entry_after_it() {
         booted("10", "it says __CURSOR=s=x in its text"),
         cursor("11"),
     ];
-    assert_eq!(entries_of(&export), expected);
+    assert_eq!(journal_entries(&export), expected);
     // Kept as read: every entry ended by its empty line.
-    assert_eq!(entries_of(&journal_masked(&export, &[])), expected);
+    assert_eq!(journal_entries(&journal_masked(&export, &[])), expected);
     // A cut with no cursor after it: nothing more is read.
     assert_eq!(
-        entries_of(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
+        journal_entries(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
         [
             vec![field("__CURSOR", "s=1")],
             vec![field("__CURSOR", "s=2")]

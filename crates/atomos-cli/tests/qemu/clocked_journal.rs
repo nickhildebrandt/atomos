@@ -2,9 +2,12 @@
 
 //! The time service's entries in a machine's journal, read as
 //! `journalctl --output=json` writes them and found by their message's
-//! identity (`atomos_journal::identity`), never by their words.
+//! identity (`atomos_journal::identity`), never by their words; and, of a
+//! machine root cannot log in to, its every entry as the machine handed its
+//! journal out, kept beside what a step's wait is judged by.
 
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
@@ -13,9 +16,12 @@ use atomos_journal::message::time::{
     JOURNAL_FILE_REMOVED, JOURNAL_KEPT, JOURNAL_UNREAD, RUNNING_BOOT_CLOCK_SET,
     RUNNING_BOOT_UNDATED,
 };
+use atomos_testkit::evidence::journal_entries;
+use atomos_testkit::held_journald::field;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
+use super::{KEYS_AGREED, SET_AFTER_THE_KEYS, monotonic_microseconds, stepped_once_on_the_console};
 use crate::acceptance::entries;
 use crate::acceptance::pooled::as_root;
 
@@ -284,6 +290,64 @@ pub(super) fn a_run_without_its_verdict_keeps_nothing(
     );
     let answer = machine.asked_once(CLAIM, patience);
     assert!(held(&answer), "{CLAIM} does not hold once mended: {answer}");
+}
+
+/// The time service's every entry in the journal the machine whose
+/// workspace is `at` handed out as it wrote it, `journal.export` there
+/// (docs/boot/testd.md, "Its journal, as it is written"), those
+/// below `info` among them -- each request, each answer measured, and what
+/// measured nothing, by why (REQ-TIME-262) -- which the console does not
+/// carry: a line each, its monotonic time in microseconds, its priority and
+/// its words; why, where the journal could not be read.
+pub(super) fn the_time_service_s_every_entry(at: &Path) -> String {
+    let written = at.join(atomos_testkit::qemu::JOURNAL);
+    let export = match std::fs::read(&written) {
+        Ok(export) => export,
+        Err(why) => return format!("{} was not read: {why}", written.display()),
+    };
+    journal_entries(&export)
+        .iter()
+        .filter(|entry| field(entry, "SYSLOG_IDENTIFIER") == Some("atomos-time"))
+        .map(|entry| {
+            format!(
+                "{} <{}> {}",
+                field(entry, "__MONOTONIC_TIMESTAMP").unwrap_or("-"),
+                field(entry, "PRIORITY").unwrap_or("-"),
+                field(entry, "MESSAGE").unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// That the one step in `told` came within [`SET_AFTER_THE_KEYS`] of the
+/// last keys agreed before it, by the console's monotonic times: a second
+/// operator's key exchange asked again is its own wait, not this one. Where
+/// it did not, the time service's `every` entry is said with it, which
+/// tells the answer it waited for.
+pub(super) fn stepped_soon_after_the_keys(told: &str, every: &str) {
+    let (_, stepped_at) = stepped_once_on_the_console(told);
+    let keys: Vec<u64> = told
+        .lines()
+        .filter(|line| line.contains(KEYS_AGREED))
+        .filter_map(monotonic_microseconds)
+        .collect();
+    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
+    // Lines of two processes reach the console in the order journald
+    // forwards them: keys said after the step that followed them count as
+    // no wait at all.
+    let keys_at = keys
+        .iter()
+        .copied()
+        .filter(|at| *at <= stepped_at)
+        .max()
+        .unwrap_or(stepped_at);
+    let after = Duration::from_micros(stepped_at - keys_at);
+    assert!(
+        after <= SET_AFTER_THE_KEYS,
+        "stepped {after:?} after the last keys agreed, past {SET_AFTER_THE_KEYS:?}:\n{told}\n\
+         the time service's every entry in the journal:\n{every}"
+    );
 }
 
 #[cfg(test)]
