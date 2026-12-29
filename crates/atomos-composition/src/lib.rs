@@ -79,6 +79,7 @@ mod accounts;
 mod declaration;
 mod effect;
 mod footprint;
+mod formats;
 mod judgement;
 mod kernel;
 mod kernel_files;
@@ -86,18 +87,23 @@ pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_directory;
+mod realiser_file;
 mod realiser_kmod;
+mod realiser_link;
 mod realiser_sysctl;
 pub mod realisers;
 mod reason;
 mod record;
 pub mod resource;
 mod term;
+mod tree_places;
 
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
+pub use formats::key_value_quoted;
 pub use judgement::{
     Claimed, Evidence, Finding, Liveness, Outcome, Party, Resolution, claims_of, judge,
 };

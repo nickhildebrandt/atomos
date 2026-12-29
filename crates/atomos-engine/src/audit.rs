@@ -889,7 +889,7 @@ const PROFILES: &str = "etc/apparmor.d/";
 /// of their paths.
 pub fn every_esp_place_is_spelt_as_its_owner(image: &Rootfs) -> Result<(), Carries> {
     for (path, entry) in image.entries() {
-        if !(atomos_config::schema::in_systemd_s_directories(path) || path.starts_with(PROFILES)) {
+        if !(atomos_objects::in_systemd_s_directories(path) || path.starts_with(PROFILES)) {
             continue;
         }
         let Content::File(contents) = &entry.content else {

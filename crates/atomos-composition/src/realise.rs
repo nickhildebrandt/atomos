@@ -172,6 +172,13 @@ pub trait View {
     /// The SHA-256 the lock pins a download's bytes to ([`Read::Pin`]).
     fn pin(&mut self, download: &Name) -> Option<[u8; 32]>;
 
+    /// A download's bytes from the one cache, by its name: addressed by
+    /// their content, so what is read is what the lock's pin names and the
+    /// read is that pin's ([`Read::Pin`]); none where the cache holds no
+    /// bytes for it. A realiser holds what it is handed to the pin itself
+    /// before it uses one byte (Q-307: verified on every read).
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>>;
+
     /// The build's `SOURCE_DATE_EPOCH` ([`Read::SourceDate`]).
     fn source_date(&mut self) -> u64;
 }
@@ -216,6 +223,10 @@ impl View for Nothing {
     }
 
     fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
         None
     }
 
@@ -330,6 +341,11 @@ impl View for Recording<'_> {
     fn pin(&mut self, download: &Name) -> Option<[u8; 32]> {
         self.reads.insert(Read::Pin(download.clone()));
         self.inner.pin(download)
+    }
+
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>> {
+        self.reads.insert(Read::Pin(download.clone()));
+        self.inner.download(download)
     }
 
     fn source_date(&mut self) -> u64 {

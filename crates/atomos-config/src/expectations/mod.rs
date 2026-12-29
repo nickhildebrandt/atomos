@@ -2820,7 +2820,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
                 path: "/etc/machine-info".to_owned(),
                 needle: format!(
                     "PRETTY_HOSTNAME={}",
-                    crate::schema::os_release_quoted(&description.value)
+                    atomos_composition::key_value_quoted(&description.value)
                 ),
             },
         });
