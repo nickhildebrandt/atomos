@@ -578,12 +578,13 @@ const ROWS: &[Row] = &[
         // pulled raw from bookmarks by the hub's own units on its own ZFS,
         // fetched back and read whole; and a restore order its next image
         // carries, published to it, carried out across its starts and
-        // confirmed, and one laid on a disk made anew, restored by the
-        // machine's signature (M10.43).
+        // confirmed, and one on a pool that kept no bookmark of it, restored
+        // by the machine's signature on the installation that made it
+        // (M10.43).
         scenario: Tests(&[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside",
-            "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
+            "a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
         ]),
         // A stream tampered with, a plain send, a list that is none of the
         // backup's, a snapshot received as another, every request and scope
@@ -592,8 +593,10 @@ const ROWS: &[Row] = &[
         // onto afterwards, an older snapshot handed back under a newer name
         // or GUID, a link where a moment marker's directory belongs, and on
         // a machine booted with its hub an order of a moment the hub never
-        // held and one of an older backup under a newer moment's name, each
-        // of which restarts nothing; and a restore stopped by SIGKILL right
+        // held and one of an older backup under a newer moment's name, and
+        // on a machine installed anew an order of a backup of the
+        // installation before it, whose key it does not hold, each of which
+        // restarts nothing; and a restore stopped by SIGKILL right
         // after its record, right before it, and between moving a dataset
         // aside and making it unmountable, each carried out exactly once;
         // and a check stopped by SIGKILL with its snapshot mounted, whose
@@ -605,7 +608,8 @@ const ROWS: &[Row] = &[
             "a_dataset_kept_aside_by_a_restore_stopped_right_after_its_move_is_never_mounted",
             "the_former_order_of_the_records_leaves_a_restore_stopped_between_them_never_recorded",
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
-            "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
+            "a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
+            "a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing",
             "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
             "the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed",
             "a_list_that_is_none_a_snapshot_that_is_another_and_a_clone_fail_the_pull",

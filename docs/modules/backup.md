@@ -17,18 +17,25 @@ itself; one hub per site. Every pool of a machine it pulls must be encrypted
 clear). Every vault opens at boot, the TPM's too
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)), and gives the units their keys.
 
-**A backup opens with the keys of the installation that made it.** Where
-the TPM opens the vault, the pools' keys are derived from the key atomos
-Setup makes for that one installation (D-20261224-0120): a raw send keeps
-them, and nothing escrows them with the backup until the escrow of every
-key is built (roadmap M10.16, the block 47-keyescrow). Until then a restore
-works on the installation that made the backup, or after its key is
-recovered from the escrow on its disk with the project's recovery key; **a
-machine installed anew does not open its backups from before**, and every
+**A backup opens with the keys of the installation that made it.** However
+the vault opens -- by the TPM, by a passphrase or by the hypervisor -- the
+pools' keys are derived from the key atomos Setup makes for that one
+installation (D-20261224-0120): a raw send keeps them, and nothing escrows
+them with the backup until the escrow of every key is built (roadmap
+M10.16, the block 47-keyescrow; atomos 1.0 is not released without it).
+Until then a restore works on the installation that made the backup, or
+after its key is recovered from the escrow on its disk with the project's
+recovery key. **A machine installed anew does not open its backups from
+before, and the backups of a machine that is lost -- its disk gone or
+installed again -- cannot be opened until the escrow is built**; every
 command that reads it says so
 ([`unbuilt-key-escrow`](../warnings/unbuilt-key-escrow.md), operational).
-Where a passphrase or the hypervisor opens the vault, the keys are the
-image's, and a new installation of the image opens its backups.
+Ordered such a backup, a machine installed anew fetches it and its check
+refuses it before anything is marked: it starts once, and nothing it holds
+is replaced or kept aside. The refusal is ZFS's own words for now
+(`Incorrect key provided`); saying it in the restore's own -- the backup is
+another installation's, and what a person can do -- is the first piece of
+47-keyescrow.
 
 **On a machine pulled**, every dataset atomos makes on a pool -- the
 declared ones, the journal's and the device vault's -- is
@@ -590,7 +597,7 @@ say:
   `atomos-replaced` by its GUID, and the restart's condition no longer met.
   The image after it, `--confirm`, destroys what was kept aside at its one
   start.
-- `a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing`:
+- `a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing`:
   first the daemon's breaker of `backup:moment/data` replays an older
   snapshot under a newer moment's name, which the hub pulls. Then `files`
   is started on a disk made anew, as a machine whose pool is lost is
@@ -601,17 +608,21 @@ say:
   as no
   signature of the machine's holds that snapshot under that name. Each time
   the restart's condition is checked and not met, the machine starts once
-  and nothing is replaced (01-restoreorderboot's case). That pool made anew
-  then takes a snapshot of its own and is published the next image, ordered
-  the backup's moment: it starts twice, the witness is the backup's, its own
-  bookmark is kept aside with the dataset it replaced, and the machine's
-  signature took the backup no bookmark of it has. On a last disk made anew,
-  ordered the moment as it was taken, it starts twice and the witness is the
-  backup's:
-  the pool made anew kept no bookmark of any backup its lost pool took, and
-  OpenSSH verifies the machine's own signature on the snapshot in place --
-  the signature made it its own -- and the datasets its first start made are
-  kept aside.
+  and nothing is replaced (01-restoreorderboot's case). Then `files` starts
+  again on the installation that made the backup, its disk as it left it:
+  root takes away every snapshot and bookmark of its pool, as a pool that
+  lost its history keeps none, the pool takes a snapshot of its own, and it
+  is published the next image, ordered the backup's moment: it starts
+  twice, the witness is the backup's, its own bookmark is kept aside with
+  the dataset it replaced, and OpenSSH verifies the machine's own signature
+  on the snapshot in place -- the signature took the backup no bookmark of
+  it has, with the installation's own key.
+- `a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing`:
+  `files` started on a disk made anew around the image its order travels
+  with, ordered the backup's moment: the fetch receives it, the check
+  cannot load its key with the new installation's and fails, the restart's
+  condition is checked and not met, the machine starts once, the witness is
+  none and nothing is kept aside (D-20261224-0120, until 47-keyescrow).
 - `a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then`:
   the order published and put in place across two starts as above; then
   root lays again the state the restore is in once its last dataset is in

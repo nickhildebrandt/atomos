@@ -369,28 +369,32 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
 }
 
 #[test]
-fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
+fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
  {
     // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
-    // key derives from the vault), Q-300, M10.31's scenario, M10.43; and
-    // 01-restoreorderboot's case, merged here: a failed fetch or check
-    // restarts nothing and is said. Technique: state transition on a disk
-    // made anew, and a breaker of each step before the restart -- the fetch
-    // ordered a moment the hub never held, the check handed an older
-    // backup under a newer moment's name. Oracle: the specification of
-    // `atomos restore` (the command reference, docs/modules/backup.md): a pool made
-    // anew keeps no bookmark of its lost pool's backups -- whether or not it
-    // has taken snapshots of its own since -- so only the machine's
-    // signature can make one its own; an order the hub cannot carry is
-    // refused naming the moment, and one it carries under another name is
-    // refused by the check, both before anything is marked, so that the
-    // machine never starts again for either.
+    // key is the installation's, D-20261224-0120), Q-300, M10.31's
+    // scenario, M10.43; and 01-restoreorderboot's case, merged here: a
+    // failed fetch or check restarts nothing and is said. Technique: state
+    // transition, on disks made anew for the breakers and on the
+    // installation that made the backup for the restore, and a breaker of
+    // each step before the restart -- the fetch ordered a moment the hub
+    // never held, the check handed an older backup under a newer moment's
+    // name. Oracle: the specification of `atomos restore` (the command
+    // reference, docs/modules/backup.md): a pool that keeps no bookmark of
+    // its backups -- whether or not it has taken snapshots of its own since
+    // -- has only the machine's signature to make one its own, and opens it
+    // with its installation's key; an order the hub cannot carry is refused
+    // naming the moment, and one it carries under another name is refused
+    // by the check, both before anything is marked, so that the machine
+    // never starts again for either. A machine installed anew opens no
+    // backup of the installation before it (the coordinator's ruling of
+    // 2026-12-29, until the escrow of 47-keyescrow, roadmap M10.16):
+    // [`a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing`].
     let at = workspace();
     let (mut site, backed_up) = Site::backed_up(&at);
     let replayed = site.replayed();
     let unheld = site.ordered(&site.first(), "unheld", &["--at", NEVER_TAKEN]);
     let renamed = site.ordered(&site.first(), "renamed", &["--at", &replayed]);
-    let anew = site.ordered(&site.first(), "anew", &["--at", &backed_up]);
     let later = site.ordered(&site.first(), "later", &["--at", &backed_up]);
     assert!(
         later.version > renamed.version,
@@ -449,11 +453,20 @@ fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_car
     assert_eq!(site.witness(), None, "{}", site.held());
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
 
-    // The pool made anew takes a snapshot of its own, as a machine installed
-    // anew does before its operator orders a restore, and is then handed
-    // the next image, ordered the moment the hub holds as it was taken: a
-    // bookmark of its own, none with the backup's GUID, and the backup
-    // taken by the machine's signature all the same.
+    // Back on the installation that made the backup -- its disk as it left
+    // it, its pool and its key its own -- every snapshot and bookmark of
+    // its pool taken away, as a pool that lost its history keeps none, so
+    // that no GUID of the backup's is left on it; it takes a snapshot
+    // of its own, as a machine does before its operator orders a restore,
+    // and is then handed the next image, ordered the moment the hub holds
+    // as it was taken: a bookmark of its own, none with the backup's GUID,
+    // and the backup taken by the machine's signature all the same.
+    site.started_on_its_installation();
+    site.root(&format!(
+        "zfs list -H -t snapshot,bookmark -o name -r {POOL} | while read -r kept; do \
+         zfs destroy \"$kept\" || exit 1; done && \
+         test -z \"$(zfs list -H -t snapshot,bookmark -o name -r {POOL})\""
+    ));
     let own = site.snapshotted();
     let (live, _) = Site::witnessed(&own);
     let bookmark = format!("{live}#{SNAPSHOT_PREFIX}{own}");
@@ -473,27 +486,44 @@ fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_car
             .any(|line| line.contains(&format!("#{SNAPSHOT_PREFIX}{own}\t"))),
         "the dataset that took its own snapshot is not kept aside with its bookmark: {aside:?}"
     );
+}
 
-    // A pool made anew around the image its order travels with, keeping no
-    // bookmark at all, ordered the moment the hub holds as it was taken.
-    let said = site.started_anew(&anew, 2);
+#[test]
+fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing() {
+    // Requirement: D-20261224-0120 (the key of a machine's pools is its
+    // installation's own, made by atomos Setup, on every way its vault
+    // opens), Q-454, Q-300; the coordinator's ruling of 2026-12-29: until
+    // the escrow of every key (47-keyescrow, roadmap M10.16), a machine
+    // installed anew does not open the backups of the installation before
+    // it. Technique: state transition on a disk made anew around the image
+    // its order travels with. Oracle: docs/modules/backup.md -- the order's
+    // fetch takes the backup, its check cannot load the backup's key with
+    // this installation's and fails before anything is marked: the machine
+    // starts once, nothing is put in place or kept aside, and what its pool
+    // holds stays as its first start made it.
+    let at = workspace();
+    let (mut site, backed_up) = Site::backed_up(&at);
+    let anew = site.ordered(&site.first(), "anew", &["--at", &backed_up]);
+    let said = site.started_anew(&anew, 1);
     assert_eq!(
         said.matches(&starting(&anew.version)).count(),
-        2,
-        "started more often than the order's one restart:\n{said}"
+        1,
+        "started again for an order whose backup it cannot open:\n{said}"
     );
-    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
-    // By its signature: the pool was made anew, so it kept no bookmark of
-    // any backup its lost pool took, and only the machine's signature could
-    // make this one its own -- the one the moment in place carries, which
-    // OpenSSH verifies. What it replaced, the pool's datasets as its first
-    // start made them, is kept aside.
-    assert!(site.signed(&backed_up), "{}", site.held());
+    assert_eq!(
+        site.fetched_and_checked(),
+        ("success".to_owned(), "exit-code".to_owned())
+    );
+    // ZFS's own words, until the refusal is said in the restore's (the
+    // first piece of 47-keyescrow).
+    let refused = site.refused(&order_check_unit(POOL));
     assert!(
-        !site.kept_aside().is_empty(),
-        "nothing was replaced: {}",
-        site.held()
+        refused.contains("Incorrect key provided"),
+        "the check did not refuse the backup for its key: {refused:?}"
     );
+    assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    assert_eq!(site.witness(), None, "{}", site.held());
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
 }
 
 /// Where the test lays the restore's check as it writes it, beside the two
