@@ -1,0 +1,42 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `nso`:
+# 37 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	Bogolo
+360,890	Bogolo bjo bogolo bja seswantšho bakeng sa khutsofatšo
+360,980	Bolumo
+360,890	Bontšha _Difaele tše Utilwego
+360,980	Boroto ya dinotlelo
+360,890	Bušetša morago tatelano ya go hlaola mafesetereng a maswa
+360,890,980	Dikgaoletšo tša Boroto ya Dinotlelo
+360,890	Dira gore selebeledi sa sephuthedi sa tlhaelele
+360,890	Dira gore tatelano ya go hlaola o tlhaelele
+360,890	Ditlakala
+360,890	Kgetha _Ka moka
+360,890	Khansela
+360,890	Leina
+360,980	Modumo
+360,890	Na o kgonthišegile gore o nyaka go bula difaele ka moka?
+360,890	Ntšha Dilo ka moka _Ditlakaleng
+360,980	Nyakišiša
+360,890	O ka se kopiše sephuthedi ka gare ga sona ka noši.
+360,890	O ka se šuthišetše sephuthedi ka gare ga sona ka noši.
+360,980	Paledišitšwe
+360,890	Phošo ge go dutše go kopišwa.
+360,890	Phošo ge go dutše go šuthišwa.
+360,890	Phošo ge go dutšwe go phumolwa.
+360,890	Se se tla bula lefesetere le %d le fapanego.
+360,890	Se se tla bula mafesetere a %d a fapanego.
+360,890	Selo se ka se thewe ka leswa.
+360,890	Sephuthedi sa mo go iwago se ka gare ga sephuthedi sa mothopo.
+360,890	Tebelelo ya Dikagare
+360,890	Tebelelo ya Lelokelelo
+360,980	Tše sa Tsebjwego
+360,890	_Bula
+360,890	_Dirolla
+360,890	_Morago
+360,890	_Phumola
+360,890	_Thušo
+360,890	_Tswalela
+360,890	Šuthi_šetša Ditlakaleng
