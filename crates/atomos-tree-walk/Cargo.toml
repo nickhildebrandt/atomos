@@ -1,0 +1,34 @@
+[package]
+name = "atomos-tree-walk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The walk of a tree of directories by descriptor that the names index, Files' search and the command line's find take: each directory opened beneath the tree's root with openat2, following no symbolic link and on the mounts the walk is held to, its entries read from its descriptor with their types, by several threads while the caller's thread alone decides what is walked next"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# openat2, getdents, statx and the error number a call fails with
+# (decisions 0125, 0200).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and a test's timeouts.
+atomos-testkit = { workspace = true }
+# Property tests over generated trees: every entry seen once, no link
+# followed out of the root.
+proptest = { workspace = true }
+# A tree of a test's own, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

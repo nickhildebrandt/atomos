@@ -102,6 +102,21 @@ impl DirEntry {
 }
 
 impl Dir {
+    /// The entries of the directory `directory` is open on, read through
+    /// that descriptor itself from its offset on, which the reading moves:
+    /// a descriptor opened for the reading reads them all. Unlike
+    /// [`Dir::read_from`] it opens nothing beneath the directory, so it
+    /// reads one that may be read and not searched (`r--`), whose `.` no
+    /// `openat(2)` may open.
+    #[must_use]
+    pub const fn new(directory: OwnedFd) -> Self {
+        Self {
+            directory,
+            batch: Vec::new(),
+            finished: false,
+        }
+    }
+
     /// The entries of the directory `directory` is open on, from its start,
     /// read through a descriptor of its own: the caller's offset is not
     /// moved.
@@ -214,6 +229,47 @@ mod tests {
         };
         // Read again from its start, the caller's descriptor untouched.
         assert_eq!(Dir::read_from(&opened).expect("read").count(), 2002);
+    }
+
+    /// Verifies: R18.2. Technique: partition. Oracle: observation.
+    ///
+    /// A directory that may be read and not searched (`r--`) is read
+    /// through the descriptor it was opened by, where reading it through a
+    /// descriptor of its own -- `.` opened beneath it -- is refused to all
+    /// but root.
+    #[test]
+    fn a_directory_that_may_be_read_and_not_searched_is_read_through_its_own_descriptor() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let shut = directory.path().join("shut");
+        std::fs::create_dir(&shut).expect("made");
+        std::fs::write(shut.join("file"), b"").expect("made");
+        let opened = crate::fs::open(
+            &shut,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o444)).expect("shut");
+        // Root searches any directory; another user may not.
+        let searchable = std::fs::symlink_metadata(shut.join("file")).is_ok();
+        let reopened = Dir::read_from(&opened).map(drop);
+        let read: BTreeSet<String> = Dir::new(opened)
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).expect("opened");
+        assert_eq!(
+            read,
+            BTreeSet::from([".".to_owned(), "..".to_owned(), "file".to_owned()])
+        );
+        assert!(searchable || reopened == Err(Errno::ACCESS), "{reopened:?}");
     }
 
     #[test]

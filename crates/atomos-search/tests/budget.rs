@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use atomos_matching::Pattern;
 use atomos_search::names::{Kind, Names, ROOT};
-use atomos_search::provider::RESULTS;
+use atomos_search_interface::RESULTS;
 use atomos_statistics::{BudgetSequence, Level, Sample};
 
 /// The words names are made of: measurement 0151's forty, five of them

@@ -8,7 +8,9 @@
 //! unit-tested without a display, every input bounded:
 //!
 //! - what a folder holds and how it is shown: its [`listing`], sorted by
-//!   [`order`], and what a [`search`] of it and below it finds;
+//!   [`order`], and what a [`search`] of it and below it finds, asked of
+//!   the person's search service where its index holds the folder
+//!   ([`engine`]);
 //! - where a person is: a [`location`] typed or given on the command line,
 //!   and where a tab has been, its [`navigation`];
 //! - what a person names: a new name judged by [`naming`];
@@ -31,6 +33,7 @@
 
 pub mod conflict;
 pub mod drives;
+pub mod engine;
 pub mod listing;
 pub mod location;
 pub mod messages;

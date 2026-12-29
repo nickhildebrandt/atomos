@@ -1,12 +1,13 @@
 # 0205 -- The central search's names index, and one matching for the desktop
 
 **Date:** 2026-12-21 · **Status:** amended; accepted; built in part (roadmap
-M22.46 and M22.47 built; M22.48 to M22.55 open) · **Amends:**
+M22.46 and M22.47 built, M22.48 and M22.54 in part; M22.48 to M22.55
+open) · **Amends:**
 [decision 0108](0108-the-clocks-places-are-libgweather-s.md) (the Clocks'
 search folds through `atomos-matching`), [decision
 0125](0125-atomos-syscall.md) (SC-10, a descriptor passed over a socket);
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
-owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md)
+owner · **Measurements:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md), [0518](../measurements/0518-files-folder-listing-by-the-folder-s-descriptor.md)
 · **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0366](0366-one-percent-encoding-and-one-file-uri.md)
@@ -47,6 +48,72 @@ the service's `Kernel`. Until then every refusal failed the unit, which failed
 `systemd-boot-check-no-failures`, and a desktop that takes updates fell
 back from a version on trial whenever a person's session asked the feed
 before the check ran.
+
+**Amended 2026-12-29** (block filesonsearch, roadmap M22.54;
+archreview-r24 R24-5, r101 P101-3, clarity round 36 A36-3): **Files
+searches through the index**, and **the walk is the repository's one
+walk by descriptor**.
+
+- *Find.* The service's own interface `de.ts13.atomos.Search.Index1`
+  gains `Find(s folder, s text, b hidden) -> (b held, as found, b
+  complete, as closed)`: the names beneath a folder -- its `file` URI as
+  the one codec writes it (decision 0366) -- that match the text by the
+  desktop's one pattern, ranked as 2. ranks them but by their depth
+  beneath the folder, at most 10,000, whether they are all, and the
+  directories beneath it held closed (4.), where the index has not
+  reached. `hidden` is Files' own question, whether names hidden by a
+  leading dot are wanted, as its Show Hidden Files says; Files never reads
+  the shell's answer for it. `held` says whether the index holds the
+  folder: a directory of the index, not held closed, once the index was
+  walked or read from the file kept (7.) -- so what changed between two
+  sessions is found once the walk at the start has swapped in; a folder
+  outside the home, one 4. leaves out or beneath it, or a home not walked
+  yet is not held, and Files walks it itself. Find shares the provider's
+  bound of searches (8.); Files asks each search on a connection of its
+  own, so no numbering of a sender's searches gives one up, and an answer
+  to a search Files has moved past is dropped. What both sides say is the
+  interface crate's, `atomos-search-interface` -- the provider's calls,
+  Find and the client Files asks it by -- which the service, Files and
+  the shell's tests depend on, never the service's own crate (§5d rule
+  4).
+- *Left out, held closed.* A name 4. leaves out is held from now on
+  without all beneath it -- a directory as a closed one, as a tagged
+  cache is -- so that Find names it to Files; the shell's search never
+  shows it, as before, and a change beneath it is no change of the index.
+- *Files.* Files asks a folder of the home by Find and lists what the
+  index found, each entry read as a listing reads it, a folder's
+  `.hidden` names and a backup's `~` hidden on the way down as a walk
+  hides them, and walks each directory the index holds closed beneath
+  the folder -- `.git`, `node_modules`, a tagged cache, a mount the index
+  does not walk -- so that a search finds there what a walk finds; it
+  walks a folder the index does not hold and one outside the home. Files'
+  walk runs on its search's own worker thread alone, each folder read and
+  searched before the next is opened (rulebook R4.6: a model spawns no
+  thread). A service that cannot be asked -- no session bus, a refusal,
+  an answer that is none -- is said to the journal
+  (`files-index-not-asked`) and ends the search as cut short with nothing
+  found: no walk stands in for an index that is there and failing, so a
+  broken index is seen. Files' own ranking is gone (its views never sorted
+  by it), and so is its bound of 64 folders deep: the index holds names
+  at any depth, and a walk's depth is bounded by `PATH_MAX`, which
+  `openat2(2)` holds every path it opens to. The file chooser, which Files
+  draws (05-portalchooser), searches the same way with it.
+- *One walk.* 3.'s walk -- a directory opened beneath the root by
+  `openat2(2)` (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`), held to the
+  mounts the walk is allowed by `statx(2)`'s mount identifier, its entries
+  read from its descriptor with their types, by several threads while the
+  caller's thread alone decides what is walked next -- is the crate
+  `atomos-tree-walk`, a foundation on the kernel's interface alone. The
+  index walks the home by it, Files' search walks a folder the index does
+  not hold by it, and the command line's `find` (M24.36) is to walk by it.
+  Files' listing of a folder reads each entry against the folder's
+  descriptor (`statat`) rather than by its path, so a folder replaced
+  while it is listed is never read through; the measurement the brief
+  asked, before and after on a folder of 10,000 entries, is
+  [measurement 0518](../measurements/0518-files-folder-listing-by-the-folder-s-descriptor.md):
+  0.63 to 0.72 of the time before.
+- *Contents.* Find answers names alone; the contents index (M22.51) is to
+  answer through it too, and M22.54's part of contents waits for it.
 
 ## Context
 
@@ -183,7 +250,8 @@ depends on -- a model crate may (R3.1 amended).
    > name by `folded` -- its own NFD and lowering had put a text's marks in
    > canonical order with a mark after it, so that `\u{E8}` missed a name
    > where U+0316 or U+10EF0 follows it -- and keeps upstream's rank over
-   > the folding until M22.54 takes it to the index; the Settings' panel
+   > the folding until M22.54 takes it to the index (done 2026-12-29:
+   > Files lists the index's names, its rank gone); the Settings' panel
    > search, the System Monitor's process filter, the Text Editor's
    > language and encoding search and the Calculator's history filter fold
    > by it, each keeping upstream's way of combining words; the Sound

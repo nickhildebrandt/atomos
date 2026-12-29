@@ -27,9 +27,12 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::INVALID_ARGS;
+use atomos_search_interface::Unmade;
+use atomos_search_interface::find::{self, Find, Found};
+use atomos_search_interface::provider as interface;
 
 use crate::index::Index;
-use crate::interface::{self, Unmade};
 use crate::names::Kind;
 use crate::provider;
 
@@ -107,6 +110,8 @@ pub enum Asked {
     Results(Vec<String>),
     /// What the shell shows of each result.
     Metas(Vec<String>),
+    /// The names beneath a folder, as Files' search asks for them.
+    Find(Find),
 }
 
 /// A call to answer from the index.
@@ -123,7 +128,9 @@ pub struct Job {
 /// The answer to `job` from `index` of the home at `home`: the results,
 /// none where the query was stale or went stale while it was searched;
 /// the descriptions of the results the index holds, each with its kind --
-/// a file's where the index no longer holds it.
+/// a file's where the index no longer holds it; the names beneath a
+/// folder -- none found where the question went stale -- or the refusal of
+/// a folder spelt otherwise than an identifier.
 ///
 /// # Errors
 ///
@@ -157,11 +164,33 @@ pub fn answered(index: &RwLock<Index>, home: &Path, job: &Job) -> Result<Message
                         .and_then(|path| names.at_path(&path))
                         .and_then(|node| names.kind(node))
                         .unwrap_or(Kind::File);
-                    (meta, kind)
+                    (meta, provider::icon(kind))
                 })
                 .collect();
             drop(index);
             interface::metas(&job.call, described)
+        }
+        Asked::Find(asked) => {
+            let given_up = Found::Held {
+                found: Vec::new(),
+                complete: false,
+                closed: Vec::new(),
+            };
+            if job.ticket.is_stale() {
+                return find::answer(&job.call, &given_up);
+            }
+            let ticket = &job.ticket;
+            let index = index.read().unwrap_or_else(PoisonError::into_inner);
+            let found = provider::found_until(&index, home, asked, &|| ticket.is_stale());
+            drop(index);
+            match found {
+                Ok(found) => find::answer(&job.call, &found.unwrap_or(given_up)),
+                Err(malformed) => Ok(Message::error(
+                    &job.call,
+                    INVALID_ARGS,
+                    &format!("{}: {}", asked.folder, atomos_error::said(&malformed)),
+                )?),
+            }
         }
     }
 }
@@ -195,6 +224,7 @@ mod tests {
     use std::sync::RwLock;
 
     use atomos_dbus::message::Message;
+    use atomos_search_interface::find::{self, Find, Found};
 
     use super::{Asked, Generations, Job, SENDERS, Ticket, answered};
     use crate::home::Home;
@@ -250,6 +280,56 @@ mod tests {
         assert_eq!(
             texts(&searched),
             [format!("file://{}/report.odt", home.path().display())]
+        );
+    }
+
+    /// Verifies: R4.6. Technique: state-transition. Oracle: specification.
+    ///
+    /// Files' question gone stale is answered with nothing found and cut short,
+    /// never searched; the current one is searched (roadmap M22.54; decision
+    /// 0262, point 6). Inputs: state transition of one sender's two questions
+    /// over the same index. Judged by: the index holds a match, so the stale
+    /// answer's emptiness is the giving up, and the current answer names the
+    /// match, whole.
+    #[test]
+    fn a_stale_find_is_answered_cut_short_and_the_current_one_is_searched() {
+        let home = tempfile::tempdir().expect("a home");
+        std::fs::write(home.path().join("report.odt"), b"").expect("written");
+        let opened =
+            std::os::fd::OwnedFd::from(std::fs::File::open(home.path()).expect("the home"));
+        let mut index = Index::new(Home::new(opened), Names::new(), 1);
+        index.rescan();
+        let index = RwLock::new(index);
+        let mut generations = Generations::default();
+        let stale = generations.ticket(":1.7");
+        let current = generations.ticket(":1.7");
+        let folder = format!("file://{}", home.path().display());
+        let job = |ticket| Job {
+            call: call("Find"),
+            asked: Asked::Find(Find {
+                folder: folder.clone(),
+                text: "report".to_owned(),
+                hidden: false,
+            }),
+            ticket,
+        };
+        let given_up = answered(&index, home.path(), &job(stale)).expect("answered");
+        assert_eq!(
+            find::found(&given_up),
+            Ok(Found::Held {
+                found: Vec::new(),
+                complete: false,
+                closed: Vec::new(),
+            })
+        );
+        let searched = answered(&index, home.path(), &job(current)).expect("answered");
+        assert_eq!(
+            find::found(&searched),
+            Ok(Found::Held {
+                found: vec![format!("{folder}/report.odt")],
+                complete: true,
+                closed: Vec::new(),
+            })
         );
     }
 

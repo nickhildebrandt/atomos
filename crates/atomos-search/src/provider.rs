@@ -22,31 +22,26 @@
 //! memory, in a few milliseconds for a million names (measurement 0151),
 //! so a narrower result set is the search made again, exact, not a filter
 //! of the last.
+//!
+//! **Files' search** asks the same index for the names beneath the folder
+//! it shows ([`found_until`], `atomos_search_interface::find`, roadmap
+//! M22.54): the folder named by its URI, read as an identifier is; the
+//! names found named by theirs, at most [`FOUND`] -- one more is looked
+//! for, so that an answer says whether any was left out. A folder outside
+//! the home, or one the index does not hold, is answered as not held, and
+//! Files walks it itself.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
+use atomos_search_interface::RESULTS;
+use atomos_search_interface::find::{FOUND, Find, Found};
+use atomos_search_interface::provider::Meta;
 use atomos_uri::file::{self, Host};
 
-use crate::index::Index;
+use crate::index::{Finding, Index};
 use crate::names::{Kind, is_name};
-
-/// The most results a result set holds: more than the shell shows of any
-/// provider.
-pub const RESULTS: usize = 64;
-
-/// What the shell shows of a result.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Meta {
-    /// Its identifier, as the result set gave it.
-    pub id: String,
-    /// Its name, as a person reads it: a name that is no UTF-8 with the
-    /// bytes that are not shown as U+FFFD.
-    pub name: String,
-    /// The directory it is in, the home written `~`.
-    pub description: String,
-}
 
 /// Why a result's identifier is none this provider gave.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -93,6 +88,54 @@ pub fn result_set_until(
             .map(|hit| identifier(home, &hit.path))
             .collect(),
     )
+}
+
+/// What the index answers to `find`, asked of the home at `home`: the
+/// names beneath its folder that match, and the directories beneath it
+/// held closed, given up as soon as `stale` says so -- none then.
+///
+/// # Errors
+///
+/// [`Malformed`] for a folder whose URI is spelt otherwise than an
+/// identifier, or whose path holds a part that is no name. A folder
+/// outside the home is no error: the index does not hold it.
+pub fn found_until(
+    index: &Index,
+    home: &Path,
+    find: &Find,
+    stale: &(dyn Fn() -> bool + Sync),
+) -> Result<Option<Found>, Malformed> {
+    let folder = match read(home, &find.folder) {
+        Ok(folder) => folder,
+        Err(Malformed::Outside) => return Ok(Some(Found::Unheld)),
+        Err(malformed) => return Err(malformed),
+    };
+    let finding = index.find(&folder, &find.text, find.hidden, FOUND + 1, stale);
+    Ok(finding.map(|finding| match finding {
+        Finding::Held {
+            mut hits,
+            mut closed,
+        } => {
+            let complete = hits.len() <= FOUND && closed.len() <= FOUND;
+            hits.truncate(FOUND);
+            closed.truncate(FOUND);
+            // The home is an absolute path, or `read` refused every folder.
+            let found = hits
+                .iter()
+                .filter_map(|hit| identifier(home, &hit.path).ok())
+                .collect();
+            let closed = closed
+                .iter()
+                .filter_map(|path| identifier(home, path).ok())
+                .collect();
+            Found::Held {
+                found,
+                complete,
+                closed,
+            }
+        }
+        Finding::Unheld => Found::Unheld,
+    }))
 }
 
 /// What the shell shows of each result: `GetResultMetas`. An identifier

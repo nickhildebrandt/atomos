@@ -78,8 +78,16 @@ fn sample_home(home: &Path) {
     fs::write(home.join("Stra\u{df}enkarte.pdf"), b"").expect("written");
 }
 
+/// Verifies: R21.6. Technique: partition. Oracle: specification.
+///
+/// A walk holds every name of the home, a name left out and a directory
+/// tagged as a cache closed, without what lies beneath them (decision 0205,
+/// point 4, as amended on 2026-12-29). Inputs: equivalence partitioning --
+/// each name the decision leaves out, at its place and elsewhere, a cache
+/// tag signed, unsigned, a directory and a socket, a link. Judged by: the
+/// decision's exclusions and the Cache Directory Tagging Specification.
 #[test]
-fn a_walk_holds_every_name_but_those_left_out_and_closes_a_tagged_cache() {
+fn a_walk_holds_a_name_left_out_closed_and_closes_a_tagged_cache() {
     let home = tempfile::tempdir().expect("a home");
     sample_home(home.path());
     let mut names = Names::new();
@@ -97,12 +105,17 @@ fn a_walk_holds_every_name_but_those_left_out_and_closes_a_tagged_cache() {
     assert_eq!(
         held(&names),
         [
+            (".cache".to_owned(), Kind::Closed),
+            (".git".to_owned(), Kind::Closed),
             (".local".to_owned(), Kind::Directory),
             (".local/share".to_owned(), Kind::Directory),
+            (".local/share/Trash".to_owned(), Kind::Closed),
             (".local/share/fonts".to_owned(), Kind::Directory),
             ("Code".to_owned(), Kind::Directory),
             ("Code/app".to_owned(), Kind::Directory),
+            ("Code/app/.jj".to_owned(), Kind::Closed),
             ("Code/app/main.rs".to_owned(), Kind::File),
+            ("Code/app/node_modules".to_owned(), Kind::Closed),
             ("Documents".to_owned(), Kind::Directory),
             ("Documents/.cache".to_owned(), Kind::Directory),
             ("Documents/Projects".to_owned(), Kind::Directory),

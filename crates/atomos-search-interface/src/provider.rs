@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The search's object on the person's session bus (decision 0205, roadmap
-//! M22.48): GNOME Shell's `org.gnome.Shell.SearchProvider2`, its semantics
-//! kept (decision 0262), at [`PATH`] under the name [`NAME`] -- the name
-//! its hidden desktop entry's ID makes, by which the shell knows it for
-//! the one provider of file names (decision 0262, point 1).
+//! GNOME Shell's `org.gnome.Shell.SearchProvider2` as the search serves it
+//! (decision 0205, roadmap M22.48), its semantics kept (decision 0262), at
+//! [`PATH`](crate::PATH) under the name [`NAME`](crate::NAME) -- the name
+//! its hidden desktop entry's ID makes, by which the shell knows it for the
+//! one provider of file names (decision 0262, point 1).
 //!
 //! What a call says is read strictly ([`call`]): its method by its name,
 //! its arguments by their types, the terms and identifiers bounded, as
@@ -15,102 +15,38 @@
 //! file and the app that opens it are GIO's to tell. A result activated
 //! is handed to Files by the application interface every app of the
 //! desktop serves (`org.freedesktop.Application.ActivateAction`, decision
-//! 0238): its action [`OPEN_FILE`], which opens a folder in a window of
+//! 0238): its action [`OPEN_FILE`](crate::OPEN_FILE), which opens a folder in a window of
 //! Files and any other file in its type's app; the heading's
-//! `LaunchSearch` is Files' action [`SEARCH`], a window of the home
+//! `LaunchSearch` is Files' action [`SEARCH`](crate::SEARCH), a window of the home
 //! searching for the terms. Neither waits for Files: the bus starts it
 //! where it does not run.
 //!
 //! **The service's own.** Beside GNOME's interface, the object has one of
-//! atomos's, [`INDEX`], whose one method [`CATCH_UP`] takes nothing and
-//! answers nothing, once the index has taken in every change of the home
-//! made before the call ([`crate::follower::CatchingUp`]): what a caller
-//! that has just changed the home waits on before it searches.
+//! atomos's, [`INDEX`](crate::INDEX): its method
+//! [`CATCH_UP`](crate::CATCH_UP) takes nothing and answers nothing, once
+//! the index has taken in every change of the home made before the call --
+//! what a caller that has just changed the home waits on before it
+//! searches; its method [`FIND`](crate::FIND) is [`crate::find`]'s.
 
-use atomos_dbus::message::{self, Flags, Message};
+use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_METHOD};
-use atomos_dbus::value::{self, Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_dbus::value::{Array, Value};
 
-use crate::names::Kind;
-use crate::provider::{self, Meta};
+use crate::{
+    APPLICATION, FILES, FILES_PATH, IDENTIFIER_BYTES, IDENTIFIERS, Refused, TERM_BYTES, TERMS,
+    Unmade, arguments, text, texts,
+};
 
-/// The service's name on the session bus, in atomos's namespace (decision
-/// 0319).
-pub const NAME: ReverseDomainName = atomos_namespace::name!("Search");
-
-/// Its object.
-pub const PATH: &str = atomos_namespace::reverse_domain_path!("Search");
-
-/// The interface the shell asks: GNOME's, decision 0262.
-pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
-
-/// The service's own interface: its index.
-pub const INDEX: &str = atomos_namespace::reverse_domain!("Search", "Index1");
-
-/// Its method that answers once the index has taken in every change of the
-/// home made before the call.
-pub const CATCH_UP: &str = "CatchUp";
-
-/// What the object says of itself (`Introspect`).
-pub const INTROSPECTION: &str = include_str!(concat!(
-    "../data/",
-    atomos_namespace::reverse_domain!("Search"),
-    ".xml"
-));
-
-/// The standard interface of an object's description.
-pub const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
-
-/// The standard interface of a connection's liveness.
-pub const PEER: &str = atomos_dbus::specified::PEER.word();
-
-/// Files, which opens what is found: its name on the session bus.
-pub const FILES: ReverseDomainName = atomos_namespace::name!("Files");
-
-/// Files' object, where its application interface is.
-pub const FILES_PATH: &str = atomos_namespace::reverse_domain_path!("Files");
-
-/// The interface an app is asked to act by (the Desktop Entry
-/// Specification's D-Bus activation).
-pub const APPLICATION: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Application");
-
-/// Files' action that opens a `file:` URI as Files opens an item.
-pub const OPEN_FILE: &str = "open-file";
-
-/// Files' action that opens a window of the home searching for its text.
-pub const SEARCH: &str = "search";
-
-/// The most terms a call passes: a bound on what a caller makes the
-/// service hold, far above the eight words a query is read with (decision
-/// 0205, point 3), whose pattern leaves the rest out -- so that a longer
-/// query the shell splits at every space is answered, not refused.
-pub const TERMS: usize = 64;
-
-/// The most bytes of a term: a bound on what a caller makes the service
-/// hold, far above the 128 characters a word is read by, the rest left
-/// out as the pattern leaves it.
-pub const TERM_BYTES: usize = 4096;
-
-/// The most identifiers a call names: a result set's, decision 0205.
-pub const IDENTIFIERS: usize = provider::RESULTS;
-
-/// The most bytes of an identifier: a path of 4096 bytes, each written in
-/// three, and the URI's start.
-pub const IDENTIFIER_BYTES: usize = 3 * 4096 + 64;
-
-/// Why an answer or a message to Files could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The message broke the protocol: the call was none an answer can
-    /// be made to.
-    #[error(transparent)]
-    Message(#[from] message::Error),
-    /// A value broke its type.
-    #[error(transparent)]
-    Value(#[from] value::Error),
+/// What the shell shows of a result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Meta {
+    /// Its identifier, as the result set gave it.
+    pub id: String,
+    /// Its name, as a person reads it: a name that is no UTF-8 with the
+    /// bytes that are not shown as U+FFFD.
+    pub name: String,
+    /// The directory it is in, the home written `~`.
+    pub description: String,
 }
 
 /// A call of the interface, read.
@@ -143,46 +79,6 @@ pub enum Call {
         /// What the person typed, in words.
         terms: Vec<String>,
     },
-}
-
-/// Why a call is not one the interface answers.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The interface has no such method.
-    #[error("{INTERFACE} has no method {0}")]
-    UnknownMethod(String),
-    /// The method takes other arguments.
-    #[error("{method} takes ({expected}), not ({given})")]
-    Arguments {
-        /// The method.
-        method: &'static str,
-        /// The signature it takes.
-        expected: &'static str,
-        /// The signature it was given.
-        given: String,
-    },
-    /// More terms or identifiers, or longer ones, than a call holds.
-    #[error("{method} was given {what} past its bound of {bound}")]
-    Bound {
-        /// The method.
-        method: &'static str,
-        /// What was too many or too long.
-        what: &'static str,
-        /// The bound.
-        bound: usize,
-    },
-}
-
-impl Refused {
-    /// The standard error a refusal is answered with.
-    #[must_use]
-    pub const fn error_name(&self) -> ReverseDomainName {
-        match self {
-            Self::UnknownMethod(_) => UNKNOWN_METHOD,
-            Self::Arguments { .. } => INVALID_ARGS,
-            Self::Bound { .. } => LIMITS_EXCEEDED,
-        }
-    }
 }
 
 /// The call of `member` with the arguments `body`, read.
@@ -228,16 +124,13 @@ pub fn call(member: &str, body: &[Value]) -> Result<Call, Refused> {
         "ActivateResult" => {
             let [identifier, terms, _] = arguments("ActivateResult", "sasu", body)?;
             texts("ActivateResult", "terms", terms, TERMS, TERM_BYTES)?;
-            let identifier = identifier.string().unwrap_or_default();
-            if identifier.len() > IDENTIFIER_BYTES {
-                return Err(Refused::Bound {
-                    method: "ActivateResult",
-                    what: "an identifier",
-                    bound: IDENTIFIER_BYTES,
-                });
-            }
             Ok(Call::Activate {
-                identifier: identifier.to_owned(),
+                identifier: text(
+                    "ActivateResult",
+                    "an identifier",
+                    identifier,
+                    IDENTIFIER_BYTES,
+                )?,
             })
         }
         "LaunchSearch" => {
@@ -248,61 +141,6 @@ pub fn call(member: &str, body: &[Value]) -> Result<Call, Refused> {
         }
         other => Err(Refused::UnknownMethod(other.to_owned())),
     }
-}
-
-/// The `N` arguments of `method`, where `body` is of the signature
-/// `expected`.
-fn arguments<'a, const N: usize>(
-    method: &'static str,
-    expected: &'static str,
-    body: &'a [Value],
-) -> Result<&'a [Value; N], Refused> {
-    let given: String = body
-        .iter()
-        .map(|value| value.type_of().to_string())
-        .collect();
-    // The signature says how many there are.
-    match body.try_into() {
-        Ok(arguments) if given == expected => Ok(arguments),
-        _ => Err(Refused::Arguments {
-            method,
-            expected,
-            given,
-        }),
-    }
-}
-
-/// The texts of `array`, an `as`, where they are at most `count` of at
-/// most `bytes` each.
-fn texts(
-    method: &'static str,
-    what: &'static str,
-    array: &Value,
-    count: usize,
-    bytes: usize,
-) -> Result<Vec<String>, Refused> {
-    let items = array.array().map_or_default(Array::items);
-    if items.len() > count {
-        return Err(Refused::Bound {
-            method,
-            what,
-            bound: count,
-        });
-    }
-    items
-        .iter()
-        .map(|item| {
-            let text = item.string().unwrap_or_default();
-            if text.len() > bytes {
-                return Err(Refused::Bound {
-                    method,
-                    what,
-                    bound: bytes,
-                });
-            }
-            Ok(text.to_owned())
-        })
-        .collect()
 }
 
 /// The answer to `call` of a result set: `identifiers`, best first.
@@ -323,15 +161,15 @@ pub fn results(call: &Message, identifiers: Vec<String>) -> Result<Message, Unma
 /// # Errors
 ///
 /// [`Unmade`] where `call` is none an answer can be made to.
-pub fn metas(call: &Message, described: Vec<(Meta, Kind)>) -> Result<Message, Unmade> {
+pub fn metas(call: &Message, described: Vec<(Meta, &'static str)>) -> Result<Message, Unmade> {
     let dictionaries = described
         .into_iter()
-        .map(|(meta, kind)| {
+        .map(|(meta, icon)| {
             Value::Array(Array::variant_dictionary([
                 ("id".to_owned(), Value::from(meta.id)),
                 ("name".to_owned(), Value::from(meta.name)),
                 ("description".to_owned(), Value::from(meta.description)),
-                ("gicon".to_owned(), Value::from(provider::icon(kind))),
+                ("gicon".to_owned(), Value::from(icon)),
             ]))
         })
         .collect();
@@ -371,14 +209,11 @@ pub fn asked_of_files(action: &str, parameter: String) -> Result<Message, Unmade
 mod tests {
     use atomos_dbus::message::{Flags, Message};
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_METHOD};
     use atomos_dbus::value::{Array, Value};
 
-    use super::{
-        Call, IDENTIFIER_BYTES, IDENTIFIERS, INVALID_ARGS, LIMITS_EXCEEDED, Refused, TERM_BYTES,
-        TERMS, UNKNOWN_METHOD, asked_of_files, call, metas, results,
-    };
-    use crate::names::Kind;
-    use crate::provider::Meta;
+    use super::{Call, Meta, asked_of_files, call, metas, results};
+    use crate::{IDENTIFIER_BYTES, IDENTIFIERS, Refused, TERM_BYTES, TERMS};
 
     /// An `as` of `texts`.
     fn strings(texts: &[&str]) -> Value {
@@ -538,7 +373,7 @@ mod tests {
                     name: "a".to_owned(),
                     description: "~".to_owned(),
                 },
-                Kind::Directory,
+                "folder",
             )],
         )
         .expect("an answer");

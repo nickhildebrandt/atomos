@@ -172,7 +172,10 @@ fn served() -> Result<(), Error> {
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(WALKERS);
-    let index = Arc::new(RwLock::new(Index::new(home, kept_names(&kept), threads)));
+    let index = Arc::new(RwLock::new(match kept_names(&kept) {
+        Some(names) => Index::kept(home, names, threads),
+        None => Index::new(home, Names::new(), threads),
+    }));
     let mut connection = Connection::open(&address, OPENING)?;
     serving::named(&mut connection)?;
     say(
@@ -180,7 +183,7 @@ fn served() -> Result<(), Error> {
         &SEARCH_SERVING,
         &format!(
             "serving {} for {}",
-            atomos_search::interface::NAME,
+            atomos_search_interface::NAME,
             home_path.display()
         ),
     );
@@ -221,13 +224,13 @@ fn served() -> Result<(), Error> {
 
 /// The names kept at `kept` by the last session; none where there are none
 /// or they are refused, which is said.
-fn kept_names(kept: &Path) -> Names {
+fn kept_names(kept: &Path) -> Option<Names> {
     let refused = match std::fs::read(kept) {
         Ok(bytes) => match store::read(&bytes) {
-            Ok(names) => return names,
+            Ok(names) => return Some(names),
             Err(error) => atomos_error::said(&error),
         },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Names::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => atomos_error::said(&error),
     };
     say(
@@ -238,5 +241,5 @@ fn kept_names(kept: &Path) -> Names {
             kept.display()
         ),
     );
-    Names::new()
+    None
 }

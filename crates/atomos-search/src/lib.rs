@@ -19,9 +19,10 @@
 //! - [`changes`]: a change the feed tells, applied.
 //! - [`index`]: the index kept current -- walked once, then followed.
 //! - [`store`]: the index kept between sessions in the person's cache.
-//! - [`provider`]: the index as the shell's search provider.
-//! - [`interface`]: the provider's object on the session bus, its calls
-//!   read and its answers made.
+//! - [`provider`]: the index as the shell's search provider, and as Files'
+//!   search beneath a folder; the calls and answers both are
+//!   `atomos-search-interface`'s, the protocol the service and those who
+//!   ask it speak.
 //! - [`queries`]: the queries answered on a thread of their own, a stale
 //!   one given up.
 //! - [`follower`]: the index kept current and kept, on a thread of its
@@ -35,7 +36,6 @@ pub mod exclusion;
 pub mod follower;
 pub mod home;
 pub mod index;
-pub mod interface;
 pub mod names;
 pub mod provider;
 pub mod queries;

@@ -9,7 +9,9 @@
      last two; no text of GNOME Shell's own description of the interface
      (its comments and documentation) is reproduced. CatchUp answers once
      the index has taken in every change of the home made before the
-     call. -->
+     call; Find answers with the names beneath a folder the index holds
+     that match a text, and the folders beneath it it holds closed, as
+     Files' search asks for them (roadmap M22.54). -->
 <node>
   <interface name="org.gnome.Shell.SearchProvider2">
     <method name="GetInitialResultSet">
@@ -37,6 +39,15 @@
   </interface>
   <interface name="de.ts13.atomos.Search.Index1">
     <method name="CatchUp"/>
+    <method name="Find">
+      <arg type="s" name="folder" direction="in"/>
+      <arg type="s" name="text" direction="in"/>
+      <arg type="b" name="hidden" direction="in"/>
+      <arg type="b" name="held" direction="out"/>
+      <arg type="as" name="found" direction="out"/>
+      <arg type="b" name="complete" direction="out"/>
+      <arg type="as" name="closed" direction="out"/>
+    </method>
   </interface>
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">

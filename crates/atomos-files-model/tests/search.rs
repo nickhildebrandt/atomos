@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A search of a folder and below it: upstream's query matching and rank,
-//! its test tree in tests/fixtures/search/hierarchy.tsv, the walk's
-//! breadth-first order, links, hidden entries, file systems, every bound,
-//! and a hit's relevance.
+//! A search of a folder and below it (roadmap M22.54): the query as the
+//! desktop's one pattern reads it; the walk where the index does not hold
+//! the folder -- held to upstream's tree, links, hidden entries and every
+//! bound; and the names the index found, read as Files shows them. The
+//! seeded tree's differential against the deleted walk's recorded results,
+//! through the index and by the walk, is the search service's own test
+//! (`atomos-search`'s `tests/files.rs`, §5d rule 4).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::os::fd::AsRawFd as _;
+use std::path::Path;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use atomos_files_model::listing::{Entry, Error, Kind};
-use atomos_files_model::search::{Hit, LONGEST_QUERY, Outcome, Query, SearchBounds, search};
+use atomos_files_model::listing::{Error, Kind};
+use atomos_files_model::search::{
+    Hit, Indexed, LONGEST_QUERY, Outcome, Query, SearchBounds, indexed, walked,
+};
 use atomos_matching::folded;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use tempfile::TempDir;
-
-/// Upstream's test tree.
-const HIERARCHY: &str = include_str!("fixtures/search/hierarchy.tsv");
 
 /// A directory for one test, under Cargo's temporary directory.
 fn search_directory() -> TempDir {
@@ -46,10 +49,16 @@ fn query(text: &str) -> Query {
     Query::new(text).unwrap_or_else(|| panic!("{text:?} makes a query"))
 }
 
-/// The hits of a search of `root`, relative to it, and how it ended.
-fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Outcome) {
+/// The hits of a walk of `root`, relative to `relative_to`, sorted, and how
+/// it ended.
+fn walked_below(
+    root: &Path,
+    relative_to: &Path,
+    text: &str,
+    bounds: &SearchBounds,
+) -> (Vec<String>, Outcome) {
     let mut found = Vec::new();
-    let outcome = search(
+    let outcome = walked(
         root,
         &query(text),
         bounds,
@@ -59,18 +68,27 @@ fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Outcome
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let relative = found
+    let mut relative: Vec<String> = found
         .iter()
         .map(|hit| {
             hit.path
-                .strip_prefix(root)
+                .strip_prefix(relative_to)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .to_string_lossy()
                 .into_owned()
         })
         .collect();
+    relative.sort();
     (relative, outcome)
 }
+
+/// The hits of a walk of `root`, relative to it, sorted, and how it ended.
+fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Outcome) {
+    walked_below(root, root, text, bounds)
+}
+
+/// Upstream's test tree.
+const HIERARCHY: &str = include_str!("fixtures/search/hierarchy.tsv");
 
 /// Bounds that search every entry, hidden ones too.
 const EVERYTHING: SearchBounds = SearchBounds {
@@ -78,9 +96,18 @@ const EVERYTHING: SearchBounds = SearchBounds {
     ..SearchBounds::DEFAULT
 };
 
+/// Verifies: R18.2. Technique: differential. Oracle: reference.
+///
+/// A search finds in upstream's test tree what upstream's simple engine finds
+/// in it, at any depth (GNOME Files 52,
+/// `test/displayless/test-nautilus-search-engine-simple.c`). Inputs: upstream's
+/// own case. Judged by: the rows `tests/fixtures/search/ hierarchy.tsv` marks
+/// found at any depth; upstream's own expectation, of a search of the folder's
+/// own entries alone, has no counterpart: Files searches every depth, as the
+/// index does.
 #[test]
 fn upstreams_tree_is_searched_as_recorded() {
-    let rows: Vec<(String, bool, bool)> = HIERARCHY
+    let rows: Vec<(String, bool)> = HIERARCHY
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| {
@@ -88,57 +115,21 @@ fn upstreams_tree_is_searched_as_recorded() {
             let [path, found, _] = fields[..] else {
                 panic!("{line:?} has three fields");
             };
-            (
-                path.to_owned(),
-                found.starts_with("yes"),
-                found.ends_with("yes"),
-            )
+            (path.to_owned(), found.ends_with("yes"))
         })
         .collect();
     let directory = search_directory();
-    let paths: Vec<&str> = rows.iter().map(|(path, _, _)| path.as_str()).collect();
+    let paths: Vec<&str> = rows.iter().map(|(path, _)| path.as_str()).collect();
     search_tree(directory.path(), &paths);
-    for (depth, deep) in [(0, false), (64, true)] {
-        let bounds = SearchBounds {
-            depth,
-            ..SearchBounds::DEFAULT
-        };
-        let (found, outcome) = hits(directory.path(), "engine_simple", &bounds);
-        assert_eq!(outcome, Outcome::Complete);
-        let mut expected: Vec<String> = rows
-            .iter()
-            .filter(|(_, shallow, any)| if deep { *any } else { *shallow })
-            .map(|(path, _, _)| path.trim_end_matches('/').to_owned())
-            .collect();
-        expected.sort();
-        let mut found = found;
-        found.sort();
-        assert_eq!(found, expected, "depth {depth}");
-    }
-    assert_eq!(
-        hits(
-            directory.path(),
-            "engine_simple",
-            &SearchBounds {
-                depth: 0,
-                ..SearchBounds::DEFAULT
-            }
-        )
-        .0
-        .len(),
-        3
-    );
-}
-
-#[test]
-fn the_walk_goes_breadth_first_in_the_order_of_names() {
-    let directory = search_directory();
-    search_tree(
-        directory.path(),
-        &["b/", "b/x1", "a/", "a/x2", "a/deep/", "a/deep/x3", "x0"],
-    );
-    let (found, _) = hits(directory.path(), "x", &EVERYTHING);
-    assert_eq!(found, ["x0", "a/x2", "b/x1", "a/deep/x3"]);
+    let (found, outcome) = hits(directory.path(), "engine_simple", &SearchBounds::DEFAULT);
+    assert_eq!(outcome, Outcome::Complete);
+    let mut expected: Vec<String> = rows
+        .iter()
+        .filter(|(_, any)| *any)
+        .map(|(path, _)| path.trim_end_matches('/').to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(found, expected);
 }
 
 #[test]
@@ -154,53 +145,21 @@ fn case_and_accents_fold_away_either_way() {
         shown("caf\u{e9}", "Cafe"),
         "an accent typed finds the letter without it (decision 0205)"
     );
-    assert!(shown("caf\u{e9}", "CAFE\u{301}"));
-    assert!(shown("\u{3a3}\u{39f}\u{3a6}", "\u{3c3}\u{3bf}\u{3c6}"));
-    // Full case folding, where lowering leaves two spellings apart.
     assert!(shown("strasse", "Stra\u{df}e.txt"));
-    assert!(shown("\u{fb01}le", "Profile"));
-    // A capital sigma lowers to the final sigma at a word's end, which
-    // the middle of a longer name never holds; the folding makes one
-    // sigma of both.
-    assert!(shown(
-        "\u{39f}\u{394}\u{39f}\u{3a3}",
-        "\u{39f}\u{394}\u{39f}\u{3a3}\u{3a4}\u{3a1}\u{3a9}\u{39c}\u{391}"
-    ));
     // A vowel sign of class 0 is a part of its letter, and still tells
     // two words apart.
     assert!(!shown("\u{915}\u{93f}", "\u{915}\u{93e}"));
 }
 
 #[test]
-fn a_name_holds_its_text_whatever_mark_follows_it() {
-    // The property test's case (2026-12-22): "\u{e8}" decomposes to "e"
-    // and the grave above (class 230); U+10EF0, a mark below assigned after
-    // Unicode 16 (class 220 in Unicode 18.0.0's tables, which the folding
-    // is of), after it was put before the grave by NFD's
-    // canonical order, so that the decomposed query was no longer a part
-    // of the decomposed name. The grave below U+0316, of Unicode 1.1 and
-    // the same class, did the same, as did U+1E8D0, a Mende Kikakui mark
-    // of class 220, the case the property had found before.
-    for mark in ['\u{10ef0}', '\u{316}', '\u{1e8d0}'] {
-        let name = format!("\u{e8}{mark}");
-        assert!(query("\u{e8}").matches(&name), "{name:?}");
-        assert_eq!(query("\u{e8}").rank(&name), Some(50.0));
-    }
-}
-
-#[test]
 fn a_text_of_marks_alone_makes_no_query() {
     assert_eq!(Query::new("\u{301}\u{316}"), None);
-    // A word of marks alone beside another is no word: it neither finds
-    // every name nor moves a match's rank.
+    // A word of marks alone beside another is no word: it does not find
+    // every name.
     let words = query("a \u{301}");
     assert!(words.matches("Ab"));
     assert!(!words.matches("b"));
-    assert_eq!(words, query("a"));
-    assert_eq!(
-        query("report \u{301}").rank("my report"),
-        query("report").rank("my report")
-    );
+    assert_eq!(words.text(), "a \u{301}", "the text asked with as typed");
 }
 
 #[test]
@@ -208,15 +167,12 @@ fn every_word_must_be_found_in_any_order() {
     let words = query("  tax 2026 ");
     assert!(words.matches("2026 Tax return"));
     assert!(!words.matches("Tax return 2025"));
-    // A run of spaces leaves an empty word, which every name holds.
-    assert!(query("a  b").matches("ab"));
     // Any white space splits, as the desktop's one matching splits: the
     // ideographic space an input method types too.
     assert!(
         query("\u{65C5}\u{884C}\u{3000}\u{5199}\u{771F}")
             .matches("\u{5199}\u{771F}_\u{65C5}\u{884C}.jpg")
     );
-    assert!(query("a\u{3000}b").matches("ab"));
     assert!(query("a\u{2003}b").matches("b-a"));
     // A space the folding makes is no split: the spacing diaeresis folds
     // to a space and stays a part of its word.
@@ -235,29 +191,9 @@ fn a_blank_or_overlong_text_makes_no_query() {
     );
     assert_eq!(Query::new(&"a".repeat(LONGEST_QUERY + 1)), None);
     assert!(Query::new(&"a".repeat(LONGEST_QUERY)).is_some());
-}
-
-#[test]
-fn a_next_line_alone_makes_no_query_and_parts_words_as_any_white_space() {
-    // The property test's case (2026-12-23): NEL, U+0085, is Unicode's
-    // white space, which a query is trimmed of and split at, so that the
-    // text "\u{85}" alone holds no word.
+    // NEL, U+0085, is Unicode's white space.
     assert_eq!(Query::new("\u{85}"), None);
     assert!(query("a\u{85}b").matches("b-a"));
-    assert_eq!(query("a\u{85}b"), query("a b"));
-    assert_eq!(query("\u{85}a\u{85}"), query("a"));
-}
-
-#[test]
-fn a_match_is_ranked_as_upstream_ranks_it() {
-    let rank = |text: &str, name: &str| query(text).rank(name);
-    assert_eq!(rank("abc", "abc"), Some(50.0));
-    assert_eq!(rank("abc", "abcdef"), Some(50.0 - 3.0 / 100.0));
-    assert_eq!(rank("abc", "xabc"), Some(49.0));
-    // The last word's place, and the letters after each word's match.
-    assert_eq!(rank("b a", "ab"), Some(50.0 - 1.0 / 100.0));
-    assert_eq!(rank("z", &format!("{}z", "y".repeat(60))), Some(10.0));
-    assert_eq!(rank("q", "abc"), None);
 }
 
 #[test]
@@ -267,7 +203,7 @@ fn a_link_is_found_but_never_followed() {
     std::os::unix::fs::symlink("real", directory.path().join("target-link"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (found, _) = hits(directory.path(), "target", &EVERYTHING);
-    assert_eq!(found, ["target-link", "real/target"]);
+    assert_eq!(found, ["real/target", "target-link"]);
 }
 
 #[test]
@@ -293,21 +229,21 @@ fn hidden_entries_are_neither_found_nor_walked_unless_asked() {
         all,
         [
             ".cache",
+            ".cache/note",
             ".hidden",
             "listed",
             "open",
-            ".cache/note",
             "open/note"
         ]
     );
 }
 
 #[test]
-fn a_hit_carries_its_entry_rank_and_depth() {
+fn a_hit_carries_its_entry() {
     let directory = search_directory();
     search_tree(directory.path(), &["a/", "a/song.ogg"]);
-    let mut found = Vec::new();
-    let outcome = search(
+    let mut found: Vec<Hit> = Vec::new();
+    let outcome = walked(
         directory.path(),
         &query("song"),
         &SearchBounds::DEFAULT,
@@ -320,8 +256,8 @@ fn a_hit_carries_its_entry_rank_and_depth() {
         panic!("one hit, not {}", found.len());
     };
     assert_eq!(hit.path, directory.path().join("a/song.ogg"));
-    assert_eq!((hit.entry.kind, hit.depth), (Kind::File, 1));
-    assert_eq!(hit.rank, 50.0 - 4.0 / 100.0);
+    assert_eq!(hit.entry.kind, Kind::File);
+    assert_eq!(hit.entry.display_name, "song.ogg");
 }
 
 #[test]
@@ -332,10 +268,8 @@ fn the_count_of_hits_is_bounded() {
         results: 2,
         ..SearchBounds::DEFAULT
     };
-    assert_eq!(
-        hits(directory.path(), "a", &bounds),
-        (vec!["a1".to_owned(), "a2".to_owned()], Outcome::Truncated)
-    );
+    let (found, outcome) = hits(directory.path(), "a", &bounds);
+    assert_eq!((found.len(), outcome), (2, Outcome::Truncated));
     let exact = SearchBounds {
         results: 3,
         ..SearchBounds::DEFAULT
@@ -348,7 +282,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
     let directory = search_directory();
     search_tree(directory.path(), &["a1", "a2", "sub/", "sub/a3"]);
     let cancel = AtomicBool::new(true);
-    let outcome = search(
+    let outcome = walked(
         directory.path(),
         &query("a"),
         &SearchBounds::DEFAULT,
@@ -358,7 +292,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
     assert!(matches!(outcome, Ok(Outcome::Cancelled)));
     let cancel = AtomicBool::new(false);
     let mut count = 0;
-    let outcome = search(
+    let outcome = walked(
         directory.path(),
         &query("a"),
         &SearchBounds::DEFAULT,
@@ -384,7 +318,7 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
 fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     let directory = search_directory();
     let any = query("x");
-    let missing = search(
+    let missing = walked(
         &directory.path().join("missing"),
         &any,
         &SearchBounds::DEFAULT,
@@ -393,7 +327,7 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     );
     assert!(matches!(missing, Err(Error::NotFound { .. })));
     search_tree(directory.path(), &["x-file", "closed/", "closed/x-inside"]);
-    let file = search(
+    let file = walked(
         &directory.path().join("x-file"),
         &any,
         &SearchBounds::DEFAULT,
@@ -418,72 +352,383 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     }
 }
 
+/// Verifies: R13.2. Technique: fault-injection. Oracle: observation.
+///
+/// A folder searched that cannot be read to its end is an error, never a search
+/// that found nothing: the starting folder must be read. Inputs: state
+/// transition -- a folder opened, removed, then searched by its descriptor's
+/// path. Judged by: getdents64(2)'s `ENOENT` for a removed directory.
 #[test]
-fn an_entry_whose_information_may_not_be_read_is_passed_over() {
+fn a_folder_removed_before_it_is_searched_is_an_error() {
+    let directory = search_directory();
+    let gone = directory.path().join("gone");
+    fs::create_dir(&gone).expect("a folder");
+    let held = fs::File::open(&gone).expect("opened");
+    fs::remove_dir(&gone).expect("removed");
+    let through = Path::new("/proc/self/fd").join(held.as_raw_fd().to_string());
+    let searched = walked(
+        &through,
+        &query("x"),
+        &SearchBounds::DEFAULT,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    );
+    assert!(
+        matches!(searched, Err(Error::NotFound { .. })),
+        "{searched:?}"
+    );
+}
+
+/// Verifies: R18.2. Technique: partition. Oracle: specification.
+///
+/// An entry whose information may not be read is shown with what its folder
+/// says of it, as a listing shows it (listing's specification), within the
+/// folder searched and below it. Inputs: equivalence partitioning -- a folder
+/// that may be read but not searched, walked into and searched itself. Judged
+/// by: the folder's listing, which names the entry and its type.
+#[test]
+fn an_entry_whose_information_may_not_be_read_is_what_its_folder_says() {
     let directory = search_directory();
     search_tree(directory.path(), &["shut/", "shut/x-inside", "x-outside"]);
     let shut = directory.path().join("shut");
     fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o444))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let closed = fs::symlink_metadata(shut.join("x-inside")).is_err();
-    let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
+    let mut found: Vec<Hit> = Vec::new();
+    let outcome = walked(
+        directory.path(),
+        &query("x"),
+        &SearchBounds::DEFAULT,
+        &AtomicBool::new(false),
+        &mut |hit| found.push(hit),
+    );
+    // The folder itself searched: by its names, as its listing lists them.
+    let (within, searched) = hits(&shut, "x", &SearchBounds::DEFAULT);
     fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(outcome, Outcome::Complete);
-    if closed {
-        assert_eq!(found, ["x-outside"]);
-    } else {
-        // A superuser reads any entry's information.
-        assert_eq!(found, ["x-outside", "shut/x-inside"]);
-    }
-}
-
-/// A hit at `depth`, changed at `modified`, ranked `rank`.
-fn hit_at(depth: usize, modified: Option<i64>, rank: f64) -> Hit {
-    Hit {
-        path: PathBuf::from("/x"),
-        entry: Entry {
-            name: "x".into(),
-            display_name: "x".to_owned(),
-            kind: Kind::File,
-            size: 0,
-            modified,
-            hidden: false,
-        },
-        rank,
-        depth,
-    }
-}
-
-#[test]
-fn relevance_adds_proximity_recency_and_the_match() {
-    let day = 24 * 60 * 60;
-    let now = 1_000 * day;
-    assert_eq!(hit_at(0, Some(now), 50.0).relevance(now), 10_000.0 + 500.0);
     assert_eq!(
-        hit_at(1, Some(now), 20.0).relevance(now),
-        9_000.0 + 100.0 + 200.0
+        (within, searched),
+        (vec!["x-inside".to_owned()], Outcome::Complete)
     );
-    for (days, bonus) in [
-        (1, 100.0),
-        (2, 70.0),
-        (7, 70.0),
-        (8, 50.0),
-        (14, 50.0),
-        (15, 30.0),
-        (30, 30.0),
-        (31, 10.0),
-        (90, 10.0),
-        (91, 0.0),
-    ] {
-        assert_eq!(
-            hit_at(2, Some(now - days * day), 0.0).relevance(now),
-            8_000.0 + bonus,
-            "{days} days"
+    assert!(matches!(outcome, Ok(Outcome::Complete)));
+    found.sort_by(|one, other| one.path.cmp(&other.path));
+    let inside = found
+        .iter()
+        .find(|hit| hit.path.ends_with("shut/x-inside"))
+        .unwrap_or_else(|| panic!("the entry inside is found"));
+    assert_eq!(inside.entry.kind, Kind::File);
+    // Its time, where it could not be read, is not known.
+    assert_eq!(inside.entry.modified.is_none(), closed);
+}
+
+/// The `file` URI of `path`.
+fn uri(path: &Path) -> String {
+    atomos_uri::file::write(path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// What Files lists of an index's answer for `folder` -- the names
+/// `found` beneath it, whether they are all, the folders `closed` beneath
+/// it -- searched for `text`, relative to the folder, and how it ended.
+fn indexed_in(
+    folder: &Path,
+    (found, complete, closed): (&[&str], bool, &[&str]),
+    text: &str,
+    bounds: &SearchBounds,
+    cancel: &AtomicBool,
+) -> (Vec<String>, Outcome) {
+    let uris = |paths: &[&str]| -> Vec<String> {
+        paths.iter().map(|path| uri(&folder.join(path))).collect()
+    };
+    let (found, closed) = (uris(found), uris(closed));
+    let answer = Indexed {
+        found: &found,
+        complete,
+        closed: &closed,
+    };
+    let mut hits = Vec::new();
+    let outcome = indexed(folder, &answer, &query(text), bounds, cancel, &mut |hit| {
+        hits.push(
+            hit.path
+                .strip_prefix(folder)
+                .expect("beneath the folder")
+                .to_string_lossy()
+                .into_owned(),
         );
+    });
+    (hits, outcome)
+}
+
+/// [`indexed_in`] of the names `found` alone, for a text every name holds,
+/// never cancelled.
+fn indexed_below(
+    folder: &Path,
+    found: &[&str],
+    complete: bool,
+    bounds: &SearchBounds,
+) -> (Vec<String>, Outcome) {
+    let never = AtomicBool::new(false);
+    indexed_in(folder, (found, complete, &[]), "a", bounds, &never)
+}
+
+/// Verifies: R18.2. Technique: partition. Oracle: specification.
+///
+/// The names the index found are shown as Files shows an entry, and Files' own
+/// hiding -- a folder's `.hidden` file, a backup's `~`, which the index does
+/// not know -- holds for them as for a walk (roadmap M22.54; clarity round 36,
+/// A36-3). Inputs: equivalence partitioning -- a hit hidden by its folder's
+/// list, by a list of a folder above, by `~`, not hidden, gone, and a URI
+/// outside the folder or of no local file. Judged by: the walk's own hiding of
+/// the same tree.
+#[test]
+fn the_index_s_names_are_shown_as_entries_and_hidden_as_a_walk_hides_them() {
+    let directory = search_directory();
+    search_tree(
+        directory.path(),
+        &[
+            "shown",
+            "listed",
+            "old~",
+            "shade/",
+            "shade/inside",
+            "open/",
+            "open/note",
+        ],
+    );
+    fs::write(directory.path().join(".hidden"), b"listed\nshade\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let named = [
+        "shown",
+        "listed",
+        "old~",
+        "shade/inside",
+        "open/note",
+        "gone",
+    ];
+    let (found, outcome) = indexed_below(directory.path(), &named, true, &SearchBounds::DEFAULT);
+    assert_eq!(
+        (found, outcome),
+        (
+            vec!["shown".to_owned(), "open/note".to_owned()],
+            Outcome::Complete
+        )
+    );
+    let (all, _) = indexed_below(directory.path(), &named, true, &EVERYTHING);
+    assert_eq!(
+        all,
+        ["shown", "listed", "old~", "shade/inside", "open/note"]
+    );
+    // A name outside the folder, the folder itself and what is no local
+    // file's URI are passed over.
+    let strays = [
+        uri(Path::new("/elsewhere-of-atomos/x")),
+        uri(&directory.path().join("..")),
+        uri(directory.path()),
+        "file://elsewhere/x".to_owned(),
+        "no uri".to_owned(),
+    ];
+    let mut count = 0;
+    let answer = Indexed {
+        found: &strays,
+        complete: true,
+        closed: &strays,
+    };
+    let outcome = indexed(
+        directory.path(),
+        &answer,
+        &query("x"),
+        &EVERYTHING,
+        &AtomicBool::new(false),
+        &mut |_| count += 1,
+    );
+    assert_eq!((count, outcome), (0, Outcome::Complete));
+}
+
+/// Verifies: R4.6. Technique: state-transition. Oracle: specification.
+///
+/// Each folder the index's names lie in is opened, and its `.hidden` file
+/// read, once a search, not once a name (the independent review of
+/// filesonsearch, finding 4): states -- a folder's first name read, its
+/// `.hidden` file then rewritten to hide the next, the next read. Judged by:
+/// the next name shown as the folder's list read at the first, not hidden.
+#[test]
+fn a_folder_s_hidden_list_is_read_once_a_search_of_the_index_s_names() {
+    let directory = search_directory();
+    search_tree(
+        directory.path(),
+        &["Documents/", "Documents/a report", "Documents/b report"],
+    );
+    let found = [
+        uri(&directory.path().join("Documents/a report")),
+        uri(&directory.path().join("Documents/b report")),
+    ];
+    let answer = Indexed {
+        found: &found,
+        complete: true,
+        closed: &[],
+    };
+    let list = directory.path().join("Documents/.hidden");
+    let mut hits = Vec::new();
+    let outcome = indexed(
+        directory.path(),
+        &answer,
+        &query("report"),
+        &EVERYTHING,
+        &AtomicBool::new(false),
+        &mut |hit| {
+            if hits.is_empty() {
+                fs::write(&list, b"b report\n").expect("the list rewritten");
+            }
+            hits.push((hit.entry.display_name, hit.entry.hidden));
+        },
+    );
+    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(
+        hits,
+        [
+            ("a report".to_owned(), false),
+            ("b report".to_owned(), false)
+        ]
+    );
+}
+
+/// Verifies: R4.6. Technique: boundary. Oracle: specification.
+///
+/// The folders a search of the index's names holds open are bounded, and a
+/// name of a folder let go is read all the same: one folder past the most
+/// held open at once, each holding one name. Judged by: every name found,
+/// in the index's order.
+#[test]
+fn the_folders_held_open_for_the_index_s_names_are_bounded() {
+    let directory = search_directory();
+    let names: Vec<String> = (0..=64)
+        .map(|number| format!("{number:02}/report"))
+        .collect();
+    for name in &names {
+        let folder = directory
+            .path()
+            .join(name.split('/').next().expect("a folder"));
+        fs::create_dir(&folder).expect("a folder");
+        fs::write(folder.join("report"), b"").expect("a name");
     }
-    assert_eq!(hit_at(2, None, 0.0).relevance(now), 8_000.0);
-    assert_eq!(hit_at(12, Some(now + day), 0.0).relevance(now), 100.0);
+    let found: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (hits, outcome) = indexed_below(directory.path(), &found, true, &EVERYTHING);
+    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(hits, names);
+}
+
+/// Verifies: R4.6. Technique: boundary. Oracle: specification.
+///
+/// The index's answer is bounded as a walk is, and says where the index found
+/// more than it answered with (roadmap M22.54). Inputs: boundary values of the
+/// hits, the index's own word that it left names out, a cancel and a deadline.
+/// Judged by: the bounds' meaning.
+#[test]
+fn the_index_s_names_are_bounded_as_a_walk_is() {
+    let directory = search_directory();
+    search_tree(directory.path(), &["a1", "a2", "a3"]);
+    let named = ["a1", "a2", "a3"];
+    let two = SearchBounds {
+        results: 2,
+        ..SearchBounds::DEFAULT
+    };
+    assert_eq!(
+        indexed_below(directory.path(), &named, true, &two).1,
+        Outcome::Truncated
+    );
+    assert_eq!(
+        indexed_below(directory.path(), &named, false, &SearchBounds::DEFAULT),
+        (named.map(str::to_owned).to_vec(), Outcome::Truncated)
+    );
+    let (never, cancel) = (AtomicBool::new(false), AtomicBool::new(true));
+    let answer = (named.as_slice(), true, [].as_slice());
+    let cancelled = indexed_in(
+        directory.path(),
+        answer,
+        "a",
+        &SearchBounds::DEFAULT,
+        &cancel,
+    );
+    assert_eq!(cancelled.1, Outcome::Cancelled);
+    let past = SearchBounds {
+        deadline: Some(Instant::now()),
+        ..SearchBounds::DEFAULT
+    };
+    let late = indexed_in(directory.path(), answer, "a", &past, &never);
+    assert_eq!(late.1, Outcome::PastDeadline);
+}
+
+/// Verifies: R18.2. Technique: partition, boundary. Oracle: specification.
+///
+/// The folders the index holds closed beneath the folder searched are
+/// walked where it has not reached (roadmap M22.54; decision 0205, point
+/// 4): one not hidden walked, a hidden one only where hidden entries are
+/// searched, one gone passed over, one on another mount not walked (the
+/// port's D7); and the walks bounded as the search is -- the hits across
+/// two folders, a cancel.
+#[test]
+fn the_folders_the_index_holds_closed_are_walked() {
+    let directory = search_directory();
+    search_tree(
+        directory.path(),
+        &[
+            "node_modules/",
+            "node_modules/pad/",
+            "node_modules/pad/report.js",
+            "node_modules/report.md",
+            ".git/",
+            ".git/report",
+            "cache/",
+            "cache/report.bin",
+        ],
+    );
+    let never = AtomicBool::new(false);
+    let closed = ["node_modules", ".git", "gone"];
+    let answer = ([].as_slice(), true, closed.as_slice());
+    let walked_closed = |bounds: &SearchBounds| {
+        let (mut found, outcome) = indexed_in(directory.path(), answer, "report", bounds, &never);
+        found.sort();
+        (found, outcome)
+    };
+    let modules = ["node_modules/pad/report.js", "node_modules/report.md"];
+    assert_eq!(
+        walked_closed(&SearchBounds::DEFAULT),
+        (modules.map(str::to_owned).to_vec(), Outcome::Complete)
+    );
+    let mut every = vec![".git/report"];
+    every.extend(modules);
+    assert_eq!(
+        walked_closed(&EVERYTHING),
+        (
+            every.into_iter().map(str::to_owned).collect(),
+            Outcome::Complete
+        )
+    );
+    // `/proc` is a mount of its own beneath `/`: held closed, not walked.
+    let proc_closed = Indexed {
+        found: &[],
+        complete: true,
+        closed: &[uri(Path::new("/proc"))],
+    };
+    let mut beneath_root = 0;
+    let outcome = indexed(
+        Path::new("/"),
+        &proc_closed,
+        &query("self"),
+        &SearchBounds::DEFAULT,
+        &never,
+        &mut |_| beneath_root += 1,
+    );
+    assert_eq!((beneath_root, outcome), (0, Outcome::Complete));
+    let one = SearchBounds {
+        results: 1,
+        ..SearchBounds::DEFAULT
+    };
+    let two_closed = ([].as_slice(), true, ["node_modules", "cache"].as_slice());
+    let (cut, outcome) = indexed_in(directory.path(), two_closed, "report", &one, &never);
+    assert_eq!((cut.len(), outcome), (1, Outcome::Truncated));
+    let cancel = AtomicBool::new(true);
+    let cancelled = indexed_in(directory.path(), two_closed, "report", &one, &cancel);
+    assert_eq!(cancelled, (Vec::new(), Outcome::Cancelled));
 }
 
 /// A run of white space, perhaps empty: Unicode's `White_Space` (the
@@ -544,10 +789,7 @@ proptest! {
     #[test]
     fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in query_text(), suffix in any::<String>()) {
         let name = format!("{prefix}{text}{suffix}");
-        let made = query(&text);
-        prop_assert!(made.matches(&name));
-        let rank = made.rank(&name).unwrap_or_default();
-        prop_assert!((10.0..=50.0).contains(&rank));
+        prop_assert!(query(&text).matches(&name));
     }
 
     // The other half: no word, or none that folds to something, is no

@@ -753,14 +753,29 @@ impl Names {
         limit: usize,
         stale: &(dyn Fn() -> bool + Sync),
     ) -> Option<Vec<Hit>> {
-        let threads = std::thread::available_parallelism().map_or(1, usize::from);
-        self.searched(pattern, limit, threads.min(MOST_THREADS), stale)
+        self.search_within(pattern, Within::Whole, limit, stale)
     }
 
-    /// [`Names::search_until`] with at most `threads` threads.
+    /// [`Names::search_until`] within `within`: the whole index, or the
+    /// names beneath one directory -- hidden, depth and the names left
+    /// out by what is hidden reckoned from that directory down.
+    #[must_use]
+    pub fn search_within(
+        &self,
+        pattern: &Pattern,
+        within: Within,
+        limit: usize,
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Hit>> {
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        self.searched(pattern, within, limit, threads.min(MOST_THREADS), stale)
+    }
+
+    /// [`Names::search_within`] with at most `threads` threads.
     fn searched(
         &self,
         pattern: &Pattern,
+        within: Within,
         limit: usize,
         threads: usize,
         stale: &(dyn Fn() -> bool + Sync),
@@ -787,7 +802,9 @@ impl Names {
             for (scan, bounds) in scans.iter_mut().zip(starts.windows(2)) {
                 let (from, to) = (bounds[0], bounds[1]);
                 let finder = &finder;
-                scope.spawn(move || *scan = self.scanned(pattern, finder, from, to, stale));
+                scope.spawn(move || {
+                    *scan = self.scanned(pattern, within, finder, (from, to), stale);
+                });
             }
         });
         let mut found = Vec::new();
@@ -832,16 +849,17 @@ impl Names {
         Some(hits)
     }
 
-    /// The names whose records lie in the arena's bytes from `from` to
-    /// `to` and contain every term of `pattern`, each where `finder` finds
-    /// its longest, with how they rank; none where `stale` said, asked
-    /// every [`ASKED_EVERY`] names found, that the search is given up.
+    /// The names within `within` whose records lie in the arena's bytes
+    /// from `from` to `to` and contain every term of `pattern`, each where
+    /// `finder` finds its longest, with how they rank; none where `stale`
+    /// said, asked every [`ASKED_EVERY`] names found, that the search is
+    /// given up.
     fn scanned(
         &self,
         pattern: &Pattern,
+        within: Within,
         finder: &memchr::memmem::Finder<'_>,
-        from: usize,
-        to: usize,
+        (from, to): (usize, usize),
         stale: &(dyn Fn() -> bool + Sync),
     ) -> Option<Vec<(Ranking, Node)>> {
         let mut found = Vec::new();
@@ -859,8 +877,10 @@ impl Names {
                 continue;
             };
             let name = String::from_utf8_lossy(self.name(node));
-            if let Some(rank) = pattern.contained_rank(&name) {
-                found.push((self.ranking(node, rank), node));
+            if let Some(rank) = pattern.contained_rank(&name)
+                && let Some(ranking) = self.ranking(node, rank, within)
+            {
+                found.push((ranking, node));
             }
         }
         Some(found)
@@ -896,21 +916,71 @@ impl Names {
         next.min(self.arena.len())
     }
 
-    /// How a matched node ranks: the lesser first.
-    fn ranking(&self, node: Node, rank: Rank) -> Ranking {
+    /// How a matched node ranks, the lesser first: none where it lies
+    /// outside `within`, or is hidden beneath its directory where hidden
+    /// names are not wanted there.
+    fn ranking(&self, node: Node, rank: Rank, within: Within) -> Option<Ranking> {
+        let (hidden, depth) = self.placed(node, within)?;
+        Some(Ranking {
+            hidden,
+            rank: std::cmp::Reverse(rank),
+            depth,
+        })
+    }
+
+    /// The directories held closed -- each without its contents, as
+    /// decision 0205's point 4 leaves them out, or a mount the walk does
+    /// not enter -- beneath `within`'s directory, hidden ones only where it
+    /// wants them, by their paths in order: what a search of the names
+    /// beneath it has not searched.
+    #[must_use]
+    pub fn closed_within(&self, within: Within) -> Vec<Vec<u8>> {
+        let mut closed: Vec<Vec<u8>> = (0..self.entries.len())
+            .filter_map(|node| Node::try_from(node).ok())
+            .filter(|&node| self.kind(node) == Some(Kind::Closed))
+            .filter(|&node| self.placed(node, within).is_some())
+            .map(|node| self.path(node))
+            .collect();
+        closed.sort_unstable();
+        closed
+    }
+
+    /// Whether `node` is a name the index leaves out
+    /// ([`crate::exclusion`]), held without what lies beneath it.
+    #[must_use]
+    pub fn is_left_out(&self, node: Node) -> bool {
+        self.parent(node)
+            .is_some_and(|parent| crate::exclusion::excluded(self, parent, self.name(node)))
+    }
+
+    /// Whether `node` is hidden beneath `within`'s directory, and how deep
+    /// it lies there: none where it lies outside, is the directory itself,
+    /// or is hidden where hidden names are not wanted.
+    fn placed(&self, node: Node, within: Within) -> Option<(bool, u32)> {
+        let top = match within {
+            // A name left out is held for its searcher to walk, never
+            // shown by the shell's search (decision 0205, point 4).
+            Within::Whole if self.is_left_out(node) => return None,
+            Within::Whole => ROOT,
+            Within::Beneath { directory, .. } => directory,
+        };
         let mut hidden = false;
         let mut depth = 0_u32;
         let mut at = node;
-        while at != ROOT {
+        while at != top {
+            if at == ROOT {
+                return None;
+            }
             hidden |= self.name(at).first() == Some(&b'.');
             depth += 1;
             at = self.entries[at as usize].parent;
         }
-        Ranking {
-            hidden,
-            rank: std::cmp::Reverse(rank),
-            depth,
+        // The directory searched is no name beneath it.
+        let unwanted = matches!(within, Within::Beneath { hidden: false, .. }) && hidden;
+        if depth == 0 || unwanted {
+            return None;
         }
+        Some((hidden, depth))
     }
 
     /// Every node held but the root, its directory before it, children in
@@ -923,6 +993,21 @@ impl Names {
             Some(node)
         })
     }
+}
+
+/// Where a search looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Within {
+    /// The whole index, hidden names among the rest.
+    Whole,
+    /// The names beneath a directory, not the directory itself.
+    Beneath {
+        /// The directory.
+        directory: Node,
+        /// Whether names hidden by a leading dot -- or within a directory
+        /// so hidden -- beneath it are wanted.
+        hidden: bool,
+    },
 }
 
 /// How a node ranks in a search: not hidden first, then the better match,
@@ -975,7 +1060,7 @@ mod tests {
 
     use super::{
         ASKED_EVERY, Identity, Kind, LONGEST_NAME, MOST_NODES, MOST_THREADS, Names, Node, PART,
-        ROOT, is_name, number_bytes, number_of,
+        ROOT, Within, is_name, number_bytes, number_of,
     };
 
     /// Every path the index holds, with its kind.
@@ -1411,7 +1496,7 @@ mod tests {
         let paths = |typed: &str, threads: usize| -> Vec<Vec<u8>> {
             let pattern = Pattern::new(typed).expect("a pattern");
             names
-                .searched(&pattern, usize::MAX, threads, &|| false)
+                .searched(&pattern, Within::Whole, usize::MAX, threads, &|| false)
                 .expect("never given up")
                 .into_iter()
                 .map(|hit| hit.path)
@@ -1478,7 +1563,7 @@ mod tests {
         let asked = AtomicUsize::new(0);
         let once_asked = || asked.fetch_add(1, Ordering::Relaxed) > 0;
         assert_eq!(
-            names.searched(&pattern, 10, MOST_THREADS, &once_asked),
+            names.searched(&pattern, Within::Whole, 10, MOST_THREADS, &once_asked),
             None
         );
         // Each of the parts asks after its first ASKED_EVERY names at the
@@ -1497,7 +1582,7 @@ mod tests {
         // One thread, one part: asked exactly once every ASKED_EVERY names
         // found, and once at the end.
         assert_eq!(
-            names.searched(&pattern, 10, 1, &never),
+            names.searched(&pattern, Within::Whole, 10, 1, &never),
             Some(names.search(&pattern, 10))
         );
         assert_eq!(counted.load(Ordering::Relaxed), 60_000 / ASKED_EVERY + 1);
@@ -1519,7 +1604,7 @@ mod tests {
             asked.fetch_add(1, Ordering::Relaxed);
             true
         };
-        assert_eq!(names.searched(&pattern, 10, 1, &stale), None);
+        assert_eq!(names.searched(&pattern, Within::Whole, 10, 1, &stale), None);
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked at the end alone");
     }
 

@@ -1,0 +1,297 @@
+# The deleted walk's results on the seeded tree (SEEDED in tests/files.rs):
+# atomos_files_model::search::search as it stood at develop fb96b963e00,
+# GNOME Files' simple search engine ported, run on atomos-build11 on
+# 2026-12-29 with SearchBounds::DEFAULT and hidden as the third column.
+# A row: the folder searched beneath the tree (empty: the tree itself), the
+# text typed, whether hidden entries were searched, and a hit's path beneath
+# the tree -- each escaped as Rust's escape_default writes it; the hits of
+# one search sorted by their bytes. A search that found nothing has no row.
+	report	false	Documents/Archive/2025/REPORT final.pdf
+	report	false	Documents/Archive/2025/deep/deeper/report deep.txt
+	report	false	Documents/Archive/old report.doc
+	report	false	Documents/Report 2026.odt
+	report	false	Documents/report-draft.txt
+	report	false	Empty report folder
+	report	false	Links/docs report
+	report	false	Links/outside report
+	report	false	Links/report link
+	report	false	Pictures/Photo Report.png
+	report	false	Projects/visible report.txt
+	report	false	notes 2026 report.txt
+	report	true	.config/report.conf
+	report	true	.report-hidden.txt
+	report	true	Documents/Archive/2025/REPORT final.pdf
+	report	true	Documents/Archive/2025/deep/deeper/report deep.txt
+	report	true	Documents/Archive/old report.doc
+	report	true	Documents/Report 2026.odt
+	report	true	Documents/report-draft.txt
+	report	true	Empty report folder
+	report	true	Links/docs report
+	report	true	Links/outside report
+	report	true	Links/report link
+	report	true	Pictures/.thumbnails/report.png
+	report	true	Pictures/Photo Report.png
+	report	true	Projects/secret report.txt
+	report	true	Projects/shadow/report inside shadow.txt
+	report	true	Projects/visible report.txt
+	report	true	notes 2026 report.txt
+	caf\u{e9}	false	Documents/Caf\u{e9} menu.pdf
+	caf\u{e9}	false	Documents/cafe notes.md
+	caf\u{e9}	false	Music/Caf\u{e9} del mar.flac
+	caf\u{e9}	true	.config/app/.cafe-hidden.ini
+	caf\u{e9}	true	.config/app/cafe.ini
+	caf\u{e9}	true	Documents/Caf\u{e9} menu.pdf
+	caf\u{e9}	true	Documents/cafe notes.md
+	caf\u{e9}	true	Music/Caf\u{e9} del mar.flac
+	cafe	false	Documents/Caf\u{e9} menu.pdf
+	cafe	false	Documents/cafe notes.md
+	cafe	false	Music/Caf\u{e9} del mar.flac
+	cafe	true	.config/app/.cafe-hidden.ini
+	cafe	true	.config/app/cafe.ini
+	cafe	true	Documents/Caf\u{e9} menu.pdf
+	cafe	true	Documents/cafe notes.md
+	cafe	true	Music/Caf\u{e9} del mar.flac
+	e	false	2026 notes.txt
+	e	false	Documents
+	e	false	Documents/Archive
+	e	false	Documents/Archive/2025/REPORT final.pdf
+	e	false	Documents/Archive/2025/deep
+	e	false	Documents/Archive/2025/deep/deeper
+	e	false	Documents/Archive/2025/deep/deeper/report deep.txt
+	e	false	Documents/Archive/old report.doc
+	e	false	Documents/Caf\u{e9} menu.pdf
+	e	false	Documents/Report 2026.odt
+	e	false	Documents/cafe notes.md
+	e	false	Documents/report-draft.txt
+	e	false	Empty report folder
+	e	false	Links/docs report
+	e	false	Links/outside report
+	e	false	Links/report link
+	e	false	Music/Caf\u{e9} del mar.flac
+	e	false	Music/R\u{e9}sum\u{e9}.txt
+	e	false	Music/caff\u{e8}.ogg
+	e	false	Music/e\u{301}clair.txt
+	e	false	Pictures
+	e	false	Pictures/Photo Report.png
+	e	false	Projects
+	e	false	Projects/visible report.txt
+	e	false	ascii e.txt
+	e	false	notes 2026 report.txt
+	e	true	.config/app/.cafe-hidden.ini
+	e	true	.config/app/cafe.ini
+	e	true	.config/report.conf
+	e	true	.report-hidden.txt
+	e	true	2026 notes.txt
+	e	true	Documents
+	e	true	Documents/Archive
+	e	true	Documents/Archive/2025/REPORT final.pdf
+	e	true	Documents/Archive/2025/deep
+	e	true	Documents/Archive/2025/deep/deeper
+	e	true	Documents/Archive/2025/deep/deeper/report deep.txt
+	e	true	Documents/Archive/old report.doc
+	e	true	Documents/Caf\u{e9} menu.pdf
+	e	true	Documents/Report 2026.odt
+	e	true	Documents/cafe notes.md
+	e	true	Documents/report-draft.txt
+	e	true	Empty report folder
+	e	true	Links/docs report
+	e	true	Links/outside report
+	e	true	Links/report link
+	e	true	Music/Caf\u{e9} del mar.flac
+	e	true	Music/R\u{e9}sum\u{e9}.txt
+	e	true	Music/caff\u{e8}.ogg
+	e	true	Music/e\u{301}clair.txt
+	e	true	Pictures
+	e	true	Pictures/.thumbnails/report.png
+	e	true	Pictures/Photo Report.png
+	e	true	Projects
+	e	true	Projects/.hidden
+	e	true	Projects/secret report.txt
+	e	true	Projects/shadow/report inside shadow.txt
+	e	true	Projects/visible report.txt
+	e	true	ascii e.txt
+	e	true	notes 2026 report.txt
+	\u{e9}	false	2026 notes.txt
+	\u{e9}	false	Documents
+	\u{e9}	false	Documents/Archive
+	\u{e9}	false	Documents/Archive/2025/REPORT final.pdf
+	\u{e9}	false	Documents/Archive/2025/deep
+	\u{e9}	false	Documents/Archive/2025/deep/deeper
+	\u{e9}	false	Documents/Archive/2025/deep/deeper/report deep.txt
+	\u{e9}	false	Documents/Archive/old report.doc
+	\u{e9}	false	Documents/Caf\u{e9} menu.pdf
+	\u{e9}	false	Documents/Report 2026.odt
+	\u{e9}	false	Documents/cafe notes.md
+	\u{e9}	false	Documents/report-draft.txt
+	\u{e9}	false	Empty report folder
+	\u{e9}	false	Links/docs report
+	\u{e9}	false	Links/outside report
+	\u{e9}	false	Links/report link
+	\u{e9}	false	Music/Caf\u{e9} del mar.flac
+	\u{e9}	false	Music/R\u{e9}sum\u{e9}.txt
+	\u{e9}	false	Music/caff\u{e8}.ogg
+	\u{e9}	false	Music/e\u{301}clair.txt
+	\u{e9}	false	Pictures
+	\u{e9}	false	Pictures/Photo Report.png
+	\u{e9}	false	Projects
+	\u{e9}	false	Projects/visible report.txt
+	\u{e9}	false	ascii e.txt
+	\u{e9}	false	notes 2026 report.txt
+	\u{e9}	true	.config/app/.cafe-hidden.ini
+	\u{e9}	true	.config/app/cafe.ini
+	\u{e9}	true	.config/report.conf
+	\u{e9}	true	.report-hidden.txt
+	\u{e9}	true	2026 notes.txt
+	\u{e9}	true	Documents
+	\u{e9}	true	Documents/Archive
+	\u{e9}	true	Documents/Archive/2025/REPORT final.pdf
+	\u{e9}	true	Documents/Archive/2025/deep
+	\u{e9}	true	Documents/Archive/2025/deep/deeper
+	\u{e9}	true	Documents/Archive/2025/deep/deeper/report deep.txt
+	\u{e9}	true	Documents/Archive/old report.doc
+	\u{e9}	true	Documents/Caf\u{e9} menu.pdf
+	\u{e9}	true	Documents/Report 2026.odt
+	\u{e9}	true	Documents/cafe notes.md
+	\u{e9}	true	Documents/report-draft.txt
+	\u{e9}	true	Empty report folder
+	\u{e9}	true	Links/docs report
+	\u{e9}	true	Links/outside report
+	\u{e9}	true	Links/report link
+	\u{e9}	true	Music/Caf\u{e9} del mar.flac
+	\u{e9}	true	Music/R\u{e9}sum\u{e9}.txt
+	\u{e9}	true	Music/caff\u{e8}.ogg
+	\u{e9}	true	Music/e\u{301}clair.txt
+	\u{e9}	true	Pictures
+	\u{e9}	true	Pictures/.thumbnails/report.png
+	\u{e9}	true	Pictures/Photo Report.png
+	\u{e9}	true	Projects
+	\u{e9}	true	Projects/.hidden
+	\u{e9}	true	Projects/secret report.txt
+	\u{e9}	true	Projects/shadow/report inside shadow.txt
+	\u{e9}	true	Projects/visible report.txt
+	\u{e9}	true	ascii e.txt
+	\u{e9}	true	notes 2026 report.txt
+	2026 report	false	Documents/Report 2026.odt
+	2026 report	false	notes 2026 report.txt
+	2026 report	true	Documents/Report 2026.odt
+	2026 report	true	notes 2026 report.txt
+	R\u{c9}SUM\u{c9}	false	Music/R\u{e9}sum\u{e9}.txt
+	R\u{c9}SUM\u{c9}	true	Music/R\u{e9}sum\u{e9}.txt
+	photo	false	Pictures/Photo Report.png
+	photo	false	Pictures/photo-001.jpg
+	photo	true	Pictures/Photo Report.png
+	photo	true	Pictures/photo-001.jpg
+	conf	true	.config
+	conf	true	.config/report.conf
+Documents	report	false	Documents/Archive/2025/REPORT final.pdf
+Documents	report	false	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	report	false	Documents/Archive/old report.doc
+Documents	report	false	Documents/Report 2026.odt
+Documents	report	false	Documents/report-draft.txt
+Documents	report	true	Documents/Archive/2025/REPORT final.pdf
+Documents	report	true	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	report	true	Documents/Archive/old report.doc
+Documents	report	true	Documents/Report 2026.odt
+Documents	report	true	Documents/report-draft.txt
+Documents	caf\u{e9}	false	Documents/Caf\u{e9} menu.pdf
+Documents	caf\u{e9}	false	Documents/cafe notes.md
+Documents	caf\u{e9}	true	Documents/Caf\u{e9} menu.pdf
+Documents	caf\u{e9}	true	Documents/cafe notes.md
+Documents	cafe	false	Documents/Caf\u{e9} menu.pdf
+Documents	cafe	false	Documents/cafe notes.md
+Documents	cafe	true	Documents/Caf\u{e9} menu.pdf
+Documents	cafe	true	Documents/cafe notes.md
+Documents	e	false	Documents/Archive
+Documents	e	false	Documents/Archive/2025/REPORT final.pdf
+Documents	e	false	Documents/Archive/2025/deep
+Documents	e	false	Documents/Archive/2025/deep/deeper
+Documents	e	false	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	e	false	Documents/Archive/old report.doc
+Documents	e	false	Documents/Caf\u{e9} menu.pdf
+Documents	e	false	Documents/Report 2026.odt
+Documents	e	false	Documents/cafe notes.md
+Documents	e	false	Documents/report-draft.txt
+Documents	e	true	Documents/Archive
+Documents	e	true	Documents/Archive/2025/REPORT final.pdf
+Documents	e	true	Documents/Archive/2025/deep
+Documents	e	true	Documents/Archive/2025/deep/deeper
+Documents	e	true	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	e	true	Documents/Archive/old report.doc
+Documents	e	true	Documents/Caf\u{e9} menu.pdf
+Documents	e	true	Documents/Report 2026.odt
+Documents	e	true	Documents/cafe notes.md
+Documents	e	true	Documents/report-draft.txt
+Documents	\u{e9}	false	Documents/Archive
+Documents	\u{e9}	false	Documents/Archive/2025/REPORT final.pdf
+Documents	\u{e9}	false	Documents/Archive/2025/deep
+Documents	\u{e9}	false	Documents/Archive/2025/deep/deeper
+Documents	\u{e9}	false	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	\u{e9}	false	Documents/Archive/old report.doc
+Documents	\u{e9}	false	Documents/Caf\u{e9} menu.pdf
+Documents	\u{e9}	false	Documents/Report 2026.odt
+Documents	\u{e9}	false	Documents/cafe notes.md
+Documents	\u{e9}	false	Documents/report-draft.txt
+Documents	\u{e9}	true	Documents/Archive
+Documents	\u{e9}	true	Documents/Archive/2025/REPORT final.pdf
+Documents	\u{e9}	true	Documents/Archive/2025/deep
+Documents	\u{e9}	true	Documents/Archive/2025/deep/deeper
+Documents	\u{e9}	true	Documents/Archive/2025/deep/deeper/report deep.txt
+Documents	\u{e9}	true	Documents/Archive/old report.doc
+Documents	\u{e9}	true	Documents/Caf\u{e9} menu.pdf
+Documents	\u{e9}	true	Documents/Report 2026.odt
+Documents	\u{e9}	true	Documents/cafe notes.md
+Documents	\u{e9}	true	Documents/report-draft.txt
+Documents	2026 report	false	Documents/Report 2026.odt
+Documents	2026 report	true	Documents/Report 2026.odt
+Projects	report	false	Projects/visible report.txt
+Projects	report	true	Projects/secret report.txt
+Projects	report	true	Projects/shadow/report inside shadow.txt
+Projects	report	true	Projects/visible report.txt
+Projects	e	false	Projects/visible report.txt
+Projects	e	true	Projects/.hidden
+Projects	e	true	Projects/secret report.txt
+Projects	e	true	Projects/shadow/report inside shadow.txt
+Projects	e	true	Projects/visible report.txt
+Projects	\u{e9}	false	Projects/visible report.txt
+Projects	\u{e9}	true	Projects/.hidden
+Projects	\u{e9}	true	Projects/secret report.txt
+Projects	\u{e9}	true	Projects/shadow/report inside shadow.txt
+Projects	\u{e9}	true	Projects/visible report.txt
+.config	report	false	.config/report.conf
+.config	report	true	.config/report.conf
+.config	caf\u{e9}	false	.config/app/cafe.ini
+.config	caf\u{e9}	true	.config/app/.cafe-hidden.ini
+.config	caf\u{e9}	true	.config/app/cafe.ini
+.config	cafe	false	.config/app/cafe.ini
+.config	cafe	true	.config/app/.cafe-hidden.ini
+.config	cafe	true	.config/app/cafe.ini
+.config	e	false	.config/app/cafe.ini
+.config	e	false	.config/report.conf
+.config	e	true	.config/app/.cafe-hidden.ini
+.config	e	true	.config/app/cafe.ini
+.config	e	true	.config/report.conf
+.config	\u{e9}	false	.config/app/cafe.ini
+.config	\u{e9}	false	.config/report.conf
+.config	\u{e9}	true	.config/app/.cafe-hidden.ini
+.config	\u{e9}	true	.config/app/cafe.ini
+.config	\u{e9}	true	.config/report.conf
+.config	conf	false	.config/report.conf
+.config	conf	true	.config/report.conf
+Links	report	false	Links/docs report
+Links	report	false	Links/outside report
+Links	report	false	Links/report link
+Links	report	true	Links/docs report
+Links	report	true	Links/outside report
+Links	report	true	Links/report link
+Links	e	false	Links/docs report
+Links	e	false	Links/outside report
+Links	e	false	Links/report link
+Links	e	true	Links/docs report
+Links	e	true	Links/outside report
+Links	e	true	Links/report link
+Links	\u{e9}	false	Links/docs report
+Links	\u{e9}	false	Links/outside report
+Links	\u{e9}	false	Links/report link
+Links	\u{e9}	true	Links/docs report
+Links	\u{e9}	true	Links/outside report
+Links	\u{e9}	true	Links/report link

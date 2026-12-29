@@ -1751,6 +1751,7 @@ name = "atomos-files"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -1761,7 +1762,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-programs",
- "atomos-search",
+ "atomos-search-interface",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
@@ -1783,15 +1784,19 @@ version = "0.1.0"
 dependencies = [
  "atomos-backup-moment",
  "atomos-confinement",
+ "atomos-dbus",
  "atomos-desktop-entry",
  "atomos-error",
  "atomos-gettext",
+ "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
  "atomos-name-order",
+ "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tree-walk",
  "atomos-uri",
  "jiff",
  "proptest",
@@ -4000,15 +4005,18 @@ dependencies = [
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
+ "atomos-files-model",
  "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-search-feed-interface",
+ "atomos-search-interface",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tree-walk",
  "atomos-uri",
  "atomos-version",
  "memchr",
@@ -4030,6 +4038,7 @@ dependencies = [
  "atomos-peer",
  "atomos-search",
  "atomos-search-feed-interface",
+ "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -4053,6 +4062,18 @@ dependencies = [
  "atomos-varlink",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-search-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
@@ -4276,7 +4297,7 @@ dependencies = [
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
- "atomos-search",
+ "atomos-search-interface",
  "atomos-settingsd",
  "atomos-testkit",
  "jiff",
@@ -4847,6 +4868,17 @@ dependencies = [
  "atomos-cryptography",
  "atomos-testkit",
  "proptest",
+]
+
+[[package]]
+name = "atomos-tree-walk"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
 ]
 
 [[package]]
