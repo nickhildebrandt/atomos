@@ -26,6 +26,9 @@
 //! credit of a person in the prose, a `Reported-by:` quoted from a patch,
 //! is prose.
 //!
+//! **A fix names its fault** (§9; §7a rule 14; class P): its trailers
+//! are [`crate::fault_trailers`]' to judge, and their keys are among [`TRAILERS`].
+//!
 //! **A change of the pinned release is a commit of its own** (§2; class
 //! P): a commit whose `rust-toolchain.toml` pins another release than its
 //! parent's changes beside it only what a release forces ([`FORCED`], and
@@ -71,6 +74,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::fault_trailers;
+
 /// The types a Conventional Commit's subject begins with.
 const TYPES: &[&str] = &[
     "feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert",
@@ -87,7 +92,16 @@ const LANGUAGES_DROPPED: &str = "Languages-Dropped";
 /// The trailers a message's closing block may hold, each spelled as here
 /// (§9): those a rule of the repository reads, and no other. None of them
 /// credits anyone: a commit's author is git's author field.
-pub const TRAILERS: [&str; 1] = [LANGUAGES_DROPPED];
+pub const TRAILERS: [&str; 8] = [
+    LANGUAGES_DROPPED,
+    fault_trailers::FAULT_TYPE,
+    fault_trailers::TRIGGER,
+    fault_trailers::IMPACT,
+    fault_trailers::FAULT_CLASS,
+    fault_trailers::FOUND_BY,
+    fault_trailers::SHOULD_FIND,
+    fault_trailers::ESCAPE,
+];
 
 /// The pin of the workspace's release of Rust (§2).
 pub const PIN: &str = "rust-toolchain.toml";
@@ -202,7 +216,11 @@ pub struct Verdict {
 impl Verdict {
     /// A verdict of `finding`, with `note` below it where there is one, and
     /// `action`.
-    fn new(finding: impl Into<String>, note: Option<String>, action: impl Into<String>) -> Self {
+    pub(crate) fn new(
+        finding: impl Into<String>,
+        note: Option<String>,
+        action: impl Into<String>,
+    ) -> Self {
         Self {
             finding: finding.into(),
             note,
@@ -834,6 +852,8 @@ mod tests {
     const INVISIBLE: &str =
         "carries an invisible formatting character (a zero-width space, a direction mark)";
     const AI_MENTION: &str = "mentions AI authorship (\u{a7}9, without exception)";
+    const ALLOWED: &str = "allowed:  Languages-Dropped, Fault-type, Trigger, Impact, Fault-class, \
+                           Found-by, Should-find, Escape";
 
     /// The findings `judged` gives `message`, whose closing block git reads
     /// as `trailers`.
@@ -884,7 +904,8 @@ mod tests {
     mod messages {
         use super::super::{SUBJECT_MOST, TRAILERS, TYPES, Verdict, judged};
         use super::{
-            AI_MENTION, INVISIBLE, NOT_BLANK, NOT_CONVENTIONAL, findings, findings_with, finds,
+            AI_MENTION, ALLOWED, INVISIBLE, NOT_BLANK, NOT_CONVENTIONAL, findings, findings_with,
+            finds,
         };
 
         #[test]
@@ -982,7 +1003,7 @@ mod tests {
                     (
                         "carries a trailer the vocabulary does not hold: Gated, Co-authored-by \
                          (\u{a7}9)",
-                        Some("allowed:  Languages-Dropped"),
+                        Some(ALLOWED),
                         Some(
                             "say it in the body, or name a trailer of the vocabulary; a commit \
                              credits nobody: its author is git's"
@@ -1190,7 +1211,19 @@ mod tests {
         /// order.
         #[test]
         fn the_closing_block_holds_the_vocabulary_s_trailers_alone() {
-            assert_eq!(TRAILERS, ["Languages-Dropped"]);
+            assert_eq!(
+                TRAILERS,
+                [
+                    "Languages-Dropped",
+                    "Fault-type",
+                    "Trigger",
+                    "Impact",
+                    "Fault-class",
+                    "Found-by",
+                    "Should-find",
+                    "Escape"
+                ]
+            );
             let message = "fix: x\n\nWhy.\n\nLanguages-Dropped: atomos-alpha de";
             assert_eq!(
                 findings_with(message, "Languages-Dropped: atomos-alpha de\n"),
@@ -1204,10 +1237,7 @@ mod tests {
                 let verdicts = judged(message, trailers);
                 assert_eq!(verdicts.len(), 1, "{trailers:?}");
                 assert_eq!(verdicts[0].finding, foreign(keys));
-                assert_eq!(
-                    verdicts[0].note.as_deref(),
-                    Some("allowed:  Languages-Dropped")
-                );
+                assert_eq!(verdicts[0].note.as_deref(), Some(ALLOWED));
             }
             // A line of git's answer with no colon names no key.
             assert_eq!(
