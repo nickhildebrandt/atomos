@@ -28,6 +28,10 @@ atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The workspace's version read and ordered by the workspace's one reader of
+# a version, by which the list of known reds holds no landed red from 1.0
+# on (decision 0438): a leaf of jiff and thiserror.
+atomos-intake = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }

@@ -150,8 +150,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use change::{
-    CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, Pair, Step, change_places,
-    check_history, compared_places,
+    CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, LastTree, Pair, Step,
+    change_places, check_history, compared_places,
 };
 pub use day::Day;
 pub use markers::holds_a_marker;
