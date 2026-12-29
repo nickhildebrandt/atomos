@@ -20,7 +20,7 @@ use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
-use atomos_modulekit::sandbox::Cache;
+use atomos_modulekit::sandbox::{Cache, Refusal};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_test_harness::Threads;
 
@@ -76,6 +76,10 @@ mod hermetic;
 /// call past the sandbox answered as one the kernel lacks.
 #[path = "sandbox/action.rs"]
 mod action;
+
+/// The stand-ins of the cache builders, whose writes the kernel holds.
+#[path = "sandbox/walls.rs"]
+mod walls;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -141,6 +145,19 @@ const TESTS: &[common::Named] = &[
     (
         "the cache builders see the tree at the times it ships with, and no other grant does",
         at_the_times_it_ships_with,
+    ),
+    (
+        "each cache builder writes its own cache and the kernel refuses it the rest of the tree",
+        walls::each_cache_builder_writes_its_own_cache_alone,
+    ),
+    (
+        "a cache builder refused beyond its cache stops the build, named",
+        walls::a_builder_refused_beyond_its_cache_stops_the_build_named,
+    ),
+    (
+        "a cache builder past the step's limit is ended, named by its command line, and none \
+         after it runs",
+        walls::a_builder_past_its_limit_is_ended_named_and_none_after_it_runs,
     ),
     ("what the program did comes back", comes_back),
     (
@@ -994,6 +1011,16 @@ fn at_the_times_it_ships_with(work: &Path) {
         "0",
         "a grant not the builders' saw the shipped times"
     );
+}
+
+/// The cache builders' step on `image` through `sandbox`, all six: the one
+/// call of it the tests of [`walls`] make (ci/owners.tsv).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runs the cache builders' step through the sandbox behind the trait (§7a rule 17)"
+)]
+fn caches_made(sandbox: &Sandbox, image: &mut Rootfs) -> Result<Vec<Cache>, Refusal> {
+    Cache::made(sandbox, image, None)
 }
 
 /// A pipe is given away as a file is, where an image never has one: the
