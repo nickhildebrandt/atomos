@@ -124,6 +124,7 @@ mod protection_claims;
 mod provision;
 pub mod quarantine;
 mod reached;
+pub mod reads;
 mod records;
 mod registry;
 mod rule_ids;
@@ -164,6 +165,7 @@ pub use change::{
 };
 pub use day::Day;
 pub use markers::holds_a_marker;
+pub use testing::measured;
 pub use unsafety::{EXCEPTION_SOURCE, exception_crates};
 
 /// The files a commit holds, by their paths from the repository's root,

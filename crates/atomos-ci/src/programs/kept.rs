@@ -318,10 +318,6 @@ pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
 ///
 /// [`Error`] where the history or its lock could not be made, taken or
 /// written.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<(), Error> {
     let failed = |what: &'static str, path: &Path| {
         let path = path.to_owned();
@@ -335,11 +331,7 @@ pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<
     let _held = locked::opened(&lock, true)
         .and_then(Locked::exclusive)
         .map_err(failed("locked", &lock))?;
-    std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(history)
-        .and_then(|mut file| file.write_all(lines.as_bytes()))
+    crate::evidence::appended(history, crate::evidence::Absent::Made, lines)
         .map_err(failed("written", history))?;
     if let Some(compacted) = compacted(&read(history)?, most, runs) {
         replace(
