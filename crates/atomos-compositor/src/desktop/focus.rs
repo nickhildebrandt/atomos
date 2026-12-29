@@ -411,9 +411,11 @@ impl Desktop {
 
     /// The key `code` pressed or released at `time_us`, meaning
     /// `resolution`, told to the input method uncomposed where it takes
-    /// keys, else
-    /// composed by the seat's composer to the client with the keyboard's
-    /// focus.
+    /// keys, else composed by the seat's composer to the client with the
+    /// keyboard's focus. Counted where it was handed to either
+    /// ([`Desktop::keys_handed`]): a key of the seat's keyboards, never one
+    /// a virtual keyboard types, and one held for the overview's component
+    /// only once it is handed on.
     pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) {
         // A key typed while an opening of the overview awaits its
         // component is held with what it means (`ready`): copied only
@@ -429,39 +431,60 @@ impl Desktop {
         {
             return;
         }
-        if !self.key_to_input_method(time_us, code, pressed, resolution) {
-            self.type_to_client(milliseconds(time_us), code, pressed, resolution);
+        let handed = self.key_to_input_method(time_us, code, pressed, resolution)
+            || self.type_to_client(milliseconds(time_us), code, pressed, resolution);
+        self.count_handed(handed);
+    }
+
+    /// Counts a key of the seat's keyboards as handed on, where `handed`
+    /// ([`Desktop::keys_handed`]).
+    pub(super) fn count_handed(&mut self, handed: bool) {
+        if handed {
+            self.keys_handed = self.keys_handed.saturating_add(1);
         }
     }
 
     /// The key `code` pressed or released at `time`, meaning `resolved`,
-    /// told to the client with the keyboard's focus.
+    /// told to the client with the keyboard's focus; whether one was told.
     pub(super) fn key_to_client(
         &mut self,
         time: u32,
         code: u32,
         pressed: bool,
         resolved: &ResolvedKey,
-    ) {
+    ) -> bool {
         let client = self
             .seat
             .keyboard_focus()
             .and_then(|surface| surface.client())
             .map(|client| client.id());
-        if let Some((serial, client)) = self.seat.key(time, code, pressed, resolved).zip(client) {
-            if pressed {
-                self.want_answer(client.clone(), Awaited::Press);
-                self.pressed = Some(Press {
-                    serial,
-                    released: None,
-                    client,
-                    button: false,
-                });
-            } else if let Some(press) = self.pressed.as_mut().filter(|press| press.client == client)
-            {
-                press.released = Some(serial);
-            }
+        let Some((serial, client)) = self.seat.key(time, code, pressed, resolved).zip(client)
+        else {
+            return false;
+        };
+        if pressed {
+            self.want_answer(client.clone(), Awaited::Press);
+            self.pressed = Some(Press {
+                serial,
+                released: None,
+                client,
+                button: false,
+            });
+        } else if let Some(press) = self.pressed.as_mut().filter(|press| press.client == client) {
+            press.released = Some(serial);
         }
+        true
+    }
+
+    /// The presses and releases of the seat's keyboards' keys handed to
+    /// the client with the keyboard's focus or to the input method that
+    /// holds the keyboard, since the desktop began: what a test counts of
+    /// the keys it typed (`session::keys_counted`, roadmap M0.622). A key a
+    /// virtual keyboard types is not counted: no keyboard of the seat's
+    /// typed it.
+    #[must_use]
+    pub const fn keys_handed(&self) -> u64 {
+        self.keys_handed
     }
 
     /// The modifiers as they are now, told to the input method where it

@@ -61,10 +61,11 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    CHECK_EVERY_FRAME, DesktopMachine, FRAME_RECORDS, a_desktop_built, a_desktop_built_choosing,
-    a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
-    a_desktop_machine_on, a_desktop_machine_showing, a_desktop_machine_showing_asking,
-    a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    CHECK_EVERY_FRAME, COUNT_KEYS, DesktopMachine, FRAME_RECORDS, a_desktop_built,
+    a_desktop_built_choosing, a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking,
+    a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing,
+    a_desktop_machine_showing_asking, a_desktop_started,
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
@@ -1227,7 +1228,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
-    let powered_on = a_desktop_machine_asking(&at, &[FRAME_RECORDS]);
+    let powered_on = a_desktop_machine_asking(&at, &[FRAME_RECORDS, COUNT_KEYS]);
     its_start_said(&powered_on, &at);
     // Nothing of the session is acted on before the machine's claims are
     // told: one of them stops the session and starts it anew.
@@ -1258,7 +1259,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
         port,
         &root,
-        &[FRAME_RECORDS],
+        &[FRAME_RECORDS, COUNT_KEYS],
     );
     let shell = the_shell_of_her_first_session(&machine, port, (&key, &root));
     // A logout (M0.200): ada opens every app and logs out with them open,
@@ -1293,7 +1294,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, (&key, &root));
     text_passes_between_two_apps(&machine, port, (&key, &root));
     acceptance::desktop_apps::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
-    acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
+    acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, (&key, &root));
     acceptance::console::a_window_a_program_of_the_console_shows_takes_no_keys(
         &machine,
         port,

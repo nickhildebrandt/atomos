@@ -194,11 +194,11 @@ impl Desktop {
     }
 
     /// The popup asked for the grab for `serial`: granted where it names
-    /// the last press its client was told of -- its own serial, or the
-    /// release of a key since (`Press::named_by`)
-    /// -- and its client still has the focus of the device that serial came
-    /// from, or where the popup nests in the topmost grab, which `serial`
-    /// granted; refused, said, and the popup dismissed, otherwise.
+    /// the last press its client was told of -- its own serial, or one
+    /// since, up to the last key's release (`Press::named_by`) -- and its
+    /// client still has the focus of the device that serial came from, or
+    /// where the popup nests in the topmost grab, which `serial` granted;
+    /// refused, said, and the popup dismissed, otherwise.
     pub(super) fn grant_grab(&mut self, popup: &PopupSurface, serial: Serial) {
         let client = popup.wl_surface().client().map(|client| client.id());
         // While a client holds a grab, no other client is told of a press:
