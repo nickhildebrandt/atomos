@@ -991,7 +991,7 @@ mod tests {
         super::for_the_project(
             &[image],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("nothing to make");
     }
@@ -1010,7 +1010,7 @@ mod tests {
         std::fs::write(crate::vault::beside(&image), "no project's vault\n").expect("written");
         let config = of_a_site("files");
         assert!(!for_the_build(&config).is_empty(), "it needs keys");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Build files");
         let made = super::by_the_build(
             &crate::reading::Place::File(image),
@@ -1531,7 +1531,7 @@ mod tests {
         let refused = super::for_the_project(
             &[crate::reading::machine_of(&project, "gw-a")],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());

@@ -148,7 +148,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     // crate judges.
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path().join("machine");
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let built = uki("roothash=00");
     let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
     let image = [1; 4096];
@@ -249,7 +249,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     // and what the hold refuses.
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path().join("machine");
-    let output = atomos_output::Output::new(false);
+    let (output, kept) = atomos_output::Output::kept(false);
     let built = uki("roothash=00");
     let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
     let image = [1; 4096];
@@ -285,6 +285,15 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     assert!(why.contains("processor-vulnerable"), "{why}");
     declared.acknowledged = Acknowledged::of(["processor-vulnerable"]);
     assert_eq!(held_by(&declared), Ok(()));
+    assert!(
+        kept.status().contains(
+            "note: the kernel says the processor is affected, and no mitigation in effect, by \
+             spectre_v2 (Vulnerable), which the configuration acknowledges \
+             (processor-vulnerable)\n"
+        ),
+        "{}",
+        kept.status()
+    );
     // A line the kernel never writes: unread, warned of, and the machine
     // not refused for it -- nor for the acknowledgement, which a fact not
     // known never contradicts (decision 0099 as amended 2026-12-24).
@@ -293,6 +302,13 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
         b"\n",
     );
     assert_eq!(held_by(&declared), Ok(()));
+    assert!(
+        kept.status().contains(
+            "ALERT: this machine's hardware: the processor's flaws, for processor-vulnerable: "
+        ),
+        "{}",
+        kept.status()
+    );
     // No flaw reported, the kernel started with `mitigations=off`: said
     // once, neutrally.
     put(
@@ -300,6 +316,21 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
         b"BOOT_IMAGE=/vmlinuz mitigations=off quiet\n",
     );
     assert_eq!(held_by(&declared), Ok(()));
+    let neutral = "the processor's flaws, for processor-vulnerable: not reported: the running \
+                   kernel was started with mitigations=off, so its lines say that, not what the \
+                   processor lacks";
+    assert_eq!(
+        kept.status()
+            .lines()
+            .filter(|line| {
+                line.starts_with("note: not judged, neither met nor short: ")
+                    && line.contains(neutral)
+            })
+            .count(),
+        1,
+        "{}",
+        kept.status()
+    );
 }
 
 /// A disk `nvme0n1` of `bytes` under the machine `root`, as the kernel
@@ -338,7 +369,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     // GiB and 256 GB on PCI Express.
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path().join("machine");
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let built = uki("roothash=00");
     let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
     let image = [1; 4096];
@@ -519,7 +550,7 @@ impl Desk {
 
     /// Its image, declaring `declared`, installed through `front`.
     fn installed(&self, declared: &Declared, front: &mut dyn FrontEnd) -> Result<Installed, Error> {
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let here = Here {
             root: &self.root,
             processor: processor(),
@@ -817,7 +848,7 @@ fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> S
             },
         ),
         &mut front,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     )
     .map(|_: Admitted| ())
     .expect_err("refused");

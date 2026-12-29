@@ -132,7 +132,7 @@ mod tests {
         let path = store.part(version, Part::System);
         std::fs::create_dir_all(path.parent().expect("its version's")).expect("made");
         std::fs::write(&path, b"the system").expect("written");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let kept = Kept {
             store: &store,
             version,
