@@ -107,7 +107,7 @@ fn bring_to_foreground(
     group: &JobGroupRef,
 ) -> BuiltinResult {
     let said = sprintf!(FOREGROUND_MESSAGE, job.job_id(), job.command());
-    if streams.err_is_redirected {
+    if streams.error_is_redirected {
         streams.err.appendln(&said);
     } else {
         // If we aren't redirecting, send output to real stderr, since stuff in sb_err won't get

@@ -15,7 +15,7 @@ use crate::{
     fds::{BEST_O_SEARCH, wopen_dir},
     parser::ParserEnvSetMode,
     path::path_apply_cdpath,
-    wutil::{normalize_path, wreadlink, wrealpath},
+    wutil::{normalise_path, wreadlink, wrealpath},
 };
 
 /// Whether a path given to `cd` names a place relative to the current
@@ -28,7 +28,7 @@ fn is_relative_cd_path(path: &wstr) -> bool {
 /// parser keeps; then sets `PWD`, with symbolic links resolved where
 /// `deref_symlink` is set.
 fn try_chdir(parser: &mut Parser, dir: &wstr, deref_symlink: bool) -> Result<(), Errno> {
-    let normalised = normalize_path(dir, true);
+    let normalised = normalise_path(dir, true);
     let fd = wopen_dir(&normalised, BEST_O_SEARCH)?;
     fchdir(&fd)?;
 
@@ -73,7 +73,7 @@ fn try_cd_to_dirs(
     let mut broken_symlink: Option<(WString, WString)> = None;
 
     for dir in dirs {
-        let normalised = normalize_path(dir, true);
+        let normalised = normalise_path(dir, true);
         let Err(error) = try_chdir(parser, &normalised, deref_symlink) else {
             return Ok(());
         };

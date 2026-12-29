@@ -1163,9 +1163,9 @@ fn get_performer_for_builtin(p: &Process, j: &Job, io_chain: &IoChain) -> Box<Pr
             streams.stdin_file = local_builtin_stdin;
             streams.stdin_is_directly_redirected = stdin_is_directly_redirected;
             streams.out_is_redirected = out_io.is_some();
-            streams.err_is_redirected = err_io.is_some();
+            streams.error_is_redirected = err_io.is_some();
             streams.out_is_piped = out_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
-            streams.err_is_piped = err_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
+            streams.error_is_piped = err_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
 
             // Disallow nul bytes in the arguments, as they are not allowed in builtins.
             let mut shim_argv: Vec<&wstr> =

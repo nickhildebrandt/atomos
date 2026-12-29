@@ -65,10 +65,10 @@ pub fn fish_wcwidth(c: char) -> Option<usize> {
 }
 
 pub fn fish_wcswidth(s: &wstr) -> Option<usize> {
-    fish_wcswidth_canonicalizing(s, std::convert::identity)
+    fish_wcswidth_canonicalising(s, std::convert::identity)
 }
 
-pub fn fish_wcswidth_canonicalizing(s: &wstr, canonicalize: fn(char) -> char) -> Option<usize> {
+pub fn fish_wcswidth_canonicalising(s: &wstr, canonicalize: fn(char) -> char) -> Option<usize> {
     let chars = s.chars().map(canonicalize);
     // ascii fast path
     if chars.clone().all(|c| c.is_ascii() && !c.is_ascii_control()) {

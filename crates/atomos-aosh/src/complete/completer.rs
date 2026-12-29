@@ -1437,7 +1437,7 @@ mod tests {
         ArgumentPolicy, CompleteFlags, CompleteOptionType, Completion, CompletionRequestOptions,
         FileCompletionPolicy, ReplacementScope, WantsSuffix, WillReplaceToken, complete,
         complete_add, complete_add_wrapper, complete_remove_all, complete_remove_wrapper,
-        sort_and_prioritize,
+        sort_and_prioritise,
     };
     use crate::env::{EnvMode, EnvSetMode, Environment as _};
     use crate::history::{History, history_id};
@@ -1506,7 +1506,7 @@ mod tests {
         flags: CompletionRequestOptions,
     ) -> Vec<String> {
         let mut completions = completions_of(ctx, cmdline, flags);
-        sort_and_prioritize(&mut completions, flags);
+        sort_and_prioritise(&mut completions, flags);
         texts(&completions)
     }
 
@@ -2148,7 +2148,7 @@ mod tests {
             &mut OperationContext::background(vars, EXPANSION_LIMIT_BACKGROUND),
         )
         .0;
-        sort_and_prioritize(&mut suggestions, TAB);
+        sort_and_prioritise(&mut suggestions, TAB);
         assert_eq!(
             suggestions.first().map(|s| s.completion.to_string()),
             expected.map(str::to_owned),
@@ -2164,7 +2164,7 @@ mod tests {
             &mut OperationContext::foreground(parser, Box::new(no_cancel), EXPANSION_LIMIT_DEFAULT),
         )
         .0;
-        sort_and_prioritize(&mut completions, TAB);
+        sort_and_prioritise(&mut completions, TAB);
         assert_eq!(
             completions.first().map(|c| c.completion.to_string()),
             Some(expected.to_owned()),
@@ -2530,7 +2530,7 @@ mod tests {
         assert_eq!(texts_of(ctx, "aoshm5wrapping ", TAB), ["assigned"]);
         // In command position, an override's value completes as a file.
         let mut completions = completions_of(ctx, "AOSHM5=test/complete_test/te", TAB);
-        sort_and_prioritize(&mut completions, TAB);
+        sort_and_prioritise(&mut completions, TAB);
         assert_eq!(texts(&completions), ["stfile"]);
         assert!(completions[0].flags.keep_variable_override_prefix);
         complete_remove_all(WString::from("aoshm5assigned"), false, false);

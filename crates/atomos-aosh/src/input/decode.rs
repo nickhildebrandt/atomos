@@ -353,7 +353,7 @@ pub(crate) trait InputEventQueuerExt: InputEventQueuer {
                     return None;
                 }
                 flog!(reader, "Received color theme change");
-                return Some(CharEvent::Implicit(ImplicitEvent::NewColorTheme));
+                return Some(CharEvent::Implicit(ImplicitEvent::NewColourTheme));
             }
             b'u' if private_mode == Some(b'?') => {
                 maybe_set_kitty_keyboard_capability();
@@ -534,7 +534,7 @@ pub(crate) trait InputEventQueuerExt: InputEventQueuer {
         match colour::read(answer) {
             Ok(background) => {
                 flog!(reader, format!("Received background color {background:?}"));
-                Some(query_response(QueryResponse::BackgroundColor(background)))
+                Some(query_response(QueryResponse::BackgroundColour(background)))
             }
             Err(error) => {
                 flog!(
@@ -1261,8 +1261,8 @@ mod tests {
             assert_eq!(
                 events_of(b"\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b]11;#000\x07"),
                 [
-                    query_response(QueryResponse::BackgroundColor(white)),
-                    query_response(QueryResponse::BackgroundColor(black)),
+                    query_response(QueryResponse::BackgroundColour(white)),
+                    query_response(QueryResponse::BackgroundColour(black)),
                 ]
             );
             for bytes in [
@@ -1317,8 +1317,8 @@ mod tests {
                     CharEvent::Implicit(ImplicitEvent::FocusOut),
                     click.clone(),
                     click,
-                    CharEvent::Implicit(ImplicitEvent::NewColorTheme),
-                    CharEvent::Implicit(ImplicitEvent::NewColorTheme),
+                    CharEvent::Implicit(ImplicitEvent::NewColourTheme),
+                    CharEvent::Implicit(ImplicitEvent::NewColourTheme),
                 ]
             );
             for bytes in [

@@ -36,7 +36,7 @@ use crate::fs::{
     LockedFile, LockingMode, PotentialUpdate, WriteMethod, fsync, lock_and_load,
     rewrite_via_temporary_file,
 };
-use crate::highlight::highlight_and_colorize;
+use crate::highlight::highlight_and_colourise;
 use crate::io::IoStreams;
 use crate::local_time::{format_local_time, zone_of};
 use crate::operation_context::{EXPANSION_LIMIT_BACKGROUND, OperationContext};
@@ -819,7 +819,7 @@ fn format_history_record(
         result.push_utfstr(&bytes2wcstring(time.as_bytes()));
     }
     if colour_enabled {
-        result.push_utfstr(&bytes2wcstring(&highlight_and_colorize(
+        result.push_utfstr(&bytes2wcstring(&highlight_and_colourise(
             item.str(),
             &mut parser.context(),
         )));

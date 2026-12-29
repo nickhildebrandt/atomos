@@ -15,7 +15,7 @@ use crate::reader::{
     reader_set_transient_prompt,
 };
 use crate::screen::{IS_DUMB, ONLY_GRAYSCALE, screen_set_midnight_commander_hack};
-use crate::terminal::ColorSupport;
+use crate::terminal::ColourSupport;
 use crate::wutil::fish_wcstoi;
 use atomos_aosh_wcstringutil::{bool_from_string, string_prefixes_string};
 use std::collections::HashMap;
@@ -395,7 +395,7 @@ fn update_fish_color_support(vars: &EnvStack) {
         );
     }
 
-    crate::terminal::set_color_support(ColorSupport {
+    crate::terminal::set_colour_support(ColourSupport {
         term_256color: supports_256color,
         term_24bit: supports_24bit,
     });

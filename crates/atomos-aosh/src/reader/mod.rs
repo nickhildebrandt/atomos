@@ -137,13 +137,13 @@ use crate::{
     terminal::{
         BufferedOutputter, Outputter,
         TerminalCommand::{
-            DecsetShowCursor, Osc133CommandFinished, Osc133CommandStart, QueryBackgroundColor,
+            DecsetShowCursor, Osc133CommandFinished, Osc133CommandStart, QueryBackgroundColour,
             QueryKittyKeyboardProgressiveEnhancements, QueryPrimaryDeviceAttribute, QueryXtversion,
         },
     },
     termsize::{termsize_last, termsize_update},
     threads::assert_is_main_thread,
-    tty_handoff::{TtyHandoff, deactivate_tty_protocols, initialize_tty_protocols},
+    tty_handoff::{TtyHandoff, deactivate_tty_protocols, initialise_tty_protocols},
     wutil::fstat,
 };
 
@@ -335,7 +335,7 @@ pub fn terminal_init(vars: &dyn Environment, inputfd: RawFd) -> TerminalInitResu
     let mut input_queue = InputEventQueue::new(inputfd, Some(LONG_READ_TIMEOUT));
 
     let _init_tty_metadata = ScopeGuard::new((), |()| {
-        initialize_tty_protocols(vars);
+        initialise_tty_protocols(vars);
     });
 
     if !querying_allowed(vars) {
@@ -380,7 +380,7 @@ fn write_initial_queries(vars: &dyn Environment) {
     // Query for kitty keyboard protocol support.
     out.write_command(QueryKittyKeyboardProgressiveEnhancements);
     out.write_command(QueryXtversion);
-    out.write_command(QueryBackgroundColor);
+    out.write_command(QueryBackgroundColour);
     query_capabilities_via_dcs(&mut out, vars);
     out.write_command(QueryPrimaryDeviceAttribute);
 }
@@ -403,7 +403,7 @@ fn read_initial_query_answers(
             CharEvent::QueryResult(Response(QueryResponse::PrimaryDeviceAttribute)) => {
                 break;
             }
-            CharEvent::QueryResult(Response(QueryResponse::BackgroundColor(colour))) => {
+            CharEvent::QueryResult(Response(QueryResponse::BackgroundColour(colour))) => {
                 if background_colour.is_none() {
                     background_colour = Some(colour);
                 }
@@ -493,7 +493,7 @@ pub fn reader_current_data() -> Option<&'static mut ReaderData> {
 pub fn reader_push(parser: &mut Parser, history_id: HistoryId, conf: ReaderConfig) -> Reader<'_> {
     assert_is_main_thread();
     let inputfd = conf.inputfd;
-    let input_data = if parser.interactive_initialized {
+    let input_data = if parser.interactive_initialised {
         InputData::new(inputfd, parser.blocking_query_timeout)
     } else {
         initialise_interactive_parser(parser, inputfd)
@@ -516,7 +516,7 @@ pub fn reader_push(parser: &mut Parser, history_id: HistoryId, conf: ReaderConfi
 /// variables that come with an interactive parser; returns the input data the terminal's
 /// initialisation read, for the reader to start with.
 fn initialise_interactive_parser(parser: &mut Parser, inputfd: RawFd) -> InputData {
-    parser.interactive_initialized = true;
+    parser.interactive_initialised = true;
     let TerminalInitResult {
         mut input_queue,
         background_colour,
@@ -540,7 +540,7 @@ fn initialise_interactive_parser(parser: &mut Parser, inputfd: RawFd) -> InputDa
     );
     assert!(parser.blocking_query_timeout.is_none());
     parser.blocking_query_timeout = input_data.blocking_query_timeout;
-    parser.set_color_theme(background_colour.as_ref());
+    parser.set_colour_theme(background_colour.as_ref());
     std::mem::take(input_data)
 }
 
@@ -1988,7 +1988,7 @@ mod tests {
             let _serial = serial();
             test_init();
             let parser = &mut TestParser::new();
-            parser.interactive_initialized = true;
+            parser.interactive_initialised = true;
             let private = || HistoryId::Memory(MemoryHistoryId::PrivateMode);
             let config = |marker: &str| ReaderConfig {
                 inputfd: -1,
@@ -2367,8 +2367,8 @@ mod tests {
                 crate::key::ViewportPosition { x: 1, y: 2 },
             )));
             queue.push_back(CharEvent::Implicit(ImplicitEvent::CheckExit));
-            queue.push_back(answer(QueryResponse::BackgroundColor(colour(0, 0, 0))));
-            queue.push_back(answer(QueryResponse::BackgroundColor(colour(
+            queue.push_back(answer(QueryResponse::BackgroundColour(colour(0, 0, 0))));
+            queue.push_back(answer(QueryResponse::BackgroundColour(colour(
                 0xffff, 0xffff, 0xffff,
             ))));
             queue.push_back(answer(QueryResponse::PrimaryDeviceAttribute));

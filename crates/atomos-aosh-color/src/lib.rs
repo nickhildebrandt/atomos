@@ -170,12 +170,12 @@ impl Color {
 
     /// Try parsing an explicit color name like "magenta".
     fn try_parse_named(name: &wstr) -> Option<Self> {
-        let i = NAMED_COLORS
+        let i = NAMED_COLOURS
             .binary_search_by(|c| simple_icase_compare(c.name, name))
             .ok()?;
 
         Some(Self::Named {
-            idx: NAMED_COLORS[i].idx,
+            idx: NAMED_COLOURS[i].idx,
         })
     }
 }
@@ -195,10 +195,10 @@ pub struct NamedColor {
     pub alias: bool,
 }
 
-// NAMED_COLORS is designed to optimize a search by name, it is not designed
+// NAMED_COLOURS is designed to optimize a search by name, it is not designed
 // to prevent invalid data (unsorted, missing color, duplicated non-alias)
 #[rustfmt::skip]
-pub const NAMED_COLORS: &[NamedColor] = &[
+pub const NAMED_COLOURS: &[NamedColor] = &[
     // Keep this sorted alphabetically
     NamedColor {name: L!("black"), idx: 0, alias: false},
     NamedColor {name: L!("blue"), idx: 4, alias: false},
@@ -224,25 +224,25 @@ pub const NAMED_COLORS: &[NamedColor] = &[
     NamedColor {name: L!("yellow"), idx: 3, alias: false},
 ];
 
-assert_sorted_by_name!(NAMED_COLORS);
+assert_sorted_by_name!(NAMED_COLOURS);
 
 // Verify that all 16-color palette entries are present and that there is only
 // one non-alias for each entry
 const _: () = {
     let mut color_count = [0; 16];
     let mut i = 0;
-    while i < NAMED_COLORS.len() {
-        if !NAMED_COLORS[i].alias {
-            color_count[NAMED_COLORS[i].idx as usize] += 1;
+    while i < NAMED_COLOURS.len() {
+        if !NAMED_COLOURS[i].alias {
+            color_count[NAMED_COLOURS[i].idx as usize] += 1;
         }
         i += 1;
     }
     i = 0;
     while i < color_count.len() {
         if color_count[i] == 0 {
-            panic!("missing main color in NAMED_COLORS");
+            panic!("missing main color in NAMED_COLOURS");
         } else if color_count[i] > 1 {
-            panic!("duplicated main color in NAMED_COLORS");
+            panic!("duplicated main color in NAMED_COLOURS");
         }
 
         i += 1;
