@@ -633,10 +633,16 @@ fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u
 /// WirePlumber stopped for the session, kept from starting again: the
 /// card's device and its nodes, WirePlumber's, go with it.
 fn without_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) {
+    // Held by a drop-in of the test's own whose condition never holds: a
+    // mask under /run would lie beneath the instance's own unit file, which
+    // the media module writes under /etc, and PipeWire's start would start
+    // it again with the next reload; every directory's drop-ins are read.
     let [_, wireplumber, _] = sound_units(desktop);
     let said = desktop.as_root(&format!(
-        "systemctl mask --runtime {wireplumber} 2>&1 && \
-         systemctl stop {wireplumber} 2>&1; \
+        "mkdir -p /run/systemd/system/{wireplumber}.d && \
+         printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \
+         > /run/systemd/system/{wireplumber}.d/95-atomos-test-held.conf && \
+         systemctl daemon-reload 2>&1 && systemctl stop {wireplumber} 2>&1; \
          systemctl show -p ActiveState --value {wireplumber}"
     ));
     println!("{MEASURED} WirePlumber stopped: {said}");
