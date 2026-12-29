@@ -13,6 +13,7 @@
 # refuses: a debt.
 # kind: exceptions
 # columns:	crate	program	why
+# subjects:	crate: crate	program: crate
 atomos-archive-manager	atomos-archive-reader	until: 2027-03-24	row: M3.262	a test of atomos-archive-manager runs atomos-archive-reader's library: the reader's work done by the window tests' own program, started under the reader's name and confined as the reader confines itself; ends when the reader's confined work and its request are the archive reader's interface crate, which the window tests' helper links
 atomos-bus-launch	atomos-bus	until: 2027-03-24	row: M3.262	the launcher the broker is started by on systemd's socket (launcher::main, launcher::BROKER), which atomos-bus-launch runs as its whole program; ends when the launcher is the bus's interface crate or the bus's own second binary
 atomos-calculator	atomos-calculator-answers	until: 2027-03-24	row: M3.262	a test of atomos-calculator runs atomos-calculator-answers's library: the answers helper's confined work (confine, given, work), run by the window tests' own program as the image runs the helper (decision 0139); ends with the answers helper's interface crate

@@ -13,6 +13,7 @@
 # shrinks (C-LISTS-2).
 # kind: exceptions
 # columns:	path	why
+# subjects:	path: path
 crates/atomos-dyndns/src/main.rs	until: 2027-02-28	row: M7.86	the dynamic DNS client says its lines as free text through its say
 crates/atomos-feeds/src/program/mod.rs	until: 2027-02-28	row: M7.86	the feeds' fetcher says its lines as free text through its say
 crates/atomos-network-manager/src/engine/serve.rs	until: 2027-02-28	row: M7.86	the network manager's link engines say their lines as free text through their say

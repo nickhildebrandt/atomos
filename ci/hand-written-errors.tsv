@@ -8,4 +8,5 @@
 # -- the rule's own carve-out, not a breach of it.
 # kind: data
 # columns:	path	why
+# subjects:	path: path
 crates/atomos-jinja/src/error.rs	atomos-jinja depends on nothing at all (CONTRIBUTING.md 5, decision 0030), and thiserror would be its first dependency; rule 22 names this exception: the crate's zero dependencies outrank the derive

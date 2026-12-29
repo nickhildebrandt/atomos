@@ -10,10 +10,12 @@
 //! A row is a debt of the lists' grammar (C-LISTS-1, decision 0279 §5):
 //! its kind -- `test`, `program` or `claim` -- its exact name, the owner's
 //! decision that takes the thing away, then its last day (`until:`), the
-//! roadmap row whose work removes it (`row:`), the owner's own grant of the
-//! row (`granted: Q-<n>`, which C-LISTS-2 holds against the base, as on
-//! every list) and why. One reader, [`read`], types it: a name is one
-//! test, one program or one claim, never a pattern.
+//! roadmap row whose work removes it (`row:`) and why. No row cites a grant
+//! of its own: the owner's rule grants each row that meets it (Q-657,
+//! D-20261224-1413-4), so the decision a row names stands for the grant,
+//! and C-LISTS-2 takes a row it gains as granted by that decision. One
+//! reader, [`read`], types it: a name is one test, one program or one
+//! claim, never a pattern.
 //!
 //! [`judged`] says what the rule refuses of each row, by facts the driver
 //! gathers ([`Facts`]): a day passed, or more than [`HORIZON_DAYS`] after
@@ -23,7 +25,8 @@
 //! test as well; a decision no record of the base holds; a roadmap row the
 //! base has not or shows built; and a test whose class forbids it
 //! ([`class`]): security and safety, every critical requirement, and a
-//! class not known. A claim carries no class of its own yet, so no claim
+//! class not known; and a test the quarantine's ledger holds, since a flaky
+//! test is a defect, never obsolete (Q-643). A claim carries no class of its own yet, so no claim
 //! is left out. [`left`] is what a run leaves out: the tests of every row
 //! the rule admits whose day has not passed, each by its full name.
 
@@ -67,6 +70,7 @@ const RECORDS: &[&str] = &[
 /// The places the rule reads, in the base and in the tree.
 pub const PLACES: &[&str] = &[
     LIST,
+    crate::quarantine::LEDGER,
     "crates/",
     "docs/decisions/",
     crate::lists::QUESTIONS,
@@ -247,12 +251,12 @@ pub enum Unread {
         "is no debt: a row ends -- until: <YYYY-MM-DD> and row: M<milestone>.<item> before its why"
     )]
     Debtless,
-    /// No grant of the owner's.
+    /// A grant of its own, which the owner's rule makes needless.
     #[error(
-        "cites no grant: every row cites the owner's own grant of it, granted: Q-<n>, before its \
-         why, which C-LISTS-2 holds against the base"
+        "cites a grant of its own: the owner's rule grants every row that meets it, and the \
+         decision the row names stands for the grant (Q-657, D-20261224-1413-4) -- take granted: off"
     )]
-    Ungranted,
+    Granted,
 }
 
 /// The rows of the list `text` holds.
@@ -306,8 +310,8 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
             wrong.push((row.line, Unread::Debtless));
             continue;
         };
-        if !debt.granted.as_deref().is_some_and(is_question) {
-            wrong.push((row.line, Unread::Ungranted));
+        if debt.granted.is_some() {
+            wrong.push((row.line, Unread::Granted));
             continue;
         }
         entries.push(Entry {
@@ -332,9 +336,19 @@ pub struct Records {
     pub questions: BTreeMap<String, bool>,
     /// Every registered decision the base's register holds an entry of.
     pub registered: BTreeSet<String>,
+    /// What each decision says, by its id: a question's row of
+    /// `docs/QUESTIONS.md`, its question and its answer, and a registered
+    /// decision's entries, each its table row -- what a row's decision must
+    /// name its roadmap row or its thing in ([`Refusal::Unrelated`]).
+    pub said: BTreeMap<String, String>,
     /// The roadmap's rows, each with its Done column as written, none
     /// where it has none, as the roadmap's one reader reads them.
     pub roadmap: BTreeMap<String, Option<String>>,
+    /// Every test the quarantine's ledger holds, by its identity as
+    /// written, each a test once proven flaky -- none where the base has no
+    /// ledger; and no set at all where its ledger does not read, which
+    /// leaves whether a test is flaky unknown.
+    pub flaky: Option<BTreeSet<String>>,
 }
 
 impl Records {
@@ -345,32 +359,49 @@ impl Records {
             base.file(path)
                 .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned())
         };
-        let mut registered = BTreeSet::new();
+        let mut said: BTreeMap<String, String> = BTreeMap::new();
         for (path, bytes) in base.under(RECORDS) {
             if crate::syntax::has_extension(path, "md") {
-                registered.extend(entries(&String::from_utf8_lossy(bytes)));
+                for (id, entry) in entries(&String::from_utf8_lossy(bytes)) {
+                    let text = said.entry(id).or_default();
+                    text.push_str(&entry);
+                    text.push('\n');
+                }
             }
         }
+        let registered = said.keys().cloned().collect();
+        let asked = questions(&text(crate::lists::QUESTIONS));
+        for (id, question) in &asked {
+            said.insert(id.clone(), question.text.clone());
+        }
         Self {
-            questions: questions(&text(crate::lists::QUESTIONS))
+            questions: asked
                 .into_iter()
                 .map(|(id, question)| (id, question.open))
                 .collect(),
             registered,
+            said,
             roadmap: atomos_roadmap::done(&text(atomos_roadmap::PATH)),
+            flaky: base.file(crate::quarantine::LEDGER).map_or_else(
+                || Some(BTreeSet::new()),
+                |bytes| {
+                    crate::lists::column(&String::from_utf8_lossy(bytes), "test")
+                        .map(|rows| rows.into_iter().map(|(_, test)| test).collect())
+                },
+            ),
         }
     }
 }
 
-/// Every registered decision `text` holds an entry of: a table's row
-/// whose first cell is the decision's id, whole. A mention elsewhere -- in
-/// a row of another id, in prose -- registers nothing.
-fn entries(text: &str) -> Vec<String> {
+/// Every registered decision `text` holds an entry of, with the entry: a
+/// table's row whose first cell is the decision's id, whole. A mention
+/// elsewhere -- in a row of another id, in prose -- registers nothing.
+fn entries(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| {
-            let (first, _) = line.strip_prefix('|')?.split_once('|')?;
+            let (first, rest) = line.strip_prefix('|')?.split_once('|')?;
             let id = first.trim();
-            registered(id).then(|| id.to_owned())
+            registered(id).then(|| (id.to_owned(), rest.to_owned()))
         })
         .collect()
 }
@@ -438,6 +469,22 @@ pub enum Refusal {
     /// A question still open.
     #[error("cites {0}, which is open: only a settled question is the owner's decision")]
     Open(String),
+    /// A decision whose record names neither the row that removes the
+    /// thing nor the thing.
+    #[error(
+        "cites {decision}, whose record names neither {row} nor {thing}: obsolete is a fact on \
+         paper -- the owner's recorded decision and the roadmap row that removes the thing, both \
+         named (Q-657) --, so the question's answer or the register's entry names the row or what \
+         it removes"
+    )]
+    Unrelated {
+        /// The decision.
+        decision: String,
+        /// The row that removes the thing.
+        row: String,
+        /// The thing, by its name.
+        thing: String,
+    },
     /// A roadmap row the base has not.
     #[error("names {0} as the row that removes it, which the base's roadmap does not hold")]
     Rowless(String),
@@ -516,6 +563,19 @@ pub enum Refusal {
         /// Why, said.
         why: String,
     },
+    /// A test once proven flaky.
+    #[error(
+        "names {0}, which the quarantine's ledger holds: a flaky test is a defect, never obsolete \
+         (Q-643) -- mend it at its cause, or remove it with what it tests"
+    )]
+    Flaky(String),
+    /// A test of a base whose quarantine's ledger does not read.
+    #[error(
+        "names {0}, of which the base's quarantine's ledger, ci/quarantine-entries.tsv, does not \
+         say whether it was proven flaky, as the ledger does not read: a flaky test is never \
+         obsolete (Q-643), so no test is left out until it reads"
+    )]
+    Unledgered(String),
     /// A claim, which carries no class of its own.
     #[error(
         "names the claim {0}: a claim carries no class of its own yet, so whether it is one of \
@@ -560,7 +620,9 @@ pub fn judged(entries: &[Entry], facts: &Facts<'_>) -> Vec<(usize, Refusal)> {
                 latest,
             });
         }
-        if let Some(refusal) = undecided(&entry.decision, facts.records) {
+        if let Some(refusal) =
+            undecided(&entry.decision, facts.records).or_else(|| unrelated(entry, facts.records))
+        {
             refuse(refusal);
         }
         if let Some(refusal) = unremoved(&entry.debt.row, facts.records) {
@@ -586,6 +648,33 @@ fn undecided(decision: &Decision, records: &Records) -> Option<Refusal> {
             (!records.registered.contains(id)).then(|| Refusal::Unrecorded(id.clone()))
         }
     }
+}
+
+/// Why `entry`'s decision is not about what the row takes away, where it
+/// is not: its record -- the question's row, the register's entries --
+/// names as a word neither the roadmap row that removes the thing nor the
+/// thing, by its whole name or the last segment of it, a test's function
+/// or a program's target.
+fn unrelated(entry: &Entry, records: &Records) -> Option<Refusal> {
+    let id = entry.decision.id();
+    let said = records.said.get(id).map_or("", String::as_str);
+    let whole = entry.subject.to_string();
+    let last = match &entry.subject {
+        Subject::Test(identity) => identity
+            .test
+            .rsplit("::")
+            .next()
+            .unwrap_or(&identity.test)
+            .to_owned(),
+        Subject::Program { target, .. } => target.name.clone(),
+        Subject::Claim(claim) => claim.clone(),
+    };
+    let named = |word: &str| crate::lists::subjects::names(said, word);
+    (!named(&entry.debt.row) && !named(&whole) && !named(&last)).then(|| Refusal::Unrelated {
+        decision: id.to_owned(),
+        row: entry.debt.row.clone(),
+        thing: whole,
+    })
 }
 
 /// Why `row` removes nothing, where it does not: the base's roadmap has
@@ -641,6 +730,11 @@ fn subject_refused(subject: &Subject, facts: &Facts<'_>) -> Vec<Refusal> {
         };
         if tree.get(test).is_some_and(|test| test.ignored) {
             refused.push(Refusal::Ignored(said.clone()));
+        }
+        match &facts.records.flaky {
+            Some(flaky) if flaky.contains(&said) => refused.push(Refusal::Flaky(said.clone())),
+            Some(_) => {}
+            None => refused.push(Refusal::Unledgered(said.clone())),
         }
         let others: Vec<String> = facts
             .tree

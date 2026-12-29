@@ -11,6 +11,7 @@
 # type without its place, and a row whose file or type is gone.
 # kind: data
 # columns:	path	type	state	why
+# subjects:	path: path	type: item in path
 crates/atomos-yaml/src/error.rs	Error	located	the one reader of YAML
 crates/atomos-json/src/error.rs	ErrorImpl	located	the one reader of JSON (decision 0007), whose refusal and whose canonical form's refusal name the line and the column in characters
 crates/atomos-xml/src/error.rs	Error	located	the one reader of XML (decision 0248)

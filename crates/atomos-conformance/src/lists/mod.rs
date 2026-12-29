@@ -38,6 +38,10 @@
 //!   a grant given for what it comes with -- but the quarantine's standing
 //!   grant, given for every row of its list.
 //!
+//! - C-LISTS-3, the rule of [`subjects`], holds every row to the tree: each cell
+//!   of a column whose kind the list's header declares (`# subjects:`)
+//!   names a thing the tree has.
+//!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
 //! (`WRITTEN`): their rows need no reason and admit no breach by hand, and
@@ -47,6 +51,7 @@ mod cases;
 pub mod debt;
 pub mod identity;
 pub(crate) mod questions;
+pub mod subjects;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -803,8 +808,9 @@ fn read_by(read: &Read, declaration: &Declaration) -> (Vec<Row>, Vec<usize>) {
 
 /// What of the declaration before, `before`, the step's, `now`, declares
 /// no longer, each said as written: a figure `#<unit>`, a keyed column
-/// `[<key>:]` or the `# whole:` line -- each a way the rules hold the
-/// list's rows, which the step cannot switch off by declaring otherwise.
+/// `[<key>:]`, the `# whole:` line or a subject of `# subjects:` -- each a
+/// way the rules hold the list's rows, which the step cannot switch off by
+/// declaring otherwise.
 fn dropped(before: &Declaration, now: &Declaration) -> Vec<String> {
     let mut dropped: Vec<String> = before
         .columns
@@ -824,6 +830,15 @@ fn dropped(before: &Declaration, now: &Declaration) -> Vec<String> {
     {
         dropped.push(format!("`# whole: #{unit}`"));
     }
+    // What a column names holds its rows to the tree (C-LISTS-3): a
+    // subject dropped or changed would let a row outlive its subject.
+    dropped.extend(
+        before
+            .subjects
+            .iter()
+            .filter(|subject| !now.subjects.contains(subject))
+            .map(|subject| format!("the subject `{}: {}`", subject.column, subject.kind)),
+    );
     dropped
 }
 
@@ -907,6 +922,26 @@ impl<'a> Grants<'a> {
                     .get(grant)
                     .is_some_and(|question| !question.open && question.text.contains(self.name))
         })
+    }
+
+    /// Whether `row`, a row of the list of what is on its way out,
+    /// [`crate::obsolete::LIST`], stands under the owner's decision it names
+    /// in its own column: his rule grants each row that meets it (Q-657,
+    /// D-20261224-1413-4), so the decision stands for the grant -- a
+    /// question settled on the base, or a registered decision, whose entry
+    /// in the base's register the contract stage's job `contract/obsolete`
+    /// proves over the same rows, with every other condition of the rule.
+    /// A row added alone: a day moved later is the owner's own grant, and a
+    /// list redeclared his to grant, as on every list.
+    fn decided(&self, row: &Row) -> bool {
+        match row.named().nth(2).and_then(crate::obsolete::Decision::of) {
+            Some(crate::obsolete::Decision::Question(id)) => self
+                .questions
+                .get(&id)
+                .is_some_and(|question| !question.open),
+            Some(crate::obsolete::Decision::Registered(_)) => true,
+            None => false,
+        }
     }
 }
 
@@ -1008,7 +1043,17 @@ fn against_the_list_before(
         };
         if let Some(at) = gone.iter().position(debt) {
             gone.remove(at);
-        } else if !grants.given(row) {
+        } else if grants.name == crate::obsolete::LIST && !grants.decided(row) {
+            found(
+                row,
+                format!(
+                    "{} is a breach the list before had not, under no decision of the owner's: \
+                     name a question the base holds settled, or a decision registered, which \
+                     stands for his grant (Q-657)",
+                    said(row)
+                ),
+            );
+        } else if grants.name != crate::obsolete::LIST && !grants.given(row) {
             found(
                 row,
                 ungranted(row, grants.name, "is a breach the list before had not"),
@@ -1796,13 +1841,14 @@ mod tests {
         );
     }
 
-    /// Decision table over a row the obsolete list gains: under a grant the
-    /// base's list already cites, or under a question still open on the
-    /// base, it is found; under the owner's own settled grant it passes. No
-    /// standing grant reaches the list.
+    /// Decision table over a row the obsolete list gains or changes: under
+    /// a decision still open on the base, under none, or its last day moved
+    /// later, it is found; under the owner's settled or registered
+    /// decision, no grant cited, it passes -- his rule grants each row
+    /// (Q-657, D-20261224-1413-4).
     /// Verifies: REQ-CI-618
     #[test]
-    fn the_obsolete_list_grows_only_by_the_owner_s_own_grant() {
+    fn the_obsolete_list_grows_by_the_owner_s_decision_its_row_names() {
         let found = |pairs: &[crate::Pair], name: &str| {
             let pair = pairs
                 .iter()
@@ -1811,25 +1857,26 @@ mod tests {
             crate::check_history(&[BASE], &pair.history().expect("a day"))
                 .findings
                 .iter()
-                .map(|finding| finding.path.clone())
+                .map(|finding| (finding.path.clone(), finding.line))
                 .collect::<Vec<_>>()
         };
         for breaker in [
-            "a second row of the obsolete list under the grant its first row cites",
-            "a row of the obsolete list under a grant still open on the base",
+            "a row of the obsolete list whose last day moves later under its decision",
+            "a row of the obsolete list under no decision of the owner's",
+            "a row of the obsolete list under a decision still open on the base",
         ] {
             assert_eq!(
                 found(BASE.breakers, breaker),
-                ["ci/obsolete.tsv"],
+                [("ci/obsolete.tsv".to_owned(), 3)],
                 "{breaker}"
             );
         }
         assert_eq!(
             found(
                 BASE.passers,
-                "the obsolete list grown by a row of the owner's own grant"
+                "the obsolete list grown by rows under the owner's decisions, no grant cited"
             ),
-            Vec::<String>::new()
+            Vec::<(String, usize)>::new()
         );
     }
 

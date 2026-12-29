@@ -20,6 +20,7 @@
 # Each row's last day and roadmap row (until:,
 # row:) stand before its why, the columns every list of debts has.
 # columns:	path	function	[sites:]	[owner:]	why
+# subjects:	path: path	function: item in path
 crates/atomos-ci/src/control_groups.rs	end	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the group's emptying every 50 ms until the patience is spent; the event would be the group's cgroup.events file, whose populated line the kernel changes and poll(2) reports as POLLPRI
 crates/atomos-ci/src/hardware/mod.rs	waited	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the remote unit's end over ssh every POLL; the event would be one ssh session waiting on the unit (systemctl --wait), started again only where the machine was lost
 crates/atomos-ci/src/process.rs	Started::stop_within	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the program's end within the grace; the event would be its pidfd, waited on until the grace is over

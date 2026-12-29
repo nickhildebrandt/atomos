@@ -19,13 +19,14 @@
 //!   ([`setup`]);
 //! - **the page**, `docs/host-tools.md`, written from it ([`page`]).
 //!
-//! A row is five fields, tab-separated: its kind, its name, its version or
+//! A row is six fields, tab-separated: its kind, its name, its version or
 //! `-`, the stages that need it -- stage names, `all`, `compile` for every
 //! stage that compiles, `workspace` for those that compile every crate,
 //! the atomos Desktop's among them, `tests` for the stages that run the
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
 //! hand, which `ci/host-setup.sh` installs with every row and no preflight
-//! asks for -- comma-separated, and why.
+//! asks for -- comma-separated, the file that starts or uses it, which the
+//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -325,8 +326,10 @@ pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
 }
 
 /// The columns of a row of the list, as its header declares them.
-const TOOLS_FORM: atomos_tsv::Form<5> =
-    atomos_tsv::Form::new(["kind", "name", "version", "stages", "why"]);
+/// `used by` names the file that starts or uses the tool, which the lists'
+/// rule C-LISTS-3 holds to the tree (`# subjects:`); nothing here reads it.
+const TOOLS_FORM: atomos_tsv::Form<6> =
+    atomos_tsv::Form::new(["kind", "name", "version", "stages", "used by", "why"]);
 
 /// The list's text read: its rows, in order. A line that starts with `#`
 /// and a blank line are no row.
@@ -347,7 +350,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
             line: row.line,
             why,
         };
-        let [kind, name, version, stages, why] = &row.values;
+        let [kind, name, version, stages, _used_by, why] = &row.values;
         let kind = Kind::ALL
             .into_iter()
             .find(|known| known.word() == *kind)
@@ -1079,14 +1082,14 @@ mod tests {
     };
     use crate::model::Stage;
 
-    const LIST: &str = "# kind\tname\tversion\tstages\twhy\n\
-                        package\tgit\t-\tall\tthe tree is read through it\n\
+    const LIST: &str = "# kind\tname\tversion\tstages\tused by\twhy\n\
+                        package\tgit\t-\tall\tci/host-setup.sh\tthe tree is read through it\n\
                         \n\
-                        cargo\tcargo-deny\t0.20.2\tdeps\tlicences and bans\n\
-                        program\tvale\t3.31.0\tdocs,docbuild\tthe manual's style\n\
-                        device\t/dev/null\t-\teffect\tanything\n\
-                        setting\tsubordinate-ids\t-\ttests\tthe build sandbox\n\
-                        device\t/dev/zero\t-\tcompile\tanything compiled\n";
+                        cargo\tcargo-deny\t0.20.2\tdeps\tci/host-setup.sh\tlicences and bans\n\
+                        program\tvale\t3.31.0\tdocs,docbuild\tci/host-setup.sh\tthe manual's style\n\
+                        device\t/dev/null\t-\teffect\tci/host-setup.sh\tanything\n\
+                        setting\tsubordinate-ids\t-\ttests\tci/host-setup.sh\tthe build sandbox\n\
+                        device\t/dev/zero\t-\tcompile\tci/host-setup.sh\tanything compiled\n";
 
     #[test]
     fn the_list_reads_into_rows_with_their_stages() {
@@ -1148,7 +1151,7 @@ mod tests {
         std::fs::create_dir_all(root.join("bin")).expect("made");
         std::fs::write(
             root.join("ci/tools.tsv"),
-            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n{list}"),
+            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{list}"),
         )
         .expect("written");
         std::fs::write(
@@ -1201,9 +1204,9 @@ mod tests {
 
     #[test]
     fn the_setup_installs_what_is_lacking_root_only_for_what_needs_it() {
-        let list = "package\tgit\t-\tall\tthe tree\n\
-                    cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n\
-                    device\t/nonexistent/kvm\t-\teffect\tmachines\n";
+        let list = "package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n\
+                    cargo\tcargo-deny\t0.20.2\tdeps\tci/host-setup.sh\tlicences\n\
+                    device\t/nonexistent/kvm\t-\teffect\tci/host-setup.sh\tmachines\n";
         let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         assert!(
@@ -1228,7 +1231,10 @@ mod tests {
             "nothing left, KVM said only"
         );
         // Only a cargo tool lacking: no root asked for.
-        let (directory, look) = checkout("cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n", 0);
+        let (directory, look) = checkout(
+            "cargo\tcargo-deny\t0.20.2\tdeps\tci/host-setup.sh\tlicences\n",
+            0,
+        );
         assert!(setup(directory.path(), false, &Stage::ALL, &output, &look).expect("set up"));
         assert!(
             !directory.path().join("asked").exists(),
@@ -1238,7 +1244,7 @@ mod tests {
         let (directory, look) = checkout(list, 1);
         assert!(!setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran"));
         // One that ends well, and gives nothing: still lacking.
-        let (directory, look) = checkout("package\tvim\t-\tall\tan editor\n", 0);
+        let (directory, look) = checkout("package\tvim\t-\tall\tci/host-setup.sh\tan editor\n", 0);
         assert!(!setup(directory.path(), false, &Stage::ALL, &output, &look).expect("ran"));
         // No sudo to be found, or no list.
         let bare = || Host::default();
@@ -1296,13 +1302,13 @@ mod tests {
 
     #[test]
     fn a_setup_for_a_stage_installs_what_that_stage_needs_and_nothing_else() {
-        let list = "package\tgit\t-\tall\tthe tree\n\
-                    package\tdpkg-dev\t-\tpackage\tthe package's dependencies\n\
-                    package\tweston\t-\ttests\tthe UI tests' compositor\n\
-                    cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n\
-                    cargo\tcargo-deb\t3.8.0\tpackage\tthe package\n\
-                    device\t/nonexistent/kvm\t-\teffect\tmachines\n\
-                    device\t/nonexistent/vhost-net\t-\tpackage\tlinks\n";
+        let list = "package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n\
+                    package\tdpkg-dev\t-\tpackage\tci/host-setup.sh\tthe package's dependencies\n\
+                    package\tweston\t-\ttests\tci/host-setup.sh\tthe UI tests' compositor\n\
+                    cargo\tcargo-deny\t0.20.2\tdeps\tci/host-setup.sh\tlicences\n\
+                    cargo\tcargo-deb\t3.8.0\tpackage\tci/host-setup.sh\tthe package\n\
+                    device\t/nonexistent/kvm\t-\teffect\tci/host-setup.sh\tmachines\n\
+                    device\t/nonexistent/vhost-net\t-\tpackage\tci/host-setup.sh\tlinks\n";
         let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         // dpkg-dev stays lacking in this fixture, which installs Git alone.
@@ -1327,7 +1333,7 @@ mod tests {
     /// root's script.
     #[test]
     fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
-        let list = "target\tx86_64-unknown-linux-gnuasan\t-\tsanitizers\tAddressSanitizer\n";
+        let list = "target\tx86_64-unknown-linux-gnuasan\t-\tsanitizers\tci/host-setup.sh\tAddressSanitizer\n";
         let tools = read(list).expect("read");
         assert_eq!(tools[0].kind, Kind::Target);
         assert_eq!(
@@ -1391,8 +1397,10 @@ mod tests {
              | `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers | AddressSanitizer |\n"
         ));
         assert_eq!(
-            read("target\tx86_64-unknown-linux-gnuasan\t1.101.0\tsanitizers\twhy\n")
-                .map_err(|error| error.why),
+            read(
+                "target\tx86_64-unknown-linux-gnuasan\t1.101.0\tsanitizers\tci/host-setup.sh\twhy\n"
+            )
+            .map_err(|error| error.why),
             Err("a target row names no version, but -".to_owned())
         );
     }
@@ -1408,34 +1416,36 @@ mod tests {
             )
         );
         assert_eq!(
-            said("tool\tgit\t-\tall\twhy\n"),
+            said("tool\tgit\t-\tall\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: unknown kind \"tool\"".to_owned())
         );
         assert_eq!(
-            said("package\t\t-\tall\twhy\n"),
+            said("package\t\t-\tall\tci/host-setup.sh\twhy\n"),
             Err(
                 "ci/tools.tsv, line 1: has the column `name` empty: every row writes every column"
                     .to_owned()
             )
         );
         assert_eq!(
-            said("cargo\tcargo-deny\t-\tdeps\twhy\n"),
+            said("cargo\tcargo-deny\t-\tdeps\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: a cargo row names its version".to_owned())
         );
         assert_eq!(
-            said("package\tgit\t1\tall\twhy\n"),
+            said("package\tgit\t1\tall\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: a package row names no version, but -".to_owned())
         );
         assert_eq!(
-            said("setting\tswap\t-\tall\twhy\n"),
+            said("setting\tswap\t-\tall\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: unknown setting \"swap\"".to_owned())
         );
         assert_eq!(
-            said("package\tgit\t-\tlnt\twhy\n"),
+            said("package\tgit\t-\tlnt\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: unknown stage: lnt".to_owned())
         );
         assert_eq!(
-            said("package\tgit\t-\tall\twhy\npackage\tgit\t-\tdocs\twhy\n"),
+            said(
+                "package\tgit\t-\tall\tci/host-setup.sh\twhy\npackage\tgit\t-\tdocs\tci/host-setup.sh\twhy\n"
+            ),
             Err("ci/tools.tsv, line 2: package git is listed twice".to_owned())
         );
         assert_eq!(read("").expect("no rows"), []);
@@ -1450,10 +1460,10 @@ mod tests {
     fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("tools.tsv");
-        let row = "package\tgit\t-\tall\tthe tree\n";
+        let row = "package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n";
         std::fs::write(
             &path,
-            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n{row}"),
+            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{row}"),
         )
         .expect("written");
         assert_eq!(read_file(&path).expect("read").len(), 1);
@@ -1480,8 +1490,8 @@ mod tests {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
             root.join("ci/tools.tsv"),
-            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
-             package\tvim\t-\tall\tan editor\n",
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+             package\tvim\t-\tall\tci/host-setup.sh\tan editor\n",
         )
         .expect("written");
         // A file of sudo's name along PATH that is no program.
@@ -1545,7 +1555,9 @@ mod tests {
 
     #[test]
     fn a_package_whose_program_must_be_static_is_lacking_while_it_is_not() {
-        let tools = read("package\tbusybox-static\t-\ttests\tthe sandbox's root\n").expect("read");
+        let tools =
+            read("package\tbusybox-static\t-\ttests\tci/host-setup.sh\tthe sandbox's root\n")
+                .expect("read");
         let found = |linked: Option<Linked>| {
             let host = Host {
                 packages: BTreeSet::from(["busybox-static".to_owned()]),
@@ -1692,7 +1704,8 @@ mod tests {
     /// sound).
     #[test]
     fn a_gate_host_lacks_its_state_while_pipewire_s_session_units_are_not_masked() {
-        let tools = read("setting\tpipewire-session\t-\ttests\tone state\n").expect("read");
+        let tools = read("setting\tpipewire-session\t-\ttests\tci/host-setup.sh\tone state\n")
+            .expect("read");
         let socket = PathBuf::from("/run/user/1/pipewire-0");
         let found = |gate_host: bool, session_daemon_masked: Option<bool>, served: bool| {
             let host = Host {
@@ -1742,7 +1755,8 @@ mod tests {
     /// to be written in bytes, its ceiling and where writing begins.
     #[test]
     fn a_machine_whose_data_waiting_is_bounded_by_a_share_lacks_the_dirty_ceiling() {
-        let tools = read("setting\tdirty-ceiling\t-\teffect\tmeasurement 0501\n").expect("read");
+        let tools = read("setting\tdirty-ceiling\t-\teffect\tci/host-setup.sh\tmeasurement 0501\n")
+            .expect("read");
         let found = |dirty: &str, background: &str| {
             let host = Host {
                 writeback: [dirty.to_owned(), background.to_owned()],
@@ -1789,7 +1803,8 @@ mod tests {
     /// memory with the machine's own, both figures.
     #[test]
     fn a_machine_short_of_the_biggest_guest_s_least_memory_lacks_it_naming_both_figures() {
-        let tools = read("memory\tguests\t-\teffect\tmeasurement 0501\n").expect("read");
+        let tools =
+            read("memory\tguests\t-\teffect\tci/host-setup.sh\tmeasurement 0501\n").expect("read");
         assert_eq!(tools[0].kind, Kind::Memory);
         assert_eq!(
             tools[0].install(),
@@ -1860,7 +1875,7 @@ mod tests {
             "a stage that runs no guests does not ask for it"
         );
         assert_eq!(
-            read("memory\tall\t-\teffect\tanything\n"),
+            read("memory\tall\t-\teffect\tci/host-setup.sh\tanything\n"),
             Err(Malformed {
                 line: 1,
                 why: "unknown memory \"all\", not \"guests\"".to_owned()
@@ -1875,9 +1890,9 @@ mod tests {
     #[test]
     fn a_tool_of_a_measurement_by_hand_is_asked_for_by_no_stage() {
         let tools = read(
-            "package\thyperfine\t-\tby-hand\tmeasurement 0172\n\
-             setting\tperf-events\t-\tby-hand\tmeasurement 0123\n\
-             package\tiperf3\t-\tby-hand,affected\tmeasurement 0045\n",
+            "package\thyperfine\t-\tby-hand\tci/host-setup.sh\tmeasurement 0172\n\
+             setting\tperf-events\t-\tby-hand\tci/host-setup.sh\tmeasurement 0123\n\
+             package\tiperf3\t-\tby-hand,affected\tci/host-setup.sh\tmeasurement 0045\n",
         )
         .expect("read");
         assert_eq!(
@@ -1899,7 +1914,8 @@ mod tests {
 
     #[test]
     fn a_stage_named_twice_is_needed_once_and_a_program_that_will_not_start_is_said() {
-        let tools = read("program\tvale\t3.31.0\tdocs,tests,affected\twhy\n").expect("read");
+        let tools = read("program\tvale\t3.31.0\tdocs,tests,affected\tci/host-setup.sh\twhy\n")
+            .expect("read");
         assert_eq!(
             tools[0].stages,
             [
@@ -1978,8 +1994,8 @@ mod tests {
             "#!/bin/sh\n[ \"$#:$1\" = '1:--version' ] && echo 'bindgen 0.73.2'\n",
             0o755,
         );
-        let tools =
-            read("cargo\tbindgen-cli\t0.73.2\tdeps\tthe binding\n").expect("a row of its own");
+        let tools = read("cargo\tbindgen-cli\t0.73.2\tdeps\tci/host-setup.sh\tthe binding\n")
+            .expect("a row of its own");
         assert_eq!(tools[0].program(), "bindgen");
         assert_eq!(
             tools[0].install(),
@@ -1990,7 +2006,8 @@ mod tests {
             ..Host::default()
         };
         assert_eq!(lacking(&tools, &[Stage::Deps], &host), []);
-        let older = read("cargo\tbindgen-cli\t0.72.1\tdeps\tthe binding\n").expect("a row");
+        let older = read("cargo\tbindgen-cli\t0.72.1\tdeps\tci/host-setup.sh\tthe binding\n")
+            .expect("a row");
         let lacked = lacking(&older, &[Stage::Deps], &host);
         assert!(
             lacked[0]
@@ -1999,7 +2016,8 @@ mod tests {
             "{lacked:?}"
         );
         // A package row of the same name is looked for under that name.
-        let package = read("program\tbindgen-cli\t0.73.2\tdeps\tthe binding\n").expect("a row");
+        let package = read("program\tbindgen-cli\t0.73.2\tdeps\tci/host-setup.sh\tthe binding\n")
+            .expect("a row");
         assert_eq!(package[0].program(), "bindgen-cli");
     }
 

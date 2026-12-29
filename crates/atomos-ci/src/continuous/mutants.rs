@@ -41,45 +41,6 @@ impl Mutant {
     }
 }
 
-/// The name of the function a mutation is made in, as cargo-mutants names
-/// it: the last part of the path after ` in ` -- `replace || with && in
-/// Store::get`, `delete match arm None in main` -- or, where the mutation
-/// replaces a function's body, the path it replaces -- `replace
-/// <impl Display for Job>::fmt -> std::fmt::Result with Ok(Default::default())`.
-/// None where the mutation names no function as a Rust identifier: what it
-/// cannot read, it does not guess.
-#[must_use]
-pub fn function(mutation: &str) -> Option<&str> {
-    let path = if let Some((_, path)) = mutation.rsplit_once(" in ") {
-        path
-    } else {
-        let replaced = mutation.strip_prefix("replace ")?;
-        let end = replaced.find(" -> ").or_else(|| replaced.rfind(" with "))?;
-        &replaced[..end]
-    };
-    // The part after the last `::` outside any `<...>`.
-    let mut depth = 0_u32;
-    let mut start = 0;
-    let bytes = path.as_bytes();
-    for (index, byte) in bytes.iter().enumerate() {
-        match byte {
-            b'<' => depth += 1,
-            b'>' => depth = depth.checked_sub(1)?,
-            b':' if depth == 0 && bytes.get(index + 1) == Some(&b':') => start = index + 2,
-            _ => {}
-        }
-    }
-    let name = &path[start..];
-    let identifier = name
-        .bytes()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-    (depth == 0 && identifier).then_some(name)
-}
-
 /// A line that names no mutant, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misread {
@@ -137,37 +98,6 @@ pub fn read(text: &str) -> Result<Vec<Mutant>, Misread> {
 
 #[cfg(test)]
 mod tests {
-    /// Partition of mutations by the way cargo-mutants names their
-    /// function -- an operator's or an arm's `in <path>`, a body replaced
-    /// with or without a return type, an `impl`'s method -- and what names
-    /// none as an identifier.
-    #[test]
-    fn a_mutation_names_the_function_it_is_made_in() {
-        for (mutation, name) in [
-            ("replace || with && in Store::get", Some("get")),
-            ("delete match arm Some(\"x\") in main", Some("main")),
-            ("replace f -> bool with true", Some("f")),
-            ("replace Root::clients with ()", Some("clients")),
-            (
-                "replace <impl serde::de::Visitor<'de> for Visitor>::expecting -> std::fmt::Result with Ok(Default::default())",
-                Some("expecting"),
-            ),
-            (
-                "delete field protocol from struct Offer expression in a_stranger",
-                Some("a_stranger"),
-            ),
-            ("delete ! in <impl Display for Job>::fmt", Some("fmt")),
-            ("replace + with -", None),
-            ("swap x", None),
-            ("replace <impl A for B> with ()", None),
-            ("replace + with - in <impl A for B>>::f", None),
-            ("replace + with - in a::9b", None),
-            ("replace + with - in a::", None),
-        ] {
-            assert_eq!(super::function(mutation), name, "{mutation}");
-        }
-    }
-
     use proptest::prelude::*;
 
     use super::{Misread, Mutant, read};

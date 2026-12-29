@@ -9,3 +9,4 @@
 # tests.
 # kind: exceptions
 # columns:	crate	name	why
+# subjects:	crate: crate

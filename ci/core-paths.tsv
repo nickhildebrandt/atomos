@@ -19,6 +19,7 @@
 # Data: each row a file of the core.
 # kind: data
 # columns:	path	why
+# subjects:	path: path
 
 crates/atomos-engine/src/plan.rs	the planner and cache-key derivation -- The plan
 crates/atomos-engine/src/order.rs	the planner and cache-key derivation -- The order a build's steps run in

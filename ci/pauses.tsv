@@ -17,6 +17,7 @@
 # shrinks. Each row's last day and roadmap row (until:, row:) stand before
 # its why, the columns every list of debts has.
 # columns:	path	function	[sites:]	why
+# subjects:	path: path	function: item in path
 crates/atomos-archive-manager/tests/window/operations.rs	waiting	sites: 1	until: 2027-03-22	row: M0.171	the work waits for its cancellation; the event would be the control's cancel waking its waiters, which Control does not offer
 crates/atomos-camera/tests/common/pipewire.rs	Daemon::linking	sites: 1	until: 2027-03-22	row: M0.171	the Camera's stream's input port to be listed; the event would be PipeWire's registry announcing the port, which pw-link --monitor prints
 crates/atomos-camera/tests/common/pipewire.rs	Daemon::until	sites: 1	until: 2027-03-22	row: M0.171	the daemon's socket to accept and the camera's port to be listed; the events would be the daemon's word that it listens, which it does not give, and PipeWire's registry announcing the port, which pw-link --monitor prints

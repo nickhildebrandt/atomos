@@ -12,6 +12,7 @@
 # Exceptions: each row admits a test named for an entry it does not assert.
 # kind: exceptions
 # columns:	crate	target	test	why
+# subjects:	crate: crate
 atomos-archive-manager	window	entries_with_refused_names_are_left_out_and_said	until: 2027-03-25	row: M0.417	said in the window's alert, which the test reads; the entries left out are the person's archive's, and the app journals no failure for them
 atomos-calculator	window	typing_solves_and_a_failure_is_said	until: 2027-03-25	row: M0.417	said in the status line: a division by zero is the person's input refused, which the app shows and does not journal
 atomos-camera	window	the_portal_already_on_the_bus_is_told_at_once_and_a_dropped_watch_tells_nobody	until: 2027-03-25	row: M0.417	told to the watch the camera's portal answers, which the test counts

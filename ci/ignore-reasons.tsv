@@ -9,3 +9,4 @@
 # Exceptions: each row admits an ignore of neither of rule 33's forms.
 # kind: exceptions
 # columns:	path	test	why
+# subjects:	path: path	test: item in path

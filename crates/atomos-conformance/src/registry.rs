@@ -328,7 +328,7 @@ mod tests {
         );
         assert_eq!(IDS[stated], "C-COMPOSITION-1");
         assert!(IDS.iter().all(|id| registered(id)));
-        for id in ["C-COMPOSITION-12", "C-LISTS-3", "R6.6", "C-UNSAFE-1 ", ""] {
+        for id in ["C-COMPOSITION-12", "C-LISTS-4", "R6.6", "C-UNSAFE-1 ", ""] {
             assert!(!registered(id), "{id:?} registered");
         }
     }

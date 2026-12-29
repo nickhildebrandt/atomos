@@ -12,6 +12,7 @@
 # grant, `granted: Q-<n>` at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
+# subjects:	path: path
 crates/atomos-cli/src/build/mod.rs	69
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	10

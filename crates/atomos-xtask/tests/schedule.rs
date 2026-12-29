@@ -220,8 +220,8 @@ impl Home {
             ("ci/revision.py", REVISION),
             (
                 "ci/tools.tsv",
-                "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
-                 device\t/dev/null\t-\tall\tthe tests' one need\n",
+                "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+                 device\t/dev/null\t-\tall\tci/host-setup.sh\tthe tests' one need\n",
             ),
             (
                 "crates/atomos-own/Cargo.toml",
