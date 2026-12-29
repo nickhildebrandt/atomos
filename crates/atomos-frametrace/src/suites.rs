@@ -5,7 +5,9 @@
 //! many runs a suite takes, the statistic it says, the spread, and the
 //! guard by which a run on a loaded host is repeated and never counted;
 //! and the records the suites read of the compositor and of the kernel's
-//! trace ([`first_presented`], [`launched`], and a start's [`phases`]).
+//! trace ([`first_presented`], [`launched`] and [`launched_since`], a
+//! start's [`phases`], and the events a trace [`lost`]), which the hardware
+//! harness's `app-starts` claim reads on a machine with a GPU too.
 //!
 //! ## What is gated, and what is measured
 //!
@@ -58,6 +60,8 @@ use std::fmt;
 use std::time::Duration;
 
 use atomos_statistics::{BudgetSequence, Level, Standing};
+
+use crate::line::Line;
 
 /// How loaded the host was during a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,31 +424,81 @@ fn executed(fields: &str) -> Option<(&str, i64)> {
 /// request to `execve`), in microseconds: from the last `execve` of a
 /// program at `launcher` before the process `pid` was first executed --
 /// the launcher's request, `busctl` asking the session bus for the
-/// activation -- to the last `execve` of `pid`, the app's own after
-/// systemd's executor's, both `sched_process_exec` events of `trace`,
-/// tracefs's `trace` file as read; none where either is missing.
+/// activation -- to the app's own `execve` of `program`, the last of `pid`
+/// after systemd's executor's, both `sched_process_exec` events of
+/// `trace`, tracefs's `trace` file as read; none where either is missing.
 #[must_use]
-pub fn launched(trace: &str, launcher: &str, pid: i64) -> Option<i64> {
-    let events: Vec<(i64, &str, i64)> = trace
-        .lines()
-        .filter_map(|line| {
-            let (at, fields) = traced(line, "sched_process_exec")?;
-            let (filename, process) = executed(fields)?;
-            Some((at, filename, process))
-        })
-        .collect();
+pub fn launched(trace: &str, launcher: &str, (pid, program): (i64, &str)) -> Option<i64> {
+    let events = executions(trace);
     let first = events.iter().position(|(_, _, process)| *process == pid)?;
     let requested = events[..=first]
         .iter()
         .rev()
         .find(|(_, filename, _)| *filename == launcher)?
         .0;
-    let started = events
+    started(&events, (pid, program))?.checked_sub(requested)
+}
+
+/// An app's launch (desktop-quality SE-3's launch request to `execve`)
+/// where no program's `execve` is the request -- the hardware harness asks
+/// the person's service manager for the app's unit itself --, in
+/// microseconds: from `requested_us`, the request's moment on the trace's
+/// clock, to the app's own `execve` of `program`, the last of the process
+/// `pid` in `trace`, as [`launched`] reads it; none where that `execve` is
+/// not in the trace or precedes the request.
+#[must_use]
+pub fn launched_since(trace: &str, requested_us: i64, (pid, program): (i64, &str)) -> Option<i64> {
+    started(&executions(trace), (pid, program))?
+        .checked_sub(requested_us)
+        .filter(|launch| *launch >= 0)
+}
+
+/// Every `sched_process_exec` event of `trace`: its time, its program and
+/// its process.
+fn executions(trace: &str) -> Vec<(i64, &str, i64)> {
+    trace
+        .lines()
+        .filter_map(|line| {
+            let (at, fields) = traced(line, "sched_process_exec")?;
+            let (filename, process) = executed(fields)?;
+            Some((at, filename, process))
+        })
+        .collect()
+}
+
+/// The time of the last of `events` the process `pid` executed, where it
+/// executed `program`: the app's own `execve`, after systemd's
+/// executor's; none where the last is another program's, so that a trace
+/// that lost the app's own never counts from the executor's.
+fn started(events: &[(i64, &str, i64)], (pid, program): (i64, &str)) -> Option<i64> {
+    events
         .iter()
         .rev()
-        .find(|(_, _, process)| *process == pid)?
-        .0;
-    started.checked_sub(requested)
+        .find(|(_, _, process)| *process == pid)
+        .filter(|(_, filename, _)| *filename == program)
+        .map(|(at, _, _)| *at)
+}
+
+/// The events `trace`, tracefs's `trace` file as read, is known to have
+/// lost: those overwritten before it was read -- its header's account of
+/// the events written and kept ([`Line::Account`]) -- and one
+/// at least for each line in which the kernel said it lost some; none
+/// where the trace accounts for none of its events, so that a loss could
+/// not be seen.
+#[must_use]
+pub fn lost(trace: &str) -> Option<u64> {
+    let mut accounted = None;
+    let mut losses: u64 = 0;
+    for line in trace.lines() {
+        match crate::line::read(line) {
+            Ok(Line::Account { kept, written }) => {
+                accounted = Some(written.saturating_sub(kept));
+            }
+            Ok(Line::Loss) => losses = losses.saturating_add(1),
+            Ok(Line::Blank | Line::Header | Line::Event(_) | Line::Frame(_)) | Err(_) => {}
+        }
+    }
+    accounted.map(|overwritten| overwritten.saturating_add(losses))
 }
 
 /// The kernel probes a start's phases are read from ([`phases`]), as lines
@@ -552,15 +606,18 @@ fn library(path: &str) -> bool {
     path.contains(".so") || path.contains("glibc-hwcaps")
 }
 
-/// The last `execve` of the process `pid` in `trace`, and its main
-/// thread's probed events from then on; none where the `execve` is not
-/// there.
-fn main_thread(trace: &str, pid: i64) -> Option<(i64, Vec<Probed<'_>>)> {
+/// The last `execve` of the process `pid` in `trace`, where it executed
+/// `program`, and its main thread's probed events from then on; none
+/// where that `execve` is not there -- systemd's executor's before it is
+/// not the app's.
+fn main_thread<'a>(trace: &'a str, (pid, program): (i64, &str)) -> Option<(i64, Vec<Probed<'a>>)> {
     let mut exec = None;
     let mut marks = Vec::new();
     for line in trace.lines().filter(|line| task(line) == Some(pid)) {
-        if let Some((at, _)) = traced(line, "sched_process_exec") {
-            exec = Some(at);
+        if let Some((at, fields)) = traced(line, "sched_process_exec") {
+            exec = executed(fields)
+                .filter(|(filename, _)| *filename == program)
+                .map(|_| at);
             marks.clear();
         } else if let Some((at, fields)) = traced(line, "start_open") {
             marks.push(Probed::Open(at, field(fields, "name")));
@@ -595,15 +652,15 @@ fn drm_marks(trace: &str, exec: i64) -> [Vec<i64>; 3] {
     })
 }
 
-/// The phases of the start of the process `pid` in `trace`, tracefs's
-/// `trace` file as read with [`PHASE_PROBES`] and `sched_process_exec`
-/// recorded on the monotonic clock (`trace_clock` `mono`), whose first
-/// frame was presented at `presented_us` of that clock; none where its
-/// `execve` is not in the trace. Only the process's main thread counts,
-/// from its last `execve`.
+/// The phases of the start of the process `pid` running `program` in
+/// `trace`, tracefs's `trace` file as read with [`PHASE_PROBES`] and
+/// `sched_process_exec` recorded on the monotonic clock (`trace_clock`
+/// `mono`), whose first frame was presented at `presented_us` of that
+/// clock; none where its `execve` of `program` is not in the trace. Only
+/// the process's main thread counts, from that `execve`, its last.
 #[must_use]
-pub fn phases(trace: &str, pid: i64, presented_us: i64) -> Option<Phases> {
-    let (exec, marks) = main_thread(trace, pid)?;
+pub fn phases(trace: &str, (pid, program): (i64, &str), presented_us: i64) -> Option<Phases> {
+    let (exec, marks) = main_thread(trace, (pid, program))?;
     let opens: Vec<(i64, &str)> = marks
         .iter()
         .filter_map(|mark| match mark {
@@ -675,8 +732,11 @@ pub fn phases(trace: &str, pid: i64, presented_us: i64) -> Option<Phases> {
     })
 }
 
-/// `us` microseconds in milliseconds to the tenth, `none` for none.
-fn ms(us: Option<i64>) -> String {
+/// `us` microseconds in milliseconds to the tenth, `none` for none: how a
+/// start's phases and figures are said, by the suites and by the hardware
+/// harness alike.
+#[must_use]
+pub fn ms(us: Option<i64>) -> String {
     us.map_or_else(
         || "none".to_owned(),
         |us| {
@@ -729,7 +789,7 @@ mod tests {
 
     use super::{
         DESCRIPTOR_SLACK, FirstPresented, GUARD, Held, Leak, Load, Median, PSS_SLACK_KIB, Phases,
-        Runs, Verdict, first_presented, judged, launched, leaks, phases,
+        Runs, Verdict, first_presented, judged, launched, launched_since, leaks, lost, phases,
     };
 
     /// Verifies: M22.32 (SP-23's host-load guard). Technique: boundary --
@@ -971,18 +1031,92 @@ mod tests {
             \x20        systemd-701     [000] .....  1234.509000: sched_process_exec: filename=/usr/lib/systemd/systemd-executor pid=701 old_pid=701\n\
             \x20  (sd-executor)-701     [000] .....  1234.512345: sched_process_exec: filename=/usr/bin/atomos-calculator pid=701 old_pid=701\n\
             \x20         busctl-702     [001] .....  1235.000000: sched_process_exec: filename=/usr/bin/busctl pid=702 old_pid=702\n";
-        assert_eq!(launched(trace, "/usr/bin/busctl", 701), Some(12_345));
-        assert_eq!(launched(trace, "/usr/bin/busctl", 703), None);
-        assert_eq!(launched(trace, "/usr/bin/gdbus", 701), None);
-        assert_eq!(launched(trace, "/usr/bin/busctl", 700), Some(0));
+        let calculator = "/usr/bin/atomos-calculator";
+        assert_eq!(
+            launched(trace, "/usr/bin/busctl", (701, calculator)),
+            Some(12_345)
+        );
+        assert_eq!(launched(trace, "/usr/bin/busctl", (703, calculator)), None);
+        assert_eq!(launched(trace, "/usr/bin/gdbus", (701, calculator)), None);
+        assert_eq!(
+            launched(trace, "/usr/bin/busctl", (700, "/usr/bin/busctl")),
+            Some(0)
+        );
+        // The app's own execve lost: systemd's executor's is not it.
+        assert_eq!(
+            launched(trace, "/usr/bin/busctl", (701, "/usr/bin/atomos-files")),
+            None
+        );
         let reversed = "  x-701 [000] ..... 1.000000: sched_process_exec: filename=/usr/bin/a pid=701 old_pid=701\n\
             \x20 busctl-9 [000] ..... 2.000000: sched_process_exec: filename=/usr/bin/busctl pid=9 old_pid=9\n";
-        assert_eq!(launched(reversed, "/usr/bin/busctl", 701), None);
+        assert_eq!(
+            launched(reversed, "/usr/bin/busctl", (701, "/usr/bin/a")),
+            None
+        );
         assert_eq!(
             launched(
                 "  x-1 [000] ..... 1.5: sched_process_exec: filename=/a pid=1 old_pid=1",
                 "/a",
-                1
+                (1, "/a")
+            ),
+            None
+        );
+    }
+
+    /// Verifies: M0.142 (SE-3's launch request to `execve` where the
+    /// hardware harness's own request to the service manager is it).
+    /// Technique: boundary -- the request before the app's last `execve`,
+    /// at it and a microsecond after it; partition -- the process missing.
+    /// Oracle: specification -- the `sched_process_exec` events
+    /// [`launched`] reads, its time in seconds to the microsecond.
+    #[test]
+    fn a_launch_from_a_request_runs_to_the_app_s_own_execve() {
+        let trace = "  (sd-executor)-701 [000] ..... 1234.509000: sched_process_exec: filename=/usr/lib/systemd/systemd-executor pid=701 old_pid=701\n\
+            \x20 (sd-executor)-701 [000] ..... 1234.512345: sched_process_exec: filename=/usr/bin/atomos-calculator pid=701 old_pid=701\n";
+        let calculator = "/usr/bin/atomos-calculator";
+        assert_eq!(
+            launched_since(trace, 1_234_500_000, (701, calculator)),
+            Some(12_345)
+        );
+        assert_eq!(
+            launched_since(trace, 1_234_512_345, (701, calculator)),
+            Some(0)
+        );
+        assert_eq!(
+            launched_since(trace, 1_234_512_346, (701, calculator)),
+            None
+        );
+        assert_eq!(launched_since(trace, 0, (702, calculator)), None);
+        // The app's own execve lost: the executor's is no launch.
+        let executor = trace.lines().next().expect("the executor's execve");
+        assert_eq!(launched_since(executor, 0, (701, calculator)), None);
+    }
+
+    /// Verifies: M0.142 (a start's phases judged only from a trace that
+    /// lost nothing). Technique: partition -- every event kept, some
+    /// overwritten, a loss the kernel said while the trace was read, a CPU's
+    /// buffer that started late, no account. Oracle: specification --
+    /// tracefs's header and its words of a loss (`kernel/trace/trace.c`,
+    /// Linux 6.12).
+    #[test]
+    fn a_trace_s_lost_events_are_those_overwritten_and_those_the_kernel_said() {
+        let account = |kept: u32, written: u32| {
+            format!(
+                "# tracer: nop\n#\n# entries-in-buffer/entries-written: {kept}/{written}   #P:12\n#\n"
+            )
+        };
+        assert_eq!(lost(&account(25, 25)), Some(0));
+        assert_eq!(lost(&account(20, 25)), Some(5));
+        assert_eq!(
+            lost(&format!(
+                "{}CPU:2 [LOST 31 EVENTS]\n##### CPU 3 buffer started ####\n",
+                account(25, 25)
+            )),
+            Some(2)
+        );
+        assert_eq!(
+            lost(
+                "# tracer: nop\n  x-1 [000] ..... 1.000000: sched_process_exec: filename=/a pid=1 old_pid=1\n"
             ),
             None
         );
@@ -1047,7 +1181,8 @@ mod tests {
     #[test]
     fn a_start_s_phases_are_its_main_thread_s_marks_from_its_last_execve() {
         let trace = calculator_started();
-        let started = phases(&trace, 701, 1_000_574_000).expect("the start's phases");
+        let calculator = "/usr/bin/atomos-calculator";
+        let started = phases(&trace, (701, calculator), 1_000_574_000).expect("the start's phases");
         assert_eq!(
             started,
             Phases {
@@ -1079,7 +1214,15 @@ mod tests {
              last message on 1, the last called by the presentation 448.0 ms and returned 458.0 \
              ms, its flip 548.0 ms; 10 files opened"
         );
-        assert_eq!(phases(&trace, 702, 1_000_574_000), None);
+        assert_eq!(phases(&trace, (702, calculator), 1_000_574_000), None);
+        // The app's own execve lost: the executor's before it is not the
+        // start, and the phases are none rather than counted from it.
+        let lost_execve = trace
+            .lines()
+            .filter(|line| !line.contains("filename=/usr/bin/atomos-calculator"))
+            .collect::<Vec<&str>>()
+            .join("\n");
+        assert_eq!(phases(&lost_execve, (701, calculator), 1_000_574_000), None);
         let bare = [
             "  app-9 [000] ..... 5.000000: sched_process_exec: filename=/a pid=9 old_pid=9\n"
                 .to_owned(),
@@ -1094,7 +1237,7 @@ mod tests {
         ]
         .concat();
         assert_eq!(
-            phases(&bare, 9, 5_002_500),
+            phases(&bare, (9, "/a"), 5_002_500),
             Some(Phases {
                 wayland: Some(1000),
                 sends: vec![2000],
@@ -1103,7 +1246,7 @@ mod tests {
             })
         );
         assert_eq!(
-            phases(&bare, 9, 4_999_000)
+            phases(&bare, (9, "/a"), 4_999_000)
                 .expect("the start's phases")
                 .to_string(),
             "loaded none, Wayland 1.0 ms, first font none, icons none, driver none, last library \
