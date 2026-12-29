@@ -947,6 +947,7 @@ entered by the block that adds it.
 | decided.md "The exit from Debian" | - | in force | REQ-BUILD-38, REQ-BUILD-320, REQ-BUILD-321, REQ-BUILD-322, REQ-BUILD-406, REQ-BUILD-590, REQ-BUILD-596, REQ-DEP-60, REQ-DEP-61, REQ-DEP-169, REQ-IMAGE-122, REQ-IMAGE-123, REQ-IMAGE-124, REQ-IMAGE-125, REQ-IMAGE-126, REQ-IMAGE-256, REQ-SIGN-176, REQ-SIGN-177, REQ-SIGN-187, REQ-STORAGE-80 |
 | decided.md "The owner's decisions by their ids" | - | in force | REQ-BUILD-718 |
 | decided.md "High availability in the application" | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, STORAGE or VM pages names it yet |
+| decided.md "From the register: decided, not yet in a record" | - | in force | none: each row's requirements are written with the record that takes it |
 
 ## Roadmap rows
 
@@ -1144,6 +1145,7 @@ entered by the block that adds it.
 | M1.10 | 2026-12-20 | in force | none: recording decisions, bookkeeping |
 | M1.11 | 2026-12-20 | in force | none: re-planning the roadmap |
 | M1.12 | - | in force | REQ-CI-768 |
+| M1.16 | - | in force | none: bookkeeping of decided.md, its last entry written by the coordination's register |
 | M2.1 | - | in force | REQ-BUILD-210, REQ-RELEASE-8, REQ-RELEASE-66 |
 | M2.2 | amended 2026-12-23 | in force | REQ-BUILD-98, REQ-BUILD-135, REQ-BUILD-140, REQ-BUILD-141, REQ-BUILD-142, REQ-BUILD-143, REQ-BUILD-199, REQ-BUILD-615, REQ-BUILD-616, REQ-BUILD-617, REQ-BUILD-677, REQ-BUILD-678, REQ-RELEASE-6, REQ-SIGN-34 |
 | M2.3 | amended 2026-12-13 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-RELEASE-5 |
