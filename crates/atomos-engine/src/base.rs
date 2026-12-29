@@ -47,10 +47,24 @@
 //! An image is laid either this way or from Debian's packages
 //! ([`crate::bootstrap`]); the two are never mixed in one image (decision
 //! 0300 point 13, until M24.29 removes the second).
+//!
+//! **The build's record of its base.** A lay notes the base it laid in
+//! the image ([`Rootfs::note_base`]), as the `apt` module's root step notes
+//! one laid from Debian's packages: [`Laid::Recipes`], with the recipes
+//! laid and every account and group their declarations fix, the recipe
+//! and file that declare each -- read off the one resolution of the
+//! declarations that makes the databases ([`Accounts::users`],
+//! [`Accounts::groups`]). The build takes it from the step that noted it
+//! (`run::Report::base`), and what the base fixes is read from it, never
+//! from the image's content: the finished image's accounts are held to it
+//! ([`crate::derived::accounts`], decision 0264's rule C-COMPOSITION-11,
+//! decision 0300 amending 0026).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use atomos_accounts::sysusers::{self, Accounts};
+use atomos_modulekit::base::{Fixed, Laid, RecipeBase};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_recipe::Recipe;
 use atomos_recipe::outputs::{Kind, Output};
@@ -350,7 +364,7 @@ const FOUNDING: [(&str, u32); 2] = [("root", 0), ("nobody", 65_534)];
 
 /// What a lay puts at one path before owners are resolved: the entry, and
 /// the account names it belongs to where they are not root's.
-struct Laid {
+struct Placed {
     entry: Entry,
     owner: Option<(String, String)>,
 }
@@ -465,12 +479,12 @@ pub fn hold(built: &Built<'_>) -> Result<(), Error> {
 
 /// `built`'s destination held to its recipe's outputs: every runtime
 /// output's entries, by path, as they are laid.
-fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
+fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
     let recipe = built.recipe.name.to_string();
     let entries = built.destination.entries();
     let mut declared: BTreeSet<String> = BTreeSet::new();
     let mut wholes: Vec<String> = Vec::new();
-    let mut laid = BTreeMap::new();
+    let mut placed = BTreeMap::new();
     let runtime: BTreeSet<String> = built.recipe.outputs.runtime.iter().map(key).collect();
     overlapping(built)?;
     if let Some((path, _)) = entries.iter().find(|(_, entry)| !entry.xattrs.is_empty()) {
@@ -526,9 +540,9 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
         };
         declared.insert(path.clone());
         if runtime.contains(&path) {
-            laid.insert(
+            placed.insert(
                 path.clone(),
-                Laid {
+                Placed {
                     entry,
                     owner: owner.clone(),
                 },
@@ -538,9 +552,9 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
         if matches!(output.kind, Kind::Directory) {
             for (inner, entry) in whole(&recipe, entries, &path)? {
                 if runtime.contains(&path) {
-                    laid.insert(
+                    placed.insert(
                         inner,
-                        Laid {
+                        Placed {
                             entry,
                             owner: owner.clone(),
                         },
@@ -560,9 +574,9 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
             });
         }
     }
-    laid.retain(|path, _| !left.iter().any(|place| within(path, place)));
+    placed.retain(|path, _| !left.iter().any(|place| within(path, place)));
     undeclared(&recipe, entries, &declared, &wholes, &left)?;
-    Ok(laid)
+    Ok(placed)
 }
 
 /// Whether the build installed anything its recipe does not declare: a
@@ -598,32 +612,53 @@ fn undeclared(
     Ok(())
 }
 
+/// Who lays a path: a recipe, or the line itself -- the account
+/// databases its recipes' declarations make.
+#[derive(Debug, Clone, Copy)]
+enum By<'r> {
+    Recipe(&'r Recipe),
+    Line,
+}
+
+impl fmt::Display for By<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Recipe(recipe) => formatter.write_str(recipe.name.as_str()),
+            Self::Line => formatter.write_str("the line"),
+        }
+    }
+}
+
 /// The laid tree: each path, who lays it and what.
-type Tree = BTreeMap<String, (String, Laid)>;
+type Tree<'r> = BTreeMap<String, (By<'r>, Placed)>;
 
 /// `path` laid by `by`, which no one else lays.
-fn claim(tree: &mut Tree, path: String, by: String, laid: Laid) -> Result<(), Error> {
+fn claim<'r>(tree: &mut Tree<'r>, path: String, by: By<'r>, placed: Placed) -> Result<(), Error> {
     if let Some((first, _)) = tree.get(&path) {
         return Err(Error::Twice {
             path,
-            first: first.clone(),
-            second: by,
+            first: first.to_string(),
+            second: by.to_string(),
         });
     }
-    tree.insert(path, (by, laid));
+    tree.insert(path, (by, placed));
     Ok(())
 }
 
-/// The accounts every sysusers.d(5) file of `tree` declares, the files
-/// read in the order of their names, as systemd reads one directory: the
-/// tree's order, all of them in one.
-fn accounts(tree: &Tree) -> Result<Accounts, Error> {
+/// The accounts every sysusers.d(5) file a recipe of `tree` lays
+/// declares, the files read in the order of their names, as systemd reads
+/// one directory: the tree's order, all of them in one; and what they fix,
+/// each name with the recipe and file whose declaration makes it, as their
+/// one resolution says ([`Accounts::users`], [`Accounts::groups`]).
+fn accounts(tree: &Tree<'_>) -> Result<(Accounts, RecipeBase), Error> {
     let mut declarations = Vec::new();
-    for (path, (_, laid)) in tree {
+    // Each declaration's recipe and file, in the declarations' order.
+    let mut origins: Vec<(&Recipe, &str)> = Vec::new();
+    for (path, (by, placed)) in tree {
         if ELSEWHERE.iter().any(|place| path.starts_with(place)) {
             return Err(Error::Elsewhere { path: path.clone() });
         }
-        let Some(name) = path.strip_prefix(SYSUSERS) else {
+        let (Some(name), By::Recipe(recipe)) = (path.strip_prefix(SYSUSERS), by) else {
             continue;
         };
         let conf = std::path::Path::new(name)
@@ -632,22 +667,44 @@ fn accounts(tree: &Tree) -> Result<Accounts, Error> {
         if name.contains('/') || !conf {
             continue;
         }
-        let Content::File(bytes) = &laid.entry.content else {
+        let Content::File(bytes) = &placed.entry.content else {
             return Err(Error::Unfiled { path: path.clone() });
         };
         let text = std::str::from_utf8(bytes).map_err(|_| Error::Text { path: path.clone() })?;
-        declarations.extend(sysusers::read(text).map_err(|why| Error::Declarations {
+        let read = sysusers::read(text).map_err(|why| Error::Declarations {
             path: path.clone(),
             why,
-        })?);
+        })?;
+        origins.extend(std::iter::repeat_n((*recipe, path.as_str()), read.len()));
+        declarations.extend(read);
     }
-    Accounts::resolve(&declarations).map_err(Error::Accounts)
+    let accounts = Accounts::resolve(&declarations).map_err(Error::Accounts)?;
+    // `by` is a declaration's place among those resolved, which `origins`
+    // holds in step.
+    let fixed = |made: sysusers::Made<'_>| {
+        let (recipe, file) = origins[made.by];
+        let fixed = Fixed {
+            id: made.id,
+            recipe: recipe.name.recipe_name().clone(),
+            version: recipe.version.recipe_version().clone(),
+            file: format!("/{file}"),
+        };
+        (made.name.to_owned(), fixed)
+    };
+    let base = RecipeBase {
+        recipes: BTreeMap::new(),
+        accounts: accounts.users().map(fixed).collect(),
+        groups: accounts.groups().map(fixed).collect(),
+    };
+    Ok((accounts, base))
 }
 
 /// Lay the base of an image from `built` -- each recipe with what its build
 /// installed -- into `image`, with the account databases its declarations
-/// make dated by `epoch`, the image's `SOURCE_DATE_EPOCH`; answer every path
-/// laid, in order.
+/// make dated by `epoch`, the image's `SOURCE_DATE_EPOCH`; note in it the
+/// build's record of the base ([`Rootfs::note_base`]): [`Laid::Recipes`],
+/// the recipes laid and every account and group their declarations fix.
+/// Answers every path laid, in order.
 ///
 /// # Errors
 ///
@@ -665,11 +722,10 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
     }
     let mut built: Vec<&Built<'_>> = built.iter().collect();
     built.sort_by(|one, other| one.recipe.name.as_str().cmp(other.recipe.name.as_str()));
-    let line = "the line".to_owned();
     let mut tree = Tree::new();
     for each in &built {
-        for (path, laid) in held(each)? {
-            claim(&mut tree, path, each.recipe.name.to_string(), laid)?;
+        for (path, placed) in held(each)? {
+            claim(&mut tree, path, By::Recipe(each.recipe), placed)?;
         }
     }
     if let Some((path, (by, _))) = tree
@@ -677,11 +733,20 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
         .find(|(path, _)| UNANSWERED.contains(&path.as_str()))
     {
         return Err(Error::Unanswered {
-            recipe: by.clone(),
+            recipe: by.to_string(),
             path: path.clone(),
         });
     }
-    let accounts = accounts(&tree)?;
+    let (accounts, mut base) = accounts(&tree)?;
+    base.recipes = built
+        .iter()
+        .map(|each| {
+            (
+                each.recipe.name.recipe_name().clone(),
+                each.recipe.version.recipe_version().clone(),
+            )
+        })
+        .collect();
     for (account, id) in FOUNDING {
         if accounts.uid(account) != Some(id) || accounts.gid(account) != Some(id) {
             return Err(Error::Unfounded { account, id });
@@ -691,19 +756,19 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
         claim(
             &mut tree,
             path.trim_start_matches('/').to_owned(),
-            line.clone(),
-            Laid {
+            By::Line,
+            Placed {
                 entry: Entry::file(text, mode),
                 owner: None,
             },
         )?;
     }
     let mut paths = Vec::with_capacity(tree.len());
-    for (path, (by, laid)) in tree {
-        let mut entry = laid.entry;
-        if let Some((user, group)) = laid.owner {
+    for (path, (by, placed)) in tree {
+        let mut entry = placed.entry;
+        if let Some((user, group)) = placed.owner {
             let unknown = |account: &str| Error::Owner {
-                recipe: by.clone(),
+                recipe: by.to_string(),
                 path: format!("/{path}"),
                 account: account.to_owned(),
             };
@@ -730,11 +795,12 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
         laid.map_err(unlaid)?;
         paths.push(path);
     }
+    image.note_base(Laid::Recipes(base));
     Ok(paths)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -744,7 +810,7 @@ mod tests {
     use atomos_recipe::outputs::{Kind, Output};
     use proptest::prelude::*;
 
-    use super::{Built, Error, lay};
+    use super::{Built, By, Error, Fixed, Laid, Placed, Tree, lay};
 
     /// The image's date the tests lay with: 2025-12-17, day 20439.
     const EPOCH: u64 = 1_766_000_000;
@@ -824,6 +890,30 @@ mod tests {
                 .expect("a file left out");
         }
         tree
+    }
+
+    /// The line's recipes laid ([`every_kind`], each as [`destination`]
+    /// installs it): the image, and the lay's record of it, taken out of
+    /// it. What the account check holds such an image to
+    /// (`crate::derived`'s tests).
+    pub(crate) fn line_laid() -> (Rootfs, Laid) {
+        let recipes = every_kind();
+        let trees: Vec<Rootfs> = recipes
+            .iter()
+            .map(|recipe| destination(recipe, 0o644))
+            .collect();
+        let built: Vec<Built<'_>> = recipes
+            .iter()
+            .zip(&trees)
+            .map(|(recipe, destination)| Built {
+                recipe,
+                destination,
+            })
+            .collect();
+        let mut image = Rootfs::new();
+        lay(&mut image, &built, EPOCH).expect("laid");
+        let laid = image.take_base().expect("the lay notes its base");
+        (image, laid)
     }
 
     /// `built` laid into an empty image.
@@ -1053,6 +1143,155 @@ mod tests {
         sorted.sort();
         assert_eq!(paths, sorted);
         assert!(paths.contains(&"usr/lib/libz.so.1".to_owned()));
+    }
+
+    /// Requirement: the lay notes the build's record of the base it laid
+    /// in the image, as a step that lays a base notes it -- laid from the
+    /// recipes, which recipes, and every account and group their
+    /// sysusers.d(5) files fix, with its id and the recipe and file that
+    /// declare it -- so that what the base fixes is read from the record,
+    /// never from the image (the brief recipeaccounts, step 1; the
+    /// coordinator's ruling of 2026-12-25; the review's finding 3).
+    /// Technique: a worked example over the line's own recipes, systemd's
+    /// three files among them. Oracle: those files as sysusers.d(5) reads
+    /// them -- a `g` line's group, a `u` line's account and, where no `g`
+    /// line names it, its own group at its uid -- and each recipe's own
+    /// version.
+    #[test]
+    fn the_lay_records_the_recipes_and_each_fixed_account_with_its_declaration() {
+        let (_, laid) = line_laid();
+        let Laid::Recipes(base) = laid else {
+            panic!("{laid:?}");
+        };
+        let recipes = recipes().expect("the line's recipes");
+        let versions: BTreeMap<String, String> = recipes
+            .iter()
+            .map(|recipe| (recipe.name.to_string(), recipe.version.to_string()))
+            .collect();
+        let laid: BTreeMap<String, String> = (base.recipes.iter())
+            .map(|(name, version)| (name.to_string(), version.to_string()))
+            .collect();
+        assert_eq!(laid, versions);
+        let systemd = (recipes.iter())
+            .find(|recipe| recipe.name.as_str() == "systemd")
+            .expect("the line's systemd");
+        let fixed = |id, file: &str| Fixed {
+            id,
+            recipe: systemd.name.recipe_name().clone(),
+            version: systemd.version.recipe_version().clone(),
+            file: format!("/usr/lib/sysusers.d/{file}"),
+        };
+        assert_eq!(
+            base.accounts,
+            BTreeMap::from([
+                ("root".to_owned(), fixed(0, "basic.conf")),
+                ("nobody".to_owned(), fixed(65_534, "basic.conf")),
+                (
+                    "systemd-resolve".to_owned(),
+                    fixed(127, "systemd-resolve.conf")
+                ),
+            ])
+        );
+        // basic.conf's 21 groups, the journal's, and the resolver's own
+        // group, which its `u` line makes at its uid.
+        assert_eq!(base.groups.len(), 23, "{:?}", base.groups.keys());
+        for (group, id, file) in [
+            ("root", 0, "basic.conf"),
+            ("nobody", 65_534, "basic.conf"),
+            ("kvm", 18, "basic.conf"),
+            ("users", 100, "basic.conf"),
+            ("systemd-journal", 921, "systemd-journal.conf"),
+            ("systemd-resolve", 127, "systemd-resolve.conf"),
+        ] {
+            assert_eq!(base.groups.get(group), Some(&fixed(id, file)), "{group}");
+        }
+    }
+
+    /// Requirement: a path two lay is refused naming both -- a recipe and
+    /// the line, whose account databases no recipe lays (§11c's one
+    /// writer). Technique: error guessing -- a recipe's `/etc/passwd`, then
+    /// the line's. Oracle: the refusal said.
+    #[test]
+    fn a_path_a_recipe_and_the_line_lay_is_refused_naming_both() {
+        let recipes = every_kind();
+        let placed = || Placed {
+            entry: Entry::file("root:x:0:0::/root:/bin/sh\n", 0o644),
+            owner: None,
+        };
+        let mut tree = Tree::new();
+        let path = || "etc/passwd".to_owned();
+        super::claim(&mut tree, path(), By::Recipe(&recipes[0]), placed()).expect("the first");
+        let twice = super::claim(&mut tree, path(), By::Line, placed()).expect_err("a second");
+        assert_eq!(
+            twice.to_string(),
+            format!(
+                "/etc/passwd is laid by {} and by the line: a path is laid by one",
+                recipes[0].name
+            )
+        );
+    }
+
+    /// Requirement: each name is fixed by the declaration
+    /// `systemd-sysusers` makes it by, as the one resolution of the
+    /// declarations names it (the review of recipeaccounts, finding 2): a
+    /// `g` line's group over a user's own group of that name wherever it
+    /// stands, of two files that declare one name alike the first in the
+    /// order of names, no group of its own for a user whose id names its
+    /// group, and nothing of a file the line itself lays, which lays only
+    /// the databases. Technique: error guessing over the order of
+    /// declarations, the three forms of a `u` line's id and who lays a
+    /// file. Oracle: sysusers.d(5), whose `g` lines are made before its `u`
+    /// lines, and the recipe that lays each file.
+    #[test]
+    fn a_name_is_fixed_by_the_declaration_that_makes_it() {
+        let recipes = every_kind();
+        let (one, two) = (&recipes[0], &recipes[1]);
+        let placed = |text: &str| Placed {
+            entry: Entry::file(text, 0o644),
+            owner: None,
+        };
+        let file = |name: &str| format!("usr/lib/sysusers.d/{name}");
+        let tree: Tree<'_> = [
+            (
+                file("a.conf"),
+                (
+                    By::Recipe(one),
+                    placed("u ada 1000\nu bob 1001\nu carl 1002:1000\nu dora 1003:ada\n"),
+                ),
+            ),
+            (
+                file("b.conf"),
+                (By::Recipe(two), placed("g ada 1000\nu bob 1001\n")),
+            ),
+            (file("c.conf"), (By::Line, placed("u eve 1004\n"))),
+        ]
+        .into();
+        let (_, base) = super::accounts(&tree).expect("one set");
+        let at = |id, recipe: &Recipe, name: &str| Fixed {
+            id,
+            recipe: recipe.name.recipe_name().clone(),
+            version: recipe.version.recipe_version().clone(),
+            file: format!("/{}", file(name)),
+        };
+        assert_eq!(base.accounts["ada"], at(1000, one, "a.conf"));
+        assert_eq!(base.accounts["bob"], at(1001, one, "a.conf"));
+        assert_eq!(base.groups["ada"], at(1000, two, "b.conf"));
+        assert_eq!(base.groups["bob"], at(1001, one, "a.conf"));
+        // A user whose id names its group, by number or by name, makes
+        // none of its own.
+        assert_eq!(base.accounts["carl"], at(1002, one, "a.conf"));
+        assert_eq!(base.accounts["dora"], at(1003, one, "a.conf"));
+        assert_eq!(
+            base.groups.keys().collect::<Vec<_>>(),
+            ["ada", "bob"],
+            "{:?}",
+            base.groups
+        );
+        assert_eq!(
+            base.accounts.keys().collect::<Vec<_>>(),
+            ["ada", "bob", "carl", "dora"],
+            "the line's own file declares nothing"
+        );
     }
 
     proptest! {

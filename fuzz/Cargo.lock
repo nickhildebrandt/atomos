@@ -2502,6 +2502,7 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-json",
+ "atomos-objects",
  "atomos-tree-digest",
  "atomos-yaml",
  "hex",

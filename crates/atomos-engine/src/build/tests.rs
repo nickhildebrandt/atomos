@@ -623,6 +623,32 @@ fn the_log_says_how_many_steps_ran_how_many_came_from_the_cache_and_how_long() {
     );
 }
 
+/// Requirement: the accounts check reads the base from the report of the
+/// step that laid it, and a build no step of which laid one is refused,
+/// never taken for one laid from Debian (the review of recipeaccounts,
+/// finding 3). Technique: equivalence classes, a base noted and none.
+/// Oracle: the note itself; the refusal said.
+#[test]
+fn the_accounts_are_held_to_the_base_the_step_that_laid_it_noted() {
+    use atomos_modulekit::base::Laid;
+
+    let report = crate::run::Report {
+        base: Some(Laid::Debian),
+        ..crate::run::Report::default()
+    };
+    assert_eq!(super::based(&report).ok(), Some(&Laid::Debian));
+    let none = crate::run::Report::default();
+    let unbased = super::based(&none).map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        unbased,
+        Err(
+            "no step of the build laid the image's base, so nothing says which accounts and \
+             groups it fixes: the `apt` module's root step lays one from Debian's packages"
+                .to_owned()
+        )
+    );
+}
+
 mod allowances {
     //! What each step that installs may take besides its limit, the
     //! root's packages counted on the first (Q-375).

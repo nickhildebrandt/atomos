@@ -23,7 +23,8 @@
 //!   exclusive claims are a contradiction), beside the resources that
 //!   contribute it to an owner's aggregate, as many as there are (point 4,
 //!   roadmap M3.136); no resource claims an account or
-//!   a group Debian makes ([`crate::Accounts`]) (C-COMPOSITION-8);
+//!   a group a base or a package makes, by the derivation `accounts`
+//!   ([`crate::Accounts`]) (C-COMPOSITION-8);
 //! - a file's **writer**, at most one beside its owner, is a resource that
 //!   claims the file's path and decides it over a package's: the file's
 //!   owner is a Debian package or atomos's own; whoever claims a path that
@@ -282,12 +283,11 @@ pub enum Error {
         writer: String,
     },
 
-    /// A resource for an account or a group Debian makes: a module states
-    /// a need on it instead (decision 0026, [`crate::Accounts`]).
-    #[error(
-        "{resource} declares {object}, which Debian makes ({maker}): a module needs it instead"
-    )]
-    Debian {
+    /// A resource for an account or a group a base or a package makes, by
+    /// the derivation `accounts`: a module states a need on it instead
+    /// (decision 0026 as decision 0300 amends it, [`crate::Accounts`]).
+    #[error("{resource} declares {object}, which {maker} makes: a module needs it instead")]
+    Made {
         /// The resource.
         resource: String,
         /// The account or group.
@@ -325,7 +325,7 @@ impl Error {
             | Self::Claims { .. }
             | Self::Identity { .. }
             | Self::Claimant { .. }
-            | Self::Debian { .. } => "C-COMPOSITION-8",
+            | Self::Made { .. } => "C-COMPOSITION-8",
             Self::Attributes { .. }
             | Self::Attribute { .. }
             | Self::Absent { .. }
@@ -358,7 +358,7 @@ impl Error {
             | Self::Attribute { .. }
             | Self::Absent { .. }
             | Self::Writer { .. }
-            | Self::Debian { .. }
+            | Self::Made { .. }
             | Self::Provenance { .. } => "C",
         }
     }
@@ -719,7 +719,7 @@ impl Composition {
                         .find(|step| step.reason.derivation == Derivation::Accounts)
                 });
                 match maker {
-                    Some(step) => Err(Error::Debian {
+                    Some(step) => Err(Error::Made {
                         resource: text,
                         object: identity.to_string(),
                         maker: step.to.to_string(),
@@ -1912,7 +1912,7 @@ mod tests {
         }
         // Over atomos's own package's file, as over Debian's, it may.
         let mut builder = sample();
-        let local = "component:local:atomos-init_1_amd64";
+        let local = "component:local:atomos-init@1";
         let resource = "component:resource:file:path:/etc/atomos/init.conf";
         let file = "file:system:/etc/atomos/init.conf";
         builder
@@ -2075,7 +2075,7 @@ mod tests {
                 "C-COMPOSITION-8",
             ),
             (
-                Error::Debian {
+                Error::Made {
                     resource: text(),
                     object: text(),
                     maker: text(),

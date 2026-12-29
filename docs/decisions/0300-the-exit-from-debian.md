@@ -65,13 +65,17 @@ into point 4 by the block utillinuxkept; the owner's words of 2026-12-27
 on 2026-12-28
 
 
-**Open (2026-12-25, foldtrain4):** a recipe-laid image's fixed accounts are
-held by [0264](0264-one-composition-model-for-everything-an-image-ships.md)'s
-rule C-COMPOSITION-11, which still reads 0026's Debian tables; ruled (the
-coordinator, 2026-12-25) to read the line's sysusers.d(5) table where the
-build's record says the base was laid from recipes. Open until the brief
-`recipeaccounts` lands, before or with the first pipeline step that lays a base
-from recipes.
+**Decided (the coordinator, 2026-12-25, for foldtrain4; built 2026-12-29,
+recipeaccounts):** a recipe-laid image's fixed accounts are held by
+[0264](0264-one-composition-model-for-everything-an-image-ships.md)'s rule
+C-COMPOSITION-11 to what its recipes' sysusers.d(5) files declare -- the line's
+table of M24.3, since M24.78 systemd's own `basic.conf` and the files beside it
+-- where the build's record says the base was laid from recipes
+(`atomos_engine::base::lay` notes that record in the image, as the `apt`
+module's root step notes a base laid from Debian's packages, and the build
+takes it from whichever step noted it); an image built from Debian's packages
+stays held to 0026's tables. The first pipeline step that lays a base from
+recipes (M24.19) needs no second edit for it.
 ## Context
 
 Until now every atomos image is made of Debian trixie's binary packages,

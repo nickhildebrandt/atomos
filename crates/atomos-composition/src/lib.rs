@@ -105,7 +105,7 @@ pub use kernel::{KernelModules, Undrawn};
 pub use kernel_files::header;
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
-    ResourceIdentity, ResourceKind, Slot, Tree,
+    Recipe, ResourceIdentity, ResourceKind, Slot, Tree,
 };
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
