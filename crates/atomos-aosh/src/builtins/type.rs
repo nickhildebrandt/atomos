@@ -311,7 +311,11 @@ mod tests {
             // rule 36; the Shell links no atomos_testkit).
             let path = directory.path().join("g3_typed");
             let written = std::process::Command::new("/bin/sh")
-                .args(["-c", "printf '#!/bin/sh\\n' > \"$1\" && chmod 755 \"$1\"", "sh"])
+                .args([
+                    "-c",
+                    "printf '#!/bin/sh\\n' > \"$1\" && chmod 755 \"$1\"",
+                    "sh",
+                ])
                 .arg(&path)
                 .status()
                 .expect("a shell to write the program");
