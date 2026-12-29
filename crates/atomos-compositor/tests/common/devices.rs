@@ -17,6 +17,8 @@ use atomos_compositor::input::keyboard::Leds;
 use atomos_compositor::input::{Devices, Error, Event};
 use atomos_journal::message::compositor::INPUT_DEVICE_TAKEN;
 use atomos_journal::{Priority, Said};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
 
 /// One entry of the queue.
 #[derive(Debug, Clone, Copy)]
@@ -140,6 +142,18 @@ impl Devices for FakeDevices {
 
     fn descriptor(&self) -> io::Result<OwnedFd> {
         self.descriptor.as_fd().try_clone_to_owned()
+    }
+
+    /// Readable from the test's first write to its waker on: nothing here
+    /// reads the descriptor, so every read of the clients after it reads
+    /// the devices too.
+    fn brought(&self) -> bool {
+        let mut woken = [PollFd::new(&self.descriptor, PollFlags::IN)];
+        let at_once = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        poll(&mut woken, Some(&at_once)).expect("the descriptor polled") > 0
     }
 
     fn take_said(&mut self) -> Vec<Said> {

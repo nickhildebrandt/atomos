@@ -226,7 +226,23 @@ Three questions had to be answered by atomos's rules, not by habit:
    switcher, the session away or locked still end the press. A refused
    grab is said in the journal with the serials that decided it, and a
    menu or submenu granted its grab before it is first shown goes with its
-   window or its menu as a shown one does.
+   window or its menu as a shown one does. **Amended 2026-12-29** (block
+   keysarrive, roadmap M0.622; the coordinator's ruling on the block's
+   review, finding 1): every serial from the press up to the last key's
+   release its client was told of names the press, not the release's alone
+   -- for a menu's grab and for an activation token alike, asked by that
+   client while it still has the focus of the device pressed. GTK names the
+   newest serial it was told, and the compositor tells a key and then the
+   modifiers it changed: a menu opened by Shift and F10, both let go before
+   GTK asked, named the modifiers' serial told between the two releases --
+   measured in a QEMU guest, Files' menu named 92, the press being 90 and
+   the releases 91 and 93 -- and was refused. A serial in that range gives
+   a client nothing its own press's serial does not: each was told to that
+   client alone, between the press it was told of and the release of a key
+   it held, and another client naming one is refused. Mutter grants the
+   key's press or its release alone (`meta_wayland_keyboard_can_popup`,
+   `meta_wayland_keyboard_can_grab_surface`), which here is the departure
+   D-48 of the compositor's port (`docs/desktop/ports/compositor.md`).
 
 ## Consequences
 

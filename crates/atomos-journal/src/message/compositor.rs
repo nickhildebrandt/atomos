@@ -738,6 +738,26 @@ messages! {
         finding: None,
     };
 
+    /// The keys read and handed on, counted for a test.
+    COMPOSITOR_KEYS_COUNTED = Message {
+        id: 0x0969_fe92_2483_4142_8c7e_16f4_ffb7_9782,
+        name: "compositor-keys-counted",
+        subject: "The keys read and handed on, counted for a test",
+        explanation: "Where its command line asks for it (--count-keys), \
+                      which a test image's drop-in alone gives, the \
+                      compositor counts every press and release of a key it \
+                      read from the seat's keyboards and every one it handed \
+                      on to the client with the keyboard's focus or to the \
+                      input method that holds the keyboard since it \
+                      started, and says both counts as fields of their own \
+                      after each turn of its loop that changed them: how \
+                      far the keys a test typed came. It never says which \
+                      key, and no shipped unit asks for it.",
+        remedy: "Nothing: it is a test's tool, and a compositor started \
+                 without the argument says no count.",
+        finding: None,
+    };
+
     /// A virtual keyboard named a keymap that is not the seat's.
     COMPOSITOR_VIRTUAL_KEYMAP_REFUSED = Message {
         id: 0x92f1_ddf1_4bb7_4ff0_ad39_9a0e_1ed8_46cb,
@@ -2237,6 +2257,17 @@ pub const INPUT_NAME: FieldName = FieldName::new("ATOMOS_INPUT_NAME");
 /// 2026-12-26.
 pub const INPUT_NODE: FieldName = FieldName::new("ATOMOS_INPUT_NODE");
 
+/// The field of [`COMPOSITOR_KEYS_COUNTED`] that counts the presses and
+/// releases of keys the compositor read from the seat's keyboards since it
+/// started.
+pub const KEYS_READ: FieldName = FieldName::new("ATOMOS_COMPOSITOR_KEYS_READ");
+
+/// The field of [`COMPOSITOR_KEYS_COUNTED`] that counts the presses and
+/// releases of keys the compositor handed on to the client with the
+/// keyboard's focus or to the input method that holds the keyboard since
+/// it started.
+pub const KEYS_HANDED: FieldName = FieldName::new("ATOMOS_COMPOSITOR_KEYS_HANDED");
+
 /// Whether an entry, by its fields as `field` gives them, is an
 /// [`INPUT_DEVICE_TAKEN`] of the device `name` at `node`: the message's
 /// identifier in `MESSAGE_ID`, the device's name in [`INPUT_NAME`] and its
@@ -2257,7 +2288,7 @@ pub fn says_input_device_taken<'a>(
 
 /// Every field of the compositor's entries, each named once: what a reader
 /// of the journal asks for by name.
-pub const FIELDS: [FieldName; 14] = [
+pub const FIELDS: [FieldName; 16] = [
     RENDERER,
     NODE,
     SOCKET,
@@ -2272,6 +2303,8 @@ pub const FIELDS: [FieldName; 14] = [
     REFUSAL,
     INPUT_NAME,
     INPUT_NODE,
+    KEYS_READ,
+    KEYS_HANDED,
 ];
 
 #[cfg(test)]
