@@ -8616,7 +8616,8 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **Every fuzz target runs its input on one fixed small stack** (C-FUZZ-1;
   learned from Jinja2, archreview-r30 and r39). A target's `main` is one
   call of the fuzz workspace's harness, `atomos_fuzz::run(exercise)` --
-  `run_with` where something is made once before AFL's loop -- which lowers
+  `run_with` where something is made once, in the process that runs the
+  inputs before its first, never before AFL's fork server -- which lowers
   the process's own `RLIMIT_STACK` to `atomos_fuzz::STACK_BYTES`, 512 KiB,
   before anything else and runs every input on the main thread within it,
   whoever runs the target: AFL in its loop, whose fork server's children

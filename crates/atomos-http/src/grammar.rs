@@ -126,6 +126,41 @@ fn line_feed(bytes: &[u8]) -> Option<usize> {
         .map(|found| at + found)
 }
 
+/// How many bytes of a line's `before`, its bytes before its line feed,
+/// show a carriage return no line feed follows (RFC 9112 section 2.2):
+/// the first carriage return and the byte after it; none where no
+/// carriage return has another byte after it -- one last may still be
+/// followed by the line feed that ends the line.
+pub(crate) fn bare_return(before: &[u8]) -> Option<usize> {
+    before
+        .iter()
+        .position(|&byte| byte == b'\r')
+        .map(|at| at + 2)
+        .filter(|&shown| shown <= before.len())
+}
+
+/// The fault of `faults` a line's first bytes show, its `before` -- its
+/// bytes before its line feed, or all that came of it: each fault with how
+/// many bytes show it, and the one fewest show among those as many have
+/// come of; none where no fault is shown yet. Every judgement of a line
+/// goes through it, so that the same bytes are refused for the same fault
+/// whether they come at once or apart (RFC 9112 section 2.2): a fault whose
+/// bytes have not all come is never chosen before one whose have.
+pub(crate) fn first_shown<F>(
+    before: &[u8],
+    faults: impl IntoIterator<Item = (Option<usize>, F)>,
+) -> Option<F> {
+    faults
+        .into_iter()
+        .filter_map(|(shown, fault)| {
+            shown
+                .filter(|&shown| shown <= before.len())
+                .map(|shown| (shown, fault))
+        })
+        .min_by_key(|(shown, _)| *shown)
+        .map(|(_, fault)| fault)
+}
+
 /// `bytes` without the optional white space around it.
 fn trimmed(bytes: &[u8]) -> &[u8] {
     let start = bytes
@@ -218,44 +253,42 @@ impl<'input> Lines<'input> {
     pub(crate) fn next(&mut self) -> Result<Option<&'input [u8]>, Error> {
         let line = self.number;
         let rest = &self.input[self.at..];
-        let Some(end) = line_feed(rest) else {
-            // Not ended yet: refused at once where it cannot read whatever
-            // comes, waited for otherwise -- a carriage return last may
-            // still be followed by its line feed.
-            let held = rest.strip_suffix(b"\r").unwrap_or(rest);
-            if held.contains(&b'\r') {
-                return Err(Error::BareCarriageReturn { line });
-            }
-            if held.len() > self.limits.line {
-                return Err(Error::Long {
+        let end = line_feed(rest);
+        // The line's bytes before its end, judged each fault at the byte
+        // that shows it and the first refused -- so that the same bytes are
+        // refused alike, whether they come at once or apart: a carriage
+        // return another byte than a line feed follows, the line past its
+        // limit -- a carriage return last may still be its end -- and the
+        // head past its own.
+        let before = &rest[..end.unwrap_or(rest.len())];
+        let long = before
+            .get(self.limits.line)
+            .map(|&byte| self.limits.line + if byte == b'\r' { 2 } else { 1 });
+        let faults = [
+            (bare_return(before), Error::BareCarriageReturn { line }),
+            (
+                long,
+                Error::Long {
                     line,
                     most: self.limits.line,
-                });
-            }
-            if self.input.len() >= self.limits.head {
-                return Err(Error::Large {
+                },
+            ),
+            (
+                Some(self.limits.head.saturating_sub(self.at)),
+                Error::Large {
                     most: self.limits.head,
-                });
-            }
+                },
+            ),
+        ];
+        if let Some(fault) = first_shown(before, faults) {
+            return Err(fault);
+        }
+        let Some(end) = end else {
             return Ok(None);
         };
-        let Some(content) = rest[..end].strip_suffix(b"\r") else {
+        let Some(content) = before.strip_suffix(b"\r") else {
             return Err(Error::BareLineFeed { line });
         };
-        if content.contains(&b'\r') {
-            return Err(Error::BareCarriageReturn { line });
-        }
-        if content.len() > self.limits.line {
-            return Err(Error::Long {
-                line,
-                most: self.limits.line,
-            });
-        }
-        if self.at + end + 1 > self.limits.head {
-            return Err(Error::Large {
-                most: self.limits.head,
-            });
-        }
         self.at += end + 1;
         self.number += 1;
         Ok(Some(content))
@@ -316,8 +349,32 @@ fn field(content: &[u8], line: usize) -> Result<Field, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Unended, line_feed, reason, target, token, trimmed, value, version};
+    use super::{
+        Lines, Unended, first_shown, line_feed, reason, target, token, trimmed, value, version,
+    };
     use crate::{Error, Limits};
+
+    /// Verifies: M0.611. Technique: boundary. Oracle: specification.
+    ///
+    /// The fault a line's first bytes show: of the faults as many bytes
+    /// have come of as show them -- the boundary one byte each side -- the
+    /// one fewest show, the first given where two are shown alike; a fault
+    /// whose bytes have not all come never chosen, whatever its place.
+    #[test]
+    fn the_fault_chosen_is_the_first_the_bytes_come_show() {
+        let before = b"abc";
+        for (faults, chosen) in [
+            (vec![(Some(4), 'a'), (Some(3), 'b')], Some('b')),
+            (vec![(Some(4), 'a')], None),
+            (vec![(Some(3), 'a'), (Some(2), 'b')], Some('b')),
+            (vec![(Some(2), 'a'), (Some(2), 'b')], Some('a')),
+            (vec![(None, 'a'), (Some(1), 'b')], Some('b')),
+            (vec![(None, 'a')], None),
+            (Vec::new(), None),
+        ] {
+            assert_eq!(first_shown(before, faults.clone()), chosen, "{faults:?}");
+        }
+    }
 
     #[test]
     fn a_head_not_ended_is_waited_on_unread_only_where_a_reading_would_wait() {
@@ -347,6 +404,47 @@ mod tests {
         let second = Unended::after(b"GET /\r\nAB");
         assert!(second.waits(b"GET /\r\nABCDEFGH", &limits));
         assert!(!second.waits(b"GET /\r\nABCDEFGHI", &limits));
+    }
+
+    /// Verifies: M0.611. Technique: partition. Oracle: specification.
+    ///
+    /// A head's line is refused for the same fault whether its bytes come
+    /// at once or apart (RFC 9112 section 2.2). The classes are pairs of
+    /// faults in one line -- a carriage return alone before a line feed
+    /// alone, a line past its limit before one or after it, the two shown
+    /// by one byte, and the head past its limit before a line feed alone --
+    /// the faults a chunk's line had whole and apart (the fuzz target
+    /// `frame_link_response`, 2026-12-29). Each is refused for the fault
+    /// the line's first bytes show, read whole and from every beginning of
+    /// it.
+    #[test]
+    fn a_line_is_refused_for_the_fault_its_first_bytes_show() {
+        let limits = Limits {
+            line: 6,
+            fields: 4,
+            head: 24,
+        };
+        let read = |input: &[u8]| -> Result<(), Error> {
+            let mut lines = Lines::new(input, &limits);
+            while lines.next()?.is_some() {}
+            Ok(())
+        };
+        for (input, why) in [
+            (&b"GET\rx\n"[..], Error::BareCarriageReturn { line: 1 }),
+            (b"A\r\nB\rC\n", Error::BareCarriageReturn { line: 2 }),
+            (b"GET /abcd\n", Error::Long { line: 1, most: 6 }),
+            (b"GET /ab\rcd\n", Error::Long { line: 1, most: 6 }),
+            (b"GET /a\rbcd\n", Error::BareCarriageReturn { line: 1 }),
+            (
+                b"A\r\nA\r\nA\r\nA\r\nA\r\nA\r\nA\r\nBBBB\n",
+                Error::Large { most: 24 },
+            ),
+        ] {
+            let said = String::from_utf8_lossy(input);
+            assert_eq!(read(input), Err(why), "{said:?} whole");
+            let first = (0..=input.len()).find_map(|end| read(&input[..end]).err());
+            assert_eq!(first, Some(why), "{said:?} from its beginnings");
+        }
     }
 
     #[test]
