@@ -82,6 +82,31 @@ impl Asking {
         self.yes
     }
 
+    /// Whether the administrator's key can be had without waiting on
+    /// nobody: what a command that opens the vault only to hold what it reads
+    /// to the vault's trust asks before it asks anything, and where not,
+    /// does what it can without it -- `atomos journal verify` (the
+    /// coordinator's ruling of 2026-12-29 on decision 0349).
+    pub(crate) fn can_open(&self) -> bool {
+        let there = key_file().is_ok_and(|file| file.try_exists().unwrap_or(true));
+        self.can_open_with(there, std::io::stdin().is_terminal())
+    }
+
+    /// [`Asking::can_open`], where the administrator's key file is `there`
+    /// or not and standard input is a `terminal` or not: the key open
+    /// already; or its file there, and its passphrase kept, a person at the
+    /// terminal to type it, or `--yes`, which says standard input carries
+    /// it. Without a terminal and without `--yes` nothing is read from
+    /// standard input, which may be a pipe nobody writes to.
+    pub(crate) fn can_open_with(&self, there: bool, terminal: bool) -> bool {
+        fn held<T>(slot: &std::sync::Mutex<Option<T>>) -> bool {
+            slot.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_some()
+        }
+        held(&self.opened) || (there && (self.yes || terminal || held(&self.key)))
+    }
+
     /// Before the first step: whether every answer the command needs can be
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
