@@ -114,6 +114,7 @@ fn main() -> ExitCode {
             texts_translated,
         ),
         Test::new("the_view_options_show_the_app_s_menu", view_options_menu),
+        Test::new("a_crumb_opens_the_app_s_menu_for_its_location", crumb_menus),
         Test::new(
             "the_focus_in_the_crumbs_moves_to_the_current_one",
             focus_kept,
@@ -872,6 +873,178 @@ fn view_options_menu() {
     assert_eq!(button.menu_model(), None);
     // A new one has no menu until the app gives it one.
     assert_eq!(ViewOptions::default().menu_model(), None);
+    window.destroy();
+}
+
+/// What `setup-menu` was told, each location with whether a menu was
+/// shown when it was told.
+type CrumbMenuSetUps = Rc<RefCell<Vec<(Option<String>, bool)>>>;
+
+/// The context menu's gesture on `crumb`: the long press, or the
+/// secondary click.
+fn crumb_gesture(crumb: &gtk::Button, long: bool) -> gtk::Gesture {
+    crumb
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::Gesture>().ok())
+        .find(|gesture| {
+            if long {
+                gesture.is::<gtk::GestureLongPress>()
+            } else {
+                gesture
+                    .downcast_ref::<gtk::GestureClick>()
+                    .is_some_and(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+            }
+        })
+        .unwrap_or_else(|| panic!("no gesture on the crumb"))
+}
+
+/// The Menu key pressed on `bar` as GTK hands a key to a widget that has
+/// the focus inside it: through its class's key bindings. Whether a
+/// binding took it.
+fn crumb_menu_key(bar: &PathBar) -> bool {
+    let shortcut = bar
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
+        .flat_map(|controller| {
+            controller
+                .iter::<glib::Object>()
+                .flatten()
+                .filter_map(|shortcut| shortcut.downcast::<gtk::Shortcut>().ok())
+                .collect::<Vec<_>>()
+        })
+        .find(|shortcut| {
+            shortcut
+                .trigger()
+                .and_downcast::<gtk::KeyvalTrigger>()
+                .is_some_and(|trigger| trigger.keyval() == Key::Menu)
+        })
+        .unwrap_or_else(|| panic!("no Menu key on the bar"));
+    let action = shortcut
+        .action()
+        .unwrap_or_else(|| panic!("the key does nothing"));
+    let taken = action.activate(
+        gtk::ShortcutActionFlags::EXCLUSIVE,
+        bar,
+        shortcut.arguments().as_ref(),
+    );
+    drained();
+    taken
+}
+
+/// Closes `menu`, and waits until `setup-menu` is told so and the menu
+/// is taken away.
+#[track_caller]
+fn crumb_menu_closed(menu: &gtk::PopoverMenu, told: &CrumbMenuSetUps) {
+    menu.popdown();
+    until("the menu's set-up undone", || {
+        told.borrow().last().is_some_and(|last| last.0.is_none())
+    });
+    until("the menu removed", || menu.parent().is_none());
+}
+
+/// The menu `crumbs` shows, once it shows one.
+#[track_caller]
+fn crumb_menu_shown(crumbs: &gtk::Box) -> gtk::PopoverMenu {
+    until("a crumb's menu shown", || {
+        atomos_desktop_kit::menu::shown(crumbs).is_some()
+    });
+    atomos_desktop_kit::menu::shown(crumbs).unwrap_or_else(|| panic!("no menu"))
+}
+
+fn crumb_menus() {
+    let Header { window, bar, .. } = header_window(WIDTHS[1]);
+    let crumbs = crumbs_of(&bar);
+    let host: gtk::Box = crumbs[0]
+        .parent()
+        .and_downcast()
+        .unwrap_or_else(|| panic!("the crumbs are in no box"));
+    let told = CrumbMenuSetUps::default();
+    bar.connect_setup_menu({
+        let (told, host) = (told.clone(), host.clone());
+        move |_, location| {
+            told.borrow_mut().push((
+                location.map(str::to_owned),
+                atomos_desktop_kit::menu::shown(&host).is_some(),
+            ));
+        }
+    });
+    let secondary = |crumb: &gtk::Button| {
+        crumb_gesture(crumb, false).emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &4.0_f64]);
+        drained();
+    };
+    // No menu where the app gave none, nor the menu keys.
+    assert_eq!(bar.menu_model(), None);
+    secondary(&crumbs[1]);
+    assert!(crumbs[1].grab_focus());
+    assert!(!crumb_menu_key(&bar));
+    assert!(told.borrow().is_empty());
+    assert!(atomos_desktop_kit::menu::shown(&host).is_none());
+    let model = gio::Menu::new();
+    label::append_entry(&model, Label::new("_Open"), "win.open-crumb", |message| {
+        message.identifier.to_owned()
+    });
+    let notified = Rc::new(Cell::new(0));
+    bar.connect_notify_local(Some("menu-model"), {
+        let notified = notified.clone();
+        move |_, _| notified.set(notified.get() + 1)
+    });
+    bar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
+    // Set again, nothing changes and nobody is told.
+    bar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
+    assert_eq!(notified.get(), 1);
+    // Told which location before the menu opens; no other while it is.
+    secondary(&crumbs[1]);
+    let menu = crumb_menu_shown(&host);
+    assert_eq!(menu.menu_model(), Some(model.clone().upcast()));
+    assert_eq!(*told.borrow(), [(Some("/docs".to_owned()), false)]);
+    secondary(&crumbs[2]);
+    assert_eq!(told.borrow().len(), 1);
+    crumb_menu_closed(&menu, &told);
+    told.borrow_mut().clear();
+    // A touch's long press on the root's.
+    crumb_gesture(&crumbs[0], true).emit_by_name::<()>("pressed", &[&4.0_f64, &4.0_f64]);
+    let menu = crumb_menu_shown(&host);
+    assert_eq!(
+        told.borrow().first().cloned(),
+        Some((Some("/".to_owned()), false))
+    );
+    crumb_menu_closed(&menu, &told);
+    told.borrow_mut().clear();
+    // The Menu key on the crumb that has the focus; elsewhere, it opens
+    // nothing.
+    assert!(crumbs[2].grab_focus());
+    assert!(crumb_menu_key(&bar));
+    let menu = crumb_menu_shown(&host);
+    assert_eq!(
+        told.borrow().first().cloned(),
+        Some((Some(SHOWN.to_owned()), false))
+    );
+    crumb_menu_closed(&menu, &told);
+    told.borrow_mut().clear();
+    assert!(one_in::<gtk::ToggleButton>(&bar).grab_focus());
+    assert!(crumb_menu_key(&bar));
+    assert!(told.borrow().is_empty());
+    assert!(atomos_desktop_kit::menu::shown(&host).is_none());
+    // The crumbs made anew take an open menu with them, said closed.
+    secondary(&crumbs_of(&bar)[1]);
+    let menu = crumb_menu_shown(&host);
+    bar.set_location("/docs");
+    until("the menu's set-up undone", || {
+        told.borrow().last().is_some_and(|last| last.0.is_none())
+    });
+    until("the menu removed", || menu.parent().is_none());
+    told.borrow_mut().clear();
+    secondary(&crumbs_of(&bar)[1]);
+    let menu = crumb_menu_shown(&host);
+    crumb_menu_closed(&menu, &told);
+    // Its menu taken back, the keys are off again.
+    bar.set_menu_model(None::<&gio::MenuModel>);
+    assert!(crumbs_of(&bar)[1].grab_focus());
+    assert!(!crumb_menu_key(&bar));
     window.destroy();
 }
 

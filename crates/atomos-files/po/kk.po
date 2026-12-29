@@ -115,15 +115,6 @@ msgstr "_Көшіру"
 msgid "Rena_me"
 msgstr "Атын ау_ыстыру"
 
-msgid "Mo_ve to Trash"
-msgstr "Қоқы_с шелегіне тастау"
-
-msgid "_Restore From Trash"
-msgstr "Қоқыс шелегінен қа_йтару"
-
-msgid "_Delete Permanently"
-msgstr "_Толығымен өшіру"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Жұлдызша қою"
@@ -138,6 +129,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "Қоқыс шелегінен қа_йтару"
+
+msgid "Mo_ve to Trash"
+msgstr "Қоқы_с шелегіне тастау"
+
+msgid "_Delete Permanently"
+msgstr "_Толығымен өшіру"
 
 msgid "New _Folder"
 msgstr "Жаңа бу_ма"
@@ -479,15 +479,6 @@ msgstr "\"%s\" түріндегі файлдары үшін орнатылған
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "\"%s\" файлына қатынау мүмкін емес"
-
-msgid "Cannot paste files into Starred"
-msgstr "Файлдарды Жұлдызшалы файлдар ішіне кірістіру мүмкін емес"
-
-msgid "Cannot paste files into Recent"
-msgstr "Файлдарды Жуырдағы файлдар ішіне кірістіру мүмкін емес"
-
-msgid "Cannot paste files into Trash"
-msgstr "Файлдарды Қоқыс шелегі ішіне кірістіру мүмкін емес"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

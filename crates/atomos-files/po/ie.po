@@ -106,15 +106,6 @@ msgstr "_Copiar"
 msgid "Rena_me"
 msgstr "Reno_minar"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_ver in li Paper-corb"
-
-msgid "_Restore From Trash"
-msgstr "_Restituer ex li Paper-corb"
-
-msgid "_Delete Permanently"
-msgstr "_Deleter permanentmen"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restituer ex li Paper-corb"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_ver in li Paper-corb"
+
+msgid "_Delete Permanently"
+msgstr "_Deleter permanentmen"
 
 msgid "New _Folder"
 msgstr "Crear un _fólder"
@@ -453,15 +453,6 @@ msgstr ""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Ne successat acceder «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
-msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

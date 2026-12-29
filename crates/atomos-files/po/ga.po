@@ -106,15 +106,6 @@ msgstr "_Cóipeáil"
 msgid "Rena_me"
 msgstr ""
 
-msgid "Mo_ve to Trash"
-msgstr "_Bog go Bruscar"
-
-msgid "_Restore From Trash"
-msgstr ""
-
-msgid "_Delete Permanently"
-msgstr ""
-
 msgid "_Star"
 msgstr ""
 
@@ -125,6 +116,15 @@ msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "_Restore From Trash"
+msgstr ""
+
+msgid "Mo_ve to Trash"
+msgstr "_Bog go Bruscar"
+
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "New _Folder"
@@ -482,15 +482,6 @@ msgstr ""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Ní féidir “%s” a rochtain"
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
-msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

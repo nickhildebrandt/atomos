@@ -62,6 +62,20 @@ pub struct Window {
     pub(super) page_list: TemplateChild<gtk::ListView>,
     #[template_child]
     pub(super) crop_button: TemplateChild<gtk::MenuButton>,
+    /// The pages and their action bar, the host of a page's context menu
+    /// ([`atomos_desktop_kit::menu::Host`]): it presents the menu as it is
+    /// allocated, as the list does not.
+    #[template_child]
+    pub(super) menu_host: TemplateChild<gtk::Box>,
+    /// The crop's choices.
+    #[template_child]
+    pub(super) crop_menu: TemplateChild<gio::MenuModel>,
+    /// A page's context menu.
+    #[template_child]
+    pub(super) page_menu: TemplateChild<gio::MenuModel>,
+    /// The crop submenu of a page's context menu, given the crop's choices.
+    #[template_child]
+    pub(super) page_crop_menu: TemplateChild<gio::Menu>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
@@ -120,6 +134,10 @@ impl Default for Window {
             device_drop_down: TemplateChild::default(),
             page_list: TemplateChild::default(),
             crop_button: TemplateChild::default(),
+            menu_host: TemplateChild::default(),
+            crop_menu: TemplateChild::default(),
+            page_menu: TemplateChild::default(),
+            page_crop_menu: TemplateChild::default(),
             settings: OnceCell::default(),
             scanning: Cell::default(),
             service: RefCell::default(),
@@ -190,6 +208,9 @@ impl ObjectSubclass for Window {
         class.install_action("win.reorder", None, |window, _, _| window.ask_reorder());
         class.install_action("win.move-left", None, |window, _, _| window.move_page(-1));
         class.install_action("win.move-right", None, |window, _, _| window.move_page(1));
+        class.install_action("win.page-menu", None, |window, _, _| {
+            window.show_page_menu(None);
+        });
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {

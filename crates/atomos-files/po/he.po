@@ -114,17 +114,6 @@ msgstr "ה_עתקה"
 msgid "Rena_me"
 msgstr "_שינוי שם"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "_העברה לאשפה"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "שחזור _מהאשפה"
-
-msgid "_Delete Permanently"
-msgstr "מחיקה _לצמיתות"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_סימון בכוכב"
@@ -139,6 +128,17 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "שחזור _מהאשפה"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "_העברה לאשפה"
+
+msgid "_Delete Permanently"
+msgstr "מחיקה _לצמיתות"
 
 msgid "New _Folder"
 msgstr "_תיקייה חדשה"
@@ -513,15 +513,6 @@ msgstr "לא מותקן יישום עבור קובצי „%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "לא ניתן לגשת אל „%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "לא ניתן להדביק קבצים לתיקיית מסומן בכוכב"
-
-msgid "Cannot paste files into Recent"
-msgstr "לא ניתן להדביק קבצים לתיקיית בשימוש לאחרונה"
-
-msgid "Cannot paste files into Trash"
-msgstr "לא ניתן להדביק קבצים לתיקיית אשפה"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

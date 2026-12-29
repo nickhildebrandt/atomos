@@ -106,15 +106,6 @@ msgstr "ਕਾਪੀ ਕਰੋ(_C)"
 msgid "Rena_me"
 msgstr "…ਨਾਂ ਬਦਲੋ(_m)"
 
-msgid "Mo_ve to Trash"
-msgstr "ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ(_v)"
-
-msgid "_Restore From Trash"
-msgstr "ਰੱਦੀ ਵਿੱਚੋਂ ਮੁੜ-ਸਟੋਰ ਕਰੋ(_R)"
-
-msgid "_Delete Permanently"
-msgstr "…ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਓ(_D)"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "ਰੱਦੀ ਵਿੱਚੋਂ ਮੁੜ-ਸਟੋਰ ਕਰੋ(_R)"
+
+msgid "Mo_ve to Trash"
+msgstr "ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ(_v)"
+
+msgid "_Delete Permanently"
+msgstr "…ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਓ(_D)"
 
 msgid "New _Folder"
 msgstr "ਨਵਾਂ ਫੋਲਡਰ(_F)"
@@ -455,15 +455,6 @@ msgstr "\"%s\" ਫ਼ਾਇਲਾਂ ਲਈ ਕੋਈ ਐਪ ਇੰਸਟਾਲ ਨ
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "\"%s\" ਵਰਤਣ ਲਈ ਅਸਮਰੱਥ"
-
-msgid "Cannot paste files into Starred"
-msgstr "ਤਾਰਾ ਲੱਗੇ ਥਾਂ ਵਿੱਚ ਫ਼ਾਇਲਾਂ ਨੂੰ ਚੇਪਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
-
-msgid "Cannot paste files into Recent"
-msgstr "ਸੱਜਰੇ ਵਿੱਚ ਫ਼ਾਇਲਾਂ ਨੂੰ ਚੇਪਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
-
-msgid "Cannot paste files into Trash"
-msgstr "ਰਦੀ ਵਿੱਚ ਫ਼ਾਇਲਾਂ ਨੂੰ ਚੇਪਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

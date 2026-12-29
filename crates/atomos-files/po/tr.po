@@ -114,15 +114,6 @@ msgstr "K_opyala"
 msgid "Rena_me"
 msgstr "_Yeniden Adlandır"
 
-msgid "Mo_ve to Trash"
-msgstr "Çöpe _Taşı"
-
-msgid "_Restore From Trash"
-msgstr "Çöpten _Geri Yükle"
-
-msgid "_Delete Permanently"
-msgstr "_Kalıcı Olarak Sil"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -138,6 +129,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "Çöpten _Geri Yükle"
+
+msgid "Mo_ve to Trash"
+msgstr "Çöpe _Taşı"
+
+msgid "_Delete Permanently"
+msgstr "_Kalıcı Olarak Sil"
 
 msgid "New _Folder"
 msgstr "Yeni _Klasör"
@@ -481,15 +481,6 @@ msgstr "“%s” dosyaları için kurulu uygulama yok"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "“%s” ögesine erişilemiyor"
-
-msgid "Cannot paste files into Starred"
-msgstr "Dosya Yıldızlılarʼa yapıştırılamadı"
-
-msgid "Cannot paste files into Recent"
-msgstr "Dosya Son Kullanılanlarʼa yapıştırılamadı"
-
-msgid "Cannot paste files into Trash"
-msgstr "Dosya Çöpʼe yapıştırılamadı"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -114,17 +114,6 @@ msgstr "С_капіяваць"
 msgid "Rena_me"
 msgstr "П_ерайменаваць"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "Выкінуць _у сметніцу"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Аднавіць _са сметніцы"
-
-msgid "_Delete Permanently"
-msgstr "Выдаліць _незваротна"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -140,6 +129,17 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Аднавіць _са сметніцы"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "Выкінуць _у сметніцу"
+
+msgid "_Delete Permanently"
+msgstr "Выдаліць _незваротна"
 
 msgid "New _Folder"
 msgstr "Новая _папка"
@@ -504,15 +504,6 @@ msgstr "Для працы з файламі «%s» не ўсталявана п�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Немагчыма атрымаць доступ да «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "Не ўдалося ўставіць файлы ў Абраныя"
-
-msgid "Cannot paste files into Recent"
-msgstr "Не ўдалося ўставіць файлы ў Нядаўнія"
-
-msgid "Cannot paste files into Trash"
-msgstr "Не ўдалося ўставіць файлы ў Сметніцу"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -106,15 +106,6 @@ msgstr "_คัดลอก"
 msgid "Rena_me"
 msgstr "เปลี่ย_นชื่อ"
 
-msgid "Mo_ve to Trash"
-msgstr "_ทิ้งลงถังขยะ"
-
-msgid "_Restore From Trash"
-msgstr "กู้_คืนจากถังขยะ"
-
-msgid "_Delete Permanently"
-msgstr "_ลบทิ้งอย่างถาวร"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "กู้_คืนจากถังขยะ"
+
+msgid "Mo_ve to Trash"
+msgstr "_ทิ้งลงถังขยะ"
+
+msgid "_Delete Permanently"
+msgstr "_ลบทิ้งอย่างถาวร"
 
 msgid "New _Folder"
 msgstr "สร้างโ_ฟลเดอร์ใหม่"
@@ -450,15 +450,6 @@ msgstr "ไม่มีแอปติดตั้งไว้สำหรับ
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "ไม่สามารถเข้าถึง “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "ไม่สามารถวางไฟล์ลงในรายการติดดาวได้"
-
-msgid "Cannot paste files into Recent"
-msgstr "ไม่สามารถวางไฟล์ลงในรายการล่าสุดได้"
-
-msgid "Cannot paste files into Trash"
-msgstr "ไม่สามารถวางไฟล์ลงในถังขยะได้"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

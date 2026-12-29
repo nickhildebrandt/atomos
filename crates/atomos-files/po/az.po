@@ -113,17 +113,6 @@ msgstr "_Kopyala"
 msgid "Rena_me"
 msgstr "A_dını Dəyiş"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "_Zibil qutusuna köçür"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Zibil _Qutusundan Bərpa Et"
-
-msgid "_Delete Permanently"
-msgstr "Dai_mi sil"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Ulduzla"
@@ -138,6 +127,17 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Zibil _Qutusundan Bərpa Et"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "_Zibil qutusuna köçür"
+
+msgid "_Delete Permanently"
+msgstr "Dai_mi sil"
 
 msgid "New _Folder"
 msgstr "Ye_ni Qovluq"
@@ -497,15 +497,6 @@ msgstr "\"%s\" faylları üçün heç bir proqram quraşdırılmayıb"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "\"%s\" faylına giriş mümkün deyil"
-
-msgid "Cannot paste files into Starred"
-msgstr "Faylları Ulduzlanmış qovluğa yapışdırmaq olmaz"
-
-msgid "Cannot paste files into Recent"
-msgstr "Faylları Sonuncular qovluğuna yapışdırmaq olmaz"
-
-msgid "Cannot paste files into Trash"
-msgstr "Faylları Zibil qutusuna yapışdırmaq olmaz"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

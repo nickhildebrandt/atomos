@@ -50,6 +50,12 @@ msgstr "_Открыть в «Файлах»"
 msgid "_Close Folder"
 msgstr "_Закрыть папку"
 
+msgid "_Open"
+msgstr "_Открыть"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Тип документа"
 
@@ -300,9 +306,6 @@ msgstr "Документ изменён"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Показать папку"
-
-msgid "_Open"
-msgstr "_Открыть"
 
 msgid "New Tab"
 msgstr "Новая вкладка"

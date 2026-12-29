@@ -13,6 +13,7 @@ use atomos_desktop_kit::location::{PathBar, ViewOptions};
 use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_kit::tabs::ClosedTabs;
+use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
 
 use crate::application::Machine;
@@ -67,6 +68,10 @@ pub struct Window {
     /// The context menu of the place.
     #[template_child]
     pub(super) background_menu: TemplateChild<gio::MenuModel>,
+    /// The context menu of a place of the sidebar and of a folder of the
+    /// path bar.
+    #[template_child]
+    pub(super) place_menu: TemplateChild<gio::MenuModel>,
     /// Whether the window is narrow: the list shows its name column alone,
     /// with what the others show in a line under each name.
     #[property(get, set = Self::set_narrow, explicit_notify)]
@@ -111,6 +116,9 @@ pub struct Window {
     pub(super) closed: RefCell<ClosedTabs<Navigation>>,
     /// The tab whose menu is open, which the tab menu's actions act on.
     pub(super) menu_page: RefCell<Option<adw::TabPage>>,
+    /// The place whose menu -- a place of the sidebar's, a folder of the
+    /// path bar's -- is open, which the place menu's actions act on.
+    pub(super) menu_place: RefCell<Option<Location>>,
     /// The bindings of the header to the selected tab's place: the path
     /// bar and the title.
     pub(super) followed: glib::BindingGroup,
@@ -136,6 +144,7 @@ impl Default for Window {
             tab_button: TemplateChild::default(),
             selection_menu: TemplateChild::default(),
             background_menu: TemplateChild::default(),
+            place_menu: TemplateChild::default(),
             narrow: Cell::default(),
             compact: Cell::default(),
             folded: Cell::default(),
@@ -150,6 +159,7 @@ impl Default for Window {
             toast: RefCell::default(),
             closed: RefCell::default(),
             menu_page: RefCell::default(),
+            menu_place: RefCell::default(),
             followed: glib::BindingGroup::new(),
             browser_signals: glib::SignalGroup::new::<Browser>(),
             selection_signals: glib::SignalGroup::new::<gtk::MultiSelection>(),

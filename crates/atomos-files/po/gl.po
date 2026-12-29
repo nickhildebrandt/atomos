@@ -113,15 +113,6 @@ msgstr "_Copiar"
 msgid "Rena_me"
 msgstr "Reno_mear"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_ver ao lixo"
-
-msgid "_Restore From Trash"
-msgstr "_Restaurar desde o lixo"
-
-msgid "_Delete Permanently"
-msgstr "E_liminar permanentemente"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "E_ngadir aos favoritos"
@@ -136,6 +127,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restaurar desde o lixo"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_ver ao lixo"
+
+msgid "_Delete Permanently"
+msgstr "E_liminar permanentemente"
 
 msgid "New _Folder"
 msgstr "Novo _cartafol"
@@ -494,15 +494,6 @@ msgstr "Non hai unha aplicación instalada para os ficheiros «%s»"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Non é posíbel acceder a «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "Non é posíbel pegar ficheiros en Favoritos"
-
-msgid "Cannot paste files into Recent"
-msgstr "Non foi posíbel pegar ficheiros en Recentes"
-
-msgid "Cannot paste files into Trash"
-msgstr "Non foi posíbel pegar ficheiros no Lixo"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

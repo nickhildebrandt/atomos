@@ -17,11 +17,12 @@ click: a right click of a mouse, a press at the lower right of a
 touchpad, or a tap of two fingers. Where the place holds the keyboard's
 focus, Shift+F10 and the Menu key open the same menu.
 
-The same action keeps the same label in every menu. A new menu follows
-one order: Open first, then Open in New Tab and Open in New Window, then
-the item's own actions, with Remove or Delete last. Files's menu of a
-selection keeps GNOME's order, in which Star and Earlier Versions follow
-Move to Trash.
+The same action keeps the same label in every menu, and every menu of
+an item follows one order: Open first, then Open in New Tab and Open in
+New Window, then the item's own actions, with what takes it away --
+Remove, Delete, Move to Trash -- last. Another desktop's order is no
+reason for an exception (the coordinator, 2026-12-29): Files's menu of a
+selection has Star and Earlier Versions before Move to Trash.
 
 The table was surveyed on 2026-12-29 (block secondaryclick). It is kept
 up to date with every new menu and every new place.
@@ -30,13 +31,13 @@ up to date with every new menu and every new place.
 
 | Place | Expected | Today | Carrier or reason |
 | --- | --- | --- | --- |
-| An item, or the selection, in the grid or the list | Open, Open in New Tab, Open in New Window, Cut, Copy, Rename, Move to Trash (in the trash: Restore From Trash, Delete Permanently), Star or Unstar, Earlier Versions (in an earlier version: Restore to Current Folder); the actions apps offer on files (R23.17); Properties | All but Properties | Properties: no dialog exists (M22.558) |
-| The background of the grid or the list | New Folder, Paste, Select All; Empty Trash in the trash; Earlier Versions where the place keeps them; Properties of the place | All but Properties | Properties: as above |
+| An item, or the selection, in the grid or the list | Open, Open in New Tab, Open in New Window; the actions apps offer on files (R23.17); Cut, Copy; Rename, Star or Unstar; Earlier Versions (in an earlier version: Restore to Current Folder), Restore From Trash in the trash; Properties; Move to Trash (in the trash: Delete Permanently) | All but Properties | Properties: no dialog exists (M22.558) |
+| The background of the grid or the list | New Folder, Paste, Select All; Empty Trash in the trash; Earlier Versions where the place keeps them; Properties of the place. New Folder and Paste are on only where the place takes files: a folder read, not Recent, Starred, the trash, a search's hits, a folder that could not be read or an earlier version | All but Properties | Properties: as above |
 | The page of an empty folder, of a search with no results, of a place that cannot be read | The background's menu, as over the grid (Select All off, with nothing to select) | The background's menu (since 2026-12-29) | -- |
 | The page of a read or a search still running, shown once it has run a second without a find | The background's menu, as over the grid | The background's menu (since 2026-12-29) | -- |
 | A tab | Its tab menu | Its tab menu | -- |
-| A place in the sidebar | Open, Open in New Tab, Open in New Window; Empty Trash on the trash | None | The third commit of block secondaryclick |
-| A folder of the path bar | Open, Open in New Tab, Open in New Window | None | The third commit of block secondaryclick |
+| A place in the sidebar | Open, Open in New Tab, Open in New Window; Empty Trash on the trash while it holds a file | All (since 2026-12-29) | -- |
+| A folder of the path bar | Open, Open in New Tab, Open in New Window | All (since 2026-12-29) | -- |
 | A text field (location, search, rename) | GTK's text menu | GTK's text menu | -- |
 
 ## Text Editor
@@ -45,7 +46,7 @@ up to date with every new menu and every new place.
 | --- | --- | --- | --- |
 | The text | GTK's text menu (Cut, Copy, Paste, Delete, Select All, Undo, Redo, emoji); the document's own item, Trim Trailing Whitespace | All | -- |
 | A tab | Its tab menu | Its tab menu | -- |
-| A file or folder in the folder pane | Open, Open in Files | None | The third commit of block secondaryclick |
+| A file or folder in the folder pane | Open (a file opened, a folder unfolded), Open in Files (a folder opened there, a file's folder opened; the file not yet marked, M22.23) | All (since 2026-12-29) | -- |
 | A recent document in the open popover | -- | None | Its one action, Remove, is the button on the row; activating the row opens it |
 
 ## Console
@@ -85,7 +86,7 @@ up to date with every new menu and every new place.
 
 | Place | Expected | Today | Carrier or reason |
 | --- | --- | --- | --- |
-| A page | Rotate Left, Rotate Right, Crop, Move Left, Move Right, Delete | None | The third commit of block secondaryclick, from the actions the window has |
+| A page | Rotate Left, Rotate Right, Crop (its choices), Move Left, Move Right, Delete; the page clicked selected first | All (since 2026-12-29) | -- |
 
 ## Clocks
 

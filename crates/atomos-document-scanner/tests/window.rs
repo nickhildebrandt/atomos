@@ -5,7 +5,7 @@
 //! chosen and remembered; scans of a page, of the feeder and of a batch,
 //! stopped and refused in every way the service refuses; a scanner's key
 //! confirmed; the pages turned, cropped, dragged, moved, deleted and
-//! reordered; the document saved, begun anew and closed; its draft kept
+//! reordered, and a page's context menu; the document saved, begun anew and closed; its draft kept
 //! and read back; the preferences; the keys, the dialogs and the command
 //! line; and the window held to the rulebook's interaction patterns (§23).
 //!
@@ -39,6 +39,8 @@ mod document;
 mod drawn;
 #[path = "window/editing.rs"]
 mod editing;
+#[path = "window/page_menu.rs"]
+mod page_menu;
 #[path = "window/preferences.rs"]
 mod preferences_dialog;
 #[path = "window/refusals.rs"]
@@ -67,6 +69,7 @@ fn main() -> ExitCode {
     tests.extend(scans::scans_tests());
     tests.extend(refusals::refusals_tests());
     tests.extend(editing::editing_tests());
+    tests.extend(page_menu::page_menu_tests());
     tests.extend(document::document_tests());
     tests.extend(preferences_dialog::preferences_tests());
     tests.extend(drawn::drawn_tests());

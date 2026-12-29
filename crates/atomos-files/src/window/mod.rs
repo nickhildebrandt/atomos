@@ -166,6 +166,19 @@ impl Window {
             false,
             move |bar, location| window.navigated(bar.mode() == Mode::Location, location)
         ));
+        // A folder of the crumbs has the place menu, as a place of the
+        // sidebar has.
+        bar.set_menu_model(Some(&*imp.place_menu));
+        bar.connect_setup_menu(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, location| {
+                let place = location
+                    .zip(window.browser())
+                    .map(|(location, browser)| browser.crumb(location));
+                window.set_menu_place(place);
+            }
+        ));
     }
 
     /// Goes where the path bar asks: a crumb's location, or a location
@@ -360,6 +373,61 @@ impl Window {
     pub(crate) fn in_slot(&self, act: impl FnOnce(&Slot)) {
         if let Some(slot) = self.slot() {
             act(&slot);
+        }
+    }
+
+    /// Says which place the place menu -- a place of the sidebar's, a
+    /// folder of the path bar's -- is for, as it is about to open, or that
+    /// it is for none once it has closed: what it offers follows. Empty
+    /// Trash is offered on the trash while it holds a file.
+    pub(crate) fn set_menu_place(&self, place: Option<Location>) {
+        for action in [
+            "place.open",
+            "place.open-in-new-tab",
+            "place.open-in-new-window",
+        ] {
+            self.action_set_enabled(action, place.is_some());
+        }
+        let trash = place.as_ref() == Some(&Location::Trash)
+            && atomos_files_model::trash::Trash::home(&glib::user_data_dir())
+                .files()
+                .read_dir()
+                .is_ok_and(|mut files| files.next().is_some());
+        self.action_set_enabled("place.empty-trash", trash);
+        self.imp().menu_place.replace(place);
+    }
+
+    /// Opens the place the place menu is for: in the tab shown where
+    /// `opened` is none, the sidebar giving the content its place back
+    /// where it lies over it; else in a tab behind the tab shown, or shown
+    /// in a window of its own.
+    fn menu_place_opened(&self, opened: Option<Opened>) {
+        // The actions are enabled only while the menu is for a place.
+        self.menu_place()
+            .into_iter()
+            .for_each(|place| self.place_opened(place, opened));
+    }
+
+    /// The place the place menu is for ([`Self::set_menu_place`]).
+    fn menu_place(&self) -> Option<Location> {
+        self.imp().menu_place.borrow().clone()
+    }
+
+    /// Opens `place` as [`Self::menu_place_opened`] tells; a window has a
+    /// tab and an application while its menus are open.
+    fn place_opened(&self, place: Location, opened: Option<Opened>) {
+        match opened {
+            None => self.browser().into_iter().for_each(|browser| {
+                browser.go(place.clone());
+                self.sidebar_chosen();
+            }),
+            Some(Opened::Behind) => {
+                self.add_slot(Navigation::new(place), Opened::Behind);
+            }
+            Some(Opened::Shown) => self.sibling().into_iter().for_each(|window| {
+                window.add_slot(Navigation::new(place.clone()), Opened::Shown);
+                window.present();
+            }),
         }
     }
 
@@ -704,6 +772,13 @@ impl Window {
         ));
         let menu = atomos_desktop_kit::menu::context(&slot.menu_host(), view, &model, Some(at));
         atomos_desktop_kit::menu::open(&menu);
+    }
+
+    /// The context menu of a place of the sidebar and of a folder of the
+    /// path bar.
+    #[must_use]
+    pub(crate) fn place_menu(&self) -> gio::MenuModel {
+        self.imp().place_menu.get()
     }
 
     /// The window's own context menus: the selection's and the

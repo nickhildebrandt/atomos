@@ -106,15 +106,6 @@ msgstr "_Kopioi"
 msgid "Rena_me"
 msgstr "Nime_ä uudelleen"
 
-msgid "Mo_ve to Trash"
-msgstr "Siirrä _roskakoriin"
-
-msgid "_Restore From Trash"
-msgstr "_Palauta roskakorista"
-
-msgid "_Delete Permanently"
-msgstr "_Poista pysyvästi"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Palauta roskakorista"
+
+msgid "Mo_ve to Trash"
+msgstr "Siirrä _roskakoriin"
+
+msgid "_Delete Permanently"
+msgstr "_Poista pysyvästi"
 
 msgid "New _Folder"
 msgstr "Uusi _kansio"
@@ -470,15 +470,6 @@ msgstr "Tyyppiä “%s” oleville tiedostoille ei ole asennettu sopivaa sovellu
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Kohteen \"%s\" käsittely ei onnistu"
-
-msgid "Cannot paste files into Starred"
-msgstr "Tiedostoja ei voi liittää tähdellä merkittyihin"
-
-msgid "Cannot paste files into Recent"
-msgstr "Tiedostoja ei voi liittää viimeaikaisiin tiedostoihin"
-
-msgid "Cannot paste files into Trash"
-msgstr "Tiedostoja ei voi liittää roskakoriin"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
