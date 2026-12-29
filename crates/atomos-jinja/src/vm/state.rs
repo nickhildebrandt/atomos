@@ -14,7 +14,6 @@ use crate::compiler::instructions::Instructions;
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
 use crate::escaping::{AutoEscape, write_escaped};
-use crate::macros::ok;
 use crate::output::Output;
 use crate::undefined::assert_defined;
 use crate::value::{ArgType, Value};
@@ -81,7 +80,7 @@ impl<'template, 'env> State<'template, 'env> {
     /// and HTML-escaped where an `autoescape` block or the environment asks
     /// for it.
     pub(crate) fn print(&self, value: &Value, out: &mut Output) -> Result<(), Error> {
-        ok!(assert_defined(value));
+        assert_defined(value)?;
         write_escaped(out, self.auto_escape(), value)
     }
 
@@ -106,9 +105,9 @@ impl<'template, 'env> State<'template, 'env> {
     /// Text past 16 MiB, which a list holding one list many times over
     /// reaches long before memory runs out; and running out of fuel.
     pub(crate) fn text_of<'v>(&self, value: &'v Value) -> Result<Cow<'v, str>, Error> {
-        let text = ok!(crate::bounds::text_of(value));
+        let text = crate::bounds::text_of(value)?;
         if let Cow::Owned(ref made) = text {
-            ok!(self.spend_text(made.len()));
+            self.spend_text(made.len())?;
         }
         Ok(text)
     }
