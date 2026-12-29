@@ -48,6 +48,17 @@ fn is_drm_number(device: u64) -> bool {
     atomos_syscall::fs::major(device) == DRM_MAJOR
 }
 
+/// The first minor number of DRM render nodes (`DRM_MINOR_RENDER`'s base);
+/// primary nodes are numbered from 0.
+const RENDER_MINOR: u32 = 128;
+
+/// Whether the device number `device` is a DRM render node's: what a
+/// surfaceless display's EGL device must name before its clients are told
+/// it ([`crate::display`]).
+pub(crate) fn is_render_number(device: u64) -> bool {
+    is_drm_number(device) && atomos_syscall::fs::minor(device) >= RENDER_MINOR
+}
+
 /// Where the kernel lists every character device by its numbers in sysfs.
 const SYSFS_CHARACTER_DEVICES: &str = "/sys/dev/char";
 
@@ -126,12 +137,6 @@ pub(crate) struct Device {
     /// The GBM device, which the pointer's buffers are made on too
     /// ([`crate::CursorBuffer`]).
     pub(crate) gbm: raw::GbmDevice,
-    /// The device number of the GPU's render node, or of the DRM node the
-    /// device is made on where the GPU has none: what the display's
-    /// clients are told to draw on (`zwp_linux_dmabuf_v1`'s main device,
-    /// [`crate::Importer::device`]) -- as Mutter tells them the render
-    /// node, which a client's sandbox may hold where it holds no card.
-    pub(crate) client_node: u64,
     /// Whether the display says how old a surface's back buffer is
     /// (`EGL_EXT_buffer_age`).
     buffer_age: bool,
@@ -179,7 +184,6 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     let mut device = Device {
         display: handle.clone(),
         gbm: device,
-        client_node,
         buffer_age: false,
     };
     let extensions = display::checked(&handle, version)?;
@@ -209,6 +213,8 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     Ok(Display {
         inner: Rc::new(Inner {
             dmabuf: raw::dmabuf_queries(&extensions),
+            node: Ok(client_node),
+            files: None,
             handle,
             version,
             config: Some(config),
@@ -465,9 +471,20 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use super::{
-        drm_number, is_drm_number, is_software, is_software_for_egl_only, is_true, render_node_of,
+        drm_number, is_drm_number, is_render_number, is_software, is_software_for_egl_only,
+        is_true, render_node_of,
     };
     use crate::{Display, Error};
+
+    #[test]
+    fn only_a_drm_minor_from_128_up_is_a_render_node() {
+        // makedev(226, 128), makedev(226, 0), makedev(1, 3), and a render
+        // node numbered past the old 8-bit minor.
+        assert!(is_render_number((226 << 8) | 128));
+        assert!(!is_render_number(226 << 8));
+        assert!(!is_render_number((1 << 8) | 3));
+        assert!(is_render_number((226 << 8) | (0x100 << 12)));
+    }
 
     /// Technique: equivalence partitioning of device numbers by major.
     /// Oracle: DRM's major, 226, as `<linux/major.h>` gives it, decoded as

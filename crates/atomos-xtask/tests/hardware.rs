@@ -38,7 +38,9 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// the status its program ended with, and a status file per step that is
 /// to fail (`remove`, set, the connection lost as a capture's archive is
 /// taken away); `record.<claim>`, where there is one, is what that claim
-/// wrote; `journal`, the session unit's entries of the boot asked for, as
+/// wrote; `said.<claim>`, where there is one, what that claim's program
+/// said on its errors -- the compositor started headless, its lines;
+/// `journal`, the session unit's entries of the boot asked for, as
 /// `journalctl --output=export` writes them, none where there is no such
 /// file, and `journal.status` the status that look ends with.
 const SSH: &str = r#"#!/bin/sh
@@ -80,6 +82,8 @@ case "$command" in
     exit "$(status script)" ;;
   "systemctl stop atomos-hardware-harness-"*|"systemctl reset-failed atomos-hardware-harness-"*)
     echo "Unit not loaded." >&2; exit "$(status stop)" ;;
+  "systemctl stop atomos-hardware-headless"|"systemctl reset-failed atomos-hardware-headless")
+    echo "Unit not loaded." >&2; exit "$(status stop)" ;;
   "rm -f -- /run/atomos-hardware-harness/"*.tar)
     [ "$(status remove)" = 0 ] || unreached ;;
   "rm -f -- /run/atomos-hardware-harness/"*) ;;
@@ -98,7 +102,9 @@ case "$command" in
     claim=${command##*/}; claim=${claim%.out}
     if [ -f "$FAKE_DIR/record.$claim" ]; then cat "$FAKE_DIR/record.$claim"; else cat "$FAKE_DIR/record" 2>/dev/null; fi
     true ;;
-  "cat -- /run/atomos-hardware-harness/"*.err) echo "claim said this on its errors" ;;
+  "cat -- /run/atomos-hardware-harness/"*.err)
+    claim=${command##*/}; claim=${claim%.err}
+    if [ -f "$FAKE_DIR/said.$claim" ]; then cat "$FAKE_DIR/said.$claim"; else echo "claim said this on its errors"; fi ;;
   "cat -- /run/atomos-hardware-harness/"*.tar) cat "$FAKE_DIR/archive" ;;
   "logger "*) echo "logger: socket /dev/log: No such file or directory" >&2; exit "$(status logger)" ;;
   "cat /run/"*)
@@ -1491,4 +1497,145 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
         "{errors}"
     );
     assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
+}
+
+/// What the compositor says headless on the test laptop's Iris Xe, told
+/// the render node it draws on.
+const ON_THE_GPU: &str = "\
+<6>the headless screen is drawn by Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2) on /dev/dri/renderD128, of the card /dev/dri/card1
+<6>DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): 61 formats and modifiers, sampled on the DRM device 226:128
+<6>serving wayland-1 headless, 1280x800
+";
+
+/// `headless` asked of the case's machine.
+fn headless(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
+    let mut arguments = vec!["headless", "--machine", "root@192.0.2.7"];
+    arguments.extend(more);
+    case.run(&arguments)
+}
+
+/// Verifies: M22.467, M22.33. Technique: example. Oracle: specification.
+///
+/// The compositor is started headless as a notify unit of root's, its
+/// errors read, the unit and its files taken away, and the record kept:
+/// held where it names the GPU's render node and serves version 5 on it.
+#[test]
+fn the_headless_compositor_is_started_as_a_unit_and_held_where_it_serves_its_node() {
+    let case = Case::new("old");
+    case.set("said.headless-node", ON_THE_GPU);
+    let trend = case.path("trend.jsonl");
+    let (status, _, errors) = headless(&case, &["--trend", trend.to_str().expect("text")]);
+    assert_eq!(status, Some(0), "{errors}");
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            "root@192.0.2.7 install -d -m 0700 /run/atomos-hardware-harness",
+            "root@192.0.2.7 systemctl stop atomos-hardware-headless",
+            "root@192.0.2.7 systemctl reset-failed atomos-hardware-headless",
+            "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/headless-node.out \
+             /run/atomos-hardware-harness/headless-node.err",
+            "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-headless \
+             --property=Type=notify --property=RuntimeDirectory=atomos-hardware-headless \
+             --property=StandardOutput=file:/run/atomos-hardware-harness/headless-node.out \
+             --property=StandardError=file:/run/atomos-hardware-harness/headless-node.err \
+             /usr/lib/atomos/atomos-compositor --headless",
+            "root@192.0.2.7 cat -- /run/atomos-hardware-harness/headless-node.err",
+            "root@192.0.2.7 systemctl stop atomos-hardware-headless",
+            "root@192.0.2.7 systemctl reset-failed atomos-hardware-headless",
+            "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/headless-node.out \
+             /run/atomos-hardware-harness/headless-node.err",
+            "root@192.0.2.7 journalctl --quiet --boot=11111111-1111-4111-8111-111111111111 \
+             --unit=atomos-desktop.service --output=export \
+             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
+        ]
+    );
+    let rows: Vec<atomos_json::Value> = std::fs::read_to_string(&trend)
+        .expect("the trend")
+        .lines()
+        .map(|line| atomos_json::from_str(line).expect("a row"))
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["record"]["claim"], "headless-node");
+    assert_eq!(rows[0]["record"]["verdict"], "held");
+    assert_eq!(rows[0]["harness"], atomos_json::Value::Null);
+    assert_eq!(rows[0]["status"], atomos_json::Value::Null);
+    assert_eq!(rows[0]["boot"], OLD);
+    assert!(
+        errors.contains(
+            "\u{2713} headless-node: render-node-minor 128 count, dmabuf-version 5 count"
+        ),
+        "{errors}"
+    );
+}
+
+/// Verifies: M22.467. Technique: partition. Oracle: specification.
+///
+/// A compositor that names no node fails; one whose start systemd refused
+/// is judged by what it said, the refusal its evidence; a machine that
+/// cannot be asked, or is lost as the compositor starts, keeps nothing and
+/// is run again.
+#[test]
+fn a_headless_compositor_that_names_no_node_or_does_not_start_does_not_hold() {
+    let software = Case::new("old");
+    software.set(
+        "said.headless-node",
+        "<6>the headless screen is drawn by llvmpipe (LLVM 19.1.7, 256 bits), and names its clients \
+         no render node: the display's device names no DRM render node (EGL said 0x3000)\n\
+         <6>DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): 61 formats and modifiers, \
+         on no DRM device, so clients draw in software\n",
+    );
+    let (status, _, errors) = headless(&software, &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("\u{2717} headless-node: dmabuf-version 3 count"),
+        "{errors}"
+    );
+    assert_eq!(software.rows()[0]["record"]["verdict"], "failed");
+    let refused = Case::new("old");
+    refused.set("start", "1");
+    let (status, _, errors) = headless(&refused, &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(errors.contains("? headless-node: invalid"), "{errors}");
+    assert!(
+        errors.contains("failed on root@192.0.2.7 with status 1: systemd-run said this"),
+        "{errors}"
+    );
+    assert_eq!(refused.rows()[0]["record"]["verdict"], "invalid");
+    for (boots, step, file, said) in [
+        ("down", "", "", "could not be reached: ssh: connect to host"),
+        ("old", "install", "1", "install: cannot create directory"),
+        (
+            "old",
+            "stop",
+            "255",
+            "could not be reached: Unit not loaded.",
+        ),
+        (
+            "old",
+            "start",
+            "255",
+            "could not be reached: systemd-run said this",
+        ),
+    ] {
+        let case = Case::new(boots);
+        if !step.is_empty() {
+            case.set(step, file);
+        }
+        let (status, _, errors) = headless(&case, &[]);
+        assert!(matches!(status, Some(1 | 75)), "{boots} {step}: {errors}");
+        assert!(errors.contains(said), "{boots} {step}: {errors}");
+        assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
+    }
+    let (status, _, errors) = Case::new("old").run(&["headless"]);
+    assert_eq!(status, Some(3));
+    assert!(
+        errors.contains("hardware headless needs --machine"),
+        "{errors}"
+    );
 }
