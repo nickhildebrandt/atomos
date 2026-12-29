@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	3aaf74f11f04add3
+inputs	943547259aefa39e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -36,7 +36,6 @@ workspace	atomos-attestation 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-base-line 0.1.0	-
-workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
 workspace	atomos-bus 0.1.0	-
@@ -93,6 +92,7 @@ workspace	atomos-directories 0.1.0	-
 workspace	atomos-disk-self-test 0.1.0	-
 workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
+workspace	atomos-dns-exchange 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
@@ -143,6 +143,7 @@ workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-init-interface 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
@@ -163,6 +164,7 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
+workspace	atomos-layers-generator 0.1.0	-
 workspace	atomos-layout 0.1.0	-
 workspace	atomos-lease-names 0.1.0	-
 workspace	atomos-lease-names-definition 0.1.0	-
@@ -684,7 +686,6 @@ workspace-tests	atomos-attestation 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-base-line 0.1.0	-
-workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
 workspace-tests	atomos-bus 0.1.0	-
@@ -741,6 +742,7 @@ workspace-tests	atomos-directories 0.1.0	-
 workspace-tests	atomos-disk-self-test 0.1.0	-
 workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
+workspace-tests	atomos-dns-exchange 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
@@ -791,6 +793,7 @@ workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-init-interface 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
@@ -811,6 +814,7 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
+workspace-tests	atomos-layers-generator 0.1.0	-
 workspace-tests	atomos-layout 0.1.0	-
 workspace-tests	atomos-lease-names 0.1.0	-
 workspace-tests	atomos-lease-names-definition 0.1.0	-
@@ -1380,6 +1384,7 @@ release	atomos-directories 0.1.0	-
 release	atomos-disk-self-test 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
+release	atomos-dns-exchange 0.1.0	-
 release	atomos-doc-model 0.1.0	-
 release	atomos-dyndns 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
@@ -1415,6 +1420,7 @@ release	atomos-image-names 0.1.0	-
 release	atomos-ingress 0.1.0	-
 release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
+release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
@@ -1427,6 +1433,7 @@ release	atomos-kernel-firmware 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
+release	atomos-layers-generator 0.1.0	-
 release	atomos-layout 0.1.0	-
 release	atomos-lease-names 0.1.0	-
 release	atomos-lease-names-definition 0.1.0	-
@@ -1448,7 +1455,9 @@ release	atomos-mounts 0.1.0	-
 release	atomos-multiprecision 0.1.0	-
 release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
+release	atomos-network-manager 0.1.0	-
 release	atomos-network-plan 0.1.0	-
+release	atomos-network-pppoe 0.1.0	-
 release	atomos-node 0.1.0	-
 release	atomos-node-health 0.1.0	-
 release	atomos-ntp 0.1.0	-
@@ -1868,6 +1877,7 @@ atomos-cli	atomos-desktop-entry 0.1.0	-
 atomos-cli	atomos-directories 0.1.0	-
 atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
+atomos-cli	atomos-dns-exchange 0.1.0	-
 atomos-cli	atomos-doc-model 0.1.0	-
 atomos-cli	atomos-ecosystem 0.1.0	-
 atomos-cli	atomos-elf 0.1.0	-
@@ -1890,6 +1900,7 @@ atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-init-interface 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
@@ -2123,6 +2134,7 @@ atomos-manual-build	atomos-desktop-entry 0.1.0	-
 atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
+atomos-manual-build	atomos-dns-exchange 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
 atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-elf 0.1.0	-
@@ -2146,6 +2158,7 @@ atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-init-interface 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
