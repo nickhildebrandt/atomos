@@ -47,6 +47,8 @@ mod drawn;
 mod file_actions;
 #[path = "window/grid.rs"]
 mod grid;
+#[path = "window/index.rs"]
+mod index;
 #[path = "window/operations.rs"]
 mod operations;
 #[path = "window/reread.rs"]
@@ -183,6 +185,7 @@ fn launched() -> adw::Application {
 
 /// Files, registered: its startup has run.
 fn registered() -> adw::Application {
+    index::not_walked();
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)

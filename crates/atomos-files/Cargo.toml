@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/files"
 identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
+opens_beneath = true
 role = "app"
 set = "utilities"
 
@@ -88,6 +89,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The window tests' stand-in for the person's search on the display's
+# session bus, asked through atomos's own client (decision 0150).
+atomos-dbus = { workspace = true }
 # The headless display the window tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # The thumbnailer's work, which the window tests' own program does when
@@ -97,9 +101,10 @@ atomos-files-thumbnailer = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
 # The person's search service's names of Files -- its identifier and the
-# actions it asks Files for -- held to Files's own (decision 0205 point 8):
-# a library without GLib, a development dependency alone.
-atomos-search = { workspace = true }
+# actions it asks Files for -- held to Files' own (decision 0205 point 8),
+# and the question the window tests' stand-in answers: the service's
+# interface crate, never the service (§5d rule 4).
+atomos-search-interface = { workspace = true }
 # A file a test moves as a person would, by the one move
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }

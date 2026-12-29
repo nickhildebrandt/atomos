@@ -1,145 +1,114 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A search of a folder and the folders below it by name: the simple
-//! search engine of GNOME Files 52 (`src/nautilus-search-engine-simple.c`,
-//! `nautilus_iterate_directory_recursive` of
-//! `src/nautilus-file-utilities.c`), the query it matches
-//! (`src/nautilus-query.c`) and the relevance a hit is sorted by
-//! (`src/nautilus-search-hit.c`).
+//! A search of a folder and the folders below it by name, as GNOME Files
+//! 52 searches one (`src/nautilus-search-engine.c`): through the desktop's
+//! central search where its index holds the folder, as upstream asks
+//! Tracker for a location Tracker indexes, and by a walk of the folder
+//! where it does not -- a folder outside the home, one the index leaves
+//! out or holds closed, or a home not walked yet -- as upstream's simple
+//! engine walks one (`src/nautilus-search-engine-simple.c`; roadmap
+//! M22.54).
 //!
-//! A [`Query`] is the typed text without its leading and trailing white
-//! space, split at white space into words -- Unicode's `White_Space`, as
-//! the desktop's one matching splits, so that the ideographic space an
-//! input method types parts words too, where upstream splits at the ASCII
-//! space alone -- each folded by the
-//! desktop's one folding ([`atomos_matching::folded`], decision 0205:
-//! Unicode's compatibility caseless match of Unicode 18.0.0, its stacking
-//! marks and default-ignorable code points removed); a name matches
-//! where, folded alike, it holds every
-//! word. Case and accents both fold away, either way round: the query
-//! "e" finds a name's "\u{e9}" and the query "\u{e9}" finds "e", as the
-//! desktop's own lists find them -- where upstream folds case alone and
-//! leaves the accent typed to be found (#2264, the port record's D6).
-//! A word that folds to nothing -- marks or default-ignorable code points
-//! alone -- is no word.
+//! A [`Query`] is what was typed as the desktop's one pattern reads it
+//! ([`atomos_matching::Pattern`], decision 0205): its words, parted by
+//! Unicode's `White_Space` and each folded by the one folding -- Unicode's
+//! compatibility caseless match, its stacking marks and default-ignorable
+//! code points removed -- and a name matches where it holds every word,
+//! case and accents folded away either way round. The index matches by the
+//! same pattern, so that a folder searched through it and a folder walked
+//! find the same names.
 //!
-//! The folding is of each character on its own, so the folding of a name
-//! is the foldings of its parts one after another: a name that holds a
-//! text holds it folded, whatever stands before or after it. Upstream's
-//! decomposition (`g_utf8_normalize`, NFD) puts a text's marks in
-//! canonical order with those of the character after it, so that the
-//! query "\u{e8}" missed a name "\u{e8}" followed by a mark of a lower
-//! combining class -- with U+0316 or U+10EF0 (class 220) after it,
-//! `"e\u{300}"` became `"e\u{10ef0}\u{300}"`.
+//! - [`indexed`]: the names the index found beneath the folder -- which
+//!   the program asks it for (`atomos-search-interface`'s `Find`), naming
+//!   whether hidden names are wanted -- each read as a listing reads an
+//!   entry ([`crate::listing::entry`]), one gone since left out, and, where
+//!   hidden entries are not searched, one that a folder's `.hidden` file
+//!   or a backup's `~` hides on its way down from the folder, which the
+//!   index does not know of; then the directories beneath the folder the
+//!   index holds closed -- a repository's metadata, `node_modules`, a
+//!   tagged cache, which it leaves out (decision 0205, point 4) -- walked,
+//!   where the index has not reached.
+//! - [`walked`]: the folder walked by the descriptor walk the index walks
+//!   by too ([`atomos_tree_walk`]): each folder beneath it opened by its
+//!   path from the folder searched, never through a link -- a link is
+//!   found, never followed -- and on the folder's own file system alone, so that a
+//!   search of `/` does not walk `/proc`; each folder's entries read from
+//!   its descriptor, and where hidden entries are not searched, a hidden
+//!   entry neither found nor walked.
 //!
-//! [`search`] walks breadth-first, a level of folders at a time, each
-//! folder's entries in the order of their names' bytes. A link is reported
-//! but never followed; a folder already walked -- by its device and inode,
-//! as upstream's `visited` set has it -- is neither reported nor walked
-//! again; a folder that cannot be read is passed over; and, where hidden
-//! entries are not searched, a hidden entry is neither reported nor walked.
-//! The search is bounded by a depth, a count of hits, a cancel flag and a
-//! deadline, and by the count of folders it holds to walk next.
+//! Either is bounded by a count of hits, a cancel flag and a deadline; a
+//! walk by the count of folders it holds to walk next as well. The index
+//! searches every depth; so does the walk.
 //!
-//! The port's D: upstream's walk in its default mode enters any folder
-//! that is on the starting folder's file system or is not on a remote
-//! one; here no folder on another file system is entered at all
-//! (`st_dev`), so that a search of `/` does not walk `/proc` and a search
-//! of the home folder does not wander into a disk mounted below it. And
-//! upstream counts recency by the later of a hit's change and access;
-//! the model reads no access time, and counts its change alone.
+//! Upstream ranks its hits for a relevance a view may sort by; Files'
+//! views sort search results as any folder's, so no relevance is reckoned.
 
-use std::collections::HashSet;
-use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeSet, HashMap};
+use std::ffi::OsString;
+use std::ops::ControlFlow;
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStringExt as _;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use atomos_matching::folded;
+use atomos_matching::Pattern;
+use atomos_syscall::malformed::Unreadable;
+use atomos_syscall_process::Errno;
+use atomos_tree_walk::Root;
+use atomos_uri::file::{self, Host};
 
-use crate::listing::{self, Entry, Error};
+use crate::listing::{self, Entry, Error, Named};
 
 /// The longest query text, in bytes: far longer than any name a query
-/// could match.
+/// could match, and the most the central search is asked with.
 pub const LONGEST_QUERY: usize = 4096;
 
-/// The most folders a search holds to walk at the next level.
+/// The most folders a walk holds to walk next.
 pub(crate) const MOST_PENDING: usize = 1_000_000;
 
-/// The lowest rank of a match (`MIN_RANK`).
-const MIN_RANK: f64 = 10.0;
-/// The highest rank of a match (`MAX_RANK`).
-const MAX_RANK: f64 = 50.0;
-/// What divides the letters after a match before they lower its rank
-/// (`RANK_SCALE_FACTOR`).
-const RANK_SCALE_FACTOR: f64 = 100.0;
+/// The most folders of the index's names a search holds open at once,
+/// each read against while it is: far below the process's limit of
+/// descriptors, and enough for the names of one folder or a few to come
+/// together, as a ranking by depth brings them.
+const FOLDERS_OPEN: usize = 64;
 
 /// What a person searches for.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
-    /// The words, folded, in the order typed; a run of white space leaves
-    /// an empty word, which every name holds, as upstream's split leaves
-    /// it.
-    /// A word that folds to nothing is left out.
-    words: Vec<String>,
+    /// What was typed, as the central search is asked with it.
+    text: String,
+    /// What a name is matched by.
+    pattern: Pattern,
 }
 
 impl Query {
-    /// The query `text` makes, or none for a text that is empty or white
-    /// space alone, as upstream has no query then, for one whose every
-    /// word folds to nothing -- marks or default-ignorable code points
-    /// alone, which would find every name -- or for one longer than
+    /// The query `text` makes, or none for a text with no word -- empty,
+    /// white space alone, or marks and default-ignorable code points alone,
+    /// which would find every name -- or one longer than
     /// [`LONGEST_QUERY`].
-    ///
-    /// The text is split at white space before it is folded, so that a
-    /// space the folding makes -- the spacing diaeresis' compatibility
-    /// form, a space and a mark -- stays a part of its word.
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
-        let text = text.trim();
         if text.len() > LONGEST_QUERY {
             return None;
         }
-        let words: Vec<String> = text
-            .split(char::is_whitespace)
-            .filter_map(|word| {
-                let made = folded(word);
-                (word.is_empty() || !made.is_empty()).then_some(made)
-            })
-            .collect();
-        words
-            .iter()
-            .any(|word| !word.is_empty())
-            .then_some(Self { words })
+        Pattern::new(text).map(|pattern| Self {
+            text: text.to_owned(),
+            pattern,
+        })
+    }
+
+    /// What was typed.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
     }
 
     /// Whether `name` holds every word.
     #[must_use]
     pub fn matches(&self, name: &str) -> bool {
-        self.rank(name).is_some()
+        self.pattern.contained_rank(name).is_some()
     }
-
-    /// How well `name` matches, from 10 to 50, where it holds every word
-    /// (`nautilus_query_matches_string`): 50, less the bytes before the
-    /// last word's match, less a hundredth of the bytes after each word's
-    /// first match, the last word's leading place in the name -- bytes of
-    /// the name folded, as upstream counts them in the name prepared.
-    #[must_use]
-    pub fn rank(&self, name: &str) -> Option<f64> {
-        let folded = folded(name);
-        let mut offset = 0;
-        let mut after = 0;
-        for word in &self.words {
-            offset = folded.find(word.as_str())?;
-            after += folded.len() - offset - word.len();
-        }
-        Some((MAX_RANK - count(offset) - count(after) / RANK_SCALE_FACTOR).max(MIN_RANK))
-    }
-}
-
-/// A count as the rank reckons it.
-fn count(bytes: usize) -> f64 {
-    f64::from(u32::try_from(bytes).unwrap_or(u32::MAX))
 }
 
 /// How far a search goes.
@@ -149,86 +118,35 @@ pub struct SearchBounds {
     pub hidden: bool,
     /// The most hits reported.
     pub results: usize,
-    /// How many levels below the starting folder are walked: 0 searches
-    /// the folder's own entries alone.
-    pub depth: usize,
     /// When the search stops, where the caller has a time.
     pub deadline: Option<Instant>,
 }
 
 impl SearchBounds {
-    /// Hidden entries passed over, ten thousand hits, 64 levels deep, no
-    /// deadline.
+    /// Hidden entries passed over, ten thousand hits, no deadline.
     pub const DEFAULT: Self = Self {
         hidden: false,
         results: 10_000,
-        depth: 64,
         deadline: None,
     };
 }
 
 /// An entry a search found.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
     /// Where it is.
     pub path: PathBuf,
     /// What it is.
     pub entry: Entry,
-    /// How well its name matched ([`Query::rank`]).
-    pub rank: f64,
-    /// How many folders below the starting folder its own folder is: 0
-    /// for the starting folder's own entries.
-    pub depth: usize,
-}
-
-/// The length of a day, in seconds.
-const DAY: i64 = 24 * 60 * 60;
-
-impl Hit {
-    /// The relevance search results are sorted by, highest first, at the
-    /// time `now` (seconds since the epoch), as
-    /// `nautilus_search_hit_compute_scores` reckons it: 10000 less 1000
-    /// for each folder down, under ten; for a hit below the starting
-    /// folder's own entries, up to 100 for a change in the last days; and
-    /// ten times its rank, at most 500.
-    #[must_use]
-    pub fn relevance(&self, now: i64) -> f64 {
-        let proximity = if self.depth < 10 {
-            10_000.0 - 1_000.0 * count(self.depth)
-        } else {
-            0.0
-        };
-        let recency = if self.depth == 0 {
-            0.0
-        } else {
-            match self
-                .entry
-                .modified
-                .map_or(i64::MAX, |modified| now.saturating_sub(modified) / DAY)
-            {
-                91.. => 0.0,
-                31..=90 => 10.0,
-                15..=30 => 30.0,
-                8..=14 => 50.0,
-                2..=7 => 70.0,
-                _ => 100.0,
-            }
-        };
-        let matched = if self.rank > 0.0 {
-            (10.0 * self.rank).min(500.0)
-        } else {
-            0.0
-        };
-        recency + proximity + matched
-    }
 }
 
 /// How a search ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Outcome {
-    /// Everything within the depth was searched.
+    /// Everything was searched.
     Complete,
-    /// The hits, or the folders to walk, reached their bound.
+    /// The hits, or the folders to walk, reached their bound; or the index
+    /// found more than it answered with.
     Truncated,
     /// The caller cancelled the search.
     Cancelled,
@@ -236,229 +154,362 @@ pub enum Outcome {
     PastDeadline,
 }
 
-/// Searches `root` and the folders below it for `query`, handing each hit
-/// to `found` as it is found.
-///
-/// # Errors
-///
-/// An [`Error`] where `root` does not exist, is no folder or cannot be
-/// read. A folder below it that cannot be read is passed over.
-pub fn search(
-    root: &Path,
-    query: &Query,
-    bounds: &SearchBounds,
-    cancel: &AtomicBool,
-    found: &mut dyn FnMut(Hit),
-) -> Result<Outcome, Error> {
-    searched(root, query, bounds, cancel, found, MOST_PENDING)
+/// The search under way: its bounds and what it reported.
+struct Reporting<'a> {
+    bounds: &'a SearchBounds,
+    cancel: &'a AtomicBool,
+    found: &'a mut dyn FnMut(Hit),
+    hits: usize,
 }
 
-/// [`search`], holding at most `most_pending` folders to walk at a level.
-fn searched(
-    root: &Path,
+impl Reporting<'_> {
+    /// How the search ends before its next hit, where it does.
+    fn ended(&self) -> Option<Outcome> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Some(Outcome::Cancelled);
+        }
+        if self
+            .bounds
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Some(Outcome::PastDeadline);
+        }
+        None
+    }
+
+    /// `hit` reported, or how the search ends instead.
+    fn reported(&mut self, hit: Hit) -> Option<Outcome> {
+        if self.hits == self.bounds.results {
+            return Some(Outcome::Truncated);
+        }
+        self.hits += 1;
+        (self.found)(hit);
+        None
+    }
+}
+
+/// What the central search's index answered for a folder it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Indexed<'a> {
+    /// The `file` URIs of the names beneath the folder that match, best
+    /// first.
+    pub found: &'a [String],
+    /// Whether every name that matched, and every directory closed, is
+    /// among them.
+    pub complete: bool,
+    /// The `file` URIs of the directories beneath the folder the index
+    /// holds closed -- without their contents -- which are walked here.
+    pub closed: &'a [String],
+}
+
+/// The names the index found beneath `folder` handed to `found` as hits,
+/// each read as a listing reads it, and then the directories it holds
+/// closed walked for `query`, as [`walked`] walks a folder: where the index
+/// has not reached. A URI that names no local path beneath the folder, and
+/// an entry gone since, is passed over; where hidden entries are not
+/// searched, so is one a folder's `.hidden` file, or a backup's `~`, hides
+/// on the way down from `folder`; and a closed directory that cannot be
+/// read, as a walk passes over a folder below.
+pub fn indexed(
+    folder: &Path,
+    answer: &Indexed<'_>,
     query: &Query,
     bounds: &SearchBounds,
     cancel: &AtomicBool,
     found: &mut dyn FnMut(Hit),
-    most_pending: usize,
-) -> Result<Outcome, Error> {
-    let metadata = std::fs::metadata(root).map_err(|source| Error::of(root, source))?;
-    let mut walk = Walk {
-        query,
+) -> Outcome {
+    let mut reporting = Reporting {
         bounds,
         cancel,
         found,
-        device: metadata.dev(),
-        visited: HashSet::from([(metadata.dev(), metadata.ino())]),
         hits: 0,
-        most_pending,
-        truncated: false,
     };
-    let mut level = vec![root.to_path_buf()];
-    let mut depth = 0;
-    while !level.is_empty() {
-        let mut next = Vec::new();
-        for folder in &level {
-            match walk.folder(folder, depth, &mut next) {
-                Ok(Some(outcome)) => return Ok(outcome),
-                Err(error) if depth == 0 => return Err(error),
-                Ok(None) | Err(_) => {}
-            }
+    let mut lists: HashMap<PathBuf, BTreeSet<OsString>> = HashMap::new();
+    let mut open: HashMap<PathBuf, OwnedFd> = HashMap::new();
+    let mut whole = answer.complete;
+    for uri in answer.found {
+        if let Some(ended) = reporting.ended() {
+            return ended;
         }
-        level = next;
-        depth += 1;
-    }
-    Ok(if walk.truncated {
-        Outcome::Truncated
-    } else {
-        Outcome::Complete
-    })
-}
-
-/// A search under way.
-struct Walk<'a> {
-    /// What is searched for.
-    query: &'a Query,
-    /// How far.
-    bounds: &'a SearchBounds,
-    /// The caller's cancel flag.
-    cancel: &'a AtomicBool,
-    /// Where each hit goes.
-    found: &'a mut dyn FnMut(Hit),
-    /// The device of the starting folder.
-    device: u64,
-    /// The folders walked or held to walk, by device and inode.
-    visited: HashSet<(u64, u64)>,
-    /// How many hits were reported.
-    hits: usize,
-    /// The most folders held to walk at the next level.
-    most_pending: usize,
-    /// Whether anything was left out by a bound.
-    truncated: bool,
-}
-
-impl Walk<'_> {
-    /// Searches `folder`'s entries, at `depth`, holding the folders below
-    /// it to walk in `next`; the outcome where the search ends here.
-    fn folder(
-        &mut self,
-        folder: &Path,
-        depth: usize,
-        next: &mut Vec<PathBuf>,
-    ) -> Result<Option<Outcome>, Error> {
-        let (names, truncated) =
-            match listing::names(folder, listing::Bounds::DEFAULT.entries, self.cancel) {
-                Err(Error::Cancelled) => return Ok(Some(Outcome::Cancelled)),
-                listed => listed?,
-            };
-        self.truncated |= truncated;
-        let hidden = if self.bounds.hidden {
-            std::collections::BTreeSet::new()
-        } else {
-            listing::hidden_of(folder)
+        let Some(path) = beneath(folder, uri, bounds, &mut lists) else {
+            continue;
         };
-        for listing::Named { name, .. } in names {
-            if self.cancel.load(Ordering::Relaxed) {
-                return Ok(Some(Outcome::Cancelled));
+        let Some(entry) = read_in(&path, &mut open, &mut lists) else {
+            continue;
+        };
+        if let Some(ended) = reporting.reported(Hit { path, entry }) {
+            return ended;
+        }
+    }
+    // Closed directories on the folder's own file system alone, as a walk
+    // enters no other (the port's D7): a mount the index holds closed is
+    // not walked here either.
+    let mount = listing::opened(folder)
+        .ok()
+        .and_then(|directory| atomos_tree_walk::mount_of(&directory).ok())
+        .map(|mount| mount.id);
+    for uri in answer.closed {
+        if reporting.hits == bounds.results {
+            return Outcome::Truncated;
+        }
+        let Some(path) = beneath(folder, uri, bounds, &mut lists) else {
+            continue;
+        };
+        match walked_holding(&path, mount, query, &mut reporting, MOST_PENDING) {
+            Ok(Outcome::Complete) | Err(_) => {}
+            Ok(Outcome::Truncated) => whole = false,
+            Ok(ended) => return ended,
+        }
+    }
+    if whole {
+        Outcome::Complete
+    } else {
+        Outcome::Truncated
+    }
+}
+
+/// The entry at `path` -- a name the index found -- read against its
+/// folder's descriptor as a listing reads one: each folder opened, and its
+/// `.hidden` file read, once a search, in `open` and `lists`, at most
+/// [`FOLDERS_OPEN`] folders open at once. None where it, or its folder, is
+/// gone.
+fn read_in(
+    path: &Path,
+    open: &mut HashMap<PathBuf, OwnedFd>,
+    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+) -> Option<Entry> {
+    let (parent, name) = (path.parent()?, path.file_name()?);
+    if !open.contains_key(parent) {
+        if open.len() == FOLDERS_OPEN {
+            open.clear();
+        }
+        open.insert(parent.to_path_buf(), listing::looked_at(parent).ok()?);
+    }
+    let directory = open.get(parent)?;
+    let hidden = lists
+        .entry(parent.to_path_buf())
+        .or_insert_with(|| listing::hidden_in(directory));
+    let named = Named {
+        name: name.to_owned(),
+        file_type: None,
+    };
+    listing::entry_in(directory, named, hidden)
+}
+
+/// The local path `uri` names beneath `folder` -- not the folder, nothing
+/// above it -- where it is to be searched: none where it names none, or
+/// where hidden entries are not searched and a name on its way down is
+/// hidden.
+fn beneath(
+    folder: &Path,
+    uri: &str,
+    bounds: &SearchBounds,
+    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+) -> Option<PathBuf> {
+    let path = file::read(uri)
+        .ok()
+        .filter(|read| read.host == Host::Local)?
+        .path;
+    let inside = path.strip_prefix(folder).ok()?;
+    let names = inside
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    let shown = names
+        && !inside.as_os_str().is_empty()
+        && (bounds.hidden || !hidden_beneath(folder, inside, lists));
+    shown.then_some(path)
+}
+
+/// Whether a name on the way from `folder` down to `beneath` is hidden in
+/// its folder: by a leading dot, a trailing `~`, or the folder's `.hidden`
+/// file -- each folder's read once into `lists`.
+fn hidden_beneath(
+    folder: &Path,
+    beneath: &Path,
+    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+) -> bool {
+    let mut at = folder.to_path_buf();
+    for name in beneath {
+        let list = lists
+            .entry(at.clone())
+            .or_insert_with(|| listing::hidden_of(&at));
+        if listing::is_hidden(name, list) {
+            return true;
+        }
+        at.push(name);
+    }
+    false
+}
+
+/// The error the kernel's `errno` is for `folder`.
+fn failed(folder: &Path, errno: Errno) -> Error {
+    Error::of(folder, std::io::Error::from(errno))
+}
+
+/// What a folder's reading gave: its descriptor, its entries and the names
+/// its `.hidden` file holds.
+type Reading = Result<(OwnedFd, Vec<atomos_tree_walk::Entry>, BTreeSet<OsString>), Errno>;
+
+/// Searches `folder` and the folders below it for `query` by walking them,
+/// handing each hit to `found` as it is found.
+///
+/// # Errors
+///
+/// An [`Error`] where `folder` does not exist, is no folder or cannot be
+/// read. A folder below it that cannot be read is passed over.
+pub fn walked(
+    folder: &Path,
+    query: &Query,
+    bounds: &SearchBounds,
+    cancel: &AtomicBool,
+    found: &mut dyn FnMut(Hit),
+) -> Result<Outcome, Error> {
+    let mut reporting = Reporting {
+        bounds,
+        cancel,
+        found,
+        hits: 0,
+    };
+    walked_holding(folder, None, query, &mut reporting, MOST_PENDING)
+}
+
+/// [`walked`], reported to `reporting`, holding at most `most_pending`
+/// folders to walk next; nothing walked where `folder` lies on another
+/// mount than `on`, where it names one. The walk runs on the caller's
+/// thread alone, each
+/// folder read and searched before the next is opened (rulebook R4.6: a
+/// model never spawns a thread), so it holds one folder's descriptor at a
+/// time.
+fn walked_holding(
+    folder: &Path,
+    on: Option<u64>,
+    query: &Query,
+    reporting: &mut Reporting<'_>,
+    most_pending: usize,
+) -> Result<Outcome, Error> {
+    let directory = listing::opened(folder)?;
+    let mount = atomos_tree_walk::mount_of(&directory).map_err(|errno| failed(folder, errno))?;
+    if on.is_some_and(|on| on != mount.id) {
+        return Ok(Outcome::Complete);
+    }
+    let root = Root::new(directory).map_err(|errno| failed(folder, errno))?;
+    let hidden_wanted = reporting.bounds.hidden;
+    let mut outcome = Ok(Outcome::Complete);
+    let mut pending = 0_usize;
+    let read = |path: &Vec<u8>| -> Reading {
+        // The folder searched is read through its own descriptor, which it
+        // was opened by to be read: one that may be read and not searched
+        // (`r--`) is searched by its names, as its listing lists them,
+        // where its `.` could not be opened beneath it.
+        let directory = if path.is_empty() {
+            atomos_syscall::io::dup(root.directory())?
+        } else {
+            root.opened(path)?
+        };
+        // Bytes the kernel wrote that are no directory's records are a
+        // reading that failed, as an error of the kernel's is.
+        let entries =
+            atomos_tree_walk::entries(&directory).map_err(|unreadable| match unreadable {
+                Unreadable::Kernel(errno) => errno,
+                Unreadable::Malformed(_) => Errno::IO,
+            })?;
+        let hidden = listing::hidden_in(&directory);
+        Ok((directory, entries, hidden))
+    };
+    let _ = atomos_tree_walk::walk(0, Vec::new(), read, |path, reading| {
+        pending = pending.saturating_sub(1);
+        let (directory, entries, hidden) = match reading {
+            Ok(reading) => reading,
+            // The folder searched itself must be read; one below it that
+            // cannot be is passed over.
+            Err(errno) if path.is_empty() => {
+                outcome = Err(failed(folder, errno));
+                return ControlFlow::Break(());
             }
-            if self
-                .bounds
-                .deadline
-                .is_some_and(|deadline| Instant::now() >= deadline)
-            {
-                return Ok(Some(Outcome::PastDeadline));
+            Err(_) => return ControlFlow::Continue(Vec::new()),
+        };
+        let mut next = Vec::new();
+        for entry in entries {
+            if let Some(ended) = reporting.ended() {
+                outcome = Ok(ended);
+                return ControlFlow::Break(());
             }
-            if !self.bounds.hidden && listing::is_hidden(&name, &hidden) {
+            let name = OsString::from_vec(entry.name.clone());
+            if !hidden_wanted && listing::is_hidden(&name, &hidden) {
                 continue;
             }
-            let path = folder.join(&name);
-            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
-                continue;
-            };
-            let walked =
-                depth < self.bounds.depth && metadata.is_dir() && metadata.dev() == self.device;
-            if walked && !self.visited.insert((metadata.dev(), metadata.ino())) {
-                continue;
+            let mut inner = path.clone();
+            if !inner.is_empty() {
+                inner.push(b'/');
             }
-            let entry = listing::entry_of(&path, name, &metadata, &hidden);
-            if let Some(rank) = self.query.rank(&entry.display_name) {
-                if self.hits == self.bounds.results {
-                    return Ok(Some(Outcome::Truncated));
-                }
-                self.hits += 1;
-                (self.found)(Hit {
-                    path: path.clone(),
-                    entry,
-                    rank,
-                    depth,
-                });
-            }
-            if walked {
-                if next.len() < self.most_pending {
-                    next.push(path);
+            inner.extend_from_slice(&entry.name);
+            if entry.is_directory() {
+                if pending < most_pending {
+                    pending += 1;
+                    next.push(inner.clone());
                 } else {
-                    self.truncated = true;
+                    outcome = Ok(Outcome::Truncated);
                 }
+            }
+            if !query.matches(&name.to_string_lossy()) {
+                continue;
+            }
+            let named = Named {
+                name,
+                file_type: entry.kind,
+            };
+            // An entry gone since the folder was listed is no hit.
+            let hit = listing::entry_in(&directory, named, &hidden).map(|read| Hit {
+                path: folder.join(PathBuf::from(OsString::from_vec(inner))),
+                entry: read,
+            });
+            if let Some(ended) = hit.and_then(|hit| reporting.reported(hit)) {
+                outcome = Ok(ended);
+                return ControlFlow::Break(());
             }
         }
-        Ok(None)
-    }
+        ControlFlow::Continue(next)
+    });
+    outcome
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-    use std::ffi::OsString;
-    use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
     use std::sync::atomic::AtomicBool;
 
-    use super::{Outcome, Query, SearchBounds, Walk, searched};
+    use super::{Hit, Outcome, Query, Reporting, SearchBounds, walked_holding};
 
     /// The crate's own folder, which holds `src` and `tests`.
     const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 
+    /// Verifies: R4.6. Technique: boundary. Oracle: relation.
+    ///
+    /// A walk holds a bounded count of folders to walk next, and says it
+    /// was cut short where it held no more: no folder held, and every
+    /// folder -- the walk that holds every one finds more, complete.
     #[test]
-    fn folders_past_the_pending_bound_truncate_the_search() {
-        let query = Query {
-            words: vec!["s".to_owned()],
-        };
-        let mut count = 0;
-        let outcome = searched(
-            Path::new(CRATE),
-            &query,
-            &SearchBounds::DEFAULT,
-            &AtomicBool::new(false),
-            &mut |_| count += 1,
-            0,
-        );
-        assert!(matches!(outcome, Ok(Outcome::Truncated)));
-        let mut deeper = 0;
-        let whole = searched(
-            Path::new(CRATE),
-            &query,
-            &SearchBounds::DEFAULT,
-            &AtomicBool::new(false),
-            &mut |_| deeper += 1,
-            usize::MAX,
-        );
-        assert!(matches!(whole, Ok(Outcome::Complete)));
-        assert!(deeper > count, "the whole search finds more");
-    }
-
-    #[test]
-    fn a_folder_walked_before_is_neither_found_nor_walked_again() {
-        let query = Query {
-            words: vec!["s".to_owned()],
-        };
-        let source = std::fs::metadata(Path::new(CRATE).join("src"))
-            .map_or((0, 0), |metadata| (metadata.dev(), metadata.ino()));
+    fn folders_past_the_pending_bound_truncate_the_walk() {
+        let query = Query::new("s").expect("a query");
         let cancel = AtomicBool::new(false);
-        let mut names: Vec<OsString> = Vec::new();
-        let mut found = |hit: super::Hit| names.push(hit.entry.name);
-        let mut walk = Walk {
-            query: &query,
-            bounds: &SearchBounds::DEFAULT,
-            cancel: &cancel,
-            found: &mut found,
-            device: source.0,
-            visited: HashSet::from([source]),
-            hits: 0,
-            most_pending: usize::MAX,
-            truncated: false,
+        let found = |most_pending: usize| -> (usize, Outcome) {
+            let mut count = 0;
+            let outcome = {
+                let mut reporting = Reporting {
+                    bounds: &SearchBounds::DEFAULT,
+                    cancel: &cancel,
+                    found: &mut |_: Hit| count += 1,
+                    hits: 0,
+                };
+                walked_holding(Path::new(CRATE), None, &query, &mut reporting, most_pending)
+            };
+            (count, outcome.expect("walked"))
         };
-        let mut next = Vec::new();
-        assert!(matches!(
-            walk.folder(Path::new(CRATE), 0, &mut next),
-            Ok(None)
-        ));
-        assert!(!next.iter().any(|folder| folder.ends_with("src")));
-        assert!(next.iter().any(|folder| folder.ends_with("tests")));
-        drop(walk);
-        assert!(names.contains(&OsString::from("tests")));
-        assert!(
-            !names.contains(&OsString::from("src")),
-            "src is not found again"
-        );
+        let (held, cut) = found(0);
+        assert_eq!(cut, Outcome::Truncated);
+        let (deeper, whole) = found(usize::MAX);
+        assert_eq!(whole, Outcome::Complete);
+        assert!(deeper > held, "the whole walk finds more");
     }
 }
