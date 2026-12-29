@@ -1006,12 +1006,22 @@ fn a_member_of_a_site_s_cluster() {
     // The founder of a cluster of three (decision 0148): k3s, its units and
     // its settings, the openings to the other two, the kernel's settings
     // the kubelet needs, and k3s's dataset on its pool.
-    // Its memory is every image's; its layers are its own.
+    // Its memory is every image's; its layers are its own; its bus policy
+    // is the office gateway's, the one every image has.
     let every_image = built(EVERY_IMAGE);
+    let office = built_example("office/gw01.atomos.yaml");
     every_writer(
         &built_assembled(common::cluster().swap_remove(0)),
         "cluster-member",
-        &[memory_as_every_image_has_it(&every_image)],
+        &[
+            memory_as_every_image_has_it(&every_image),
+            Alike {
+                module: "bus",
+                built: &office,
+                case: "bus/office-gateway",
+                because: "the bus module writes the one policy of a session's control, of no input, the same on every image",
+            },
+        ],
     );
 }
 
@@ -1441,7 +1451,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "a base module: what it writes is the networks'",
     ),
     ("manuals", "it installs the manual's reader"),
-    ("bus", "it installs the system bus"),
     (
         "nss",
         "it installs systemd's module of the name service switch",
