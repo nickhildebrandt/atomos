@@ -158,7 +158,7 @@ fn nothing_runs() -> [Value; 2] {
 #[test]
 fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
     let mut world = World::new("console-shell", Making::default());
-    let directory = tempfile::TempDir::new().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut answer = world
         .open(vec![
             (

@@ -174,7 +174,7 @@ pub enum FileChange {
 ///
 /// use atomos_event_loop::{EventLoop, FileChange, FileWatch};
 ///
-/// let directory = tempfile::tempdir()?;
+/// let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))?;
 /// let mut event_loop = EventLoop::<Vec<FileChange>>::new()?;
 /// event_loop.handle().insert_source(
 ///     FileWatch::directory(directory.path())?,
@@ -1322,7 +1322,7 @@ mod tests {
     /// The wait for renames is made through the path alike.
     #[test]
     fn a_look_goes_through_the_path_only_where_it_still_names_the_directory() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("watched");
         std::fs::create_dir(&path).expect("made");
         std::fs::write(path.join("f"), b"").expect("made");
@@ -1368,7 +1368,7 @@ mod tests {
     /// back, and is not ready once unregistered.
     #[test]
     fn a_watch_is_registered_renumbered_and_woken_as_its_two_descriptors() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut poll = Poll::new().expect("a poll");
         let mut watch = FileWatch::directory(directory.path()).expect("watched");
         assert!(format!("{watch:?}").starts_with("FileWatch"));
@@ -1423,7 +1423,7 @@ mod tests {
     /// tell it moved out, then every change after it, in their order.
     #[test]
     fn a_first_half_left_open_by_a_long_queue_is_held_and_settled_after_a_wakeup() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let (watched, beside) = (root.path().join("watched"), root.path().join("beside"));
         std::fs::create_dir(&watched).expect("made");
         std::fs::create_dir(&beside).expect("made");
@@ -1475,7 +1475,7 @@ mod tests {
     /// on.
     #[test]
     fn a_rename_that_cannot_be_waited_out_ends_with_the_directory_or_is_told_lost() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("watched");
         std::fs::create_dir(&path).expect("made");
         let mut watch = FileWatch::directory(&path).expect("watched");

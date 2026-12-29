@@ -269,10 +269,7 @@ mod tests {
         // of the test's own, answering at a client's socket rather than the
         // broadcast address: a discover offered, a request acknowledged, and
         // the address written down.
-        let scratch = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let taken = scratch.path().join("taken");
         let socket = super::bound("lo", 0).expect("bound");
         let port = socket.local_addr().expect("a port").port();

@@ -245,7 +245,6 @@ atomos-syscall-process = { workspace = true }
 # golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
 # 32).
 atomos-testkit = { workspace = true }
-indoc = { workspace = true }
 # The one calendar (decision 0107): Debian's dates and a debt row's last
 # day counted as days and seconds since 1970.
 jiff = { workspace = true }
@@ -256,9 +255,6 @@ proptest = { workspace = true }
 # Whether a file must write a field: serde's derive says so only in the
 # source of the blocks it fills in, read as Rust (tests/common/schema.rs).
 syn = { features = ["full", "parsing"], workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # Every choice a test's project leaves out written as recommended

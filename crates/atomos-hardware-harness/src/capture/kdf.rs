@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn each_cost_is_timed_in_turn_after_one_not_counted_and_its_distribution_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let mut asked = Vec::new();
         // Today's cost takes 400 ms and more, the floor 200 ms and more,
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn a_refused_derivation_leaves_the_capture_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let captured = captured_through(&machine, 2, &mut |_| {
             Err(password::Error::Weak {
@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_machine_of_one_kind_of_core_on_battery_with_no_package_zone_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let path = directory.path().join("sys/class/power_supply/AC");
         std::fs::create_dir_all(&path).expect("a directory");

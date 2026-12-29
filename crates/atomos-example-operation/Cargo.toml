@@ -20,8 +20,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An operator's error said with every cause under it (§5d rule 16).
 atomos-error = { workspace = true }
-# Each operated project a directory of the test's own.
-tempfile = { workspace = true }
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-testkit = { workspace = true }
 
 [lints]
 workspace = true

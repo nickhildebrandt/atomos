@@ -286,7 +286,7 @@ services:
 fn the_acknowledgement_a_refusal_shows_is_the_same_yaml_at_every_width() {
     type Acknowledgements =
         std::collections::BTreeMap<String, Vec<std::collections::BTreeMap<String, String>>>;
-    let at = tempfile::tempdir().expect("a directory for the project");
+    let at = atomos_testkit::directory!();
     std::fs::write(at.path().join("atomos.project.yaml"), PUBLIC).expect("written");
     std::fs::write(at.path().join("web.atomos.yaml"), PUBLIC_WEB).expect("written");
     let shown = "public/atomos.project.yaml";
@@ -357,7 +357,7 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             .and_then(|name| name.to_str())
             .expect("the example's name")
             .to_owned();
-        let at = tempfile::tempdir().expect("a directory for the copy");
+        let at = atomos_testkit::directory!();
         copied_tree(&example, at.path());
         let file = at.path().join(atomos_config::project::FILE);
         let source = std::fs::read_to_string(&file).expect("the project");
@@ -940,8 +940,8 @@ fn a_configuration_s_target_line_is_found_however_a_string_is_written() {
 }
 
 /// A directory of crates holding `files`, each a path below it and its text.
-fn crates_holding(files: &[(&str, &str)]) -> tempfile::TempDir {
-    let crates = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+fn crates_holding(files: &[(&str, &str)]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let crates = atomos_testkit::directory!();
     for (path, text) in files {
         let path = crates.path().join(path);
         std::fs::create_dir_all(path.parent().expect("a directory above")).expect("a directory");

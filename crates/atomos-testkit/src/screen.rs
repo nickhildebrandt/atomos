@@ -922,7 +922,7 @@ mod tests {
             ),
             slack in any::<u8>(),
         ) {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = crate::directory!();
             let file = directory.path().join("reference.ppm.gz");
             let picture = sized(width, height, &drawn);
             let kept = before.map(|(width, height, pixels)| {
@@ -1027,7 +1027,7 @@ mod tests {
         );
         // A link to a place in a directory that is not there: no reference
         // to read, and none to be written through it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let file = directory.path().join("reference.ppm.gz");
         std::os::unix::fs::symlink(directory.path().join("nowhere/reference.ppm.gz"), &file)
             .expect("a link");
@@ -1045,7 +1045,7 @@ mod tests {
 
     #[test]
     fn a_picture_is_held_to_its_reference_and_blessed_where_asked() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let file = directory.path().join("screen/reference.ppm.gz");
         let picture = super::Picture {
             width: 1,
@@ -1145,7 +1145,7 @@ mod tests {
     fn a_reference_compressed_otherwise_holds_and_a_missing_one_is_said() {
         use std::io::Write as _;
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let file = directory.path().join("reference.ppm.gz");
         let picture = super::Picture {
             width: 1,
@@ -1173,7 +1173,7 @@ mod tests {
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
     fn a_reference_that_is_no_picture_is_said_and_written_over_by_blessing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let file = directory.path().join("reference.ppm.gz");
         let other = super::Picture {
             width: 1,

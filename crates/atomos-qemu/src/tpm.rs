@@ -593,7 +593,10 @@ mod tests {
     )]
     fn a_tpm_is_readied_listening_afresh_of_a_socket_left_and_removed_whole() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let tpm = Tpm::named(temporary.path(), "tpm").expect("a name");
         // Nothing there yet: removed is nothing to do.
         tpm.removed().expect("nothing to remove");
@@ -657,7 +660,10 @@ mod tests {
 
     #[test]
     fn what_cannot_be_readied_or_removed_is_said() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         // A file where its directory would be.
         let blocked = temporary.path().join("file");
         std::fs::write(&blocked, b"").expect("written");
@@ -712,7 +718,10 @@ mod tests {
     #[test]
     fn a_manufacturer_is_readied_its_own_and_keeps_its_authority() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let manufacturer = Manufacturer::of(temporary.path());
         let mode =
             |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;

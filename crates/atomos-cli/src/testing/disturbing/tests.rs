@@ -471,7 +471,7 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
     assert!(image.told.is_empty(), "nothing asked: {:?}", image.told);
     // A member beside it whose hypervisor cannot be asked: neither
     // stopped nor brought back, and said so by its name.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
     for refused in [
         super::member_stopped(Some(&member)),
@@ -1475,7 +1475,7 @@ fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
 fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs_them() {
     use super::super::impairment::Conditions;
     use crate::testing::steps::Pair as _;
-    let run = tempfile::tempdir().expect("a run");
+    let run = atomos_testkit::directory!();
     let serial = run.path().join("serial.log");
     // Its kernel's verdict of Secure Boot first, as every boot says it
     // (`Running::said`), then its daemon's summary.

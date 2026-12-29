@@ -101,7 +101,7 @@ struct Hosted {
     bus: Bus,
     path: PathBuf,
     _held: std::fs::File,
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Hosted {
@@ -118,10 +118,7 @@ impl Hosted {
         let mock = Mock::start(&bus, pairing);
         let bluetooth = Bluetooth::open(bus.address())
             .unwrap_or_else(|error| panic!("the client: {}", atomos_error::said(&error)));
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-bluetooth-service-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // Bound through the directory's descriptor (§5d rule 31): its own
         // path may be longer than a socket's address holds.
         let held = std::fs::File::open(directory.path()).expect("the directory");
@@ -1292,10 +1289,7 @@ fn calls_are_answered_in_a_round_whose_client_failed() {
     let bus = started();
     let bluetooth = Bluetooth::open(bus.address())
         .unwrap_or_else(|error| panic!("the client: {}", atomos_error::said(&error)));
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-bluetooth-service-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let held = std::fs::File::open(directory.path()).expect("the directory");
     let path = PathBuf::from(format!("/proc/self/fd/{}/bluetooth", held.as_raw_fd()));
     let service = Service::listening(

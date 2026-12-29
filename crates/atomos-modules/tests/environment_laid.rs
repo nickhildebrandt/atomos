@@ -261,7 +261,7 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
-    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let rounds: usize = std::env::var("ATOMOS_ROUNDS")
         .ok()
         .map_or(1, |rounds| rounds.parse().expect("ATOMOS_ROUNDS, a number"));

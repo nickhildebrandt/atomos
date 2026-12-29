@@ -123,7 +123,7 @@ impl Reads for Bare {
 /// Verifies: REQ-TIME-66, REQ-TIME-194, REQ-TIME-46, REQ-TIME-45. Technique: scenario. Oracle: specification.
 #[test]
 fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
@@ -290,7 +290,7 @@ fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, K
 /// add nothing: one is enough to refuse.
 #[test]
 fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     for (row, protocol, algorithm, cookies, no_error, asked) in [
         (1, true, true, true, true, true),
         (2, false, true, true, true, false),

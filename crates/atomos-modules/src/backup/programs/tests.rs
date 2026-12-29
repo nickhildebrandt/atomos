@@ -35,7 +35,7 @@ pub(super) const MONDAY: (u64, &str) = (1_797_300_000, "20261215T020000Z");
 /// the backup's, its paths moved below the directory.
 pub(super) struct Machine {
     /// Its directory.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// Whether its programs run over the pinned environment, in a
     /// namespace of their own: what they find in `/usr/bin` once a
     /// stand-in is taken away is then the image's, Debian's, never the
@@ -46,10 +46,7 @@ pub(super) struct Machine {
 impl Machine {
     /// A machine whose settings are `settings`.
     fn new(settings: &str) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-backup-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let machine = Self {
             directory,
             pinned: false,

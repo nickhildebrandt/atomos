@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_times_are_read_from_its_files_and_said_where_from() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let thread = own();
         let task = at.join("task").join(thread.as_raw_nonzero().to_string());
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_its_files_counts_nothing_and_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         // A file that is not as the kernel writes it is no source either.
         std::fs::write(at.join("stat"), "cpu0 1\n").expect("written");

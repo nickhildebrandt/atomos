@@ -26,8 +26,13 @@ use common::steering::{Model, NANOSECONDS, listening, socket_path};
 /// bound through the directory's descriptor (§5d rule 31), and the path a
 /// client connects to -- under `/proc/self/fd`, which this process alone
 /// reads as the directory.
-fn listening_alone() -> (tempfile::TempDir, std::fs::File, OwnedFd, PathBuf) {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+fn listening_alone() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::fs::File,
+    OwnedFd,
+    PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
     let (listener, opened) = listening(directory.path());
     let path = socket_path(&opened);
     (directory, opened, listener, path)

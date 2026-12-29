@@ -59,9 +59,6 @@ atomos-statistics = { workspace = true }
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# The directories the stores of variables and functions are written into
-# (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

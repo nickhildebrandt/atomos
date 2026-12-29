@@ -29,7 +29,7 @@ use crate::times::Said;
 #[test]
 fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
     let (output, _kept) = Output::kept(false);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = &directory.path().join("repository");
     std::fs::create_dir(root).expect("made");
     std::fs::write(root.join("a"), "a\n").expect("written");
@@ -150,7 +150,7 @@ fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
     // Technique: equivalence classes of a file (a secret in it, none,
     // none to read). Oracle: the redaction of evidence itself, the path
     // said where nothing could be read, and the task's failure then.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (from, to) = (directory.path().join("said"), directory.path().join("kept"));
     let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
     std::fs::write(&from, format!("| a table |\nit printed {token}\n")).expect("written");
@@ -602,7 +602,7 @@ fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
     assert_eq!(status(Outcome::Cancelled), code(128));
     // A skip is said where the run asks, as a stage of the shell script
     // says one, a line each; with nowhere to say it, a failure.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let skips = directory.path().join("rules.skips");
     let skipped = Outcome::Skipped(vec!["a page due again".to_owned(), "another".to_owned()]);
     assert_eq!(
@@ -687,7 +687,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         Some("a job of the driver's own runs within a run, which sets ATOMOS_CI_TIER")
     );
     // What is no job of the driver's own is refused, naming itself.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let within = run("commit", Some("0")).expect("within a run");
     assert_eq!(
@@ -720,7 +720,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     assert_eq!(counted, None);
     // A sanitizer's job is the driver's own: over a repository of no
     // commit it fails, naming the revision it lacks.
-    let repository = tempfile::tempdir().expect("a directory of the test's own");
+    let repository = atomos_testkit::directory!();
     atomos_testkit::repository::made(repository.path(), &[]);
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let (outcome, counted) = super::ran(
@@ -748,7 +748,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
 fn a_job_says_how_much_work_it_did_where_its_run_asks() {
     let (output, _kept) = Output::kept(false);
     let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("commit-messages.work");
     let status = |did: Option<u64>, file: Option<&std::path::Path>| {
         format!(
@@ -793,7 +793,7 @@ fn a_job_says_how_much_work_it_did_where_its_run_asks() {
 // Oracle: the job's own refusal, naming the record it reads first.
 #[test]
 fn the_driver_s_own_program_runs_the_lists_job() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let within = super::Within {
         tier: Tier::Release,
@@ -1238,7 +1238,7 @@ fn git(root: &std::path::Path, arguments: &[&str]) {
 /// repository, left as it is.
 #[test]
 fn the_fix_writes_again_only_what_is_out_of_order() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
@@ -1291,7 +1291,7 @@ fn the_fix_writes_again_only_what_is_out_of_order() {
     );
     // A link the rule does not find, out of the crates' sources: not
     // opened, as no name of a path is followed.
-    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let elsewhere = atomos_testkit::directory!();
     let outside = elsewhere.path().join("outside.rs");
     std::fs::write(&outside, b"#[derive(Clone, Debug)]\nstruct E;\n").expect("written");
     std::fs::create_dir(root.join("tools")).expect("made");
@@ -1320,7 +1320,7 @@ fn the_fix_writes_again_only_what_is_out_of_order() {
 #[test]
 fn the_fix_writes_the_width_table_the_character_database_makes() {
     use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     atomos_testkit::repository::made(root, &[]);
     std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
@@ -1358,7 +1358,7 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
 /// `deny.toml` is refused, and the file it leads to left as it is.
 #[test]
 fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
@@ -1424,7 +1424,7 @@ fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
     std::fs::remove_dir(root.join("deny.toml")).expect("removed");
     // A deny.toml that is a link, to a file outside the repository:
     // refused, and nothing written through it.
-    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let elsewhere = atomos_testkit::directory!();
     let outside = elsewhere.path().join("deny.toml");
     let unmended = format!("[bans]\n{begin}\ndeny = []\n{end}\n");
     std::fs::write(&outside, &unmended).expect("written");
@@ -1487,10 +1487,10 @@ fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
         ("#[path = \"x.rs.bk\"]\nmod x;\n", "x.rs.bk", "x.rs.bk"),
         ("mod linked;\n", "linked.rs", "linked.rs"),
     ] {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root, lib);
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let outside = elsewhere.path().join(target);
         std::fs::write(&outside, UNFORMED).expect("written");
         let pointed = if target == "mod.rs" {
@@ -1540,10 +1540,10 @@ fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
         ("crates", "a/src/lib.rs"),
         ("fuzz", "targets/x.rs"),
     ] {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root, UNFORMED);
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let outside = elsewhere.path().join(inside);
         std::fs::create_dir_all(outside.parent().expect("in a directory")).expect("made");
         std::fs::write(&outside, UNFORMED).expect("written");
@@ -1599,7 +1599,7 @@ fn what_is_no_run_s_in_the_runs_directory_is_named_each() {
 /// how to give one or the files.
 #[test]
 fn the_fix_writes_the_files_the_change_touches_against_its_base() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     atomos_testkit::repository::made(root, &["-b", "develop"]);
     let write = |path: &str, text: &str| {
@@ -1677,7 +1677,7 @@ fn the_fix_writes_the_files_the_change_touches_against_its_base() {
 /// and one whose finding no fix mends. Oracle: specification.
 #[test]
 fn the_patch_shown_is_the_fix_s_or_why_there_is_none() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let mut tree = atomos_conformance::Tree::new();
     let refused = "crates/a/src/refused.rs";
@@ -1740,7 +1740,7 @@ fn rustfmt_formats_in_the_workspace_s_edition() {
 /// codes).
 #[test]
 fn the_fix_ends_in_one_while_anything_is_left_or_unread() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
@@ -1776,7 +1776,7 @@ fn the_fix_ends_in_one_while_anything_is_left_or_unread() {
 /// finds no order in it.
 #[test]
 fn a_manifest_s_dependencies_out_of_order_show_the_patch_that_orders_them() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let path = "crates/atomos-a/Cargo.toml";
     let breaker = "[package]\nname = \"atomos-a\"\n\n[dependencies]\nzeta = 1\nalpha = 1\n";
     let fixed = "[package]\nname = \"atomos-a\"\n\n[dependencies]\nalpha = 1\nzeta = 1\n";
@@ -1821,7 +1821,7 @@ fn a_manifest_s_dependencies_out_of_order_show_the_patch_that_orders_them() {
 /// repository's root.
 #[test]
 fn the_paths_named_are_read_from_the_working_directory() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
     std::fs::write(root.join("crates/a/src/lib.rs"), "").expect("written");

@@ -576,7 +576,7 @@ fn a_locale_composes_by_its_own_table_where_it_has_one_else_by_the_common_one() 
 
 #[test]
 fn a_table_that_cannot_be_had_is_refused_with_its_place() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let missing = ComposeTable::for_locale(directory.path(), "C").expect_err("refused");
     assert!(
         matches!(&missing, composition::Error::Read(path, _) if path.ends_with("en_US.UTF-8/Compose")),

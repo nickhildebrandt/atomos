@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What only a test may build in (REQ-DEP-11): `tempfile`, a test's
-//! directory (decision 0052), is a development dependency, or a dependency
-//! of the test kits, the CI's driver and the manual's build, which no image
-//! ships. A program's own temporary directory and every file it replaces
-//! are `atomos_syscall_process`'s (CONTRIBUTING §5d rule 52).
+//! What only a test may build in (REQ-DEP-11): `proptest`, the property
+//! tests' generators (D-20261227-1953-7: it stays in the tests), is a
+//! development dependency, or a dependency of the test kits, the CI's
+//! driver and the manual's build, which no image ships. A test's directory
+//! and a program's are `atomos_syscall_process`'s `TemporaryDirectory`
+//! (CONTRIBUTING §5d rule 31), and every file a program replaces its
+//! `replacement` (§5d rule 52); `tempfile` is refused to every member by the
+//! bans (D-20261227-1953).
 //!
 //! Held over what Cargo resolved, every feature on: a member that builds
-//! `tempfile` in -- through a dependency of its own, a member in between, a
+//! `proptest` in -- through a dependency of its own, a member in between, a
 //! build script -- is found however it is reached, and a development
 //! dependency, which only the member's tests build, is not.
 
@@ -16,12 +19,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::metadata::{Metadata, Node};
 
 /// The package only a test may build in.
-pub const DEVELOPMENT_ONLY: &str = "tempfile";
+pub const DEVELOPMENT_ONLY: &str = "proptest";
 
 /// The members that may build it in: the test kits, which every crate has
 /// as a development dependency alone, the CI's driver and the program that
-/// runs it, and the manual's build, whose mdBook driver builds it in --
-/// none of them in an image (CONTRIBUTING §5's table: "never shipped").
+/// runs it, and the manual's build -- none of them in an image
+/// (CONTRIBUTING §5's table: "never shipped").
 pub const UNSHIPPED: [&str; 5] = [
     "atomos-ci",
     "atomos-desktop-testkit",
@@ -47,7 +50,7 @@ impl Carried {
     pub fn findings(&self, package: &str) -> Vec<String> {
         let carriers = self.carriers.iter().map(|carrier| {
             format!(
-                "{carrier} builds {package} in, which only a test may (decision 0052, REQ-DEP-11): a test's directory is a development dependency; a program's temporary directory and the files it replaces are atomos_syscall_process's (CONTRIBUTING §5d rule 52)"
+                "{carrier} builds {package} in, which only a test may (D-20261227-1953-7, REQ-DEP-11): the property tests' generators are a development dependency"
             )
         });
         let unresolved = self.unresolved.iter().map(|member| {
@@ -126,7 +129,7 @@ mod tests {
     use super::{Carried, DEVELOPMENT_ONLY, carried};
     use crate::deps::metadata::read;
 
-    /// A graph of `members` and `tempfile`, its edges `edges`: from, to,
+    /// A graph of `members` and `proptest`, its edges `edges`: from, to,
     /// and the kinds that declare it (`null` for `[dependencies]`).
     fn graph(members: &[&str], edges: &[(&str, &str, &str)]) -> crate::deps::metadata::Metadata {
         let mut names: Vec<&str> = members.to_vec();
@@ -260,7 +263,7 @@ mod tests {
         let findings = judged.findings(DEVELOPMENT_ONLY);
         assert_eq!(findings.len(), 3, "{findings:?}");
         assert!(
-            findings[0].starts_with("atomos-beta builds tempfile in, which only a test may"),
+            findings[0].starts_with("atomos-beta builds proptest in, which only a test may"),
             "{findings:?}"
         );
         for (finding, member) in findings[1..]
@@ -270,7 +273,7 @@ mod tests {
             assert_eq!(
                 finding,
                 &format!(
-                    "{member} is a member Cargo resolved no package or node for: whether it builds tempfile in could not be judged (REQ-DEP-8, REQ-DEP-11)"
+                    "{member} is a member Cargo resolved no package or node for: whether it builds proptest in could not be judged (REQ-DEP-8, REQ-DEP-11)"
                 )
             );
         }

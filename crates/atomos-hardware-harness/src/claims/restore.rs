@@ -507,7 +507,7 @@ mod tests {
         /// its rates are recorded for a gibibyte.
         #[test]
         fn a_file_written_to_its_bound_is_read_back_and_removed() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join(FILE);
             let record = measured(&path, 1_000 * MIB, 1_000 * MIB, &samples(3));
             assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
@@ -548,7 +548,7 @@ mod tests {
         /// removed.
         #[test]
         fn a_claim_that_cannot_write_says_why_and_removes_nothing_it_did_not_make() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = Machine::under(directory.path());
             let nowhere = run(&machine, &Settings::default());
             assert_eq!(nowhere.verdict, Verdict::Unmet, "{nowhere:?}");
@@ -593,7 +593,7 @@ mod tests {
         /// to remove.
         #[test]
         fn a_fault_and_a_refused_removal_are_said() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join(FILE);
             std::fs::write(&path, b"there").expect("written");
             let refused = made(&path).expect_err("made new only");
@@ -626,7 +626,7 @@ mod tests {
         /// holds nothing is said alike.
         #[test]
         fn a_file_put_in_the_name_is_neither_timed_nor_removed() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join(FILE);
             let mut file = made(&path).expect("made");
             std::fs::remove_file(&path).expect("unlinked, held by its descriptor");
@@ -654,7 +654,7 @@ mod tests {
         /// no file.
         #[test]
         fn a_run_given_no_time_writes_nothing_and_is_unmet() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join(FILE);
             let settings = Settings {
                 cycles: None,

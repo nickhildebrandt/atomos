@@ -18,11 +18,13 @@ use common::run;
 
 /// A directory of this test's own, named as a project is, in a parent of
 /// the test's own: the parent, and the directory.
-fn named_directory(name: &str) -> (tempfile::TempDir, PathBuf) {
-    let parent = tempfile::Builder::new()
-        .prefix(&format!("atomos-init-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn named_directory(
+    name: &str,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
+    let parent = atomos_testkit::directory!();
     let at = parent.path().join(name);
     std::fs::create_dir(&at).expect("a directory");
     (parent, at)

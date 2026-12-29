@@ -23,26 +23,6 @@ fn text(value: &str) -> Datum {
     Datum::Text(value.to_owned())
 }
 
-/// A directory of this test's own, so two tests cannot see each other's files,
-/// and gone when the test is: every run of the suite made two dozen more.
-struct Beside(tempfile::TempDir);
-
-impl std::ops::Deref for Beside {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        self.0.path()
-    }
-}
-
-fn beside(named: &str) -> Beside {
-    Beside(
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-variables-{named}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own"),
-    )
-}
-
 /// The file's variables, as `declared` reads them.
 fn declared(source: &str) -> Vec<Spanned<Variable>> {
     atomos_config::schema::variables::declared("gw.yaml", source).expect("the list reads")
@@ -74,8 +54,8 @@ fn machine_read_with(
 fn a_literal_a_file_and_a_command_all_end_up_as_values() {
     // §14b's three sources; technique: partition (a literal, a file, a
     // command); oracle: each value and the source the log names for it.
-    let directory = beside("three");
-    std::fs::write(directory.join("VERSION"), "2.4.1\n").expect("a file to read");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("VERSION"), "2.4.1\n").expect("a file to read");
 
     let resolved = resolve(
         "\
@@ -87,7 +67,7 @@ variables:
   - name: printed
     command: [/bin/echo, one, two]
 ",
-        &directory,
+        directory.path(),
     );
 
     assert_eq!(resolved.values["written"], text("in the file"));
@@ -121,8 +101,8 @@ fn a_command_runs_where_it_was_told_to_and_nowhere_else() {
     // §15.7 (the configuration's own directory unless the declaration names
     // another); technique: partition (no working directory, one named);
     // oracle: what `pwd` printed.
-    let directory = beside("working-directory");
-    std::fs::create_dir_all(directory.join("source")).expect("a subdirectory");
+    let directory = atomos_testkit::directory!();
+    std::fs::create_dir_all(directory.path().join("source")).expect("a subdirectory");
 
     let resolved = resolve(
         "\
@@ -133,7 +113,7 @@ variables:
     command: [/bin/pwd]
     working_directory: source
 ",
-        &directory,
+        directory.path(),
     );
 
     let Datum::Text(here) = &resolved.values["here"] else {
@@ -145,6 +125,7 @@ variables:
     assert!(
         here.ends_with(
             directory
+                .path()
                 .file_name()
                 .expect("a name")
                 .to_str()
@@ -166,7 +147,7 @@ fn a_command_runs_in_a_fixed_environment_and_inherits_nothing() {
     // variable it is asked for is not there, and `HOME` is in every environment a
     // build is started from -- so asking for it and *failing* is what "inherits
     // nothing" looks like from the outside.
-    let directory = beside("environment");
+    let directory = atomos_testkit::directory!();
     assert!(
         std::env::var_os("HOME").is_some(),
         "this test needs an environment to not inherit"
@@ -181,7 +162,7 @@ variables:
     command: [/usr/bin/printenv, HOME]
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("nothing this process holds is in the child");
@@ -199,7 +180,7 @@ variables:
   - name: locale
     command: [/usr/bin/printenv, LC_ALL]
 ",
-        &directory,
+        directory.path(),
     );
     assert_eq!(locale.values["locale"], text("C.UTF-8"));
 }
@@ -212,14 +193,14 @@ fn a_command_that_would_ask_a_question_reads_end_of_file() {
     // A build that stops on a prompt hangs in somebody's pipeline at three in
     // the morning. Standard input is closed rather than inherited, so a program
     // that reads it gets nothing and finishes.
-    let directory = beside("no-question");
+    let directory = atomos_testkit::directory!();
     let resolved = resolve(
         "\
 variables:
   - name: asked
     command: [/usr/bin/cat]
 ",
-        &directory,
+        directory.path(),
     );
     assert_eq!(resolved.values["asked"], text(""));
 }
@@ -229,7 +210,7 @@ fn a_command_that_fails_stops_the_build_and_says_what_it_said() {
     // §14b (a refusal before anything is built) and §6 (where); technique:
     // error guessing (a command that exits non-zero); oracle: the message's
     // place, command, standard error and consequence.
-    let directory = beside("failing");
+    let directory = atomos_testkit::directory!();
     let refused = variables::resolve(
         "gw.yaml",
         &declared(
@@ -239,7 +220,7 @@ variables:
     command: [/bin/ls, /nowhere/at/all]
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("a command that fails is a build that does not start");
@@ -261,7 +242,7 @@ variables:
 fn a_program_that_is_not_there_is_named_rather_than_guessed_at() {
     // §15.7 (no PATH lookup); technique: error guessing (a program that does
     // not exist); oracle: the message naming it and the rule.
-    let directory = beside("absent");
+    let directory = atomos_testkit::directory!();
     let error = variables::resolve(
         "gw.yaml",
         &declared(
@@ -271,7 +252,7 @@ variables:
     command: [/usr/bin/atomos-no-such-program, --version]
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("a program that does not exist");
@@ -291,7 +272,7 @@ fn a_directory_that_is_not_one_is_said_rather_than_the_program() {
     //
     // And pointed at where the directory is written, not where the program is:
     // the program is fine.
-    let directory = beside("nowhere");
+    let directory = atomos_testkit::directory!();
     let error = variables::resolve(
         "gw.yaml",
         &declared(
@@ -302,7 +283,7 @@ variables:
     working_directory: ./nowhere
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("nowhere to run");
@@ -318,10 +299,10 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
     //
     // A named pipe opened for reading waits for a writer that never comes,
     // and a device gives for as long as it likes: neither is a value.
-    let directory = beside("not-a-file");
+    let directory = atomos_testkit::directory!();
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
-        directory.join("pipe"),
+        directory.path().join("pipe"),
         atomos_syscall::fs::FileType::Fifo,
         atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
@@ -331,7 +312,7 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
         let error = variables::resolve(
             "gw.yaml",
             &declared(&format!("variables:\n  - name: v\n    file: {path}\n")),
-            &directory,
+            directory.path(),
             None,
         )
         .expect_err("not a file");
@@ -350,8 +331,8 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
     // A file a byte past the bound, and a command that prints without end:
     // neither is held until the memory runs out, and the command is stopped
     // rather than waited for.
-    let directory = beside("too-much");
-    std::fs::File::create(directory.join("large"))
+    let directory = atomos_testkit::directory!();
+    std::fs::File::create(directory.path().join("large"))
         .and_then(|file| file.set_len((16 << 20) + 1))
         .expect("a large file");
     let started = std::time::Instant::now();
@@ -369,7 +350,7 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
         let error = variables::resolve(
             "gw.yaml",
             &declared(&format!("variables:\n  - name: v\n    {source}\n")),
-            &directory,
+            directory.path(),
             None,
         )
         .expect_err("more than a value");
@@ -387,8 +368,8 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
 fn a_value_of_exactly_the_bound_is_a_value() {
     // The 16 MiB bound on a value; technique: boundary (exactly the bound)
     // over a file and a command; oracle: the length of the value held.
-    let directory = beside("the-bound");
-    std::fs::File::create(directory.join("bound"))
+    let directory = atomos_testkit::directory!();
+    std::fs::File::create(directory.path().join("bound"))
         .and_then(|file| file.set_len(16 << 20))
         .expect("a file of the bound");
     for source in [
@@ -397,7 +378,7 @@ fn a_value_of_exactly_the_bound_is_a_value() {
     ] {
         let resolved = resolve(
             &format!("variables:\n  - name: v\n    {source}\n"),
-            &directory,
+            directory.path(),
         );
         let Datum::Text(held) = &resolved.values["v"] else {
             panic!("{source}: {:?}", resolved.how);
@@ -410,7 +391,7 @@ fn a_value_of_exactly_the_bound_is_a_value() {
 fn a_file_that_cannot_be_read_names_the_file_and_the_variable() {
     // §6; technique: error guessing (a file that is not there); oracle: the
     // place of `file`, the variable and the path in the message.
-    let directory = beside("unreadable");
+    let directory = atomos_testkit::directory!();
     let error = variables::resolve(
         "gw.yaml",
         &declared(
@@ -420,7 +401,7 @@ variables:
     file: VERSION
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("there is no such file");
@@ -435,15 +416,15 @@ fn output_with_several_lines_is_one_text_value() {
     // Q-069 (a value with line breaks is a value); technique: partition
     // (several lines); oracle: the value, whole, and the log's line for it,
     // which says where it came from and no value (REQ-BUILD-717).
-    let directory = beside("several-lines");
-    std::fs::write(directory.join("HOSTS"), "alpha\nbeta\ngamma\n").expect("a file");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("HOSTS"), "alpha\nbeta\ngamma\n").expect("a file");
     let resolved = resolve(
         "\
 variables:
   - name: hosts
     file: HOSTS
 ",
-        &directory,
+        directory.path(),
     );
     assert_eq!(resolved.values["hosts"], text("alpha\nbeta\ngamma"));
     assert_eq!(resolved.how[0].said(), "read from the file HOSTS");
@@ -459,7 +440,7 @@ fn a_number_is_detected_only_where_it_would_print_the_same() {
     // becomes one -- and nothing else does, so that `${value}` inside text
     // always puts in exactly what the command said: `0123` would print as
     // 123, so it stays text.
-    let directory = beside("numbers");
+    let directory = atomos_testkit::directory!();
     for (file, contents) in [
         ("WHOLE", "16\n"),
         ("NEGATIVE", "-3\n"),
@@ -469,7 +450,7 @@ fn a_number_is_detected_only_where_it_would_print_the_same() {
         ("VERSION", "2.4.1\n"),
         ("TRAILING", "1.50\n"),
     ] {
-        std::fs::write(directory.join(file), contents).expect("a file");
+        std::fs::write(directory.path().join(file), contents).expect("a file");
     }
     let resolved = resolve(
         "\
@@ -482,7 +463,7 @@ variables:
   - { name: version, file: VERSION }
   - { name: trailing, file: TRAILING }
 ",
-        &directory,
+        directory.path(),
     );
     assert_eq!(resolved.values["whole"], Datum::Number(16));
     assert_eq!(resolved.values["negative"], Datum::Number(-3));
@@ -501,15 +482,15 @@ fn a_small_decimal_is_put_into_text_and_recorded_as_the_command_printed_it() {
     // holds the digits that were printed. Technique: boundary (a decimal
     // whose shortest form has an exponent, `1e-5`); oracle: the description,
     // `v0.00001`, and the value a record writes, read back as itself.
-    let directory = beside("small");
-    std::fs::write(directory.join("SMALL"), "0.00001\n").expect("a file");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("SMALL"), "0.00001\n").expect("a file");
     let source = "\
 variables:
   - name: small
     file: SMALL
 description: \"v${small}\"
 ";
-    let resolved = resolve(source, &directory);
+    let resolved = resolve(source, directory.path());
     assert_eq!(resolved.values["small"], Datum::Decimal(0.00001));
     assert_eq!(
         variables::recalled(&variables::recorded(&resolved.how[0].value)),
@@ -527,7 +508,7 @@ fn the_values_resolved_are_the_ones_the_machine_s_file_is_read_with() {
     // Decision 0282 T2 (a value inside text, and a list as the whole of a
     // value); technique: partition (spliced, whole); oracle: the machine's
     // file as read -- its description, its packages and the names it used.
-    let directory = beside("substituted");
+    let directory = atomos_testkit::directory!();
     let source = "\
 variables:
   - name: who
@@ -537,7 +518,7 @@ variables:
 description: \"gw, ${who}\"
 packages: ${tools}
 ";
-    let resolved = resolve(source, &directory);
+    let resolved = resolve(source, directory.path());
     let file = machine_read_with(source, &resolved.values);
     assert_eq!(
         file.description.as_ref().map(|d| d.value.as_str()),
@@ -564,11 +545,11 @@ fn what_a_command_or_a_file_gives_is_data_never_substituted_again() {
     // description is that text, as it was given, and nothing but the
     // variable itself is used. Substituted again, the `${x}` would be
     // refused as a variable no file declares.
-    let directory = beside("data");
+    let directory = atomos_testkit::directory!();
     let given = "${x} {{ x }} {% if %}";
-    std::fs::write(directory.join("given.txt"), given).expect("written");
+    std::fs::write(directory.path().join("given.txt"), given).expect("written");
     std::fs::write(
-        directory.join("given.yaml"),
+        directory.path().join("given.yaml"),
         format!("{}\n", atomos_json::to_string(given).expect("text")),
     )
     .expect("written");
@@ -583,7 +564,7 @@ fn what_a_command_or_a_file_gives_is_data_never_substituted_again() {
         let source = format!(
             "variables:\n  - name: given\n    {declaration}\ndescription: \"${{given}}\"\n"
         );
-        let resolved = resolve(&source, &directory);
+        let resolved = resolve(&source, directory.path());
         assert_eq!(resolved.values["given"], text(given), "{way}");
         let file = machine_read_with(&source, &resolved.values);
         assert_eq!(
@@ -653,7 +634,7 @@ fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
     // variables are part of what the configuration *is*, so a changed value
     // reaches the cache key of everything derived from it without the cache
     // knowing that variables exist.
-    let directory = beside("keys");
+    let directory = atomos_testkit::directory!();
     let of = |value: &str| {
         let source = format!(
             "\
@@ -667,7 +648,7 @@ variables:
 description: \"${{who}}\"
 "
         );
-        let resolved = resolve(&source, &directory);
+        let resolved = resolve(&source, directory.path());
         let alone = project::lone("gw").expect("the project of one machine");
         let file = machine_read_with(&source, &resolved.values);
         let config = project::assemble_every(
@@ -709,12 +690,12 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     // reach a build through the command line. They can reach this function
     // through a caller that skipped the check, and a guess there would be a
     // value nobody wrote -- so both are refusals.
-    let directory = beside("unchecked");
+    let directory = atomos_testkit::directory!();
     let mut sourceless = declared("variables:\n  - name: nothing\n    value: 1\n");
     for variable in &mut sourceless {
         variable.value.value = None;
     }
-    let error = variables::resolve("gw.yaml", &sourceless, &directory, None)
+    let error = variables::resolve("gw.yaml", &sourceless, directory.path(), None)
         .expect_err("a variable with no source");
     assert!(
         error.to_string().contains("nothing"),
@@ -732,7 +713,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     for variable in &mut empty {
         variable.value.command = Some(Vec::new());
     }
-    let error = variables::resolve("gw.yaml", &empty, &directory, None)
+    let error = variables::resolve("gw.yaml", &empty, directory.path(), None)
         .expect_err("a command with no program in it");
     assert!(
         error.to_string().contains("empty"),
@@ -748,7 +729,7 @@ fn output_that_is_not_text_is_refused_as_such() {
     //
     // A value goes into a YAML file and from there into an image. Bytes that are
     // not text would be a value nobody can read in a file everybody reads.
-    let directory = beside("not-text");
+    let directory = atomos_testkit::directory!();
     let error = variables::resolve(
         "gw.yaml",
         &declared(
@@ -758,7 +739,7 @@ variables:
     command: [/usr/bin/printf, \"\\\\377\"]
 ",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("not UTF-8");
@@ -773,7 +754,7 @@ fn every_kind_of_literal_is_a_value_and_a_line_of_the_log() {
     // truth, a decimal, a table, a list of tables); oracle: each value, and
     // the log's line for it in the order declared -- a literal, and no value
     // (REQ-BUILD-717).
-    let directory = beside("literals");
+    let directory = atomos_testkit::directory!();
     let resolved = resolve(
         "\
 variables:
@@ -788,7 +769,7 @@ variables:
       - { name: ada }
       - { name: grace }
 ",
-        &directory,
+        directory.path(),
     );
     let named = |name: &str| Datum::Table(BTreeMap::from([("name".to_owned(), text(name))]));
     assert_eq!(resolved.values["enabled"], Datum::Truth(true));
@@ -828,8 +809,8 @@ fn structured_output_becomes_a_table_or_a_list() {
     // kinds, and the log's line for it, which says where it came from.
     //
     // Machine-readable output is a value, not a string to cut up by hand.
-    let directory = beside("structured");
-    std::fs::write(directory.join("hosts.yaml"), "- alpha\n- beta\n").expect("a file");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("hosts.yaml"), "- alpha\n- beta\n").expect("a file");
     let resolved = resolve(
         "\
 variables:
@@ -840,7 +821,7 @@ variables:
     file: hosts.yaml
     parse: yaml
 ",
-        &directory,
+        directory.path(),
     );
     // The version is text in what the command printed, and stays text.
     assert_eq!(
@@ -876,12 +857,12 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
     //
     // A broken answer is an error where it happened, naming what gave it --
     // not a mystery three files later.
-    let directory = beside("unparsable");
+    let directory = atomos_testkit::directory!();
     for printed in ["{\"broken\":", ""] {
         let source = format!(
             "variables:\n  - name: info\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
         );
-        let error = variables::resolve("gw.yaml", &declared(&source), &directory, None)
+        let error = variables::resolve("gw.yaml", &declared(&source), directory.path(), None)
             .expect_err("not a value YAML can hold");
         let said = error.to_string();
         assert!(said.starts_with("gw.yaml:4:12: "), "at `parse`: {said}");
@@ -904,7 +885,7 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         &declared(
             "variables:\n  - name: info\n    command: [/usr/bin/printf, '[1, ~]']\n    parse: yaml\n",
         ),
-        &directory,
+        directory.path(),
         None,
     )
     .expect_err("a null is no value");
@@ -964,8 +945,8 @@ const VERSION: &str = "{major: 2, ratio: 1.5, names: [a, b], stable: true}\n";
 /// differs; a literal is the configuration's.
 #[test]
 fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest() {
-    let directory = beside("from-a-record");
-    std::fs::write(directory.join("VERSION"), VERSION).expect("the file");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("VERSION"), VERSION).expect("the file");
     // The program is not there: run, it is an error.
     let record = [
         recorded(
@@ -980,7 +961,7 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
         variables::resolve(
             "gw.yaml",
             &declared(NOTHING_TO_RUN),
-            &directory,
+            directory.path(),
             Some(record),
         )
     };
@@ -1020,7 +1001,7 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
     // Another file than the record's build read: refused at `file:`,
     // naming both digests.
     let changed = "{major: 3}\n";
-    std::fs::write(directory.join("VERSION"), changed).expect("the file changed");
+    std::fs::write(directory.path().join("VERSION"), changed).expect("the file changed");
     let sha256 = |bytes: &str| hex::encode(atomos_cryptography::digest::content(bytes.as_bytes()));
     assert_eq!(
         resolve(&record).expect_err("another file").to_string(),
@@ -1036,7 +1017,7 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
     // before it is parsed, so refused as another file, naming both -- not
     // as YAML that does not read.
     let broken = "{major: [\n";
-    std::fs::write(directory.join("VERSION"), broken).expect("the file broken");
+    std::fs::write(directory.path().join("VERSION"), broken).expect("the file broken");
     assert_eq!(
         resolve(&record).expect_err("another file").to_string(),
         format!(
@@ -1048,16 +1029,16 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
         )
     );
     // And none: the file is read, as it is the project's source.
-    std::fs::remove_file(directory.join("VERSION")).expect("the file gone");
+    std::fs::remove_file(directory.path().join("VERSION")).expect("the file gone");
     assert!(matches!(
         *resolve(&record).expect_err("no file").error,
         variables::Error::Unreadable { .. }
     ));
     // Without the record, the same block runs the command, which is not
     // there.
-    std::fs::write(directory.join("VERSION"), VERSION).expect("the file again");
+    std::fs::write(directory.path().join("VERSION"), VERSION).expect("the file again");
     assert!(matches!(
-        *variables::resolve("gw.yaml", &declared(NOTHING_TO_RUN), &directory, None)
+        *variables::resolve("gw.yaml", &declared(NOTHING_TO_RUN), directory.path(), None)
             .expect_err("run")
             .error,
         variables::Error::Unstartable { .. }
@@ -1071,14 +1052,14 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
 /// declaration, naming both origins and no value.
 #[test]
 fn a_build_from_a_record_refuses_a_variable_the_record_does_not_name_so() {
-    let directory = beside("not-as-recorded");
+    let directory = atomos_testkit::directory!();
     let refused = |record: &[atomos_engine::manifest::Variable]| {
         variables::resolve(
             "gw.yaml",
             &declared(
                 "variables:\n  - name: revision\n    command: [/usr/bin/git, rev-parse, HEAD]\n",
             ),
-            &directory,
+            directory.path(),
             Some(record),
         )
         .expect_err("refused")
@@ -1139,11 +1120,11 @@ fn a_private_key() -> String {
 /// one holding a key is no value of the record.
 #[test]
 fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault() {
-    let directory = beside("keyed");
+    let directory = atomos_testkit::directory!();
     let key = a_private_key();
-    std::fs::write(directory.join("site.key"), &key).expect("the file");
+    std::fs::write(directory.path().join("site.key"), &key).expect("the file");
     let refused = |source: &str, record: Option<&[atomos_engine::manifest::Variable]>| {
-        let error = variables::resolve("gw.yaml", &declared(source), &directory, record)
+        let error = variables::resolve("gw.yaml", &declared(source), directory.path(), record)
             .expect_err("refused");
         assert!(
             matches!(*error.error, variables::Error::Keyed { .. }),
@@ -1167,7 +1148,7 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     assert!(!said.contains("not-a-key"), "the key is not said: {said}");
     let command = format!(
         "variables:\n  - name: tls\n    command: [/usr/bin/cat, {}]\n",
-        directory.join("site.key").display()
+        directory.path().join("site.key").display()
     );
     let said = refused(&command, None);
     assert!(
@@ -1176,7 +1157,10 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     );
     // Taken from a record that names it -- one changed by hand, as no
     // build writes one -- the same.
-    let from = format!("/usr/bin/cat {}", directory.join("site.key").display());
+    let from = format!(
+        "/usr/bin/cat {}",
+        directory.path().join("site.key").display()
+    );
     refused(
         &command,
         Some(&[recorded("tls", &from, atomos_json::json!(key))]),
@@ -1191,7 +1175,7 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     );
     // A file is the project's source, and its record its digest: read.
     let file = "variables:\n  - name: tls\n    file: site.key\n";
-    let resolved = variables::resolve("gw.yaml", &declared(file), &directory, None)
+    let resolved = variables::resolve("gw.yaml", &declared(file), directory.path(), None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(resolved.values["tls"], text(key.trim_end()));
     let written = variables::written("gw.yaml", &resolved.how[0]);
@@ -1209,8 +1193,8 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
 #[test]
 fn the_log_names_each_variable_and_where_it_came_from_and_never_its_value() {
     let heard = atomos_testkit::heard::listen();
-    let directory = beside("logged");
-    std::fs::write(directory.join("SECRET"), "file-value-qx7\n").expect("the file");
+    let directory = atomos_testkit::directory!();
+    std::fs::write(directory.path().join("SECRET"), "file-value-qx7\n").expect("the file");
     let source = "\
 variables:
   - name: logged-literal
@@ -1220,15 +1204,20 @@ variables:
   - name: logged-command
     command: [/usr/bin/printf, '%s%s', command-, value-qx7]
 ";
-    let resolved = variables::resolve("gw.yaml", &declared(source), &directory, None)
+    let resolved = variables::resolve("gw.yaml", &declared(source), directory.path(), None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let record: Vec<_> = resolved
         .how
         .iter()
         .map(|filled| variables::written("gw.yaml", filled))
         .collect();
-    variables::resolve("gw.yaml", &declared(source), &directory, Some(&record))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    variables::resolve(
+        "gw.yaml",
+        &declared(source),
+        directory.path(),
+        Some(&record),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let logged: Vec<String> = heard
         .heard()
         .into_iter()

@@ -1152,11 +1152,8 @@ fn a_ceiling_on_open_files_below_a_program_s_fewest_is_refused() {
 ///
 /// Answers what it printed, and its complaints about the units' own files.
 /// `test` names the directory, since the tests of one process run side by side.
-fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-{test}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn systemd_reads(services: &[Service]) -> (String, Vec<String>) {
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut wanted = Vec::new();
     for service in services {
@@ -1256,7 +1253,7 @@ fn systemd_reads_every_word_the_way_it_was_written() {
             )
         })
         .collect();
-    let (printed, complaints) = systemd_reads("words", &services);
+    let (printed, complaints) = systemd_reads(&services);
     assert!(
         complaints.is_empty(),
         "systemd complained:\n{}",
@@ -1291,7 +1288,7 @@ fn systemd_reads_every_word_the_way_it_was_written() {
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_every_field_the_way_it_was_written() {
     let services = awkward_fields();
-    let (printed, complaints) = systemd_reads("fields", &services);
+    let (printed, complaints) = systemd_reads(&services);
     assert!(
         complaints.is_empty(),
         "systemd complained:\n{}",
@@ -1555,7 +1552,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
     // cannot parse, is a line it ignores with a warning -- and an ignored
     // hardening directive is a service running without it.
     let shapes = every_shape();
-    let (printed, complaints) = systemd_reads("shapes", &shapes);
+    let (printed, complaints) = systemd_reads(&shapes);
     assert!(
         complaints.is_empty(),
         "systemd complained:\n{}",
@@ -1571,10 +1568,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
 
     // And `systemd-analyze verify`, which asks more of a unit than loading it:
     // that what it runs is there, and that what it depends on exists.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-verify-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let files: Vec<std::path::PathBuf> = shapes
         .iter()
@@ -2191,10 +2185,7 @@ fn a_directory_in_memory_that_cannot_be_said_is_refused() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-in-memory-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     std::fs::write(
         directory.join("var-lib-atomos\\x2dkiosk.mount"),
@@ -2247,10 +2238,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
     // told of the disk (the effect stage, 2026-12-21) -- and the mount has
     // no job timeout of its own; nothing in it makes a cycle.
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-device-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
@@ -2339,10 +2327,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
     // so that a pool that did not import keeps Kea down rather than
     // starting it over a place in memory that the dataset would hide.
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-kept-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     let mount = "var-lib-kea.mount";
@@ -2413,10 +2398,7 @@ fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records(
     // oracle: systemd's own dependency table of the timer.
     use atomos_config::state::TIMERS;
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-records-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     let mount = format!("{}.mount", escaped_path(TIMERS.path));
@@ -2484,10 +2466,7 @@ fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records(
 #[test]
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_change_as_it_was_written() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-changed-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let drop_ins = directory.join("sshd-keygen.service.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");

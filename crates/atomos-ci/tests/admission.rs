@@ -349,7 +349,7 @@ fn release_the_next(directory: &Path, released: &mut Vec<String>) {
 /// history keeps what it reserved.
 #[test]
 fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let deadline = Timeout::Start.duration();
     let mut released = Vec::new();
@@ -406,7 +406,7 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_
 /// ended, 124.
 #[test]
 fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let second = Duration::from_secs(1);
     // Room for one machine of 4096 MiB beside the other two tests' machine
@@ -468,7 +468,7 @@ fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
 /// that waited for it is granted only then.
 #[test]
 fn the_memory_of_a_killed_test_s_machine_is_given_back_and_only_then_granted_again() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let began = std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -534,7 +534,7 @@ fn the_memory_of_a_killed_test_s_machine_is_given_back_and_only_then_granted_aga
 /// waiting without end.
 #[test]
 fn a_wait_only_for_what_other_runs_hold_counts_against_the_deadline() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     // A host of 8 GiB, another run holding all but one of them.
     let (came, _) = run_admitted(
@@ -561,7 +561,7 @@ fn a_wait_only_for_what_other_runs_hold_counts_against_the_deadline() {
 /// its red; the one that ended before keeps what it reserved.
 #[test]
 fn a_kill_in_a_window_two_tests_share_keeps_neither_s_peak() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let deadline = Timeout::Start.duration();
     let (came, _) = run_admitted(

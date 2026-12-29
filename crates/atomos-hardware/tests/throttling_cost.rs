@@ -148,7 +148,7 @@ fn a_reading_of_the_hardware_s_throttling() {
             timed(Path::new("/"), Gpus::Every)
         )
     );
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     laptop(root.path());
     println!(
         "{}",

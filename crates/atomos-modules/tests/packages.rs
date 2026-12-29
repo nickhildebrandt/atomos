@@ -442,7 +442,7 @@ fn what_the_sandbox_produced_is_what_the_image_became() {
 /// of its own, its `/var/log` and `/var/cache` a `tmpfs` each. What the
 /// script printed, its status, and what `/var/log` held after it.
 fn fontconfig_configured(fc_cache: &str) -> (String, i32, String) {
-    let directory = common::directory("fontconfig");
+    let directory = atomos_testkit::directory!();
     let stand_in = directory.path().join("bin");
     std::fs::create_dir(&stand_in).expect("a directory for the stand-in");
     atomos_testkit::executable::write(stand_in.join("fc-cache"), fc_cache, 0o755);

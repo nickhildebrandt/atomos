@@ -14,14 +14,6 @@ use atomos_testkit::run::Run;
 /// The program cargo built for these tests.
 const XTASK: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
-/// A directory of the test's own (§5d rule 31), named after `name`.
-fn place(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-frametrace-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// What a run of the program ended with and said.
 struct Ran {
     code: Option<i32>,
@@ -91,7 +83,7 @@ fn tracefs(directory: &Path) -> PathBuf {
 
 #[test]
 fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
-    let directory = place("recorder");
+    let directory = atomos_testkit::directory!();
     let root = tracefs(directory.path());
     let tracefs = root.to_str().expect("UTF-8");
     let start = harness(["start", "--tracefs", tracefs, "--buffer-kib", "4096"]);
@@ -178,7 +170,7 @@ fn the_recorder_sets_the_trace_up_marks_it_and_takes_away_what_it_set() {
 
 #[test]
 fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
-    let directory = place("unwritable");
+    let directory = atomos_testkit::directory!();
     let missing = directory.path().join("nowhere");
     let start = harness(["start", "--tracefs", missing.to_str().expect("UTF-8")]);
     assert_eq!(start.code, Some(2));
@@ -278,7 +270,7 @@ fn a_tracefs_the_recorder_cannot_write_or_read_is_said_with_its_file() {
 
 #[test]
 fn a_mark_the_kernel_refuses_leaves_no_recording_on() {
-    let directory = place("markless");
+    let directory = atomos_testkit::directory!();
     // `trace_marker` refuses writes once tracing is off, or where the
     // `markers` option is off.
     let root = tracefs(directory.path());
@@ -328,7 +320,7 @@ fn a_mark_the_kernel_refuses_leaves_no_recording_on() {
 #[test]
 fn a_stop_where_the_probes_group_is_gone_takes_away_the_rest() {
     // The kernel removes a group's directory with its last probe.
-    let directory = place("groupless");
+    let directory = atomos_testkit::directory!();
     let root = tracefs(directory.path());
     std::fs::remove_dir_all(root.join("events/frametrace")).expect("removed");
     written(&root, "kprobe_events", "");
@@ -350,7 +342,7 @@ fn a_stop_where_the_probes_group_is_gone_takes_away_the_rest() {
 
 #[test]
 fn a_trigger_s_name_the_trace_cannot_carry_is_refused() {
-    let directory = place("name");
+    let directory = atomos_testkit::directory!();
     let root = tracefs(directory.path());
     let mark = harness([
         "mark",
@@ -442,7 +434,7 @@ fn batch(directory: &Path, invalid: usize, dropped: usize) -> Vec<String> {
 
 #[test]
 fn a_clean_batch_passes_and_says_its_frames() {
-    let directory = place("clean");
+    let directory = atomos_testkit::directory!();
     let traces = batch(directory.path(), 0, 0);
     let judged = harness(
         [
@@ -477,7 +469,7 @@ fn a_clean_batch_passes_and_says_its_frames() {
 
 #[test]
 fn a_dropped_frame_fails_a_gated_batch_and_is_said_in_a_recorded_one() {
-    let directory = place("dropped");
+    let directory = atomos_testkit::directory!();
     let traces = batch(directory.path(), 0, 2);
     let gated = harness(judging().chain(traces.clone()));
     assert_eq!(gated.code, Some(1));
@@ -514,7 +506,7 @@ fn a_dropped_frame_fails_a_gated_batch_and_is_said_in_a_recorded_one() {
 
 #[test]
 fn a_run_with_a_mode_set_is_judged_without_the_frame_after_it() {
-    let directory = place("retimed");
+    let directory = atomos_testkit::directory!();
     // From the sixth blank on, every blank comes 5 ms later than the
     // period says.
     let mut scene = Scene::new();
@@ -554,7 +546,7 @@ fn a_run_with_a_mode_set_is_judged_without_the_frame_after_it() {
 
 #[test]
 fn a_noisy_batch_asks_to_run_again_and_a_failed_scene_fails() {
-    let directory = place("noisy");
+    let directory = atomos_testkit::directory!();
     let noisy = harness(judging().chain(batch(directory.path(), 3, 0)));
     assert_eq!(noisy.code, Some(75), "{}", noisy.stdout);
     assert!(
@@ -582,7 +574,7 @@ fn a_noisy_batch_asks_to_run_again_and_a_failed_scene_fails() {
 
 #[test]
 fn a_trace_that_does_not_read_is_said_with_its_line() {
-    let directory = place("malformed");
+    let directory = atomos_testkit::directory!();
     let path = written(directory.path(), "bad.trace", "no header\n");
     let judged = harness(judging().chain([path.to_str().expect("UTF-8").to_owned()]));
     assert_eq!(judged.code, Some(2));
@@ -645,7 +637,7 @@ fn moving(early_us: i64, late_us: i64) -> Scene {
 /// refresh and a millisecond; the handlers judged in each trace given).
 #[test]
 fn input_to_latch_is_held_to_its_budget() {
-    let directory = place("latency");
+    let directory = atomos_testkit::directory!();
     // The cursor's commits 4 ms before each blank: a motion 5 ms before a
     // blank latches at it, one 3 ms before at the next.
     let quick = written(directory.path(), "quick.trace", &moving(5_000, 30).text());
@@ -751,7 +743,7 @@ fn two_outputs(directory: &Path) -> PathBuf {
 
 #[test]
 fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
-    let directory = place("idle");
+    let directory = atomos_testkit::directory!();
     let mut quiet = Scene::new();
     quiet
         .mark(Scene::blank_us(0), "frametrace start")
@@ -815,7 +807,7 @@ fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
 /// trace the scene wrote, which the records are held to.
 #[test]
 fn the_compositor_s_records_are_held_to_the_trace() {
-    let directory = place("records");
+    let directory = atomos_testkit::directory!();
     let scene = Scene::animation(&[true; 3], 4_000, 30);
     let trace = written(directory.path(), "run.trace", &scene.text());
     let record = |index: u32, time_us: i64| Record {

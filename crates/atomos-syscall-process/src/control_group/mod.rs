@@ -488,8 +488,10 @@ mod tests {
     }
 
     /// A stand-in hierarchy: `own` is the group `/proc/self/cgroup` names.
-    fn stand_in(listed: &str) -> (tempfile::TempDir, Hierarchy) {
-        let root = tempfile::tempdir().expect("a directory");
+    fn stand_in(listed: &str) -> (crate::temporary::TemporaryDirectory, Hierarchy) {
+        let root =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let hierarchy = Hierarchy {
             mount: root.path().join("groups"),
             processes: root.path().join("processes"),
@@ -655,7 +657,9 @@ mod tests {
             unread.to_string(),
             "/sys/fs/cgroup/x/cgroup.procs: `x` is no process's ID"
         );
-        let root = tempfile::tempdir().expect("a directory");
+        let root =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let group = Group::at(root.path());
         std::fs::write(
             root.path().join("cpu.stat"),
@@ -728,7 +732,8 @@ mod tests {
     /// pages on its reclaim lists and its reclaimable slab.
     #[test]
     fn what_a_group_has_left_is_its_bound_less_what_the_kernel_cannot_take_back() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let gate = Group::at(at.path().join("gate.slice"));
         memory(
             gate.path(),
@@ -781,7 +786,8 @@ mod tests {
     /// says nothing its reader takes is named, never taken for room.
     #[test]
     fn a_memory_file_that_cannot_be_read_or_says_nothing_is_named() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let group = Group::at(at.path().join("g"));
         memory(group.path(), "64", 8, "anon 1\nfile 2\n");
         let stat = group.path().join("memory.stat");
@@ -832,7 +838,8 @@ mod tests {
     /// bound above them; the file "exists on non-root cgroups").
     #[test]
     fn every_bound_from_the_group_to_the_root_is_read_the_nearest_first() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let mount = at.path().join("groups");
         let user = mount.join("user.slice");
         let account = user.join("user-1036.slice");
@@ -882,7 +889,8 @@ mod tests {
     /// its bound is read.
     #[test]
     fn the_root_of_a_control_group_namespace_is_a_bounded_group() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let mount = at.path().join("groups");
         laid(&mount, Some("8589934592"));
         let inner = mount.join("inner.scope");
@@ -911,7 +919,8 @@ mod tests {
     /// naming its file, never taken for none.
     #[test]
     fn a_bound_that_cannot_be_read_is_named_and_never_taken_for_none() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let mount = at.path().join("groups");
         let slice = mount.join("gate.slice");
         let run = slice.join("run.scope");
@@ -1029,7 +1038,7 @@ mod tests {
         fn the_bounds_are_read_exactly_where_every_bound_can_be(
             chain in proptest::collection::vec(a_laid(), 1..7),
         ) {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
             let mount = at.path().join("groups");
             laid(&mount, None);
             std::fs::write(mount.join("cgroup.controllers"), "memory\n").expect("root");

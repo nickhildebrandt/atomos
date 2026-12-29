@@ -103,7 +103,7 @@ mod tests {
     /// Verifies: REQ-BOOT-87. Technique: scenario. Oracle: relation.
     #[test]
     fn a_file_is_read_and_written_by_position_and_settled() {
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         file.store(b"volume", 3).expect("written");
         file.settled().expect("settled");
         let mut read = [0u8; 9];

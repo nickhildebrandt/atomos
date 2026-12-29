@@ -32,7 +32,7 @@ use super::capture::{Image, distance, sent};
 use super::common::decoder;
 use super::{
     Answers, FRONT, Plugged, Sends, TESTED, USB, closed, drained, fresh_settings, opened_with,
-    part, places, provider, running, scratch, streaming, until,
+    part, places, provider, running, streaming, until,
 };
 
 /// The tests of this module.
@@ -157,7 +157,7 @@ fn converting(
 /// A window on a scratch directory with `camera` plugged in and
 /// `devices`, streaming.
 fn streamed_with(camera: Plugged, devices: Devices) -> atomos_camera::window::Window {
-    let root = scratch("path-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[camera],
@@ -320,7 +320,7 @@ fn failed_once(
     camera: Plugged,
     decoders: &'static [(&'static str, Unit)],
 ) -> atomos_camera::window::Window {
-    let root = scratch("failing-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         jpeg_decoders: decoders,
         ..TESTED
@@ -497,7 +497,7 @@ fn drawn_by_processor() {
 /// streaming: the window waits for the camera's first frame, and streams
 /// once it is drawn.
 fn no_frame_yet() {
-    let root = scratch("no-frame-");
+    let root = atomos_testkit::directory!();
     let holding = provider::holding();
     let window = opened_with(
         places(root.path()),
@@ -572,7 +572,7 @@ fn drawn(paintable: &gtk::gdk::Paintable, width: u16, height: u16) -> Image {
 /// camera's paintable, turned by [`pipeline::orient`] and drawn, held to
 /// the frame the camera sends, moved pixel by pixel.
 fn every_turn() {
-    let root = scratch("turns-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],

@@ -285,10 +285,7 @@ fn a_share_no_memory_is_or_more_kept_than_held_is_refused() {
 /// or the template it is of: every setting it prints of each, by the unit's
 /// name.
 fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<String, String>> {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-bounded-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut wants = Vec::new();
     for (loaded, bound) in units {

@@ -129,7 +129,7 @@ mod tests {
         // state transition -- opened, replaced at its name, written to --
         // and partition of what is at the name. Oracle: SHA-256 (FIPS
         // 180-4) of the bytes written.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let file = at.join("gw.loader.efi");
         std::fs::write(&file, b"MZ, systemd-boot").expect("written");

@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_uinput_says_which_file_it_lacks() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let missing = Uinput::of(&machine)
             .make(&lid_description())

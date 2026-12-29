@@ -73,7 +73,10 @@ fn client() {
 }
 
 /// A runtime directory with the display's socket listening in it.
-fn listening() -> (tempfile::TempDir, UnixListener) {
+fn listening() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    UnixListener,
+) {
     // Shallow (§5d rule 31): GTK connects to the display's socket by its
     // path.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
@@ -101,7 +104,10 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 
 /// The test binary started again as the client of the test `test`, on the
 /// display in `runtime`.
-fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
+fn client_started(
+    runtime: &atomos_syscall_process::temporary::TemporaryDirectory,
+    test: &str,
+) -> Child {
     rerun_as_client(
         runtime,
         &runtime.path().join("wayland-0"),
@@ -114,7 +120,7 @@ fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
 /// display at `display`, with `runtime` its runtime directory and the
 /// variable `told` telling it which client it is.
 fn rerun_as_client(
-    runtime: &tempfile::TempDir,
+    runtime: &atomos_syscall_process::temporary::TemporaryDirectory,
     display: &std::path::Path,
     test: &str,
     told: (&str, &str),
@@ -915,7 +921,7 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
 /// The scene's client started on `display`, and a channel of the lines it
 /// says.
 fn scene_started(
-    runtime: &tempfile::TempDir,
+    runtime: &atomos_syscall_process::temporary::TemporaryDirectory,
     display: &std::path::Path,
     backdrop: &str,
 ) -> (Child, mpsc::Receiver<String>) {
@@ -999,7 +1005,7 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
 /// The scene under Mutter, on the display `WAYLAND_DISPLAY` names, read
 /// from `framebuffer`, the Xvfb screen nested Mutter shows on.
 fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit::screen::Picture {
-    let runtime = tempfile::tempdir().expect("a runtime directory");
+    let runtime = atomos_testkit::directory!();
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );
@@ -1281,7 +1287,7 @@ fn the_references_are_taken_from_the_one_mutter_they_are_of_and_no_other() {
         text.contains(&format!("\nreadonly MUTTER_VERSION={MUTTER_VERSION}\n")),
         "the script takes the references from Mutter {MUTTER_VERSION}"
     );
-    let programs = tempfile::tempdir().expect("a directory of the test's own");
+    let programs = atomos_testkit::directory!();
     let started = programs.path().join("started");
     let program = |name: &str, body: &str| {
         atomos_testkit::executable::write(

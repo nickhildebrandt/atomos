@@ -40,11 +40,6 @@ fn page(width: u32, height: u32, resolution: u32) -> Page {
     Page::new(scan)
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// The names in `directory`, sorted.
 fn names(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(directory)
@@ -79,7 +74,7 @@ fn drafted_pages() -> Vec<Drafted> {
 
 #[test]
 fn a_document_kept_is_read_back_the_same() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     let pages = drafted_pages();
     kept(drafting::keep(&draft, &pages, &mut BTreeSet::new()));
@@ -98,7 +93,7 @@ fn a_document_kept_is_read_back_the_same() {
 
 #[test]
 fn the_draft_is_the_persons_alone() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     kept(drafting::keep(
         &draft,
@@ -119,7 +114,7 @@ fn the_draft_is_the_persons_alone() {
 
 #[test]
 fn a_page_file_written_before_is_not_written_again() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     let pages = drafted_pages();
     let mut written = BTreeSet::new();
@@ -144,7 +139,7 @@ fn a_page_file_written_before_is_not_written_again() {
 
 #[test]
 fn a_page_file_no_page_names_is_removed_and_nothing_else() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     let mut pages = drafted_pages();
     let mut written = BTreeSet::new();
@@ -160,7 +155,7 @@ fn a_page_file_no_page_names_is_removed_and_nothing_else() {
 
 #[test]
 fn no_draft_reads_back_as_no_pages() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     assert_eq!(
         kept(drafting::restored(&directory.path().join("draft"))).len(),
         0
@@ -170,7 +165,7 @@ fn no_draft_reads_back_as_no_pages() {
 
 #[test]
 fn a_broken_index_is_refused_whole() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     kept(drafting::keep(
         &draft,
@@ -193,7 +188,7 @@ fn a_broken_index_is_refused_whole() {
 
 #[test]
 fn a_page_file_missing_or_undecodable_is_refused_whole() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     kept(drafting::keep(
         &draft,
@@ -218,7 +213,7 @@ fn a_page_file_missing_or_undecodable_is_refused_whole() {
 
 #[test]
 fn a_draft_that_cannot_be_written_is_said() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let blocked = directory.path().join("blocked");
     fs::write(&blocked, b"a file where the directory would be")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -232,7 +227,7 @@ fn a_draft_that_cannot_be_written_is_said() {
 
 #[test]
 fn a_draft_removed_leaves_what_else_is_in_its_directory() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     kept(drafting::keep(
         &draft,
@@ -255,7 +250,7 @@ fn a_draft_removed_leaves_what_else_is_in_its_directory() {
 
 #[test]
 fn the_worker_does_what_is_asked_in_order() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let draft = directory.path().join("draft");
     let drafts = Drafts::in_directory(draft.clone());
     let context = glib::MainContext::new();
@@ -279,7 +274,7 @@ fn the_worker_does_what_is_asked_in_order() {
 
 #[test]
 fn a_worker_that_cannot_keep_the_draft_says_so_and_goes_on() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let blocked = directory.path().join("blocked");
     fs::write(&blocked, b"a file where the directory would be")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

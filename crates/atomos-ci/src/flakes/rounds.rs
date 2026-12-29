@@ -1167,7 +1167,7 @@ mod tests {
     /// not there or out of its form.
     #[test]
     fn the_pressure_is_read_as_the_kernel_says_it() {
-        let proc = tempfile::tempdir().expect("a directory");
+        let proc = atomos_testkit::directory!();
         assert_eq!(Pressure::now(proc.path()), Pressure::default());
         std::fs::create_dir(proc.path().join("pressure")).expect("made");
         std::fs::write(

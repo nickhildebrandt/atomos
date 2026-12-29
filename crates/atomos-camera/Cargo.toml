@@ -104,8 +104,6 @@ atomos-testkit = { workspace = true }
 # The duration and codecs of a video the tests recorded, as a player reads
 # them.
 gstreamer-pbutils = { workspace = true }
-# The directories the tests write pictures and videos into (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

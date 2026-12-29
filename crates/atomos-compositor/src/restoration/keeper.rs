@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_record_written_is_read_back_at_the_next_start() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (first, keeper) = Keeper::open(directory.path());
         assert_eq!(
             first,
@@ -453,7 +453,7 @@ mod tests {
         // Technique: a partition of what lies at the record's name. Oracle:
         // the start goes on -- no read waits for a writer that never comes
         // -- and the next record written stands in its place as a file.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         piped(&directory.path().join(FILE));
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
@@ -465,7 +465,7 @@ mod tests {
         let (read, _) = Keeper::open(directory.path());
         assert_eq!(read, record());
 
-        let linked = tempfile::tempdir().expect("a directory");
+        let linked = atomos_testkit::directory!();
         let elsewhere = linked.path().join("elsewhere.json");
         std::fs::write(&elsewhere, record().write()).expect("written");
         std::os::unix::fs::symlink(&elsewhere, linked.path().join(FILE)).expect("linked");
@@ -486,9 +486,9 @@ mod tests {
     fn a_record_that_cannot_be_made_beside_the_last_is_said() {
         // The state directory gone under the compositor: no new file can be
         // made beside the record, and that is said, once.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_, keeper) = Keeper::open(directory.path());
-        directory.close().expect("removed");
+        std::fs::remove_dir_all(directory.path()).expect("removed");
         keeper.write(record().write());
         let mut keeper = ended(keeper);
         let said = keeper.take_said();
@@ -502,7 +502,7 @@ mod tests {
 
     #[test]
     fn records_handed_together_leave_the_newest() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_, keeper) = Keeper::open(directory.path());
         let mut newest = record();
         for x in 0..50 {
@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn records_handed_within_the_interval_after_a_write_are_written_as_one_at_the_end() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_, keeper) = Keeper::open_on(directory.path(), Timeout::Answer.duration(), |work| {
             std::thread::Builder::new().spawn(work)
         });
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_record_is_set_aside_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join(FILE), b"{\"entries\": 3}").expect("written");
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn a_record_longer_than_any_written_is_refused_unread() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join(FILE), vec![b' '; MOST_BYTES + 10]).expect("written");
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
@@ -584,7 +584,7 @@ mod tests {
 
     #[test]
     fn a_record_that_cannot_be_read_or_written_is_said_once_and_the_rest_goes_on() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A directory in the record's place: reading it fails, and so
         // does renaming a file over it.
         std::fs::create_dir(directory.path().join(FILE)).expect("made");
@@ -619,7 +619,7 @@ mod tests {
 
     #[test]
     fn a_directory_gone_since_the_start_is_said_as_such() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let gone = directory.path().join("gone");
         std::fs::create_dir(&gone).expect("made");
         let (_, mut keeper) = Keeper::open(&gone);
@@ -640,7 +640,7 @@ mod tests {
 
     #[test]
     fn a_record_that_cannot_be_set_aside_is_said_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join(FILE), b"[]").expect("written");
         // A directory with something in it where the record would be set
         // aside: no file is renamed over it.
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn without_a_thread_the_layouts_are_kept_in_memory_and_that_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_, keeper) = Keeper::open_on(directory.path(), Duration::ZERO, |_| {
             Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
         });

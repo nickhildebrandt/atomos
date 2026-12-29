@@ -376,7 +376,7 @@ mod tests {
     /// What the disk `laid` out in `sector`'s sectors holds, as [`read`]
     /// reads it through a file.
     fn held(sector: Size, laid: &Laid) -> Holds {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("disk.raw");
         lay(&path, sector, laid);
         let file = std::fs::File::open(&path).expect("opened");
@@ -467,7 +467,7 @@ mod tests {
             disk: another_tool_s(),
         };
         assert_eq!(holds(&unformatted), Holds::Partitions);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("disk.raw");
         lay(&path, Size::Bytes512, &installed(b"hostname: box\n"));
         // A whole table that names an ESP past the disk's end -- a disk
@@ -512,7 +512,7 @@ mod tests {
         // Technique: example, a file read through the installer's reader of
         // a device of 4096-byte blocks. Oracle: the same disk read through
         // the file as it is.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("disk.raw");
         lay(&path, Size::Bytes512, &installed(b"hostname: other\n"));
         let file = std::fs::File::open(&path).expect("opened");
@@ -559,7 +559,7 @@ mod tests {
         // Requirement: what cannot be read is no disk that holds nothing
         // (detect and warn). Technique: fault injection -- the front
         // unread, the ESP unread. Oracle: the disk's own error, EIO.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("disk.raw");
         lay(&path, Size::Bytes512, &installed(b"hostname: box\n"));
         for answered in [0, ESP.0] {

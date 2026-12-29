@@ -244,14 +244,6 @@ pub(crate) const fn test(name: &'static str, body: fn()) -> Test {
     Test::new(name, body)
 }
 
-/// A directory of the target's own, removed when dropped.
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// Every widget under `root`, `root` first.
 pub(crate) fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = vec![root.clone()];

@@ -102,10 +102,7 @@ fn git(at: &Path, arguments: &[&str], input: &[u8]) -> Vec<u8> {
 /// each entry a file or a directory and each `.gitignore` in its own.
 /// Entries and files are bytes, as on the disk.
 fn git_decided(files: &[(&str, impl AsRef<[u8]>)], entries: &[impl AsRef<[u8]>]) -> Vec<bool> {
-    let root = tempfile::Builder::new()
-        .prefix("gitignore-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("a directory: {}", atomos_error::said(&error)));
+    let root = atomos_testkit::directory!();
     let at = root.path();
     let made = |result: std::io::Result<()>| {
         result.unwrap_or_else(|error| panic!("the tree is made: {}", atomos_error::said(&error)));

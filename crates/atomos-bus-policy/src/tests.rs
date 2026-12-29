@@ -1170,7 +1170,7 @@ fn accounts_are_resolved_and_what_is_set_aside_is_said() {
 /// being none.
 #[test]
 fn a_tree_reads_the_files_under_its_root() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     std::fs::create_dir_all(root.join("etc/dbus-1/system.d")).expect("made");
     std::fs::write(root.join("etc/dbus-1/system.d/a.conf"), owning("a.tree")).expect("written");

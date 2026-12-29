@@ -3,7 +3,6 @@
 //! The accounts a file declares: names, keys, shells and groups.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use super::{SERVED, SERVING, on_served};
 use crate::common::projects::{alone, on};
@@ -51,20 +50,20 @@ fn the_same_account_declared_twice_is_rejected() {
 fn a_private_key_is_called_out_as_such() {
     // Pasting a private key here is a mistake with consequences, and the
     // message has to say so rather than report a malformed public key.
-    let source = indoc! {"
-        users:
-          - name: nick
-            service: false
-        ssh:
-          reachable_from: [lan]
-          users:
-            - user: nick
-              keys:
-                - |
-                  -----BEGIN OPENSSH PRIVATE KEY-----
-                  b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
-                  -----END OPENSSH PRIVATE KEY-----
-    "};
+    let source = concat!(
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "ssh:\n",
+        "  reachable_from: [lan]\n",
+        "  users:\n",
+        "    - user: nick\n",
+        "      keys:\n",
+        "        - |\n",
+        "          -----BEGIN OPENSSH PRIVATE KEY-----\n",
+        "          b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB\n",
+        "          -----END OPENSSH PRIVATE KEY-----\n",
+    );
     let Error::Invalid(invalid) = alone(source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
@@ -204,19 +203,19 @@ fn a_security_key_is_accepted() {
     // Ed25519 on a FIDO token: the private key never leaves it (Q-087).
     let source = format!(
         "{SERVING}{}",
-        indoc! {"
-            users:
-              - name: nick
-                service: false
-            ssh:
-              reachable_from: [lan]
-              users:
-                - user: nick
-                  keys:
-                    - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "}
+        concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "ssh:\n",
+            "  reachable_from: [lan]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys:\n",
+            "        - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
     );
     on(SERVED, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }

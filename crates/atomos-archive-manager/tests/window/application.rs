@@ -28,8 +28,8 @@ use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 
 use super::{
     alert, dialog, dialog_compared, dismissed, drained, fresh_settings, laid_out, linked_reader,
-    made, made_of, names, opened, part, program_path, registered, respond, said, scratch, toasted,
-    until, window,
+    made, made_of, names, opened, part, program_path, registered, respond, said, toasted, until,
+    window,
 };
 
 /// The test of the application before anything gave it its settings: the
@@ -130,7 +130,7 @@ fn before_the_command_line() {
 /// hands again while it is open presents its window again, read by the one
 /// reader it has.
 fn archives_given() {
-    let root = scratch("given-");
+    let root = atomos_testkit::directory!();
     let first = made(root.path(), "first.tar.gz");
     let second = made(root.path(), "second.zip");
     let launched = made(root.path(), "launched.tar.gz");
@@ -338,7 +338,7 @@ fn batched(batch: &Batch, paths: &[PathBuf], body: impl FnOnce(&Window)) {
 /// folder that cannot be written and a file already there said or asked;
 /// then shown, empty, in the free window, and its type remembered.
 fn new_archive() {
-    let root = scratch("new-");
+    let root = atomos_testkit::directory!();
     let application = registered();
     let window = window();
     window.present();
@@ -446,7 +446,7 @@ fn new_archive() {
 /// where it shows none, in a new one where it does; a dismissed chooser
 /// opens nothing.
 fn open_chosen() {
-    let root = scratch("chosen-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "chosen.tar.xz");
     let application = registered();
     application::open_chosen(&application, Ok(gio::File::for_path(&path)));
@@ -485,7 +485,7 @@ fn open_chosen() {
 /// `--add` asks the archive's name first; a notification at the end where
 /// asked; the window closes once done; the program does so alone.
 fn batch_added() {
-    let root = scratch("batch-add-");
+    let root = atomos_testkit::directory!();
     let project = laid_out(root.path());
     let target = root.path().join("bundle.tar.gz");
     let file = project.join("notes.txt");
@@ -563,7 +563,7 @@ fn batch_added() {
 /// says; `--extract-here` beside the archive, in a folder of its own where
 /// it holds more than one thing; `--extract` asks where.
 fn batch_extracted() {
-    let root = scratch("batch-extract-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let into = root.path().join("to");
     let forced = Batch {
@@ -661,7 +661,7 @@ fn batch_extracted() {
 /// A batch that fails says why and keeps its window, until the person
 /// closes it.
 fn batch_failures() {
-    let root = scratch("batch-failed-");
+    let root = atomos_testkit::directory!();
     let project = laid_out(root.path());
     let file = project.join("notes.txt");
     let zip = made(root.path(), "project.zip");
@@ -806,7 +806,7 @@ fn setting_followed() {
 /// of a running one, and every other folder, are left, and one that cannot
 /// be removed, or a register that cannot be read, is said.
 fn sweep() {
-    let cache = scratch("cache-");
+    let cache = atomos_testkit::directory!();
     let made = |name: &str| {
         let folder = cache.path().join(name);
         std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -858,7 +858,7 @@ fn sweep() {
     }
     application::swept(&cache.path().join("absent"));
     // A register that cannot be read is said, and the rest swept all the same.
-    let blocked = scratch("cache-");
+    let blocked = atomos_testkit::directory!();
     std::fs::write(blocked.path().join("partials"), b"")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let left = blocked.path().join("opened-4294967295-left");

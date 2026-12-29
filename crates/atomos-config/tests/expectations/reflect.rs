@@ -27,24 +27,23 @@
 
 use atomos_config::expectations::{Announced, Breaker, Check, Discovery, Level, Why};
 use atomos_config::schema::firewall::Port;
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 
 /// A project of two networks a router provides, and the one the internet
 /// reaches into.
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: office
-        vlan: 10
-        range: 10.0.1.0/24
-      - name: printers
-        vlan: 20
-        range: 10.0.2.0/24
-      - name: uplink
-        internet: exposed
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: office\n",
+    "    vlan: 10\n",
+    "    range: 10.0.1.0/24\n",
+    "  - name: printers\n",
+    "    vlan: 20\n",
+    "    range: 10.0.2.0/24\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
 /// The router of [`PROJECT`], `routes` -- the entries of
 /// `firewall.routes` as its file writes them -- last.
@@ -162,21 +161,21 @@ fn a_network_announcing_into_two_is_claimed_under_flood_once() {
     // printers reached from the office and from the guests. Oracle: C4 --
     // one rate claim for each network announcing into another, however
     // many it announces into.
-    let project = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: office
-            vlan: 10
-            range: 10.0.1.0/24
-          - name: printers
-            vlan: 20
-            range: 10.0.2.0/24
-          - name: guests
-            vlan: 30
-            range: 10.0.3.0/24
-          - name: uplink
-            internet: exposed
-    "};
+    let project = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: office\n",
+        "    vlan: 10\n",
+        "    range: 10.0.1.0/24\n",
+        "  - name: printers\n",
+        "    vlan: 20\n",
+        "    range: 10.0.2.0/24\n",
+        "  - name: guests\n",
+        "    vlan: 30\n",
+        "    range: 10.0.3.0/24\n",
+        "  - name: uplink\n",
+        "    internet: exposed\n",
+    );
     let router = format!(
         "networks:\n  - network: office\n    role: provider\n  - network: printers\n    role: \
          provider\n  - network: guests\n    role: provider\n  - network: uplink\ndns:\n  \
@@ -360,44 +359,44 @@ fn within_an_isolated_network_a_client_speaking_for_a_machine_is_claimed_unseen(
     // machine's opening announced by a client unseen, no rate claim where
     // nothing is announced into another network; said of the machine's
     // entry in the project file, and left unbroken for its own tests.
-    let project = indoc! {"
-        name: home
-        domain: home.arpa
-        sites:
-          - name: berlin
-            timezone: Europe/Berlin
-        networks:
-          - name: office
-            vlan: 10
-            range: 10.0.1.0/24
-        machines:
-          - name: gw
-            instances: one
-          - name: files
-            instances: one
-    "};
-    let router = indoc! {"
-        networks:
-          - network: office
-            role: provider
-        vault:
-          unlock: passphrase
-    "};
-    let files = indoc! {"
-        networks:
-          - network: office
-            address: 10.0.1.20
-        users:
-          - name: lena
-            shell: /bin/bash
-            service: false
-        ssh:
-          reachable_from: [office]
-          users:
-            - user: lena
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk
-    "};
+    let project = concat!(
+        "name: home\n",
+        "domain: home.arpa\n",
+        "sites:\n",
+        "  - name: berlin\n",
+        "    timezone: Europe/Berlin\n",
+        "networks:\n",
+        "  - name: office\n",
+        "    vlan: 10\n",
+        "    range: 10.0.1.0/24\n",
+        "machines:\n",
+        "  - name: gw\n",
+        "    instances: one\n",
+        "  - name: files\n",
+        "    instances: one\n",
+    );
+    let router = concat!(
+        "networks:\n",
+        "  - network: office\n",
+        "    role: provider\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
+    let files = concat!(
+        "networks:\n",
+        "  - network: office\n",
+        "    address: 10.0.1.20\n",
+        "users:\n",
+        "  - name: lena\n",
+        "    shell: /bin/bash\n",
+        "    service: false\n",
+        "ssh:\n",
+        "  reachable_from: [office]\n",
+        "  users:\n",
+        "    - user: lena\n",
+        "      keys:\n",
+        "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk\n",
+    );
     let machines =
         atomos_config::recommended::by_name(project, &[("gw", router), ("files", files)])
             .unwrap_or_else(|error| panic!("assembled:\n{}", atomos_error::said(&error)));

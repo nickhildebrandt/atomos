@@ -29,8 +29,6 @@ atomos-sysroot = { workspace = true }
 [dev-dependencies]
 # The program started, as every program a test starts is.
 atomos-testkit = { workspace = true }
-# A sysroot of its own, empty, for the refusal.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

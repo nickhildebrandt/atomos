@@ -122,8 +122,8 @@ enum Member<'a> {
 }
 
 /// A root of the test's own with `releases` laid under [`RELEASES`].
-fn root(releases: &[(&str, Vec<u8>)]) -> tempfile::TempDir {
-    let root = tempfile::tempdir().expect("a test directory");
+fn root(releases: &[(&str, Vec<u8>)]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     let laid = below(root.path(), RELEASES);
     std::fs::create_dir_all(&laid).expect("the releases' directory");
     for (file, bytes) in releases {
@@ -894,7 +894,7 @@ fn what_a_release_is_unpacked_into_is_held() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
     use atomos_recipe_runner::unpack::{Refused, unpack};
-    let directory = tempfile::tempdir().expect("a test directory");
+    let directory = atomos_testkit::directory!();
     let into = directory.path().join("into");
     let first = released(&[
         ("a/", Member::Directory(0o755)),
@@ -1001,7 +1001,7 @@ fn an_empty_directory_is_laid_with_its_permission_bits_alone_and_never_over_a_fi
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_recipe_runner::unpack::{Refused, unpack};
-    let directory = tempfile::tempdir().expect("a test directory");
+    let directory = atomos_testkit::directory!();
     let into = directory.path().join("into");
     let release = released(&[
         ("a/", Member::Directory(0o755)),

@@ -462,8 +462,12 @@ esac
 
     /// A checkout of the tests' own: the stage's measurement in it, and
     /// the cargo above beside it.
-    fn checkout() -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn checkout() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        PathBuf,
+        PathBuf,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");

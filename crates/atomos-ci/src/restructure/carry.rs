@@ -822,10 +822,9 @@ pub fn carried(
         .mode(0o700)
         .create(scratch)
         .map_err(unmade)?;
-    let work = tempfile::Builder::new()
-        .prefix("atomos-ci-carry-")
-        .tempdir_in(scratch)
-        .map_err(unmade)?;
+    let work =
+        atomos_syscall_process::temporary::TemporaryDirectory::new_in(scratch, "atomos-ci-carry-")
+            .map_err(unmade)?;
     let mut objects = Objects {
         root,
         read: HashMap::new(),
@@ -1017,7 +1016,7 @@ mod tests {
     /// move of it made by the program, committed on it (`moved`, M): the
     /// checkout at `root` left at M.
     struct Repository {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         seed: String,
         base: String,
         moved: String,
@@ -1025,7 +1024,7 @@ mod tests {
 
     impl Repository {
         fn new() -> Self {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let root = directory.path().join("main");
             std::fs::create_dir(&root).expect("made");
             atomos_testkit::repository::made(&root, &["-b", "main"]);

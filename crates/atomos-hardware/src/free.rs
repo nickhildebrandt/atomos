@@ -237,8 +237,12 @@ mod tests {
     /// machine's are, where its `cgroup.controllers` is not given, and
     /// beside each group's `memory.current` a `memory.stat` of nothing to
     /// take back, where none is given.
-    fn rooted(meminfo: &str, own: Option<&str>, files: &[(&str, &str)]) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+    fn rooted(
+        meminfo: &str,
+        own: Option<&str>,
+        files: &[(&str, &str)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         std::fs::create_dir_all(root.path().join("proc/self")).expect("made");
         std::fs::write(root.path().join(super::MEMINFO), meminfo).expect("written");
         if let Some(own) = own {
@@ -301,7 +305,7 @@ mod tests {
                 "{written:?}"
             );
         }
-        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        let gone = atomos_testkit::directory!();
         assert!(matches!(
             memory(gone.path()),
             Err(Error::Machine(Unread::File { .. }))
@@ -507,7 +511,7 @@ mod tests {
         ] {
             assert_eq!(ticks(written), None, "{written:?}");
         }
-        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        let gone = atomos_testkit::directory!();
         assert!(matches!(
             processor_ticks(gone.path()),
             Err(Unread::File { .. })

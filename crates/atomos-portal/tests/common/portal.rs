@@ -17,12 +17,6 @@ use atomos_portal::service::{NAME, Places, Portal};
 
 use super::bus::{Bus, PATIENCE};
 
-/// A directory of the test's own, under `CARGO_TARGET_TMPDIR` (§5d rule
-/// 31): a person's home, which no socket is bound in.
-pub(crate) fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 /// A fixture's path.
 pub(crate) fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

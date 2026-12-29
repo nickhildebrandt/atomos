@@ -837,14 +837,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// A directory of this test's own.
-    fn workspace(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-terms-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// The terms `atomos test` hands for `protocol`, written into `at`.
     fn handed(at: &Path, protocol: Protocol, server: &str, secret: &str) -> Terms {
         let provided = atomos_engine::world::provided(
@@ -881,7 +873,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_terms_are_read_as_atomos_test_writes_them() {
-        let temporary = workspace("read");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let signed = handed(at, Protocol::Rfc2136, "ns1.example.net:5353", "AAECAw==");
         assert_eq!(signed.domain, name("office.example.com"));
@@ -1026,7 +1018,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_request_the_provider_cannot_read_is_said_and_never_answered() {
-        let temporary = workspace("broken");
+        let temporary = atomos_testkit::directory!();
         let _ = handed(
             temporary.path(),
             Protocol::Dyndns2,
@@ -1109,7 +1101,7 @@ pub(crate) mod tests {
         // exception (D-20261227-1555-8); the address it answers is the one
         // asked from, and a client that speaks no TLS is answered nothing.
         // Technique: one connection per class; oracle: the answers.
-        let temporary = workspace("https");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let _ = handed(
             at,
@@ -1169,7 +1161,7 @@ pub(crate) mod tests {
         // classical key alone (D-20261227-1555-8). Technique: OpenSSL's own
         // client, one group offered each time; oracle: the group it says it
         // agreed, and the provider's answer.
-        let temporary = workspace("foreign");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let _ = handed(
             at,
@@ -1220,7 +1212,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_provider_is_bound_as_its_arguments_say() {
-        let temporary = workspace("serve");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let directory = at.display().to_string();
         for wrong in [
@@ -1269,7 +1261,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_dyndns2_update_is_taken_from_the_account_alone() {
-        let temporary = workspace("dyndns2");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let _ = handed(
             at,
@@ -1454,7 +1446,7 @@ pub(crate) mod tests {
         // twice as long as the one before, a run begun again after the
         // connection between -- and the client answered on a thread of its
         // own.
-        let temporary = workspace("accepting");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let server = std::sync::Arc::new(
@@ -1513,7 +1505,7 @@ pub(crate) mod tests {
         // needs a world that takes nothing so. Technique: the question as a
         // client in the clear asks it; oracle: the connection ends, and not a
         // byte of DNS came back.
-        let temporary = workspace("clear");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let server = std::sync::Arc::new(
@@ -1558,7 +1550,7 @@ pub(crate) mod tests {
         // header and so has no answer (RFC 1035 section 4.1.1). Technique:
         // equivalence classes of a conversation's end, one connection each;
         // oracle: the answer to the question, and each conversation's end.
-        let temporary = workspace("conversation");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path().to_owned();
         let terms = handed(&at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let server = atomos_cryptography::tls::Server::self_certified("ns1.example.net")
@@ -1614,7 +1606,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_zone_server_reports_terms_it_cannot_read_and_an_address_it_cannot_have() {
-        let temporary = workspace("serving");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let why = serve("127.0.0.1:0", at).expect_err("no terms");
         assert!(why.starts_with("the provider's terms: "), "{why}");
@@ -1637,7 +1629,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_zone_is_answered_for_and_an_unsigned_update_is_refused() {
-        let temporary = workspace("rfc2136");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let asked = |asked: &str, kind: u16| {
@@ -1730,7 +1722,7 @@ pub(crate) mod tests {
         );
         assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
         // dyndns2's provider is no zone server.
-        let temporary_other = workspace("rfc2136-dyndns2");
+        let temporary_other = atomos_testkit::directory!();
         let other = temporary_other.path();
         let dyndns2 = handed(other, Protocol::Dyndns2, "https://d.example.net/u", "a");
         assert!(answer(&question("example.com", TYPE_SOA), &dyndns2, other, NOW).is_none());
@@ -1738,7 +1730,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_cannot_be_read_is_answered_formerr_with_its_id_and_operation_alone() {
-        let temporary = workspace("formerr");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         // A header that counts a question that is not there.
@@ -1776,7 +1768,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_operation_other_than_a_query_or_an_update_is_not_implemented() {
-        let temporary = workspace("notimp");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         // NOTIFY (RFC 1996).
@@ -1826,7 +1818,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_signed_with_the_key_changes_the_domain_s_addresses_and_is_answered_signed() {
-        let temporary = workspace("signed");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let first = Ipv4Addr::new(203, 0, 113, 10);
@@ -1873,7 +1865,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_signed_with_the_key_that_the_provider_does_not_take_changes_nothing() {
-        let temporary = workspace("untaken");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let updated = |request: &Message| answered_signed(request, &terms, at);
@@ -1972,7 +1964,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_signed_wrongly_is_told_badsig_or_badkey_unsigned_and_changes_nothing() {
-        let temporary = workspace("badsig");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let update = changing(vec![domain_s(
@@ -2004,7 +1996,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_signed_outside_the_fudge_is_told_badtime_signed_with_the_provider_s_time() {
-        let temporary = workspace("badtime");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let update = changing(vec![domain_s(

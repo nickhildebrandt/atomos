@@ -219,7 +219,13 @@ mod tests {
     /// `own` under its unit and `unattributed`, JSON lines, under none: its
     /// cursor `before`, `--sync` written, the unit's lines read whole as
     /// JSON with nothing of them, and the unit's own after the cursor.
-    fn journal(own: &str, unattributed: &str) -> (tempfile::TempDir, String) {
+    fn journal(
+        own: &str,
+        unattributed: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
         crate::journal::tests::counting(
             "journalctl",
             &format!(
@@ -246,7 +252,7 @@ mod tests {
     }
 
     fn asked(record: Option<&str>, ended: &[&str], root: &Path) -> Answer {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("inventory");
         if let Some(record) = record {
             std::fs::write(&at, record).expect("written");
@@ -372,7 +378,7 @@ mod tests {
         };
         assert!(why.starts_with("reader.service was not started: "), "{why}");
         // A journal that could not be asked says so in its place.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let unread = seen(
             "reader.service",
             &directory.path().join("inventory"),
@@ -394,7 +400,7 @@ mod tests {
     /// reason the claim gives, and the words the journal was asked.
     #[test]
     fn a_failed_start_says_every_line_after_the_cursor_and_those_of_no_unit_by_its_writer() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (journal_at, journalctl) = journal(
             "Starting reader.service\nreader.service: Main process exited\n",
             "{\"MESSAGE\":\"short of the floor: memory 16384 MiB\",\"SYSLOG_IDENTIFIER\":\"reader\",\
@@ -446,7 +452,7 @@ mod tests {
     /// Technique: error guessing. Oracle: the reason the claim gives.
     #[test]
     fn a_journal_that_will_not_read_the_unit_s_lines_says_so_in_their_place() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (_journal, journalctl) = crate::journal::tests::counting(
             "journalctl",
             "case \"$*\" in\n\
@@ -472,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_cannot_be_read_here_fails_saying_so() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let Answer::Failed(why) = asked(Some("memory 1\n"), &["true"], directory.path()) else {
             panic!("held");
         };

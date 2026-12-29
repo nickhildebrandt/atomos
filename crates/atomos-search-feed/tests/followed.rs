@@ -113,7 +113,7 @@ fn moved(home: &Path, from: &str, to: &str) {
 
 #[test]
 fn the_index_follows_names_made_renamed_and_removed() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     fs::create_dir(root.join("Documents")).expect("made");
     fs::write(root.join("Documents/draft.txt"), b"").expect("written");
@@ -169,7 +169,7 @@ fn the_index_follows_names_made_renamed_and_removed() {
 
 #[test]
 fn names_made_removed_and_made_again_are_what_the_file_system_has_now() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     fs::create_dir(root.join("moved")).expect("made");
     fs::write(root.join("replaced.txt"), b"").expect("written");
@@ -211,7 +211,7 @@ fn names_made_removed_and_made_again_are_what_the_file_system_has_now() {
 
 #[test]
 fn a_directory_moved_before_it_was_walked_is_walked_where_it_went() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     let mut relayed = Relayed::new(&[root]);
     let mut index = Index::new(Home::new(opened(root)), Names::new(), 2);
@@ -235,7 +235,7 @@ fn a_directory_moved_before_it_was_walked_is_walked_where_it_went() {
 
 #[test]
 fn a_directory_whose_path_leads_elsewhere_keeps_what_it_held_until_its_move_is_told() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     fs::create_dir_all(root.join("outer/inner")).expect("made");
     fs::write(root.join("outer/inner/kept"), b"").expect("written");
@@ -261,7 +261,7 @@ fn a_directory_whose_path_leads_elsewhere_keeps_what_it_held_until_its_move_is_t
 
 #[test]
 fn a_cache_tagged_or_untagged_is_closed_or_opened() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     fs::create_dir_all(root.join("build/out")).expect("made");
     let mut relayed = Relayed::new(&[root, &root.join("build")]);
@@ -286,7 +286,7 @@ fn a_cache_tagged_or_untagged_is_closed_or_opened() {
 
 #[test]
 fn a_cache_tag_written_after_it_was_made_closes_its_directory_at_the_next_following() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     for directory in [
         "late/out",
@@ -333,7 +333,7 @@ fn a_cache_tag_written_after_it_was_made_closes_its_directory_at_the_next_follow
 
 #[test]
 fn events_lost_are_said_and_the_home_walked_again_is_whole() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let root = home.path();
     let group = marking(&[root]);
     let mut index = Index::new(Home::new(opened(root)), Names::new(), 2);

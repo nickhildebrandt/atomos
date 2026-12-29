@@ -1170,13 +1170,6 @@ mod tests {
         )
     }
 
-    fn scratch(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-breaking-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// Verifies: REQ-TEST-860. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_wait_asks_in_one_asking_and_runs_a_unit_again_only_on_new_evidence() {
@@ -1219,7 +1212,7 @@ mod tests {
 
     #[test]
     fn a_thing_that_cannot_be_put_back_says_where_and_why() {
-        let temporary = scratch("unmendable");
+        let temporary = atomos_testkit::directory!();
         let gone = temporary.path().join("gone");
         let in_gone = gone.join("file");
         let undone = [
@@ -1284,7 +1277,7 @@ mod tests {
             by_its_kind("keymap", &["de"]),
             Ok(ByItsKind::Keymap)
         ));
-        let temporary = scratch("keymap");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let Err(why) = keymap_broken(at, "true") else {
             panic!("nothing to load back is no breaker");
@@ -1326,7 +1319,7 @@ mod tests {
             "/srv/import/readings.csv",
             "readings",
         )]);
-        let temporary = scratch("used-up");
+        let temporary = atomos_testkit::directory!();
         let marked = temporary.path().join("broke");
         let script = module(Module::Commands {
             breaks: format!("touch '{}'", marked.display()),
@@ -1369,7 +1362,7 @@ mod tests {
     fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
         // A breaker that breaks nothing and leaves a mark: run, the claim
         // holds while broken and the run fails.
-        let temporary = scratch("broken-nothing");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1399,7 +1392,7 @@ mod tests {
     #[test]
     fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
         use crate::denials::tests::{DENIED, excused_at, journalctl, kernel, quiet};
-        let temporary = scratch("mend-refusing");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1449,7 +1442,7 @@ mod tests {
     #[test]
     fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
         use crate::denials::tests::quiet;
-        let temporary = scratch("window-unread");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1516,7 +1509,7 @@ mod tests {
     )]
     fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_where_none_did() {
         use crate::denials::tests::{DENIED, journalctl, kernel, quiet};
-        let temporary = scratch("refusing");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1639,7 +1632,7 @@ mod tests {
     #[test]
     fn a_refusing_breaker_that_cannot_break_is_wrong_and_what_it_did_is_mended() {
         use crate::denials::tests::{journalctl, quiet};
-        let temporary = scratch("refusing-unbroken");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
         let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
@@ -1848,7 +1841,7 @@ mod tests {
         // one. Oracle: the breaker's mark, made or not.
         let kept: crate::quorum::Kept = || Ok(());
         let short: crate::quorum::Kept = || Err("1 of the 2 other voters reached".to_owned());
-        let temporary = scratch("voter");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1974,7 +1967,7 @@ mod tests {
     #[test]
     fn a_hold_and_a_script_that_fail_are_said_and_nothing_is_left_held() {
         let manager = Manager::forgetting();
-        let temporary = scratch("held-scripts");
+        let temporary = atomos_testkit::directory!();
         let mended = temporary.path().join("mended");
         let runs = claim("command-succeeds", &["true"]);
         // The rest of the breaking fails: the rest mended, the unit released.
@@ -2151,7 +2144,7 @@ mod tests {
 
     #[test]
     fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
-        let temporary = scratch("file");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -2202,7 +2195,7 @@ mod tests {
 
     #[test]
     fn an_access_control_list_is_taken_away_and_put_back() {
-        let temporary = scratch("acl");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("journal");
         std::fs::create_dir(&path).expect("a directory");
@@ -2258,7 +2251,7 @@ mod tests {
 
     #[test]
     fn a_key_or_a_log_where_none_may_be_is_planted_and_taken_away() {
-        let temporary = scratch("planted");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let root = at.display().to_string();
         assert_eq!(
@@ -2355,7 +2348,7 @@ mod tests {
 
     #[test]
     fn a_claim_its_breaker_does_not_break_is_said_to_have_held() {
-        let temporary = scratch("held");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("file");
         std::fs::write(&path, "gw\n").expect("written");
@@ -2490,7 +2483,7 @@ mod tests {
 
     #[test]
     fn one_claim_is_broken_and_mended_as_it_is_told_and_says_why_not_otherwise() {
-        let temporary = scratch("one-by-one");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("file");
         std::fs::write(&path, "gw\n").expect("written");
@@ -2530,7 +2523,7 @@ mod tests {
 
     #[test]
     fn a_manager_that_will_not_forget_keeps_a_claim_from_being_broken_or_mended() {
-        let temporary = scratch("unforgetting");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = at.join("file");
         std::fs::write(&path, "gw\n").expect("written");
@@ -2613,7 +2606,7 @@ mod tests {
         // flagship's breaking boot, where Kea's file was edited and the
         // restart that followed hung): its mending run all the same, and
         // what that came to said beside why.
-        let temporary = scratch("partway");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("file");
         std::fs::write(&path, "gw\n").expect("written");
         let quoted = super::quoted(&path);
@@ -2768,7 +2761,7 @@ mod tests {
             "the daemon's own verbs: an image need carry no ip"
         );
 
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let mark = directory.path().join("broken");
         let path = mark.to_str().expect("a path of text");
         let undo = super::applied(ByItsKind::Commanded {
@@ -2804,7 +2797,7 @@ mod tests {
     #[test]
     fn a_directory_copied_aside_is_mended_as_far_as_each_step_went() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let back = directory.path().join("held");
         let aside = directory.path().join("held.atomos-broken");
         std::fs::create_dir(&back).expect("made");
@@ -2856,7 +2849,7 @@ mod tests {
     fn a_kind_that_says_how_and_cannot_is_a_breaker_that_is_wrong() {
         // A file nothing may write, as the kernel's files are: the claim's
         // kind says how to break it, and that does not work.
-        let temporary = scratch("unwritable");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let missing = at.join("not/there").display().to_string();
         let came = quick(&claim("file-equals", &[&missing, "gw"]), None);
@@ -2885,7 +2878,7 @@ mod tests {
             by_its_kind("timezone", &["Europe/Berlin"]),
             Ok(elsewhere("/usr/share/zoneinfo/Pacific/Chatham"))
         );
-        let temporary = scratch("not-there");
+        let temporary = atomos_testkit::directory!();
         let missing = temporary.path().join("not-there");
         for (planned, what) in [
             (ByItsKind::MovedAside(missing.clone()), "moving"),
@@ -2927,7 +2920,7 @@ mod tests {
         );
         // A claim about what is not built, broken as the claim inside it:
         // its own reason is why it failed.
-        let temporary = scratch("unbuilt-reason");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("file");
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();

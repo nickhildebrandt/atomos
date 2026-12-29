@@ -4,7 +4,6 @@
 //! its system, of every target, and nothing a file writes (decision 0141).
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use super::{VM, accepts};
 use crate::common::projects::alone;
@@ -13,15 +12,15 @@ use crate::common::projects::alone;
 fn an_installation_with_pools_is_accepted() {
     // Its UKI follows from the target; its disks and its installer medium
     // are the installer's (decision 0133).
-    accepts(indoc! {"
-        target: installation
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    accepts(concat!(
+        "target: installation\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
 }
 
 #[test]

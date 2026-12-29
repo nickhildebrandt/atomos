@@ -93,13 +93,15 @@ const TARGETS: [(&str, &str); 5] = [
 /// A repository whose index holds the fuzz workspace above, every target
 /// with one passing seed.
 struct Fixture {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Fixture {
     fn new() -> Self {
         let fixture = Self {
-            directory: tempfile::tempdir().expect("a directory of the test's own"),
+            // Outside the checkout: a fuzz workspace under
+            // `CARGO_TARGET_TMPDIR` would be read as a member of atomos's.
+            directory: atomos_testkit::directory::system(),
         };
         atomos_testkit::repository::made(fixture.root(), &[]);
         fixture.write("fuzz/Cargo.toml", MANIFEST);
@@ -503,7 +505,8 @@ fn no_target_and_no_index_fail_saying_why() {
             "the index holds no fuzz target: no file under fuzz/targets/ (§7)".to_owned()
         )
     );
-    let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+    // Outside the checkout's repository, which would hold an index.
+    let nowhere = atomos_testkit::directory::system();
     let outcome = replay::run(
         &Setting {
             root: nowhere.path().to_owned(),

@@ -29,7 +29,7 @@ use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
 
-use common::{opened, said, scratch, tree};
+use common::{opened, said, tree};
 
 /// The room the destination's file system has: 4 MiB.
 const ROOM: u64 = 4 << 20;
@@ -84,7 +84,7 @@ fn namespaces() -> Result<(), String> {
 
 /// Verifies: REQ-SEC-24. Technique: boundary. Oracle: specification.
 fn a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_fills() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("bomb.bin.zst");
     fs::write(&path, bomb()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);

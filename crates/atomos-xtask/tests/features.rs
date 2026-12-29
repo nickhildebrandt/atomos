@@ -141,13 +141,13 @@ const RELEASE_SET: &str = "cli\tcli\tcommand-line\trelease\t-\tusr/lib/atomos\n\
 /// A workspace of the test's own, in a directory removed when the test
 /// ends.
 struct Workspace {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Workspace {
     /// The workspace laid, a Git repository, the file's directory there.
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory::system();
         let workspace = Self { directory };
         for (path, text) in FILES {
             workspace.write(path, text);
@@ -422,7 +422,7 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
         let said = xtask(workspace.root(), arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
     }
-    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = atomos_testkit::directory::system();
     let said = xtask(outside.path(), &["features", "regenerate"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(

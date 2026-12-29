@@ -33,8 +33,8 @@ use atomos_weather_model::kept::LIMIT;
 
 use crate::service::{self, Answer, fake};
 use crate::{
-    OSLO, act, drained, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch,
-    sources, test, toasted, until_undrained, window, window_on, window_with,
+    OSLO, act, drained, fresh_settings, in_oslo, now, of_type, part, registered, said, sources,
+    test, toasted, until_undrained, window, window_on, window_with,
 };
 
 /// The tests of the window's behaviour.
@@ -309,7 +309,7 @@ fn failures() {
     }
     window.destroy();
     // No service at all.
-    let directory = scratch("none-");
+    let directory = atomos_testkit::directory!();
     let nowhere = Sources {
         forecasts: Service::at(&directory.path().join("socket")),
         clock: sources().clock,

@@ -69,8 +69,6 @@ atomos-palette = { workspace = true }
 atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }
-# The folders the hand-over's files are made in (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

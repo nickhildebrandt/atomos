@@ -82,8 +82,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # A parser's properties (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -30,8 +30,8 @@ fn app() -> App {
 }
 
 /// A home of the test's own, with one file `notes.txt` in it.
-fn home() -> tempfile::TempDir {
-    let home = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a home");
+fn home() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let home = atomos_testkit::directory!();
     fs::write(home.path().join("notes.txt"), "notes").expect("a file");
     home
 }
@@ -97,7 +97,7 @@ fn a_confined_app_holding_a_path_trashes_what_the_kernel_lets_it_write() {
 
 #[test]
 fn a_file_with_no_place_of_its_own_is_not_trashed() {
-    let data = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let data = atomos_testkit::directory!();
     let root = opened(Path::new("/"), OFlags::PATH | OFlags::DIRECTORY);
     assert!(matches!(
         trashed(Some(&root), &App::Host, data.path()),
@@ -110,10 +110,10 @@ fn a_file_on_another_file_system_is_not_trashed() {
     // Under /dev/shm, not CARGO_TARGET_TMPDIR: the case is a file on
     // another file system than the person's trash, which the check below
     // holds.
-    let elsewhere = tempfile::tempdir_in("/dev/shm").expect("a directory in shared memory");
+    let elsewhere = atomos_testkit::directory::within("/dev/shm");
     let file = elsewhere.path().join("notes.txt");
     fs::write(&file, "notes").expect("a file");
-    let data = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let data = atomos_testkit::directory!();
     assert_ne!(
         fs::metadata(&file).expect("its status").dev(),
         fs::metadata(data.path()).expect("its status").dev(),

@@ -189,7 +189,10 @@ mod tests {
         // A bind or a move retained into the flags past their constants:
         // refused as such, not left for the kernel to refuse for want of the
         // right to -- which, with it, would bind or move.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let place = directory.path();
         let bind = MountFlags::from_bits_retain(libc::MS_BIND);
         assert_eq!(

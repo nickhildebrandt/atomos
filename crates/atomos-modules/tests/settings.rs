@@ -456,10 +456,7 @@ fn the_c_library_reads_the_zone_the_link_names() {
 fn the_console_compiles_the_keymap_the_file_names() {
     for (keyboard, letter) in [("de", "U+007a"), ("us", "U+0079")] {
         let rootfs = build(&format!("keyboard: {keyboard}\n"), &Nothing);
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-keyboard-{keyboard}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("keyboard");
         std::fs::write(&file, text(&rootfs, "/etc/default/keyboard")).expect("written");
         let (worked, said) = asked(
@@ -506,10 +503,7 @@ fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
             .lines()
             .find_map(|line| line.strip_prefix("LANG="))
             .expect("LANG set");
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-locale-{source}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let (compiled, said) = asked(
             "localedef",

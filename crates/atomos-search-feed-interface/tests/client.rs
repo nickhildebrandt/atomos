@@ -171,7 +171,7 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
 /// cannot be reached is the typed error that says so, never a feed.
 #[test]
 fn a_service_that_is_not_there_is_said() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let unreachable =
         requested(&place.path().join("none"), &opened(place.path())).expect_err("no service");
     assert!(
@@ -188,7 +188,7 @@ fn a_service_that_is_not_there_is_said() {
 /// as that error, and every other reply is refused typed.
 #[test]
 fn only_a_reply_that_names_the_datasets_is_a_grant() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     // Words that merely begin as a feed's once did are no reply at all.
     for (answer, expected) in [
         (&b"feed\0"[..], "no message"),
@@ -231,7 +231,7 @@ fn only_a_reply_that_names_the_datasets_is_a_grant() {
 fn the_frames_that_follow_a_grant_are_read_from_the_bytes_of_its_reply_on() {
     // A service that sends the first half of a frame in the reply's own
     // write: the session keeps what Varlink read past the reply.
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let mut answer = b"{\"parameters\":{\"datasets\":[\"child\"]}}\0".to_vec();
     answer.extend(3_u32.to_le_bytes());
     answer.extend(b"o");

@@ -675,17 +675,13 @@ pub(crate) mod tests {
     pub(crate) const LISTING: &str = r#"[{"tag_name": "9.1.91"}, {"tag_name": "9.1.0"},
         {"tag_name": "9.0.0"}, {"tag_name": "latest"}]"#;
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory of the test's own")
-    }
-
     fn generated(root: &Path) -> PathBuf {
         root.join(pins::GENERATED)
     }
 
     #[test]
     fn regenerating_writes_what_differs_and_removes_what_is_no_longer_generated() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         let first = regenerate(root).expect("generated");
@@ -724,7 +720,7 @@ pub(crate) mod tests {
     #[test]
     fn regenerating_fails_where_a_file_cannot_be_written_or_the_pins_are_not_read() {
         // A file where the crate's sources go.
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         std::fs::write(root.join("src"), "a file").expect("written");
@@ -748,17 +744,17 @@ pub(crate) mod tests {
             "nothing left to do"
         );
         // No pins.
-        let empty = directory();
+        let empty = atomos_testkit::directory!();
         assert!(matches!(regenerate(empty.path()), Err(Error::Pins(_))));
     }
 
     #[test]
     fn regenerating_replaces_a_link_and_never_writes_through_it() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         regenerate(root).expect("generated");
-        let outside = directory();
+        let outside = atomos_testkit::directory!();
         let target = outside.path().join("elsewhere.rs");
         std::fs::write(&target, "// not the crate's").expect("written");
         let root_module = generated(root).join("mod.rs");
@@ -793,7 +789,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_comparison_writes_nothing_and_names_each_file_that_differs() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         regenerate(root).expect("generated");
@@ -827,7 +823,7 @@ pub(crate) mod tests {
     /// reader, missing, the core protocol missing).
     #[test]
     fn the_code_of_every_construct_is_its_own_files_and_bad_xml_is_refused() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         let code = super::every_construct(root).expect("generated");
@@ -874,13 +870,13 @@ pub(crate) mod tests {
 
     #[test]
     fn regenerating_removes_a_linked_directory_before_writing_and_refuses_a_linked_root() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         regenerate(root).expect("generated");
         // The protocol's directory a link to another, whose files the
         // generated ones would replace if written through it.
-        let outside = directory();
+        let outside = atomos_testkit::directory!();
         let wayland = generated(root).join("wayland");
         moved(
             Name::path(&wayland),
@@ -925,7 +921,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_pins_the_newest_release_whose_signature_holds_and_regenerates() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         let download = serving(LISTING);
@@ -972,7 +968,7 @@ pub(crate) mod tests {
     /// The update of a protocols' crate pinned at 9.0.0, `changed` first,
     /// with `download`: what it failed by, and that it wrote nothing.
     fn refused(changed: impl Fn(&Path), download: crate::oracles::Download<'_>) -> Error {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         protocols_crate(root, "9.0.0");
         changed(root);
@@ -1118,7 +1114,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_takes_wlroots_gzip_releases_from_its_own_group() {
-        let root = directory();
+        let root = atomos_testkit::directory!();
         let root = root.path();
         let text = format!(
             "releases:\n  - project: wlroots\n    version: 9.0.0\n    sha256: {}\n    \

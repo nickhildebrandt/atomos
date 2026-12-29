@@ -1132,10 +1132,7 @@ mod tests {
 
     #[test]
     fn a_key_file_is_never_written_over_and_taken_back_where_what_names_it_fails() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-recovery-taken-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("recovery.txt");
         taken_back(Ok(()), (Some(&file), HELD_KEY)).expect("nothing failed");
         // Where no file was written, what failed is said as it was.

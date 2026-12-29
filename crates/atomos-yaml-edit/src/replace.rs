@@ -550,18 +550,10 @@ mod tests {
     use crate::key::Keyring;
     use crate::{Error, recovered};
 
-    /// A directory of the test's own.
-    fn directory_of_its_own() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-edit-replaced-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// A user's journal key, in a state directory of the test's own.
     struct User {
         /// The state directory.
-        _state: tempfile::TempDir,
+        _state: atomos_syscall_process::temporary::TemporaryDirectory,
         /// Where the key is.
         keyring: Keyring,
     }
@@ -569,7 +561,7 @@ mod tests {
     impl User {
         /// A user of the test's own.
         fn new() -> Self {
-            let state = directory_of_its_own();
+            let state = atomos_testkit::directory!();
             let keyring = Keyring::at(state.path().join("atomos/journal.key"));
             Self {
                 _state: state,
@@ -601,7 +593,7 @@ mod tests {
 
     #[test]
     fn every_file_is_replaced_together_keeping_its_mode_or_at_the_one_given() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let (project, vault, widened, gone) = (
             at.path().join("atomos.project.yaml"),
             at.path().join("atomos.project.vault"),
@@ -671,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_symbolic_link_is_refused_and_never_written_through() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let (target, link) = (at.path().join("target"), at.path().join("link"));
         std::fs::write(&target, "a: 1\n").expect("written");
         std::os::unix::fs::symlink(&target, &link).expect("linked");
@@ -695,7 +687,7 @@ mod tests {
 
     #[test]
     fn a_file_is_given_to_its_owner_or_not_written() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let own = std::fs::metadata(at.path()).expect("there");
         let written = |name: &str, owner| {
             System.written(
@@ -745,7 +737,7 @@ mod tests {
 
     #[test]
     fn a_file_changed_since_it_was_read_refuses_every_one() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let (first, second) = (at.path().join("a"), at.path().join("b"));
         std::fs::write(&second, "before").expect("written");
         let replacements = [
@@ -765,7 +757,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_written_beside_itself_changes_nothing() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let first = at.path().join("a");
         let missing = at.path().join("no/such/directory/b");
         // Alone, and with another: the journal, then, is where the first is.
@@ -855,7 +847,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_put_in_place_puts_back_those_before_it() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         // The journal's rename is the first; the third file's the fourth.
         let error = replaced_on(
             &Failing::new([0, 4, 0, 0]),
@@ -903,7 +895,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_put_back_is_said_with_why() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         // The third rename fails; putting back the first -- written beside
         // it again, the fifth write after the journal and three files --
         // fails too, and the second, which was not there, is taken away.
@@ -942,7 +934,7 @@ mod tests {
 
     #[test]
     fn a_file_taken_away_is_put_back_and_a_directory_unsynced_is_said_done() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let (first, second) = (at.path().join("a"), at.path().join("b"));
         std::fs::write(&first, "before").expect("written");
         let replacements = [
@@ -986,7 +978,7 @@ mod tests {
 
     #[test]
     fn a_write_cut_short_that_cannot_be_finished_refuses_the_next() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         let key = user.keyring.made().expect("a key");
         let id = key.identity().expect("a write's name");
         let directory = std::fs::canonicalize(at.path()).expect("a directory");
@@ -1013,7 +1005,7 @@ mod tests {
 
     #[test]
     fn what_is_planted_under_the_editor_s_names_is_never_in_a_write_s_way() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         // A journal that is no journal, and new texts under every name a
         // writer of the same process could think of next: none is the one
         // this write gives, which carries a seal nobody foresees.
@@ -1058,7 +1050,7 @@ mod tests {
     fn the_public_writer_and_recovery_take_the_user_s_own_key() {
         // The user's key, as `Keyring::of_user` finds it: made where it is
         // not there yet, and read again by recovery.
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let file = at.path().join("a");
         replaced(&[Replacement::of(&file, Some("new".to_owned()), 0o644).expect("read")])
             .expect("written");
@@ -1071,7 +1063,7 @@ mod tests {
     fn a_write_cut_short_that_fails_as_it_is_finished_is_said_and_finished_again() {
         use crate::journal::{Journal, Recorded};
 
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         let key = user.keyring.made().expect("a key");
         // The journal's write first among the names, the file a crash left
         // after it.
@@ -1153,7 +1145,7 @@ mod tests {
 
     #[test]
     fn a_file_whose_directory_cannot_be_searched_is_refused_unchanged() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let closed = at.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o600)).expect("closed");
@@ -1251,8 +1243,8 @@ mod tests {
     }
 
     /// A directory whose `files` hold `a` and `b` as they were.
-    fn two_files() -> tempfile::TempDir {
-        let at = directory_of_its_own();
+    fn two_files() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let at = atomos_testkit::directory!();
         let files = at.path().join("files");
         std::fs::create_dir(&files).expect("made");
         std::fs::write(files.join("a"), "old a").expect("written");

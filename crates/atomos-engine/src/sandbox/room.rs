@@ -597,8 +597,10 @@ mod tests {
     /// A hierarchy of control groups below a directory of the test's: each
     /// group named with what its `memory.max` and `memory.current` say, a
     /// file of either left out where it is `None`.
-    fn hierarchy(groups: &[(&str, Option<&str>, Option<&str>)]) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn hierarchy(
+        groups: &[(&str, Option<&str>, Option<&str>)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         for (group, max, current) in groups {
             let path = root.path().join(group);
             std::fs::create_dir_all(&path).expect("a group");

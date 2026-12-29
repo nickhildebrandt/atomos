@@ -214,10 +214,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_record_streamed_is_a_complete_stream_of_each_test_once(record in records()) {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-record-stream-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let stream = streamed(&record, directory.path());
             proptest::prop_assert_eq!(read(&stream), Ok(Ended::Complete));
             let events: Vec<Value> = stream
@@ -504,10 +501,7 @@ mod tests {
             std::thread::sleep(Timeout::Answer.duration());
             return;
         }
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-record-killed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let mut child = atomos_testkit::run::test_started(
             "testing::record::stream::tests::a_run_killed_midway_leaves_every_line_it_said_and_no_end",
             CHILD,

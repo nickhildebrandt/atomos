@@ -1069,7 +1069,7 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
     // stub's order, the names with their nought, the stub's own `.sbat`,
     // `.pcrpkey` measured and `.pcrsig` not, the policy, the fingerprint and
     // the JSON.
-    let directory = common::directory("systemd-measure");
+    let directory = atomos_testkit::directory!();
     let shipped = shipped_on_debian_s_stub();
     let key = directory.path().join("key.pem");
     std::fs::write(
@@ -1187,10 +1187,7 @@ impl SoftwareTpm {
 
     /// What `pcr` holds in the SHA-256 bank.
     fn read(&self, pcr: u8) -> Vec<u8> {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-pcr-read-")
-            .tempdir()
-            .expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("value");
         let out = atomos_testkit::run::pinned("tpm2_pcrread")
             .env("TPM2TOOLS_TCTI", &self.device)
@@ -1359,7 +1356,7 @@ fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
     // as the stub reads it started in that profile -- `.profile` among the
     // sections -- give the value the build's own model gives, and two
     // values: the policy signed for the one is not the other's.
-    let directory = common::directory("systemd-measure-profiles");
+    let directory = atomos_testkit::directory!();
     let shipped = shipped_on_debian_s_stub();
     let calculated = |profile: usize| {
         let said: atomos_json::Value = atomos_json::from_str(&systemd_measure(

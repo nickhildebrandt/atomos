@@ -170,7 +170,7 @@ fn chosen(manifest: &Manifest) -> Vec<&Entry> {
 fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
     let manifest = Manifest::pinned().expect("the pinned manifest reads");
     let files = chosen(&manifest);
-    let store = Store::at(&std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("pdf-corpus"));
+    let store = Store::at(&atomos_testkit::kept_directory!("pdf-corpus"));
     let filled = store.fill(&files, &atomos_oci::fetch::Scheduler::default());
     // A file a `.link` names lies on a third party's server, which may be
     // gone: it is said, and the gate reads what it has. Every other file

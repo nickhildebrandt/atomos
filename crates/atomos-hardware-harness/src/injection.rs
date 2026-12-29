@@ -1219,8 +1219,11 @@ mod tests {
     }
 
     /// A machine whose device input9 has the node event21.
-    fn machine() -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn machine() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/input/input9/event21")).expect("laid out");
         std::fs::create_dir_all(machine.path("/sys/class/input/input9/capabilities"))

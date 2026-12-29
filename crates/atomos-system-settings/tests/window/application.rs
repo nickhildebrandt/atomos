@@ -23,7 +23,7 @@ use atomos_system_settings_model::panel::{ALL, Panel};
 
 use super::{
     descendants, drained, drawn_and_named, fixture, fresh_interface, fresh_settings, golden,
-    nowhere, registered, said, scratch, until, window_on,
+    nowhere, registered, said, until, window_on,
 };
 
 /// The tests of this module.
@@ -83,7 +83,7 @@ pub(crate) fn application_tests() -> Vec<Test> {
 /// The main window as it first opens, held to §23 in one call.
 fn conformance_kept() {
     let application = registered();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.opened_at(Panel::Network);
     assert_eq!(
@@ -103,7 +103,7 @@ fn conformance_kept() {
 /// and draws nothing GTK or libadwaita warns of (the test kit's
 /// `conformance::every_language`).
 fn every_language() {
-    let directory = scratch("languages-");
+    let directory = atomos_testkit::directory!();
     let found = conformance::every_language(
         &PROGRAM,
         Path::new(env!("CARGO_MANIFEST_DIR")),
@@ -147,7 +147,7 @@ fn activation_shown() {
         "{}",
         missing[0].text
     );
-    let directory = scratch("activated-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.set_visible(false);
     application::shown(Ok(window.clone()), &mut journal);
@@ -161,7 +161,7 @@ fn activation_shown() {
 /// application of its own, never registered, so that the one the other
 /// tests share, which holds its settings, is not touched.
 fn before_a_launch() {
-    let directory = scratch("unlaunched-");
+    let directory = atomos_testkit::directory!();
     let unlaunched = application::application(nowhere(directory.path()));
     for (action, parameter) in [(SHOW_PANEL, "datetime"), (SHOW_SEARCH, "time")] {
         unlaunched
@@ -302,7 +302,7 @@ fn forwarded(arguments: &[&str]) {
 /// outlived its window).
 fn setting_action_after_a_window() {
     let application = registered();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let interface = fresh_interface();
     let key = atomos_system_settings::settings::keys::CLOCK_FORMAT;
     let opened = || {
@@ -338,7 +338,7 @@ fn setting_action_after_a_window() {
 /// own -- is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     application.activate_action("shortcuts", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -376,7 +376,7 @@ fn german() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     PROGRAM.translate_from(compiled.path());
     application::layouts_from(compiled.path());
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     drawn_and_named(&window, "german");
@@ -396,7 +396,7 @@ fn translations_refused() {
 
 /// The System page drawn in a style, compared with its golden.
 fn drawn_in(topic: &str) {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     drawn_and_named(&window, topic);
@@ -440,7 +440,7 @@ fn children(parent: &gtk::Widget) -> Vec<gtk::Widget> {
 /// list's rows as GTK's list box offers them, Tab entering the list at a
 /// row and the arrow keys moving between its rows.
 fn keyboard_walk() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -581,7 +581,7 @@ fn unknown() {
 
 /// The program without its schema says so and fails.
 fn without_settings() {
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = alone(&[("GSETTINGS_SCHEMA_DIR", empty.path())]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(output.stdout, b"");
@@ -619,7 +619,7 @@ fn outside_the_session() {
 /// format the Date & Time page shows and sets, says so and fails.
 fn without_the_desktop_settings() {
     let schemas = fixture("settings");
-    let empty = scratch("data-");
+    let empty = atomos_testkit::directory!();
     let output = alone(&[
         ("GSETTINGS_SCHEMA_DIR", schemas.as_path()),
         ("XDG_DATA_DIRS", empty.path()),

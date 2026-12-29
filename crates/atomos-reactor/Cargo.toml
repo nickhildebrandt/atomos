@@ -41,8 +41,6 @@ atomos-testkit = { workspace = true }
 # The wheel held to a sorted list, and the pool to its bound, over any
 # sequence (§7).
 proptest = { workspace = true }
-# The oracle's root certificate's directory (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

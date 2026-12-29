@@ -706,15 +706,14 @@ mod tests {
     use atomos_desktop_kit::label::Label;
     use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
     use atomos_gettext::{Entry, Message};
-    use tempfile::TempDir;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{Menu, Template};
     use crate::translations::{Error, note_lines};
 
     /// A directory of the test's own, with `files` written in it.
-    fn directory(files: &[(&str, &str)]) -> TempDir {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    fn directory(files: &[(&str, &str)]) -> TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         for (name, text) in files {
             let path = directory.path().join(name);
             std::fs::write(&path, text).unwrap_or_else(|error| {

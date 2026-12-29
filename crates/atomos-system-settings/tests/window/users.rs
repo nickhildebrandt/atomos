@@ -32,8 +32,7 @@ use super::pages::fed;
 use super::services::PERSON_NAME;
 use super::{
     Buses, crashes, crashing_helper_in, descendants, drained, drawn_and_named, gate,
-    gated_helper_in, gated_starts, helpers_until, let_through, nowhere, scratch, texts, until,
-    window_on,
+    gated_helper_in, gated_starts, helpers_until, let_through, nowhere, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -95,7 +94,7 @@ fn avatar(page: &impl IsA<gtk::Widget>) -> adw::Avatar {
 /// name, as accountsservice says them.
 fn person() {
     let buses = Buses::get();
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Users);
     until("the name is shown", || {
@@ -148,7 +147,7 @@ fn shown_size(page: &impl IsA<gtk::Widget>) -> Option<(i32, i32)> {
 /// name changed with it is read.
 fn rewritten() {
     let buses = Buses::get();
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let picture = directory.path().join("ada.png");
     square(&picture, 300, 300);
     buses.person("IconFile", &picture.to_string_lossy());
@@ -222,7 +221,7 @@ fn square(path: &Path, width: i32, height: i32) {
 /// is read, the initials stand in its place.
 fn unread_picture() {
     let buses = Buses::get();
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let picture = directory.path().join("ada.png");
     square(&picture, 96, 96);
     buses.person("IconFile", &picture.to_string_lossy());
@@ -262,7 +261,7 @@ fn read(sources: &Sources, path: &Path) -> Result<Option<gtk::gdk::Texture>, Err
 /// file that is not there, and the picture GNOME made of the initials, are
 /// no picture -- the latter told before any helper is started.
 fn pictures() {
-    let directory = scratch("pictures-");
+    let directory = atomos_testkit::directory!();
     let sources = nowhere(directory.path());
     let at = |name: &str| directory.path().join(name);
     let large = at("large.png");
@@ -330,7 +329,7 @@ fn pictures() {
 /// says the picture each decode began on, by its length, and is held in
 /// flight until the test lets it through.
 fn said_in_turn() {
-    let directory = scratch("turn-");
+    let directory = atomos_testkit::directory!();
     let at = |name: &str| directory.path().join(name);
     let (square_picture, wide, tall) = (at("square.png"), at("wide.png"), at("tall.png"));
     square(&square_picture, 300, 300);
@@ -395,7 +394,7 @@ fn said_in_turn() {
 /// person's initials, a picture said or not (a decision table: sources
 /// given or not).
 fn sourceless() {
-    let directory = scratch("sourceless-");
+    let directory = atomos_testkit::directory!();
     let picture = directory.path().join("ada.png");
     square(&picture, 96, 96);
     let page: Page = glib::Object::new();
@@ -427,7 +426,7 @@ fn sourceless() {
 /// Settings' process, which started it, says how it ended and decodes the
 /// next picture (a test across the process boundary).
 fn refused_pictures() {
-    let directory = scratch("refused-");
+    let directory = atomos_testkit::directory!();
     let sources = nowhere(directory.path());
     let at = |name: &str| directory.path().join(name);
     let refusal = |path: &Path| match read(&sources, path) {
@@ -466,7 +465,7 @@ fn refused_pictures() {
 /// helpers, links in the test's own directory, go with it.
 fn a_crashing_helper_leaves_the_window() {
     let buses = Buses::get();
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let picture = directory.path().join("ada.png");
     square(&picture, 96, 96);
     buses.person("IconFile", &picture.to_string_lossy());
@@ -512,7 +511,7 @@ fn a_crashing_helper_leaves_the_window() {
 /// chroma upsampling round differently. A picture larger than the avatar
 /// keeps its proportions, and one of a single colour keeps its colour.
 fn every_format_decodes_to_gdkpixbuf_s_pixels() {
-    let directory = scratch("formats-");
+    let directory = atomos_testkit::directory!();
     let sources = nowhere(directory.path());
     for (memory, bytes_per_pixel) in [
         (gtk::gdk::MemoryFormat::G8, 1),
@@ -749,7 +748,7 @@ fn rgba(texture: &gtk::gdk::Texture) -> Vec<u8> {
 fn accounts_refusing() {
     let buses = Buses::get();
     buses.refusing(true);
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Users);
     assert!(
@@ -773,7 +772,7 @@ fn accounts_refusing() {
 /// A bus without accountsservice: the page says it does not answer, and
 /// the journal notes it.
 fn accounts_absent() {
-    let directory = scratch("users-");
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     // The starter bus, which no process of the tests' was started by.
     sources.bus = gio::BusType::Starter;

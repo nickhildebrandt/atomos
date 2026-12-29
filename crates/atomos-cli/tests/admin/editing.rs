@@ -13,7 +13,8 @@ use crate::{PHRASE, project_with, run};
 /// are as they were.
 #[test]
 fn a_project_file_the_editor_does_not_edit_lists_nobody() {
-    let at = project_with("templated", "");
+    let place = project_with("");
+    let at = place.path();
     let file = at.join("atomos.project.yaml");
     let written = std::fs::read_to_string(&file).expect("the project");
     let (head, rest) = written.split_once("machines:\n").expect("its machines");
@@ -30,7 +31,7 @@ fn a_project_file_the_editor_does_not_edit_lists_nobody() {
     );
     std::fs::write(&file, &before).expect("flowed");
     let (ok, said) = run(
-        &at,
+        at,
         &["admin", "init", "ada", "--mail", "ada@example.org"],
         &[PHRASE, PHRASE],
     );

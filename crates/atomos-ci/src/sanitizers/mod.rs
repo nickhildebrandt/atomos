@@ -1108,8 +1108,8 @@ fn main() {
     /// whose test stands in for the runtime, and a crate of no exception
     /// and no binding; a fuzz workspace of one target with two inputs;
     /// committed.
-    fn repository() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         write(
             root,
@@ -1175,7 +1175,7 @@ fn main() {
     /// The job run within `bounds`, what it said read back with its
     /// outcome.
     fn ran_within(sanitizer: Sanitizer, setting: &Setting, bounds: Bounds) -> (Outcome, String) {
-        let logs = tempfile::tempdir().expect("a directory of the test's own");
+        let logs = atomos_testkit::directory!();
         let path = logs.path().join("log");
         let log = std::fs::File::create(&path).expect("a log");
         let outcome = run(sanitizer, setting, log, bounds);
@@ -1194,7 +1194,7 @@ fn main() {
     #[test]
     fn address_s_job_finds_what_its_programs_report_and_fails_where_its_breaker_is_unseen() {
         let repository = repository();
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let setting = setting(Sanitizer::Address, repository.path(), results.path());
         let (outcome, said) = ran(Sanitizer::Address, &setting);
         let Outcome::Failed(why) = outcome else {
@@ -1258,7 +1258,7 @@ fn main() {
     #[test]
     fn thread_s_job_runs_the_exceptions_alone_and_fails_where_its_breaker_is_unseen() {
         let repository = repository();
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let setting = setting(Sanitizer::Thread, repository.path(), results.path());
         let (outcome, said) = ran(Sanitizer::Thread, &setting);
         assert_eq!(
@@ -1292,7 +1292,7 @@ fn main() {
     fn a_job_holds_its_bounds_and_reads_its_fuzz_targets_from_the_index() {
         let repository = repository();
         let root = repository.path();
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let tight = Bounds {
             // A bound no build ends within.
             build: Duration::ZERO,
@@ -1374,9 +1374,9 @@ fn main() {
     /// pass -- and records a run that ended without its units as failed.
     #[test]
     fn a_job_that_cannot_run_its_units_fails_saying_why() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         // A repository of no commit: no revision.
-        let bare = tempfile::tempdir().expect("a directory of the test's own");
+        let bare = atomos_testkit::directory!();
         atomos_testkit::repository::made(bare.path(), &[]);
         let (outcome, _) = ran(
             Sanitizer::Thread,
@@ -1420,7 +1420,7 @@ fn main() {
         );
         // A record that cannot be written: the run is one the import never
         // reads, and the job fails, whether its units ran or not.
-        let unrecordable = tempfile::tempdir().expect("a directory of the test's own");
+        let unrecordable = atomos_testkit::directory!();
         std::fs::create_dir(unrecordable.path().join(RECORD)).expect("made");
         let (outcome, said) = ran(
             Sanitizer::Thread,
@@ -1490,7 +1490,7 @@ fn main() {
         write(root, "fuzz/corpus/read_x/hangs", "hangs");
         git(root, &["add", "fuzz/corpus/read_x/hangs"]);
         git(root, &["commit", "-q", "-m", "test: an input that hangs"]);
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let bounds = Bounds {
             clock: atomos_testkit::timeout::Timeout::Answer.duration(),
             ..BOUNDS
@@ -1530,7 +1530,7 @@ fn main() {
             ("writing", "finds.tsv could not be written: "),
             ("making", "fuzz/read_x could not be made: "),
         ] {
-            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let results = atomos_testkit::directory!();
             let setting = Setting {
                 cargo: Program::cargo().env("STAND_IN_BREAKS", breaks),
                 ..setting(Sanitizer::Address, repository.path(), results.path())
@@ -1553,7 +1553,7 @@ fn main() {
     /// form.
     #[test]
     fn the_log_says_whether_the_breaker_was_seen() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         for (seen, says) in [(true, "its breaker seen"), (false, "its breaker unseen")] {
             let mut log = std::fs::File::create(&path).expect("a log");
@@ -1575,7 +1575,7 @@ fn main() {
     /// `planted::reserve` -- and any other report is judged as any report.
     #[test]
     fn the_breaker_is_seen_by_its_own_report_alone() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let unit = |name: &str, text: &str| {
             let path = directory.path().join(name);
             std::fs::create_dir_all(&path).expect("made");
@@ -1684,7 +1684,7 @@ fn main() {
             "address-0123-20261225T1200"
         );
         // A run of the same name later in the minute: a directory of its own.
-        let runs = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = atomos_testkit::directory!();
         let made: Vec<String> = (0..3)
             .map(|_| {
                 fresh(

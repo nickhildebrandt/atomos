@@ -952,7 +952,7 @@ mod tests {
             measured(Animation::WindowSwitcher, &ATOMOS, 1, &mut nodeless).verdict,
             Verdict::Invalid
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         running(&machine, &[("2999", ATOMOS.compositor)]);
         let record = run(Animation::Overview, &machine, &Settings::default());
@@ -978,7 +978,7 @@ mod tests {
     /// for the overview and the switcher alike, said in the record.
     #[test]
     fn the_desktop_is_found_by_its_compositor_and_judged_by_its_own_durations() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         running(
             &machine,
@@ -1010,7 +1010,7 @@ mod tests {
     /// compositor are one desktop.
     #[test]
     fn a_desktop_the_claims_do_not_know_is_not_judged() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         running(&machine, &[("40", "/usr/bin/weston")]);
         assert_eq!(desktop(&machine), Err(Error::NotOneKnown { running: 0 }));

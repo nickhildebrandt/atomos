@@ -126,10 +126,7 @@ fn a_fetch_that_panics_on_its_thread_is_the_reads_own_panic() {
 
 #[test]
 fn an_index_read_once_is_read_from_the_store_after() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-index-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let cache = Cache::at(directory).expect("a cache");
     let (_, unkept) = index::read(&[named()], &cache, &served).expect("fetched and kept");
@@ -172,10 +169,7 @@ fn an_index_read_once_is_read_from_the_store_after() {
 
 #[test]
 fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-index-unkept-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let cache = Cache::at(directory).expect("a cache");
     // Nothing may be written under it any more: a full disk, a directory

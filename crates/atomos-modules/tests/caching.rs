@@ -11,6 +11,7 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::Path;
 
 use atomos_config::schema::Config;
 use atomos_engine::plan;
@@ -21,27 +22,10 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_testkit::read_only::ReadOnly;
 
-/// A cache directory of its own per test.
-struct CacheDir(tempfile::TempDir);
-
-impl CacheDir {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-caching-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &std::path::Path {
-        self.0.path()
-    }
-
-    fn cache(&self) -> Cache {
-        // Every build here stands on the same stand-in root.
-        Cache::at(self.path()).expect("a usable cache")
-    }
+/// The cache in the test's directory `at`.
+fn opened_cache(at: &Path) -> Cache {
+    // Every build here stands on the same stand-in root.
+    Cache::at(at).expect("a usable cache")
 }
 
 /// One build, against one cache.
@@ -81,10 +65,10 @@ fn office_gateway(name: &str) -> Config {
 
 #[test]
 fn a_build_from_the_cache_is_the_build_that_was_not_done() {
-    let workspace = CacheDir::new("same");
+    let workspace = atomos_testkit::directory!();
 
-    let (first, ran) = build_cached(&office_gateway("gw01"), &workspace.cache());
-    let (second, reused) = build_cached(&office_gateway("gw01"), &workspace.cache());
+    let (first, ran) = build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
+    let (second, reused) = build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
 
     assert!(reused.ran.is_empty(), "{reused:?}");
     assert_eq!(reused.reused, ran.ran, "everything came back, in order");
@@ -108,11 +92,11 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
     // Keys chain, so a step's key covers everything the build did before it.
     // That is what makes a hit safe in the middle of a run, and it is why a
     // change early in a configuration is not free.
-    let workspace = CacheDir::new("changed");
-    build_cached(&office_gateway("gw01"), &workspace.cache());
+    let workspace = atomos_testkit::directory!();
+    build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
 
     let changed = office_gateway("other");
-    let (_, report) = build_cached(&changed, &workspace.cache());
+    let (_, report) = build_cached(&changed, &opened_cache(workspace.path()));
 
     // The order is the plan's, and the plan is asked rather than assumed: what
     // matters is where the changed step sits, not which step happens to be first.
@@ -155,11 +139,11 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
     // Two configurations that begin the same way share the beginning: the
     // steps are the same work under the same keys, so the second build starts
     // where the first one got to. A machine renamed is the common case.
-    let workspace = CacheDir::new("shared");
-    build_cached(&office_gateway("gw01"), &workspace.cache());
+    let workspace = atomos_testkit::directory!();
+    build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
 
     let renamed = office_gateway("gw02");
-    let (_, report) = build_cached(&renamed, &workspace.cache());
+    let (_, report) = build_cached(&renamed, &opened_cache(workspace.path()));
 
     // Every step that runs a program came from the cache: the name is a step
     // that writes files, and every one of those runs after every program
@@ -185,8 +169,8 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
 fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
     // A crash, a half-deleted cache, a file somebody edited. Every one of them
     // is a miss, because doing the work is always correct.
-    let workspace = CacheDir::new("damaged");
-    build_cached(&office_gateway("gw01"), &workspace.cache());
+    let workspace = atomos_testkit::directory!();
+    build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
 
     let mut pending = vec![workspace.path().to_path_buf()];
     while let Some(directory) = pending.pop() {
@@ -200,7 +184,7 @@ fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
         }
     }
 
-    let (image, report) = build_cached(&office_gateway("gw01"), &workspace.cache());
+    let (image, report) = build_cached(&office_gateway("gw01"), &opened_cache(workspace.path()));
     assert!(report.reused.is_empty(), "{report:?}");
     assert_eq!(
         image.read("/etc/hostname").map(<[u8]>::to_vec),
@@ -217,8 +201,8 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     // Not a failure -- the image is there -- but not silence either: a build
     // that caches nothing looks exactly like one that is slow for a reason
     // nobody can see (§6a).
-    let workspace = CacheDir::new("readonly");
-    let cache = workspace.cache();
+    let workspace = atomos_testkit::directory!();
+    let cache = opened_cache(workspace.path());
     // Every folder of the step store, rather than the one above it: what has
     // to fail is writing an entry, and the cache has already made its
     // folders by the time a build starts -- one a writer finds writable is

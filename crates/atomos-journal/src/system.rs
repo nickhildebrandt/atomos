@@ -386,7 +386,9 @@ mod tests {
     use crate::message::journal::ENTRIES_LEFT_OUT;
 
     /// A socket in `directory` that takes datagrams, as journald's does.
-    fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
+    fn journald(
+        directory: &atomos_syscall_process::temporary::TemporaryDirectory,
+    ) -> (UnixDatagram, std::path::PathBuf) {
         let path = directory.path().join("socket");
         let socket = UnixDatagram::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -420,12 +422,8 @@ mod tests {
         format!("{}:{}", metadata.st_dev(), metadata.st_ino())
     }
 
-    /// A directory of the test's own, shallow enough for a socket's path
-    /// (§5d rule 31): the coverage build's temporary directory is too deep.
-    fn temporary() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("journal")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
+    // Each test's directory is a shallow one, short enough for a socket's path
+    // (§5d rule 31): the coverage build's temporary directory is too deep.
 
     /// A failure is said with every cause under it, after what failed; a
     /// success says nothing (oracle: §5d rule 39's form, written out).
@@ -453,7 +451,8 @@ mod tests {
 
     #[test]
     fn an_entry_reaches_journald_s_socket_as_its_native_fields() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (socket, path) = journald(&directory);
         let mut journal = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -468,7 +467,8 @@ mod tests {
 
     #[test]
     fn a_line_beyond_its_share_is_counted_and_the_count_said_once_its_interval_is_over() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (socket, path) = journald(&directory);
         let mut journal = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -511,7 +511,8 @@ mod tests {
     /// function too (oracle: decision 0256 §3, the datagrams journald takes).
     #[test]
     fn a_library_s_line_beyond_its_share_is_counted_at_the_library_s_place() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (socket, path) = journald(&directory);
         let mut journal = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -550,7 +551,8 @@ mod tests {
     /// still said (oracle: decision 0256 §3, the datagrams journald takes).
     #[test]
     fn an_audit_record_is_said_whole_however_many_there_are() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (socket, path) = journald(&directory);
         let mut journal = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -575,7 +577,8 @@ mod tests {
 
     #[test]
     fn only_the_stream_that_is_standard_error_makes_the_journal_native() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (_socket, path) = journald(&directory);
         let named = standard_error();
         assert!(stream_is_the_journal(Some(&named)));
@@ -610,7 +613,8 @@ mod tests {
 
     #[test]
     fn a_journal_that_refuses_an_entry_leaves_it_to_its_stream() {
-        let directory = temporary();
+        let directory = atomos_testkit::shallow::directory("journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (socket, path) = journald(&directory);
         let stream = Kept::default();
         let mut journal = System::over(

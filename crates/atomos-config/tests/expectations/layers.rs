@@ -7,19 +7,18 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
-use indoc::{formatdoc, indoc};
 
 use super::built;
 
 /// A machine with one pool, which holds its journal.
-const POOLED: &str = indoc! {"
-    pools:
-      - name: data
-        disks: 1
-        datasets:
-          - name: srv
-            path: /srv
-"};
+const POOLED: &str = concat!(
+    "pools:\n",
+    "  - name: data\n",
+    "    disks: 1\n",
+    "    datasets:\n",
+    "      - name: srv\n",
+    "        path: /srv\n",
+);
 
 /// The claims of the layers and the catalogue `source` implies.
 fn layered(source: &str) -> Vec<Expectation> {
@@ -156,28 +155,28 @@ fn the_kill_claim_starts_again_each_unit_that_ran_or_waited_for_its_restart() {
         .and_then(|(_, rest)| rest.split_once("}; upper="))
         .map(|(body, _)| format!("workload_units() {{{body}}}"))
         .expect("the claim's function");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     atomos_testkit::executable::write(
         at.join("systemctl"),
-        indoc! {r"
-            #!/bin/sh
-            case $1 in
-            list-units) printf '%s\n' 'k3s.service loaded activating auto-restart k3s' \
-              'web.service loaded active running web' 'pod.service loaded activating start pod' \
-              'done.service loaded inactive dead done' 'broken.service loaded failed failed broken' \
-              'journald.service loaded active running journal' 'run-u7.service loaded active running x' ;;
-            show) printf '%s\n' 'Id=k3s.service' 'Slice=workload.slice' 'ActiveState=activating' \
-              'SubState=auto-restart' 'Transient=no' '' 'Id=web.service' 'Slice=workload.slice' \
-              'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=pod.service' \
-              'Slice=workload-pods.slice' 'ActiveState=activating' 'SubState=start' 'Transient=no' '' \
-              'Id=done.service' 'Slice=workload.slice' 'ActiveState=inactive' 'SubState=dead' \
-              'Transient=no' '' 'Id=broken.service' 'Slice=workload.slice' 'ActiveState=failed' \
-              'SubState=failed' 'Transient=no' '' 'Id=journald.service' 'Slice=base-storage.slice' \
-              'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=run-u7.service' \
-              'Slice=workload.slice' 'ActiveState=active' 'SubState=running' 'Transient=yes' ;;
-            esac
-        "},
+        concat!(
+            "#!/bin/sh\n",
+            "case $1 in\n",
+            "list-units) printf '%s\\n' 'k3s.service loaded activating auto-restart k3s' \\\n",
+            "  'web.service loaded active running web' 'pod.service loaded activating start pod' \\\n",
+            "  'done.service loaded inactive dead done' 'broken.service loaded failed failed broken' \\\n",
+            "  'journald.service loaded active running journal' 'run-u7.service loaded active running x' ;;\n",
+            "show) printf '%s\\n' 'Id=k3s.service' 'Slice=workload.slice' 'ActiveState=activating' \\\n",
+            "  'SubState=auto-restart' 'Transient=no' '' 'Id=web.service' 'Slice=workload.slice' \\\n",
+            "  'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=pod.service' \\\n",
+            "  'Slice=workload-pods.slice' 'ActiveState=activating' 'SubState=start' 'Transient=no' '' \\\n",
+            "  'Id=done.service' 'Slice=workload.slice' 'ActiveState=inactive' 'SubState=dead' \\\n",
+            "  'Transient=no' '' 'Id=broken.service' 'Slice=workload.slice' 'ActiveState=failed' \\\n",
+            "  'SubState=failed' 'Transient=no' '' 'Id=journald.service' 'Slice=base-storage.slice' \\\n",
+            "  'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=run-u7.service' \\\n",
+            "  'Slice=workload.slice' 'ActiveState=active' 'SubState=running' 'Transient=yes' ;;\n",
+            "esac\n",
+        ),
         0o755,
     );
     let path = format!(
@@ -309,32 +308,32 @@ const KERNEL: [(&str, &str); 17] = [
 ];
 
 /// The stand-in nft: a table listed from the kernel's files.
-const STOOD_IN_NFT: &str = indoc! {r#"
-    #!/bin/sh
-    [ "$1 $2 $3 $4" = "-s -t list table" ] || { echo "nft: not asked: $*" >&2; exit 2; }
-    cat "$KERNEL/table-$5-$6" 2>/dev/null || { echo "Error: No such file or directory" >&2; exit 1; }
-"#};
+const STOOD_IN_NFT: &str = concat!(
+    "#!/bin/sh\n",
+    "[ \"$1 $2 $3 $4\" = \"-s -t list table\" ] || { echo \"nft: not asked: $*\" >&2; exit 2; }\n",
+    "cat \"$KERNEL/table-$5-$6\" 2>/dev/null || { echo \"Error: No such file or directory\" >&2; exit 1; }\n",
+);
 
 /// The stand-in ip: rules, and a link's state, addresses and routes,
 /// listed from the kernel's files, and a link it does not hold refused as
 /// ip refuses it.
-const STOOD_IN_IP: &str = indoc! {r#"
-    #!/bin/sh
-    family=4
-    [ "$1" = -o ] || { echo "ip: not asked: $*" >&2; exit 2; }
-    shift
-    [ "$1" = -6 ] && { family=6; shift; }
-    case "$1 $2" in
-    "rule show") cat "$KERNEL/rule-$family-$4" 2>/dev/null; exit 0 ;;
-    "link show") what=link; link=$4 ;;
-    "address show") what=address; link=$4 ;;
-    "route show") what=route; link=$6 ;;
-    *) echo "ip: not asked: $*" >&2; exit 2 ;;
-    esac
-    [ -e "$KERNEL/link-4-$link" ] || { echo "Device \"$link\" does not exist." >&2; exit 1; }
-    cat "$KERNEL/$what-$family-$link" 2>/dev/null
-    exit 0
-"#};
+const STOOD_IN_IP: &str = concat!(
+    "#!/bin/sh\n",
+    "family=4\n",
+    "[ \"$1\" = -o ] || { echo \"ip: not asked: $*\" >&2; exit 2; }\n",
+    "shift\n",
+    "[ \"$1\" = -6 ] && { family=6; shift; }\n",
+    "case \"$1 $2\" in\n",
+    "\"rule show\") cat \"$KERNEL/rule-$family-$4\" 2>/dev/null; exit 0 ;;\n",
+    "\"link show\") what=link; link=$4 ;;\n",
+    "\"address show\") what=address; link=$4 ;;\n",
+    "\"route show\") what=route; link=$6 ;;\n",
+    "*) echo \"ip: not asked: $*\" >&2; exit 2 ;;\n",
+    "esac\n",
+    "[ -e \"$KERNEL/link-4-$link\" ] || { echo \"Device \\\"$link\\\" does not exist.\" >&2; exit 1; }\n",
+    "cat \"$KERNEL/$what-$family-$link\" 2>/dev/null\n",
+    "exit 0\n",
+);
 
 /// A kernel of files in `at` with nft and ip stood in for, and
 /// NetworkManager's profiles beside it.
@@ -422,7 +421,7 @@ fn the_kill_claim_reads_what_the_base_names_and_leaves_the_workload_s_own_to_it(
     // and NetworkManager's profiles in a directory of the test's own.
     // Oracle: nft(8), ip-link(8), ip-address(8), ip-route(8), ip-rule(8)
     // and NetworkManager's keyfile format (nm-settings-keyfile(5)).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let kernel = StoodIn::new(directory.path());
     kernel.lay(&[], &[]);
     let was = kernel.read();
@@ -512,48 +511,48 @@ fn the_kill_claim_s_network_is_read_of_a_kernel_as_the_base_names_it() {
     // taken away leaves what is compared as it was; each of the base's
     // taken away in turn changes it. Oracle: the kernel's rtnetlink and
     // nf_tables, as iproute2 and nft list them.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let profiles = directory.path();
     for (name, profile) in PROFILES {
         std::fs::write(profiles.join(name), profile).expect("a profile");
     }
     let function = network_read_from(profiles);
-    let script = indoc! {r#"
-        set -e
-        ip link add wan type dummy; ip link set wan up
-        ip address add 192.0.2.7/24 dev wan valid_lft 3600 preferred_lft 3600
-        ip route add default via 192.0.2.1 dev wan proto dhcp metric 100
-        ip -6 route add 2001:db8::/64 dev wan proto ra metric 100 expires 1800
-        ip rule add pref 100 fwmark 200 table 200 proto static
-        ip link add port type dummy; ip link set port up
-        ip address add 198.51.100.9/24 dev port
-        ip link add link port name lan type vlan id 10; ip link set lan up
-        nft add table inet atomos
-        nft add chain inet atomos input '{ type filter hook input priority filter; policy drop; }'
-        ip link add flannel-wg type dummy; ip link set flannel-wg up
-        ip address add 10.42.2.0/32 dev flannel-wg
-        ip route add 10.42.0.0/16 dev flannel-wg
-        ip rule add pref 500 from 10.42.0.0/16 table 500
-        nft add table ip kube-router-filter-ipv4 '{ comment "rules for kube-router-filter-ipv4"; }'
-        set +e
-        was=$(network)
-        sleep 1.1
-        ip link delete flannel-wg
-        ip rule delete pref 500
-        nft delete table ip kube-router-filter-ipv4
-        now=$(network)
-        [ "$now" = "$was" ] && echo "the workload's own taken away, and time moved on: as it was"
-        lost() { "$@" || { echo "could not: $*"; return; }; now=$(network); [ "$now" = "$was" ] \
-            || echo "lost: $*"; was=$now; }
-        lost nft delete table inet atomos
-        lost ip rule delete pref 100
-        lost ip -6 route delete 2001:db8::/64 dev wan
-        lost ip route delete default via 192.0.2.1 dev wan
-        lost ip address delete 192.0.2.7/24 dev wan
-        lost ip address delete 198.51.100.9/24 dev port
-        lost ip link set lan down
-        lost ip rule delete pref 32766
-    "#};
+    let script = concat!(
+        "set -e\n",
+        "ip link add wan type dummy; ip link set wan up\n",
+        "ip address add 192.0.2.7/24 dev wan valid_lft 3600 preferred_lft 3600\n",
+        "ip route add default via 192.0.2.1 dev wan proto dhcp metric 100\n",
+        "ip -6 route add 2001:db8::/64 dev wan proto ra metric 100 expires 1800\n",
+        "ip rule add pref 100 fwmark 200 table 200 proto static\n",
+        "ip link add port type dummy; ip link set port up\n",
+        "ip address add 198.51.100.9/24 dev port\n",
+        "ip link add link port name lan type vlan id 10; ip link set lan up\n",
+        "nft add table inet atomos\n",
+        "nft add chain inet atomos input '{ type filter hook input priority filter; policy drop; }'\n",
+        "ip link add flannel-wg type dummy; ip link set flannel-wg up\n",
+        "ip address add 10.42.2.0/32 dev flannel-wg\n",
+        "ip route add 10.42.0.0/16 dev flannel-wg\n",
+        "ip rule add pref 500 from 10.42.0.0/16 table 500\n",
+        "nft add table ip kube-router-filter-ipv4 '{ comment \"rules for kube-router-filter-ipv4\"; }'\n",
+        "set +e\n",
+        "was=$(network)\n",
+        "sleep 1.1\n",
+        "ip link delete flannel-wg\n",
+        "ip rule delete pref 500\n",
+        "nft delete table ip kube-router-filter-ipv4\n",
+        "now=$(network)\n",
+        "[ \"$now\" = \"$was\" ] && echo \"the workload's own taken away, and time moved on: as it was\"\n",
+        "lost() { \"$@\" || { echo \"could not: $*\"; return; }; now=$(network); [ \"$now\" = \"$was\" ] \\\n",
+        "    || echo \"lost: $*\"; was=$now; }\n",
+        "lost nft delete table inet atomos\n",
+        "lost ip rule delete pref 100\n",
+        "lost ip -6 route delete 2001:db8::/64 dev wan\n",
+        "lost ip route delete default via 192.0.2.1 dev wan\n",
+        "lost ip address delete 192.0.2.7/24 dev wan\n",
+        "lost ip address delete 198.51.100.9/24 dev port\n",
+        "lost ip link set lan down\n",
+        "lost ip rule delete pref 32766\n",
+    );
     let ran = atomos_testkit::run::command("unshare")
         .args([
             "--user",
@@ -885,7 +884,7 @@ fn freezer_stood_in(
     systemctl: &str,
     (cancelled, stuck): (u32, bool),
 ) -> (bool, String, String, String) {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     std::fs::create_dir(at.join("group")).expect("a group");
     std::fs::write(at.join("group/cgroup.freeze"), "0\n").expect("its freeze");
@@ -959,7 +958,7 @@ fn every_claim_cleans_up_however_it_ends() {
         ("failed", "stand_in; fail nothing held"),
         ("out of time", "stand_in; sleep 3"),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (path, log) = stood_in(directory.path());
         let ran = atomos_testkit::run::command("timeout")
             .args(["1", "bash", "-c", &format!("{prelude}{body}")])
@@ -1037,7 +1036,7 @@ fn a_claim_s_own_unit_the_claim_before_left_is_gone_before_it_starts_its_own() {
         ),
         ("a stand-in still stopping past the bound", ".slow", false),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let state = at.join("state");
         let groups = at.join("cgroup");
@@ -1247,7 +1246,7 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
             6,
         ),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let after = format!("--kill-after={after}");
         let script = format!("{prelude}{body}");
         let (status, took, asked) = ended_with_systemd_hanging(
@@ -1352,58 +1351,59 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
         .and_then(|(_, rest)| rest.split_once("stalled() {"))
         .map(|(body, _)| format!("ended_itself() {{{body}"))
         .expect("the claim's functions");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     atomos_testkit::executable::write(
         at.join("systemctl"),
-        indoc! {r#"
-            #!/bin/sh
-            case "$4:$3" in
-            web.service:InvocationID) echo run-web ;;
-            again.service:InvocationID) echo run-again-2 ;;
-            killed.service:InvocationID) echo run-killed-2 ;;
-            later.service:InvocationID) echo run-later-3 ;;
-            moved.service:InvocationID) echo run-moved-again ;;
-            *:InvocationID) echo ;;
-            newest.service:Result) echo exit-code ;;
-            *:Result) echo success ;;
-            agent.service:Restart) echo on-failure ;;
-            *:Restart) echo no ;;
-            dispatcher.service:BusName|again.service:BusName|killed.service:BusName) echo org.example.bus ;;
-            unrecorded.service:BusName|later.service:BusName) echo org.example.bus ;;
-            newest.service:BusName|agent.service:BusName) echo org.example.bus ;;
-            scrub.service:TriggeredBy) echo scrub.timer ;;
-            trim.service:TriggeredBy) echo trim.timer ;;
-            *) echo ;;
-            esac
-        "#},
+        concat!(
+            "#!/bin/sh\n",
+            "case \"$4:$3\" in\n",
+            "web.service:InvocationID) echo run-web ;;\n",
+            "again.service:InvocationID) echo run-again-2 ;;\n",
+            "killed.service:InvocationID) echo run-killed-2 ;;\n",
+            "later.service:InvocationID) echo run-later-3 ;;\n",
+            "moved.service:InvocationID) echo run-moved-again ;;\n",
+            "*:InvocationID) echo ;;\n",
+            "newest.service:Result) echo exit-code ;;\n",
+            "*:Result) echo success ;;\n",
+            "agent.service:Restart) echo on-failure ;;\n",
+            "*:Restart) echo no ;;\n",
+            "dispatcher.service:BusName|again.service:BusName|killed.service:BusName) echo org.example.bus ;;\n",
+            "unrecorded.service:BusName|later.service:BusName) echo org.example.bus ;;\n",
+            "newest.service:BusName|agent.service:BusName) echo org.example.bus ;;\n",
+            "scrub.service:TriggeredBy) echo scrub.timer ;;\n",
+            "trim.service:TriggeredBy) echo trim.timer ;;\n",
+            "*) echo ;;\n",
+            "esac\n",
+        ),
         0o755,
     );
     atomos_testkit::executable::write(
         at.join("atomos-testd"),
-        formatdoc! {r#"
-                #!/bin/sh
-                asked="$*"
-                ended="read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="
-                case "$asked" in
-                "journal-says --within 5 --line {succeeded} -- --after-cursor=s=claim -o cat --output-fields=MESSAGE_ID INVOCATION_ID="*" MESSAGE_ID={succeeded}")
-                    run=${{asked#*INVOCATION_ID=}}; run=${{run%% *}}
-                    case "$run" in
-                    run-d|run-again|run-t|run-s|run-a|run-l|run-moved|run-later|run-newest) exit 0 ;;
-                    esac
-                    echo "never said"; exit 1 ;;
-                "${{ended}}scrub.service MESSAGE_ID={stopping} MESSAGE_ID={failed}")
-                    echo {stopping} ;;
-                "${{ended}}killed.service MESSAGE_ID={stopping} MESSAGE_ID={failed}"|"${{ended}}later.service MESSAGE_ID={stopping} MESSAGE_ID={failed}")
-                    echo {failed} ;;
-                "${{ended}}"*" MESSAGE_ID={stopping} MESSAGE_ID={failed}") ;;
-                *) echo {stopping}; echo "asked: $asked" >&2; exit 1 ;;
-                esac
-            "#,
+        format!(
+            concat!(
+                "#!/bin/sh\n",
+                "asked=\"$*\"\n",
+                "ended=\"read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT=\"\n",
+                "case \"$asked\" in\n",
+                "\"journal-says --within 5 --line {succeeded} -- --after-cursor=s=claim -o cat --output-fields=MESSAGE_ID INVOCATION_ID=\"*\" MESSAGE_ID={succeeded}\")\n",
+                "    run=${{asked#*INVOCATION_ID=}}; run=${{run%% *}}\n",
+                "    case \"$run\" in\n",
+                "    run-d|run-again|run-t|run-s|run-a|run-l|run-moved|run-later|run-newest) exit 0 ;;\n",
+                "    esac\n",
+                "    echo \"never said\"; exit 1 ;;\n",
+                "\"${{ended}}scrub.service MESSAGE_ID={stopping} MESSAGE_ID={failed}\")\n",
+                "    echo {stopping} ;;\n",
+                "\"${{ended}}killed.service MESSAGE_ID={stopping} MESSAGE_ID={failed}\"|\"${{ended}}later.service MESSAGE_ID={stopping} MESSAGE_ID={failed}\")\n",
+                "    echo {failed} ;;\n",
+                "\"${{ended}}\"*\" MESSAGE_ID={stopping} MESSAGE_ID={failed}\") ;;\n",
+                "*) echo {stopping}; echo \"asked: $asked\" >&2; exit 1 ;;\n",
+                "esac\n",
+            ),
             succeeded = SUCCEEDED,
             stopping = STOPPING,
             failed = FAILED,
-        },
+        ),
         0o755,
     );
     let functions = functions.replace(
@@ -1461,7 +1461,7 @@ fn the_thread_bomb_spreads_its_threads_over_processes_the_mappings_allow() {
         .and_then(|(_, rest)| rest.split_once("';"))
         .map(|(attacker, _)| attacker)
         .expect("the attacker's script");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let recorded = at.join("held");
     let holder = at.join("atomos-testd");
@@ -1600,7 +1600,7 @@ fn the_pool_s_dirt_is_said_by_group_and_by_the_dataset_written() {
     let before = between("was_written=", "; reserved=");
     let by_group = between("by_group=", "; by_dataset=");
     let by_dataset = between("by_dataset=", "; [ \"$dirtied\"");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let objset = |file: &str, dataset: &str, written: u64| {
         std::fs::write(
@@ -1707,7 +1707,7 @@ fn every_journal_file_journald_keeps_rotates_on_the_full_pool() {
             "",
         ),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let journaled = at.join("journal");
         let kept = journaled.join("f72063491cb84d4d83eb1c0991fa57b3");
@@ -1949,7 +1949,7 @@ fn pressure(total: u64) -> String {
 fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
     let claims = layered("");
     let script = script_in(&claims, "exhaustion:memory_files");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let (cgroups, proc) = (at.join("cgroup"), at.join("proc"));
     let (path, log) = at_rest(at, &cgroups, &proc);
@@ -2060,14 +2060,14 @@ fn at_rest(
     let stood = stood_in(at);
     atomos_testkit::executable::write(
         at.join("systemctl"),
-        indoc! {r#"
-            #!/bin/sh
-            case "$3" in
-            InvocationID) cat "$(dirname "$0")/invocation" ;;
-            Result) echo success ;;
-            ActiveState) echo active ;;
-            esac
-        "#},
+        concat!(
+            "#!/bin/sh\n",
+            "case \"$3\" in\n",
+            "InvocationID) cat \"$(dirname \"$0\")/invocation\" ;;\n",
+            "Result) echo success ;;\n",
+            "ActiveState) echo active ;;\n",
+            "esac\n",
+        ),
         0o755,
     );
     atomos_testkit::executable::write(
@@ -2157,7 +2157,7 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
         "Linux version 6.12\nCommand line: quiet sysctl.kernel.pid_max=4194304 ro\n\
          Run /init as init process\n",
     ];
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (ok, said) = tasks_asked(directory.path(), held);
     assert!(ok, "{said}");
     for (at, moved, why) in [
@@ -2196,7 +2196,7 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
     ] {
         let mut figures = held;
         figures[at] = moved;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (ok, said) = tasks_asked(directory.path(), figures);
         assert!(!ok, "{moved}: {said}");
         assert!(said.contains(why), "{moved}: {said}");
@@ -2216,54 +2216,54 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
 fn managed(at: &std::path::Path) -> String {
     atomos_testkit::executable::write(
         at.join("systemctl"),
-        indoc! {r#"
-            #!/bin/sh
-            verb=$1
-            shift
-            for word; do
-                case "$word" in
-                -*) continue ;;
-                *"*"*) ;;
-                *) [ "$verb" != stop ] || [ ! -e "$STATE/.unreached" ] || continue ;;
-                esac
-                for unit in "$STATE"/${word%.service}.service; do
-                    [ -e "$unit" ] || continue
-                    case "$verb" in
-                    stop)
-                        if [ -e "$STATE/.slow" ]; then
-                            echo "deactivating stop-sigterm" > "$unit"
-                        else
-                            echo "failed failed" > "$unit"
-                        fi ;;
-                    reset-failed)
-                        case "$(cat "$unit")" in failed*) rm -f "$unit" ;; esac ;;
-                    list-units)
-                        echo "${unit##*/} loaded $(cat "$unit") stood in" ;;
-                    esac
-                done
-            done
-            [ "$verb" != stop ] || [ ! -e "$STATE/.slow" ] || exit 124
-            exit 0
-        "#},
+        concat!(
+            "#!/bin/sh\n",
+            "verb=$1\n",
+            "shift\n",
+            "for word; do\n",
+            "    case \"$word\" in\n",
+            "    -*) continue ;;\n",
+            "    *\"*\"*) ;;\n",
+            "    *) [ \"$verb\" != stop ] || [ ! -e \"$STATE/.unreached\" ] || continue ;;\n",
+            "    esac\n",
+            "    for unit in \"$STATE\"/${word%.service}.service; do\n",
+            "        [ -e \"$unit\" ] || continue\n",
+            "        case \"$verb\" in\n",
+            "        stop)\n",
+            "            if [ -e \"$STATE/.slow\" ]; then\n",
+            "                echo \"deactivating stop-sigterm\" > \"$unit\"\n",
+            "            else\n",
+            "                echo \"failed failed\" > \"$unit\"\n",
+            "            fi ;;\n",
+            "        reset-failed)\n",
+            "            case \"$(cat \"$unit\")\" in failed*) rm -f \"$unit\" ;; esac ;;\n",
+            "        list-units)\n",
+            "            echo \"${unit##*/} loaded $(cat \"$unit\") stood in\" ;;\n",
+            "        esac\n",
+            "    done\n",
+            "done\n",
+            "[ \"$verb\" != stop ] || [ ! -e \"$STATE/.slow\" ] || exit 124\n",
+            "exit 0\n",
+        ),
         0o755,
     );
     atomos_testkit::executable::write(
         at.join("systemd-run"),
-        indoc! {r#"
-            #!/bin/sh
-            unit=
-            for word; do
-                case "$word" in
-                --unit=atomos-attack-* | --unit=atomos-layers-*) unit="${word#--unit=}.service" ;;
-                esac
-            done
-            [ -n "$unit" ] || exit 0
-            if [ -e "$STATE/$unit" ]; then
-                echo "Unit $unit was already loaded or has a fragment file." >&2
-                exit 1
-            fi
-            echo "active running" > "$STATE/$unit"
-        "#},
+        concat!(
+            "#!/bin/sh\n",
+            "unit=\n",
+            "for word; do\n",
+            "    case \"$word\" in\n",
+            "    --unit=atomos-attack-* | --unit=atomos-layers-*) unit=\"${word#--unit=}.service\" ;;\n",
+            "    esac\n",
+            "done\n",
+            "[ -n \"$unit\" ] || exit 0\n",
+            "if [ -e \"$STATE/$unit\" ]; then\n",
+            "    echo \"Unit $unit was already loaded or has a fragment file.\" >&2\n",
+            "    exit 1\n",
+            "fi\n",
+            "echo \"active running\" > \"$STATE/$unit\"\n",
+        ),
         0o755,
     );
     atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
@@ -2298,7 +2298,7 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
         ("stopped within the bound", false),
         ("still stopping", true),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let state = at.join("state");
         let groups = at.join("cgroup");
@@ -2422,7 +2422,7 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
         assert!(ran.status.success(), "{ran:?}");
         String::from_utf8_lossy(&ran.stdout).into_owned()
     };
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let said = stood(
         directory.path(),
         "[<0>] rwsem_down_write_slowpath+0x2a1/0x560\n[<0>] vma_link_file+0x4e/0x80\n",
@@ -2443,7 +2443,7 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
         )
     );
     // A stack past every bound: the note ends at 8 KiB of what was read.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let said = stood(directory.path(), &"[<0>] x\n".repeat(4096));
     let noted = said
         .strip_prefix("the base's start waited: ")
@@ -2465,7 +2465,7 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
         .split_once(PRELUDE_ENDS)
         .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
         .expect("the prelude's words");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let state = at.join("state");
     let groups = at.join("cgroup");
@@ -2542,7 +2542,7 @@ fn the_service_manager_s_share_is_claimed_as_the_base_s_and_broken_by_the_defaul
         ("systemd's default", Some("100"), false),
         ("no group to read", None, false),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let groups = directory.path();
         if let Some(weight) = weight {
             std::fs::create_dir_all(groups.join("init.scope")).expect("the scope's group");

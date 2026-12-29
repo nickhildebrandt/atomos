@@ -77,8 +77,14 @@ fn the_list_reads_into_rows_with_their_stages() {
 /// the names it was handed, in `asked` -- and say `status`, and the
 /// host as the marks make it: Git installed once the root's script was
 /// asked for it, and nothing else.
-fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn checkout(
+    list: &str,
+    status: u8,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    impl Fn() -> Host,
+) {
+    let directory = atomos_testkit::directory!();
     let root = directory.path().to_owned();
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::create_dir_all(root.join("bin")).expect("made");
@@ -431,7 +437,7 @@ fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
             .found
             .ends_with("--print sysroot ended with status 1")
     );
-    let unstartable = tempfile::tempdir().expect("a directory of the test's own");
+    let unstartable = atomos_testkit::directory!();
     std::fs::write(unstartable.path().join("rustc"), "not a program").expect("written");
     let found = |path: Vec<PathBuf>| {
         lacking(
@@ -506,7 +512,7 @@ fn a_row_out_of_the_form_is_named_by_its_line() {
 /// its reader reads them).
 #[test]
 fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("tools.tsv");
     let row = "package\tgit\t-\tall\tthe tree\n";
     std::fs::write(
@@ -533,7 +539,7 @@ fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
 
 #[test]
 fn an_installer_that_will_not_start_is_said() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(
@@ -967,7 +973,7 @@ fn a_stage_named_twice_is_needed_once_and_a_program_that_will_not_start_is_said(
             Stage::Sanitizers
         ]
     );
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // A file of its name that is no program: found, and not started.
     std::fs::write(directory.path().join("vale"), "not a program").expect("written");
     let host = Host {
@@ -1026,7 +1032,7 @@ fn program(directory: &std::path::Path, name: &str, said: &str) {
 /// as it says its version only so.
 #[test]
 fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_program() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     atomos_testkit::executable::write(
         directory.path().join("bindgen"),
         "#!/bin/sh\n[ \"$#:$1\" = '1:--version' ] && echo 'bindgen 0.73.2'\n",
@@ -1058,7 +1064,7 @@ fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_progra
 
 #[test]
 fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // A cargo tool says its version only when asked as cargo asks it.
     atomos_testkit::executable::write(
         directory.path().join("cargo-deny"),
@@ -1156,8 +1162,14 @@ const PINNED: &str = "1.101.0";
 /// (measured 2026-12-28) -- and sudo leaves a mark.
 /// Each installer ends with `status`, and each program writes what it
 /// was asked, under which release, into `asked.log`.
-fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn pinned(
+    list: &str,
+    status: u8,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    impl Fn() -> Host,
+) {
+    let directory = atomos_testkit::directory!();
     let root = directory.path().to_owned();
     for folder in ["ci", "bin"] {
         std::fs::create_dir_all(root.join(folder)).expect("made");
@@ -1377,7 +1389,7 @@ fn a_pin_that_cannot_be_installed_fails_the_job_by_name_and_builds_nothing() {
 /// names no release gives a job nothing to build under.
 #[test]
 fn the_toolchain_row_says_why_the_pinned_release_is_lacking() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let tools = read("toolchain\trust\t-\tall\tthe pin\n").expect("read");
     assert_eq!(tools[0].kind, Kind::Toolchain);
@@ -1463,7 +1475,7 @@ fn the_toolchain_row_says_why_the_pinned_release_is_lacking() {
 /// list of a toolchain's installed components and the pin's names.
 #[test]
 fn the_pinned_release_lacks_each_component_the_pin_names_and_rustup_did_not_install() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let tools = read("toolchain\trust\t-\tall\tthe pin\n").expect("read");
     let found = |host: &Host| super::lacks(&tools[0], host);
@@ -1509,7 +1521,7 @@ fn the_pinned_release_lacks_each_component_the_pin_names_and_rustup_did_not_inst
 /// named.
 #[test]
 fn rustup_is_handed_by_name_what_the_pin_names() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     std::fs::create_dir_all(root.join("bin")).expect("made");
     atomos_testkit::executable::write(root.join("bin/rustup"), "#!/bin/sh\n", 0o755);
@@ -1611,7 +1623,7 @@ fn cargo_afl_lacks_its_runtime_until_it_is_built_for_the_pinned_release() {
          cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n",
     )
     .expect("read");
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let compiler = root.join("toolchains/1.101.0-x86_64-unknown-linux-gnu/bin/rustc");
     let rustc = |answer: &str, status: u8| {

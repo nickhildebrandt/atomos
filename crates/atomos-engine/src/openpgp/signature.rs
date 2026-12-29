@@ -829,7 +829,7 @@ pub(super) mod tests {
         // 0024, Later): a signature atomos makes with no digest but SHA-2,
         // so the reference makes it.
         let (key, private) = rsa(RsaBits::B3072);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path();
         std::fs::write(
             path.join("key.pem"),

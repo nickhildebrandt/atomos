@@ -350,7 +350,7 @@ mod tests {
     /// file that is no moment; a path that cannot be read as a file.
     #[test]
     fn a_start_finds_nothing_a_moment_or_what_cannot_be_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join(super::FILE);
         assert_eq!(load(&path), Loaded::Nothing);
         store(&path, &every_fact()).expect("kept");

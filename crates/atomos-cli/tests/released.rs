@@ -132,7 +132,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     let workspace = Path::new(CRATES)
         .parent()
         .expect("the checkout the crates are in");
-    let target = scratch_target();
+    let target = atomos_testkit::directory!();
     let set = release_set();
     let (written, said) = release_crates(workspace, target.path(), &set);
     assert!(written, "{said}");
@@ -225,7 +225,7 @@ fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
         "[workspace]\nmembers = [\"crates/atomos-gone\"]\n",
     )
     .expect("the workspace's manifest");
-    let elsewhere = scratch_target();
+    let elsewhere = atomos_testkit::directory!();
     let (written, said) = release_crates(
         broken.path(),
         elsewhere.path(),
@@ -262,14 +262,6 @@ fn release_lists() -> Vec<(String, String)> {
             (list.to_owned(), step.to_owned())
         })
         .collect()
-}
-
-/// A target directory of the test's own.
-fn scratch_target() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
 }
 
 /// Verifies: REQ-CI-591. Technique: exhaustive. Oracle: reference.
@@ -355,7 +347,7 @@ struct Laid {
     said: String,
     calls: Vec<String>,
     there: Vec<String>,
-    target: tempfile::TempDir,
+    target: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// A set as ci/release-flags.sh's `release_set` reads it: a program the
@@ -369,7 +361,7 @@ const SET: &str = "atomos-cli atomos release command-line usr/lib/atomos\n\
 /// step of `failing` writes part of its directory and fails, the step of
 /// `bare` lays nothing.
 fn lay_stood_in(checkout: &Path, lists: &[(String, String)], failing: &str, bare: &str) -> Laid {
-    let target = scratch_target();
+    let target = atomos_testkit::directory!();
     earlier_run(target.path(), lists);
     let noted = target.path().join("noted");
     let out = atomos_testkit::run::command("bash")
@@ -687,11 +679,8 @@ fn the_effect_stage_builds_the_programs_and_tools_a_machine_s_test_runs_the_tabl
 
 /// A checkout whose release set, as the CI's driver writes it, holds
 /// `rows` beneath its head.
-fn checkout(rows: &str) -> tempfile::TempDir {
-    let root = tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn checkout(rows: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     let set = root.path().join(SET_FILE);
     std::fs::create_dir_all(set.parent().expect("in a directory")).expect("the set's directory");
     std::fs::write(
@@ -738,7 +727,7 @@ fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot
     assert!(!read && set.is_empty(), "{said}");
     assert!(said.contains("names no program"), "{said}");
     // No set: the driver has not written it.
-    let none = scratch_target();
+    let none = atomos_testkit::directory!();
     let (read, _, said) = release_set_of(none.path());
     assert!(!read, "{said}");
     assert!(

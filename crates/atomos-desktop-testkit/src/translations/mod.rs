@@ -41,7 +41,7 @@ pub(crate) mod xml;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use tempfile::TempDir;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use crate::display;
 
@@ -275,12 +275,10 @@ pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
 /// # Errors
 ///
 /// When the PO file cannot be read, or the directory cannot be written.
-pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error> {
+pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TemporaryDirectory, Error> {
     let catalogue = read(po)?;
-    let directory = tempfile::Builder::new()
-        .prefix("locale-")
-        .tempdir_in(under)
-        .map_err(unwritten(under))?;
+    let directory =
+        TemporaryDirectory::for_test_named(under, "locale-").map_err(unwritten(under))?;
     let messages = directory.path().join(display::LOCALE).join("LC_MESSAGES");
     std::fs::create_dir_all(&messages).map_err(unwritten(&messages))?;
     let mo = messages.join(format!("{domain}.mo"));

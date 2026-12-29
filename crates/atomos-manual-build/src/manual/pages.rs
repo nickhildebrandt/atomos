@@ -1001,7 +1001,7 @@ mod tests {
 
     #[test]
     fn a_listing_is_a_project_of_the_manuals_listings() {
-        let listing = tempfile::tempdir().expect("a directory of the test's own");
+        let listing = atomos_testkit::directory!();
         let project = listing.path().join("listings/first");
         std::fs::create_dir_all(&project).expect("made");
         std::fs::write(project.join("atomos.project.yaml"), "name: first\n").expect("written");

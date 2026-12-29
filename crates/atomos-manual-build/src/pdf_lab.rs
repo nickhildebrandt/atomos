@@ -334,7 +334,7 @@ mod tests {
         let host = Hosted::start();
         host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
         hayro(&host);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let output = Output::new(false);
         let places = (directory.path(), directory.path());
         let table = directory.path().join("corpus.tsv");
@@ -390,7 +390,7 @@ mod tests {
         let host = Hosted::start();
         host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
         hayro(&host);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let output = Output::new(false);
         let places = (directory.path(), directory.path());
         let seeds_of = || {
@@ -448,7 +448,7 @@ mod tests {
         let host = Hosted::start();
         host.host("/empty.zip", zip(b""), Fault::default());
         hayro(&host);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let output = Output::new(false);
         let places = (directory.path(), directory.path());
         let table = directory.path().join("corpus.tsv");

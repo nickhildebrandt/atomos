@@ -26,14 +26,18 @@ use atomos_testkit::timeout::Timeout;
 
 use common::asking::{ASKING, Telling, ask, asking, call_at, handle_of, options, path_of};
 use common::bus::{Bus, PATIENCE, refusal};
-use common::portal::{HOST, directory, running_in};
+use common::portal::{HOST, running_in};
 
 /// A portal that asks, on a bus of the test's own, its callers the host:
 /// the bus, the home the callers' placement is written in, and the
 /// portal's thread.
-fn started() -> (Bus, tempfile::TempDir, std::thread::JoinHandle<()>) {
+fn started() -> (
+    Bus,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::thread::JoinHandle<()>,
+) {
     let bus = Bus::start("handles");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let telling = Telling {
         uid: atomos_syscall::process::getuid().as_raw(),
         processes: running_in(home.path(), HOST),

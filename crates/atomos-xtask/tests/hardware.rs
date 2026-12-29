@@ -131,15 +131,12 @@ fn record(verdict: &str) -> String {
 /// A case: the fake programs on its `PATH`, the machine's answers, and
 /// the user's state.
 struct Case {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Case {
     fn new(boots: &str) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-hardware-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let case = Self { directory };
         std::fs::create_dir_all(case.path("bin")).expect("made");
         atomos_testkit::executable::write(case.path("bin/ssh"), SSH, 0o755);
@@ -1249,22 +1246,14 @@ fn capture(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     case.run(&words)
 }
 
-/// A directory outside every Git repository, where a capture may be kept:
-/// the system's temporary directory, as `CARGO_TARGET_TMPDIR` is inside
-/// the checkout, where the driver refuses to keep one.
-fn private() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-captures-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 #[test]
 fn a_capture_of_the_gestures_shows_its_script_and_when_the_recording_starts_and_ends() {
     let case = Case::new("old");
     case.set("archive", "the archive's bytes");
     case.set("record", &capture_record("recorded", 19));
-    let kept = private();
+    // Outside every Git repository, where the driver keeps a capture:
+    // `CARGO_TARGET_TMPDIR` is inside the checkout, where it refuses to.
+    let kept = atomos_testkit::directory::system();
     let archive = kept.path().join("laptop");
     let program = case.path("program");
     let gestures = |case: &Case| {
@@ -1319,7 +1308,9 @@ fn a_capture_is_pulled_into_the_private_archive_for_its_owner_alone_and_taken_aw
     let case = Case::new("old");
     case.set("archive", "the archive's bytes");
     case.set("record", &capture_record("recorded", 19));
-    let kept = private();
+    // Outside every Git repository, where the driver keeps a capture:
+    // `CARGO_TARGET_TMPDIR` is inside the checkout, where it refuses to.
+    let kept = atomos_testkit::directory::system();
     let archive = kept.path().join("laptop");
     let (status, _, errors) = capture(&case, &["--archive", archive.to_str().expect("text")]);
     assert_eq!(status, Some(0), "{errors}");
@@ -1385,7 +1376,9 @@ fn a_capture_whose_archive_is_not_taken_away_on_the_machine_is_kept_and_its_row_
     case.set("archive", "the archive's bytes");
     case.set("record", &capture_record("recorded", 19));
     case.set("remove", "255");
-    let kept = private();
+    // Outside every Git repository, where the driver keeps a capture:
+    // `CARGO_TARGET_TMPDIR` is inside the checkout, where it refuses to.
+    let kept = atomos_testkit::directory::system();
     let archive = kept.path().join("captures");
     let (status, _, errors) = capture(&case, &["--archive", archive.to_str().expect("text")]);
     assert_eq!(status, Some(0), "{errors}");
@@ -1430,7 +1423,9 @@ fn a_capture_that_cannot_be_kept_privately_or_whole_fails_and_is_taken_away_on_t
     let case = Case::new("old");
     case.set("archive", "cut short");
     case.set("record", &capture_record("recorded", 19));
-    let kept = private();
+    // Outside every Git repository, where the driver keeps a capture:
+    // `CARGO_TARGET_TMPDIR` is inside the checkout, where it refuses to.
+    let kept = atomos_testkit::directory::system();
     let (status, _, errors) = capture(&case, &["--archive", kept.path().to_str().expect("text")]);
     assert_eq!(status, Some(1), "{errors}");
     assert!(

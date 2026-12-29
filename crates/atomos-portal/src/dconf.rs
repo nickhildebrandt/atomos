@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn the_profile_that_applies_is_found_in_dconf_s_order() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut places = places(root.path());
         // None anywhere: the standard one.
         assert_eq!(places.profile().expect("found"), Profile::standard());
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn a_runtime_directory_unset_is_passed_over() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut places = places(root.path());
         places.runtime = None;
         assert_eq!(places.profile().expect("found"), Profile::standard());
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_lock_after_the_first_database_hides_the_values_before_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let profile =
             Profile::read("user-db:user\nsystem-db:site\nsystem-db:vendor").expect("a profile");
@@ -567,7 +567,7 @@ mod tests {
 
     #[test]
     fn a_database_whose_lock_table_is_damaged_holds_nothing_and_the_others_are_read() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let user = Source::User("user".to_owned());
         let site = Source::System("site".to_owned());
@@ -592,7 +592,7 @@ mod tests {
 
     #[test]
     fn the_first_database_that_has_a_key_answers_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let profile = Profile::read("user-db:user\nsystem-db:site").expect("a profile");
         let user = Source::User("user".to_owned());
@@ -613,7 +613,7 @@ mod tests {
 
     #[test]
     fn a_database_that_is_not_there_holds_nothing() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let databases = read_whole(&Profile::standard(), &places);
         assert_eq!(databases.value("/a"), None);
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn a_damaged_or_unreadable_database_holds_nothing_and_keeps_its_place() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let profile = Profile::read("user-db:user\nsystem-db:site").expect("a profile");
         let user = Source::User("user".to_owned());
@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn a_database_larger_than_any_dconf_writes_is_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let path = places.database(&Source::User("user".to_owned()));
         write(&path, "");
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn a_value_whose_bytes_leave_the_file_is_passed_over() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let places = places(root.path());
         let bytes = file(
             &[Entry::Dangling("/a"), Entry::Value("/b", b"\0\0b")],

@@ -323,7 +323,7 @@ mod tests {
 
     /// The list of `text`'s rows, under its header.
     fn list(text: &str) -> MachineBound {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("machine-bound.tsv");
         std::fs::write(&path, format!("{HEADER}{text}")).expect("the list written");
         MachineBound::read(&path).expect("the list read")
@@ -430,7 +430,7 @@ mod tests {
     /// A row without its why, and a list that is not there: the list's header.
     #[test]
     fn a_row_without_a_why_and_a_list_that_is_not_there_are_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("machine-bound.tsv");
         std::fs::write(&path, format!("{HEADER}planted\ttest/probe\t*\n"))
             .expect("the list written");

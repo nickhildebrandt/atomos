@@ -600,10 +600,7 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
         panic!("a script: {:?}", claim.check);
     };
     let asked = |state: &str, result: &str, first: bool| {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-pulled-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         std::fs::create_dir(at.join("run")).expect("a /run of its own");
         if !first {

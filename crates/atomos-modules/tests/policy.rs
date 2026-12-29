@@ -97,10 +97,7 @@ fn main() -> ExitCode {
         vec![Trial::test(
             "no_service_starts_while_dpkg_installs_and_no_image_forbids_one",
             || {
-                let temporary = tempfile::Builder::new()
-                    .prefix("atomos-policy-")
-                    .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                    .expect("a directory of the test's own");
+                let temporary = atomos_testkit::directory!();
                 let (passed, failed) = every_claim(temporary.path());
                 if failed == 0 {
                     Ok(())

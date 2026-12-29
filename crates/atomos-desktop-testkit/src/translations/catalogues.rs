@@ -944,7 +944,7 @@ mod tests {
 
     use atomos_desktop_kit::label::Label;
     use atomos_gettext::{Catalogue, Entry, Message};
-    use tempfile::TempDir;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{Catalogues, Mode, golden};
     use crate::translations::{Error, Template};
@@ -1002,9 +1002,8 @@ mod tests {
 
     /// A `po/` directory every check passes: German translates everything,
     /// French all but Save, which the list names, Italian not Open.
-    fn directory() -> TempDir {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    fn directory() -> TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let files: [(&str, Vec<u8>); 6] = [
             ("atomos-example.pot", template().written()),
             (
@@ -1358,8 +1357,7 @@ mod tests {
         // translation without a key; a message left untranslated, shown in
         // English; a doubled underscore, which is no key; a language that
         // does not ship.
-        let sources =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let sources = atomos_testkit::directory!();
         written(
             sources.path(),
             "window.ui",
@@ -1373,8 +1371,7 @@ mod tests {
         let mut template = Template::new("atomos-example");
         let made = template.interface_definitions(sources.path()).map(|_| ());
         assert!(made.is_ok(), "{made:?}");
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let language = |entries: &[(&str, &str)]| {
             let mut catalogue = Catalogue {
                 entries: vec![Entry {
@@ -1454,8 +1451,7 @@ mod tests {
     /// so the program's take none there -- and GTK's reading of a mnemonic.
     #[test]
     fn items_added_in_code_are_held_in_english_and_none_in_a_menu_gtk_builds_has_a_key() {
-        let sources =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let sources = atomos_testkit::directory!();
         written(
             sources.path(),
             "window.ui",
@@ -1484,8 +1480,7 @@ mod tests {
             })
             .map(|_| ());
         assert!(made.is_ok(), "{made:?}");
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         written(
             directory.path(),
             "atomos-example.pot",

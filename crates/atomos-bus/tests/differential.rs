@@ -507,7 +507,7 @@ fn written_body(body: &[Value]) -> String {
 
 /// A file holding `contents`, read from its start.
 fn holding(contents: &[u8]) -> OwnedFd {
-    let mut file = tempfile::tempfile().expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(contents).expect("written");
     file.rewind().expect("rewound");
     file.into()
@@ -1642,7 +1642,7 @@ fn parting(ours: &[String], reference: &[String]) -> Option<String> {
 /// from its path.
 struct PartiesProgram {
     /// The directory, removed with it.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl PartiesProgram {
@@ -1692,10 +1692,10 @@ impl PartiesProgram {
 /// listening on abstract sockets in the test's user namespace, whose users
 /// and groups `accounts` holds.
 fn principals_compared() {
-    let accounts = tempfile::Builder::new()
-        .prefix("accounts")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let accounts = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let etc = accounts.path().join("etc");
     std::fs::create_dir(&etc).expect("made");
     for (file, text) in [

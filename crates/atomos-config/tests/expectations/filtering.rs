@@ -5,41 +5,40 @@
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Level};
 use atomos_config::schema::firewall::Port;
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 
 /// The project of [`PUBLIC`]: `lan`, and `uplink`, which the internet
 /// reaches into.
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: lan
-        vlan: 10
-        range: 192.168.10.0/24
-      - name: uplink
-        internet: exposed
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: lan\n",
+    "    vlan: 10\n",
+    "    range: 192.168.10.0/24\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
 /// A router of [`PROJECT`]: `lan` it serves, `uplink` the internet reaches
 /// at an address it routes to, a page there on tcp/443.
-const PUBLIC: &str = indoc! {"
-    networks:
-      - network: lan
-        role: provider
-      - network: uplink
-        address: 5.1.0.20/24
-        gateway: 5.1.0.1
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-    services:
-      - name: web
-        command: [/usr/sbin/nginx]
-        speaks: [https]
-        reachable_from: [uplink]
-"};
+const PUBLIC: &str = concat!(
+    "networks:\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "  - network: uplink\n",
+    "    address: 5.1.0.20/24\n",
+    "    gateway: 5.1.0.1\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "services:\n",
+    "  - name: web\n",
+    "    command: [/usr/sbin/nginx]\n",
+    "    speaks: [https]\n",
+    "    reachable_from: [uplink]\n",
+);
 
 /// Every claim the router of [`PROJECT`] whose file is `source` is asked.
 fn public(source: &str) -> Vec<Expectation> {
@@ -362,47 +361,47 @@ fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_the
 
 #[test]
 fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
-    let project = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: fibre
-            internet: exposed
-          - name: lte
-            internet: exposed
-            range: 100.70.0.0/24
-          - name: lan
-            vlan: 10
-            range: 192.168.10.0/24
-    "};
-    let source = indoc! {"
-        networks:
-          - network: fibre
-            address: 5.1.0.20/24
-            gateway: 5.1.0.1
-            priority: 1
-          - network: lte
-            address: dhcp
-            priority: 2
-          - network: lan
-            role: provider
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-        users:
-          - name: ada
-            service: false
-        ssh:
-          reachable_from: [fibre, lte]
-          users:
-            - user: ada
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
-        acknowledge:
-          - warning: reached-from-the-internet
-            subject: ssh
-            because: the test asks SSH from afar by each way out
-    "};
+    let project = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: fibre\n",
+        "    internet: exposed\n",
+        "  - name: lte\n",
+        "    internet: exposed\n",
+        "    range: 100.70.0.0/24\n",
+        "  - name: lan\n",
+        "    vlan: 10\n",
+        "    range: 192.168.10.0/24\n",
+    );
+    let source = concat!(
+        "networks:\n",
+        "  - network: fibre\n",
+        "    address: 5.1.0.20/24\n",
+        "    gateway: 5.1.0.1\n",
+        "    priority: 1\n",
+        "  - network: lte\n",
+        "    address: dhcp\n",
+        "    priority: 2\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "users:\n",
+        "  - name: ada\n",
+        "    service: false\n",
+        "ssh:\n",
+        "  reachable_from: [fibre, lte]\n",
+        "  users:\n",
+        "    - user: ada\n",
+        "      keys:\n",
+        "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober\n",
+        "acknowledge:\n",
+        "  - warning: reached-from-the-internet\n",
+        "    subject: ssh\n",
+        "    because: the test asks SSH from afar by each way out\n",
+    );
     let claims = claims_on(project, source);
     let back = claim(&claims, "networks:way_back/lte");
     assert_eq!(

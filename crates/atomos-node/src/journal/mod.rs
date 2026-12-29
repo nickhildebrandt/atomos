@@ -715,8 +715,8 @@ pub(crate) mod tests {
     }
 
     /// A journal's directory holding `files`.
-    fn directory(files: &[(&str, &[u8])]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn directory(files: &[(&str, &[u8])]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         for (name, bytes) in files {
             std::fs::write(directory.path().join(name), bytes).expect("written");
         }
@@ -791,7 +791,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_read_is_said_and_holds_no_file() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("absent");
         let mut journal = Journal::of(&missing);
         assert_eq!(
@@ -1389,7 +1389,7 @@ pub(crate) mod tests {
         /// state-transition. Oracle: specification.
         #[test]
         fn a_look_opens_what_it_finds_and_removes_an_open_file_once_it_has_no_name() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let at = directory.path();
             // Found: whatever it was, open under the name the look found.
             for before in ["unknown", "open", "removed", "missed once", "said gone"] {
@@ -1421,7 +1421,7 @@ pub(crate) mod tests {
         /// state-transition. Oracle: specification.
         #[test]
         fn a_batch_says_each_loss_once_and_judges_a_miss_only_after_a_whole_look() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let at = directory.path();
             let lost = |count| Some(Loss::Counted("system@a.journal".to_owned(), count));
             // (before, cursor names it, look, shipped) -> (after, loss)

@@ -911,7 +911,7 @@ mod tests {
     /// `--check`; each test written or held; a failure of either the run's.
     #[test]
     fn a_run_writes_or_holds_every_part_and_fails_with_any() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         let (output, kept) = Output::kept(false);
@@ -1014,7 +1014,7 @@ mod tests {
     /// list of the host's tools unread, the page unwritable.
     #[test]
     fn a_run_without_its_registry_or_its_list_or_its_page_fails() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let (output, _kept) = Output::kept(false);
         let never = |_: &[String]| -> Result<bool, Error> { Ok(true) };
@@ -1071,7 +1071,7 @@ mod tests {
     /// names, as the rule reads them, wherever they sit.
     #[test]
     fn a_member_below_a_domain_s_directory_is_read_as_the_rule_reads_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         std::fs::write(
@@ -1143,7 +1143,7 @@ mod tests {
     /// Cargo's to say, and its refusal stops the page.
     #[test]
     fn the_licences_are_cargo_s_and_its_refusal_stops_the_page() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let refused = super::licences(directory.path(), &crate::process::Program::cargo())
             .expect_err("no workspace");
         assert!(

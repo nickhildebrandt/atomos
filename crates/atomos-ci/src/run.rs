@@ -522,7 +522,7 @@ struct Slot {
     judging: Option<Program>,
     verdict: PathBuf,
     /// A test job's places of its own while it runs ([`places`]).
-    places: Option<tempfile::TempDir>,
+    places: Option<atomos_syscall_process::temporary::TemporaryDirectory>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -890,11 +890,13 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
 /// # Errors
 ///
 /// What the file system answered where a place could not be made.
-fn places(need: &crate::plan::Need) -> Result<Option<tempfile::TempDir>, std::io::Error> {
+fn places(
+    need: &crate::plan::Need,
+) -> Result<Option<atomos_syscall_process::temporary::TemporaryDirectory>, std::io::Error> {
     if need.tests == Tests::None {
         return Ok(None);
     }
-    let made = tempfile::Builder::new().prefix(PREFIX).tempdir()?;
+    let made = atomos_syscall_process::temporary::TemporaryDirectory::new_short(PREFIX)?;
     for place in [TEMPORARY, HOME] {
         std::fs::create_dir(made.path().join(place))?;
     }
@@ -902,7 +904,7 @@ fn places(need: &crate::plan::Need) -> Result<Option<tempfile::TempDir>, std::io
 }
 
 /// The start of the name of a job's places, six random characters after
-/// it, as `tempfile` draws them.
+/// it, as `TemporaryDirectory::new_short` draws them.
 const PREFIX: &str = "c";
 
 /// A job's temporary directory, below its places.
@@ -1497,7 +1499,7 @@ mod tests {
     /// (`ATOMOS_CI_JOBSERVER`).
     #[test]
     fn a_job_is_told_its_threads_and_the_test_programs_their_directory() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
@@ -1589,7 +1591,7 @@ mod tests {
     /// places are let go of; a job that runs no tests keeps the run's.
     #[test]
     fn each_test_job_runs_in_places_of_its_own() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
@@ -1697,7 +1699,7 @@ mod tests {
     /// them, and the XDG base directories lie in the job's home.
     #[test]
     fn a_home_of_its_own_keeps_the_run_s_toolchain() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let below = directory.path().display().to_string();
         let log = directory.path().join("said");
         let shown = |variable: &dyn Fn(&str) -> Option<std::ffi::OsString>| {
@@ -1748,7 +1750,7 @@ mod tests {
 
     #[test]
     fn a_stage_s_status_is_its_outcome() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let skips = directory.path().join("skips");
         assert_eq!(
             outcome_of(Exit::Code(0), Some(&skips), false),
@@ -1854,7 +1856,7 @@ mod tests {
     // `work_said`): a whole number and a line end.
     #[test]
     fn a_job_s_work_is_read_from_its_slot() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("commit-messages.work");
         assert_eq!(super::worked(&file), None);
         for (said, read) in [
@@ -1876,7 +1878,7 @@ mod tests {
     // and by its log (a reason last, nothing). Oracle: the log's last line.
     #[test]
     fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("lint-rules.log");
         std::fs::write(
             &log,
@@ -1919,7 +1921,7 @@ mod tests {
     #[test]
     fn a_job_that_ended_is_accounted_its_processor_time() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
         // Before it starts, so that the time it ran is no less than its own.
@@ -1988,7 +1990,7 @@ mod tests {
     #[test]
     fn a_job_that_ended_past_its_deadline_overran_however_late_the_look() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
         let started = Program::new("/bin/true")
@@ -2041,7 +2043,7 @@ mod tests {
     #[test]
     fn a_test_job_s_judging_draws_from_the_run_s_jobserver() {
         let jobserver = jobserver::Client::new(2).expect("a jobserver");
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("affected-legacy.log");
         let told = directory.path().join("told");
         let file = std::fs::File::create(&log).expect("made");
@@ -2217,7 +2219,7 @@ mod tests {
 
     #[test]
     fn a_skipped_job_s_end_says_each_of_its_skips() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("events.jsonl");
         let mut events = std::fs::File::create(&path).expect("created");
         let job = effect_job();
@@ -2250,7 +2252,7 @@ mod tests {
 
     #[test]
     fn a_division_that_cannot_be_read_is_said_in_the_events() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("events.jsonl");
         let mut events = std::fs::File::create(&path).expect("created");
         let job = effect_job();
@@ -2282,7 +2284,7 @@ mod tests {
     // stage may write. Oracle: the events' kinds and fields.
     #[test]
     fn a_part_s_division_and_what_it_ran_are_events_and_anything_else_is_text() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("events.jsonl");
         let mut events = std::fs::File::create(&path).expect("created");
         let division = directory.path().join("effect-legacy.division");
@@ -2325,7 +2327,7 @@ mod tests {
     // fields.
     #[test]
     fn a_run_s_close_says_why_its_tree_could_not_be_read_again() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("events.jsonl");
         let mut events = std::fs::File::create(&path).expect("created");
         // A tree that is not there: no repository, wherever the test's
@@ -2457,7 +2459,7 @@ mod tests {
 
     #[test]
     fn every_job_that_ran_is_relayed_whole_past_one_that_never_started() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| directory.path().join(name);
         std::fs::write(at("first.log"), "first\n").expect("written");
         std::fs::write(at("failed.log"), "the failure, said\n").expect("written");
@@ -2486,7 +2488,7 @@ mod tests {
     /// process ID wrapped past `pid_max`, which is the newer by the clock.
     #[test]
     fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let runs = directory.path().join("ci");
         assert_eq!(
             pruned(&runs, 2, 0).expect("nothing to prune"),
@@ -2769,7 +2771,7 @@ mod tests {
         // (before it, at it), and partition of what a run holds (records,
         // none). Oracle: the rule of RECORDS_KEPT_FOR -- a kept run keeps
         // its plan, events and logs, and its QEMU records only while young.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let runs = directory.path().join("ci");
         for name in [
             "1797800000.000000000-1",
@@ -2814,7 +2816,7 @@ mod tests {
     fn a_run_that_cannot_be_taken_away_is_said() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let runs = directory.path().join("ci");
         let locked = runs.join("1797800000.000000000-9").join("locked");
         std::fs::create_dir_all(&locked).expect("made");

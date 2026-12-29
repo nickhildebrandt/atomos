@@ -16,17 +16,8 @@ use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name};
 use proptest::prelude::{Strategy, prop, prop_assert_eq, prop_oneof, proptest};
-use tempfile::TempDir;
 
 use common::Told;
-
-/// A directory of the test's own.
-fn scratch() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("watch-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory")
-}
 
 /// `name` as a change's.
 fn name(name: &str) -> OsString {
@@ -81,7 +72,7 @@ fn replaced(path: &Path, contents: &[u8]) {
 /// told in the order they were.
 #[test]
 fn a_directory_s_names_made_written_moved_and_removed_are_told_in_order() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let at = |entry: &str| directory.path().join(entry);
     let mut event_loop = watching(FileWatch::directory(directory.path()).expect("watched"));
     std::fs::write(at("a"), b"first").expect("made");
@@ -115,7 +106,7 @@ fn a_directory_s_names_made_written_moved_and_removed_are_told_in_order() {
 /// it was written under first not at all; removed, as deleted.
 #[test]
 fn a_file_replaced_the_way_a_replacement_writes_is_told_once_as_replaced() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("preferences");
     std::fs::write(&path, b"old").expect("made");
     let watch = FileWatch::file(&path).expect("watched");
@@ -145,7 +136,7 @@ fn a_file_replaced_the_way_a_replacement_writes_is_told_once_as_replaced() {
 /// directory comes to is told.
 #[test]
 fn a_watched_file_moved_away_and_back_is_told_and_its_neighbours_are_not() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let at = |entry: &str| directory.path().join(entry);
     std::fs::write(at("f"), b"").expect("made");
     let mut event_loop = watching(FileWatch::file(&at("f")).expect("watched"));
@@ -178,7 +169,7 @@ fn a_watched_file_moved_away_and_back_is_told_and_its_neighbours_are_not() {
 /// file's watch of one of them as its file replaced, once.
 #[test]
 fn two_names_exchanged_are_two_moves_and_the_watched_file_replaced() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let at = |entry: &str| directory.path().join(entry);
     std::fs::write(at("a"), b"a").expect("made");
     std::fs::write(at("b"), b"b").expect("made");
@@ -210,7 +201,7 @@ fn two_names_exchanged_are_two_moves_and_the_watched_file_replaced() {
 /// changed once each, then done.
 #[test]
 fn a_burst_of_writes_to_two_files_is_told_once_for_each() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let at = |entry: &str| directory.path().join(entry);
     let mut first = File::create(at("first")).expect("made");
     let mut second = File::create(at("second")).expect("made");
@@ -243,7 +234,7 @@ fn the_queue_overflowing_is_told_as_changes_lost_after_what_it_held() {
         .trim()
         .parse()
         .expect("a number");
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let mut event_loop = watching(FileWatch::directory(directory.path()).expect("watched"));
     for number in 0..=room {
         std::fs::create_dir(directory.path().join(number.to_string())).expect("made");
@@ -269,7 +260,7 @@ fn the_queue_overflowing_is_told_as_changes_lost_after_what_it_held() {
 /// which leaves the loop -- a file's watch with its directory.
 #[test]
 fn the_watched_directory_removed_or_moved_ends_the_watch_and_it_leaves_the_loop() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let at = |entry: &str| directory.path().join(entry);
     for (gone, of_a_file) in [("removed", false), ("moved", false), ("removed", true)] {
         let watched = at("watched");
@@ -305,7 +296,7 @@ fn the_watched_directory_removed_or_moved_ends_the_watch_and_it_leaves_the_loop(
 #[test]
 fn a_rename_read_while_it_is_told_is_still_one_move() {
     const RENAMES: usize = 2000;
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let root = directory.path().to_path_buf();
     std::fs::write(root.join("a"), b"").expect("made");
     let mut event_loop = watching(FileWatch::directory(&root).expect("watched"));
@@ -351,7 +342,7 @@ fn more_directories_than_the_kernel_allows_instances_are_watched_at_once() {
         .trim()
         .parse()
         .expect("a number");
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let mut event_loop = EventLoop::<Told<(usize, FileChange)>>::new().expect("a loop");
     for number in 0..=instances {
         let watched = directory.path().join(number.to_string());
@@ -381,7 +372,7 @@ fn more_directories_than_the_kernel_allows_instances_are_watched_at_once() {
 /// kernel's answer, or as no file's name.
 #[test]
 fn what_cannot_be_watched_is_refused_with_its_reason() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("file");
     std::fs::write(&file, b"").expect("made");
     for (path, refused) in [
@@ -528,7 +519,7 @@ proptest! {
     /// each rename once as a move, each burst of writes once.
     #[test]
     fn any_sequence_of_changes_is_told_as_that_sequence(acts in prop::collection::vec(act(), 1..24)) {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let watched = directory.path().join("watched");
         let beside = directory.path().join("beside");
         std::fs::create_dir(&watched).expect("made");

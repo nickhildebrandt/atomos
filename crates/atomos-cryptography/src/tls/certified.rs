@@ -104,7 +104,7 @@ mod tests {
     use atomos_openssl::symm::Cipher;
 
     use super::super::Error;
-    use super::super::tests::{certificates, directory};
+    use super::super::tests::certificates;
     use super::Certified;
 
     /// The files `certificate` and `key` that [`certificates`] made in
@@ -118,7 +118,10 @@ mod tests {
 
     #[test]
     fn a_certificate_and_its_own_key_are_read_and_say_nothing_of_themselves() {
-        let temporary = directory("certified");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "shipper.test");
         let certified = read(at, "server.crt", "server.key").expect("read");
@@ -150,7 +153,10 @@ mod tests {
 
     #[test]
     fn pem_without_a_certificate_or_with_an_unreadable_one_is_refused() {
-        let temporary = directory("uncertified");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "shipper.test");
         let key = atomos_secret::bytes(&std::fs::read(at.join("server.key")).expect("the key"));
@@ -168,7 +174,10 @@ mod tests {
 
     #[test]
     fn a_key_openssl_cannot_read_or_one_under_a_passphrase_is_refused_unprinted() {
-        let temporary = directory("unread");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "shipper.test");
         let certificate = std::fs::read(at.join("server.crt")).expect("the certificate");
@@ -199,7 +208,10 @@ mod tests {
 
     #[test]
     fn a_key_that_is_not_the_certificate_s_is_refused() {
-        let temporary = directory("mismatched");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "shipper.test");
         // The root's key, beside the client's certificate.

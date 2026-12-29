@@ -1048,7 +1048,7 @@ pub(crate) mod tests {
             missing.contains("/dev/vdb1") && !missing.contains("it is not written over"),
             "{missing}"
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let gone = directory.path().join("vdd");
         let unopened = atomos_error::said(
             &super::alone(&gone, super::OFlags::RDONLY).expect_err("no device there"),
@@ -1813,7 +1813,7 @@ pub(crate) mod tests {
             let device: PathBuf =
                 std::fs::canonicalize(format!("{disk}-part1")).expect("its first partition");
             let device = device.display().to_string();
-            let directory = tempfile::tempdir().expect("the ESP's stand-in");
+            let directory = atomos_testkit::directory!();
             let record = directory.path().join("pools.id");
             let machine = machine(&record);
             let hostid = crate::hostid(&machine).expect("this machine's host ID");

@@ -121,15 +121,15 @@ mod tests {
     /// each sign alone, all together and none. Oracle: the module's table.
     #[test]
     fn each_sign_alone_makes_a_virtual_machine_and_none_a_machine_of_its_own() {
-        let bare = tempfile::tempdir().expect("a directory");
+        let bare = atomos_testkit::directory!();
         put(bare.path(), "sys/class/dmi/id/sys_vendor", "ASUS\n");
         put(bare.path(), "sys/class/dmi/id/product_name", "\n");
         assert_eq!(signs(bare.path(), false), []);
         assert_eq!(signs(bare.path(), true), [Sign::Processor]);
-        let xen = tempfile::tempdir().expect("a directory");
+        let xen = atomos_testkit::directory!();
         put(xen.path(), "sys/hypervisor/type", "xen\n");
         assert_eq!(signs(xen.path(), false), [Sign::Hypervisor]);
-        let hyperv = tempfile::tempdir().expect("a directory");
+        let hyperv = atomos_testkit::directory!();
         std::fs::create_dir_all(hyperv.path().join("sys/bus/vmbus/devices")).expect("made");
         put(
             hyperv.path(),
@@ -146,7 +146,7 @@ mod tests {
             [Sign::Processor, Sign::Vmbus, Sign::Firmware("product_name")]
         );
         // A file that cannot be read is no sign.
-        let unreadable = tempfile::tempdir().expect("a directory");
+        let unreadable = atomos_testkit::directory!();
         std::fs::create_dir_all(unreadable.path().join("sys/class/dmi/id/bios_vendor"))
             .expect("made");
         put(unreadable.path(), "sys/class/dmi/id/board_vendor", "QEMU\n");

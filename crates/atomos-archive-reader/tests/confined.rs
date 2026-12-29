@@ -525,7 +525,7 @@ fn refused_as<T: std::fmt::Debug>(result: &Result<T, Error>, said: &str) -> Resu
 }
 
 fn a_listing_out_of_turn_or_cut_short_is_refused_and_the_reader_ended() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script");
     let tar = Answer::Format(Format {
         container: Container::Tar,
@@ -626,7 +626,7 @@ fn a_listing_out_of_turn_or_cut_short_is_refused_and_the_reader_ended() -> Resul
 }
 
 fn a_read_out_of_turn_is_refused_and_a_read_in_turn_taken() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script");
     let chosen: BTreeMap<usize, &str> = [(0, "a")].into_iter().collect();
     let data = || Answer::Data(&LIED[..LIED_SIZE]);
@@ -728,7 +728,7 @@ fn a_read_out_of_turn_is_refused_and_a_read_in_turn_taken() -> Result<(), Failed
 }
 
 fn a_read_in_turn_is_taken_and_an_encrypted_entry_not_asked_for() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script");
     let chosen: BTreeMap<usize, &str> = [(0, "a")].into_iter().collect();
     // The control: a read in turn, with progress before its end, is
@@ -775,7 +775,7 @@ fn a_read_in_turn_is_taken_and_an_encrypted_entry_not_asked_for() -> Result<(), 
 }
 
 fn a_check_out_of_turn_is_refused_and_one_in_turn_passes() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script");
     let checked = |answers: &[Answer]| {
         let archive = scripted_open(
@@ -823,7 +823,7 @@ fn a_check_out_of_turn_is_refused_and_one_in_turn_passes() -> Result<(), Failed>
 }
 
 fn a_stored_record_out_of_turn_or_unlike_its_listing_is_refused() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script.zip");
     let two_files = Turn::Answer(vec![message(&[
         Answer::Format(Format {
@@ -890,7 +890,7 @@ fn a_stored_record_out_of_turn_or_unlike_its_listing_is_refused() -> Result<(), 
 }
 
 fn an_entry_that_cannot_be_copied_or_read_fails_its_rewrite() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let listed = |container, encrypted| {
         Turn::Answer(vec![message(&[
             Answer::Format(Format {
@@ -953,7 +953,7 @@ fn an_entry_that_cannot_be_copied_or_read_fails_its_rewrite() -> Result<(), Fail
 }
 
 fn a_reader_that_cannot_be_started_again_is_said() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("script");
     // The scripted reader under its own name, in a folder of the test's.
     let folder = directory.path().join("gone");
@@ -1115,9 +1115,8 @@ fn this_binary() -> PathBuf {
 /// by this process could be held open for writing by a fork on another
 /// thread when it is started (§5d rule 36).
 fn linked(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("reader-{}", std::process::id()))
-        .join(name);
+    let path =
+        atomos_testkit::kept_directory!(&format!("reader-{}", std::process::id())).join(name);
     if !path.exists() {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).expect("a folder");
@@ -1391,7 +1390,7 @@ fn well(last: &[Result<(), protocol::Failure>]) -> bool {
 }
 
 fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let mut made = BTreeSet::new();
     for (what, path, good) in reference(directory.path()) {
         let archive = File::open(&path).expect("the archive opened");
@@ -1452,7 +1451,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
 }
 
 fn the_reference_work_runs_under_the_reader_s_own_list() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     for (what, path, good) in reference(directory.path()) {
         let archive = File::open(&path).expect("the archive opened");
         let (ours, theirs) = channel();
@@ -1593,7 +1592,7 @@ fn the_reader_s_descriptors_are_bounded_and_without_the_limit_they_are_not() -> 
 }
 
 fn a_write_into_a_file_ends_the_reader_and_without_the_limit_it_is_written() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("written");
     let target = file.to_string_lossy().into_owned();
     let mut probe = Probe::start(&["limits", "write", &target]);
@@ -1642,7 +1641,7 @@ fn one_file(path: &Path) {
 }
 
 fn a_silent_reader_is_ended_at_its_deadline_and_a_working_one_answers() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("one.tar");
     one_file(&path);
     let quiet = Duration::from_millis(500);
@@ -1676,7 +1675,7 @@ fn a_silent_reader_is_ended_at_its_deadline_and_a_working_one_answers() -> Resul
 }
 
 fn stop_ends_a_reader_that_works_on_and_without_it_the_work_goes_on() -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("one.tar");
     one_file(&path);
     let control = std::sync::Arc::new(Control::new());
@@ -1709,7 +1708,7 @@ fn stop_ends_a_reader_that_works_on_and_without_it_the_work_goes_on() -> Result<
 
 fn a_reader_that_takes_no_request_is_ended_at_its_deadline_and_one_that_reads_takes_it()
 -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     // A tar archive of as many empty files as the deaf reader lists.
     let path = directory.path().join("many.tar");
     let mut writer = atomos_archive::tar::Writer::new(
@@ -1763,7 +1762,7 @@ fn a_reader_that_takes_no_request_is_ended_at_its_deadline_and_one_that_reads_ta
 
 fn data_beyond_or_short_of_an_entry_s_size_is_refused_and_the_reader_s_own_is_taken()
 -> Result<(), Failed> {
-    let directory = common::scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("a.tar");
     let tree = directory.path().join("tree");
     common::lay_out(&tree, &[("a", "abcd")]);

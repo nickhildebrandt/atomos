@@ -957,13 +957,13 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     /// A server, a place and the programs, in a directory of the test's
     /// own.
     struct Fixture {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Fixture {
         fn new() -> Self {
             let fixture = Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory: atomos_testkit::directory!(),
             };
             atomos_testkit::executable::write(fixture.path("curl"), CURL, 0o755);
             atomos_testkit::executable::write(fixture.path("verifier"), VERIFIER, 0o755);
@@ -1843,7 +1843,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     /// recorded.
     #[test]
     fn a_toolchain_is_as_its_release_s_record_artefact_by_artefact() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let toolchain = directory.path();
         let recorded = release("1.101.0", 'b');
         let said = "1.101.0 (0123abcde 2026-12-22)";
@@ -1917,7 +1917,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     /// alone, so nothing else installed passes.
     #[test]
     fn what_the_record_does_not_speak_for_is_never_as_recorded() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let toolchain = directory.path();
         let recorded = release("1.101.0", 'b');
         let said = "1.101.0 (0123abcde 2026-12-22)";

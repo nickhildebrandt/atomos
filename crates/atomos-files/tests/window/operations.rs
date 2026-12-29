@@ -38,8 +38,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     AtHome, act, broken_trash, browser_of, descendants, dialog, dismissed, drained, enabled,
-    history, image, loaded, mended_trash, names, part, pictured_at, registered, said, scratch,
-    select, toasted, until, went, window_at, window_in,
+    history, image, loaded, mended_trash, names, part, pictured_at, registered, said, select,
+    toasted, until, went, window_at, window_in,
 };
 
 /// The tests of this module.
@@ -870,7 +870,7 @@ fn starred() {
     std::fs::remove_dir(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
     // Outside the home folder, nothing is starred.
-    let outside = scratch("files-outside-home");
+    let outside = atomos_testkit::directory!();
     std::fs::write(outside.path().join("file.txt"), "")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let elsewhere = window_in(outside.path());
@@ -1615,7 +1615,7 @@ fn outliving() {
 /// a copy -- and closes once it has stopped; closed while only its search
 /// reads, it closes at once, unasked.
 fn close_asked() {
-    let root = scratch("closing-");
+    let root = atomos_testkit::directory!();
     let many = root.path().join("many");
     filled_with(&many, 3000);
     let copies = root.path().join("copies");

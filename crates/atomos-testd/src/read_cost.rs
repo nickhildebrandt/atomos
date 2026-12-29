@@ -1355,7 +1355,7 @@ mod tests {
     // and third fields; an error where they are not there.
     #[test]
     fn a_device_s_reads_and_sectors_are_its_first_and_third_fields() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("stat");
         std::fs::write(&file, " 4 1 64 9 0\n").expect("a stat");
         assert_eq!(stat(&file), Ok((4, 64)));
@@ -1398,7 +1398,7 @@ mod tests {
     // file, a directory, a link). Oracle: the paths' order.
     #[test]
     fn the_regular_files_are_listed_by_path_without_empty_ones_or_links() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let tree = tree(at.path(), 3, 10);
         std::fs::write(tree.join("empty"), b"").expect("an empty file");
         std::os::unix::fs::symlink(tree.join("sub/000"), tree.join("link")).expect("a link");
@@ -1543,7 +1543,7 @@ mod tests {
     // Oracle: the report's grammar in docs/boot/testd.md.
     #[test]
     fn the_report_says_every_start_in_the_order_it_was_named() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(at.path(), "x=1\\n");
         let tree = tree(at.path(), 4, 9000);
         let report = at.path().join("report");
@@ -1589,7 +1589,7 @@ mod tests {
     // grammar in docs/boot/testd.md.
     #[test]
     fn the_report_says_the_boot_the_starts_and_the_reads_and_ends() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(
             at.path(),
             "FirmwareTimestampMonotonic=0\\nUserspaceTimestampMonotonic=4000\\n",
@@ -1695,7 +1695,7 @@ mod tests {
     // well before the program itself would have ended.
     #[test]
     fn a_program_that_does_not_end_is_said_timed_out() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = self::machine(at.path(), "x=1\\n");
         let began = std::time::Instant::now();
         let line = super::started(&["/bin/sleep".to_owned(), "600".to_owned()], 1, &machine)
@@ -1722,7 +1722,7 @@ mod tests {
     fn what_cannot_be_measured_is_said_and_nothing_is_reported() {
         // As the daemon runs it: arguments it cannot read end it in failure.
         assert_eq!(super::read_cost(&[]), std::process::ExitCode::FAILURE);
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let tree = tree(at.path(), 2, 100);
         let report = at.path().join("report").display().to_string();
         let under = tree.display().to_string();
@@ -1898,7 +1898,7 @@ mod tests {
     // report's grammar in docs/boot/testd.md.
     #[test]
     fn a_window_s_start_is_timed_to_its_first_frame_or_says_why_not() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(at.path(), "x=1\\n");
         let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
         let line = window_shown(("ada", std::slice::from_ref(&shows)), (4, 2), &machine)
@@ -2013,7 +2013,7 @@ mod tests {
     // the file.
     #[test]
     fn a_person_without_an_accounts_database_is_unstartable() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let mut machine = machine(at.path(), "x=1\\n");
         machine.passwd = at.path().join("no-passwd");
         let line =
@@ -2035,7 +2035,7 @@ mod tests {
     // given.
     #[test]
     fn a_service_s_start_is_timed_to_its_readiness_or_says_why_not() {
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(at.path(), "x=1\\n");
         let line = service_started("unbound.service", 2, &machine).expect("measured");
         let fields: Vec<&str> = line.split('\t').collect();
@@ -2102,7 +2102,7 @@ mod tests {
         );
         // One whose client is gone once the state was read: the start
         // cannot be.
-        let at = tempfile::TempDir::new().expect("a directory");
+        let at = atomos_testkit::directory!();
         let mut machine = self::machine(at.path(), "x=1\\n");
         let line = service_started("fleeting.service", 1, &machine).expect("measured");
         assert!(

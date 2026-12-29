@@ -793,10 +793,6 @@ mod tests {
         }
     }
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory")
-    }
-
     /// The accounts of the tests' machine: [`USER`]'s and [`OTHER`]'s.
     fn people() -> Accounts {
         Accounts::read("user:x:1000:1000::/home/user:/bin/bash\nother:x:2000:2000::/:/bin/bash\n")
@@ -839,7 +835,7 @@ mod tests {
 
     #[test]
     fn a_forecast_kept_is_held_for_its_person_and_cell_alone() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         assert_eq!(cache.directory(), directory.path());
         assert_eq!(cache.forecast(USER, &oslo(), NOW).expect("read"), None);
@@ -888,7 +884,7 @@ mod tests {
 
     #[test]
     fn a_number_another_account_has_now_finds_nothing_of_the_one_before() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let before = Cache::new(
             directory.path().to_owned(),
             Accounts::read("alice:x:1000:1000::/home/alice:/bin/bash\n"),
@@ -914,7 +910,7 @@ mod tests {
 
     #[test]
     fn nothing_is_held_for_a_caller_of_no_account() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         // A user of the moment's number, which systemd hands the next
         // service within the same run.
@@ -944,7 +940,7 @@ mod tests {
 
     #[test]
     fn held_reads_and_neither_marks_nor_takes_away() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         assert_eq!(cache.held(USER, &oslo(), NOW).expect("read"), None);
         cache
@@ -994,7 +990,7 @@ mod tests {
 
     #[test]
     fn a_file_marked_asked_begins_its_day_anew_and_one_a_day_unasked_is_taken_away() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -1047,7 +1043,7 @@ mod tests {
             );
         }
         // A state that does not read: what is wrong with it, and no value.
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         std::fs::write(directory.path().join(STATE), b"[]").expect("written");
         let error = cache.state().expect_err("unreadable");
@@ -1070,7 +1066,7 @@ mod tests {
 
     #[test]
     fn a_file_that_does_not_read_or_is_another_cell_s_is_taken_away() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         std::fs::create_dir(own(&cache, USER)).expect("made");
         let path = own(&cache, USER).join(oslo().file_name());
@@ -1111,7 +1107,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_read_marked_or_taken_away_is_said() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         // A directory where a cell's file would be: no file to read.
         std::fs::create_dir_all(own(&cache, USER).join(oslo().file_name())).expect("made");
@@ -1190,7 +1186,7 @@ mod tests {
 
     #[test]
     fn the_least_recently_asked_of_a_person_s_cells_is_taken_away_past_the_bound_and_no_other_s() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         cache
             .keep(OTHER, &oslo(), &kept(&oslo(), NOW), NOW - 10)
@@ -1233,7 +1229,7 @@ mod tests {
 
     #[test]
     fn a_start_s_sweep_takes_away_what_a_day_has_passed_and_the_persons_left_empty() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -1310,7 +1306,7 @@ mod tests {
 
     #[test]
     fn a_sweep_says_what_it_could_not_sweep_and_sweeps_on() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -1375,7 +1371,7 @@ mod tests {
 
     #[test]
     fn a_write_leaves_another_write_s_temporary_file_and_a_file_gone_is_no_failure() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         std::fs::create_dir(own(&cache, USER)).expect("made");
         // Another call's write of a cell, before it takes its name: a
@@ -1397,7 +1393,7 @@ mod tests {
 
     #[test]
     fn a_file_left_half_written_is_never_read_and_taken_away_by_the_next_start() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -1422,7 +1418,7 @@ mod tests {
 
     #[test]
     fn the_state_is_kept_whole_and_one_that_does_not_read_left_until_kept_over() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned(), people());
         assert_eq!(cache.state().expect("none kept"), State::default());
         let state = State {

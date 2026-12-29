@@ -970,7 +970,10 @@ mod tests {
         ] {
             assert(format!("offsetof(struct {structure}, {field}) == {place}"));
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("bpf.c");
         std::fs::write(&file, &source).expect("the assertions");
         let out = atomos_testkit::run::cleared("/usr/bin/clang-19")

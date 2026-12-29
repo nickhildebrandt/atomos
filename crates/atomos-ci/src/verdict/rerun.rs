@@ -511,8 +511,8 @@ mod tests {
     /// `programs/*.recorded`) and libtest's lines in a log.
     #[test]
     fn a_test_s_start_is_found_by_its_run_s_logs() {
-        let run = tempfile::tempdir().expect("a directory");
-        let root = tempfile::tempdir().expect("a directory");
+        let run = atomos_testkit::directory!();
+        let root = atomos_testkit::directory!();
         std::fs::write(
             run.path().join("affected-legacy.log"),
             "     Running /w/window-01\ntest opens ... ok\ntest both ... ok\n     \
@@ -583,7 +583,7 @@ mod tests {
     /// the test cannot be found, 3 a usage error.
     #[test]
     fn the_task_runs_a_recorded_test_again_and_says_how_it_came_out() {
-        let run = tempfile::tempdir().expect("a directory");
+        let run = atomos_testkit::directory!();
         let passes = run.path().join("passes-01");
         let gone = run.path().join("gone-04");
         atomos_testkit::executable::write(

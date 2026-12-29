@@ -588,10 +588,7 @@ pub(crate) mod tests {
     /// kept, one taken out. Oracle: the decision's amendment.
     #[test]
     fn an_entry_taken_out_is_counted_as_a_deletion_naming_it() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         let ada = administrator("ada");
         let keeping = |version: &str, entries: &str| {
@@ -623,10 +620,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_publication_wanting_more_than_its_count_is_held_back_and_nothing_recorded() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         let (ada, bert) = (administrator("ada"), administrator("bert"));
         let before = manifest("20261201t0000z", std::slice::from_ref(&ada));
@@ -689,10 +683,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_publication_blocked_by_its_count_alone_is_pushed_alerted_and_recorded_as_blocked() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         let ada = administrator("ada");
         let before = manifest("20261201t0000z", std::slice::from_ref(&ada));
@@ -761,10 +752,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_record_changed_by_hand_is_an_alert_and_refused_where_it_is_written_to() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         assert_eq!(alerts(&file, &at(0)), Vec::<String>::new());
         assert!(
@@ -803,10 +791,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_versions_kept_hold_back_publish_and_hold_approvals_of_is_shown() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         assert!(
             shown(&file, &at(0))
@@ -881,10 +866,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_record_that_cannot_be_kept_or_a_manifest_that_cannot_be_read_is_said() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-brake-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = project(temporary.path());
         let ledger = atomos_brake::ledger::Ledger::default();
         // Where the records go, a file: no directory made.

@@ -271,9 +271,7 @@ fn prepared(command: &[String], blocks: &[Block], own: &Path) -> Result<PathBuf,
 /// What is wrong with running one transcript, a line each: every command
 /// as the page writes it, where [`prepared`] runs it.
 fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
-    let own = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let own = atomos_testkit::directory!();
     let home = own.path().join("home");
     std::fs::create_dir(&home).expect("a home of the reader's own");
     let files = own.path().join("files");
@@ -408,9 +406,7 @@ fn a_file_named_alone_is_the_one_a_page_shows_under_its_name() {
         shown_file("none.yaml", &found)
             .is_err_and(|why| why.starts_with("no page shows none.yaml")),
     );
-    let own = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let own = atomos_testkit::directory!();
     let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
     assert_eq!(
         prepared(&words("atomos validate gw.yaml --plan"), &found, own.path()),
@@ -495,9 +491,7 @@ fn a_transcript_that_cannot_be_run_or_says_another_thing_is_named() {
 /// and of that resolver alone -- the office's gateway, its first resolver
 /// the network's silent stand-in and its second Quad9's, which answers.
 fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
-    let own = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let own = atomos_testkit::directory!();
     let project = own.path().join("office");
     std::fs::create_dir(&project).expect("the project's directory");
     for entry in std::fs::read_dir(Path::new(EXAMPLES).join("office")).expect("the office") {

@@ -428,11 +428,13 @@ fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table()
 
 /// The image on disk, for the tool that reads one, in a directory of the
 /// test's own: the directory, and the image.
-fn qcow2_on_disk(name: &str, extents: &[Extent<'_>]) -> (tempfile::TempDir, PathBuf) {
-    let directory = tempfile::Builder::new()
-        .prefix(&format!("atomos-qcow2-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn qcow2_on_disk(
+    extents: &[Extent<'_>],
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
     let at = directory.path().join("disk.qcow2");
     let mut file = std::fs::File::create(&at).expect("a writable file");
     file.write_all(&encoded(extents)).expect("written");
@@ -444,19 +446,16 @@ fn qcow2_on_disk(name: &str, extents: &[Extent<'_>]) -> (tempfile::TempDir, Path
 fn qemu_img_finds_no_fault_in_what_this_writes() {
     let front = vec![0xAB; 512];
     let middle = vec![0xCD; 3 * 1024 * 1024];
-    let (_directory, at) = qcow2_on_disk(
-        "check",
-        &[
-            Extent {
-                at: 0,
-                bytes: &front,
-            },
-            Extent {
-                at: 8 * CLUSTER,
-                bytes: &middle,
-            },
-        ],
-    );
+    let (_directory, at) = qcow2_on_disk(&[
+        Extent {
+            at: 0,
+            bytes: &front,
+        },
+        Extent {
+            at: 8 * CLUSTER,
+            bytes: &middle,
+        },
+    ]);
 
     let (ok, said) = qemu_img(&["check", at.to_str().expect("a path in UTF-8")]);
     assert!(ok, "qemu-img check refused the image:\n{said}");
@@ -482,19 +481,16 @@ fn qemu_img_converts_it_back_to_what_was_put_on_the_disk() {
     // it describes holds what was written -- with the zeroes nobody stored.
     let front = vec![0xAB; 512];
     let later = vec![0xCD; 1024];
-    let (_directory, at) = qcow2_on_disk(
-        "contents",
-        &[
-            Extent {
-                at: 0,
-                bytes: &front,
-            },
-            Extent {
-                at: 8 * CLUSTER,
-                bytes: &later,
-            },
-        ],
-    );
+    let (_directory, at) = qcow2_on_disk(&[
+        Extent {
+            at: 0,
+            bytes: &front,
+        },
+        Extent {
+            at: 8 * CLUSTER,
+            bytes: &later,
+        },
+    ]);
     let raw = at.with_extension("raw");
 
     let converted = atomos_testkit::run::command("qemu-img")

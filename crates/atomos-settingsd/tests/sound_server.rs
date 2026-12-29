@@ -105,7 +105,7 @@ impl Drop for Ended {
 
 /// The test's PipeWire daemon, its `PulseAudio` socket in its directory.
 struct Daemon {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     _child: Ended,
 }
 

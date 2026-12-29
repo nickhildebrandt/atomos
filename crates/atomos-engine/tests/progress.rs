@@ -69,10 +69,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     .expect("registers");
     let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-progress-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let cache = Cache::at(directory).expect("a cache");
 

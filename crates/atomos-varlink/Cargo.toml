@@ -45,9 +45,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # A message's round trip, over every call and reply proptest makes.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket a test's server binds.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -24,8 +24,8 @@ use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::object::Dictionary;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use kurbo::{Rect, Shape};
-use tempfile::TempDir;
 
 /// A PDF file being written: its objects by number.
 #[derive(Debug, Clone, Default)]
@@ -211,13 +211,6 @@ pub(crate) fn same_box(a: Rect, b: Rect) -> bool {
         .all(|(a, b)| (a - b).abs() < 1e-3)
 }
 
-/// A directory of the test's own, beneath the target's temporary one.
-pub(crate) fn directory() -> TempDir {
-    tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap()
-}
-
 /// Writes `bytes` to `name` beneath `directory`.
 pub(crate) fn write(directory: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = directory.join(name);
@@ -231,8 +224,8 @@ pub(crate) fn write(directory: &Path, name: &str, bytes: &[u8]) -> PathBuf {
 /// A directory holding the face of each of `designs`, one file each, and
 /// the machine's fonts read from it: the fonts read a face's file when a
 /// choice first needs it, so the directory is kept as long as they are.
-pub(crate) fn machine(designs: &[&sfnt::Design]) -> (TempDir, SystemFonts) {
-    let fonts = directory();
+pub(crate) fn machine(designs: &[&sfnt::Design]) -> (TemporaryDirectory, SystemFonts) {
+    let fonts = atomos_testkit::directory!();
     for (place, design) in designs.iter().enumerate() {
         write(
             fonts.path(),

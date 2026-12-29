@@ -671,7 +671,7 @@ mod tests {
                 bytes: b"another",
             },
         ];
-        let work = tempfile::tempdir().unwrap();
+        let work = atomos_testkit::directory!();
         let refused = laid(
             &work.path().join("twice"),
             &realisation_of(&root, &plan, &releases, &[]),
@@ -705,7 +705,7 @@ mod tests {
     /// place it was read from, with what the system said.
     #[test]
     fn what_cannot_be_read_back_is_refused_by_its_place() {
-        let work = tempfile::tempdir().unwrap();
+        let work = atomos_testkit::directory!();
         let gone = work.path().join("gone");
         let result = std::fs::File::create(work.path().join("result")).unwrap();
         match handed_back(&gone, &result) {

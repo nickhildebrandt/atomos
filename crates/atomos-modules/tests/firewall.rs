@@ -1936,12 +1936,9 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
 fn nftables_accepts(what: &str, written: &str) {
     // A file of its own, so that two runs at once do not check each
     // other's ruleset; gone again once it has been checked.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-nftables-oracle-")
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    let path = temporary.path();
+    let temporary_directory = atomos_testkit::directory!();
+    let temporary = temporary_directory.path().join("temporary.conf");
+    let path = temporary.as_path();
     std::fs::write(path, written).expect("a writable temporary directory");
 
     let asked = atomos_testkit::run::command("unshare")
@@ -1977,21 +1974,16 @@ fn nftables_accepts(what: &str, written: &str) {
 fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     let written = router().rules();
     let asked = |ruleset: &str, mode: &str| {
-        let temporary = tempfile::Builder::new()
-            .suffix(".conf")
-            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a file of the test's own");
-        std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+        let temporary_directory = atomos_testkit::directory!();
+        let temporary = temporary_directory.path().join("temporary.conf");
+        std::fs::write(temporary.as_path(), ruleset).expect("a writable temporary directory");
         let script = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/firewall/behaviour.sh"
         );
         // The pipes its steps say they are ready through, in a directory
         // the test removes however the script ends.
-        let pipes = tempfile::Builder::new()
-            .prefix("firewall-behaviour-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let pipes = atomos_testkit::directory!();
         let asked = atomos_testkit::run::command("timeout")
             .args([
                 "60",
@@ -2004,7 +1996,7 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
             ])
             .arg(common::oracle::laid_over_then_script())
             .arg(script)
-            .arg(temporary.path())
+            .arg(temporary.as_path())
             .arg(mode)
             .arg(pipes.path())
             .output()
@@ -2059,19 +2051,14 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
 fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
     let written = rules(&common::build_config(&hairpinned(), &Recording::default()));
     let asked = |ruleset: &str, breaker: &str| {
-        let temporary = tempfile::Builder::new()
-            .suffix(".conf")
-            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a file of the test's own");
-        std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+        let temporary_directory = atomos_testkit::directory!();
+        let temporary = temporary_directory.path().join("temporary.conf");
+        std::fs::write(temporary.as_path(), ruleset).expect("a writable temporary directory");
         let script = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/firewall/isolation.sh"
         );
-        let pipes = tempfile::Builder::new()
-            .prefix("firewall-isolation-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let pipes = atomos_testkit::directory!();
         // A mount namespace of its own too, where the image's programs and
         // accounts -- the resolver's, which the ruleset names -- are laid
         // over the machine's (decision 0077).
@@ -2087,7 +2074,7 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
             ])
             .arg(format!("{}\n. \"$0\"", atomos_testkit::oracle::laid_over()))
             .arg(script)
-            .arg(temporary.path())
+            .arg(temporary.as_path())
             .arg(pipes.path())
             .arg(breaker)
             .output()
@@ -2160,13 +2147,10 @@ fn an_hour_is_a_window_like_the_other_two() {
 /// what it had before the batch was committed.
 /// What each command said, and the status it ended with, run where the
 /// ruleset is loaded.
-fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i32)> {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-nft-{name}-"))
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    let path = temporary.path();
+fn answered(written: &str, commands: &[&[String]]) -> Vec<(String, i32)> {
+    let temporary_directory = atomos_testkit::directory!();
+    let temporary = temporary_directory.path().join("temporary.conf");
+    let path = temporary.as_path();
     std::fs::write(path, written).expect("a writable temporary directory");
 
     // Each argument in single quotes, so that a set's braces reach nft as
@@ -2330,7 +2314,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
         );
 
         let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
-        let answers = answered(&written, &format!("claims{n}"), &commands);
+        let answers = answered(&written, &commands);
         for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {
                 Some((needle, true)) => said.contains(needle.as_str()),

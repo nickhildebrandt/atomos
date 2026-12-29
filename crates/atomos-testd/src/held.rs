@@ -505,7 +505,7 @@ pub(crate) mod tests {
     /// the lines it is given; and a drop-in of the test's own to copy,
     /// [`DROP_IN`].
     pub(crate) struct StandIn {
-        pub(crate) directory: tempfile::TempDir,
+        pub(crate) directory: atomos_syscall_process::temporary::TemporaryDirectory,
         systemctl: String,
         runtime: String,
         drop_in: String,
@@ -529,10 +529,7 @@ pub(crate) mod tests {
         }
 
         fn new(journal: &str, shown: Shown) -> Self {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-testd-held-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let at = directory.path();
             let runtime = at.join("system");
             std::fs::create_dir(&runtime).expect("its runtime directory");

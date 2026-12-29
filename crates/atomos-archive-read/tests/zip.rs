@@ -1342,7 +1342,7 @@ fn every_error_says_what_it_is_about() {
 fn what_info_zip_s_zip_writes_now_reads_as_the_tree_it_was_made_from() {
     // The fixtures, made again by the pinned zip: what the reader reads is
     // what Debian's zip writes today, not only what it wrote once.
-    let place = common::place("zip-made");
+    let place = atomos_testkit::directory!();
     let tree = place.path().join("tree");
     std::fs::create_dir_all(tree.join("dir")).expect("made");
     std::fs::write(tree.join("dir/lines.txt"), lines()).expect("written");

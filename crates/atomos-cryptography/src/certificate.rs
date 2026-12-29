@@ -947,7 +947,10 @@ mod tests {
         )
         .expect("issued");
         assert!(certificate.signed_itself().expect("checked"));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         kept(directory.path(), "root.pem", &certificate);
         let text = openssl(
             directory.path(),
@@ -964,7 +967,10 @@ mod tests {
     #[test]
     fn a_chain_issued_here_is_one_the_openssl_command_verifies_with_the_extensions_meant() {
         let (root, middle, _, leaf) = chain();
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path();
         kept(path, "root.pem", &root);
         kept(path, "middle.pem", &middle);
@@ -1057,7 +1063,10 @@ mod tests {
         // beside a name under the subtree is issued, the address written as
         // one, and refused by the chain as an excluded subtree.
         let (root, middle, middle_key, _) = chain();
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path();
         kept(path, "root.pem", &root);
         kept(path, "middle.pem", &middle);
@@ -1191,7 +1200,10 @@ mod tests {
     /// key's alone.
     #[test]
     fn a_signature_over_sha_1_or_a_key_weaker_than_112_bits_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path();
         openssl(
             path,
@@ -1326,7 +1338,10 @@ mod tests {
             assert_ne!(refused.expect_err("refused").to_string(), "");
         }
         // The hash `c_rehash` names the file by, as the command says it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         kept(directory.path(), "root.pem", &root);
         let said = openssl(
             directory.path(),
@@ -1421,7 +1436,10 @@ mod tests {
             refused.to_string(),
             "the authority's key is not the key its certificate certifies"
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let p256 = foreign(
             directory.path(),
             &["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
@@ -1490,7 +1508,10 @@ mod tests {
             Issuer::Itself(&key),
         )
         .expect("issued");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         kept(directory.path(), "client.pem", &issued);
         let text = openssl(
             directory.path(),

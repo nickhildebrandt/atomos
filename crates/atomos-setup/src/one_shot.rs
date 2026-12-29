@@ -135,7 +135,7 @@ mod tests {
         // made. Oracle: systemd-boot's encoding (four bytes of attributes,
         // UTF-16LE ended by a nought), read back by atomos-init's reader,
         // and efivarfs's deletion, a write of the attributes alone.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let efivars = directory.path();
         let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
         let armed = Armed::of(efivars, "atomos_20261223t0900z.efi@setup")

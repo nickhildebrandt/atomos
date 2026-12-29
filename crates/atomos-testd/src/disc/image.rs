@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn the_image_is_written_as_a_file_with_holes() {
-        let folder = tempfile::tempdir().expect("a temporary directory");
+        let folder = atomos_testkit::directory!();
         let path = folder.path().join("disc.iso");
         let file = std::fs::File::create(&path).expect("made");
         windows_style().write_to(&file).expect("written");

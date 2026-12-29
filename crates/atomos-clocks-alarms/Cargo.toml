@@ -100,8 +100,6 @@ atomos-palette = { workspace = true }
 atomos-programs = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The directories the tests write into (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -1551,7 +1551,7 @@ mod tests {
     /// Verifies: REQ-BUILD-695. Technique: scenario. Oracle: specification.
     #[test]
     fn each_image_entered_is_joined_to_every_image_entered_before_it() {
-        let run = tempfile::tempdir().expect("a run's directory");
+        let run = atomos_testkit::directory!();
         let directory = run.path().join(RUN_DIRECTORY);
         let first = Concordance::entered(
             &directory,
@@ -1617,7 +1617,7 @@ mod tests {
         // read the other's file, written before the earlier one read. Never
         // both joined; tried often, in a directory of its own each time.
         for _ in 0..64 {
-            let run = tempfile::tempdir().expect("a run's directory");
+            let run = atomos_testkit::directory!();
             let directory = run.path().join(RUN_DIRECTORY);
             let outcomes: Vec<Result<Concordance, Unjoined>> = std::thread::scope(|scope| {
                 let entering = ["01", "02"].map(|sha256| {
@@ -1653,7 +1653,7 @@ mod tests {
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_still_being_written_is_passed_over_and_any_other_file_refused() {
-        let run = tempfile::tempdir().expect("a run's directory");
+        let run = atomos_testkit::directory!();
         let directory = run.path().join(RUN_DIRECTORY);
         std::fs::create_dir_all(&directory).expect("the directory");
         std::fs::write(directory.join(".partial.1"), "{").expect("a file being written");
@@ -1697,7 +1697,7 @@ mod tests {
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_s_directory_that_cannot_be_listed_is_said_so() {
-        let run = tempfile::tempdir().expect("a run's directory");
+        let run = atomos_testkit::directory!();
         let directory = run.path().join(RUN_DIRECTORY);
         let gw = carried("gw", Vec::new(), vec![program("atomos-pools", "01")]);
         let refused = super::every_entered(&directory, &super::Sharing::of(&gw))
@@ -1715,7 +1715,7 @@ mod tests {
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_s_directory_that_cannot_be_written_is_said_so() {
-        let run = tempfile::tempdir().expect("a run's directory");
+        let run = atomos_testkit::directory!();
         let directory = run.path().join(RUN_DIRECTORY);
         // A file where the directory would be.
         std::fs::write(&directory, "").expect("a file in its place");

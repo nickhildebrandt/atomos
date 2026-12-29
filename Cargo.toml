@@ -369,9 +369,6 @@ bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] 
 # The buffers QUIC's datagrams and streams are shared in without a copy
 # (atomos-quic, quinn-proto adopted).
 bytes = "1.12.1"
-# CBOR read by another implementation than atomos-cbor, the differential
-# test's reference (decision 0322): a development dependency alone.
-ciborium = "0.2.2"
 # Mozilla's own CRLite query, unchanged, the differential test's reference
 # for atomos-revocation's reader and atomos-clubcard's adopted query
 # (decision 0415): a development dependency alone, without its defaults --
@@ -428,13 +425,9 @@ html5ever = "0.39.0"
 # read without regard to case and given more than once -- the S3 protocol's
 # requests are read as (decision 0348, roadmap M23.1).
 http = { version = "1.5.0", default-features = false, features = ["std"] }
-# The reference atomos-http's reader is held to in its tests, never linked
-# by a crate (decision 0336).
-httparse = "1.10.1"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
 # at build time, and later the Image Editor's; never in an image.
 image-webp = "0.2.5"
-indoc = "2.0.7"
 # libinput, Debian's, through its udev backend: the compositor's keyboards,
 # mice and touchpads, each opened through logind (the input decision of
 # block D-3). Without its log feature.
@@ -491,8 +484,8 @@ quote = "1.0.47"
 # form (atomos-conformance, decision 0200), in place of Python's and grep's expressions, the same
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
-# rustix is no member's dependency (decision 0125): Wayland and tempfile
-# pull it in. Its floor, 1.1.6, whose fix of an unsound
+# rustix is no member's dependency (decision 0125): Wayland and, beneath
+# the mdBook driver, tempfile pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.
 serde = "1.0.228"
@@ -513,7 +506,6 @@ slab = "0.4.12"
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
 syn = { version = "3.0.6", default-features = false }
-tempfile = "3.27.0"
 thiserror = "2.0.21"
 # The ranges an acknowledgement names, the first two held inline
 # (atomos-quic, quinn-proto adopted).

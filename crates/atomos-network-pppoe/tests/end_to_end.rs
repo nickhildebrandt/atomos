@@ -73,15 +73,12 @@ mod end_to_end {
         concentrator: Concentrator,
         driver: Driver<Card, Seeded>,
         _open: Directory,
-        _directory: tempfile::TempDir,
+        _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Line {
         fn new(proof: Proof, authentication: Authentication) -> Self {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-pppoe-client-")
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory");
+            let directory = atomos_testkit::directory!();
             let deep = atomos_testkit::qemu::deeper_than_an_address(directory.path());
             let open = Directory::open(&deep).expect("the directory opened");
             let terms = Terms {
@@ -638,10 +635,7 @@ mod unserved {
             std::fs::write(std::path::Path::new(&directory).join("done"), b"").expect("said");
             return;
         }
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-pppoe-unserved-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory");
+        let directory = atomos_testkit::directory!();
         let configuration = directory.path().join("openssl.cnf");
         std::fs::write(&configuration, CONFIGURATION).expect("written");
         let status = atomos_testkit::run::command(std::env::current_exe().expect("this test"))

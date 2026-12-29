@@ -132,7 +132,7 @@ fn texts<'a>(said: &'a Recording, message: &Message, priority: Priority) -> Vec<
 
 /// The loop, serving on a socket of a directory of its own.
 struct Served {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     socket: PathBuf,
     first: Option<Client>,
     thread: JoinHandle<(u8, Recording)>,
@@ -160,7 +160,10 @@ impl Served {
         callers: &[Caller],
         state: Option<&str>,
     ) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        // A shallow directory: a socket in it is reached by its path (§5d
+        // rule 31).
+        let directory =
+            atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("the socket");
         let first = Client::connect(&socket, 1 << 16).expect("the first client");
@@ -197,7 +200,13 @@ impl Served {
 
     /// The loop's end once every client is gone: its status and what it
     /// said.
-    fn ended(mut self) -> (u8, Recording, tempfile::TempDir) {
+    fn ended(
+        mut self,
+    ) -> (
+        u8,
+        Recording,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
         drop(self.first.take());
         let (code, said) = self.thread.join().expect("the loop");
         (code, said, self.directory)
@@ -727,7 +736,10 @@ impl std::io::Write for Stamped {
 /// itself, which a loop that never slept could report all the same.
 #[test]
 fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let path = directory.path().join("socket");
     // Bound and not listening: ready to poll(2) and refused by accept(2),
     // until it listens.
@@ -1092,7 +1104,10 @@ fn why_not_started(said: &Recording) -> &str {
 
 #[test]
 fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let mut journal = Recording::default();
     let machine = Places::machine();
     assert_eq!(machine.settings, PathBuf::from("/etc/atomos/location"));
@@ -1183,7 +1198,10 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
 
 #[test]
 fn the_key_is_its_credential_s_line_and_nothing_a_query_would_change() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let path = directory.path().join(atomos_location::CREDENTIAL);
     let with = |key: &str| {
         std::fs::write(&path, key).expect("the key");
@@ -1217,7 +1235,10 @@ fn the_key_is_its_credential_s_line_and_nothing_a_query_would_change() {
 
 #[test]
 fn the_offset_is_kept_across_starts_and_drawn_afresh_only_where_none_reads() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let path = directory.path().join("offset");
     let mut journal = Recording::default();
     // None kept: drawn, and kept readable by the service alone.

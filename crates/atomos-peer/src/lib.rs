@@ -890,7 +890,10 @@ mod tests {
 
     #[test]
     fn a_unit_allowed_of_a_logged_in_person_may_ask() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         for state in ["active", "online"] {
             let roots = rooted(at.path(), Some(state), &[&group_of(1000, &ASKING)]);
             // Every process the group lists.
@@ -915,7 +918,10 @@ mod tests {
 
     #[test]
     fn a_process_in_the_second_of_two_units_allowed_may_ask() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         // The first unit allowed does not run; the second lists the process.
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &APPLICATION)]);
@@ -959,7 +965,10 @@ mod tests {
 
     #[test]
     fn a_process_in_a_unit_not_allowed_is_refused_and_said() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &APPLICATION)]);
         assert_eq!(
@@ -984,7 +993,10 @@ mod tests {
 
     #[test]
     fn a_person_not_logged_in_is_refused() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         for state in [Some("lingering"), Some("closing"), Some("offline"), None] {
             let roots = rooted(at.path(), state, &[&group_of(1000, &ASKING)]);
             let refusal = judged_process(1000, 42, &roots, &[ASKING]).expect_err("refused");
@@ -1015,7 +1027,10 @@ mod tests {
 
     #[test]
     fn a_process_outside_the_person_s_unit_is_refused() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         // Process 42 in every other group, and none in the unit's group of
         // user 1000; and a unit that does not run at all.
@@ -1052,7 +1067,10 @@ mod tests {
 
     #[test]
     fn a_record_or_a_group_that_does_not_read_is_refused_and_said_whole() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         let roots = rooted(&at, Some("asleep"), &[&group_of(1000, &ASKING)]);
         assert_eq!(
@@ -1114,7 +1132,10 @@ mod tests {
 
     #[test]
     fn a_unit_whose_slice_or_name_is_no_component_is_refused_before_anything_is_read() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         // Logind's record and every group a word could reach are there to
         // be read: a refusal is the name's, not a file's.
@@ -1246,7 +1267,10 @@ mod tests {
 
     #[test]
     fn a_session_s_leader_and_its_other_processes_are_found_and_told_apart() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = sessioned(at.path());
         session(&roots, "c1", 1000, &desktop("active"), "42\n43\n");
         // Its FIFO beside it is no record; the person's service manager's
@@ -1274,7 +1298,10 @@ mod tests {
 
     #[test]
     fn a_process_of_no_session_allowed_is_refused_and_said() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         let refused = |roots: &Roots| {
             judged_session_process(1000, 42, roots, DESKTOP).map_err(|refusal| said(&refusal))
@@ -1330,7 +1357,10 @@ mod tests {
 
     #[test]
     fn a_record_that_does_not_read_refuses_none_but_its_own() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = sessioned(at.path());
         let found = |pid| judged_session_process(1000, pid, &roots, DESKTOP).ok();
         // Beside the desktop's session c3: a record that does not read, one
@@ -1380,7 +1410,10 @@ mod tests {
     /// `unit::session_group` writes, of the user the kernel names.
     #[test]
     fn a_process_of_the_unit_in_its_own_session_slice_is_judged_its_unit_s() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let uid = atomos_syscall::process::getuid().as_raw();
         let own = std::process::id();
         let roots = rooted(&at.path().join("listed"), None, &[]);
@@ -1427,7 +1460,10 @@ mod tests {
     /// said whole. Technique: error guessing. Oracle: [`Refusal`]'s texts.
     #[test]
     fn a_unit_judged_by_its_session_group_fails_closed_and_says_why() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let uid = atomos_syscall::process::getuid().as_raw();
         let roots = rooted(&at.path().join("roots"), None, &[]);
         for unit in ["", ".", "..", "a/b.service", "a\0.service"] {
@@ -1460,7 +1496,10 @@ mod tests {
 
     #[test]
     fn what_does_not_read_is_refused_and_said_whole() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let at = at.path().join("roots");
         let refused = |roots: &Roots| {
             judged_session_process(1000, 42, roots, DESKTOP).map_err(|refusal| said(&refusal))

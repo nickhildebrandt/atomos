@@ -13,6 +13,7 @@
 mod common;
 
 use std::io::Write as _;
+use std::path::Path;
 
 use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
@@ -387,12 +388,11 @@ fn every_limit_is_held_to_and_reached() {
 // --- the oracle --------------------------------------------------------
 
 /// A whole disk on disk, for the tools that read one.
-fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
+fn table_on_disk(name: &str, table: &Table) -> Disk {
     let written = gpt::write(table).expect("a table");
-    let mut file = tempfile::Builder::new()
-        .prefix(&format!("atomos-gpt-{name}-"))
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a writable file");
+    let directory = atomos_testkit::directory!();
+    let path = directory.path().join(format!("atomos-gpt-{name}.img"));
+    let mut file = std::fs::File::create(&path).expect("a writable file");
     file.write_all(&written.front).expect("the front");
     // The middle is the partitions themselves, which this test does not fill:
     // what is being asked is whether the table is readable, and a sparse hole is
@@ -403,7 +403,25 @@ fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
         - written.back.len();
     file.write_all(&vec![0u8; middle]).expect("the middle");
     file.write_all(&written.back).expect("the back");
-    file
+    Disk {
+        _directory: directory,
+        path,
+    }
+}
+
+/// A whole disk on disk in a test's directory, removed with it.
+struct Disk {
+    /// The test's directory the disk lies in.
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
+    /// The disk.
+    path: std::path::PathBuf,
+}
+
+impl Disk {
+    /// Where the disk is.
+    fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 #[test]

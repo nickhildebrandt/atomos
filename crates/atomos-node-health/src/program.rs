@@ -283,7 +283,7 @@ mod tests {
     /// they stay as they were.
     #[test]
     fn the_monitors_are_listed_again_only_where_one_went() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let put = |path: &str| {
             let file = root.path().join(path);
             std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");

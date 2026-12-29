@@ -537,8 +537,12 @@ mod tests {
     /// A stand-in hierarchy whose `/proc/self/cgroup` names `own`, which
     /// holds the process 41 alone, its files laid as the kernel lays a
     /// group's.
-    fn stand_in() -> (tempfile::TempDir, Hierarchy, Group) {
-        let root = tempfile::tempdir().expect("a directory");
+    fn stand_in() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Hierarchy,
+        Group,
+    ) {
+        let root = atomos_testkit::directory!();
         let hierarchy = Hierarchy {
             mount: root.path().join("groups"),
             processes: root.path().join("processes"),

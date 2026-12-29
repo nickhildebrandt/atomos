@@ -718,7 +718,7 @@ mod tests {
             "{said}"
         );
         assert_eq!(kept, Some(first));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("described");
         let unwritten = super::written_at(&missing).expect_err("none written");
         assert!(

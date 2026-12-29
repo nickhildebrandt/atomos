@@ -447,7 +447,7 @@ mod tests {
     /// sweep judges nothing in it, rather than guessing.
     #[test]
     fn a_directory_that_cannot_be_read_lists_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let closed = directory.path().join("closed");
         std::fs::create_dir_all(closed.join("inside")).expect("made");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
@@ -462,7 +462,7 @@ mod tests {
     /// nothing supersedes it.
     #[test]
     fn a_record_that_is_no_file_gives_its_unit_no_slot() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let fingerprint = directory.path().join("fingerprint");
         std::fs::create_dir_all(fingerprint.join("lib-atomos_a.json")).expect("made");
         std::fs::write(fingerprint.join("lib-atomos_a"), [0_u8; 16]).expect("written");
@@ -481,7 +481,7 @@ mod tests {
     /// newest; an entry named otherwise is none.
     #[test]
     fn a_state_is_a_crate_s_directory_and_its_newest_session_the_latest() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let incremental = directory.path().join("incremental");
         let state = incremental.join("atomos_a-0aaaa");
         for session in ["s-1-1a2b-0", "s-1-3c4d-0"] {

@@ -1339,7 +1339,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_tracefs_says_so_in_an_invalid_record() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let settings = Settings {
             samples: Some(2),
@@ -1364,7 +1364,7 @@ mod tests {
         let (drawn, refused) = phases(3, refusing);
         assert_eq!(drawn, [Duration::ZERO; 3]);
         assert_eq!(refused, Some(Errno::NOSYS));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let settings = Settings {
             samples: Some(2),

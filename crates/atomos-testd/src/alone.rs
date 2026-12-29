@@ -568,7 +568,7 @@ mod tests {
     /// it was asked.
     #[test]
     fn a_unit_s_order_is_read_from_systemd_s_manager_or_is_none() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("log");
         let systemctl = stand_in(
             directory.path(),
@@ -704,7 +704,7 @@ mod tests {
     /// specification, and the stand-in's record of each command.
     #[test]
     fn the_mark_is_set_on_the_cluster_s_dataset_and_taken_away_by_the_start_it_marks() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (data, log) = (directory.path().join("k3s"), directory.path().join("log"));
         std::fs::create_dir(&data).expect("the cluster's data");
         let data = data.to_str().expect("a path in UTF-8");
@@ -752,7 +752,7 @@ mod tests {
     /// and what it said, or the path and what was named.
     #[test]
     fn a_mark_zfs_cannot_set_or_read_is_refused_and_says_why() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let data = directory.path().to_str().expect("a path in UTF-8");
         let refusing = stand_in(
             directory.path(),
@@ -793,7 +793,7 @@ mod tests {
     /// and the stand-in's record of what it was asked.
     #[test]
     fn a_unit_s_state_is_read_from_systemd_s_manager_or_says_why_not() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("log");
         let systemctl = stand_in(
             directory.path(),
@@ -835,7 +835,7 @@ mod tests {
     /// `echo`. Oracle: the specification's lines, in their order.
     #[test]
     fn a_start_marked_alone_says_so_and_what_it_reached_before_any_claim() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (data, log) = (directory.path().join("k3s"), directory.path().join("log"));
         std::fs::create_dir(&data).expect("the cluster's data");
         let zfs = pool(directory.path(), &log);

@@ -74,7 +74,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
     #[test]
     fn a_card_s_refusal_is_stated_whole_for_everybody() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("cards");
         let name = "bond-2";
         std::fs::create_dir_all(directory.join(name)).expect("a runtime directory");
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn a_statement_is_written_whole_for_everybody_and_withdrawn() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("protected");
         std::fs::create_dir_all(directory.join("lan")).expect("a runtime directory");
         state(&directory, "lan", 3).expect("stated");

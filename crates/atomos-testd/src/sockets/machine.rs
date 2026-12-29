@@ -471,8 +471,11 @@ mod tests {
 
     /// A machine's trees laid out under a test's directory: control groups
     /// `paths`, and processes `(pid, group, links of its descriptors)`.
-    fn laid(paths: &[&str], processes: &[(u32, &str, &[&str])]) -> (tempfile::TempDir, Roots) {
-        let scratch = tempfile::tempdir().expect("a directory");
+    fn laid(
+        paths: &[&str],
+        processes: &[(u32, &str, &[&str])],
+    ) -> (atomos_syscall_process::temporary::TemporaryDirectory, Roots) {
+        let scratch = atomos_testkit::directory!();
         let roots = Roots {
             processes: scratch.path().join("proc"),
             groups: scratch.path().join("cgroup"),

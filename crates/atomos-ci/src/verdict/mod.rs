@@ -1544,7 +1544,7 @@ mod tests {
     /// Oracle: the runner's line form, `atomos_ci::programs::recorded`'s.
     #[test]
     fn the_starts_kept_in_a_run_are_read_by_their_program() {
-        let run = tempfile::tempdir().expect("a directory");
+        let run = atomos_testkit::directory!();
         assert!(starts(run.path()).is_empty());
         std::fs::create_dir(run.path().join(super::STARTS)).expect("made");
         std::fs::write(
@@ -1586,7 +1586,7 @@ mod tests {
     /// nothing quarantined without a row.
     #[test]
     fn a_job_is_judged_from_its_files() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let log_path = root.path().join("affected-legacy.log");
         std::fs::write(
             &log_path,

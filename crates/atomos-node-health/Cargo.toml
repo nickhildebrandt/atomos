@@ -48,9 +48,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # The watch's changes held to any sequence of readings (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the sysfs it reads.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

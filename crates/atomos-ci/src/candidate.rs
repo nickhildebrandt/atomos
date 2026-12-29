@@ -665,13 +665,13 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
     /// pinned release's toolchain, and the programs, in a directory of the
     /// test's own.
     struct Fixture {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Fixture {
         fn new() -> Self {
             let fixture = Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory: atomos_testkit::directory!(),
             };
             atomos_testkit::executable::write(fixture.path("rustup"), RUSTUP, 0o755);
             atomos_testkit::executable::write(fixture.path("driver"), DRIVER, 0o755);

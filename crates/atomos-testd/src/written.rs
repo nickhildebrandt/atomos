@@ -366,7 +366,7 @@ mod tests {
     /// written is there, a directory above it copied up for it alone.
     #[test]
     fn every_entry_of_the_layer_but_a_directory_holding_one_is_written() {
-        let layer = tempfile::tempdir().expect("a layer");
+        let layer = atomos_testkit::directory!();
         let upper = layer.path();
         std::fs::create_dir_all(upper.join("etc/ssh")).expect("made");
         std::fs::write(upper.join("etc/machine-id"), "id\n").expect("written");
@@ -392,7 +392,7 @@ mod tests {
                 ("/var/lib/kea".to_owned(), Kind::Written),
             ]
         );
-        let empty = tempfile::tempdir().expect("a layer");
+        let empty = atomos_testkit::directory!();
         assert_eq!(
             super::held(empty.path(), &made).expect("read"),
             Vec::<(String, Kind)>::new()
@@ -538,7 +538,7 @@ mod tests {
         );
 
         // Recorded as the layer holds it, and judged as read back.
-        let place = tempfile::tempdir().expect("a place");
+        let place = atomos_testkit::directory!();
         let upper = place.path().join("upper");
         std::fs::create_dir_all(upper.join("etc/ssh")).expect("made");
         std::fs::create_dir_all(upper.join("etc/made")).expect("made");
@@ -575,7 +575,7 @@ mod tests {
     /// `trusted.` name one cannot read is said so too.
     #[test]
     fn a_directory_no_overlay_copied_up_is_not_the_image_s() {
-        let place = tempfile::tempdir().expect("a place");
+        let place = atomos_testkit::directory!();
         assert_eq!(copied_up(place.path()), Kind::Written);
         // Its record says nothing of it, and reads back as written.
         assert_eq!(Kind::Written.field(), "");
@@ -611,7 +611,7 @@ mod tests {
     /// `atomos_test_world::escape`, and the record read back unescaped.
     #[test]
     fn the_record_writes_every_name_on_one_line_and_no_two_alike() {
-        let place = tempfile::tempdir().expect("a place");
+        let place = atomos_testkit::directory!();
         let upper = place.path().join("upper");
         std::fs::create_dir_all(upper.join("etc")).expect("made");
         for name in ["machine-id\tx", "machine-id\\tx", "hostid\n1", "plain"] {
@@ -643,7 +643,7 @@ mod tests {
     /// file written now was written that far into it.
     #[test]
     fn a_path_is_said_with_how_far_into_the_start_it_was_written() {
-        let layer = tempfile::tempdir().expect("a layer");
+        let layer = atomos_testkit::directory!();
         std::fs::create_dir_all(layer.path().join("etc")).expect("made");
         std::fs::write(layer.path().join("etc/.pwd.lock"), "").expect("written");
         let when = into_the_start(layer.path());
@@ -673,7 +673,7 @@ mod tests {
     /// without why. Oracle: the definition of the claim (docs/boot/testd.md).
     #[test]
     fn the_start_is_recorded_once_and_a_record_not_made_fails_with_why() {
-        let place = tempfile::tempdir().expect("a place");
+        let place = atomos_testkit::directory!();
         let upper = place.path().join("upper");
         std::fs::create_dir_all(upper.join("etc")).expect("made");
         std::fs::write(upper.join("etc/machine-id"), "id\n").expect("written");
@@ -745,7 +745,7 @@ mod tests {
                 unrecorded()
             ))
         );
-        let place = tempfile::tempdir().expect("a place");
+        let place = atomos_testkit::directory!();
         let upper = place.path().join("upper");
         std::fs::create_dir_all(upper.join("etc")).expect("made");
         std::fs::write(upper.join("etc/hostname"), "x\n").expect("written");

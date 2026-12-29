@@ -127,15 +127,6 @@ pub(crate) fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// The places of a test under `root`.
 pub(crate) fn places(root: &Path) -> Places {
     Places::new(root.join("Pictures"), root.join("Videos"))

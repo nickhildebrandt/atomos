@@ -280,11 +280,8 @@ mod tests {
     }
 
     /// A root whose ESP at `/efi` holds the UKI `name`.
-    fn root_holding(name: &str) -> tempfile::TempDir {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-init-setup-try-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn root_holding(name: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         let images = root.path().join("efi/EFI/Linux");
         std::fs::create_dir_all(&images).expect("made");
         std::fs::write(images.join(name), b"uki").expect("written");
@@ -530,10 +527,7 @@ mod tests {
 
     #[test]
     fn a_file_is_renamed_back_and_a_name_already_there_is_left_alone() {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-init-setup-try-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::write(at.join("atomos_1+1-2.efi"), b"uki").expect("written");
         renamed(at, "atomos_1+1-2.efi", "atomos_1+2-1.efi").expect("renamed");
@@ -564,10 +558,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_there_is_said_with_the_kernel_s_words() {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-init-setup-try-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let refused = renamed(directory.path(), "atomos_1+1-2.efi", "atomos_1+2-1.efi");
         let Err(Error::Renamed { what, path, why }) = refused else {
             panic!("{refused:?}");

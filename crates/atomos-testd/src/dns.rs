@@ -1169,10 +1169,7 @@ mod tests {
 
     #[test]
     fn a_world_served_with_a_certificate_it_cannot_read_says_why_before_it_binds() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-certified-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let (certificate, key) = (
             temporary.path().join("c.pem"),
             temporary.path().join("k.pem"),
@@ -1306,10 +1303,7 @@ mod tests {
         // goes to the agent through the world.
         let world =
             atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-reports-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let asked_with = |told: &str| {
             let (upstream, asked) = served_naming_an_agent(Zone::read(&world.zone).expect("read"));
             let (mut unbound, port) = started(temporary.path(), upstream, told);
@@ -1377,10 +1371,7 @@ mod tests {
         let [flags, protocol, algorithm, public] = key[..] else {
             panic!("a key is four fields: {key:?}");
         };
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-anchors-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let anchors = temporary.path().join("anchors");
         std::fs::write(
             &anchors,
@@ -1691,10 +1682,7 @@ mod tests {
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-unbound-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let rebinding = atomos_config::expectations::world::REBINDING.0;
         let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
         let forged = [std::net::Ipv4Addr::from(

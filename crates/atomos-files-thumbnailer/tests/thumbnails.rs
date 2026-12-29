@@ -28,21 +28,16 @@ use atomos_metadata::Orientation;
 use atomos_picture::protocol::{Colour, Request as PictureRequest};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_testkit::timeout::Timeout;
-use tempfile::TempDir;
 
 use common::images::{self, QUARTERS, Tagged};
 
 /// The thumbnailer, as Cargo built it for the tests.
 const HELPER: &str = env!("CARGO_BIN_EXE_atomos-files-thumbnailer");
 
-/// A test's directory.
-fn directory() -> TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 /// `bytes` written as a file named `name` in `directory`.
-fn written(directory: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
+fn written(directory: &TemporaryDirectory, name: &str, bytes: &[u8]) -> PathBuf {
     let path = directory.path().join(name);
     std::fs::write(&path, bytes).expect("the image written");
     path
@@ -50,7 +45,7 @@ fn written(directory: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 
 /// The thumbnail the thumbnailer makes of `bytes` at `size`.
 fn made_of(bytes: &[u8], size: u32) -> Result<Thumbnail, Error> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = written(&directory, "image", bytes);
     make(
         Path::new(HELPER),
@@ -148,7 +143,7 @@ fn a_png_and_a_jpeg_are_made_into_thumbnails_of_every_size_files_asks_for() {
 /// never meets it.
 #[test]
 fn a_thumbnail_is_made_while_the_user_holds_many_descriptors_in_flight() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = written(&directory, "image", &images::png(64, 48));
     let held = std::fs::File::open(&image).expect("opened");
     let (unread, sender) = std::os::unix::net::UnixDatagram::pair().expect("a channel");
@@ -182,7 +177,7 @@ fn an_image_no_larger_than_the_size_keeps_its_own_and_a_line_keeps_a_pixel() {
     };
     assert_eq!((thumbnail.width, thumbnail.height), (40, 30));
     // Waited for without a deadline: as long as it takes.
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = written(&directory, "line", &images::png(3000, 2));
     let line = make(
         Path::new(HELPER),
@@ -282,7 +277,7 @@ fn a_huge_declared_size_is_refused_before_its_pixels_are_allocated_and_one_at_th
 
 /// A program of the test's in the helper's place: a shell script of
 /// `body`, written by a process of its own (§5d rule 36).
-fn script(directory: &TempDir, body: &str) -> PathBuf {
+fn script(directory: &TemporaryDirectory, body: &str) -> PathBuf {
     let path = directory.path().join("helper");
     atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
     path
@@ -305,7 +300,7 @@ fn sleeping(seconds: &str) -> bool {
 
 #[test]
 fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let helper = script(&directory, "exec /bin/sleep 3601");
     let image = written(&directory, "image", &images::png(8, 8));
     let made = make(&helper, &image, 256, Duration::ZERO, &Stop::default());
@@ -332,7 +327,7 @@ fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
 /// the deadline's.
 #[test]
 fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let started = directory.path().join("started");
     atomos_testkit::told::pipe(&started);
     let helper = script(
@@ -369,7 +364,7 @@ fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
 
 #[test]
 fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = written(&directory, "image", &images::png(8, 8));
     let made = make(
         Path::new("/bin/true"),
@@ -436,7 +431,7 @@ fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
 
 #[test]
 fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = written(&directory, "image", &images::png(8, 8));
     // A thumbnail of two by one, its eight bytes of pixels.
     let two_by_one = "printf 'ATMT\\000\\002\\000\\000\\000\\001\\000\\000\\000\\010\\000\\000\\000\
@@ -517,7 +512,7 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
 
 #[test]
 fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let path = written(&directory, "image", &images::png(64, 48));
     let image = std::fs::File::open(&path).expect("opened");
     let (mut channel, theirs) = UnixStream::pair().expect("a channel");

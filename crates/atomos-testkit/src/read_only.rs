@@ -113,7 +113,7 @@ mod tests {
     /// Verifies: M0.505. Technique: partition. Oracle: specification.
     #[test]
     fn every_directory_is_listed_first_its_root_and_no_file_or_link() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = crate::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("a/b")).expect("made");
         std::fs::create_dir(root.join("c")).expect("made");
@@ -147,7 +147,7 @@ mod tests {
     /// Verifies: M0.505. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_tree_made_read_only_keeps_nothing_anywhere_and_has_its_modes_back() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = crate::directory!();
         let root = directory.path().join("store");
         let shard = root.join("ab");
         std::fs::create_dir_all(&shard).expect("made");

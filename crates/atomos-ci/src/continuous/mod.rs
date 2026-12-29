@@ -589,7 +589,7 @@ esac
     /// than the one after.
     #[test]
     fn a_campaign_recorded_ends_at_the_second_the_clock_is_in() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let results = directory.path().to_string_lossy().into_owned();
         let arguments = ["record", &results, "edit", "73472ece", "completed"].map(str::to_owned);
         let before = Second::now();
@@ -621,7 +621,7 @@ esac
     /// says where.
     #[test]
     fn a_campaign_is_appended_to_the_record_as_a_line_of_its_own() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let campaign = |target: &str, ended: Ended| Campaign {
             ended_at: crate::continuous::tables::Second::read("2026-12-22T09:00:00Z")
                 .expect("a second"),
@@ -663,7 +663,7 @@ esac
     /// said.
     #[test]
     fn the_revision_is_head_s_and_the_line_develop_s() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         assert!(matches!(checked_out(root), Err(Failure::NoRevision)));
         committed(root);
@@ -710,7 +710,7 @@ esac
     /// status -- and a second import of the same results finds nothing.
     #[test]
     fn an_import_stands_on_the_fuzz_stage_s_tools_a_revision_and_the_build() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         let results = directory.path().join("results");
         let cargo = directory.path().join("cargo");

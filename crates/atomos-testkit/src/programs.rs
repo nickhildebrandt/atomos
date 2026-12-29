@@ -61,7 +61,7 @@ mod tests {
         // Technique: example -- two programs, one of them named by a path
         // relative to the working directory. Oracle: the links' targets,
         // absolute, and the bytes read through each.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let stand_in = at.path().join("stand-in");
         std::fs::write(&stand_in, b"a program").expect("written");
         let relative = Path::new("Cargo.toml");
@@ -93,7 +93,7 @@ mod tests {
     fn a_name_laid_twice_is_refused_naming_its_link() {
         // Technique: error guessing -- the one way a link cannot be made in
         // a directory the test owns. Oracle: the panic names the link.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let program = Path::new("/bin/true");
         let directory = at.path().join("programs");
         let _ = laid(&directory, [("atomos-init", program)]);
@@ -118,7 +118,7 @@ mod tests {
     fn a_directory_that_cannot_be_made_is_refused_naming_it() {
         // Technique: error guessing -- the directory's place a file.
         // Oracle: the panic names the directory.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let file = at.path().join("a-file");
         std::fs::write(&file, b"").expect("written");
         let directory = file.join("programs");
@@ -143,7 +143,7 @@ mod tests {
     fn a_file_named_by_no_path_is_refused() {
         // Technique: boundary -- the empty path, the one path that has no
         // absolute form. Oracle: the panic says why.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let refused = std::panic::catch_unwind(|| {
             let _ = laid(
                 &at.path().join("programs"),

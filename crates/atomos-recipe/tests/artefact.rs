@@ -169,7 +169,9 @@ fn a_library_s_code_is_no_part_of_the_interface_digest() {
 #[test]
 fn a_tree_is_read_as_the_artefact_it_is() {
     use std::os::unix::fs::PermissionsExt as _;
-    let top = tempfile::TempDir::new().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let top = atomos_testkit::shallow::directory("recipe").expect("a directory of the test's own");
     let at = |path: &str| top.path().join(path);
     std::fs::create_dir_all(at("usr/lib")).expect("its directories");
     std::fs::set_permissions(at("usr/lib"), std::fs::Permissions::from_mode(0o750))

@@ -3,7 +3,6 @@
 //! A secret: a vault reference, and a passphrase written out refused.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use crate::common::projects::{alone, on};
 
@@ -133,13 +132,13 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
 fn a_vault_reference_keeps_its_entry_name() {
     let config = on(
         &wireless_office("vault:office-wifi"),
-        indoc! {"
-            networks:
-              - network: office
-            hardware: [wifi]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: office\n",
+            "hardware: [wifi]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     )
     .expect("should parse");
     let wifi = config.networks[0].wifi.as_ref().expect("wifi");

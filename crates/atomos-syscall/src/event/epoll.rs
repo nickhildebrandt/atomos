@@ -409,7 +409,10 @@ mod tests {
         super::add(&epoll, &reader, watched).expect("added");
         assert_eq!(super::add(&epoll, &reader, watched), Err(Errno::EXIST));
         // A regular file is always ready, and epoll refuses to watch one.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = std::fs::File::create(directory.path().join("file")).expect("a file");
         assert_eq!(super::add(&epoll, &file, watched), Err(Errno::PERM));
         let mut events = Events::with_capacity(1);

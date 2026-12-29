@@ -28,10 +28,11 @@ use atomos_files_model::trash::{
     Step, Trash, TrashEntry,
 };
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
-use common::tree::{Node, Scratch, lay_out, said, scratch, shot, snapshot, sure, writable};
+use common::tree::{Node, lay_out, said, shot, snapshot, sure, writable};
 
 /// The time every test puts its files in the trash.
 fn when() -> DateTime {
@@ -40,8 +41,8 @@ fn when() -> DateTime {
 
 /// A data folder of the test's own with `nodes` under `home/`, and its
 /// trash.
-fn home(nodes: &[(&str, Node)]) -> (Scratch, Trash) {
-    let root = scratch();
+fn home(nodes: &[(&str, Node)]) -> (TemporaryDirectory, Trash) {
+    let root = atomos_testkit::directory!();
     let laid: Vec<(String, Node)> = nodes
         .iter()
         .map(|(name, node)| (format!("home/{name}"), node.clone()))
@@ -164,7 +165,7 @@ fn a_name_too_long_for_its_information_file_is_cut() {
 #[test]
 fn a_name_that_is_no_utf8_is_cut_at_a_byte() {
     let long = OsString::from_vec(vec![0xff; 250]);
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join(&long);
     sure(fs::write(&path, b"x"));
     let trash = Trash::home(&root.path().join("data"));
@@ -224,13 +225,10 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
     // temporary folder, which may share the test directory's disk: the
     // case is a file on another file system than the trash, which the
     // check below holds.
-    let other = tempfile::Builder::new()
-        .prefix("files-trash-")
-        .tempdir_in("/dev/shm")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let other = atomos_testkit::directory::shared_memory();
     let path = other.path().join("a");
     sure(fs::write(&path, b"a"));
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     assert_ne!(
         sure(fs::metadata(&path)).dev(),
         sure(fs::metadata(root.path())).dev(),
@@ -253,13 +251,10 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
 /// names; a path that cannot be read is not taken.
 #[test]
 fn the_trash_takes_what_it_would_put() {
-    let other = tempfile::Builder::new()
-        .prefix("files-trash-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let other = atomos_testkit::directory!();
     let elsewhere = other.path().join("elsewhere");
     sure(fs::write(&elsewhere, b"e"));
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let path = root.path().join("a");
     sure(fs::write(&path, b"a"));
@@ -700,7 +695,7 @@ fn a_trash_that_cannot_be_read_says_so() {
 #[test]
 fn a_trash_whose_folders_cannot_be_made_says_so() {
     // A trash folder that is a file is no trash.
-    let broken = scratch();
+    let broken = atomos_testkit::directory!();
     lay_out(
         broken.path(),
         &[
@@ -728,7 +723,7 @@ fn a_trash_whose_folders_cannot_be_made_says_so() {
         "{put:?}"
     );
     // A data folder the trash cannot be made in.
-    let closed = scratch();
+    let closed = atomos_testkit::directory!();
     lay_out(
         closed.path(),
         &[

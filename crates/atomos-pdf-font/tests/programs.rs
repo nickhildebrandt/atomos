@@ -18,7 +18,7 @@ use atomos_pdf_font::substitute::{Synthesis, SystemFonts};
 use atomos_pdf_font::{Font, GlyphId, StandardFont};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use tempfile::TempDir;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use common::cff::{Program, type1_program};
 use common::sfnt::{
@@ -26,8 +26,7 @@ use common::sfnt::{
     font_file_with, opentype_file, rectangle, single_substitutions,
 };
 use common::{
-    Pdf, byte, codes, descriptor, directory, drawn, drawn_box, font_dict, fonts_of, pair, same_box,
-    write,
+    Pdf, byte, codes, descriptor, drawn, drawn_box, font_dict, fonts_of, pair, same_box, write,
 };
 
 /// Whether `document` recorded neither a program it could not read nor a
@@ -39,8 +38,8 @@ fn drawn_from_its_own_program(document: &Document) -> bool {
 
 /// A directory of the faces `files`, one file each, and the machine's
 /// fonts read from it, kept as long as they are.
-fn machine_of(files: &[Vec<u8>]) -> (TempDir, SystemFonts) {
-    let fonts = directory();
+fn machine_of(files: &[Vec<u8>]) -> (TemporaryDirectory, SystemFonts) {
+    let fonts = atomos_testkit::directory!();
     for (place, file) in files.iter().enumerate() {
         write(fonts.path(), &format!("{place}.ttf"), file);
     }

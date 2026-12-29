@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn files_that_read_the_same_are_the_same_whatever_holes_they_keep() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let at = directory.path();
         // Data across a piece's edge, and a stretch of noughts written out
         // in one where the other keeps a hole.
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn a_byte_that_differs_anywhere_or_another_length_tells_two_files_apart() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let at = directory.path();
         let length = 64 << 20;
         let data = vec![7; usize::try_from(PIECE).expect("a mebibyte") * 2];
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "absent: No such file or directory")]
     fn a_file_that_cannot_be_opened_fails_the_test_and_says_which() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let at = directory.path();
         let here = sparse(&at.join("here"), 1, &[]);
         let _ = same_bytes(&here, &at.join("absent"));

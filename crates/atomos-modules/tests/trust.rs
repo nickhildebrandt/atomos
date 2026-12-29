@@ -176,7 +176,7 @@ fn a_root_s_file_that_holds_no_certificate_stops_the_build_and_is_named() {
 #[test]
 #[ignore = "an oracle: needs the pinned update-ca-certificates and openssl, and unshare, and the mechanism stage runs it"]
 fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them() {
-    let temporary = common::directory("trust");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for directory in ["certs", "local", "hooks"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
@@ -342,7 +342,7 @@ fn the_router_s_resolver(at: &std::path::Path, site: &str) -> String {
 fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     use std::fmt::Write as _;
 
-    let temporary = common::directory("asks");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::create_dir_all(at.join("certs")).expect("a directory");
     let site = "wiki.office.example.com";
@@ -478,7 +478,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         ("stranger", 1, false),
         ("stranger-not", 1, true),
     ];
-    let temporary = common::directory("handshake");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for directory in ["certs", "stranger"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
@@ -657,7 +657,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     // bundle, which holds the instance's root alone, and trusted once
     // `SSL_CERT_DIR` names the directory a test image keeps that authority
     // in beside the machine's own, as the daemon's drop-in does.
-    let temporary = common::directory("paged");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for directory in ["certs", "world", "served"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");

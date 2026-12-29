@@ -374,7 +374,7 @@ impl Drop for Started {
 
 /// The program without its schema says so and fails, before any window.
 pub(crate) fn without_settings() {
-    let empty = super::scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-calculator"))
         .env("GSETTINGS_SCHEMA_DIR", empty.path())
         .output()

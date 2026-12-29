@@ -92,7 +92,8 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
 #[test]
 #[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_speaks_with_the_socket() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let socket = directory.path().join("socket");
     let listener = UnixListener::bind(&socket).expect("the socket");
     let running = Running {

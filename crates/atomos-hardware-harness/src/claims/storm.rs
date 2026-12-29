@@ -988,7 +988,7 @@ mod tests {
         // A root that has every program and the workload's group is still
         // a tree to read: the claim makes no storm of the machine it runs
         // on for it.
-        let root = tempfile::tempdir().expect("a root");
+        let root = atomos_testkit::directory!();
         for path in [
             "usr/bin/systemd-run",
             "usr/bin/systemctl",

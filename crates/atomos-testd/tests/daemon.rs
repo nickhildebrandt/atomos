@@ -36,10 +36,7 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
 
 #[test]
 fn a_line_of_the_claims_that_is_none_is_said_failed_and_the_run_fails() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-testd-daemon-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let temporary = atomos_testkit::directory!();
     let claims = temporary.path().join("expectations");
     std::fs::write(&claims, "broken\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -64,10 +61,7 @@ fn a_line_of_the_claims_that_is_none_is_said_failed_and_the_run_fails() {
 
 #[test]
 fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-testd-daemon-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let temporary = atomos_testkit::directory!();
     let claims = temporary.path().join("expectations");
     std::fs::write(&claims, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))

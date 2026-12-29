@@ -163,7 +163,7 @@ fn an_opening_and_a_closing_are_read_back_as_they_were_written() {
         format!(r#"{{"event":"{EXITED}","status":4}}"#)
     );
     // Written at the end of a run's events.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     std::fs::write(directory.path().join("events.jsonl"), "{}\n").expect("written");
     exited(directory.path(), 2).expect("written");
     assert_eq!(
@@ -415,7 +415,7 @@ fn each_run_said_its_exit_once_and_ended_each_job_once() {
 // that is none. Oracle: the evidence found, and the error's words.
 #[test]
 fn the_runs_named_are_gathered_and_each_unread_one_said() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let run = directory.path().join("run");
     std::fs::create_dir_all(&run).expect("made");
     std::fs::write(run.join("events.jsonl"), "{}\n").expect("written");
@@ -441,7 +441,7 @@ fn the_runs_named_are_gathered_and_each_unread_one_said() {
 // several. Oracle: the events found, or why not.
 #[test]
 fn a_run_s_events_are_found_in_its_directory_or_the_one_beneath() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let home = directory.path();
     let one = home.join("one/1798083241-1");
     std::fs::create_dir_all(&one).expect("made");

@@ -1548,7 +1548,7 @@ fn what_gnu_tar_and_bsdtar_write_now_reads_as_the_tree_it_was_made_from() {
     // The fixtures, as the pinned programs write them today: a tree of
     // every kind a user's archive holds, a long name and link, and a sparse
     // file, in each format each writes.
-    let place = common::place("tar-made");
+    let place = atomos_testkit::directory!();
     let tree = place.path().join("tree");
     let deep = tree.join(format!("{}/{}", "d".repeat(120), "e".repeat(110)));
     std::fs::create_dir_all(&deep).expect("made");
@@ -1608,7 +1608,7 @@ fn what_gnu_tar_and_bsdtar_write_now_reads_as_the_tree_it_was_made_from() {
 /// What `program` lays of each archive of [`described_otherwise`]: whether
 /// it ended well, and the names it lays, each a link's with its target.
 fn laid_by(program: &common::oracle::Program) -> Vec<(&'static str, bool, Vec<String>)> {
-    let place = common::place("tar-described");
+    let place = atomos_testkit::directory!();
     described_otherwise()
         .into_iter()
         .enumerate()
@@ -1730,7 +1730,7 @@ fn gnu_tar_and_bsdtar_read_a_member_described_twice_or_across_a_global_header() 
 /// hard link so after a pax global header, which makes the archive one of
 /// pax to libarchive: whether it ended well, and the names it listed.
 fn listed_by(program: &common::oracle::Program) -> Vec<(String, bool, Vec<String>)> {
-    let place = common::place("tar-header-only");
+    let place = atomos_testkit::directory!();
     let global = {
         let records = record("comment=x");
         [

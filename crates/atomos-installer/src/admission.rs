@@ -451,7 +451,7 @@ mod tests {
         // Partition: a regular file of a disk's size, under each policy and
         // of each sector size a disk has (decision 0133: 512 unless
         // --sector-size says 4096).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("disk.raw");
         std::fs::File::create(&at)
             .and_then(|file| file.set_len(3 << 20))
@@ -483,7 +483,7 @@ mod tests {
         // QA's `install --beside /dev/disk/by-id/usb-...`: the size read by
         // the link's name, which names no device -- or, named like one,
         // another -- once was; every fact is the opened file's.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let disk = at.join("stand-in.raw");
         std::fs::File::create(&disk)
@@ -508,7 +508,7 @@ mod tests {
         // State transition: admitted, then another file put at the name --
         // what is written is the file admitted, and the one put there is
         // left as it was.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("disk.raw");
         std::fs::write(&at, [0u8; 4096]).expect("a disk");
         let admitted = admitted(&at, &WholeDiskExclusive, None).expect("admitted");
@@ -533,7 +533,7 @@ mod tests {
         // Partition of what may be at a name: nothing, an empty file, a
         // directory, a FIFO -- refused, never waited on -- and a file this
         // user may not write; each said with "nothing has been written".
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let empty = at.join("empty.raw");
         std::fs::write(&empty, b"").expect("written");
@@ -580,7 +580,7 @@ mod tests {
     fn a_name_that_cannot_be_looked_at_is_said_with_why() {
         // Under a file, which nothing is under (ENOTDIR): said as what was
         // asked, not as a disk not there.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, b"x").expect("written");
         for said in refused_by_either(&file.join("disk"), None) {
@@ -592,7 +592,7 @@ mod tests {
     fn a_link_found_without_following_it_is_refused_with_where_it_leads() {
         // `atomos installer write` opens its destination without following
         // a link (decision 0133): a link is said, and where it leads.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let link = directory.path().join("link.img");
         std::os::unix::fs::symlink(directory.path().join("gone"), &link).expect("a link");
         let found = || {
@@ -667,9 +667,7 @@ mod tests {
         // Decision 0133: under /dev only a device is written. /dev/shm is a
         // file system of its own on every Linux system, so a file there is
         // under /dev by its name alone.
-        let Ok(directory) = tempfile::tempdir_in("/dev/shm") else {
-            return;
-        };
+        let directory = atomos_testkit::directory::shared_memory();
         let at = directory.path().join("disk.raw");
         std::fs::write(&at, [0u8; 512]).expect("written");
         for said in refused_by_either(&at, None) {
@@ -700,7 +698,7 @@ mod tests {
     fn a_disk_found_is_told_apart_by_what_it_is_never_by_its_name() {
         // Equivalence: a file found by its name, by a link to it and by a
         // hard link to it is one disk; another file is another.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let disk = at.join("disk.raw");
         std::fs::write(&disk, [0u8; 512]).expect("a disk");

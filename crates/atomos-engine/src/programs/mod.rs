@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_file_held_to_its_hash_is_fetched_once_and_another_is_refused() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         let sha256 = hex::encode(atomos_cryptography::digest::content(b"crate"));
         let fetched = std::sync::atomic::AtomicUsize::new(0);
@@ -518,7 +518,7 @@ mod tests {
             atomos_error::said(&unnamed)
         );
         assert!(held(&Cache::none(), &download, "https://c/crate", &sha256, 64).is_ok());
-        let unkeeping = tempfile::TempDir::new().expect("a directory");
+        let unkeeping = atomos_testkit::directory!();
         let cache = Cache::at(unkeeping.path()).expect("a store");
         let blobs = unkeeping.path().join("blobs");
         std::fs::create_dir_all(&blobs).expect("its place");

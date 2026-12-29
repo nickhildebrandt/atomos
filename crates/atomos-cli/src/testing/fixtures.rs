@@ -275,8 +275,8 @@ mod tests {
 
     /// A project of the test's own: its file, a machine's file in a
     /// directory below it, and a source beside each.
-    fn project() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a project");
+    fn project() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::create_dir_all(at.join("machines/tests")).expect("made");
         std::fs::create_dir_all(at.join("tests")).expect("made");

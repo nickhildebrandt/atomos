@@ -202,8 +202,12 @@ mod tests {
     const GIB: u64 = 1 << 30;
 
     /// A kernel's files under a directory of the test's own.
-    fn kernel(meminfo: &str, pid_max: &str, threads_max: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn kernel(
+        meminfo: &str,
+        pid_max: &str,
+        threads_max: &str,
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("sys/kernel")).expect("made");
         for (name, text) in [
             ("meminfo", meminfo),
@@ -268,7 +272,7 @@ mod tests {
                 .to_string();
             assert!(said.contains(expected), "{said}");
         }
-        let empty = tempfile::tempdir().expect("a directory");
+        let empty = atomos_testkit::directory!();
         let said = atomos_error::said(
             &Machine::read(empty.path(), empty.path()).expect_err("nothing there"),
         );

@@ -279,7 +279,7 @@ mod tests {
     fn each_settings_file_goes_to_the_machine_its_hostname_names_and_no_other() {
         // Partition over several machines built: no file, one file, a file
         // for every machine, given in another order than the machines'.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         project(at, &["gw01", "files", "nas"]);
         let places = [
@@ -335,7 +335,7 @@ mod tests {
         // `hostname`, one that names it, one that names another machine of
         // its project -- which the command does not build -- and one that
         // names a machine the project has not.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         project(at, &["gw01", "files"]);
         let places = [machine(at, "gw01")];
@@ -391,7 +391,7 @@ mod tests {
     fn a_file_naming_no_machine_built_none_among_several_or_one_machine_twice_is_refused() {
         // The invalid classes over several machines built: a `hostname` no
         // machine has, no `hostname` at all, and two files naming one.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         project(at, &["gw01", "files"]);
         let places = [machine(at, "gw01"), machine(at, "files")];
@@ -438,7 +438,7 @@ mod tests {
     fn a_file_that_does_not_read_or_one_for_an_image_is_refused_before_anything_else() {
         // An image built already was bound by its build's settings, and a
         // file the reader refuses is refused at its line, by the one reader.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         project(at, &["gw01"]);
         let image = at.join("gw01.efi");
@@ -478,7 +478,7 @@ mod tests {
         ) {
             // Invariant: of any machines' files, given in any order, each
             // machine has the file that names it, and every other none.
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let at = directory.path();
             let names = ["gw01", "files", "nas", "desk", "printer"];
             project(at, &names);

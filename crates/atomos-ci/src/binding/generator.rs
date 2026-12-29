@@ -488,13 +488,13 @@ mod tests {
     /// a file `fail` is there --, and a rustfmt that takes the edition
     /// alone.
     struct Rig {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         tools: Tools,
     }
 
     impl Rig {
         fn new(version: &str) -> Self {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             let tools_at = root.join("tools");
             std::fs::create_dir_all(root.join("crate/generate")).expect("made");

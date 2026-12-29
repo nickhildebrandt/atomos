@@ -1061,10 +1061,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes_and
     // read by systemd itself; atomos-init and atomos-setup stood in for by
     // the build machine's `env`, as verify asks that the program is there.
     let image = build(&desktop(""), &Recording::default());
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-desktop-consoles-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}")).replace(
         "ExecStart=/usr/lib/atomos/atomos-init ",
@@ -1409,10 +1406,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     let image = scan_service_s_unit();
     let unit = text(&image, &format!("/etc/systemd/system/{SCAND_UNIT}"));
     let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-scand-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let units = root.join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");

@@ -807,7 +807,7 @@ fn a_hint_changed_is_announced_and_a_lock_is_signalled_before_its_answer() {
 /// `SESSION_TYPE_IS_GRAPHICAL`.
 #[test]
 fn hints_and_locks_are_refused_to_others_and_to_sessions_without_them() {
-    let classes = tempfile::tempdir().expect("a directory");
+    let classes = atomos_testkit::directory!();
     std::fs::create_dir_all(classes.path().join("backlight/panel")).expect("a device");
     let bus = logind_bus();
     let mut state = machine();
@@ -1184,7 +1184,7 @@ fn a_change_announced_is_said_before_the_answer_to_any_call_after_it() {
 /// such device). Oracle: `method_set_brightness`.
 #[test]
 fn a_brightness_is_written_to_its_device_and_every_other_case_refused() {
-    let classes = tempfile::tempdir().expect("a directory");
+    let classes = atomos_testkit::directory!();
     for subsystem in ["backlight", "leds"] {
         std::fs::create_dir_all(classes.path().join(subsystem).join("panel")).expect("a device");
     }
@@ -1431,7 +1431,7 @@ fn a_session_logind_does_not_keep_fails_the_test_that_moves_it() {
 /// asked once. Oracle: `INTERFACE`'s outputs.
 #[test]
 fn every_listed_method_answers_with_its_listed_signature() {
-    let classes = tempfile::tempdir().expect("a directory");
+    let classes = atomos_testkit::directory!();
     std::fs::create_dir_all(classes.path().join("backlight/panel")).expect("a device");
     let bus = logind_bus();
     let mut state = machine();

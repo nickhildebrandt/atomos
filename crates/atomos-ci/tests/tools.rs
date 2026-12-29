@@ -267,9 +267,7 @@ fn stand_in(command: &str) -> String {
 /// script is part of. The run must succeed, say no unset variable and end
 /// with its last word.
 fn set_up(named: &[&str], before: &[&str], gate_host: bool) -> (Vec<String>, PathBuf) {
-    let place = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let place = atomos_testkit::directory!();
     let stand_ins = place.path().join("bin");
     std::fs::create_dir(&stand_ins).expect("its directory of stand-ins");
     let noted = place.path().join("calls");

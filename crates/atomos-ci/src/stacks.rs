@@ -262,7 +262,7 @@ mod tests {
     /// listed; worked by hand from proc(5)'s file forms.
     #[test]
     fn each_thread_of_each_process_of_the_group_is_said_and_no_other() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         lay(
             root,
@@ -336,7 +336,7 @@ mod tests {
     /// thread with no files, a `stat` without fields.
     #[test]
     fn what_cannot_be_read_is_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         assert_eq!(of_group(root, 7), "no process of group 7 is left\n");
         let missing = root.join("missing");
@@ -410,7 +410,7 @@ mod tests {
     /// is not there.
     #[test]
     fn the_last_lines_it_said_are_kept_each_after_a_mark() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("log");
         std::fs::write(&log, "").expect("an empty log");
         assert_eq!(
@@ -459,7 +459,7 @@ mod tests {
     /// its log's last lines; and one of a program with no ID.
     #[test]
     fn the_record_reads_the_kernel_s_tree_and_the_program_s_log() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = directory.path().join("log");
         std::fs::write(&log, "     Running sleep\n").expect("a log");
         let stat = std::fs::read_to_string("/proc/self/stat").expect("its own stat");

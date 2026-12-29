@@ -365,14 +365,17 @@ mod tests {
 
     use super::{Created, Directory, HEAD, STAGING, Store, Swapped};
 
-    fn opened() -> (tempfile::TempDir, Directory) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn opened() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Directory,
+    ) {
+        let directory = atomos_testkit::directory!();
         let store = Directory::open(&directory.path().join("log")).expect("a store");
         (directory, store)
     }
 
     /// How many files lie staged in the store below `directory`.
-    fn staged(directory: &tempfile::TempDir) -> usize {
+    fn staged(directory: &atomos_syscall_process::temporary::TemporaryDirectory) -> usize {
         std::fs::read_dir(directory.path().join("log").join(STAGING))
             .expect("the staging directory")
             .count()
@@ -543,7 +546,7 @@ mod tests {
 
     #[test]
     fn a_second_writer_waits_for_the_lock_and_what_the_first_left_staged_is_gone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("log");
         let first = Directory::open(&root).expect("a store");
         std::fs::write(root.join(STAGING).join("left"), b"cut off").expect("a staged file");

@@ -17,7 +17,7 @@ const LOW: u8 = 20;
 
 #[test]
 fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(root.path());
     let (sources, unread) = listed(root.path());
     assert!(unread.is_empty(), "{unread:?}");
@@ -55,7 +55,7 @@ fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() 
 
 #[test]
 fn what_cannot_be_read_is_passed_over_and_said() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::write(
         root.path(),
         "class/power_supply/ACAD/uevent",

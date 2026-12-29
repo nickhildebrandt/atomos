@@ -211,7 +211,7 @@ mod tests {
     fn the_port_is_found_by_the_name_the_kernel_gives_it() {
         // Oracle: the kernel's layout, /sys/class/virtio-ports/<port>/name
         // and /dev/<port> (drivers/char/virtio_console.c).
-        let ports = tempfile::tempdir().expect("a directory");
+        let ports = atomos_testkit::directory!();
         for (port, name) in [
             ("vport1p1", "de.ts13.atomos.testd"),
             ("vport1p2", "de.ts13.atomos.transcript"),
@@ -354,8 +354,8 @@ mod tests {
         let _turn = TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let ports = tempfile::tempdir().expect("a directory");
-        let nodes = tempfile::tempdir().expect("a directory");
+        let ports = atomos_testkit::directory!();
+        let nodes = atomos_testkit::directory!();
         super::begin_at(ports.path(), nodes.path());
         assert!(PORT.lock().expect("the port").is_none(), "no port given");
         std::fs::create_dir(ports.path().join("vport2p1")).expect("a port");

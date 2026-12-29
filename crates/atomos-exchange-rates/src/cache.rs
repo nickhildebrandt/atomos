@@ -134,16 +134,12 @@ mod tests {
         .expect("the fixture")
     }
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory")
-    }
-
     /// Verifies: REQ-RATES-7. Technique: state transition, nothing held,
     /// a document kept, another kept in its place. Oracle: specification,
     /// what is held is the document last kept, the service's alone.
     #[test]
     fn a_document_kept_replaces_the_one_held_and_is_the_service_s_alone() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned());
         assert_eq!(cache.directory(), directory.path());
         assert!(cache.held().expect("read").is_none());
@@ -182,7 +178,7 @@ mod tests {
     /// error, said whole.
     #[test]
     fn a_held_document_that_does_not_read_and_one_not_kept_are_errors() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let cache = Cache::new(directory.path().to_owned());
         std::fs::create_dir(cache.path()).expect("a directory in its place");
         assert!(matches!(cache.held(), Err(Error::Unread(_))));

@@ -486,10 +486,7 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     // The timer, and the service it names beside it: `systemd-analyze
     // verify` reads the calendar and the time span, and asks that the unit
     // it starts is there and what that runs exists.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-timer-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     systemd::timer(&mut rootfs, BUILDER, &monthly(&timed())).expect("a writable tree");

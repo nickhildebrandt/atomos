@@ -115,14 +115,14 @@ fn declared(checkout: &Path, manifests: &[(&str, &str)]) {
 /// The place the test's refreshes run in: a home, the stand-ins, and a
 /// checkout.
 struct Place {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {
     /// A home of the test's own, the stand-ins and the checkout made.
     fn new() -> Self {
         let place = Self {
-            directory: tempfile::tempdir().expect("a directory of the test's own"),
+            directory: atomos_testkit::directory::system(),
         };
         for made in [place.home(), place.bin(), place.checkout()] {
             std::fs::create_dir_all(made).expect("a directory");

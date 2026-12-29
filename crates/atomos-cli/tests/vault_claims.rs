@@ -58,13 +58,13 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
     assert_eq!(ids, ["vault:holds/isp", "vault:holds_only"]);
 
-    let at = project_of_gw("holds");
+    let at = project_of_gw();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from(PHRASE));
     let mut vault =
         atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::DEFAULT)
             .expect("a vault");
     vault.put("isp", &Buffer::from(&b"line"[..])).expect("put");
-    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
+    std::fs::write(at.path().join("vault"), vault.written().expect("written")).expect("written");
 
     for claim in &claims {
         let Check::CommandSucceeds { argv } = &claim.check else {
@@ -80,15 +80,31 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("{}: {:?}", claim.id, claim.breaker);
         };
-        assert!(asked_of(&at, &asked), "{} does not hold", claim.id);
-        assert!(asked_of(&at, breaks), "{}: the breaker failed", claim.id);
-        assert!(!asked_of(&at, &asked), "{} held while broken", claim.id);
-        assert!(asked_of(&at, mends), "{}: the mender failed", claim.id);
-        assert!(asked_of(&at, &asked), "{} does not hold mended", claim.id);
+        assert!(asked_of(at.path(), &asked), "{} does not hold", claim.id);
+        assert!(
+            asked_of(at.path(), breaks),
+            "{}: the breaker failed",
+            claim.id
+        );
+        assert!(
+            !asked_of(at.path(), &asked),
+            "{} held while broken",
+            claim.id
+        );
+        assert!(
+            asked_of(at.path(), mends),
+            "{}: the mender failed",
+            claim.id
+        );
+        assert!(
+            asked_of(at.path(), &asked),
+            "{} does not hold mended",
+            claim.id
+        );
     }
     // And a vault that holds another machine's secret is not this one's.
     vault.put("tsig", &Buffer::from(&b"zone"[..])).expect("put");
-    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
+    std::fs::write(at.path().join("vault"), vault.written().expect("written")).expect("written");
     let Check::CommandSucceeds { argv } = &claims[1].check else {
         panic!("a command");
     };
@@ -98,7 +114,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
         .collect::<Vec<_>>()
         .join(" ");
     assert!(
-        !asked_of(&at, &asked),
+        !asked_of(at.path(), &asked),
         "another machine's entry went unseen"
     );
 }

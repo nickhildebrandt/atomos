@@ -1299,7 +1299,7 @@ mod tests {
     fn a_place_s_copies_and_stamp_are_read() {
         // State transitions of a place: empty, a copy without a stamp, a
         // copy stamped, a second copy.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path();
         let why =
             atomos_error::said(&check(Kind::Advisories, Some(place), now()).expect_err("empty"));
@@ -1360,7 +1360,7 @@ mod tests {
 
     #[test]
     fn a_run_is_told_what_is_current_and_why_not() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let home = directory.path();
         let places = Places {
             cargo_home: None,
@@ -1417,7 +1417,7 @@ mod tests {
     /// finding 1).
     #[test]
     fn a_toolchain_snapshot_in_another_form_names_the_program_that_wrote_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("atomos-toolchain-snapshot");
         let judged = || check(Kind::Toolchain, Some(&place), now());
         let said = || atomos_error::said(&judged().expect_err("not judged"));
@@ -1522,7 +1522,7 @@ mod tests {
     /// moment of the stamp written after it, and the place current by it.
     #[test]
     fn the_list_is_kept_with_its_form_said_with_its_stamp() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path();
         let releases = releases_of("1.100.1 2026-11-27\n").expect("a release");
         let said = super::listed(place, &releases).expect("kept");
@@ -1548,7 +1548,7 @@ mod tests {
     /// verifier, which does not exist, is never asked.
     #[test]
     fn a_refresh_never_writes_over_a_newer_program_s_form() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("atomos-toolchain-snapshot");
         written(
             &place.join(FORM),
@@ -1583,7 +1583,7 @@ mod tests {
     fn a_place_that_cannot_be_written_is_refused_before_anything_is_fetched() {
         // Error guessing: the place under a file; a stamp whose path is a
         // directory, which no rename replaces.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("a-file");
         written(&file, "x");
         let refused = refresh(
@@ -1670,7 +1670,7 @@ mod tests {
     /// version followed has its entry, each other case said.
     #[test]
     fn the_snapshot_is_current_for_a_checkout_only_where_it_keeps_what_it_adopts() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         let checkout = directory.path().join("checkout");
         std::fs::create_dir_all(place.join("advisory-db-1/crates")).expect("made");
@@ -1764,7 +1764,7 @@ mod tests {
     /// naming the checkout and why, before anything is fetched or stamped.
     #[test]
     fn a_checkout_that_cannot_be_read_fails_the_refresh_before_anything_is_fetched() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         let checkout = directory.path().join("checkout");
         written(

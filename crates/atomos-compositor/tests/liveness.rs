@@ -449,16 +449,16 @@ fn killed(child: &mut std::process::Child) -> bool {
 /// kernel's end of a whole group, is the desktop's QEMU test's
 /// (`desktop_force_quit`).
 struct Places {
-    processes: tempfile::TempDir,
-    groups: tempfile::TempDir,
+    processes: atomos_syscall_process::temporary::TemporaryDirectory,
+    groups: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Places {
     /// Empty places, handed to the session of `world`.
     fn of(world: &mut World) -> Self {
         let places = Self {
-            processes: tempfile::tempdir().expect("a directory of processes"),
-            groups: tempfile::tempdir().expect("a directory of groups"),
+            processes: atomos_testkit::directory!(),
+            groups: atomos_testkit::directory!(),
         };
         world
             .session

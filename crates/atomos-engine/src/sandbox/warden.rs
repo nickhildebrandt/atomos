@@ -434,11 +434,11 @@ mod tests {
 
     /// A directory of the test's own, and a descriptor of it, as
     /// [`super::removed_once`] opens a tree.
-    fn opened(prefix: &str) -> (tempfile::TempDir, OwnedFd) {
-        let temporary = tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn opened() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        OwnedFd,
+    ) {
+        let temporary = atomos_testkit::directory!();
         let root = atomos_syscall::fs::open(
             temporary.path(),
             OFlags::RDONLY | OFlags::DIRECTORY,
@@ -450,9 +450,9 @@ mod tests {
 
     #[test]
     fn a_tree_is_taken_away_whole_on_every_core_and_through_no_link() {
-        let (temporary, _) = opened("atomos-removed-");
+        let (temporary, _) = opened();
         let at = temporary.path().join("tree");
-        let (kept, _) = opened("atomos-kept-");
+        let (kept, _) = opened();
         let outside = kept.path();
         std::fs::write(outside.join("precious"), b"stays").expect("a file outside");
         // Wider than a core count and deeper than one level, with every kind
@@ -478,8 +478,8 @@ mod tests {
 
     #[test]
     fn a_directory_reached_through_a_link_is_neither_emptied_nor_removed() {
-        let (temporary, root) = opened("atomos-removed-");
-        let (kept, _) = opened("atomos-kept-");
+        let (temporary, root) = opened();
+        let (kept, _) = opened();
         let outside = kept.path();
         std::fs::create_dir(outside.join("inner")).expect("a directory outside");
         std::fs::write(outside.join("inner/precious"), b"stays").expect("a file outside");
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_directory_another_removal_took_away_meanwhile_is_nothing_left_to_do() {
-        let (temporary, _) = opened("atomos-removed-");
+        let (temporary, _) = opened();
         let gone = temporary.path().join("gone");
         std::fs::create_dir(&gone).expect("a directory");
         let held =
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_file_a_directory_took_the_place_of_since_its_name_was_read_is_kept_as_one() {
-        let (temporary, root) = opened("atomos-removed-");
+        let (temporary, root) = opened();
         std::fs::write(temporary.path().join("was-a-file"), b"x").expect("a file");
         let read = read_whole(&root).expect("read");
         std::fs::remove_file(temporary.path().join("was-a-file")).expect("gone");
@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn a_tree_deeper_than_a_path_the_kernel_takes_at_once_is_taken_away() {
-        let (temporary, _) = opened("atomos-removed-");
+        let (temporary, _) = opened();
         let deep = temporary.path().join("deep");
         std::fs::create_dir(&deep).expect("a directory");
         // Thirty names of two hundred bytes: 6000 bytes of path beneath the
@@ -610,7 +610,7 @@ mod tests {
         removed(&deep).expect("taken away");
         assert!(deep.symlink_metadata().is_err(), "the tree is gone");
         // And a name on the way gone meanwhile: nothing to open.
-        let (_kept, root) = opened("atomos-removed-");
+        let (_kept, root) = opened();
         assert!(
             walked(&root, Path::new("./never-there/below"))
                 .expect("gone")
@@ -683,10 +683,7 @@ mod tests {
 
     #[test]
     fn a_file_asked_to_be_taken_away_as_a_tree_is_refused_naming_it() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-removed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("a-file");
         std::fs::write(&file, b"x").expect("a file");
         // Refused out here, so no warden is started: the helper is none.
@@ -704,10 +701,7 @@ mod tests {
 
     #[test]
     fn what_is_not_there_is_taken_away_already_and_a_link_is_taken_away_itself() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-removed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let outside = at.join("outside");
         std::fs::create_dir(&outside).expect("a directory");
@@ -728,10 +722,7 @@ mod tests {
     #[test]
     fn a_tree_this_process_may_not_change_is_refused_as_such() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-removed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // A file in a directory nobody may change, refused as its level is
         // emptied; and an empty directory in one, refused on the way back up.
         for inside in ["file", "directory"] {

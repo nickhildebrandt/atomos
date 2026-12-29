@@ -314,7 +314,7 @@ fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own
     // build's statement checked against its list and the commit, then
     // signed; each signature verified by its public half (an oracle:
     // openssl, apart from the signer's own check).
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let listed = entries(&[(PACKAGE, A), (BILL, B)]);
     let build = release_build(directory.path(), &commit, &listed);
@@ -401,7 +401,7 @@ fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own
 fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_its_build_attests_it()
  {
     // Partition of the precondition: no file, a file with no release root.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let listed = entries(&[(PACKAGE, A)]);
     let (credentials, keys) = key(directory.path(), "release");
     for (name, features) in [
@@ -442,7 +442,7 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
 /// language -- and the list, message and language the refusal names.
 #[test]
 fn a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, _) = repository(directory.path(), Some(ROOTED));
     let po = root.join("crates/atomos-alpha/po");
     fs::create_dir_all(&po).expect("made");
@@ -478,7 +478,7 @@ fn two_builds_of_the_same_list_agree_wherever_they_ran() {
     // and a rebuild on another machine, in either order, and two builds on
     // the release VM itself -- each pair agrees on the list both wrote, of
     // the commit the first names.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let listed = entries(&[(PACKAGE, A), (BILL, B)]);
     let release = release_build(&directory.path().join("release"), NAMED, &listed);
     let rebuilt = builder(&directory.path().join("rebuilt"), "router", NAMED, &listed);
@@ -501,7 +501,7 @@ fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_w
     // evidence's directory, and diffoscope's fate beside it -- here no
     // artefact's file is in a build's directory, so it has nothing to
     // compare (decision 0115 §3).
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let names = [BILL, PACKAGE, "INSTALL.txt"];
     let listed = entries(&[(names[0], A), (names[1], A), (names[2], A)]);
     let first = release_build(directory.path(), NAMED, &listed);
@@ -542,7 +542,7 @@ fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_w
 fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_the_build_that_made_it() {
     // Partition: the artefact made by the first build alone, by the second
     // alone.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let both = entries(&[(BILL, A), (PACKAGE, B)]);
     let one = entries(&[(PACKAGE, B)]);
     for (index, (first, second, side)) in [(&both, &one, Side::First), (&one, &both, Side::Second)]
@@ -597,7 +597,7 @@ fn a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is
     // a time, each refused before anything is handed to the signer: the
     // commit to be released, the reference surroundings, the stage-3 run,
     // exactly the artefacts of its list; and a rebuild, which is none.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
@@ -696,7 +696,7 @@ fn a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_
     // before anything is handed to the signer, which reads no repository
     // and could not tell. The statement is otherwise whole: the commit, the
     // reference surroundings, the run and the list all hold.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let refused = |case: &str, change: &dyn Fn(&mut Statement)| {
@@ -774,7 +774,7 @@ fn a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_
 fn a_release_build_whose_list_or_statement_is_none_is_refused() {
     // Partition of the build's files: a statement that is none, a list
     // that is none, a list that is not there.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let refused = |case: &str, change: &dyn Fn(&Path)| {
@@ -820,7 +820,7 @@ fn a_release_build_whose_list_or_statement_is_none_is_refused() {
 fn a_build_s_file_beyond_the_longest_is_refused_unread() {
     // Boundary values of a file's length: at the bound it is read, and
     // refused as no list; one byte beyond it is refused unread.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let listed = entries(&[(PACKAGE, A)]);
@@ -852,7 +852,7 @@ fn a_build_s_file_beyond_the_longest_is_refused_unread() {
 fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
     // The TPM holds another key than the public halves the repository
     // publishes: signed, and refused as no release.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (credentials, _) = key(directory.path(), "held");
     let (_, published) = key(directory.path(), "published");
@@ -877,7 +877,7 @@ fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
 
 #[test]
 fn a_lane_whose_signer_does_not_answer_is_refused_and_says_so() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let listed = entries(&[(PACKAGE, A)]);
@@ -956,7 +956,7 @@ fn the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
     // State transitions of the seam: no request, a request handed straight
     // into the exchange whose list is not the one its statement attests,
     // whose list is no list, which names no commit, and a half not opened.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (credentials, _) = key(directory.path(), "release");
     let exchange = directory.path().join("exchange");
     fs::create_dir_all(&exchange).expect("made");
@@ -1025,7 +1025,7 @@ fn one_exchange_signs_twice_in_a_row_with_a_refusal_between() {
     // State transitions of the exchange's life (the coordinator: #2 first):
     // signed, refused, signed again -- each request moved in by the lane,
     // taken and removed by the signer, each answer cleared by the next lane.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (credentials, keys) = key(directory.path(), "release");
     let unopened = directory.path().join("unopened");
@@ -1056,7 +1056,7 @@ fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing
     // Invariant (the coordinator's ruling (c)): the same inputs give the
     // same CHECKS.txt; metamorphic: one changed digest, commit, surroundings
     // or run writes nothing and signs nothing.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (credentials, _) = key(directory.path(), "release");
     let exchange = directory.path().join("exchange");
     fs::create_dir_all(&exchange).expect("made");
@@ -1128,7 +1128,7 @@ proptest! {
         // Invariant: a request's statement attests `attested`, its list is
         // `listed`; signed exactly where the list is the one attested, and
         // then the signed bytes are the list's, verified by openssl.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (credentials, keys) = key(directory.path(), "release");
         let listed = if same { attested.clone() } else { other };
         let exchange = directory.path().join("exchange");
@@ -1165,7 +1165,7 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
     // with systemd-creds -- swtpm here, never the release key -- and opened
     // by the same systemd into the signer's credentials directory; a TPM
     // that is not the one sealed to opens nothing, and nothing is signed.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (made, keys) = key(directory.path(), "release");
     let sealed = directory.path().join("sealed");
     let opened = directory.path().join("opened");
@@ -1301,7 +1301,7 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
     // The lane trusts no answer: the signer's refusal is said as its own,
     // and an answer that holds another list than the build's, or none, is
     // no signature.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (_, keys) = key(directory.path(), "release");
     let listed = entries(&[(PACKAGE, A)]);
@@ -1422,7 +1422,7 @@ fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // Boundary of the deadline: a build of the commit's own script that
     // sleeps past a second given to it.
     use atomos_ci::release::build::{Asked, Environment, build};
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // It sleeps as long as a test waits for an answer at the most: a build
     // that held no deadline ends there, and the test fails at once, saying
     // so, and leaves nothing running.
@@ -1479,7 +1479,7 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_ci::release::build::{Asked, Environment, Error, WITHIN, build};
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = packaged_by(
         directory.path(),
         "#!/bin/bash\necho $$ > \"$(dirname \"$1\")/pid.part\"\nmv \"$(dirname \"$1\")/pid.part\" \"$(dirname \"$1\")/pid\"\nexec sleep 600\n",

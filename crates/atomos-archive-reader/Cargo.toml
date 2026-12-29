@@ -89,8 +89,6 @@ atomos-testkit = { workspace = true }
 bzip2 = { workspace = true }
 flate2 = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 zstd = { workspace = true }
 
 [lints]

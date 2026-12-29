@@ -31,7 +31,7 @@
 //!   the fuzz targets, every feature on -- the licence rule, each
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
-//!   and `tempfile` in no member an image ships ([`development`]);
+//!   and `proptest` in no member an image ships ([`development`]);
 //! - **the shipped programs' graphs** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`
 //!   -- the features none may turn on and the crates none may link;
@@ -324,7 +324,7 @@ enum Files {
     /// The run's, where its driver wrote them ([`shared`]).
     Run(PathBuf),
     /// The job's own, removed when it is dropped.
-    Own(tempfile::TempDir),
+    Own(atomos_syscall_process::temporary::TemporaryDirectory),
 }
 
 impl Files {
@@ -675,8 +675,8 @@ fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut S
     }
 }
 
-/// `tempfile` built into no member but the test kits, the CI's driver and
-/// the manual's build (REQ-DEP-11, decision 0052), into `said`.
+/// `proptest` built into no member but the test kits, the CI's driver and
+/// the manual's build (REQ-DEP-11, D-20261227-1953-7), into `said`.
 fn unshipped(workspace: &Metadata, said: &mut Said) {
     let package = development::DEVELOPMENT_ONLY;
     let findings = development::carried(workspace, package).findings(package);
@@ -1158,7 +1158,7 @@ mod tests {
     fn a_job_takes_its_run_s_files_where_the_driver_names_them() {
         // Partition: a directory named; a name of none or of no directory,
         // the job's own written out -- here of no repository, refused.
-        let written = tempfile::tempdir().expect("a directory");
+        let written = atomos_testkit::directory!();
         let nowhere = std::path::Path::new("/nonexistent/atomos");
         let files = super::handed(nowhere, Some(written.path().into())).expect("the run's");
         assert!(matches!(files, super::Files::Run(_)));
@@ -1222,7 +1222,7 @@ mod tests {
 
     #[test]
     fn a_job_fails_with_its_findings_and_passes_without() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         let mut said = Said::default();
         said.note("held");

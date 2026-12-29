@@ -133,14 +133,14 @@ fn root(members: &str, more: &str) -> String {
 /// A repository of the test's own, its cargo beside it, in a directory
 /// removed when the test ends.
 struct Repository {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Repository {
     /// The workspace every rule of the stage passes, both locks written by
     /// the real cargo, every file staged.
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let repository = Self { directory };
         for (path, text) in [
             (
@@ -1448,8 +1448,9 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
         );
     }
     // Outside a repository, no job: none has an index to judge -- each
-    // started as the driver starts it.
-    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    // started as the driver starts it. In the system's temporary
+    // directory: `CARGO_TARGET_TMPDIR` is inside the checkout's repository.
+    let elsewhere = atomos_testkit::directory::system();
     let cargo = &Program::new(CARGO);
     for job in [
         deps::Job::Graph,
@@ -1639,32 +1640,37 @@ fn each_class_of_licence_a_program_links_is_taken_or_refused() {
 }
 
 /// Verifies: REQ-DEP-11. Technique: equivalence partitioning over how a
-/// member declares `tempfile` -- built into a program, a development
+/// member declares `proptest` -- built into a program, a development
 /// dependency, the test kit's own. Oracle: specification -- the program
 /// alone is found, named, and the graph without it passes saying who
 /// may build it in.
 #[test]
-fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
+fn proptest_built_into_a_program_is_found_and_a_test_s_is_not() {
     let repository = Repository::new();
     repository.write(
         "Cargo.toml",
         &root(
-            "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-testkit\", \"crates/tempfile\"",
+            "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-testkit\", \"crates/proptest\"",
             "",
         ),
     );
     repository.write(
-        "crates/tempfile/Cargo.toml",
-        &member("tempfile", "foundation", "A test's directory.", ""),
+        "crates/proptest/Cargo.toml",
+        &member(
+            "proptest",
+            "foundation",
+            "The property tests' generators.",
+            "",
+        ),
     );
-    repository.write("crates/tempfile/src/lib.rs", "");
+    repository.write("crates/proptest/src/lib.rs", "");
     repository.write(
         "crates/atomos-testkit/Cargo.toml",
         &member(
             "atomos-testkit",
             "test",
             "The test kit.",
-            "\n[dependencies]\ntempfile = { path = \"../tempfile\" }\n",
+            "\n[dependencies]\nproptest = { path = \"../proptest\" }\n",
         ),
     );
     repository.write("crates/atomos-testkit/src/lib.rs", "");
@@ -1674,7 +1680,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
             "atomos-alpha",
             "foundation",
             "The library.",
-            "\n[dev-dependencies]\natomos-testkit = { path = \"../atomos-testkit\" }\ntempfile = { path = \"../tempfile\" }\n",
+            "\n[dev-dependencies]\natomos-testkit = { path = \"../atomos-testkit\" }\nproptest = { path = \"../proptest\" }\n",
         ),
     );
     let program = |more: &str| {
@@ -1685,7 +1691,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     };
     repository.write(
         "crates/atomos-cli/Cargo.toml",
-        &program("tempfile = { path = \"../tempfile\" }\n"),
+        &program("proptest = { path = \"../proptest\" }\n"),
     );
     repository.lock(".");
     repository.git(&["add", "."]);
@@ -1696,7 +1702,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     assert_eq!(
         graph.failed,
         [
-            "atomos-cli builds tempfile in, which only a test may (decision 0052, REQ-DEP-11): a test's directory is a development dependency; a program's temporary directory and the files it replaces are atomos_syscall_process's (CONTRIBUTING §5d rule 52)"
+            "atomos-cli builds proptest in, which only a test may (D-20261227-1953-7, REQ-DEP-11): the property tests' generators are a development dependency"
         ],
         "{}",
         graph.log
@@ -1710,7 +1716,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     assert!(
         graph.log.contains(
-            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-xtask"
+            "proptest is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-xtask"
         ),
         "{}",
         graph.log
@@ -1895,7 +1901,7 @@ fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
 #[test]
 fn a_pin_of_the_toolchain_no_rule_allows_is_refused_before_any_job_starts_a_program() {
     let refused = "is no setting of a toolchain file atomos reads: only [toolchain] and its channel, components, targets and profile, each once and as the repository writes it; anything else -- a path to a toolchain, a setting rustup learns later -- could run programs nobody read";
-    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = atomos_testkit::directory!();
     let path = format!("path = \"{}\"", outside.path().display());
     let cases = [
         (
@@ -1959,7 +1965,7 @@ fn a_pin_of_the_toolchain_no_rule_allows_is_refused_before_any_job_starts_a_prog
 #[test]
 fn a_toolchain_file_beside_the_pin_is_refused_before_any_job_starts_a_program() {
     let beside = "a toolchain file beside rust-toolchain.toml, the one pin: rustup runs the toolchain it names for every program started at or below its directory, before the pin, and no rule reads it (§2)";
-    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = atomos_testkit::directory!();
     for (path, text) in [
         (
             "rust-toolchain",

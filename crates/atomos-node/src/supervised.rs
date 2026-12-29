@@ -73,8 +73,8 @@ mod tests {
 
     /// A root of control groups of the test's own, k3s's group in it
     /// having `has`.
-    fn group(has: Option<&str>) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn group(has: Option<&str>) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         let group = root.path().join(GROUP);
         std::fs::create_dir_all(&group).expect("made");
         std::fs::write(group.join("cgroup.subtree_control"), "").expect("written");

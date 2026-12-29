@@ -311,7 +311,7 @@ mod tests {
     /// listing and the read, and no directory of threads at all.
     #[test]
     fn every_thread_s_children_are_read_and_none_where_there_are_no_threads() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let tasks = directory.path().join("task");
         assert_eq!(children_in(&tasks), Vec::new());
         for (thread, listed) in [("7", "12 13 "), ("8", "14"), ("9", "")] {
@@ -553,7 +553,7 @@ mod tests {
     /// be read either.
     #[test]
     fn a_process_is_ending_where_each_of_its_threads_is() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let process = directory.path();
         let quiet = "SigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\n";
         let write = |task: &std::path::Path, state: &str| {

@@ -69,7 +69,7 @@ fn tests_to_run(program: &std::path::Path, asked: &[&str]) -> Said {
 /// fails, rather than run no test.
 #[test]
 fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignored_alone() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(&program, LISTING_PROGRAM, 0o755);
 
@@ -226,7 +226,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
 #[test]
 fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let fixture = Fixture::new(TOOLS);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     package_in(directory.path());
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(
@@ -343,7 +343,7 @@ fn package_in(directory: &std::path::Path) {
 #[test]
 fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
     let fixture = Fixture::new(TOOLS);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let scope = directory.path().join("scope");
     for group in ["tests", "builds"] {
         std::fs::create_dir_all(scope.join(group)).expect("made");
@@ -386,7 +386,7 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
 #[test]
 fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     let fixture = Fixture::new(TOOLS);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let scope = directory.path().join("scope");
     for group in ["tests", "builds"] {
         std::fs::create_dir_all(scope.join(group)).expect("made");
@@ -427,7 +427,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
 #[test]
 fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     let fixture = Fixture::new(TOOLS);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     package_in(directory.path());
     let here = directory
         .path()

@@ -226,7 +226,10 @@ mod tests {
             ),
             ("/user.slice/user-1000.slice/", "session-3.scope"),
         ] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+                "CARGO_TARGET_TMPDIR"
+            ))
+            .expect("a directory of the test's own");
             machine(at.path(), &format!("{slices}{unit}"), Some("2621440\n"));
             let peak = own(at.path()).expect("read");
             assert_eq!(
@@ -251,7 +254,10 @@ mod tests {
             "/system.slice/delegating.service/inner",
             "/",
         ] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+                "CARGO_TARGET_TMPDIR"
+            ))
+            .expect("a directory of the test's own");
             // A peak there all the same, which is no unit's.
             machine(at.path(), group, Some("4096\n"));
             assert!(matches!(own(at.path()), Ok(None)), "{group}");
@@ -266,7 +272,10 @@ mod tests {
     /// missing.
     #[test]
     fn a_peak_that_does_not_read_is_an_error_naming_its_file() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let group = "/base.slice/atomos-update-hardware.service";
         machine(at.path(), group, None);
         let file = at
@@ -284,12 +293,18 @@ mod tests {
                 file.display()
             ))
         );
-        let ungrouped = tempfile::tempdir().expect("a directory");
+        let ungrouped = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let processes = ungrouped.path().join("proc/self");
         std::fs::create_dir_all(&processes).expect("made");
         std::fs::write(processes.join("cgroup"), "1:name=systemd:/x\n").expect("written");
         assert!(matches!(own(ungrouped.path()), Err(Error::Ungrouped(_))));
-        let unread = tempfile::tempdir().expect("a directory");
+        let unread = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         assert!(matches!(
             own(unread.path()),
             Err(Error::Unreadable { ref path, .. }) if path.ends_with("proc/self/cgroup")

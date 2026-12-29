@@ -632,7 +632,10 @@ fn engine_said(child: &mut Child) -> String {
 /// the engine ends with 0.
 fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child, first) = engine_started(directory.path());
     assert_eq!(facts(&first), Vec::<atomos_json::Value>::new());
     let neighbour = lldp_socket("a1", Waiting::Blocks);
@@ -696,7 +699,10 @@ fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
 /// sooner than that second.
 fn a_neighbour_is_gone_when_its_time_to_live_passes() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child, _) = engine_started(directory.path());
     let neighbour = lldp_socket("a1", Waiting::Blocks);
     let told = Instant::now();
@@ -729,7 +735,10 @@ fn a_neighbour_is_gone_when_its_time_to_live_passes() {
 /// 32 the link holds then: the first gone, the 33rd in its place.
 fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child, _) = engine_started(directory.path());
     let neighbours = lldp_socket("a1", Waiting::Blocks);
     for chassis in 0..=32 {
@@ -780,7 +789,8 @@ fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
 /// where the second comes after.
 fn an_engine_ends_at_a_message_sent_with_its_call() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child) = engine_connected(directory.path());
     let call = serve_call(&name("a0"), &[Slot::Neighbours]).json();
     connection.send(&call, vec![lldp_socket("a0", Waiting::Returns)]);
@@ -801,7 +811,8 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
 /// with `Refused`.
 fn an_engine_ends_without_a_call_it_can_serve() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let ended = |child: &mut Child| {
         let status = child.wait().expect("ended");
         let said = engine_said(child);
@@ -840,7 +851,8 @@ fn facts_reply() -> Vec<u8> {
 /// is answered with the protocol's error naming the parameter, and the
 /// engine ends with 1, never confined on a slot it could not place.
 fn an_engine_refuses_a_call_whose_sockets_are_not_its_slots() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child) = engine_connected(directory.path());
     connection.send(
         &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
@@ -883,7 +895,10 @@ fn key_told(fact: &atomos_json::Value) -> (String, String) {
 /// change.
 fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child, _) = engine_started(directory.path());
     let neighbour = lldp_socket("a1", Waiting::Blocks);
     net::send(&neighbour, &announced_by(0x0b, 1)).expect("sent");
@@ -954,7 +969,8 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
 )]
 fn an_engine_holding_its_most_stays_below_half_its_address_space() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let (mut connection, mut child, _) = engine_started(directory.path());
     let neighbours = lldp_socket("a1", Waiting::Blocks);
     let most = u8::try_from(MOST).expect("a few");
@@ -1130,7 +1146,10 @@ fn told_present(heard: &Heard, card: &str, chassis: u8) -> bool {
 /// and another started after its wait that hears the link again.
 fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let children = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut engines = Engines::new(
         Box::new(Spawning {
@@ -1243,7 +1262,10 @@ const START_FILE: &str = "data/engine-start-system-calls";
 )]
 fn the_engine_s_list_is_its_trace() {
     two_wires();
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let path = directory.path().join("engine");
     let listener = UnixListener::bind(&path).expect("bound");
     let program = std::env::current_exe().expect("the test's own program");

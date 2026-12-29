@@ -45,9 +45,6 @@ atomos-syscall-process = { workspace = true }
 atomos-testkit = { workspace = true }
 # The model held to any shape of what BlueZ may say (M0.17).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket a test's service binds.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

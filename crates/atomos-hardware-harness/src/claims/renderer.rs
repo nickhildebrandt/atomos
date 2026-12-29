@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_session_is_not_asked() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
@@ -583,7 +583,7 @@ mod tests {
         let written = atomos_testkit::journal_files::ARCHIVED;
         let (boot, message) = first_message(written);
         let pid = message.pid;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // The boot id as the kernel writes it, in groups.
         let hex = hex::encode(boot);
         let grouped = format!(
@@ -644,7 +644,7 @@ mod tests {
 
     #[test]
     fn a_machine_whose_journal_or_identity_does_not_read_is_said_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), 10, "a boot");
         assert_eq!(
             read(&machine, &[10], (BATCH, BATCHES)).map_err(|error| atomos_error::said(&error)),

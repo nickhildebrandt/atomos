@@ -476,7 +476,7 @@ mod tests {
     /// and its directory's number as stat(2) says it.
     #[test]
     fn an_app_s_own_unit_is_reached_whole_and_every_other_place_its_process_alone() {
-        let groups = tempfile::tempdir().expect("a directory");
+        let groups = atomos_testkit::directory!();
         for unit in [
             "app-org.gnome.Calculator.service",
             "app-org.gnome.Calculator@2.service",
@@ -521,7 +521,7 @@ mod tests {
     /// unit (`atomos_peer::unit::TERMINAL_PREFIX`).
     #[test]
     fn a_place_that_is_no_app_s_own_ends_its_process_alone() {
-        let groups = tempfile::tempdir().expect("a directory");
+        let groups = atomos_testkit::directory!();
         let terminal = format!("app-atomos-console-shell-{}.service", "0f".repeat(16));
         let alone = |slices: &[&str], unit: &str| {
             placed_of(Ok(Some(placement(slices, unit))), 1000, groups.path())
@@ -746,7 +746,7 @@ mod tests {
     /// and not. Oracle: cgroups(7), "cgroup.kill".
     #[test]
     fn a_group_is_killed_by_its_file_which_is_never_made() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let group = root.path().join("user.slice/u.service");
         std::fs::create_dir_all(&group).expect("a group");
         std::fs::write(group.join("cgroup.kill"), "").expect("its file");
@@ -789,7 +789,7 @@ mod tests {
     /// end by `SIGKILL`, and the group's file unwritten.
     #[test]
     fn a_process_ended_alone_is_signalled_through_its_pidfd_and_no_group_written() {
-        let groups = tempfile::tempdir().expect("a directory");
+        let groups = atomos_testkit::directory!();
         let unit = "app-org.x.Y.service";
         let kill = made(groups.path(), &app_group(unit), true);
         let run = Placed::App(AppRun {
@@ -826,8 +826,8 @@ mod tests {
     fn the_run_read_as_its_client_connected_is_ended_whole() {
         let unit = "app-org.x.Y.service";
         let group = app_group(unit);
-        let processes = tempfile::tempdir().expect("a directory");
-        let groups = tempfile::tempdir().expect("a directory");
+        let processes = atomos_testkit::directory!();
+        let groups = atomos_testkit::directory!();
         let placing = Placing {
             processes: processes.path().to_owned(),
             groups: groups.path().to_owned(),
@@ -901,8 +901,8 @@ mod tests {
     fn no_run_but_the_one_read_as_its_client_connected_is_ended() {
         let unit = "app-org.x.Y.service";
         let group = app_group(unit);
-        let processes = tempfile::tempdir().expect("a directory");
-        let groups = tempfile::tempdir().expect("a directory");
+        let processes = atomos_testkit::directory!();
+        let groups = atomos_testkit::directory!();
         let placing = Placing {
             processes: processes.path().to_owned(),
             groups: groups.path().to_owned(),

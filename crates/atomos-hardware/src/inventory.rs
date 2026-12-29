@@ -1091,8 +1091,8 @@ pub(crate) mod tests {
     /// disk, a disk on USB, two virtio cards, a bridge, a radio, a modem, a
     /// virtual function, a switch's conduit and a port of a name in UTF-8
     /// shows it to Linux.
-    fn machine() -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn machine() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         let at = root.path();
         put(at, "sys/devices/system/cpu/online", "0-1\n");
         put(
@@ -1478,7 +1478,7 @@ pub(crate) mod tests {
     /// ([`crate::serial::spelled`]).
     #[test]
     fn a_disk_is_named_by_its_serial_and_its_namespace_s_own_identifier() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let blocks = root.path().join("sys/block");
         let disk = |name: &str, files: &[(&str, &[u8])]| {
             put(&blocks, &format!("{name}/size"), "8\n");
@@ -1562,7 +1562,7 @@ pub(crate) mod tests {
             ("eui", b"00 25\n"),
             ("device/vpd_pg80", b"\0\x83\0\x01x"),
         ] {
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             let blocks = root.path().join("sys/block");
             put(&blocks, "nvme0n1/size", "8\n");
             if file != "device/vpd_pg80" {

@@ -386,10 +386,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_whose_keys_hold_a_db_key_starts_on_firmware_enrolling_its_certificate() {
-        let keys = tempfile::Builder::new()
-            .prefix("atomos-enrolling-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let keys = atomos_testkit::directory!();
         let der = a_db_key(keys.path());
         let output = Output::new(false);
         let path = keys.path().to_path_buf();
@@ -468,10 +465,7 @@ pub(crate) mod tests {
         use atomos_image::gpt::Guid;
         use atomos_image::load_option::{HardDrive, LoadOption};
         use atomos_qemu::variables::{BOOT, read};
-        let keys = tempfile::Builder::new()
-            .prefix("atomos-enrolling-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let keys = atomos_testkit::directory!();
         a_db_key(keys.path());
         let entry = LoadOption::atomos(
             &[],
@@ -560,10 +554,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_without_a_db_certificate_is_refused_saying_what_to_name() {
-        let keys = tempfile::Builder::new()
-            .prefix("atomos-enrolling-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let keys = atomos_testkit::directory!();
         let output = Output::new(false);
         let carried = crate::testing::tests::wired("", "", Vec::new());
         let said = format!(
@@ -612,10 +603,7 @@ pub(crate) mod tests {
         // firmware trusts the db certificate of the keys named, and a
         // loader its key did not sign would never start -- said before the
         // boot, rather than as a boot that times out.
-        let (ours, theirs) = (
-            tempfile::tempdir().expect("a directory"),
-            tempfile::tempdir().expect("a directory"),
-        );
+        let (ours, theirs) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         a_db_key(ours.path());
         a_db_key(theirs.path());
         let signer = |keys: &Path| {

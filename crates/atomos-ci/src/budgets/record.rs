@@ -846,7 +846,7 @@ mod tests {
     /// what the step keeps is what the check finds.
     #[test]
     fn a_run_kept_by_the_step_is_read_back_by_the_check() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let record = root.path().join("history").join(FILE);
         let now = UNIX_EPOCH + Duration::from_secs(NOW);
         let red = |root: &Path| {
@@ -937,7 +937,7 @@ mod tests {
     /// own failure.
     #[test]
     fn the_step_reads_back_what_it_kept_and_fails_where_the_record_does_not_bear_it_out() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         listed(root.path(), &listed_as("one"));
         let record = root.path().join("history").join(FILE);
         let one = |judged: Judged| {
@@ -1053,7 +1053,7 @@ mod tests {
     /// the record where the machine's runs keep it.
     #[test]
     fn the_daily_check_reads_the_record_where_the_machine_s_runs_keep_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let now = UNIX_EPOCH + Duration::from_secs(NOW);
         let key = || Ok("atomos-build4".to_owned());
         let nowhere = Places {

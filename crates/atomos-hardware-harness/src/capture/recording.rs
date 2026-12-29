@@ -575,7 +575,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_device_is_described_as_libevdev_says_it_and_its_serial_left_out() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let description = Description::of(&machine, "/sys/class/input/input5", "event5", &axes())
             .expect("described");
@@ -604,7 +604,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_device_whose_sysfs_or_axes_do_not_read_is_not_described() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let refused = |_: &Path, _: u16| Err(Errno::NOTTY);
         assert!(matches!(
@@ -648,7 +648,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_recording_is_what_libinput_replay_reads_and_replays_its_frames() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let description = Description::of(&machine, "/sys/class/input/input5", "event5", &axes())
             .expect("described");
@@ -713,7 +713,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_file_that_breaks_replay_s_rules_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let description = Description::of(&machine, "/sys/class/input/input5", "event5", &axes())
             .expect("described");

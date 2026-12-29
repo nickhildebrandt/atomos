@@ -70,7 +70,10 @@ fn done(step: &str, answered: Result<(), Errno>) -> Result<(), String> {
 /// refuses a write -- and umount2(2) -- `EINVAL` for a target that is no
 /// mount point.
 fn a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace() -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     for name in ["first", "second", "moved"] {
         std::fs::create_dir(directory.path().join(name)).map_err(|error| said(&error))?;
     }
@@ -141,7 +144,10 @@ fn mounted_in_namespace() -> Result<(), String> {
 /// the files it was given and no more, its root one of them, and a remount
 /// gives it more, never less than it holds.
 fn a_tmpfs_remounted_holds_what_its_new_options_say() -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     std::fs::create_dir(directory.path().join("room")).map_err(|error| said(&error))?;
     let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
     ran("remounted_with_options", start)?.passed()
@@ -183,7 +189,10 @@ fn remounted_with_options() -> Result<(), String> {
 fn mounting_without_the_right_to_is_refused() -> Result<(), Failed> {
     // In a process that dropped every capability, as the build sandbox
     // leaves its programs.
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
     ran("mounting_refused", start)?.passed()?;
     assert_eq!(
@@ -223,7 +232,10 @@ fn mounting_refused() -> Result<(), String> {
 /// `statvfs`'s flags, while its source stays writable, and a process
 /// without the right to remount is refused (`EPERM`).
 fn a_bind_is_remounted_read_only_and_says_so() -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     for name in ["source", "target"] {
         std::fs::create_dir(directory.path().join(name)).map_err(|error| said(&error))?;
     }

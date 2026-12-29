@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn the_files_are_read_in_the_order_kea_reads_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let leases = super::of(directory.path(), "lan");
         assert_eq!(files(&leases), Vec::<std::path::PathBuf>::new());
         for suffix in [".1", ".2", ""] {

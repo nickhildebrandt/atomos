@@ -68,9 +68,6 @@ atomos-testkit = { workspace = true }
 # boundary whose afl target is fuzz/targets/read_sealed_object.rs, and
 # over the digests, the signatures and NTS's sealing.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # The TLS checker's handshake (`tls::audit`), which offers what the

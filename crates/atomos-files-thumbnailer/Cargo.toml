@@ -74,8 +74,6 @@ atomos-test-harness = { workspace = true }
 # How long a test waits for a helper, and a program a test starts written
 # by a process of its own (§5d rules 35 and 36).
 atomos-testkit = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

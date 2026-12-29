@@ -159,7 +159,7 @@ fn the_oracle_groups_that_compile_the_object_need_the_compiler_the_record_names(
 #[test]
 #[ignore = "an oracle: needs the compiler atomos-ingress-definition's record names and readelf, and the mechanism stage runs it"]
 fn the_object_defines_the_maps_and_the_program_the_loader_asks_for() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let object = compiled(directory.path(), "ingress.o");
     let read = atomos_ingress::xdp::loader::prepared(&object).expect("the loader takes the object");
     assert_eq!(read.licence, "Apache-2.0");
@@ -226,8 +226,8 @@ fn the_object_defines_the_maps_and_the_program_the_loader_asks_for() {
 #[test]
 #[ignore = "an oracle: needs the compiler atomos-ingress-definition's record names, and the mechanism stage runs it"]
 fn two_compiles_of_the_sources_give_the_same_bytes() {
-    let first = tempfile::tempdir().expect("a directory");
-    let second = tempfile::tempdir().expect("a directory");
+    let first = atomos_testkit::directory!();
+    let second = atomos_testkit::directory!();
     assert_eq!(
         compiled(first.path(), "ingress.o"),
         compiled(second.path(), "other.o")
@@ -239,7 +239,7 @@ fn two_compiles_of_the_sources_give_the_same_bytes() {
 #[test]
 #[ignore = "an oracle: needs the compiler atomos-ingress-definition's record names, and the mechanism stage runs it"]
 fn the_object_is_the_one_whose_digest_the_compiler_record_holds() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let object = compiled(directory.path(), "ingress.o");
     let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update(&object);

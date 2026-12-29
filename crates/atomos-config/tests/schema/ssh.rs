@@ -2,8 +2,6 @@
 
 //! The ssh block: who may log in, and from where.
 
-use indoc::indoc;
-
 use super::{SERVED, SERVING};
 use crate::common::refusals::{expect_invalid, expect_invalid_on};
 
@@ -39,26 +37,26 @@ fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
 fn granting_the_same_account_access_twice_is_rejected() {
     let invalid = expect_invalid_on(
         SERVED,
-        indoc! {"
-        users:
-          - name: nick
-            service: false
-        vault:
-          unlock: passphrase
-        networks:
-          - network: lan
-            role: provider
-          - network: wan
-        ssh:
-          reachable_from: [lan]
-          users:
-            - user: nick
-              keys: [generate]
-            - user: nick
-              keys: [generate]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "},
+        concat!(
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "networks:\n",
+            "  - network: lan\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "ssh:\n",
+            "  reachable_from: [lan]\n",
+            "  users:\n",
+            "    - user: nick\n",
+            "      keys: [generate]\n",
+            "    - user: nick\n",
+            "      keys: [generate]\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     );
     assert_eq!(invalid.field, "ssh.users.user");
     assert!(

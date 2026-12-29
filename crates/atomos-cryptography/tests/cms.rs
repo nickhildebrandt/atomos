@@ -173,14 +173,6 @@ fn certified(kind: Kind) -> (PrivateKey, Certificate) {
     (key, certificate)
 }
 
-/// A directory of the test's own, under the target's.
-fn directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("cms-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// Whether `openssl cms -verify` believes the `SignedData` in `signed` over
 /// `content`, its signer's certificate `certificate`.
 fn openssl_believes(at: &Path, signed: &[u8], content: &[u8], certificate: &Certificate) -> bool {
@@ -216,7 +208,10 @@ fn openssl_believes(at: &Path, signed: &[u8], content: &[u8], certificate: &Cert
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_cms_believes_what_the_module_writes_in_each_written_signature_and_nothing_changed() {
-    let directory = directory("written");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let at = directory.path();
     for (kind, algorithm) in [
         (Kind::Rsa(RsaBits::B2048), CmsSignature::RsaPkcs1Sha256),
@@ -251,7 +246,10 @@ fn openssl_cms_believes_what_the_module_writes_in_each_written_signature_and_not
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_cms_signs_ml_dsa_87_and_the_module_reads_and_verifies_it() {
-    let directory = directory("ml-dsa");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let at = directory.path();
     let openssl = |arguments: &[&str]| openssl(at, arguments);
     std::fs::write(at.join("content"), b"a document").expect("written");
@@ -392,7 +390,10 @@ fn openssl_s_chain(at: &Path) -> (Vec<u8>, Vec<u8>) {
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_cms_and_smime_sign_with_a_chain_the_module_reads_in_its_order() {
-    let directory = directory("chain");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let at = directory.path();
     std::fs::write(at.join("content"), b"a document").expect("written");
     let (root, leaf) = openssl_s_chain(at);

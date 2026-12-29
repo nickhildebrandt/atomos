@@ -403,7 +403,7 @@ mod tests {
     /// watched after it, since nothing brings it.
     #[test]
     fn a_device_the_kernel_never_registered_is_said_not_to_come_and_not_awaited() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let (dev, clocks) = (root.path().join("dev"), root.path().join("ptp"));
         std::fs::create_dir(&dev).expect("made");
         // No list at all, and a list of another clock's and of one gone
@@ -425,7 +425,7 @@ mod tests {
     /// and nothing is awaited while it is open.
     #[test]
     fn a_device_the_kernel_holds_is_awaited_by_udev_s_naming_and_kept_open() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let (dev, clocks) = (root.path().join("dev"), root.path().join("ptp"));
         std::fs::create_dir(&dev).expect("made");
         listed(&clocks, "ptp0", KVM_CLOCK);
@@ -452,7 +452,7 @@ mod tests {
     /// The device there at once: opened at the first reading.
     #[test]
     fn a_device_there_at_once_is_opened_at_the_first_reading() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("ptp_kvm");
         std::os::unix::fs::symlink("/dev/null", &path).expect("named");
         let mut device = Device::at(&path, &root.path().join("ptp"));
@@ -468,7 +468,7 @@ mod tests {
     /// clock's name unreadable, and awaited still.
     #[test]
     fn each_way_the_device_cannot_be_had_is_said_by_its_own_reason() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         // A name that leads through a file.
         let path = root.path().join("ptp_kvm");
         std::os::unix::fs::symlink("/dev/null/ptp0", &path).expect("named");

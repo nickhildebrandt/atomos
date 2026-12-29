@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn found_reads_each_backlight_s_type_maximum_and_scale() {
-        let root = tempfile::TempDir::new().expect("a directory");
+        let root = atomos_testkit::directory!();
         let make = |name: &str, files: &[(&str, &str)]| {
             let place = root.path().join(name);
             std::fs::create_dir(&place).expect("made");

@@ -195,7 +195,6 @@ atomos-wayland-protocols = { features = ["client"], workspace = true }
 # starts (decision 0104's toolkit).
 gtk = { workspace = true }
 proptest = { workspace = true }
-tempfile = { workspace = true }
 wayland-client = { workspace = true }
 
 [lints]

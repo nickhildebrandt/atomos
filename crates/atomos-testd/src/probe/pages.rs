@@ -575,10 +575,7 @@ mod tests {
         // The prober's own arguments, against a server: the host the URL
         // names asked at the address the test says, a page that is there
         // and one that is not, and a port nothing answers on.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-page-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         std::fs::write(root.join("index.html"), "a page of the operator's\n").expect("a page");
         let (mut server, port) = listening::started(
@@ -840,7 +837,7 @@ mod tests {
             .expect("the answer");
             (head, body)
         });
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("calibration.json");
         std::fs::write(&file, b"{\"offset\": 0.25}\n").expect("the content");
         let resolve = format!("sensor.example:{port}:127.0.0.1");

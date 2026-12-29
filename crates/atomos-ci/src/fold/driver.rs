@@ -388,8 +388,8 @@ mod tests {
     use crate::repository;
 
     /// A repository of the test's own, empty.
-    fn repository() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         atomos_testkit::repository::made(directory.path(), &[]);
         directory
     }
@@ -453,7 +453,7 @@ mod tests {
             attributed(root, &paths).expect("read"),
             [Some("atomos-rows".to_owned()), None, None]
         );
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         assert!(attributed(&elsewhere.path().join("gone"), &paths).is_err());
     }
 
@@ -506,8 +506,14 @@ mod tests {
 
     /// Three versions written to files of a directory of the test's own,
     /// as Git hands them to a driver.
-    fn handed(versions: [&str; 3], path: &str) -> (tempfile::TempDir, Arguments) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn handed(
+        versions: [&str; 3],
+        path: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Arguments,
+    ) {
+        let directory = atomos_testkit::directory!();
         let file = |name: &str, text: &str| {
             let at = directory.path().join(name);
             std::fs::write(&at, text).expect("written");

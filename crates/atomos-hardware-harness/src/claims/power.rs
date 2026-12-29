@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn on_battery_every_measure_is_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         let record = measured(&machine, &ten_seconds(), &mut idle(&machine));
         assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn on_mains_power_the_battery_is_said_and_not_measured() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Not charging\n");
         let record = measured(&machine, &ten_seconds(), &mut idle(&machine));
         assert_eq!(record.verdict, Verdict::Recorded);
@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_machine_with_nothing_to_measure_is_unmet_and_says_why() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let mut pace = Idle {
             machine: machine.clone(),
@@ -458,7 +458,7 @@ mod tests {
                     .expect("removed");
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         machine
             .write("/proc/interrupts", "garbage\n")
@@ -473,7 +473,7 @@ mod tests {
             &"the interrupts were not counted: /proc/interrupts does not read: the first line names no processor".to_owned()
         ));
         // A battery gone between the readings is not measured.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         let record = measured(&machine, &ten_seconds(), &mut Unplugged(machine.clone()));
         assert_eq!(value(&record, "battery-drain"), None);
@@ -492,7 +492,7 @@ mod tests {
             ("energy_now", "battery-power"),
             ("power_now", "battery-drain"),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = laid_out(directory.path(), "Discharging\n");
             std::fs::remove_file(machine.path(&format!("/sys/class/power_supply/BAT0/{missing}")))
                 .expect("removed");
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn the_claim_is_asked_for_the_seconds_given() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = super::run(
             &Machine::under(directory.path()),
             &Settings {
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_battery_without_energy_or_power_reports_what_it_has() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         std::fs::remove_file(machine.path("/sys/class/power_supply/BAT0/energy_now"))
             .expect("removed");
@@ -588,7 +588,7 @@ mod tests {
         // slice: an app's unit below a group that is no service manager's,
         // a login session's scope, is no app the manager runs. Oracle:
         // specification, the verdict and the units named.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         an_app_group(&machine, "app-de.ts13.atomos.Calculator.service", true);
         an_app_group(&machine, "app-de.ts13.atomos.Clocks.service", false);
@@ -624,7 +624,7 @@ mod tests {
     fn a_window_where_no_app_ran_is_recorded_and_says_so() {
         // Verifies: R22.63. Technique: equivalence class -- an app's unit
         // emptied, the empty session. Oracle: specification.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "Discharging\n");
         an_app_group(&machine, "app-de.ts13.atomos.Clocks.service", false);
         let record = measured(&machine, &ten_seconds(), &mut idle(&machine));

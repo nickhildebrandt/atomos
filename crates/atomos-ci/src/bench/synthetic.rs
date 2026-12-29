@@ -215,7 +215,7 @@ mod tests {
     // refused.
     #[test]
     fn the_tree_is_written_into_a_directory_of_its_own() {
-        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let scratch = atomos_testkit::directory!();
         let into = scratch.path().join("synthetic");
         let written = write(1, &into).expect("written");
         assert_eq!(written, atomos_synthetic::project(1).len());
@@ -252,7 +252,7 @@ mod tests {
     // every round; the exponent of a linear growth one.
     #[test]
     fn each_scale_is_planned_every_round_and_its_growth_fitted() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let atomos = stand_in(root.path(), "never", "never");
         let points = measured(&atomos, (&[1, 2], 3), &root.path().join("m")).expect("measured");
         assert_eq!(

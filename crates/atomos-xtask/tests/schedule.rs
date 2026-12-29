@@ -101,7 +101,7 @@ const REVISION: &str = "print(\"FIXTURE_REVISION=0123abc\")\nprint(\"FIXTURE_DIR
 /// A home of the test's own, its programs beside it, removed when the
 /// test ends.
 struct Home {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// What a run of the program came to.
@@ -114,7 +114,7 @@ struct Answer {
 impl Home {
     /// A home with no snapshot and the tests' programs.
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory::system();
         let home = Self { directory };
         std::fs::create_dir_all(home.path("bin")).expect("made");
         for (name, text) in [
@@ -1014,10 +1014,14 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
         "{}",
         said.all
     );
-    // No home to find an install in: the snapshot alone is judged.
+    // No home to find an install in: the snapshot alone is judged, and no
+    // timer is said of -- the test's directory, named by the test, aside.
     let said = check(&["HOME"]);
     assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(!said.all.contains("timer"), "{}", said.all);
+    let unplaced = said
+        .all
+        .replace(&home.directory.path().display().to_string(), "<directory>");
+    assert!(!unplaced.contains("timer"), "{}", said.all);
     let libexec = home.path("home/.local/libexec/atomos");
     let predecessor = libexec.join("advisory-snapshot.py");
     std::fs::create_dir_all(&libexec).expect("made");

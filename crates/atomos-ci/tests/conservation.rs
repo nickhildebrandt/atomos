@@ -256,7 +256,7 @@ fn count_of(counts: &[(usize, u64)], line: usize) -> u64 {
 
 #[test]
 fn a_planted_fall_in_a_counter_is_set_aside_and_racing_threads_lose_no_count() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let tools = Tools::in_directory(&tools_directory());
     let source = directory.path().join("planted.rs");
     std::fs::write(&source, PLANTED).expect("written");
@@ -369,7 +369,7 @@ fn built_as_the_stage_builds(directory: &Path) -> (PathBuf, PathBuf) {
 
 #[test]
 fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fails_the_run() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let tools = Tools::in_directory(&tools_directory());
     let (program, run) = built_as_the_stage_builds(directory.path());
     let named = run.join("atomos-%p-%m%c.profraw");
@@ -457,7 +457,7 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
 
 #[test]
 fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (program, run) = built_as_the_stage_builds(directory.path());
     // A machine's share as `atomos_testkit::measured` makes one: its
     // records named as the machine's runtime names them (`%p-%m%c`), one
@@ -571,15 +571,14 @@ const END: u32 = 23;
 /// profiles beside it.
 struct Measured {
     /// The test's directory.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Measured {
     /// The crate written and built as the coverage stage builds.
     fn built() -> Self {
         let measured = Self {
-            directory: tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
+            directory: atomos_testkit::directory!(),
         };
         for (path, text) in [
             ("crate/Cargo.toml", MANIFEST),

@@ -73,8 +73,6 @@ atomos-release-index = { workspace = true }
 atomos-testkit = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
-# A tree on the disk, read as an artefact, in a directory of the test's own.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

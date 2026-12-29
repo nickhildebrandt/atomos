@@ -296,11 +296,6 @@ fn a_refusal_of_a_pin_names_the_file_line_and_column_of_its_value() {
     assert_eq!((at.line(), at.column()), (4, 21));
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir().expect("a directory of the test's own")
-}
-
 /// A protocols' crate at `root` pinning the one-interface protocol `xml`.
 fn protocols_crate(root: &Path, xml: &str, pinned_as: &str) {
     std::fs::create_dir_all(root.join(pins::PROTOCOLS)).expect("made");
@@ -318,7 +313,7 @@ const ONE: &str = "<protocol name=\"one\"><interface name=\"one\" version=\"1\">
 
 #[test]
 fn the_xml_is_held_to_its_pin_and_its_code_generated() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let root = root.path();
     protocols_crate(root, ONE, &pins::sha256(ONE.as_bytes()));
     let tree = pins::regenerated(root).expect("generated");
@@ -369,7 +364,7 @@ fn the_xml_is_held_to_its_pin_and_its_code_generated() {
 
 #[test]
 fn code_that_is_not_generated_is_said_so() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let root = root.path();
     let unresolved = "<protocol name=\"one\"><interface name=\"one\" version=\"1\">\
         <request name=\"r\"><arg name=\"o\" type=\"object\" interface=\"nowhere\"/></request>\
@@ -383,7 +378,7 @@ fn code_that_is_not_generated_is_said_so() {
 
 #[test]
 fn a_directory_differs_from_the_code_by_each_file_missing_extra_or_changed() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let root = root.path();
     let tree: Tree = [
         (PathBuf::from("mod.rs"), "a\n".to_owned()),
@@ -412,7 +407,7 @@ fn a_directory_differs_from_the_code_by_each_file_missing_extra_or_changed() {
         Err(Error::Unread { .. })
     ));
     // A link to the very bytes generated is no file of the code.
-    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let elsewhere = atomos_testkit::directory!();
     std::fs::write(elsewhere.path().join("two.rs"), "c\n").expect("written");
     std::fs::remove_file(root.join("one/two.rs")).expect("removed");
     std::os::unix::fs::symlink(elsewhere.path().join("two.rs"), root.join("one/two.rs"))
@@ -475,7 +470,7 @@ fn capped_crate(root: &Path, xml: &str, version: u32) {
 
 #[test]
 fn a_protocol_capped_at_a_version_is_generated_without_what_is_newer() {
-    let root = directory();
+    let root = atomos_testkit::directory!();
     let root = root.path();
     capped_crate(root, TWO, 1);
     let tree = pins::regenerated(root).expect("generated");
@@ -502,7 +497,7 @@ fn a_protocol_capped_at_a_version_is_generated_without_what_is_newer() {
         "{interfaces}"
     );
     // Uncapped, or capped at the XML's own version, all of it.
-    let whole = directory();
+    let whole = atomos_testkit::directory!();
     protocols_crate(whole.path(), TWO, &pins::sha256(TWO.as_bytes()));
     let all = pins::regenerated(whole.path()).expect("generated");
     assert!(all[Path::new("one/server/two.rs")].contains("Added"));

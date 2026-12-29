@@ -192,7 +192,10 @@ fn the_end_is_asked_by_a_signal() {
 /// The daemon's socket in a directory of the test's own: the directory,
 /// kept while the path is used, and the path, at which nothing listens
 /// yet. A shallow directory: a socket's path is short (§5d rule 31).
-fn daemon_s_socket() -> (tempfile::TempDir, PathBuf) {
+fn daemon_s_socket() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
     let directory =
         atomos_testkit::shallow::directory("greeter").unwrap_or_else(|error| failed(&error));
     let path = directory.path().join("de.ts13.atomos.Login");

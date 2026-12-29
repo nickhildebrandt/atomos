@@ -123,7 +123,7 @@ mod tests {
     /// renamed package fails both.
     #[test]
     fn a_fault_in_an_untouched_package_passes_only_the_narrow_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let write = |path: &str, text: &str| {
             let path = root.join(path);

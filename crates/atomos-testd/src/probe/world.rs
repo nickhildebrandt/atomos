@@ -888,10 +888,7 @@ mod tests {
 
     #[test]
     fn a_resolver_is_served_over_tls_with_the_world_s_certificate_where_one_proves_a_name() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-resolvers-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path().join("resolvers");
         let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
                          -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
@@ -954,10 +951,7 @@ mod tests {
     #[test]
     fn a_certificate_and_its_key_are_written_apart_for_root_alone() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-certified-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path().join("pages");
         let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
                          -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
@@ -1134,7 +1128,7 @@ mod tests {
         use super::timekept;
         use crate::probe::clock::Keeping;
 
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
         // Leaked: the daemon's socket and port outlive the test's own names.
         let leaked = |name: &str| -> &'static str { Box::leak(at(name).into_boxed_str()) };

@@ -358,7 +358,7 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
     let _logind = LogindStandIn::start(&system, Keeping::default());
     let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     // Its record handed back by systemd says the session was locked.
-    let record = tempfile::tempfile().expect("a file");
+    let record = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     record.write_all_at(&[LOCKED], 0).expect("written");
     session.keep_lock(Record::kept(None, None, Handed::read(record)).expect("kept"));
     assert!(session.desktop().is_locked());

@@ -153,14 +153,6 @@ pub(super) fn large_file_tests() -> Vec<Test> {
     ]
 }
 
-/// A scratch directory under Cargo's temporary directory of the target
-/// (§5d rule 31): the large files the tests write are not put in the
-/// system's, a RAM disk on the build machines.
-fn large_scratch() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// C of exactly `characters` characters in lines of 64, its last character
 /// no line end, which the loader would take away.
 fn c_text(characters: usize) -> Vec<u8> {
@@ -449,7 +441,7 @@ fn closed_large(window: Window) {
 /// (M12.22, the policy of measurement 0202), the language the guess gives
 /// set once, and its text moved in a [`SLICE`] a step.
 fn below_large() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LARGE - 1).unwrap_or(usize::MAX);
     let opened = opened_at_size(&window, scratch.path(), "below.c", &c_text(length));
@@ -471,7 +463,7 @@ fn below_large() {
 /// context engine is made for its text, and its text moved in a [`SLICE`]
 /// a step.
 fn at_large() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LARGE).unwrap_or(usize::MAX);
     let opened = opened_at_size(&window, scratch.path(), "at.c", &c_text(length));
@@ -491,7 +483,7 @@ fn at_large() {
 /// (M12.22, the policy of measurement 0202), no language given to its
 /// text, and its text moved in a [`SLICE`] a step.
 fn above_large() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LARGE + 1).unwrap_or(usize::MAX);
     let opened = opened_at_size(&window, scratch.path(), "above.c", &c_text(length));
@@ -506,7 +498,7 @@ fn above_large() {
 /// analysis, the values just below and at the threshold. Oracle: the
 /// policy of [`LONG_LINE`] (measurement 0202).
 fn long_line_kept() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX);
     for (name, characters) in [("below.c", length - 1), ("at.c", length)] {
@@ -522,7 +514,7 @@ fn long_line_kept() {
 /// the large-file mode, whichever line it is, no language given to its
 /// text (M12.22, the policy of measurement 0202).
 fn long_line_over() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
     let opened = opened_at_size(&window, scratch.path(), "above.c", &c_with_line(length));
@@ -583,7 +575,7 @@ fn weighed_as_the_buffer_holds() {
 /// transition, from the mode out by the one way a person has. Oracle: the
 /// policy as the document's `leave_large_file_mode` states it.
 fn anyway() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
     let page = opened_large(&window, scratch.path(), "long.c", &c_with_line(length));
@@ -602,7 +594,7 @@ fn anyway() {
 /// Technique: state transition, the second way out of the mode. Oracle:
 /// the policy as the document's `choose_language` states it.
 fn chosen() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
     let page = opened_large(&window, scratch.path(), "long.c", &c_with_line(length));
@@ -631,7 +623,7 @@ fn chosen() {
 /// language followed. Oracle: the session's language choice, as
 /// `Document::language_choice` answers it.
 fn remembered() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let path = scratch.path().join("long.c");
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
@@ -667,7 +659,7 @@ fn remembered() {
 /// Technique: state transition, both ways through a read. Oracle: the
 /// policy of [`LONG_LINE`], weighed at every read (measurement 0202).
 fn shrunk() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
     let page = opened_large(&window, scratch.path(), "long.c", &c_with_line(length));
@@ -694,7 +686,7 @@ fn read_again_from_its_file(page: &Page) {
 /// stream's partition of the ways text is read, at a value above the
 /// threshold. Oracle: the policy of [`LONG_LINE`] (measurement 0202).
 fn weighed_standard_input() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let document = Document::new(&scratch.path().join("drafts"));
     let page = Page::new(&document, &session().settings());
@@ -740,7 +732,7 @@ fn revealed(widget: &impl IsA<gtk::Widget>) -> bool {
 fn refused_above_the_largest() {
     assert!(refusal(LARGEST - 1).is_none());
     assert!(refusal(LARGEST).is_none());
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let path = scratch.path().join("huge.txt");
     std::fs::File::create(&path)
         .and_then(|file| file.set_len(LARGEST + 1))
@@ -788,7 +780,7 @@ fn refused_above_the_largest() {
 /// reads begin: whether it runs among a read's steps is the thread's timing.
 /// The invariant: each read ends within an answer's bound, whole.
 fn read_before_the_layout() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     // Eight of the loader's steps of 8 KiB, the stand-in between them.
     let length = 8 * 8 * 1024;
@@ -843,7 +835,7 @@ fn read_before_the_layout() {
 /// encoding named; the read in an encoding named wrote its whole text in
 /// one step before the review of block largefilewindow.
 fn moved_between_frames() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let length = 3 * 512 * 1024;
     let path = scratch.path().join("moved.c");
@@ -914,7 +906,7 @@ fn moved_between_frames() {
 fn line_end_moved_whole() {
     const STEP: usize = 256 * 1024;
     const LINES: usize = 4100;
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     // One character, then lines of 64 with their line end: the 4096th
     // line's `\r` is the text's character STEP - 1.
@@ -980,7 +972,7 @@ fn line_end_moved_whole() {
 /// more than [`SLICE_LINES`] line ends, and the document holds the text.
 fn short_lines_moved_in_bounded_steps() {
     let lines = 3 * SLICE_LINES + 5;
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let text = "ab\n".repeat(lines);
     let path = scratch.path().join("short.txt");
@@ -1042,7 +1034,7 @@ fn escaped_long_line() -> Vec<u8> {
 /// Before the review of block largedocument a read that fell back on
 /// escapes was never weighed.
 fn fallback_weighed() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, file) = opened(&window, scratch.path(), "small.c", b"int a;\n");
     let document = page.document();
@@ -1108,7 +1100,7 @@ fn fallback_weighed() {
 /// GtkSourceView 5.16 writes `a\00\00\00\00\00` for it, every byte after
 /// the U+0000 as `\00` (measurement 0483).
 fn nul_escaped() {
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "nul.txt", b"a\0b\nc\n");
     let document = page.document();
@@ -1715,8 +1707,7 @@ fn measure(case: Case, scratch: &Path) {
 fn measured() {
     fresh_settings();
     let cases = std::env::var("ATOMOS_MEASURE_0202").unwrap_or_else(|_| "source:1".to_owned());
-    let scratch = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scratch = atomos_testkit::directory!();
     for case in cases.split(',').map(Case::read) {
         measure(case, scratch.path());
     }
@@ -1848,7 +1839,7 @@ fn opening_measured() {
         "at" | "document" | "converted" => LARGE,
         _ => panic!("{case}: no case at, below, converted or document"),
     };
-    let scratch = large_scratch();
+    let scratch = atomos_testkit::directory!();
     let window = mapped_window();
     let path = scratch.path().join("opened.c");
     std::fs::write(&path, c_text(usize::try_from(length).unwrap_or(usize::MAX)))
@@ -2092,7 +2083,7 @@ fn steps_measured() {
         let mebibytes: usize = mebibytes
             .parse()
             .unwrap_or_else(|error| panic!("{case}: {}", said(&error)));
-        let scratch = large_scratch();
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join(kind.file_name());
         std::fs::write(&path, kind.text(mebibytes * MEBIBYTE))
             .unwrap_or_else(|error| panic!("{}", said(&error)));

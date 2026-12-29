@@ -1094,10 +1094,7 @@ mod tests {
 
         use crate::testing::qemu::tests::answering_on_a_stand_in;
 
-        let (image_at, prober_at) = (
-            tempfile::tempdir().expect("the image's directory"),
-            tempfile::tempdir().expect("the prober's directory"),
-        );
+        let (image_at, prober_at) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         let broken = Arc::new(Mutex::new(BTreeSet::new()));
         let (mut image, image_heard) =
             answering_on_a_stand_in(image_at.path(), image_s_daemon(Arc::clone(&broken)));

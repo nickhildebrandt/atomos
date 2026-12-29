@@ -337,10 +337,7 @@ mod tests {
     /// none. Oracle: Q-464's words, written out.
     #[test]
     fn a_need_in_the_project_is_met_by_any_of_its_machines_or_refused() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-cli-module-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = project(at.path());
         let project = crate::reading::resolution(&file).expect("the project reads");
         let machines = project.machines().expect("its machines read");
@@ -383,10 +380,7 @@ mod tests {
     /// file is named, so it was read.
     #[test]
     fn one_machine_given_is_judged_against_every_machine_of_its_project() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-cli-module-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = project(at.path());
         let viewer = crate::reading::machine_of(&file, "viewer");
         needs_met(std::slice::from_ref(&viewer))
@@ -421,10 +415,7 @@ mod tests {
     /// refusal keeps its order and its words.
     #[test]
     fn a_machine_whose_modules_refuse_it_is_named_and_nothing_is_judged() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-cli-module-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let project = crate::reading::resolution(&project(at.path())).expect("the project reads");
         let machines = project.machines().expect("its machines read");
         let registry = Registry::new(

@@ -859,7 +859,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_program_s_mapping_section_is_found_by_its_name_or_is_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(
             &file,
@@ -881,7 +881,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_file_that_is_no_elf_program_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         assert!(matches!(program(&file), Err(Error::Read { .. })));
         std::fs::write(&file, [b"#!/bin/sh\n".as_slice(), &[0; 64]].concat()).expect("written");
@@ -931,7 +931,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_program_s_build_id_is_its_gnu_note_s_and_no_other_note_s() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("program");
         let id = [0x5a; 20];
         let read = |note: &[u8]| {

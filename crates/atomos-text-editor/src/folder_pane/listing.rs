@@ -348,8 +348,7 @@ mod tests {
     /// listing's rule that the monitor's word on a name is the newer).
     #[test]
     fn what_the_monitor_says_during_the_enumeration_is_newer_than_it() {
-        let scratch =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let scratch = atomos_testkit::directory!();
         for name in ["gone", "kept"] {
             std::fs::write(scratch.path().join(name), name)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

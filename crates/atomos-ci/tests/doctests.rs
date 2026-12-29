@@ -125,7 +125,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
 /// proves a type is not `Send` fails the gate once the type is.
 #[test]
 fn each_compile_fail_block_fails_the_job_once_its_type_is_send() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     write(root, "Cargo.toml", MANIFEST);
     write(root, "Cargo.lock", LOCK);

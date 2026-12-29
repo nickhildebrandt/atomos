@@ -626,8 +626,7 @@ mod tests {
     /// person's alone; the two refusals a failed write that says why.
     #[test]
     fn the_stopwatches_file_is_replaced_whole_and_private() {
-        let scratch = tempfile::TempDir::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join("atomos-clocks").join("stopwatches");
         let file = gio::File::for_path(&path);
         for contents in [&b"first"[..], b"second, longer than the first"] {

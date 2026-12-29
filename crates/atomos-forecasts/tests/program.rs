@@ -50,7 +50,7 @@ const SERVING: Serving = Serving {
 
 /// The loop, serving on a socket of a directory of its own.
 struct Served {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     socket: PathBuf,
     first: Option<Client>,
     thread: JoinHandle<()>,
@@ -89,7 +89,7 @@ impl Served {
     }
 
     /// The loop's end once every client is gone.
-    fn ended(mut self) -> tempfile::TempDir {
+    fn ended(mut self) -> atomos_syscall_process::temporary::TemporaryDirectory {
         drop(self.first.take());
         self.thread.join().expect("the loop");
         self.directory
@@ -122,8 +122,14 @@ fn precise(method: &str) -> Call {
 
 /// A service whose MET is `published`, its cache in a directory of its
 /// own.
-fn serving(published: &Published, said: &Said) -> (Served, tempfile::TempDir) {
-    let cache = tempfile::tempdir().expect("a directory");
+fn serving(
+    published: &Published,
+    said: &Said,
+) -> (
+    Served,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    let cache = atomos_testkit::directory!();
     let service = service(cache.path(), published, &Moved::new(), said);
     (Served::start(service, said), cache)
 }
@@ -437,7 +443,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
 #[test]
 fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits() {
     let said = Said::default();
-    let cache = tempfile::tempdir().expect("a directory");
+    let cache = atomos_testkit::directory!();
     let service = Arc::new(service(
         cache.path(),
         &Published::start(),
@@ -505,7 +511,7 @@ fn a_socket_that_cannot_accept_is_said_waited_out_and_left_once_idle() {
     drop(peer);
     let listener = UnixListener::from(std::os::fd::OwnedFd::from(socket));
     let said = Said::default();
-    let cache = tempfile::tempdir().expect("a directory");
+    let cache = atomos_testkit::directory!();
     let service = service(cache.path(), &Published::start(), &Moved::new(), &said);
     serve(&listener, &Arc::new(service), SERVING, &said.journal());
     // The run of failures said from its first, a warning -- a socket whose

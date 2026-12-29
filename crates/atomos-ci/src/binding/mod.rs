@@ -1067,8 +1067,13 @@ mod tests {
     /// A repository of the test's own: the tests' crate with a binding
     /// naming `version` and an empty list, committed on develop -- the
     /// base -- and a branch made from it.
-    fn repository(version: &str) -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository(
+        version: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "generate/safety.txt", "");
@@ -1090,7 +1095,7 @@ mod tests {
         installed: &Result<String, Uninstalled>,
         failing: Option<&'static str>,
     ) -> (Vec<String>, Outcome) {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join("bindings");
         let said = every(
             root,
@@ -1248,7 +1253,7 @@ mod tests {
         assert!(matches!(outcome, Outcome::Failed(_)));
         assert!(reason(&lines).contains("failed, so"), "{lines:?}");
         let silent = |_: &Path, _: &Binding, _: &Headers, _: &Path| Ok(());
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let (lines, outcome) = every(
             root,
             &[X],
@@ -1320,7 +1325,7 @@ mod tests {
     fn a_change_without_a_base_or_one_git_cannot_compare_fails_the_job() {
         let (directory, _) = repository(INSTALLED);
         let root = directory.path();
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join("bindings");
         let installed = |_: &Binding| -> Result<Headers, Uninstalled> { Ok(package(INSTALLED)) };
         git(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
@@ -1362,7 +1367,7 @@ mod tests {
     /// fails naming both.
     #[test]
     fn the_job_writes_its_log_and_comes_out_as_judged() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let log = root.join("log");
         let judged = || {
@@ -1409,7 +1414,7 @@ mod tests {
     /// given.
     #[test]
     fn the_job_and_the_task_ask_the_machine_s_sources_and_generator() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let out = directory.path().join("ffi.rs");
         let nowhere = directory.path().join("no-such-workspace");
         let (installed, laid, generated) = on_the_machine(&nowhere, |installed, generate| {
@@ -1551,8 +1556,14 @@ mod tests {
     /// crate, a binding over the pin `pin` and the list `list`, and the
     /// component's pin, committed on develop -- the base -- and a branch
     /// made from it.
-    fn sysroot_repository(pin: &str, list: &str) -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn sysroot_repository(
+        pin: &str,
+        list: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         written_to(root, Z.path, "generate/safety.txt", "");
@@ -1579,7 +1590,7 @@ mod tests {
         base: &str,
         answered: Option<&Result<Headers, Uninstalled>>,
     ) -> (Vec<String>, Outcome) {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         every(
             root,
             &[Z],
@@ -1782,13 +1793,13 @@ mod tests {
     /// sysroot lay` stood in for, in a directory of the test's own: the laying
     /// leaves a mark, which the answering looks for.
     struct StandIns {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl StandIns {
         fn new() -> Self {
             Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory: atomos_testkit::directory!(),
             }
         }
 

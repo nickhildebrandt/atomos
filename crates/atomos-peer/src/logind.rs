@@ -130,7 +130,10 @@ mod tests {
     /// where there is no record, as `sd_uid_get_display(3)` answers.
     #[test]
     fn a_person_s_display_session_is_read_from_their_record_or_is_none() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         std::fs::write(
             at.path().join("1000"),
             "NAME=ada\nSTATE=active\nDISPLAY=c1\n",

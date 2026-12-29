@@ -54,7 +54,7 @@ cat heard
 /// client heard by `protocol` for `hearing` milliseconds: each datagram,
 /// as `heard` or `answered`, and its bytes.
 fn heard(protocol: &str, hearing: u64, device: &[&str]) -> (Vec<String>, Vec<(String, Vec<u8>)>) {
-    let scratch = tempfile::tempdir().expect("a directory");
+    let scratch = atomos_testkit::directory!();
     let ran = Run::new("unshare")
         .args([
             "--user",

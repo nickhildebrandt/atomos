@@ -61,8 +61,9 @@ const BYTES: u64 = 1 << 30;
 const WHOLE: u32 = u32::MAX;
 
 /// A disk of one FAT32 volume at [`AT`] holding another system's files.
-fn a_disk_with_another_system_s_esp() -> (tempfile::TempDir, File) {
-    let directory = tempfile::tempdir().expect("a directory");
+fn a_disk_with_another_system_s_esp()
+-> (atomos_syscall_process::temporary::TemporaryDirectory, File) {
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("disk.raw");
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -758,7 +759,7 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     // atomos's files put on it: fsck.fat finds nothing wrong, mtools reads
     // what was put and the other system's file as it was. dosfstools and
     // mtools are Debian's, pinned (decision 0077).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("esp.img");
     let path = image.to_string_lossy().into_owned();
     let file = File::create(&image).expect("made");
@@ -920,7 +921,7 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     // cut between the two: both names point at one chain. The staged one
     // is forgotten, its long name's pieces with it, and nothing given back:
     // the UKI reads whole, and fsck.fat finds the volume clean.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("esp.img");
     let path = image.to_string_lossy().into_owned();
     let file = File::create(&image).expect("made");
@@ -1259,7 +1260,7 @@ fn a_full_directory_grows_by_as_many_clusters_as_a_longest_name_takes() {
     .expect("a volume")
     .laid()
     .expect("in memory");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("volume");
     std::fs::write(&path, &laid).expect("written");
     let file = File::options()

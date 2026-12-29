@@ -260,10 +260,7 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-people-only-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(at.join("states"), states.join("\n") + "\n").expect("written");
     let mut units = String::new();
@@ -435,10 +432,7 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
             breaks.contains(&format!("sed -i '/^ConditionUser=!{condition}$/d' ")),
             "{breaks}"
         );
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-people-only-breaker-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let stopped = at.join("stopped");
         atomos_testkit::executable::write(

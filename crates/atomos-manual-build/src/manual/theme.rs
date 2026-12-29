@@ -453,7 +453,7 @@ mod tests {
     fn the_manuals_corrections_and_overrides_apply_against_mdbooks_own_sheets() {
         // mdBook's sheets as they are built into a book, and the manual's
         // corrections as they are written.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("src")).expect("made");
         std::fs::write(root.join("book.toml"), "[book]\ntitle = \"A test\"\n").expect("written");

@@ -1375,8 +1375,11 @@ pub(crate) mod tests {
         clippy::too_many_lines,
         reason = "a fixture of fourteen disks, each beside its expected reading"
     )]
-    fn machine() -> (tempfile::TempDir, Vec<Disk>) {
-        let root = tempfile::tempdir().expect("a directory");
+    fn machine() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Vec<Disk>,
+    ) {
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let mut expected = Vec::new();
         // An AHCI controller: a rotating disk of 512-byte emulation on its
@@ -1700,7 +1703,7 @@ pub(crate) mod tests {
     )]
     fn each_layout_is_read_by_its_kernel_s_rule() {
         use std::os::unix::ffi::OsStrExt as _;
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let ahci = "sys/devices/pci0000:00/0000:00:17.0";
         function(at, ahci, "0x010601", "ahci");

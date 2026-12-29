@@ -16,7 +16,7 @@
 //! stand-ins of the target's own there (`common::RESOLVERS`), and nothing
 //! past the loopback is reached.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_testkit::network_namespace::Test;
@@ -34,18 +34,17 @@ const PASSPHRASE: &str = "a passphrase for the variants' reading";
 
 /// This target's administrator key, made by the first variant that admits
 /// one and opened by every one after it.
-const KEY: &str = concat!(
-    env!("CARGO_TARGET_TMPDIR"),
-    "/variants-administrator/id_atomos"
-);
+fn key() -> PathBuf {
+    atomos_testkit::kept_directory!("variants-administrator").join("id_atomos")
+}
 
 fn every_variant_is_read_as_atomos_test_reads_it() {
     let rows = atomos_testkit::variants::rows();
     assert!(!rows.is_empty(), "no pairwise variant");
-    let at = common::Workspace::new("variants");
+    let at = atomos_testkit::directory!();
     let refused: Vec<String> = rows
         .iter()
-        .filter_map(|variant| read(&at.join(&variant.name), variant).err())
+        .filter_map(|variant| read(&at.path().join(&variant.name), variant).err())
         .collect();
     assert!(
         refused.is_empty(),
@@ -62,10 +61,10 @@ const READ_AGAIN: &str = "cargo test -p atomos-cli --test variants";
 
 /// `variant` made ready in `directory` and validated: what refused it.
 fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result<(), String> {
-    let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)
+    let configuration = common::variants::prepared(directory, variant, &key(), PASSPHRASE)
         .map_err(|why| format!("{why}\n-- `{READ_AGAIN}` reads it again"))?;
     let validated = common::atomos()
-        .env("ATOMOS_ADMIN_KEY", KEY)
+        .env("ATOMOS_ADMIN_KEY", key())
         .args(["validate".as_ref(), configuration.as_os_str()])
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
@@ -106,8 +105,8 @@ fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone
                   username: office@isp.example\n      password: vault:isp\n"
             .to_owned(),
     };
-    let at = common::Workspace::new("stick");
-    let directory = at.join(&variant.name);
+    let at = atomos_testkit::directory!();
+    let directory = at.path().join(&variant.name);
     read(&directory, &variant).unwrap_or_else(|why| panic!("{why}"));
     let machine =
         std::fs::read_to_string(directory.join(variant.file())).expect("the machine's file");

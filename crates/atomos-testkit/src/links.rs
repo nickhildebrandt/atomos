@@ -41,7 +41,7 @@ mod tests {
     /// name left as it was.
     #[test]
     fn a_second_name_is_the_same_file_and_a_taken_one_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::directory!();
         let (original, link) = (directory.path().join("a"), directory.path().join("b"));
         std::fs::write(&original, b"once").expect("written");
         hard(&original, &link).expect("linked");

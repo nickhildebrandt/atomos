@@ -144,16 +144,12 @@ mod tests {
 
     use super::{ATTEMPTS, names, whole};
 
-    /// A directory whose file system keeps user attributes: the target
-    /// directory's, under `CARGO_TARGET_TMPDIR`'s parent, where the
-    /// crate is built -- tmpfs keeps them too since Linux 6.6.
-    fn directory() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory")
-    }
-
     #[test]
     fn an_attribute_is_set_read_whole_listed_and_removed() {
-        let directory = directory();
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"x").expect("written");
         let long = vec![7_u8; 3000];
@@ -191,7 +187,10 @@ mod tests {
         // A symbolic link takes no user attributes (xattr(7)), so the `l`
         // forms are held to a trusted one's refusal and to the target's
         // list, which a link has none of.
-        let directory = directory();
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"x").expect("written");
         let link = directory.path().join("link");

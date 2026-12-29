@@ -207,13 +207,6 @@ mod tests {
 
     use super::{Lock, abandoned, left, stem, still_named, taken_away};
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-cache-arriving-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// `path`'s time of change set `ago` back.
     fn aged(path: &std::path::Path, ago: Duration) {
         let file = File::options().write(true).open(path).expect("opened");
@@ -262,7 +255,7 @@ mod tests {
     #[test]
     fn a_waiter_gets_the_lock_once_its_holder_lets_go_or_is_killed() {
         use std::sync::mpsc;
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join(".stem.lock");
         let waiting = |path: std::path::PathBuf| {
             let (told, heard) = mpsc::channel();
@@ -321,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_lock_is_held_by_one_at_a_time_marked_as_taken_and_its_name_goes_with_it() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join(".stem.lock");
         // Left by a writer that was killed, days ago.
         std::fs::write(&path, b"").expect("left behind");
@@ -381,7 +374,7 @@ mod tests {
 
     #[test]
     fn a_collection_takes_a_stems_old_files_only_holding_its_lock_and_never_a_held_ones() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let folder = directory.path();
         let name = |name: &str| folder.join(name);
         // Stem a: abandoned -- its lock and a range a day old, no holder.

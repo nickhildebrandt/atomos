@@ -666,7 +666,7 @@ mod tests {
     /// read by the file's one parser.
     #[test]
     fn the_available_memory_is_the_kernel_s_estimate() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let kernel = kernel(at.path(), 64 * GIB, "/");
         let host = Host::of(&kernel).expect("of");
         assert_eq!(host.read().expect("read").available, 64 * 1024);
@@ -693,7 +693,7 @@ mod tests {
     /// left and the host's free memory.
     #[test]
     fn the_room_is_the_run_s_own_left_and_the_bounds_above_it_and_others_holds_only_wait() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let groups = at.path().join("groups");
         let slice =
             groups.join("user.slice/user-1036.slice/user@1036.service/atomos.slice/gate.slice");
@@ -1026,7 +1026,7 @@ mod tests {
     /// read is said, naming the file, never taken for room.
     #[test]
     fn what_the_host_keeps_is_read_from_its_kernel_and_an_unread_file_is_named() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let host = Host::of(&kernel(at.path(), 100 * GIB, "/run.scope")).expect("of");
         assert_eq!(host.kept().expect("kept"), kept());
         let said = || host.kept().map_err(|error| atomos_error::said(&error));
@@ -1105,7 +1105,7 @@ mod tests {
     /// be read is said, naming the file, never taken for room.
     #[test]
     fn a_kernel_file_that_cannot_be_read_or_says_nothing_is_named() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let slice = at.path().join("groups/gate.slice");
         bounded(&slice, (239 * GIB, GIB, 0, 0));
         let host = Host::of(&kernel(at.path(), 100 * GIB, "/gate.slice/run.scope")).expect("of");
@@ -1153,7 +1153,7 @@ mod tests {
 
         use crate::admission::ledger::{Free, Ledger};
 
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let groups = at.path().join("groups");
         let slice =
             groups.join("user.slice/user-1036.slice/user@1036.service/atomos.slice/gate.slice");
@@ -1218,7 +1218,7 @@ mod tests {
     /// bound.
     #[test]
     fn a_run_whose_bounds_cannot_be_read_has_no_room() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let groups = at.path().join("groups");
         let slice =
             groups.join("user.slice/user-1036.slice/user@1036.service/atomos.slice/gate.slice");
@@ -1262,7 +1262,7 @@ mod tests {
     /// room is that bound, not the host's room for guests.
     #[test]
     fn a_container_s_namespace_root_bounds_its_run() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let groups = at.path().join("groups");
         let kernel = kernel(at.path(), 100 * GIB, "/");
         bounded(&groups, (64 * GIB, 4 * GIB, 0, 0));
@@ -1321,7 +1321,7 @@ mod tests {
     /// mappings with it, and nothing of its other processes.
     #[test]
     fn a_test_s_machines_hold_the_resident_memory_of_its_qemus_and_tpms_shared_mappings_too() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let processes = at.path().join("processes");
         // The test (10) started the atomos program (20) and a build (21);
         // a thread of the program (31) started a plane machine (40) whose

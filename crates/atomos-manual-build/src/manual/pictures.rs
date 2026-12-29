@@ -531,8 +531,8 @@ pub(crate) mod tests {
     /// A workspace of a test's own: its manual's `pictures.yaml` of
     /// `listed`, the window at `crates/app/tests/golden/main/window.png`, and
     /// a screen of one grey pixel at `.../desktop/arranged.ppm.gz`.
-    pub(crate) fn workspace(listed: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn workspace(listed: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let put = |path: &str, bytes: &[u8]| {
             let path = root.join(path);

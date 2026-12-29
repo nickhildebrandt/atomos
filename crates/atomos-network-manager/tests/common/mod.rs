@@ -1271,7 +1271,7 @@ pub(crate) struct Around {
     pub(crate) transactions: Transactions,
     pub(crate) profiles: Option<Profiles>,
     pub(crate) engines: Engines,
-    pub(crate) _directory: tempfile::TempDir,
+    pub(crate) _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     pub(crate) socket: std::path::PathBuf,
 }
 

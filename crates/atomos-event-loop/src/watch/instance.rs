@@ -253,10 +253,7 @@ mod tests {
     /// with the last of them; the instance goes with its last watch.
     #[test]
     fn a_thread_s_watches_share_one_instance_and_the_kernel_s_watch_of_a_directory() {
-        let (one, other) = (
-            tempfile::tempdir().expect("a directory"),
-            tempfile::tempdir().expect("a directory"),
-        );
+        let (one, other) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         let (first, _woken_first) = subscribed(one.path());
         let (second, _woken_second) = subscribed(one.path());
         let (third, _woken_third) = subscribed(other.path());
@@ -280,10 +277,7 @@ mod tests {
     /// of a kernel's watch no watch holds any more is dropped.
     #[test]
     fn events_read_by_one_watch_are_handed_to_the_watches_of_their_directory() {
-        let (one, other) = (
-            tempfile::tempdir().expect("a directory"),
-            tempfile::tempdir().expect("a directory"),
-        );
+        let (one, other) = (atomos_testkit::directory!(), atomos_testkit::directory!());
         let (reader, _woken_reader) = subscribed(one.path());
         let (twin, mut woken_twin) = subscribed(one.path());
         let (beside, mut woken_beside) = subscribed(other.path());
@@ -352,7 +346,7 @@ mod tests {
     /// whether it read it empty.
     #[test]
     fn a_dispatch_reads_a_bounded_share_of_the_queue() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (watch, _woken) = subscribed(directory.path());
         let mut events = Vec::new();
         assert_eq!(watch.read(&mut events), Ok(true));
@@ -373,7 +367,7 @@ mod tests {
     /// directory the kernel ended already is given up without an error.
     #[test]
     fn a_watch_s_descriptor_is_the_instance_s_and_an_ended_watch_is_given_up() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("ended");
         std::fs::create_dir(&path).expect("made");
         let (watch, _woken) = subscribed(&path);

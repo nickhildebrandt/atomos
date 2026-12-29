@@ -322,11 +322,11 @@ mod tests {
 
     /// A project of one machine, `gw`, in a directory of the test's own:
     /// its file, every choice written as recommended.
-    fn project() -> (tempfile::TempDir, std::path::PathBuf) {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-recipes-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn project() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::path::PathBuf,
+    ) {
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("gw.atomos.yaml");
         std::fs::write(&file, "target: vm\n").expect("a configuration");
         atomos_config::recommended::write(&file).expect("its choices written");

@@ -37,8 +37,12 @@ exit 0
 
 /// A repository with the stage above, staged, and the name Git gives its
 /// tree.
-fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn effect_repository() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    String,
+) {
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");

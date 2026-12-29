@@ -4,7 +4,6 @@
 //! wireless links, and what answers on each.
 
 use atomos_config::expectations::{Breaker, Check, Stop};
-use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME, argv, check_of, decides};
@@ -74,10 +73,7 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     // The script, against a systemctl that answers as systemd would: the
     // firewall's unit among what NetworkManager requires and among what it
     // starts after, and a name that only begins like it is not it.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-systemctl-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let stand_in = temporary.path();
     for (requires, after, holds) in [
         (
@@ -203,32 +199,32 @@ fn a_network_joined_over_pppoe_is_claimed_to_serve_nothing_by_nobody() {
     // it serve, and the claim held while broken (the flagship's effect run
     // of 2026-12-25). A network joined over Ethernet beside it still is.
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 20
-                range: 192.168.10.0/24
-                dhcp: 192.168.10.100-192.168.10.200
-              - name: wan
-                internet: exposed
-              - name: external
-                internet: none
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: wan
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 20\n",
+            "    range: 192.168.10.0/24\n",
+            "    dhcp: 192.168.10.100-192.168.10.200\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+            "  - name: external\n",
+            "    internet: none\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let serving: Vec<&str> = expectations
         .iter()
@@ -268,10 +264,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     // socket of Kea's at all, or no interface, is no evidence: Kea skipped
     // or the device missing, which the breaker could not make serve there
     // (stage 3 at 0ee0371e), fails it rather than holding it unasked.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ss-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let stand_in = temporary.path();
     let socket = |at: &str, program: &str| {
         format!("p_raw 0      0      *:{at} * users:((\"{program}\",pid=14,fd=12))")
@@ -376,31 +369,31 @@ fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() 
     // Measurement 0059: four tries, then five minutes of nothing. A written
     // address has nothing to ask, and a WLAN is left as it is.
     let expectations = claims_on(
-        indoc! {"
-            networks:
-              - name: wan
-                internet: none
-              - name: lab
-                internet: none
-              - name: away
-                internet: none
-                wifi:
-                  ssid: away
-                  passphrase: vault:away
-            sites:
-              - name: here
-                timezone: Europe/Vienna
-        "},
-        indoc! {"
-            hardware: [wifi]
-            networks:
-              - network: wan
-              - network: lab
-                address: 10.0.0.2/24
-              - network: away
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - name: wan\n",
+            "    internet: none\n",
+            "  - name: lab\n",
+            "    internet: none\n",
+            "  - name: away\n",
+            "    internet: none\n",
+            "    wifi:\n",
+            "      ssid: away\n",
+            "      passphrase: vault:away\n",
+            "sites:\n",
+            "  - name: here\n",
+            "    timezone: Europe/Vienna\n",
+        ),
+        concat!(
+            "hardware: [wifi]\n",
+            "networks:\n",
+            "  - network: wan\n",
+            "  - network: lab\n",
+            "    address: 10.0.0.2/24\n",
+            "  - network: away\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let Check::CommandSucceeds { argv } = check_of(&expectations, "networks:asks_again/wan") else {
         panic!("a command that holds or not");
@@ -592,31 +585,31 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
     // which only a lease gives. A PPPoE session is the PPPoE claims' to ask
     // about.
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 20
-                range: 192.168.10.0/24
-              - name: wan
-                internet: exposed
-              - name: external
-                internet: none
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: wan
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 20\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+            "  - name: external\n",
+            "    internet: none\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let up = |network: &str, address: &str| {
         assert_eq!(
@@ -649,28 +642,28 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
 #[test]
 fn the_way_out_is_claimed_to_carry_the_default_route() {
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 70
-                range: 192.168.10.0/24
-              - name: external
-                internet: exposed
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 70\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     assert!(
         expectations
@@ -760,10 +753,7 @@ fn agreed(check: &Check, path: &str, mode: &str) -> bool {
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let stand_in = temporary.path().join("busctl");
     // Written by a process of its own: sh starts it, and a fork on another
     // thread must not hold it open for writing then (§5d rule 36).
@@ -879,15 +869,15 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // carrying the password.
     let dialled = claims_on(
         "networks:\n  - name: wan\n    vlan: 7\n    internet: none\n",
-        indoc! {"
-            networks:
-              - network: wan
-                pppoe:
-                  username: ISP-user-12345
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: wan\n",
+            "    pppoe:\n",
+            "      username: ISP-user-12345\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
 
     let by_id = |id: &str| {
@@ -906,15 +896,15 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // As `nmcli -g` prints a colon, which an account name may hold.
     let coloned = claims_on(
         "networks:\n  - name: wan\n    internet: none\n",
-        indoc! {"
-            networks:
-              - network: wan
-                pppoe:
-                  username: 'user:1@isp'
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: wan\n",
+            "    pppoe:\n",
+            "      username: 'user:1@isp'\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let coloned = check_of(&coloned, "networks:pppoe_user/wan");
     assert!(decides(&coloned, "nmcli", "user\\:1@isp"));
@@ -1455,10 +1445,7 @@ fn a_pppoe_session_is_judged_dialled_with_its_password_by_networkmanager_s_own_o
 /// keyring's line is one of its unit's, `read-journal` the unit's lines.
 /// Anything else asked fails, saying what.
 fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(at.join("networkmanager"), lines.join("\n") + "\n").expect("written");
     std::fs::write(at.join("keyring"), format!("{keyring}\n")).expect("written");
@@ -1495,15 +1482,15 @@ fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
 fn dial_claim_script() -> String {
     let claims = claims_on(
         "networks:\n  - name: external\n    internet: none\n",
-        indoc! {"
-            networks:
-              - network: external
-                pppoe:
-                  username: ISP-user-12345
-                  password: vault:pppoe-isp
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user-12345\n",
+            "      password: vault:pppoe-isp\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let Check::CommandSucceeds { argv } =
         check_of(&claims, "networks:pppoe_dials_with_its_password/external")

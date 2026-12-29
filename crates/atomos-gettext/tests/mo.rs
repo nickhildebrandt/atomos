@@ -252,10 +252,7 @@ fn many_messages_collide_and_are_still_found() {
 #[test]
 #[ignore = "an oracle: needs msgfmt, and the mechanism stage runs it"]
 fn the_mo_file_is_msgfmt_s_byte_for_byte() {
-    let directory = tempfile::Builder::new()
-        .prefix("gettext-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     let mut cases = vec![
         GERMAN.to_owned(),
         GTK_GERMAN.to_owned(),

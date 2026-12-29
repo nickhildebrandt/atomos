@@ -78,9 +78,6 @@ atomos-testkit = { workspace = true }
 flate2 = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # Talking to a real registry. Off by default so that an ordinary test run needs

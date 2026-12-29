@@ -217,7 +217,7 @@ mod tests {
         // device of a machine UEFI did not start, whose variables are not
         // mounted, or which does not start from it, is refused where an
         // entry is needed, and passes where atomos owns the fallback path.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let (disk, plan, efivars) = beside_another_system(at);
         let certificate = at.join("keys/secure-boot-db.crt");
@@ -334,7 +334,7 @@ mod tests {
         // finding 2, and its fix round's self-review: the beside path read
         // the table `unwrap_or_default`). Technique: partition -- an entry
         // needed, none needed. Oracle: `Firmware::unread`'s words.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let (disk, plan, _) = beside_another_system(at);
         let certificate = at.join("keys/secure-boot-db.crt");
@@ -376,7 +376,7 @@ mod tests {
         // Decision 0102: a virtio disk the kernel shows, named from the PCI
         // root bridge down, as the firmware names the disk itself -- where
         // the firmware's own entry for it confirms the path.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let (disk, plan, efivars) = beside_another_system(at);
         variable_written(&efivars, "Boot0000", &their_entry());

@@ -174,8 +174,14 @@ pub(crate) mod tests {
 
     /// A directory of the test's own whose path alone is longer than a
     /// socket's address holds -- the run's directory under a deep cache.
-    pub(crate) fn deep() -> (tempfile::TempDir, PathBuf) {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn deep() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        PathBuf,
+    ) {
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let deep = temporary
             .path()
             .join("a-cache-that-lies-deep".repeat(3))
@@ -346,7 +352,10 @@ pub(crate) mod tests {
 
     #[test]
     fn what_is_no_directory_is_not_opened_as_one() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = temporary.path().join("file");
         std::fs::write(&file, b"").expect("written");
         assert_eq!(

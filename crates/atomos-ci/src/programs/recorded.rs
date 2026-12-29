@@ -435,7 +435,7 @@ mod tests {
     /// Recorded, untouched, replaced: the file's device and inode.
     #[test]
     fn a_binary_built_again_since_makes_its_recording_stale_and_not_taken_again() {
-        let directory = tempfile::tempdir().expect("the test's own files");
+        let directory = atomos_testkit::directory!();
         let binary = directory.path().join("binary");
         std::fs::write(&binary, "the first build\n").expect("the test's own files");
         let mut environment = BTreeMap::new();
@@ -478,7 +478,7 @@ mod tests {
     /// `printf '%s\0'`.
     #[test]
     fn the_handed_arguments_are_read_up_to_their_last_zero_byte() {
-        let directory = tempfile::tempdir().expect("the test's own files");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("handed");
         for (bytes, expected) in [
             (&b""[..], vec![]),
@@ -502,7 +502,7 @@ mod tests {
     /// each kind of broken line refused by its number and column.
     #[test]
     fn a_recording_reads_back_as_written_and_a_line_of_no_program_is_named() {
-        let directory = tempfile::tempdir().expect("the test's own files");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("recorded");
         let mut targeted = program(&["b", "--exact"]);
         targeted.target = Target::of("test/window");

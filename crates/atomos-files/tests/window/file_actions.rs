@@ -27,8 +27,7 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
 use super::{
-    act, browser_of, image, menu_closed, popover, said, scratch, toasted, until, window_at,
-    window_in,
+    act, browser_of, image, menu_closed, popover, said, toasted, until, window_at, window_in,
 };
 
 /// The fixtures' apps, by their desktop file IDs' names.
@@ -52,8 +51,11 @@ pub(crate) fn file_action_tests() -> Vec<Test> {
 
 /// A folder holding a PNG picture, a text and a folder, and a window over
 /// it once the installed apps' actions are read, which its making began.
-fn folder_and_window() -> (tempfile::TempDir, Window) {
-    let folder = scratch("actions");
+fn folder_and_window() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Window,
+) {
+    let folder = atomos_testkit::directory!();
     image(&folder.path().join("photo.png"), 8, 8);
     std::fs::write(folder.path().join("notes.txt"), "notes\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));

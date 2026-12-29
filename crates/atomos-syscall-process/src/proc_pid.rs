@@ -176,7 +176,9 @@ mod tests {
     /// it does not have refused with the kernel's answer.
     #[test]
     fn a_group_s_processes_and_their_threads_files_are_read() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let root = directory.path();
         for (pid, stat) in [
             (12, "12 (sh) S 1 12 12\n"),

@@ -573,11 +573,8 @@ impl Sandbox for Archiveless {
 
 const DEB: &[u8] = b"a package";
 
-fn directory(name: &str) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-fetch-{name}-"))
-        .tempdir()
-        .expect("a directory of the test's own");
+fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     let path = temporary.path();
     std::fs::create_dir_all(path.join("archives")).expect("a directory");
     temporary
@@ -605,7 +602,7 @@ fn wanted() -> Wanted {
 
 #[test]
 fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
-    let temporary = directory("once");
+    let temporary = directory();
     let at = temporary.path();
     let catalogue = catalogue();
     let asked = Mutex::new(Vec::new());
@@ -673,7 +670,7 @@ fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
 
 #[test]
 fn a_build_held_to_its_lock_list_hands_over_nothing_it_does_not_pin() {
-    let temporary = directory("locked");
+    let temporary = directory();
     let at = temporary.path();
     let catalogue = catalogue();
     let fetch =
@@ -719,7 +716,7 @@ fn a_build_held_to_its_lock_list_hands_over_nothing_it_does_not_pin() {
 
 #[test]
 fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
-    let temporary = directory("refused");
+    let temporary = directory();
     let at = temporary.path();
     let catalogue = catalogue();
     let keeping = Keeping(at.to_path_buf());
@@ -830,7 +827,7 @@ fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() 
     let said = refused(&Answering::default(), wanted());
     assert!(said.contains("keeps no packages to fetch into"), "{said}");
     // Nor has one that has no archives to hand them over in.
-    let temporary = directory("nowhere");
+    let temporary = directory();
     let at = temporary.path();
     let said = refused(&Archiveless(at.to_path_buf()), wanted());
     assert!(said.contains("keeps no packages to fetch into"), "{said}");
@@ -855,7 +852,7 @@ fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() 
 fn the_extractor_lays_only_the_file_the_index_names_where_it_was_handed_over() {
     use atomos_modulekit::packages::{Chosen, Packages, Variant};
 
-    let temporary = directory("laid");
+    let temporary = directory();
     let at = temporary.path();
     let catalogue = catalogue();
     let fetch =
@@ -959,7 +956,7 @@ fn the_extractor_lays_only_the_file_the_index_names_where_it_was_handed_over() {
 fn an_extractor_with_nothing_to_choose_from_or_nowhere_to_look_says_so() {
     use atomos_modulekit::packages::{Chosen, Packages, Variant};
 
-    let temporary = directory("nothing");
+    let temporary = directory();
     let at = temporary.path();
     let catalogue = catalogue();
     let fetch =

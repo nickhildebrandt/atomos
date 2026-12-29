@@ -781,7 +781,7 @@ mod tests {
     /// counter only begun anew; nothing kept where nothing was appended.
     #[test]
     fn a_pass_s_entries_are_kept_as_one_checkpoint_anchored_as_the_protocol_says() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path();
         let kept = |anchor, version: &str, statement| {
             let (mut ledger, unread, held) = crate::ledger::written(esp, at(0)).expect("read");

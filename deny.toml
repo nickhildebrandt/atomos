@@ -270,6 +270,16 @@ deny = [
     # alone.
     { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
     { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
+    # The tests' foreign parts the owner dropped (D-20261227-1953): a test's
+    # directory is atomos's own TemporaryDirectory (§5d rule 31), the CBOR and
+    # HTTP readers are held to the RFCs' vectors, public suites and recorded
+    # answers of a second implementation, and the tests' texts are written out
+    # where indoc indented them. tempfile stays in the lock beneath the mdBook
+    # driver alone, which the manual's build takes (D-20261227-1953-7).
+    { crate = "ciborium", reason = "CBOR read by a second implementation is Python's cbor2, its answers recorded as atomos-cbor's fixtures with their origin (decision 0322, D-20261227-1953)" },
+    { crate = "httparse", reason = "atomos-http's reader is held to llhttp's suite and to httparse's recorded answers, never to a linked httparse (decision 0336 as amended, D-20261227-1953)" },
+    { crate = "indoc", reason = "a test's text is written out, a literal a line, where indoc indented it (D-20261227-1953)" },
+    { crate = "tempfile", wrappers = ["mdbook-driver"], reason = "a test's directory is atomos_syscall_process::temporary::TemporaryDirectory, made by atomos_testkit::directory! (§5d rule 31, D-20261227-1953)" },
     # One owner per data format (CONTRIBUTING.md §4, C-FORMATS-1):
     # each library of ci/formats.tsv is refused to every crate but
     # its format's owner, the crates the row names and the debts of

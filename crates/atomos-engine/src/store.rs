@@ -1186,10 +1186,7 @@ mod tests {
     fn a_remembered_time_past_what_the_clock_holds_is_a_miss() {
         // Only a record written by hand can say it, which is why this is in
         // here: sealed, so it is whole, and still nothing the clock can hold.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-far-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
@@ -1211,10 +1208,7 @@ mod tests {
     fn a_remembered_answer_whose_indexes_do_not_read_is_a_miss() {
         // Sealed, so whole, and a time the clock holds: the indexes after it
         // are not lines of text, or are lines no index is read out of.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-unread-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
@@ -1243,10 +1237,7 @@ mod tests {
     fn a_remembered_answer_whose_release_files_do_not_read_is_a_miss() {
         // Sealed, so whole: release files that are no list of them, or are
         // longer than what is left.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-releases-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
@@ -1271,10 +1262,7 @@ mod tests {
     #[test]
     fn an_empty_entry_is_kept_and_served_as_one() {
         // No piece to hash, and still a hash: its name and its length.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-empty-entry-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let digest = "e".repeat(64);
@@ -1292,10 +1280,7 @@ mod tests {
         // the cache serves nothing, and an unholdable key said, with why,
         // and not held -- which only costs a build twice.
         let log = atomos_testkit::heard::listen();
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-making-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let key = [7u8; 32];
@@ -1325,10 +1310,7 @@ mod tests {
 
     #[test]
     fn a_cache_holds_a_lease_while_it_lives_and_notes_what_it_serves_and_keeps() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-noted-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         assert!(cache.leased() && !Cache::none().leased());

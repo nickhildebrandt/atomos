@@ -372,11 +372,6 @@ mod tests {
     /// A dead holder's token.
     const DEAD: &str = "7.00000000000000a1";
 
-    /// A scratch folder of the test's own.
-    fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     /// The names in `folder`, sorted.
     fn names(folder: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(folder)
@@ -414,7 +409,7 @@ mod tests {
 
     #[test]
     fn a_mark_lists_each_folder_once_and_goes_with_its_holder() {
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         let register = Register::at(folder.path().join("register"));
         let first = token(&register, folder.path());
         assert!(is_token(&first), "{first}");
@@ -470,7 +465,7 @@ mod tests {
     /// start sweeps the file and the mark.
     #[test]
     fn a_mark_whose_partial_file_could_not_be_removed_is_kept_for_the_next_start() {
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         let marks = folder.path().join("register");
         let register = Register::at(&marks);
         // Kept before a mark is made: there is none to keep.
@@ -498,7 +493,7 @@ mod tests {
     /// folder or what a link names.
     #[test]
     fn the_partial_files_of_ended_holders_are_swept_and_no_other() {
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         let register = folder.path().join("register");
         let out = folder.path().join("out");
         let named = |kind: Partial, token: &str, rest: &str| {
@@ -584,7 +579,7 @@ mod tests {
         // On NFS a lock is a POSIX lock, which never stops its own process:
         // the mark of a holder this process says lives is left, locked or
         // not.
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         let register = folder.path().join("register");
         fs::create_dir_all(&register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -624,7 +619,7 @@ mod tests {
 
     #[test]
     fn a_lock_the_kernel_refuses_is_said() {
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         let path = folder.path().join(DEAD);
         written(&path, b"");
         // A file opened only for its path takes no lock: EBADF.

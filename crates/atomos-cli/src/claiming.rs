@@ -203,10 +203,7 @@ mod tests {
     /// (Q-052, Q-494).
     #[test]
     fn a_machine_bound_on_its_sockets_is_claimed_and_its_matrix_read_as_bound() {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-bound-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (place, display, mut read) = gateway(directory.path());
         let judged = |claimed: &Claimed, network: &str| {
             let id = format!("ingress:judged/{network}");
@@ -241,10 +238,7 @@ mod tests {
     /// module's claims are made only where a root was there to give it.
     #[test]
     fn what_a_build_makes_comes_after_the_root_is_trusted_and_before_the_sockets_are_bound() {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-binding-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (place, display, mut read) = gateway(directory.path());
         let trusted = |claimed: &Claimed| {
             claimed

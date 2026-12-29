@@ -862,7 +862,7 @@ fn answer(mut stream: Uninterrupted<std::net::TcpStream>) {
 /// tools, which the kiosk's policy takes away -- without them it waits for
 /// ever.
 fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String> {
-    let layer = common::oracle::scratch("atomos-kiosk-policy-");
+    let layer = atomos_testkit::directory!();
     let at = layer.path().join(POLICY.trim_start_matches('/'));
     std::fs::create_dir_all(at.parent().expect("its directory")).expect("made");
     std::fs::write(

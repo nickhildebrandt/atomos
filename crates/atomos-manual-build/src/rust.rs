@@ -115,7 +115,7 @@ mod tests {
             "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"
         );
         assert!(release["artefacts"]["rust-src *"].is_string(), "{said}");
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let changed = directory.path().join("channel-rust-1.100.1.toml");
         let mut bytes = std::fs::read(&manifest).expect("the fixture");
         let at = bytes.len() / 2;

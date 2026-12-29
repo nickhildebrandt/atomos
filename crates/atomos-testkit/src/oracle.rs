@@ -446,8 +446,8 @@ mod tests {
 
     /// An environment laid out, as far as [`script`] looks: its `usr`,
     /// and its accounts and groups.
-    fn environment() -> tempfile::TempDir {
-        let laid = tempfile::tempdir().expect("a directory of the test's own");
+    fn environment() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let laid = crate::directory!();
         std::fs::create_dir(laid.path().join("usr")).expect("made");
         std::fs::create_dir(laid.path().join(ACCOUNTS)).expect("made");
         for file in ["passwd", "group"] {
@@ -493,7 +493,7 @@ mod tests {
         // and each mount ending the script where it is refused.
         let laid = environment();
         let root = laid.path().to_str().expect("a plain path");
-        let extra = tempfile::tempdir().expect("a directory of the test's own");
+        let extra = crate::directory!();
         for top in ["usr", "etc"] {
             std::fs::create_dir(extra.path().join(top)).expect("made");
         }
@@ -514,7 +514,7 @@ mod tests {
     fn a_layer_without_a_directory_is_left_out_of_that_directory_s_overlay() {
         let laid = environment();
         let root = laid.path().to_str().expect("a plain path");
-        let extra = tempfile::tempdir().expect("a directory of the test's own");
+        let extra = crate::directory!();
         std::fs::create_dir(extra.path().join("etc")).expect("made");
         let above = extra.path().to_str().expect("a plain path");
         assert_eq!(
@@ -536,7 +536,7 @@ mod tests {
             std::panic::catch_unwind(laid_over).ok(),
             std::panic::catch_unwind(|| script(named.as_deref(), &[])).ok()
         );
-        let extra = tempfile::tempdir().expect("a directory of the test's own");
+        let extra = crate::directory!();
         assert_eq!(
             std::panic::catch_unwind(|| laid_over_with(&[extra.path()])).ok(),
             std::panic::catch_unwind(|| script(named.as_deref(), &[extra.path()])).ok()
@@ -740,7 +740,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "ATOMOS_ORACLES names no environment laid out")]
     fn a_directory_without_its_usr_is_no_environment() {
-        let empty = tempfile::tempdir().expect("a directory of the test's own");
+        let empty = crate::directory!();
         let _ = script(Some(empty.path().as_os_str()), &[]);
     }
 
@@ -758,7 +758,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "a path an overlay's options cannot say")]
     fn a_path_an_overlay_cannot_be_told_is_refused() {
-        let laid = tempfile::tempdir().expect("a directory of the test's own");
+        let laid = crate::directory!();
         let odd = laid.path().join("a,b");
         std::fs::create_dir_all(odd.join("usr")).expect("made");
         std::fs::create_dir_all(odd.join(ACCOUNTS)).expect("made");
@@ -850,7 +850,7 @@ mod tests {
 
     #[test]
     fn a_confined_command_is_started_by_bubblewrap_loading_the_unit_s_filter() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let filter = at.path().join("unbound.bpf");
         let said = filter.to_str().expect("a plain path");
         assert_eq!(
@@ -868,7 +868,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "the filter cannot be written to")]
     fn a_filter_that_cannot_be_written_is_said() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = crate::directory!();
         let _ = confined(&["AF_UNIX"], &at.path().join("missing/unbound.bpf"));
     }
 

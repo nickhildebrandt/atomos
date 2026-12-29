@@ -1114,7 +1114,7 @@ mod tests {
     /// Verifies: REQ-UPDATE-218, REQ-UPDATE-220. Technique: fault-injection, scenario. Oracle: specification.
     #[test]
     fn a_system_s_beginning_is_noted_read_back_and_forgotten() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         assert!(esp.prefix().expect("read").is_none());
         esp.forget_prefix().expect("nothing to forget");
@@ -1169,7 +1169,7 @@ mod tests {
 
     #[test]
     fn a_uki_is_staged_put_in_place_counted_and_the_rest_tidied() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         assert_eq!(esp.images_of_versions().expect("none yet"), []);
         let uki = b"MZ, the new version's UKI".to_vec();
@@ -1249,7 +1249,7 @@ mod tests {
 
     #[test]
     fn the_room_is_asked_before_anything_is_taken_away_counting_what_will_be() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1293,7 +1293,7 @@ mod tests {
 
     #[test]
     fn a_version_that_runs_counted_is_on_trial_and_one_blessed_is_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1313,7 +1313,7 @@ mod tests {
 
     #[test]
     fn a_version_with_no_try_left_is_not_tried_again_however_its_count_is_spelled() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1345,7 +1345,7 @@ mod tests {
 
     #[test]
     fn a_staged_uki_s_alias_and_a_version_s_are_aliases_and_nothing_else_is() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1373,7 +1373,7 @@ mod tests {
     /// `atomos_init::esp::trial`'s decision table, one row of each state.
     #[test]
     fn a_boot_s_state_on_trial_is_read_from_the_uki_s_the_esp_lists() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1439,7 +1439,7 @@ mod tests {
 
     #[test]
     fn a_staged_file_goes_unless_its_version_s_uki_is_beside_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
@@ -1511,7 +1511,7 @@ mod tests {
     fn a_power_cut_while_a_refusal_is_noted_keeps_every_earlier_refusal() {
         use atomos_syscall_process::replacement::{Step, injected};
         for step in Step::ALL {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let esp = Esp::at(directory.path());
             esp.refuse("20261213T1200Z").expect("noted");
             let staging = injected::unnamed_files_refused();
@@ -1542,7 +1542,7 @@ mod tests {
         // The breaker: what the write in place, truncate then write, left
         // where the power went between the two -- an empty list, from which
         // the version refused before is tried again.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         esp.refuse("20261213T1200Z").expect("noted");
         std::fs::write(directory.path().join(super::REFUSED), b"").expect("truncated");
@@ -1551,7 +1551,7 @@ mod tests {
 
     #[test]
     fn a_version_refused_is_not_tried_again_and_the_newest_refusals_are_kept() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         assert!(!esp.failed("20261213t1200z").expect("asked"));
         esp.refuse("20261213t1200z").expect("noted");
@@ -1620,7 +1620,7 @@ mod tests {
 
     #[test]
     fn an_entry_named_to_the_boot_loader_other_than_the_newest_is_a_pin() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let (esp, efivars) = (temporary.path().join("efi"), temporary.path().join("vars"));
         std::fs::create_dir_all(esp.join("loader")).expect("made");
         std::fs::create_dir_all(&efivars).expect("made");
@@ -1688,7 +1688,7 @@ mod tests {
 
     #[test]
     fn a_uki_that_is_not_the_manifest_s_leaves_nothing_on_the_esp() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let mut wrong = held(b"MZ, signed");
         wrong.sha256 = [0; 32];
@@ -1762,7 +1762,7 @@ mod tests {
     /// was and the staged one taken away.
     #[test]
     fn a_uki_is_never_put_in_place_over_one_under_its_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = Esp::at(directory.path());
         let uki = b"MZ, staged".to_vec();
         esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())

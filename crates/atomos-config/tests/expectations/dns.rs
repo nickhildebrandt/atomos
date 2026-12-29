@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::Check;
-use indoc::indoc;
 
 use super::common::claims::claims_on;
 use super::common::projects::on;
@@ -17,25 +16,25 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
     // on its own network, and the world only through it: one on the
     // internet it could not reach is refused (Q-268), and one it reaches
     // through its way out is the world's.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: lan
-            vlan: 10
-            range: 192.168.10.0/24
-          - name: wan
-            internet: exposed
-    "};
-    let source = indoc! {"
-        vault:
-          unlock: passphrase
-        networks:
-          - network: lan
-            role: provider
-        dns:
-          upstream: [192.168.10.53, 192.168.10.54]
-          tls_name: none
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: lan\n",
+        "    vlan: 10\n",
+        "    range: 192.168.10.0/24\n",
+        "  - name: wan\n",
+        "    internet: exposed\n",
+    );
+    let source = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "networks:\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "dns:\n",
+        "  upstream: [192.168.10.53, 192.168.10.54]\n",
+        "  tls_name: none\n",
+    );
     let ids = |source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -218,10 +217,7 @@ fn a_forgery_is_refused_only_where_it_reached_the_resolver_and_its_signature_alo
     else {
         panic!("a yes or no")
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dig-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let stand_in = temporary.path();
     let forged = atomos_config::expectations::world::FORGED;
     let address = std::net::Ipv4Addr::from(forged.1).to_string();
@@ -291,35 +287,35 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
     // resolver on the private network's address to the guests, and the claim
     // says closed whatever the routes are.
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 100
-                range: 192.168.10.0/24
-              - name: guest
-                internet: none
-              - name: external
-                internet: exposed
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: guest
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            firewall:
-              routes:
-                - from: guest
-                  to: private
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 100\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: guest\n",
+            "    internet: none\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: guest\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "firewall:\n",
+            "  routes:\n",
+            "    - from: guest\n",
+            "      to: private\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let ids: Vec<&str> = expectations
         .iter()

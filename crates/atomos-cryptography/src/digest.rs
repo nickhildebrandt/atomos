@@ -1165,7 +1165,7 @@ mod tests {
 
         const ROUNDS: usize = 7;
         const SIZES: [usize; 5] = [8 << 10, 64 << 10, 256 << 10, 1 << 20, 4 << 20];
-        let mut file = tempfile::tempfile().expect("a file");
+        let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         let block: Vec<u8> = (0..1 << 20)
             .map(|at: usize| {
                 u8::try_from(at.wrapping_mul(2_654_435_761) >> 24 & 0xff).expect("a byte")

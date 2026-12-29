@@ -563,8 +563,7 @@ mod tests {
 
     #[test]
     fn a_file_is_stopped_at_the_room_it_may_take() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         let mut file = File::create(folder.path().join("out"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut room = Room {

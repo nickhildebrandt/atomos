@@ -347,11 +347,6 @@ fn the_alarm(engine: &Engine) -> Alarm {
         .unwrap_or_else(|| panic!("the alarm is held"))
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 fn an_alarm_rings_at_its_time_and_stops_when_stopped() {
     let (engine, recorded) = engine_on(fixed(), None, None);
     assert_eq!(recorded.taken(), Vec::new(), "nothing held, nothing said");
@@ -503,7 +498,7 @@ fn a_timer_ends_once_rings_once_and_lets_the_service_go() {
 }
 
 fn alarms_and_timers_are_kept_across_a_restart_of_the_machine() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     {
         let (engine, _) = engine_on(fixed(), Some(file.clone()), None);
@@ -533,7 +528,7 @@ fn alarms_and_timers_are_kept_across_a_restart_of_the_machine() {
 }
 
 fn an_alarm_ringing_as_the_service_ended_is_said_and_rung_again() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     {
         let (engine, _) = engine_on(fixed(), Some(file.clone()), None);
@@ -563,7 +558,7 @@ fn an_alarm_ringing_as_the_service_ended_is_said_and_rung_again() {
 }
 
 fn a_change_of_zone_while_the_service_did_not_run_moves_the_alarms() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     let first = {
         let (engine, _) = engine_on(fixed(), Some(file.clone()), None);
@@ -591,7 +586,7 @@ fn a_change_of_zone_while_the_service_did_not_run_moves_the_alarms() {
 }
 
 fn a_file_that_cannot_be_read_stops_the_start_and_is_left_alone() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     // A directory where the file is: it is there, and cannot be read.
     std::fs::create_dir_all(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -763,7 +758,7 @@ fn clocks_that_cannot_be_read_refuse_every_command_and_ring_nothing() {
     refusing.refuse(true);
     let (waiting, _) = engine_on(refusing, None, None);
     assert_eq!(waiting.schedule().alarms(), &[]);
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     {
         let (keeping, _) = engine_on(fixed(), Some(file.clone()), None);
@@ -788,7 +783,7 @@ fn clocks_that_cannot_be_read_refuse_every_command_and_ring_nothing() {
 }
 
 fn a_failed_write_is_said_and_the_schedule_kept_as_it_changed() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     let (engine, recorded) = engine_on(fixed(), Some(file.clone()), None);
     // A directory where the file is to be written: the write fails.
@@ -805,7 +800,7 @@ fn a_failed_write_is_said_and_the_schedule_kept_as_it_changed() {
 }
 
 fn a_kept_record_that_does_not_read_is_left_out_and_the_rest_kept() {
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     let unread = vec![("id".to_owned(), Value::Text("x".to_owned()))];
     let value = glib::Variant::tuple_from_iter([
@@ -999,17 +994,17 @@ struct Broker {
     /// The connection taken, while one is.
     connection: Option<gio::Socket>,
     /// Keeps the socket's directory.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Broker {
     /// A broker listening.
     fn new() -> Self {
-        Self::in_directory(directory())
+        Self::in_directory(atomos_testkit::directory!())
     }
 
     /// A broker listening at `socket` in `directory`.
-    fn in_directory(directory: tempfile::TempDir) -> Self {
+    fn in_directory(directory: atomos_syscall_process::temporary::TemporaryDirectory) -> Self {
         let path = directory.path().join("socket");
         let listener = gio::Socket::new(
             gio::SocketFamily::Unix,
@@ -1171,7 +1166,7 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
 }
 
 fn a_broker_not_there_yet_is_reached_by_a_later_try_with_the_wake_wanted_then() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("socket");
     let waker = Waker::new(&path);
     waker.ask(Some(MINUTE));
@@ -1568,7 +1563,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     let (notifications, served) = Notifications::served(&connection);
     let (clocks, clocks_served) = ClocksPlayed::served(&connection);
     let name = "de.ts13.atomos.Clocks.Alarms.Test";
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let service = Service::new(
         name,
         Setup {
@@ -1698,7 +1693,7 @@ impl Drop for Driven {
 fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
     let connection = bus();
     let (notifications, served) = Notifications::served(&connection);
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let mut program = Driven(Some(
         atomos_testkit::run::command(PROGRAM)
             .env("XDG_STATE_HOME", state.path())
@@ -1765,7 +1760,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
 
 fn the_program_ends_failed_rather_than_write_over_a_file_it_cannot_read() {
     let _connection = bus();
-    let state = directory();
+    let state = atomos_testkit::directory!();
     let file = files::path(state.path(), files::ALARMS);
     std::fs::create_dir_all(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
     let output = atomos_testkit::run::Run::new(PROGRAM)

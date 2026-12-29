@@ -581,7 +581,7 @@ pub(crate) mod tests {
     /// manifest an error.
     #[test]
     fn the_members_are_read_from_the_manifests() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let write = |path: &str, text: &str| {
             let path = root.path().join(path);
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("the directory");
@@ -643,7 +643,7 @@ pub(crate) mod tests {
     /// each saying why.
     #[test]
     fn a_clean_tree_is_judged_whole_and_a_changed_one_by_what_it_touched() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let write = |path: &str, text: &str| {
             let path = root.join(path);

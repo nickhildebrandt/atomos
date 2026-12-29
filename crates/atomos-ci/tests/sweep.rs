@@ -1007,11 +1007,6 @@ fn never() -> bool {
     false
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
-}
-
 /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
 /// The planted directory swept once loses exactly what the rules say goes,
 /// counted by reason; follows no link out of it; arms every fingerprint it
@@ -1019,7 +1014,7 @@ fn directory() -> tempfile::TempDir {
 #[test]
 fn a_sweep_removes_exactly_what_the_rules_say_and_arms_what_it_keeps() {
     let now = now();
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now, 5.0 * DAY);
     let before = fingerprint_times(&planted.profile);
     let outside = tree_times(&planted.outside);
@@ -1081,7 +1076,7 @@ fn a_sweep_removes_exactly_what_the_rules_say_and_arms_what_it_keeps() {
 #[test]
 fn the_rules_judge_by_the_times_they_are_given() {
     let now = now();
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now, 5.0 * DAY);
     disturbed(&planted.profile);
     let before = fingerprint_times(&planted.profile);
@@ -1109,7 +1104,7 @@ fn the_rules_judge_by_the_times_they_are_given() {
 /// A directory a build holds is not swept, nor touched.
 #[test]
 fn a_directory_a_build_holds_is_not_swept() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now(), 5.0 * DAY);
     let cargo = File::options()
         .read(true)
@@ -1142,7 +1137,7 @@ fn a_directory_a_build_holds_is_not_swept() {
 /// is recorded.
 #[test]
 fn where_no_read_is_noted_only_what_stopped_builds_left_goes() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let mut planted = planted(directory.path(), now(), 5.0 * DAY);
     planted.planting.noted = false;
     let records = records_of(&planted.profile.join(STATE));
@@ -1185,7 +1180,7 @@ fn a_clock_that_jumped_removes_nothing() {
             "the clock moved -14400 s against the time since boot",
         ),
     ] {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let mut planted = planted(directory.path(), now, 5.0 * DAY);
         planted.planting.clock = Clock {
             wall: clock.0,
@@ -1216,7 +1211,7 @@ fn a_clock_that_jumped_removes_nothing() {
 /// what it keeps.
 #[test]
 fn past_its_bound_a_sweep_removes_nothing_and_arms_what_it_keeps() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now(), 5.0 * DAY);
     let before = fingerprint_times(&planted.profile);
     #[expect(
@@ -1251,7 +1246,7 @@ fn past_its_bound_a_sweep_removes_nothing_and_arms_what_it_keeps() {
 /// What cargo 1.99 left stays while it was read within the days.
 #[test]
 fn what_cargo_1_99_left_stays_while_it_is_read() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now(), DAY);
     sweep_profile(
         &planted.profile,
@@ -1275,7 +1270,7 @@ fn a_build_directory_is_swept_by_its_limit_and_no_deeper_than_its_profiles() {
         (100, "no build read for 3 days"),
         (0, "no build read for 2 days"),
     ] {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let mut planted = planted(&root.join("llvm-cov-target"), now, 5.0 * DAY);
         if limit == 0 {
@@ -1331,7 +1326,7 @@ fn a_build_directory_is_swept_by_its_limit_and_no_deeper_than_its_profiles() {
 #[test]
 fn a_sweep_sweeps_nothing_while_a_run_or_a_program_uses_the_directory() {
     let now = now();
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let planted = planted(&root.join("target"), now, 5.0 * DAY);
     let all: BTreeSet<PathBuf> = planted.going.union(&planted.staying).cloned().collect();
@@ -1391,7 +1386,7 @@ fn a_sweep_sweeps_nothing_while_a_run_or_a_program_uses_the_directory() {
 /// where one is made, and none where nothing is read.
 #[test]
 fn whether_reads_are_noted_is_asked_of_the_file_system() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let probe = directory.path().join(".atomos-sweeps-probe");
     assert!(reads_noted(&probe, |path| std::fs::read(path).map(drop)));
     assert!(!reads_noted(&probe, |_| Ok(())));
@@ -1416,7 +1411,7 @@ fn whether_reads_are_noted_is_asked_of_the_file_system() {
 fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
     let now = now();
     let said = |configure: &dyn Fn(&mut Planting), budget: Budget| {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let mut planted = planted(&root.join("target"), now, 5.0 * DAY);
         configure(&mut planted.planting);
@@ -1465,7 +1460,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
         ["target/debug: the sweep reached its bound of 600 s"]
     );
     // A build holds the profile directory: cargo's lock, held by this test.
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let planted = planted(&root.join("target"), now, 5.0 * DAY);
     let cargo = File::options()
@@ -1514,7 +1509,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
 /// cargo cannot read is said not swept, naming why.
 #[test]
 fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     std::fs::write(
         root.join("Cargo.toml"),
@@ -1575,7 +1570,7 @@ fn always() -> bool {
 /// saying its bound reached.
 #[test]
 fn a_sweep_asked_to_end_stops_waiting_and_removing_at_once() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let planted = planted(directory.path(), now(), 5.0 * DAY);
     let all: BTreeSet<PathBuf> = planted.going.union(&planted.staying).cloned().collect();
     let cargo = File::options()
@@ -1619,7 +1614,7 @@ fn a_sweep_asked_to_end_stops_waiting_and_removing_at_once() {
 /// a part of cargo 1.99's layout alike; the rest goes.
 #[test]
 fn what_cannot_be_removed_stays_and_is_counted() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let mut planted = planted(directory.path(), now(), 5.0 * DAY);
     let unit = planted.profile.join("build/atomos-a").join("a".repeat(16));
     let part = planted.profile.join("deps");
@@ -1648,7 +1643,7 @@ fn what_cannot_be_removed_stays_and_is_counted() {
 /// program of the build directory running is named alone.
 #[test]
 fn a_sweep_says_what_keeps_it_from_its_run_lock_and_names_one_program() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let planted = planted(&root.join("target"), now(), 5.0 * DAY);
     let all: BTreeSet<PathBuf> = planted.going.union(&planted.staying).cloned().collect();

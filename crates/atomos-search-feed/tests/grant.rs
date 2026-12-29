@@ -52,7 +52,7 @@ fn root_as(kind: &str, source: &str) -> Mount {
 
 #[test]
 fn a_home_that_is_no_directory_another_s_or_no_mount_s_root_is_refused() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let mounts = atomos_mounts::table().expect("the mount table");
     fs::write(home.path().join("file"), b"").expect("written");
     assert_eq!(
@@ -95,7 +95,7 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
     // (`/` itself may show a part: a Btrfs subvolume shows `/@`, and is
     // refused as one where it is.) A table whose place is another
     // directory, or none, is refused too.
-    let elsewhere = tempfile::tempdir().expect("a directory");
+    let elsewhere = atomos_testkit::directory!();
     let covered = Mount {
         point: elsewhere.path().to_path_buf(),
         ..root_as("zfs", HOME)
@@ -120,7 +120,7 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
 fn a_place_reached_by_a_symbolic_link_is_refused_and_not_followed() {
     // The table's place for `/` written as a link to `/`: followed, it
     // would be the very directory passed; it is refused unfollowed.
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let link = place.path().join("root");
     symlink("/", &link).expect("a link");
     let linked = Mount {

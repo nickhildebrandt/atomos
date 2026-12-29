@@ -3,7 +3,6 @@
 //! The accounts a file declares: their passwords, keys, groups and shells.
 
 use atomos_config::expectations::{Check, Level};
-use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -70,12 +69,12 @@ fn group_membership_is_proven_against_the_running_system() {
 
 #[test]
 fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
-    let source = indoc! {"
-        users:
-          - name: svc
-            service: false
-            shell: /usr/sbin/nologin
-    "};
+    let source = concat!(
+        "users:\n",
+        "  - name: svc\n",
+        "    service: false\n",
+        "    shell: /usr/sbin/nologin\n",
+    );
     let expectations = claims(source);
     let claim = expectations
         .iter()
@@ -206,10 +205,7 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-disks-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let sys = at.join("sys");
     // Each device under sys/devices, named in sys/block and by its number

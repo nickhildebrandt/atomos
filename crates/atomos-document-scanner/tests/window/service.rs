@@ -166,7 +166,7 @@ pub(crate) struct ScanService {
     accepting: Option<JoinHandle<()>>,
     /// The directory of the socket, where it is the service's own:
     /// removed once the service is.
-    directory: Option<tempfile::TempDir>,
+    directory: Option<atomos_syscall_process::temporary::TemporaryDirectory>,
 }
 
 impl ScanService {

@@ -55,7 +55,7 @@ const SERVICE: [&str; 3] = [
 /// page the document of those that print: whether every test passed, and
 /// its report.
 fn ipptool(uri: &str, files: &[&str]) -> (bool, String) {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let page = directory.path().join("page.pdf");
     std::fs::write(&page, PAGE).expect("the page");
     let mut arguments: Vec<String> = vec![
@@ -151,7 +151,7 @@ fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
 #[ignore = "an oracle: needs ipptool, and the mechanism stage runs it"]
 fn ipptool_holds_the_print_service_to_rfc_8011_and_cups_s_standard_tests() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let served = Served::office(&simulated, QUICK);
     let (socket, _serving) = on_a_socket(
         &served,

@@ -371,7 +371,10 @@ mod tests {
     /// `s_client`'s: the control.
     #[test]
     fn neither_a_server_nor_a_client_of_atomos_s_resumes_a_session() {
-        let directory = super::super::tests::directory("resumed");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let (port, serving) =
             serving_resumed(Server::self_certified("localhost").expect("a server"), 1);
@@ -474,7 +477,10 @@ mod tests {
     /// `CertificateRequest` offered it.
     #[test]
     fn a_server_of_the_policy_s_is_sent_a_client_s_certificate_whole() {
-        let directory = super::super::tests::directory("compressed");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let (root, root_key) = authority("the client's root");
         let (own, key) = ed25519_certified("shipper.test", Some((&root, &root_key)), false);

@@ -1165,14 +1165,14 @@ mod tests {
 
     #[test]
     fn a_picture_longer_than_the_helper_reads_is_refused_before_a_start() {
-        let picture = tempfile::NamedTempFile::new().expect("a file");
-        picture
-            .as_file()
-            .set_len(MAXIMUM_IMAGE_BYTES + 1)
-            .expect("lengthened");
+        let picture_directory = atomos_testkit::directory!();
+        let picture = picture_directory.path().join("picture");
+        std::fs::File::create(&picture)
+            .and_then(|file| file.set_len(MAXIMUM_IMAGE_BYTES + 1))
+            .expect("a file of the test's own, lengthened");
         match Loader::start(
             std::path::Path::new("/nonexistent/atomos-picture-loader"),
-            picture.path(),
+            picture.as_path(),
         ) {
             Err(Error::File(launch::Input::TooLarge { bytes, .. })) => {
                 assert_eq!(bytes, MAXIMUM_IMAGE_BYTES + 1);

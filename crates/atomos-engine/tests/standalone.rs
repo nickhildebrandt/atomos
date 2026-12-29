@@ -76,7 +76,10 @@ fn main() -> ExitCode {
     let mut failed = 0;
     let mut passed = 0;
     for (name, test) in TESTS {
-        let temporary = common::directory(name);
+        // The test said as running on this thread, so that its directory
+        // is named by it (`temporary::RunningTest`, rule 31).
+        let _running = atomos_syscall_process::temporary::RunningTest::said(name);
+        let temporary = atomos_testkit::directory!();
         let outcome = std::panic::catch_unwind(|| test(temporary.path()));
         if outcome.is_ok() {
             println!("ok: {name}");

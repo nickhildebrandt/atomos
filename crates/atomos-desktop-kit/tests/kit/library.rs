@@ -68,8 +68,7 @@ fn datagrams_on(socket: &UnixDatagram) -> Vec<String> {
 /// takes, read back (`systemd.journal-fields(7)`), and GTK's source: the
 /// warning is `gtk_label_set_markup`'s, in `gtklabel.c`.
 pub(crate) fn gtk_s_own_warning_is_an_entry_at_gtk_s_place() {
-    let directory =
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("socket");
     let socket =
         UnixDatagram::bind(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

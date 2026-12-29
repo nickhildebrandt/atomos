@@ -4,7 +4,6 @@
 
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 use super::common::projects::on;
@@ -12,15 +11,15 @@ use super::{COHERENT, HOME, check_of, decides};
 
 /// The project blocks of a router that provides `private`, on VLAN 30, and
 /// reaches the internet by `wan`.
-const PRIVATE: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: private
-        vlan: 30
-        range: 192.168.10.0/24
-      - name: wan
-        internet: exposed
-"};
+const PRIVATE: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: private\n",
+    "    vlan: 30\n",
+    "    range: 192.168.10.0/24\n",
+    "  - name: wan\n",
+    "    internet: exposed\n",
+);
 
 #[test]
 fn reachability_is_claimed_from_both_sides() {
@@ -97,30 +96,30 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
 /// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
 #[test]
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
-    let source = indoc! {"
-        vault:
-          unlock: passphrase
-        users:
-          - name: nick
-            service: false
-          - name: ada
-            service: false
-        networks:
-          - network: private
-            role: provider
-          - network: wan
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys:
-                - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
-            - user: ada
-              keys:
-                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "};
+    let source = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "  - name: ada\n",
+        "    service: false\n",
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: wan\n",
+        "ssh:\n",
+        "  reachable_from: [private]\n",
+        "  users:\n",
+        "    - user: nick\n",
+        "      keys:\n",
+        "        - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token\n",
+        "    - user: ada\n",
+        "      keys:\n",
+        "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
     let expectations = claims_on(PRIVATE, source);
     let claim = expectations
         .iter()
@@ -174,28 +173,28 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
 #[test]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let expectations = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 20
-                range: 192.168.10.0/24
-              - name: external
-                internet: exposed
-        "},
-        indoc! {"
-            networks:
-              - network: private
-                role: provider
-              - network: external
-                pppoe:
-                  username: ISP-user
-                  password: vault:pppoe-isp
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 20\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     for network in ["private", "external"] {
         let claim = expectations
@@ -208,24 +207,24 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
 
 #[test]
 fn generating_a_key_claims_none_of_it_reached_the_image() {
-    let source = indoc! {"
-        vault:
-          unlock: passphrase
-        users:
-          - name: nick
-            service: false
-        networks:
-          - network: private
-            role: provider
-          - network: wan
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys: [generate]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "};
+    let source = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "users:\n",
+        "  - name: nick\n",
+        "    service: false\n",
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: wan\n",
+        "ssh:\n",
+        "  reachable_from: [private]\n",
+        "  users:\n",
+        "    - user: nick\n",
+        "      keys: [generate]\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
     let expectations = claims_on(PRIVATE, source);
     let claim = expectations
         .iter()
@@ -578,10 +577,7 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
 
     // Decided on an ESP of the test's own, by stand-ins for whether it is
     // mounted and how each unit ended.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-sealed-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let decided = |esp: (bool, bool), opening: (bool, bool), sealed: bool| {
         let (mounted, kept) = esp;
@@ -678,10 +674,7 @@ fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
         "/run/atomos-init/ssh-host-key-none"
     );
     let claims = derive(&letting_ada_in(""));
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-refused-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let directory = at.join("esp");
     std::fs::create_dir_all(directory.join("ssh")).expect("made");
@@ -765,10 +758,7 @@ fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked()
     );
 
     // Decided on a record and a PCR of the test's own.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-barrier-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let check = check_of(&claims, "ssh:sealed_moment_closed");
     let held = ("halt", "basic.target network-pre.target shutdown.target");
     let decided = |record: Option<&str>, value: Option<&str>| {
@@ -823,10 +813,7 @@ fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reaso
     // are said.
     let claims = derive(&letting_ada_in(""));
     let check = check_of(&claims, "ssh:sealed_moment_closed");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-barrier-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let held = ("halt", "basic.target network-pre.target shutdown.target");
     let sysinit = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"sysinit\"}}\n";
     let noughts = format!("{}\n", "0".repeat(64));
@@ -883,10 +870,7 @@ fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
     // answer with systemd's word stood in for.
     let claims = derive(&letting_ada_in(""));
     let check = check_of(&claims, "ssh:sealed_moment_closed");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-barrier-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let laid = temporary
         .path()
         .join("generator/systemd-pcrphase-sysinit.service.d");
@@ -1061,10 +1045,7 @@ fn case(
     tools: &[(&str, &str)],
 ) -> (bool, String) {
     let check = check_of(&derive(machine), claim);
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the case's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::create_dir(at.join("agent")).expect("made");
     std::fs::write(

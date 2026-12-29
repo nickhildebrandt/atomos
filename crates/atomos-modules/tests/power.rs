@@ -243,9 +243,9 @@ fn the_programs_every_image_carries_are_what_the_modules_run_on_every_machine() 
 /// The power service's two units as the build writes them, laid out under
 /// a scratch directory's `etc/systemd/system` with the accounts, and the
 /// program each starts: an empty executable file where the image has it.
-fn power_units_laid_out() -> tempfile::TempDir {
+fn power_units_laid_out() -> atomos_syscall_process::temporary::TemporaryDirectory {
     let image = build("", &Recording::default());
-    let temporary = common::oracle::scratch("atomos-power-unit-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     common::oracle::laid_out(
         &image,

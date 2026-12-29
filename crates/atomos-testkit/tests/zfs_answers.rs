@@ -52,10 +52,7 @@ fn fresh(parent: &str) -> String {
 /// -- the test fails and nothing is destroyed. Only a `root` this made is
 /// destroyed, after the last call, however the calls end.
 fn played(zfs: &dyn Fn() -> Command, root: &str) -> String {
-    let work = tempfile::Builder::new()
-        .prefix("atomos-zfs-answers-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let work = atomos_testkit::directory!();
     let place = work.path().display().to_string();
     keyed(&work.path().join("key"));
     let mut said = Said::below(root, &place);
@@ -244,7 +241,7 @@ fn the_model(state: &Path) -> impl Fn() -> Command {
 /// answers recorded from OpenZFS.
 #[test]
 fn the_model_of_zfs_answers_each_call_the_programs_make_as_openzfs_answered_it() {
-    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     let transcript = played(&the_model(state.path()), "backups/atomos-zfs-answers");
     if let Err(otherwise) = held(&transcript, ANSWERS) {
         panic!("{}\n\n{transcript}", atomos_error::said(&otherwise));
@@ -257,7 +254,7 @@ fn the_model_of_zfs_answers_each_call_the_programs_make_as_openzfs_answered_it()
 /// line after it -- `> off` recorded -- is named, and nothing before it.
 #[test]
 fn a_call_the_model_refuses_is_named_at_the_first_line_that_differs() {
-    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     let fails = state.path().join("fails");
     std::fs::create_dir(&fails).expect("made");
     std::fs::write(
@@ -327,7 +324,7 @@ fn the_calls_first_make_their_root_and_nothing_else() {
 /// nothing: the root and what is below it are left whole.
 #[test]
 fn a_root_there_already_is_refused_and_left_whole() {
-    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     let model = the_model(state.path());
     for dataset in ["backups/taken", "backups/taken/inside"] {
         let made = model()
@@ -362,7 +359,7 @@ fn a_root_there_already_is_refused_and_left_whole() {
 /// were.
 #[test]
 fn below_a_parent_handed_only_the_calls_own_fresh_dataset_is_destroyed() {
-    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     let model = the_model(state.path());
     for dataset in ["backups/handed", "backups/handed/sibling"] {
         let made = model()

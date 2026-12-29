@@ -139,8 +139,6 @@ atomos-testkit = { workspace = true }
 # The operations model's and the pie's properties, over every fraction
 # (§5d's property tests).
 proptest = { workspace = true }
-# The directory the schema oracle compiles into (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

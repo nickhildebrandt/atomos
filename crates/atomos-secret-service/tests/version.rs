@@ -64,7 +64,7 @@ fn a_session_that_names_no_runtime_directory_or_no_bus_is_said_and_left() {
         "{out:?}"
     );
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let out = Run::new(PROGRAM)
         .env("XDG_RUNTIME_DIR", directory.path().join("run"))
         .env("XDG_DATA_HOME", directory.path().join("data"))

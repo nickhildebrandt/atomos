@@ -245,7 +245,7 @@ mod tests {
     /// what a program left killed.
     #[test]
     fn the_job_s_scope_is_laid_and_a_slot_starved_and_emptied() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let hierarchy = stand_in(root.path(), SCOPE, "cpu memory pids\n");
         let starving = Starving::laid(&hierarchy, 41).expect("laid");
         let scope = hierarchy.mount.join(SCOPE);
@@ -273,14 +273,14 @@ mod tests {
     /// saying how the job is to be run.
     #[test]
     fn a_job_outside_a_delegated_scope_is_refused_saying_how_to_run_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let service = "user.slice/user-1000.slice/user@1000.service/app.slice/gate.service";
         let hierarchy = stand_in(root.path(), service, "cpu memory pids\n");
         let refused = Starving::laid(&hierarchy, 41).expect_err("no scope");
         let said = atomos_error::said(&refused);
         assert!(said.contains("gate.service, no scope"), "{said}");
         assert!(said.contains("cargo xtask ci flakes"), "{said}");
-        let other = tempfile::tempdir().expect("a directory");
+        let other = atomos_testkit::directory!();
         let hierarchy = stand_in(other.path(), SCOPE, "memory pids\n");
         assert!(matches!(
             Starving::laid(&hierarchy, 41),
@@ -298,7 +298,7 @@ mod tests {
     /// or group it met.
     #[test]
     fn a_scope_whose_files_refuse_is_refused_naming_them() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let hierarchy = stand_in(root.path(), SCOPE, "cpu\n");
         let scope = hierarchy.mount.join(SCOPE);
         // The leaf's place taken by a file: it cannot be made.
@@ -334,7 +334,7 @@ mod tests {
         let run = "atomos.slice/atomos-l.slice/atomos-l-gate-1.slice";
         let inherited =
             format!("user.slice/user-1000.slice/user@1000.service/{run}/run-p41-i42.scope");
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let hierarchy = stand_in(root.path(), &inherited, "cpu memory pids\n");
         let group = apart(&hierarchy, 41).expect("apart");
         assert_eq!(group, hierarchy.mount.join(&inherited));
@@ -348,7 +348,7 @@ mod tests {
             "user.slice/user-1000.slice/session-3.scope",
             "system.slice/app.slice/run-u7.scope",
         ] {
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             let hierarchy = stand_in(root.path(), elsewhere, "cpu\n");
             assert!(apart(&hierarchy, 41).is_ok(), "{elsewhere}");
         }
@@ -356,7 +356,7 @@ mod tests {
             SCOPE,
             "user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.slice/run-u7.scope",
         ] {
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             let hierarchy = stand_in(root.path(), among, "cpu\n");
             let refused = apart(&hierarchy, 41).expect_err("among the apps");
             assert!(matches!(&refused, Error::AmongApps { group } if group.ends_with(among)));

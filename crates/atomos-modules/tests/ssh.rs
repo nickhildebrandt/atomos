@@ -1257,15 +1257,12 @@ fn cut_anywhere_keeps_a_key(steps: &[Vec<String>]) -> Result<(), String> {
 /// `systemd-creds` sealed [`NEW`]: the key sealed before, and the one set
 /// aside, where there are.
 struct SealingRun {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl SealingRun {
     fn new(sealed: Option<&str>, aside: Option<&str>) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-ssh-sealing-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let run = Self { directory };
         std::fs::create_dir_all(run.esp()).expect("an ESP");
         std::fs::create_dir_all(run.etc()).expect("an /etc/ssh");
@@ -1608,16 +1605,13 @@ fn included_from(configuration: &str, directory: &std::path::Path) -> String {
 /// test's own, and a host key made in it for the occasion, which `sshd`
 /// wants to start from.
 struct Reader {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     key: std::path::PathBuf,
 }
 
 impl Reader {
     fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-sshd-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let key = directory.path().join("host_key");
         let made = atomos_testkit::run::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-f"])
@@ -1866,10 +1860,7 @@ fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_
             || panic!("no Host block:\n{client}"),
             |pattern| pattern.replace('*', "gw"),
         );
-    let temporary = tempfile::Builder::new()
-        .prefix("ssh-client")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let configuration = at.join("10-atomos.conf");
     std::fs::write(&configuration, &client).expect("written");
@@ -2398,10 +2389,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_at_the_ceiling_it_derives(
     read.extend(drop_ins.iter().map(String::as_str));
     let ceiling = exposure_read(&read, Reading::Offline).0;
     let laid = |with_drop_ins: bool| {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-sshd-keygen-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
@@ -2436,15 +2424,15 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_at_the_ceiling_it_derives(
 
 /// The ceiling `file` of `image` says, in tenths, and the tree of its own it
 /// is laid out in for `systemd-analyze`.
-fn laid_with_its_ceiling(image: &Rootfs, file: &str, prefix: &str) -> (u32, tempfile::TempDir) {
+fn laid_with_its_ceiling(
+    image: &Rootfs,
+    file: &str,
+) -> (u32, atomos_syscall_process::temporary::TemporaryDirectory) {
     let own = text(image, file);
     let ceiling = atomos_modules::systemd::exposure::said(&own)
         .unwrap_or_else(|| panic!("{file} says no ceiling"))
         .0;
-    let temporary = tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory")).expect("made");
     std::fs::write(root.join(&file[1..]), own).expect("written");
@@ -2462,7 +2450,7 @@ fn laid_with_its_ceiling(image: &Rootfs, file: &str, prefix: &str) -> (u32, temp
 fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
-        let (ceiling, tree) = laid_with_its_ceiling(&image, AGENT, "atomos-ssh-agent-");
+        let (ceiling, tree) = laid_with_its_ceiling(&image, AGENT);
         let unit = "atomos-ssh-host-key-agent.service";
         let (passes, score) = scored_under(tree.path(), unit, ceiling);
         assert!(passes, "over the ceiling it says, {ceiling}: {score}");
@@ -2491,7 +2479,7 @@ fn systemd_analyze_scores_the_units_of_the_sealed_host_key_at_the_ceilings_they_
         (SEAL_UNIT, SEAL),
         ("atomos-ssh-host-key-directory.service", DIRECTORY),
     ] {
-        let (ceiling, tree) = laid_with_its_ceiling(&image, file, "atomos-ssh-sealed-");
+        let (ceiling, tree) = laid_with_its_ceiling(&image, file);
         let (passes, score) = scored_under(tree.path(), unit, ceiling);
         assert!(
             passes,

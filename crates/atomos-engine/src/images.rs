@@ -285,7 +285,7 @@ mod tests {
         // Requirement: Q-307, never a download that is not the file named.
         // Technique: fault injection, a fetch that brings other bytes than
         // its digest names. Oracle: the digest.
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cache = Cache::at(directory.path()).expect("a store");
         let wanted = Digest::read(&format!(
             "sha256:{}",

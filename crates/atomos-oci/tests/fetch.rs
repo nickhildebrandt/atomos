@@ -29,14 +29,6 @@ fn bytes(seed: u8, length: usize) -> Vec<u8> {
         .collect()
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-fetch-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// Settings a test waits little under: a short pause before asking again.
 fn quick() -> Settings {
     Settings {
@@ -113,7 +105,7 @@ fn had(fetcher: &Fetcher, wanted: &Wanted) -> Vec<u8> {
 #[test]
 fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let contents: Vec<Vec<u8>> = (0..24u8)
         .map(|seed| bytes(seed, 1000 + usize::from(seed) * 700))
         .collect();
@@ -185,7 +177,7 @@ fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
 #[test]
 fn a_large_file_comes_in_four_ranges_at_once_and_whole_from_a_host_that_gives_none() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let settings = Settings {
         ranged: 64 << 10,
         ..quick()
@@ -228,7 +220,7 @@ fn a_large_file_comes_in_four_ranges_at_once_and_whole_from_a_host_that_gives_no
     // whole, and the rest never asked.
     let other = Hosted::start();
     other.give_ranges(false);
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let one = hosted(
         &other,
         cache.path(),
@@ -248,7 +240,7 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
     // arrives -- four connections open at once -- and not once it is in,
     // which would open three.
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(2, 256 << 10);
     let one = hosted(
         &host,
@@ -273,7 +265,7 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
     // The first range the slow one alone: the other three are in before
     // it, and the file is joined when the first comes last.
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let one = hosted(
         &host,
         cache.path(),
@@ -293,7 +285,7 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
 #[test]
 fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(2, 300_000);
     let one = hosted(
         &host,
@@ -328,7 +320,7 @@ fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
 #[test]
 fn a_file_whose_host_cuts_every_answer_short_is_had_while_each_brings_its_bytes() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(43, 1_800_000);
     let wanted = hosted(
         &host,
@@ -363,7 +355,7 @@ fn a_file_whose_host_cuts_every_answer_short_is_had_while_each_brings_its_bytes(
 #[test]
 fn a_place_that_resets_every_answer_after_its_first_segment_spends_its_attempts() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(44, 1_800_000);
     let wanted = hosted(
         &host,
@@ -388,7 +380,7 @@ fn a_place_that_resets_every_answer_after_its_first_segment_spends_its_attempts(
 #[test]
 fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(3, 200_000);
     let one = hosted(
         &host,
@@ -418,7 +410,7 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
     assert_eq!(host.heard().len(), 1);
 
     // In ranges, the same: the ranges joined are not the file.
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(4, 1 << 20);
     let one = hosted(
         &host,
@@ -442,7 +434,7 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
 #[test]
 fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(5, 400_000);
     // Slow enough that the build is stopped while the file arrives.
     let one = hosted(
@@ -506,7 +498,7 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
 #[test]
 fn a_partial_file_that_is_not_the_files_start_is_fetched_again_from_its_first_byte() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(6, 100_000);
     let one = hosted(
         &host,
@@ -539,7 +531,7 @@ fn a_partial_file_that_is_not_the_files_start_is_fetched_again_from_its_first_by
 #[test]
 fn a_place_that_serves_other_bytes_hands_the_file_to_the_next_from_its_first_byte() {
     let (mirror, network) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(11, 300_000);
     let mut tampered = content.clone();
     tampered[123] ^= 1;
@@ -576,7 +568,7 @@ fn a_place_that_serves_other_bytes_hands_the_file_to_the_next_from_its_first_byt
     // Tampered everywhere: nothing kept, each place said with its bytes.
     network.host("/debian/pool/u.deb", tampered.clone(), Fault::default());
     mirror.host("/debian/pool/u.deb", tampered, Fault::default());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let both = wanted(
         &[
             mirror.url("/debian/pool/u.deb"),
@@ -631,7 +623,7 @@ fn a_stopped_fetcher_asks_nothing_more_and_its_sibling_asks_on() {
 #[test]
 fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() {
     let (archive, snapshot) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(7, 5_000);
     snapshot.host(
         "/archive/debian/1/pool/p.deb",
@@ -666,7 +658,7 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
     assert!(passed[0].why.contains("404"), "{}", passed[0].why);
 
     // At the last place, the end, named by it.
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let missing = wanted(&[archive.url("/pool/gone.deb")], cache.path(), b"gone");
     let error = fetcher.have(&missing).expect_err("refused");
     assert!(
@@ -722,7 +714,7 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
 #[test]
 fn a_file_asked_for_ahead_that_cannot_be_had_stops_every_transfer() {
     let (fast, slow) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(8, 2_000_000);
     let slowly = hosted(
         &slow,
@@ -761,7 +753,7 @@ fn a_file_asked_for_ahead_that_cannot_be_had_stops_every_transfer() {
 #[test]
 fn a_slow_host_holds_up_no_other_and_a_stalled_transfer_is_asked_again() {
     let (fast, slow) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(9, 60_000);
     // At most this many bytes a second are waited out, the least for a
     // body a tenth of a second: the slow host's 20 KB/s cannot give the
@@ -819,7 +811,7 @@ fn a_slow_host_holds_up_no_other_and_a_stalled_transfer_is_asked_again() {
 #[test]
 fn two_builds_at_once_fetch_a_file_they_share_once() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(10, 600_000);
     let one = hosted(
         &host,
@@ -861,7 +853,7 @@ fn two_builds_at_once_fetch_a_file_they_share_once() {
 #[test]
 fn what_cannot_name_a_file_of_the_cache_is_refused_before_anything_is_asked() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let fetcher = Scheduler::new(quick()).fetcher();
     let good = wanted(&[host.url("/p.deb")], cache.path(), b"good");
     for wrong in [
@@ -966,7 +958,7 @@ proptest! {
         ranges_for in proptest::collection::vec(proptest::option::of(0usize..4), 12),
     ) {
         let host = Hosted::start();
-        let cache = directory();
+        let cache = atomos_testkit::directory!();
         let contents: Vec<Vec<u8>> = sizes
             .iter()
             .enumerate()
@@ -1089,7 +1081,7 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
 #[test]
 fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(42, 20_000);
     let wanted = hosted(
         &host,
@@ -1127,7 +1119,7 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
 #[test]
 fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let files: Vec<(Wanted, Vec<u8>)> = (0..8u8)
         .map(|seed| {
             let content = bytes(60 + seed, 8_000);
@@ -1165,7 +1157,7 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
 #[test]
 fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
     let (busy, second) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let paced = || Fault {
         slow: Some(4_000),
         ..Fault::default()
@@ -1224,7 +1216,7 @@ fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
             "the host was held up in each of {ROUNDS} rounds"
         );
         round += 1;
-        let cache = directory();
+        let cache = atomos_testkit::directory!();
         let path = format!("/pool/crawling{round}.deb");
         let crawling = hosted(
             &host,
@@ -1402,7 +1394,7 @@ fn ranges_asked(host: &Hosted) -> Vec<(Option<String>, u16)> {
 #[test]
 fn a_refusal_is_the_files_answer_and_a_partial_file_the_host_disowns_is_begun_again() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(20, 50_000);
     let forbidden = hosted(
         &host,
@@ -1451,7 +1443,7 @@ fn a_refusal_is_the_files_answer_and_a_partial_file_the_host_disowns_is_begun_ag
 #[test]
 fn a_place_that_stops_giving_ranges_halfway_is_taken_whole_from_then_on() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(22, 1 << 20);
     let one = hosted(
         &host,
@@ -1489,7 +1481,7 @@ fn a_place_that_stops_giving_ranges_halfway_is_taken_whole_from_then_on() {
 fn a_large_file_its_first_place_has_not_is_asked_of_the_next_range_by_range() {
     let first = Hosted::start();
     let next = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(23, 1 << 20);
     next.host("/pool/kernel.deb", large.clone(), Fault::default());
     let one = wanted(
@@ -1513,7 +1505,7 @@ fn a_large_file_its_first_place_has_not_is_asked_of_the_next_range_by_range() {
 #[test]
 fn a_range_or_a_file_whole_in_its_partial_file_already_is_not_asked_for() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(24, 1 << 20);
     let one = hosted(
         &host,
@@ -1570,7 +1562,7 @@ fn a_range_or_a_file_whole_in_its_partial_file_already_is_not_asked_for() {
 #[test]
 fn a_file_in_its_place_that_is_not_the_one_named_is_taken_away_and_fetched() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(26, 30_000);
     let one = hosted(
         &host,
@@ -1627,7 +1619,7 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
         ..quick()
     })
     .fetcher();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let missing = wanted(&[host.url("/pool/missing.deb")], cache.path(), b"missing");
     let stopped = std::thread::scope(|scope| {
         let (url, patient) = (host.url("/dists/sid/InRelease"), &patient);
@@ -1657,7 +1649,7 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
 fn a_file_taken_off_its_place_halfway_is_had_from_the_next_with_the_ranges_it_gave() {
     let first = Hosted::start();
     let next = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(29, 1 << 20);
     first.host(
         "/pool/kernel.deb",
@@ -1701,7 +1693,7 @@ fn a_file_taken_off_its_place_halfway_is_had_from_the_next_with_the_ranges_it_ga
 #[test]
 fn ranges_that_cannot_be_joined_into_their_place_say_the_place() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(30, 1 << 20);
     let one = hosted(
         &host,
@@ -1728,7 +1720,7 @@ fn ranges_that_cannot_be_joined_into_their_place_say_the_place() {
 #[test]
 fn a_place_nobody_answers_at_is_asked_the_settings_times_and_said_as_unfetched() {
     let (_held, at) = atomos_testkit::listening::refusing();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(31, 1_000);
     let one = wanted(&[format!("http://{at}/pool/p.deb")], cache.path(), &content);
     let failed = Scheduler::new(quick()).fetcher().have(&one);
@@ -1745,7 +1737,7 @@ fn two_builds_at_once_fetch_a_large_file_they_share_once_and_both_have_it() {
     let large = bytes(32, 1 << 20);
     for round in 0..8u8 {
         let host = Hosted::start();
-        let cache = directory();
+        let cache = atomos_testkit::directory!();
         let one = hosted(
             &host,
             cache.path(),
@@ -1785,7 +1777,7 @@ fn two_builds_at_once_fetch_a_large_file_they_share_once_and_both_have_it() {
 #[test]
 fn a_place_that_gives_ranges_to_some_requests_and_not_others_is_taken_whole() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(33, 1 << 20);
     // Behind a balancer: two requests for ranges get them, every later one
     // the whole file -- while the four ranges are in flight at once.
@@ -1837,7 +1829,7 @@ fn a_range_said_to_be_another_or_to_end_past_any_byte_is_no_range_and_the_file_c
         "bytes",
     ] {
         let host = Hosted::start();
-        let cache = directory();
+        let cache = atomos_testkit::directory!();
         let large = bytes(35, 1 << 20);
         let one = hosted(
             &host,
@@ -1872,7 +1864,7 @@ fn a_range_said_to_be_another_or_to_end_past_any_byte_is_no_range_and_the_file_c
 #[test]
 fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(36, 20_000);
     // A chain of moves: /m0 to /m1, and so on, the file at its end.
     let chain = |name: &str, hops: usize| -> String {
@@ -1897,7 +1889,7 @@ fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
         content
     );
     // A sixth is one too many, refused and not asked again.
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let six = wanted(&[chain("six", 6)], cache.path(), &content);
     let refused = fetcher.have(&six).expect_err("too many");
     assert!(
@@ -1920,7 +1912,7 @@ fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
 #[test]
 fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
     let (fast, slow) = (Hosted::start(), Hosted::start());
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let slowly = hosted(
         &slow,
         cache.path(),
@@ -1992,7 +1984,7 @@ fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
 #[test]
 fn a_host_that_asks_for_fewer_and_a_pause_gets_both() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(39, 40_000);
     let one = hosted(
         &host,
@@ -2047,7 +2039,7 @@ fn a_host_that_asks_for_fewer_and_a_pause_gets_both() {
 #[test]
 fn a_burst_of_refusals_halves_a_host_once_and_a_lone_503_not_at_all() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     // Eight files asked at once, each refused once as too many, the
     // refusals held by the host until all eight were asked: one halving.
     let refused = |status: u16| Fault {
@@ -2096,7 +2088,7 @@ fn a_burst_of_refusals_halves_a_host_once_and_a_lone_503_not_at_all() {
 #[test]
 fn a_connection_reset_is_asked_again_from_its_last_byte() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(40, 300_000);
     let one = hosted(
         &host,
@@ -2129,7 +2121,7 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
     // What a killed build leaves: its lock's name, held by nobody -- the
     // kernel releases a lock with its holder -- and a range half written.
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let large = bytes(41, 1 << 20);
     let one = hosted(
         &host,
@@ -2196,7 +2188,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         return;
     }
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     // Slow, so that the child is killed with the file half written.
     let slow = Fault {
         slow: Some(200_000),
@@ -2257,7 +2249,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
 #[test]
 fn a_place_that_fails_once_with_a_server_error_is_asked_again() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let failing = Fault {
         status: Some(500),
         times: 1,
@@ -2291,7 +2283,7 @@ fn a_place_that_fails_once_with_a_server_error_is_asked_again() {
 #[test]
 fn a_partial_file_longer_than_its_range_is_begun_again() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(45, 2_000);
     let one = hosted(
         &host,
@@ -2320,7 +2312,7 @@ fn a_partial_file_longer_than_its_range_is_begun_again() {
 #[test]
 fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(47, 2_000);
     let one = hosted(
         &host,
@@ -2351,7 +2343,7 @@ fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
 #[test]
 fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(48, 1_000);
     host.host("/pool/a.deb", content.clone(), Fault::default());
     let fetcher = Scheduler::new(quick()).fetcher();
@@ -2361,7 +2353,7 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     let kept = atomos_testkit::bound::holds(
         900,
         |length| {
-            let (path, cache) = (format!("/sized/{length}.deb"), directory());
+            let (path, cache) = (format!("/sized/{length}.deb"), atomos_testkit::directory!());
             let length = usize::try_from(length).expect("a length");
             host.host(&path, content[..length].to_vec(), Fault::default());
             let shorter = wanted(&[host.url(&path)], cache.path(), &content[..900]);
@@ -2410,7 +2402,7 @@ fn written(path: &Path, least: u64) {
 #[test]
 fn a_collection_beside_a_build_takes_neither_its_lock_nor_what_it_writes() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let pool = cache.path().join("pool");
     std::fs::create_dir_all(&pool).expect("the pool");
     // Half a megabyte a second: two seconds of transfer to run a
@@ -2477,7 +2469,7 @@ fn a_collection_beside_a_build_takes_neither_its_lock_nor_what_it_writes() {
 #[test]
 fn a_build_whose_bytes_another_writer_changed_on_disk_is_never_handed_them() {
     let host = Hosted::start();
-    let cache = directory();
+    let cache = atomos_testkit::directory!();
     let content = bytes(81, 1 << 20);
     let one = hosted(
         &host,

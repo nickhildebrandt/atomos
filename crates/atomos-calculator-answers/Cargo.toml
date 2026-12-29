@@ -48,8 +48,6 @@ atomos-syscall-process = { workspace = true }
 atomos-test-harness = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35) and the bless variable.
 atomos-testkit = { workspace = true }
-# The folder a probe's write is tried in (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

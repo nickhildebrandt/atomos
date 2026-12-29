@@ -378,7 +378,7 @@ mod tests {
             said(&record, &["not asked to the end", "TPM2_FlushContext"]),
             "{record:?}"
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let record = run(&machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");

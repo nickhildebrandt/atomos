@@ -101,7 +101,7 @@ fn the_version_is_said_by_the_program_s_name() {
 /// Verifies: REQ-TIME-23, REQ-TIME-176. Technique: scenario. Oracle: specification.
 #[test]
 fn a_configuration_file_named_is_checked() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("time.yaml");
     let configuration = Configuration {
         servers: vec![Server {
@@ -137,7 +137,7 @@ fn the_machine_s_roles_read_the_machine_s_places() {
     // say -- the account at its number, and the run is the unsettable
     // one's; none, or another number, and it ends having judged nothing,
     // saying which.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().to_str().expect("a path of text");
     let kept = directory.path().join("kept");
     std::fs::write(&kept, b"").expect("a file of the directory's");

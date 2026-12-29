@@ -179,12 +179,6 @@ netlink-packet-route = { workspace = true }
 # on every system for a seed -- and the testkit's own machines of every
 # kind of device described, each taken by QEMU.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052); and the shallow directory for a test's sockets reached by their
-# paths (the shallow module). The testkit is a development dependency of
-# every crate that uses it, and the fuzz targets', so this is in no program
-# an image ships either.
-tempfile = { workspace = true }
 thiserror = { workspace = true }
 # The log of a test's process, listened to: what its code says, kept for its
 # tests to ask -- one listener, as every crate's tests listen.

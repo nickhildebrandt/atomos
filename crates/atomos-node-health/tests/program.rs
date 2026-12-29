@@ -62,7 +62,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
 /// never written.
 #[test]
 fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_stays_alive() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("notify");
     let notify = UnixDatagram::bind(&path).expect("a socket");
     let mut child = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-node-health"))
@@ -114,14 +114,14 @@ fn told(notify: &UnixDatagram, heard: &mut [u8]) -> usize {
 /// A sysfs of the test's own, laid out as the kernel lays out a machine's
 /// monitors and memory controllers.
 struct Machine {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Machine {
     /// A machine with a processor's monitor, a board's and a controller.
     fn new() -> Self {
         let machine = Self {
-            directory: tempfile::tempdir().expect("a directory"),
+            directory: atomos_testkit::directory!(),
         };
         for (path, contents) in [
             ("class/hwmon/hwmon0/name", "k10temp\n"),
@@ -312,7 +312,7 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
 /// verdict once, and nothing in the rounds whose verdict is the same.
 #[test]
 fn a_machine_without_sensors_runs_no_timer_until_one_comes() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let paced = Rc::new(RefCell::new(Vec::new()));
     let mut waiting = Scripted {
         root: directory.path().to_owned(),
@@ -419,7 +419,7 @@ fn ending() -> Step {
 #[test]
 fn a_restart_says_nothing_again_and_a_moment_unreadable_is_said() {
     let machine = Machine::new();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let kept = directory.path().join("observed");
     let fan = "<2>[sensor-past-critical-limit] atomos-node-health: nct6775 (hwmon1): its driver raised fan1_alarm, a critical alarm";
     let (said, _) = watched(
@@ -468,7 +468,7 @@ fn a_restart_says_nothing_again_and_a_moment_unreadable_is_said() {
 #[test]
 fn a_moment_that_cannot_be_kept_is_said_once() {
     let machine = Machine::new();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let kept = directory.path().join("gone").join("observed");
     let (said, _) = watched(
         &machine,

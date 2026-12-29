@@ -374,8 +374,11 @@ mod tests {
 
     /// A `site.yaml` with `figures` and `claims` as given, and the rest
     /// sound.
-    fn written(figures: &str, claims: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn written(
+        figures: &str,
+        claims: &str,
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         std::fs::write(
             directory.path().join(FILE),
             format!(
@@ -529,7 +532,7 @@ mod tests {
 
     #[test]
     fn a_file_the_reader_refuses_or_that_is_not_there_is_named() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         assert!(matches!(
             site(directory.path()),
             Err(Error::File {

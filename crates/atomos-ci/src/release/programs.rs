@@ -1339,7 +1339,7 @@ mod tests {
             matches!(&read, Ok(chosen) if *chosen == expected),
             "{read:?}"
         );
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         std::fs::create_dir_all(scratch.path().join("crates/atomos-programs")).expect("made");
         let unread = chosen(scratch.path(), &request).expect_err("no table");
         assert!(
@@ -1567,7 +1567,7 @@ mod tests {
     /// programs that do what each does, and fail. Oracle: specification.
     #[test]
     fn the_desktop_s_tree_is_laid_anew_and_nothing_of_it_is_left_where_a_step_fails() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let into = scratch.path().join("desktop");
         let schemas = into.join("usr/share/schemas");
         let others = into.join("usr/local/schemas");
@@ -1680,7 +1680,7 @@ mod tests {
     /// by programs that do what each does, and fail.
     #[test]
     fn the_manual_is_laid_anew_after_its_diagrams_and_nothing_of_it_is_left_where_a_step_fails() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let into = scratch.path().join("manual");
         let order = scratch.path().join("order");
         std::fs::create_dir_all(into.join("earlier")).expect("an earlier run's manual");
@@ -1785,7 +1785,7 @@ mod tests {
     /// name.
     #[test]
     fn the_target_directory_is_cargo_s_own_answer() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path().join("checkout");
         stand_in(&root, "fn main() {}\n");
         let asked = Program::cargo()
@@ -1904,7 +1904,7 @@ mod tests {
     /// bytes, cargo's own answer.
     #[test]
     fn a_set_is_built_as_a_release_builds_it_and_asked_again_compiles_nothing() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path().join("checkout");
         let target = scratch.path().join("target");
         let messages = scratch.path().join("messages.json");
@@ -2015,7 +2015,7 @@ mod tests {
     /// tree and the manual laid and the status.
     #[test]
     fn its_status_is_the_build_s_and_a_signal_s_number_above_128() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path().join("checkout");
         stand_in(&root, "fn main() {}\n");
         let set = Chosen {
@@ -2098,7 +2098,7 @@ mod tests {
     /// tool of another name. Oracle: specification.
     #[test]
     fn the_desktop_s_programs_without_the_tool_that_gathers_their_tree_are_refused() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path().join("checkout");
         let target = scratch.path().join("target");
         stand_in(&root, "fn main() {}\n");
@@ -2141,7 +2141,7 @@ mod tests {
     /// not there or misplaced. Technique: breakers. Oracle: specification.
     #[test]
     fn the_machine_s_paths_are_not_written_without_the_neutral_ones() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         assert!(matches!(remaps(scratch.path()), Err(Error::Unread { .. })));
         std::fs::create_dir_all(scratch.path().join("crates/atomos-engine/data"))
             .expect("its data");

@@ -1287,7 +1287,7 @@ mod tests {
 
     #[test]
     fn a_file_arrives_under_a_name_of_its_key_in_the_staging_folder_and_nowhere_else() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let store = Store::open(directory.path()).expect("a store");
         assert_eq!(
             store.arriving("abcd0123").expect("a name"),
@@ -1303,7 +1303,7 @@ mod tests {
 
     #[test]
     fn a_cache_is_leased_on_a_local_filesystem_of_the_account_that_builds() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         suited(directory.path()).expect("this account's, on a disk of this machine's");
         let root = Path::new("/srv/cache");
         // ext4, Btrfs, ZFS, tmpfs: the kernel's own locks.
@@ -1353,7 +1353,7 @@ mod tests {
         // in is a file, so no lock can be opened there. Oracle: `making`'s
         // documentation, an unusable cache named; and a bad key refused
         // before anything is opened.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let store = Store::open(directory.path()).expect("a store");
         let staging = directory.path().join("staging");
         std::fs::remove_dir_all(&staging).expect("its staging folder");

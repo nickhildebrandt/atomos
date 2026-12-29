@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_rest_is_traced_with_its_events_and_filters_and_said_with_the_processes_around_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         machine(directory.path());
         let tracefs = directory.path().join("tracing");
         let proc = directory.path().join("proc");
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_rest_asked_wrongly_or_of_a_machine_that_cannot_trace_it_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         machine(directory.path());
         let tracefs = directory.path().join("tracing");
         let proc = directory.path().join("proc");
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn a_rest_whose_teardown_or_saying_fails_says_why_after_what_it_could() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         machine(directory.path());
         let tracefs = directory.path().join("tracing");
         let passwd = directory.path().join("passwd");

@@ -601,7 +601,7 @@ mod tests {
         // failed answer without any. Oracle: the module's rule: a held
         // answer carries its kind, what was asked, its raw answer and its
         // time, and the missing ones are named in that order.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let whole = "TESTD ok a:1 [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v\tat=7";
         let cases = [
@@ -653,7 +653,7 @@ mod tests {
         // between whole ones. Oracle: the module's
         // rule: each such line named by its number and what it lacks, the
         // reading not ended at the first, every answer counted by its kind.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let kernel = "[   86.204246] 32-bit emulation disabled";
         let (first, last) = (held("a:1", "k"), held("a:4", "k"));
@@ -710,7 +710,7 @@ mod tests {
         // -- as many held lines without their time as it quotes, one more,
         // and two more. Oracle: the module's rule: the first five quoted
         // whole, every one beyond named by its number, said as one or many.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let torn = |n: usize| format!("TESTD ok a:{n} [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v");
         for (test, count) in [("five", 5), ("six", 6), ("seven", 7)] {
@@ -761,7 +761,7 @@ mod tests {
         // Oracle: the module's rule: a daemon that reached its summary
         // answered its round, so that claims keeping no answer of it were
         // not read, and say so.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
         let a = held("a:1", "k");
@@ -813,7 +813,7 @@ mod tests {
         // kind's answers in each, an answer without a kind, a failed case
         // set aside, and a stray file beside the programs. Oracle: the
         // answers counted by hand.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let (a, b) = (held("a:1", "file-equals"), held("a:2", "nts-time"));
         let failed = "TESTD failed a:3 [x:1]\twhy\ttook=1\tkind=file-equals\tat=8";
@@ -861,7 +861,7 @@ mod tests {
         // transcript holds, one whose claims hold one it does not,
         // one in another order, a line that is no answer, and a failed
         // case set aside that lost one. Oracle: the rule the module states.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let (a, b) = (held("a:1", "file-equals"), held("a:2", "file-equals"));
         let both = format!("{a}\n{b}\n");
@@ -920,7 +920,7 @@ mod tests {
         // and keeping others; a transcript cut to its head and tail whose first
         // and last answers the claims keep, and one whose last they do
         // not. Oracle: the rule the module states.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let answers: Vec<String> = (1..=4).map(|n| held(&format!("a:{n}"), "k")).collect();
         let all = answers.iter().fold(String::new(), |all, a| all + a + "\n");
@@ -985,7 +985,7 @@ mod tests {
         // sort the tenth before the second. Oracle: the record's numbering
         // of its consoles and their transcripts, which `claims` numbers
         // them by.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let records = directory.path();
         let answers: Vec<String> = (1..=10).map(|n| held(&format!("a:{n}"), "k")).collect();
         let transcripts: Vec<String> = answers.iter().map(|a| format!("{a}\n")).collect();
@@ -1006,7 +1006,7 @@ mod tests {
         // Technique: boundary, no directory of records at all, with and
         // without a target run. Oracle: the table's first line, every count
         // zero, and the rule that tests that ran keep records.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let came = judged(&directory.path().join("none")).expect("read");
         assert_eq!(came, Judged::default());
         assert_eq!(
@@ -1027,7 +1027,7 @@ mod tests {
         // claims are a directory, and a transcript that is no gzip. Oracle:
         // the module's errors: each names the path that could not be read
         // and the system's reason, and the job fails on it.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let said =
             |records: &Path| atomos_error::said(&judged(records).expect_err("a fault injected"));
 

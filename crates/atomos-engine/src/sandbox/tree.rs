@@ -843,10 +843,7 @@ mod tests {
     /// path.
     #[test]
     fn a_tree_not_there_is_not_set_to_its_shipped_times_and_says_which() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-shipped-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let gone = temporary.path().join("gone");
         let error = at_shipped_times(&gone).expect_err("nothing there to set");
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
@@ -859,10 +856,7 @@ mod tests {
         // A read that takes the question how long an answer is for a read of
         // nothing gives every attribute back empty -- a capability on a
         // binary included -- without an error.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-attributes-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("file");
         std::fs::write(&path, b"x").expect("a file");
         let set = atomos_syscall::fs::setxattr(&path, "user.atomos", &[1u8, 2, 3]);
@@ -891,10 +885,7 @@ mod tests {
     #[test]
     fn a_file_a_program_made_set_id_is_read_back_without_the_bits_and_said() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-set-id-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = |name: &str, mode: u32| {
             let path = temporary.path().join(name);
             if name.ends_with('/') {
@@ -948,10 +939,7 @@ mod tests {
             directory in 0u32..=0o7777,
         ) {
             use std::os::unix::fs::PermissionsExt as _;
-            let temporary = tempfile::Builder::new()
-                .prefix("atomos-any-mode-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let temporary = atomos_testkit::directory!();
             let (program, again, made) = (
                 temporary.path().join("program"),
                 temporary.path().join("again"),
@@ -1074,10 +1062,7 @@ mod tests {
 
         #[test]
         fn a_path_given_no_mode_keeps_its_own_and_one_given_an_attribute_it_cannot_take_says_so() {
-            let temporary = tempfile::Builder::new()
-                .prefix("atomos-belong-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let temporary = atomos_testkit::directory!();
             let at = temporary.path();
             fs::write(at.join("file"), b"x").expect("a file");
             fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640))
@@ -1168,10 +1153,7 @@ mod tests {
         // (measurement 0242). Shown by the sandbox's own `lay_the_overlay`,
         // its options and all, in a user and mount namespace of the test's
         // own, the file held open for writing by this process meanwhile.
-        let root = tempfile::Builder::new()
-            .prefix("atomos-held-tree-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         std::fs::create_dir(root.path().join(super::super::BASE)).expect("the lower layer");
         let program = root.path().join(super::super::BASE).join("program");
         atomos_testkit::executable::write(&program, b"#!/bin/sh\nexit 0\n", 0o755);

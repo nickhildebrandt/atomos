@@ -50,7 +50,7 @@ fn called(
 
 #[test]
 fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let (path, served) = service(place.path(), Ok(Vec::new()));
     let mut client = Client::connect(&path, LIMIT).expect("connected");
     let mut asked = |method: &str, parameters: Value| {
@@ -108,7 +108,7 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
 
 #[test]
 fn a_grant_without_one_home_or_without_the_upgrade_is_refused_by_name() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     for (descriptors, upgrade, refusal) in [
         (0, true, Refusal::NoHome { passed: 0 }),
         (2, true, Refusal::NoHome { passed: 2 }),
@@ -137,8 +137,8 @@ fn a_grant_without_one_home_or_without_the_upgrade_is_refused_by_name() {
 
 #[test]
 fn a_home_refused_is_said_to_the_session_by_its_name() {
-    let place = tempfile::tempdir().expect("a place");
-    let home = tempfile::tempdir().expect("a home");
+    let place = atomos_testkit::directory!();
+    let home = atomos_testkit::directory!();
     let (path, served) = service(place.path(), atomos_mounts::table());
     let refused = requested(&path, &opened(home.path())).expect_err("no mount's root");
     assert!(
@@ -180,7 +180,7 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
 
 #[test]
 fn a_peer_that_sends_no_call_or_none_at_all_is_not_served() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let (path, served) = service(place.path(), Ok(Vec::new()));
     let mut peer = UnixStream::connect(&path).expect("connected");
     peer.write_all(b"{\"parameters\":{}}\0")

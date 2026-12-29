@@ -50,9 +50,6 @@ atomos-testkit = { workspace = true }
 # The record held to its canonical form over any composition (§7, §5d
 # rule 41).
 proptest = { workspace = true }
-# The overlap test's directory, where its Unix sockets are bound (§5d rule
-# 31).
-tempfile = { workspace = true }
 
 [build-dependencies]
 # Each kind's realiser's epoch, made of the code its module reaches

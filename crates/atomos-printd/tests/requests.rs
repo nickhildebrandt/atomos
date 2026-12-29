@@ -505,7 +505,7 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
 /// emptied, and the line said.
 #[test]
 fn the_service_starts_with_its_spool_emptied() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let spool = directory.path().join("jobs");
     std::fs::create_dir(&spool).expect("the spool");
     std::fs::write(spool.join("3"), PAGE).expect("a document left");

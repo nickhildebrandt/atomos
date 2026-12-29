@@ -727,8 +727,8 @@ mod tests {
     /// a file that cannot be laid is said by its path.
     #[test]
     fn the_machine_s_files_are_laid_and_bound_only_over_files_the_root_has() {
-        let machine = tempfile::tempdir().expect("a directory");
-        let root = tempfile::tempdir().expect("a directory");
+        let machine = atomos_testkit::directory!();
+        let root = atomos_testkit::directory!();
         super::lay_files(machine.path(), root.path()).expect("laid");
         let laid = std::fs::read_dir(machine.path()).expect("read").count();
         assert_eq!(laid, files().len());

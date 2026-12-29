@@ -1640,8 +1640,8 @@ pub(crate) mod tests {
 
     /// A manual's directory with the diagram sources `named`, each `x.dot`
     /// holding `digraph x {}`, and the recipe [`RECIPED`].
-    fn manual(named: &[&str]) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+    fn manual(named: &[&str]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         std::fs::create_dir(root.path().join("diagrams")).expect("made");
         std::fs::write(root.path().join(RECIPE), RECIPED).expect("written");
         for name in named {
@@ -1683,7 +1683,7 @@ pub(crate) mod tests {
     fn the_sources_are_every_dot_file_by_its_name_and_nothing_else() {
         let root = manual(&["b-two.dot", "a1.dot"]);
         assert_eq!(sources(root.path()).expect("listed"), ["a1", "b-two"]);
-        let none = tempfile::tempdir().expect("a directory of the test's own");
+        let none = atomos_testkit::directory!();
         assert_eq!(sources(none.path()).expect("none"), Vec::<String>::new());
         let wrong = manual(&["Upper.dot", "notes.txt", ".dot"]);
         let Err(Error::Faults(found)) = sources(wrong.path()) else {
@@ -1702,7 +1702,7 @@ pub(crate) mod tests {
             "the diagrams' directory holds sources alone, each `<name>.dot`, its name lower-case \
              letters, digits and hyphens"
         )));
-        let file = tempfile::tempdir().expect("a directory of the test's own");
+        let file = atomos_testkit::directory!();
         std::fs::write(file.path().join("diagrams"), "").expect("written");
         assert!(matches!(
             sources(file.path()),

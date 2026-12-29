@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
-use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::machine;
@@ -316,11 +315,11 @@ fn derivation_is_deterministic() {
     // §13: the same configuration yields a byte-identical expectation set. Two
     // separate parses, because a stray pointer or hash order would show here.
     let site = "sites:\n  - name: here\n    timezone: Europe/Berlin\n";
-    let source = indoc! {"
-        description: a gateway
-        keyboard: de
-        locale: de_DE.UTF-8
-    "};
+    let source = concat!(
+        "description: a gateway\n",
+        "keyboard: de\n",
+        "locale: de_DE.UTF-8\n",
+    );
     let first = claims_on(site, source);
     let second = claims_on(site, source);
     assert_eq!(first, second);
@@ -336,11 +335,11 @@ fn identifiers_are_unique() {
     // Two claims sharing an identifier means one of them cannot be reported or
     // skipped by name.
     let site = "sites:\n  - name: here\n    timezone: Europe/Berlin\n";
-    let source = indoc! {"
-        description: a gateway
-        keyboard: de
-        locale: de_DE.UTF-8
-    "};
+    let source = concat!(
+        "description: a gateway\n",
+        "keyboard: de\n",
+        "locale: de_DE.UTF-8\n",
+    );
     let expectations = claims_on(site, source);
     let unique: BTreeSet<&str> = expectations
         .iter()
@@ -506,10 +505,7 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
 /// kind it is, its own name and its size in sectors -- as sysfs describes
 /// them, under a directory of the call's own.
 fn holds_on(check: &Check, devices: &[(&str, &str, &str, u64)]) -> bool {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-partition-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path().join("block");
     for (device, kind, name, size) in devices {
         let place = at.join(device);
@@ -582,14 +578,14 @@ fn found_wherever_it_is(check: &Check) {
 
 #[test]
 fn a_virtual_machine_claims_its_console_and_its_disk() {
-    let vm = claims(indoc! {"
-        target: vm
-        pools:
-          - name: data
-            capacity: 8GiB
-            disks: 1
-            datasets: [{ name: work, path: /srv/work }]
-    "});
+    let vm = claims(concat!(
+        "target: vm\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    capacity: 8GiB\n",
+        "    disks: 1\n",
+        "    datasets: [{ name: work, path: /srv/work }]\n",
+    ));
     let find = |id: &str| {
         vm.iter()
             .find(|expectation| expectation.id == id)

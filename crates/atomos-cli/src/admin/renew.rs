@@ -699,13 +699,6 @@ mod tests {
 
     use super::{alike, beside, opened_beside};
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-admin-renew-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_key_kept_beside_another_is_named_after_it() {
         assert_eq!(
@@ -748,7 +741,7 @@ mod tests {
 
     #[test]
     fn a_key_kept_beside_is_opened_with_the_passphrase_or_said() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let phrase = SecretBox::new(Box::from("a passphrase for a test"));
         let key = PrivateKey::generate().expect("a key");
         let file = at.path().join("id_atomos.previous");

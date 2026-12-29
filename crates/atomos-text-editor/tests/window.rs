@@ -174,7 +174,7 @@ struct Running {
     /// Its windows, and through them its session.
     windows: Windows,
     /// Where the session is kept.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 thread_local! {
@@ -188,7 +188,7 @@ fn start() -> Running {
     // `g_application_run` names the program after its binary; the tests
     // never run the application, and GTK's recent files want the name.
     glib::set_prgname(Some(env!("CARGO_PKG_NAME")));
-    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let directory = atomos_testkit::directory!();
     let settings = fresh_settings();
     let (application, windows) =
         application::prepared(&settings, directory.path(), true, &fixture("file-actions"));
@@ -267,11 +267,6 @@ fn window() -> Window {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
     window
-}
-
-/// A scratch directory of the test's own.
-fn scratch() -> tempfile::TempDir {
-    tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Every descendant of `root` of the type `T`, depth first.

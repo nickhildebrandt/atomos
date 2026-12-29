@@ -184,7 +184,7 @@ fn a_test_is_its_deadline_and_its_name() {
 /// none.
 #[test]
 fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     // A directory no configuration of cargo's is above: what is placed
     // alone.
@@ -239,7 +239,7 @@ fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
 /// file that does not read refused by its path and line.
 #[test]
 fn a_test_is_handed_what_cargo_s_configuration_gives_it_after_what_is_placed() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory!();
     let none = |_: &str| None;
     let tier = |name: &str| (name == TIER).then(|| OsString::from("release"));
     assert_eq!(placed(root.path(), &[], &none).expect("none"), []);
@@ -413,7 +413,7 @@ fn the_loader_s_path_is_what_the_build_scripts_named_inside_the_profile_director
 /// a directory holding a colon refused by its name.
 #[test]
 fn a_program_the_driver_starts_is_handed_the_loader_s_path_of_its_build_alone() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory!();
     std::fs::create_dir(root.path().join(".cargo")).expect("made");
     std::fs::write(
         root.path().join(CONFIGURATION),
@@ -524,7 +524,7 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
 /// killed; nothing said of a test it killed nothing of.
 #[test]
 fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let driver = driver_in(here);
     let binary = here.join("program");
@@ -629,7 +629,7 @@ fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
 /// verdict"; a count that cannot be read keeps no peak either.
 #[test]
 fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let driver = driver_in(here);
     let binary = here.join("program");
@@ -710,7 +710,7 @@ fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
 /// log.
 #[test]
 fn a_kill_that_cannot_be_said_after_what_the_test_said_fails_the_run() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let driver = driver_in(here);
     let binary = here.join("program");
@@ -751,7 +751,7 @@ fn a_kill_is_said_within_the_tightest_bound_or_the_host_s_memory() {
 /// none.
 #[test]
 fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let groups = [here.join("tests/t"), here.join("builds/t")];
     for (group, procs) in groups.iter().zip(["41\n", "52\n53\n"]) {
@@ -785,7 +785,7 @@ fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
 fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
     assert_eq!(super::CASE, atomos_testkit::case::VARIABLE);
     assert_eq!(super::ORACLES, atomos_testkit::oracle::ENVIRONMENT);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let binary = here.join("qemu-0123");
     atomos_testkit::executable::write(
@@ -868,7 +868,7 @@ fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
 /// a result that cannot be written fail the run.
 #[test]
 fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_result_are_said() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let nowhere = here.join("no-such-program");
     let run_of = asked(here, &nowhere, None, &nowhere);
@@ -926,7 +926,7 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
 /// stuck at a single look is not.
 #[test]
 fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let run_of = asked(here, here, None, here);
     let (sender, events) = std::sync::mpsc::channel();
@@ -992,7 +992,7 @@ fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
 /// hold waits, unanswered, until it can.
 #[test]
 fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it_has() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let mut run_of = asked(here, here, None, here);
     run_of.host = host_with(here, 10);
@@ -1124,7 +1124,7 @@ fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
 #[test]
 fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
     use super::room::{Kept, Said};
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let kept = Kept {
         total: 257_728,
@@ -1188,7 +1188,7 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
     assert!(!here.join("never.log").exists(), "nothing started");
     // Its groups read, and what the host keeps unread: nothing starts
     // either.
-    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let elsewhere = atomos_testkit::directory!();
     let there = elsewhere.path();
     let unkept = Run {
         host: host_with(there, 4096),
@@ -1213,7 +1213,7 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
 /// request are refused, saying why; a signal the run noted ends it.
 #[test]
 fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_ends_the_run() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let here = directory.path();
     let run_of = asked(here, here, None, here);
     let (sender, events) = std::sync::mpsc::channel();
@@ -1445,7 +1445,7 @@ fn the_loader_s_path_and_a_script_s_variables_are_cargo_s() {
 /// as the directory, and each failure refused by what failed.
 #[test]
 fn the_toolchain_and_the_packages_are_asked_or_refused_by_what_failed() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory!();
     let answering = crate::process::Program::new("/bin/sh").args([
         "-c",
         "printf '/r/lib/rustlib/h/lib\\n'",
@@ -1572,7 +1572,7 @@ const MEANT: [(&str, &str); 1] = [(
 /// the toolchain's -- and the script's variable among them.
 #[test]
 fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory!();
     probe(root.path());
     let target = root.path().join("target");
     // The cargo that built these tests, handed none of the flags of the
@@ -1685,7 +1685,7 @@ fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
 /// on, which `crate::process` withholds otherwise.
 #[test]
 fn an_acceptance_run_s_crate_is_told_as_cargo_tells_it() {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let root = atomos_testkit::directory!();
     std::fs::create_dir_all(root.path().join("src/inner")).expect("made");
     std::fs::write(
         root.path().join("Cargo.toml"),

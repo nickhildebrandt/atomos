@@ -211,7 +211,7 @@ proptest! {
         unmeasured in 0_u64..=4_000,
         counted in prop::sample::select(vec!["ok hung", "ok high moved", "ok"]),
     ) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = kept_as(directory.path(), &runs);
         let names: Vec<Vec<u8>> = [&b"t"[..], b"a test", b"u", b"v", b"t\xff", b"t\xfe"]
             .map(<[u8]>::to_vec)

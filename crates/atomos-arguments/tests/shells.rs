@@ -34,12 +34,15 @@ const ANSWERER: &str = "answerer";
 /// with two files, and beside it the script, the answer and what the
 /// answerer was handed.
 struct Place {
-    root: tempfile::TempDir,
+    root: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {
     fn new(shell: Shell) -> Self {
-        let root = tempfile::TempDir::new().expect("a directory of the test's own");
+        let root = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let paths = root.path().join("paths");
         std::fs::create_dir(&paths).expect("the directory paths are completed in");
         for name in ["router.yaml", "routes"] {

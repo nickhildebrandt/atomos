@@ -65,9 +65,6 @@ thiserror = { workspace = true }
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# The directories the tests write into and the bus listens in (§5d rule
-# 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

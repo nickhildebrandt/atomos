@@ -226,7 +226,7 @@ mod tests {
     /// gate the bench judges.
     #[test]
     fn a_validate_counting_more_instructions_than_its_bound_fails_the_gate() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let checkout = checkout(root.path(), &row("<= 1000"));
         let at = valgrind(root.path(), "events: Ir\\nsummary: 1000\\ntotals: 1000", 0);
         let past = root.path().join("past");
@@ -282,7 +282,7 @@ mod tests {
     /// an error said, and the bench's status 1.
     #[test]
     fn a_count_not_made_or_not_judged_is_said_and_fails() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let checkout = checkout(root.path(), &row("<= 1000"));
         let good = valgrind(root.path(), "summary: 5", 0);
         // What a failure says; nothing where it counted.

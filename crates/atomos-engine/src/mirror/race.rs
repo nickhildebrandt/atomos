@@ -1047,7 +1047,7 @@ mod tests {
     // winner across builds; oracle: decision 0357 section 3.
     #[test]
     fn a_winner_held_to_the_network_is_kept_while_it_is_a_candidate() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let cache = crate::store::Cache::at(directory.path()).expect("a cache");
         // France: the network answers, the French mirror hangs -- the
         // network wins, held to itself, and is kept.
@@ -1147,7 +1147,7 @@ mod tests {
     // around the hour; oracle: decision 0357 section 3.
     #[test]
     fn a_winner_the_network_did_not_hold_stands_an_hour() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let cache = crate::store::Cache::at(directory.path()).expect("a cache");
         let won = raced(
             &in_country("DE"),
@@ -1200,7 +1200,7 @@ mod tests {
     // took; oracle: decision 0357 section 3.
     #[test]
     fn a_kept_winner_is_raced_again_when_it_fails_or_slows() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let cache = crate::store::Cache::at(directory.path()).expect("a cache");
         let kept = french(86_400);
         cache
@@ -1288,7 +1288,7 @@ mod tests {
         assert_eq!(uncached.mirror(super::RACED), None);
         // A store that refuses to keep: the choice stands all the same,
         // and so does what the build says of it.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let cache = crate::store::Cache::at(directory.path()).expect("a cache");
         let steps = directory.path().join(atomos_cache::places::STEPS);
         std::fs::create_dir_all(&steps).expect("its place");

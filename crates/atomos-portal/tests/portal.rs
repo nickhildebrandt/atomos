@@ -30,7 +30,7 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::bus::{Bus, PATIENCE, refusal};
-use common::portal::{call, directory, fixture, places, running_in, said, serving, serving_after};
+use common::portal::{call, fixture, places, running_in, said, serving, serving_after};
 
 /// The Settings portal's interface.
 const SETTINGS: ReverseDomainName =
@@ -73,7 +73,7 @@ fn strings(items: &[&str]) -> Value {
 #[test]
 fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let introspected = answer(&mut client, &call(INTROSPECTABLE, "Introspect", Vec::new()));
@@ -157,7 +157,7 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
 #[test]
 fn a_request_s_or_a_session_s_path_finds_no_object_while_no_asking_portal_is_served() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let element = handle::element(client.unique_name().as_ref()).expect("a unique name");
@@ -191,7 +191,7 @@ fn a_request_s_or_a_session_s_path_finds_no_object_while_no_asking_portal_is_ser
 #[test]
 fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let elsewhere = Message::method_call("/org/freedesktop/portal/desktop/request", "Close")
@@ -248,7 +248,7 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
 #[test]
 fn the_person_s_settings_are_read_as_gsettings_reads_them() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let interface = "org.gnome.desktop.interface";
@@ -307,7 +307,7 @@ fn the_person_s_settings_are_read_as_gsettings_reads_them() {
 #[test]
 fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let interface = "org.gnome.desktop.interface";
@@ -413,7 +413,7 @@ fn dconf_service(bus: &Bus) -> Connection {
 #[test]
 fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
     // dconf's service, there before the portal follows it.
@@ -516,7 +516,7 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
         "portal-flood",
         atomos_testkit::bus::Configuration::session().outbox_budget(8 * QUEUED_BYTES),
     );
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
     let mut journal = Vec::new();
@@ -579,7 +579,7 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
 #[test]
 fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
     let portal = serving(&bus, places);
@@ -673,7 +673,7 @@ fn nothing_said(client: &mut Connection, call: &Message) {
 #[test]
 fn a_write_before_the_portal_follows_dconf_is_read_once_it_does() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
     // The person chose the light scheme after the portal read the dark one,
@@ -710,7 +710,7 @@ fn notice() -> Message {
 #[test]
 fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     // A truncated person's database, in front of the site's with its lock.
     let user = places.dconf.config.join("dconf/user");
@@ -762,7 +762,7 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
 #[test]
 fn a_profile_that_cannot_be_read_is_served_as_the_defaults_and_said() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let places = places(home.path());
     std::fs::write(
         places.dconf.system.join("profile/user"),
@@ -788,7 +788,7 @@ fn a_profile_that_cannot_be_read_is_served_as_the_defaults_and_said() {
 #[test]
 fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     places.schemas = home.path().join("nothing");
     let portal = serving(&bus, places);
@@ -877,7 +877,7 @@ fn trash_file(client: &mut Connection, file: OwnedFd) -> Value {
 #[test]
 fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     let path = document(home.path(), "report one.pdf");
@@ -921,7 +921,7 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
 #[test]
 fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
     // Opened for writing alone.
@@ -955,7 +955,7 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
 #[test]
 fn a_caller_that_cannot_be_told_is_refused_and_said() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     // Processes whose control groups cannot be read.
     places.processes = home.path().join("no processes");
@@ -982,7 +982,7 @@ fn a_caller_that_cannot_be_told_is_refused_and_said() {
 #[test]
 fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     // The unit the image names an app's by, as the image writes it.
     let app = atomos_peer::unit::app_unit("org.x");
@@ -1022,7 +1022,7 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
 #[test]
 fn a_program_started_from_a_terminal_is_the_host() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     // The shell's own unit, which the Console's host service starts in the
     // apps' slice: what runs in it may do all the person may (Q-575).
@@ -1050,7 +1050,7 @@ fn a_program_started_from_a_terminal_is_the_host() {
 #[test]
 fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
     let mut bus = Bus::start("portal");
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     // A scope systemd-run started in the apps' slice: no app's own unit.
     places.processes = running_in(home.path(), "app.slice/app-org.x.slice/run-u7.scope");
@@ -1102,7 +1102,7 @@ fn a_sender_the_bus_no_longer_knows_is_not_told() {
 
 #[test]
 fn damaged_schemas_are_said_and_the_settings_portal_not_served() {
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let mut places = places(home.path());
     places.schemas = home.path().join("gschemas.compiled");
     std::fs::write(&places.schemas, "damaged").expect("written");
@@ -1159,7 +1159,7 @@ fn text(value: &Value) -> String {
 #[test]
 #[ignore = "an oracle: needs the pinned gsettings and its dconf back end, and unshare, and the mechanism stage runs it"]
 fn every_key_reads_as_gsettings_reads_it() {
-    let home = directory();
+    let home = atomos_testkit::directory!();
     let config = home.path().join("config");
     std::fs::create_dir_all(config.join("dconf")).expect("made");
     std::fs::copy(fixture("user.db"), config.join("dconf/user")).expect("copied");

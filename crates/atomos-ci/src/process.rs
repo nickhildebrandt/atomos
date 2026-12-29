@@ -1403,7 +1403,7 @@ mod tests {
         // read before the reaping is the program's own stat line, and its
         // waited-for child's time is counted in it, not in any other
         // program this one waits for.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         let busy = "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done";
         let mut started = Program::new("/bin/sh")
@@ -1455,7 +1455,7 @@ mod tests {
         // `Program::start`'s contract -- standard input closed after what
         // `input` gave -- and the wait's: a program that does not read is
         // not held by its writer.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         let log = std::fs::File::create(&path).expect("made");
         let mut started = Program::new("/bin/sh")
@@ -1500,7 +1500,7 @@ mod tests {
             Ok(3)
         );
         // The program and one it started, whose number it leaves behind.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let left = directory.path().join("left");
         let hang = format!(
             "sleep {0} & echo $! > {1}; sleep {0}",
@@ -1609,8 +1609,13 @@ mod tests {
     /// `script` started by `/bin/sh` with its output in a log of the
     /// test's own, once it said `ready`: the program, and the log's
     /// directory, removed when it is dropped.
-    fn ready(script: &str) -> (Started, tempfile::TempDir) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn ready(
+        script: &str,
+    ) -> (
+        Started,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         let log = std::fs::File::create(&path).expect("made");
         let started = Program::new("/bin/sh")
@@ -1755,7 +1760,7 @@ mod tests {
     /// program meets.
     #[test]
     fn a_program_that_ended_past_its_deadline_overran_however_late_the_look() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         let past = Duration::from_millis(300);
         for (program, within, sleep) in [
@@ -1792,7 +1797,7 @@ mod tests {
     /// where the end is learnt, and the program's own status.
     #[test]
     fn a_watcher_s_panic_reaches_whatever_learns_the_end() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         let mut started = Program::new("/bin/true")
             .start(&log, None)
@@ -2032,7 +2037,7 @@ mod tests {
 
     #[test]
     fn a_started_program_is_waited_for_and_one_without_a_group_is_signalled_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         let mut started = Program::new("/bin/sh")
             .args(["-c", "exit 4"])
@@ -2134,7 +2139,7 @@ mod tests {
     #[test]
     fn the_run_s_mask_is_022() {
         fixed_mask();
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("made");
         std::fs::write(&path, "").expect("written");
         let mode = std::os::unix::fs::PermissionsExt::mode(
@@ -2175,7 +2180,7 @@ mod tests {
 
     #[test]
     fn a_job_s_log_is_read_as_it_grows() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("log");
         let log = std::fs::File::create(&path).expect("made");
         let jobserver = jobserver::Client::new(2).expect("a jobserver");
@@ -2207,7 +2212,7 @@ mod tests {
             atomos_error::said(&error),
             "/nonexistent/program could not be started: No such file or directory (os error 2)"
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         assert!(matches!(
             Program::new("/nonexistent/program").start(&log, None),
@@ -2289,7 +2294,7 @@ mod tests {
         let head = format!("the run's temporary files: {}, on ", directory.display());
         assert!(said.starts_with(&head), "{said}");
         // One that is not there is said so.
-        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        let gone = atomos_testkit::directory!();
         let said = lying(&gone.path().join("gone"));
         assert!(said.starts_with("which could not be opened: "), "{said}");
     }

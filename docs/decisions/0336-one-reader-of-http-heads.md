@@ -1,6 +1,6 @@
 # 0336 -- One reader and writer of HTTP/1.1's heads
 
-**Date:** 2026-12-24 · **Status:** amended; accepted 2026-12-24, the
+**Date:** 2026-12-24 · **Status:** amended 2026-12-26 and 2026-12-28; accepted 2026-12-24, the
 implementation details of roadmap M3.238, decided by the developer
 session within §4, §5a and §5d rule 28 and the brief `httpheads`
 (archreview-r6 R6-10), which left the crate's place and the adoption of
@@ -153,3 +153,31 @@ request's target holds the characters a URI holds (RFC 3986 section 2):
 the visible ones no URI holds -- `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`,
 `}` -- and a fragment's `#` are refused as `Error::Target`, stricter
 than hyper, which refuses `<`, `>` and `` ` `` alone.
+
+## Amended 2026-12-28: the reference recorded, not linked (D-20261227-1953)
+
+The owner dropped the tests' small foreign parts (D-20261227-1953):
+`httparse` is a development dependency of no crate any more, refused to
+every member by the bans; it stays in the lock beneath ureq-proto alone.
+Its place in the tests is taken by two references independent of atomos:
+
+- **llhttp's published suite** (v9.5.0, MIT, `tests/llhttp.rs`): all 196
+  strict-mode cases of HTTP/1.1 messages, each message's head, end and
+  content compared; each of the 42 differences -- 33 stricter readings
+  of this record, the method `MKCOLA` taken as the token it is (RFC 9110
+  section 9.1), and 8 heads taken whose framing or target the message
+  then refuses -- named by case in the test.
+- **httparse's answers, recorded** (1.10.1, `tests/recorded.rs`): 4,096
+  requests, responses and chunk lines each, drawn as the former property
+  tests drew them and shaped by RFC 9112's grammar with one fault each,
+  recorded once by the recipe in `tests/fixtures/recorded/make-fixtures.rs`
+  outside the workspace. Wherever this reader takes a head, httparse took
+  the same one; where it refuses one httparse took, the refusal is a
+  stricter reading above, shown by the very line it names.
+
+One stricter reading is named here that this record did not name: the
+response reader passes over no empty line before a status line, where
+httparse and llhttp pass over any; RFC 9112 section 2.2 asks the passing
+over only of a server reading a request. The Measurement above was taken
+by `tests/reference.rs`, which is gone with httparse; the speed against
+httparse is measurement 0443's.

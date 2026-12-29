@@ -272,10 +272,7 @@ fn a_journal_left_unsized_takes_journald_s_own_share() {
 #[ignore = "an oracle: needs the pinned systemd-journald, and unshare, and the mechanism stage runs it"]
 fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
     let said = |files: &[(&str, String)]| -> String {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-journald-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         for (name, text) in files {
             std::fs::write(directory.join(name), text).expect("written");

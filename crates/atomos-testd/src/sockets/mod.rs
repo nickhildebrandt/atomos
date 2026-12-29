@@ -2339,7 +2339,7 @@ mod tests {
         said("the round", &claims);
         // A serial line there: the lines are on it, the inventory's header
         // first.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let serial = directory.path().join("ttyS0");
         std::fs::write(&serial, "").expect("a line to say it on");
         super::said_to("the round", &claims, &serial);
@@ -2367,7 +2367,7 @@ mod tests {
         reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
     )]
     fn the_lines_are_written_a_line_a_write_each_bounded() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("serial");
         let whole = "x".repeat(super::LINE);
         let longer = "y".repeat(super::LINE + 1);

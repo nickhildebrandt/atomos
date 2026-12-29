@@ -13,8 +13,9 @@ crates.io's `ureq-proto-0.7.2.crate`, SHA-256
 in, restructured and held to atomos's rules, as decision 0395 records on
 the owner's decision D-20261226-1648 (roadmap M4.225). Its heads are not:
 they are read and written by the crate's own reader (decision 0336), and
-ureq-proto's reader, `httparse`, is the tests' reference only. ureq-proto
-is named here as the origin only; the code is atomos's own, held to
+ureq-proto's reader, `httparse`, is not taken: the tests hold the crate to
+llhttp v9.5.0's cases and to httparse 1.10.1's recorded answers (below).
+ureq-proto is named here as the origin only; the code is atomos's own, held to
 atomos's whole standard, and compatible with nothing upstream. Upstream is
 watched: the CI driver (`cargo xtask adopted`) fails the `deps` stage where
 an advisory names the version followed (the manifest's `follows`), and the
@@ -668,6 +669,16 @@ C's examples are atomos's own tests besides:
 - `h2:src/hpack/test/fixture.rs` -> `src/http2/hpack/tests.rs` -- 382, a story each, of twelve implementations: all ported, one test an implementation, every story carried (`## Licence`, HPACK's test stories)
 - `h2:src/hpack/test/fuzz.rs` -> `src/http2/hpack/tests.rs` -- 2: one ported as a property test; `hpack_fuzz_seeded` is commented out upstream
 - `h2` documentation examples: 41 -- none ported as a doc test: `src/client.rs`'s 21, `src/server.rs`'s 16 and `src/share.rs`'s 3 drive h2's asynchronous handles (`SendRequest`, `SendStream`, `Connection` as a future) on Tokio, which the module does not take, and `src/frame/mod.rs`'s one, marked `ignore`, shows a macro h2 does not export; the eight other fenced blocks of the files followed -- `src/lib.rs`'s manifest, `src/hpack/decoder.rs`'s five layouts and the diagrams of `src/proto/streams/flow_control.rs` and `src/proto/streams/state.rs` -- are text, no doc test; a connection's whole exchanges are held by `tests/http2/`
+
+### Beyond upstream
+
+Two tests have no upstream counterpart. `tests/llhttp.rs` holds the crate
+to llhttp v9.5.0's cases of HTTP/1.1 messages (commit 51a7cb1fbc, MIT,
+Copyright (c) 2018 Fedor Indutny), kept in `tests/fixtures/llhttp/` with
+its `LICENSE` and `SHA256SUMS`. `tests/recorded.rs` holds it to the answers
+httparse 1.10.1 (MIT OR Apache-2.0) gave over a seeded corpus of atomos's
+own, recorded in `tests/fixtures/recorded/` by the recipe in
+`make-fixtures.rs` beside them; httparse is no dependency of the crate.
 
 ## Names
 

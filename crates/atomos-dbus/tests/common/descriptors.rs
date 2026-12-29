@@ -8,7 +8,7 @@ use std::os::fd::OwnedFd;
 
 /// A descriptor of a file holding `contents`, at its start.
 pub(crate) fn file(contents: &[u8]) -> OwnedFd {
-    let mut file = tempfile::tempfile().expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     file.write_all(contents).expect("written");
     file.rewind().expect("rewound");
     file.into()

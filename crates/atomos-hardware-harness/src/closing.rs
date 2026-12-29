@@ -1116,7 +1116,7 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(split.own(), 56_400_000);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[(2290, "/usr/bin/atomos-files", FILES)]);
         assert_eq!(
             whole.said(&machine),
@@ -1347,7 +1347,7 @@ pub(crate) mod tests {
         }
         lines.sort_by_key(|line| line.0);
         let whole = closing_of(&lines).expect("split");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(
             directory.path(),
             &[
@@ -1439,7 +1439,7 @@ pub(crate) mod tests {
         lines.extend(slept(written - 12_000, "atomos-files", 2290, &WRITING));
         lines.sort_by_key(|line| line.0);
         let whole = closing_of(&lines).expect("split");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[(2290, "/usr/bin/atomos-files", FILES)]);
         assert!(
             whole
@@ -1462,7 +1462,7 @@ pub(crate) mod tests {
             })
             .collect();
         let whole = closing_of(&lines).expect("split");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[]);
         assert!(
             whole.said(&machine).contains(
@@ -1505,7 +1505,7 @@ pub(crate) mod tests {
             .filter(|line| !line.4.contains("prev_state=D") && !line.4.starts_with("<stack"))
             .collect();
         let whole = closing_of(&lines).expect("split");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[(2290, "/usr/bin/atomos-files", FILES)]);
         assert!(
             whole.said(&machine).ends_with(
@@ -1559,7 +1559,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_sleep_after_its_entry_is_measured_apart_with_its_sync_or_said_missing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[]);
         let entered = LID + FAST.iter().sum::<i64>();
         // A slow sync, as the test laptop's slow closings were: the
@@ -1679,7 +1679,7 @@ pub(crate) mod tests {
                 "freeze PID 1 wrote under /user.slice before suspend_enter"
             ))
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(
             whole.said(&running(directory.path(), &[])),
             "its phases were not split: its trace holds no freeze PID 1 wrote under /user.slice \
@@ -1785,7 +1785,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_kernel_had_not_yet_written_is_read_from_its_memory_s_account() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = running(directory.path(), &[]);
         let unread = unwritten(&machine).expect_err("no account");
         assert!(matches!(unread, Unread::Machine(_)), "{unread:?}");

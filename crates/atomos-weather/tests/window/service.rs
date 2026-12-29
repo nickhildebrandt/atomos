@@ -90,7 +90,7 @@ pub(crate) struct Fake {
     /// Whether it has ended: its listener's thread, woken, ends.
     ended: Arc<AtomicBool>,
     /// The socket's directory, removed when it ends.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// The fake of the process, started the first time it is asked for.

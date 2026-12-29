@@ -115,13 +115,6 @@ mod tests {
 
     use super::{Unhandable, packed_by, written};
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-handed-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_text_is_handed_packed_and_read_back_as_it_was() {
         // Requirement: what the machine reads is the text the test wrote,
@@ -129,7 +122,7 @@ mod tests {
         // equivalence partitions -- empty, one line, the size of the
         // flagship's claims. Oracle: the round trip through the machine's
         // own reader, and the files' modes.
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let claims = (0..3000).fold(String::new(), |mut claims, line| {
             writeln!(
                 claims,
@@ -168,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_file_handed_again_is_made_anew_with_its_own_mode() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let first = written(directory.path(), "logins", "one\n").expect("handed");
         std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o644)).expect("widened");
         let again = written(directory.path(), "logins", "two\n").expect("handed again");
@@ -186,7 +179,7 @@ mod tests {
         // Requirement: the host hands nothing the machine would refuse past
         // its bound. Technique: boundary -- the bound and one past it.
         // Oracle: the error, no packed file, and the machine's reader.
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let long = "a".repeat(MOST + 1);
         let Err(why) = written(directory.path(), "claims", &long) else {
             panic!("a text past the bound was handed");
@@ -225,7 +218,7 @@ mod tests {
                 6
             }
         }
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let Err(why) = packed_by(directory.path(), "claims", "x", &Refusing) else {
             panic!("packed by a compressor that refuses");
         };
@@ -243,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_place_that_cannot_be_written_is_said() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let nowhere = directory.path().join("gone");
         let Err(why) = written(&nowhere, "claims", "x") else {
             panic!("written nowhere");

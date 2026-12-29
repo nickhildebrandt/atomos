@@ -54,7 +54,7 @@ mod tests {
     fn bytes_and_a_file_are_digested_as_fips_180_4_answers_and_a_missing_file_is_said() {
         assert_eq!(of_bytes(b"abc"), ABC);
         assert_eq!(of_bytes(b""), EMPTY);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let abc = directory.path().join("abc");
         std::fs::write(&abc, "abc").expect("written");
         assert_eq!(of_file(&abc).expect("digested"), ABC);

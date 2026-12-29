@@ -188,7 +188,10 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
 #[test]
 #[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare, timeout, mkfifo and cat, and the mechanism stage runs it"]
 fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
-    let scratch = tempfile::tempdir().expect("a directory of the test's own");
+    let scratch = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let fifo = scratch.path().join("left");
     let made = atomos_testkit::run::Run::new("mkfifo")
         .args([&fifo])

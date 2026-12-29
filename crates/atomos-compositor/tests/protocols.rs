@@ -467,7 +467,10 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
     const FORGED: &str = "org.example\nATOMOS_FORGED=1\x1b[2J\u{202e}";
     let mut world = World::new(60_000);
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let mut sockets = Vec::new();
     let mut launcher = world.shell(ShellRole::Launcher);
     // The first names no app; the second names one whose id would break
@@ -548,7 +551,10 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
 fn a_launcher_s_security_context_serves_sandboxed_clients_until_it_hangs_up() {
     let mut world = World::new(60_000);
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let path = directory.path().join("app.socket");
     let listener = UnixListener::bind(&path).expect("a listening socket");
     let (close_read, close_write) = std::io::pipe().expect("a pipe");

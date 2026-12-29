@@ -628,7 +628,7 @@ pub(crate) mod tests {
     /// each written back.
     #[test]
     fn a_file_missing_or_changed_is_found_and_written_back_and_then_nothing_is() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         let first = generate(root, every()).expect("generated");
@@ -695,7 +695,7 @@ pub(crate) mod tests {
     /// of none).
     #[test]
     fn the_generators_named_run_alone_and_a_name_of_none_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         let vocabulary = ["vocabulary".to_owned()];
@@ -727,7 +727,7 @@ pub(crate) mod tests {
     /// writes that no row names, a row of a file it does not write).
     #[test]
     fn a_registry_that_disagrees_with_the_generators_is_refused_before_anything_is_written() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         let rows = super::tests::ROWS
@@ -760,7 +760,7 @@ pub(crate) mod tests {
     /// mark.
     #[test]
     fn a_generator_that_cannot_read_its_inputs_fails_the_command() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         std::fs::write(root.join("docs/requirements.md"), "# Requirements\n").expect("written");
@@ -815,7 +815,7 @@ pub(crate) mod tests {
     /// A file that cannot be written fails the command, saying which.
     #[test]
     fn a_file_that_cannot_be_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         workspace(root);
         // A file where the vocabulary's directory goes: no directory is

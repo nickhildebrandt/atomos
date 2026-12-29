@@ -43,9 +43,7 @@ fn a_machine_with_no_store_and_no_sysroot_lays_one_as_its_pins_in_one_step() {
     // Technique: an empty store and no sysroot, the real recipe and the
     // real archive. Oracle: every component's pin, by every file's
     // SHA-256, and what the program said it did.
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let (cache, sysroot) = (
         directory.path().join("cache"),
         directory.path().join("sysroot"),

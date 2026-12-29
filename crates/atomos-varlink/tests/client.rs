@@ -144,7 +144,7 @@ fn descriptors_go_with_a_call_and_come_back_with_its_reply() {
         file.write_all(b"written by the server").expect("written");
         vec![(Reply::new(Map::new()), vec![OwnedFd::from(file)])]
     });
-    let file = tempfile::tempfile().expect("a file");
+    let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     let answer = client
         .call(
             &Call::new("org.example.Thing.Write", Map::new()),
@@ -223,10 +223,7 @@ fn a_call_where_a_reply_was_awaited_is_refused() {
 
 #[test]
 fn a_service_not_there_cannot_be_connected_to() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-varlink-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     // Through the directory's open descriptor, as its own path may be
     // longer than a socket's address holds where the checkout lies deep.
     let open = File::open(directory.path()).expect("the directory");

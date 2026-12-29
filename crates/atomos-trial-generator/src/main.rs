@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn on_a_counted_boot_each_unit_that_stops_the_machine_is_given_the_drop_in_and_no_other() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(
             &at.path().join("root"),
             &["atomos_20261223t0800z+2-1.efi"],
@@ -577,7 +577,7 @@ mod tests {
         // it, the kernel's log, as one record. Technique: equivalence
         // partitioning -- a log that takes the line, and none. Oracle: the
         // log's bytes.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let log = at.path().join("kmsg");
         std::fs::write(&log, "").expect("written");
         assert!(said(&log, Priority::Info, "laid"));
@@ -618,7 +618,7 @@ mod tests {
                 Priority::Critical,
             ),
         ] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_testkit::directory!();
             let machine = machine(&at.path().join("root"), ukis, counted, setup);
             let output = at.path().join("generator");
             let laid = laid(&machine, &output).expect("laid");
@@ -657,7 +657,7 @@ mod tests {
                 "its file has been renamed",
             ),
         ] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_testkit::directory!();
             let machine = machine(&at.path().join("root"), &[uki], true, false);
             put(
                 &machine.root,
@@ -709,7 +709,7 @@ mod tests {
                 0,
             ),
         ] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_testkit::directory!();
             let machine = machine(&at.path().join("root"), ukis, true, false);
             put(
                 &machine.root,
@@ -740,7 +740,7 @@ mod tests {
     fn a_version_marked_good_or_an_older_one_with_tries_is_a_try_left() {
         // The version before, marked good, counts none: a start again
         // starts it.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(
             &at.path().join("root"),
             &["atomos_20261223t0800z+0-3.efi", "atomos_20261222t0800z.efi"],
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn an_esp_that_does_not_read_is_taken_to_have_a_try_left_and_said() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(&at.path().join("root"), &[], true, false);
         std::fs::remove_dir_all(at.path().join("root/efi")).expect("removed");
         let output = at.path().join("generator");
@@ -774,7 +774,7 @@ mod tests {
 
     #[test]
     fn a_variable_that_names_no_file_is_no_count() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(&at.path().join("root"), &[], false, false);
         put(
             &machine.root,
@@ -786,7 +786,7 @@ mod tests {
 
     #[test]
     fn an_image_without_what_it_lays_over_lays_nothing_and_fails_naming_the_file() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let root = at.path().join("root");
         let machine = machine(&root, &["atomos_20261223t0800z+2-1.efi"], true, false);
         std::fs::remove_file(root.join(slot::RESCUED_ON_TRIAL)).expect("removed");
@@ -812,7 +812,7 @@ mod tests {
 
     #[test]
     fn a_drop_in_that_cannot_be_written_fails_the_generator() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let machine = machine(
             &at.path().join("root"),
             &["atomos_20261223t0800z+2-1.efi"],

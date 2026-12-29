@@ -973,10 +973,7 @@ fn a_message_that_cannot_be_one_is_refused_for_what_it_is() {
 /// What `sqv` -- the verifier apt runs -- says of a message: whether it holds,
 /// and the text it authenticates.
 fn sqv(message: &[u8]) -> (bool, String) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-sqv-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let work = temporary.path();
     let (signed, out) = (work.join("InRelease"), work.join("out"));
     std::fs::write(&signed, message).expect("written");
@@ -1017,10 +1014,7 @@ fn gpgv(message: &[u8]) -> bool {
 /// Whether `program` -- `gpgv` or `sqv` -- says the clear-signed `message`
 /// holds under the key file `keyring`.
 fn holds_by(program: &str, keyring: &Path, message: &[u8]) -> bool {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-oracle-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let (signed, out) = (
         temporary.path().join("signed"),
         temporary.path().join("out"),
@@ -1041,10 +1035,7 @@ fn holds_by(program: &str, keyring: &Path, message: &[u8]) -> bool {
 
 /// Whether `sqv` and `gpgv` say `signature` holds over `data`, detached.
 fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-detached-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let work = temporary.path();
     let (file, signed) = (work.join("Release"), work.join("Release.gpg"));
     std::fs::write(&file, data).expect("written");

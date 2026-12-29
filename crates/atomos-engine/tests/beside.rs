@@ -196,7 +196,7 @@ fn a_step_is_expected_to_hold_at_least_its_room_and_the_tree_every_room() {
     }
     let ran = Arc::new(Mutex::new(BTreeMap::new()));
     let registry = chain_registry(&ran);
-    let directory = tempfile::tempdir().expect("a directory for the cache");
+    let directory = atomos_testkit::directory!();
     let cache = Cache::at(directory.path()).expect("a usable cache");
     let more = Expected {
         microseconds: 5,
@@ -286,7 +286,7 @@ proptest! {
         let oracle = chain_registry(&Arc::new(Mutex::new(BTreeMap::new())));
         let registry = chain_registry(&ran);
         let plans: Vec<Plan> = machines.iter().map(|summaries| plan_of(summaries)).collect();
-        let directory = common::directory("beside");
+        let directory = atomos_testkit::directory!();
         let budget = Budget { cores, memory_bytes };
         // Each step's cost one of `costs`, picked by its summary.
         let expected: Expectations = (machines.iter().flatten())
@@ -318,7 +318,7 @@ fn two_machines_of_the_same_steps_run_each_once_and_take_it_from_the_cache() {
     let ran = Arc::new(Mutex::new(BTreeMap::new()));
     let registry = chain_registry(&ran);
     let plan = plan_of(&["a".to_owned(), "ab".to_owned()]);
-    let directory = common::directory("twice");
+    let directory = atomos_testkit::directory!();
     let budget = Budget {
         cores: 1,
         memory_bytes: u64::MAX,
@@ -357,7 +357,7 @@ fn a_failed_step_stops_the_steps_of_every_other_machine_not_yet_started() {
         plan_of(&[FAILING.to_owned()]),
         plan_of(&["a".to_owned(), "ab".to_owned()]),
     ];
-    let directory = common::directory("stopped");
+    let directory = atomos_testkit::directory!();
     let expected: Expectations = [(
         ("chain".to_owned(), FAILING.to_owned()),
         Expected {
@@ -411,7 +411,7 @@ fn a_step_taken_whose_result_is_kept_is_restored_in_its_turn() {
     let ran = Arc::new(Mutex::new(BTreeMap::new()));
     let registry = chain_registry(&ran);
     let plan = plan_of(&["a".to_owned(), "ab".to_owned()]);
-    let directory = common::directory("kept-after");
+    let directory = atomos_testkit::directory!();
     // The second step's result kept, the first's not: as a cache whose
     // first entry was collected.
     let mut tree = Rootfs::new();

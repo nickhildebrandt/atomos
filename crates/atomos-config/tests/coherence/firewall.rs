@@ -2,44 +2,43 @@
 
 //! The firewall against the networks it names.
 
-use indoc::indoc;
-
 use super::accepts_on;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
 /// The project: a network the machine runs, `private`; one it dials,
 /// `external`; and the internet's, `wan`.
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: private
-        range: 192.168.10.0/24
-        vlan: 170
-      - name: external
-        internet: none
-      - name: wan
-        internet: exposed
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: private\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 170\n",
+    "  - name: external\n",
+    "    internet: none\n",
+    "  - name: wan\n",
+    "    internet: exposed\n",
+);
 
-const LAN_AND_UPLINK: &str = indoc! {"
-    networks:
-      - network: private
-        role: provider
-      - network: external
-        pppoe:
-          username: ISP-user
-          password: vault:pppoe-isp
-      - network: wan
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-"};
+const LAN_AND_UPLINK: &str = concat!(
+    "networks:\n",
+    "  - network: private\n",
+    "    role: provider\n",
+    "  - network: external\n",
+    "    pppoe:\n",
+    "      username: ISP-user\n",
+    "      password: vault:pppoe-isp\n",
+    "  - network: wan\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 /// Wraps a firewall body in the surrounding blocks. The body is dedented and
-/// re-indented here so that a fixture written with `indoc!` and one written as
-/// a plain literal end up the same -- getting that right per fixture is how
-/// the last three of these tests failed.
+/// re-indented here so that a fixture written from its first column, one
+/// `concat!` literal per line, and one written indented in a single plain
+/// literal end up the same -- getting that right per fixture is how the last
+/// three of these tests failed.
 fn fw(body: &str) -> String {
     let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
     let common = lines
@@ -205,13 +204,13 @@ fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
 fn the_same_permission_twice_is_refused() {
     let c = expect_contradiction_on(
         PROJECT,
-        &fw(indoc! {"
-          routes:
-            - from: private
-              to: external
-            - from: private
-              to: external
-    "}),
+        &fw(concat!(
+            "routes:\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "  - from: private\n",
+            "    to: external\n",
+        )),
     );
     assert!(c.problem.contains("permitted twice"), "{}", c.problem);
 }
@@ -222,12 +221,12 @@ fn a_port_twice_in_one_entry_is_refused() {
     // the reader of the file would wonder which of the two was meant.
     let c = expect_contradiction_on(
         PROJECT,
-        &fw(indoc! {"
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/443, udp/443, tcp/0443]
-    "}),
+        &fw(concat!(
+            "routes:\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "    ports: [tcp/443, udp/443, tcp/0443]\n",
+        )),
     );
     assert_eq!(c.primary.field, "firewall.routes.ports");
     assert!(
@@ -241,15 +240,15 @@ fn a_port_twice_in_one_entry_is_refused() {
 fn an_entry_that_carries_every_port_of_another_is_the_same_permission_twice() {
     let c = expect_contradiction_on(
         PROJECT,
-        &fw(indoc! {"
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/80, tcp/443]
-            - from: private
-              to: external
-              ports: [tcp/443]
-    "}),
+        &fw(concat!(
+            "routes:\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "    ports: [tcp/80, tcp/443]\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "    ports: [tcp/443]\n",
+        )),
     );
     assert!(c.problem.contains("permitted twice"), "{}", c.problem);
     assert!(c.remedy.contains("every port"), "{}", c.remedy);
@@ -261,16 +260,16 @@ fn the_same_pair_on_other_ports_is_one_entry_and_said_to_be() {
     // entry with both ports says the same, and the remedy says so.
     let c = expect_contradiction_on(
         PROJECT,
-        &fw(indoc! {"
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/80]
-            - from: private
-              to: external
-              ports: [tcp/443]
-              rate: 100/s
-    "}),
+        &fw(concat!(
+            "routes:\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "    ports: [tcp/80]\n",
+            "  - from: private\n",
+            "    to: external\n",
+            "    ports: [tcp/443]\n",
+            "    rate: 100/s\n",
+        )),
     );
     assert!(
         c.problem.contains("is written as two entries"),
@@ -321,15 +320,15 @@ fn a_port_number_is_just_a_number() {
 fn a_machine_that_runs_no_network_cannot_route() {
     let c = expect_contradiction_on(
         "networks:\n  - name: office\n    internet: none\n  - name: home\n    internet: none\n",
-        indoc! {"
-        networks:
-          - network: office
-          - network: home
-        firewall:
-          routes:
-            - from: office
-              to: home
-    "},
+        concat!(
+            "networks:\n",
+            "  - network: office\n",
+            "  - network: home\n",
+            "firewall:\n",
+            "  routes:\n",
+            "    - from: office\n",
+            "      to: home\n",
+        ),
     );
     assert!(
         c.problem.contains("runs no network of its own"),
@@ -341,49 +340,49 @@ fn a_machine_that_runs_no_network_cannot_route() {
 
 #[test]
 fn a_full_router_configuration_is_accepted() {
-    let project = indoc! {"
-        domain: office.example.com
-        networks:
-          - name: private
-            range: 192.168.10.0/24
-            subdomain: lan
-            vlan: 10
-            dhcp: 192.168.10.100-192.168.10.200
-          - name: external
-            internet: exposed
-    "};
+    let project = concat!(
+        "domain: office.example.com\n",
+        "networks:\n",
+        "  - name: private\n",
+        "    range: 192.168.10.0/24\n",
+        "    subdomain: lan\n",
+        "    vlan: 10\n",
+        "    dhcp: 192.168.10.100-192.168.10.200\n",
+        "  - name: external\n",
+        "    internet: exposed\n",
+    );
     accepts_on(
         project,
-        indoc! {"
-        networks:
-          - network: private
-            role: provider
-          - network: external
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-        firewall:
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/443, tcp/80]
-              rate: 1000/s
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "},
+        concat!(
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "    pppoe:\n",
+            "      username: ISP-user\n",
+            "      password: vault:pppoe-isp\n",
+            "firewall:\n",
+            "  routes:\n",
+            "    - from: private\n",
+            "      to: external\n",
+            "      ports: [tcp/443, tcp/80]\n",
+            "      rate: 1000/s\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
 }
 
 #[test]
 fn a_firewall_route_with_no_networks_at_all_says_so() {
-    let c = expect_contradiction(indoc! {"
-        firewall:
-          routes:
-            - from: private
-              to: external
-    "});
+    let c = expect_contradiction(concat!(
+        "firewall:\n",
+        "  routes:\n",
+        "    - from: private\n",
+        "      to: external\n",
+    ));
     assert!(
         c.remedy.contains("no networks are declared at all"),
         "{}",

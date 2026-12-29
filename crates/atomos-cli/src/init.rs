@@ -760,14 +760,6 @@ mod tests {
         secure_boot_keys,
     };
 
-    /// A directory of the test's own.
-    fn scratch(prefix: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -800,7 +792,7 @@ mod tests {
                 (false, true) => end.to_owned(),
                 (false, false) => end.repeat(2),
             };
-            let directory = scratch("atomos-init-agents-kept-");
+            let directory = atomos_testkit::directory!();
             let file = directory.path().join("AGENTS.md");
             std::fs::write(&file, &before).unwrap();
             let planned = agents_planned(&file).unwrap();
@@ -826,7 +818,7 @@ mod tests {
         // written where none is, added to a person's in their line ends.
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = scratch("atomos-init-agents-");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("AGENTS.md");
         // Nothing there: atomos's alone.
         assert_eq!(agents_planned(&file).unwrap(), Agents::Written);
@@ -896,7 +888,7 @@ mod tests {
         // read beyond a file, and what the agents then go without said.
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = scratch("atomos-init-agents-left-");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("AGENTS.md");
         // A link, which may lead out of the project: left, and so is what
         // it leads to -- said where that says it already.
@@ -992,10 +984,7 @@ mod tests {
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-unmade-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         std::fs::create_dir_all(root.join(".gitignore")).unwrap();
         // A directory where the file goes is no file to read, nor to add to.
@@ -1068,10 +1057,7 @@ mod tests {
     fn the_pcr_policy_key_is_made_once_and_kept_after() {
         // Decision 0065: init makes the first machine's, so that no build
         // has to; one there already is kept as it is.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-policy-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let keys = temporary.path().join("office");
         keys_directory(&keys).unwrap();
         assert_eq!(

@@ -1272,7 +1272,7 @@ mod tests {
     /// answers).
     #[test]
     fn this_machine_is_looked_at_through_its_files() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, "text").expect("written");
         let link = directory.path().join("link");
@@ -1291,7 +1291,7 @@ mod tests {
     /// missing list is an error naming it).
     #[test]
     fn the_repository_s_lists_are_read_and_none_where_no_oracle_stage_runs() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         assert_eq!(
             undeclared_here(root, &[], &[Stage::Affected]).expect("nothing read"),

@@ -58,10 +58,10 @@ fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
     reason = "the test's connection to the program, read by the standard library's read_to_end, which makes an interrupted read again; a program that never closes it fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
 )]
 fn served(failures: Failures) {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-login-")
-        .tempdir()
-        .expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("login").expect("a directory of the test's own");
     let socket = directory.path().join("socket");
     let kept = directory.path().join("attempts");
     // A stale socket of an earlier run is taken away.
@@ -190,7 +190,8 @@ fn a_command_line_not_as_it_is_to_be_is_refused() {
 
 #[test]
 fn a_socket_that_cannot_be_bound_is_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("login").expect("a directory of the test's own");
     // A directory with something in it where the socket belongs, and a
     // directory that is not there.
     std::fs::create_dir(directory.path().join("taken")).expect("made");

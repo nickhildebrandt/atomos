@@ -1128,7 +1128,7 @@ mod tests {
     /// every other combination asks the claims its file holds.
     #[test]
     fn a_start_both_unasked_and_deferred_is_refused_and_says_why() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let claims = directory.path().join("expectations");
         std::fs::write(&claims, "a claim\n").expect("written");
         let claims = claims.to_str().expect("a path in UTF-8");
@@ -1216,7 +1216,7 @@ mod tests {
     /// asked.
     #[test]
     fn the_line_asks_a_round_reboots_and_takes_each_command_off_a_booted_machine() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (systemctl, log) = (
             directory.path().join("systemctl"),
             directory.path().join("log"),
@@ -1364,7 +1364,7 @@ mod tests {
         // missing, so that its readings are said as `nothing` with why.
         // Oracle: docs/boot/testd.md -- the readings said just before the
         // summary, and the round's answers what they are without them.
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let measuring = crate::measured::Measuring::started(crate::measured::Places {
             processes: root.path().join("proc"),
             groups: root.path().join("cgroup"),
@@ -1738,10 +1738,7 @@ mod tests {
         // The address and the zone, and the certificate's and key's paths.
         type Told = Option<(String, String, Option<(String, String)>)>;
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-serve-dns-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let zone = temporary.path().join("zone");
         std::fs::write(&zone, ". 6 3600 00\n").expect("written");
         let zone = zone.to_string_lossy().into_owned();
@@ -1826,7 +1823,7 @@ mod tests {
 
     #[test]
     fn a_readout_on_the_line_says_the_table_the_network_or_each_part_s_memory() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join("nf_conntrack_count"), "3\n").expect("written");
         std::fs::write(directory.path().join("nf_conntrack_max"), "131072\n").expect("written");
         std::fs::write(directory.path().join("meminfo"), "MemTotal: 2 kB\n").expect("written");

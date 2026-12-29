@@ -444,7 +444,7 @@ fn traced_work(image: &std::fs::File) -> Result<(Vec<SystemCall>, Vec<u8>), Fail
 }
 
 fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut made = BTreeSet::new();
     for (what, bytes, refused) in reference() {
         let path = directory.path().join("image");
@@ -530,7 +530,7 @@ fn at_once() -> Duration {
 /// after its work ended was told as one that hangs, the strictest timeout
 /// later and without a cause (picturehang, 2026-12-24).
 fn the_probe_ends_its_work_as_the_thumbnailer_s_program_does() -> Result<(), Failed> {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("image");
     std::fs::write(&path, images::png(64, 48)).expect("the image written");
     let image = std::fs::File::open(&path).expect("the image opened");

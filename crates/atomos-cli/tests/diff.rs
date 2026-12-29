@@ -22,7 +22,7 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::{Administrator, Appointment, Day, PrivateKey};
 
-use common::{Workspace, copied};
+use common::copied;
 
 /// `atomos diff` of the project at `project` against `baseline` with
 /// `arguments`: whether it succeeded, what it answered on standard output
@@ -142,9 +142,10 @@ fn rewritten(file: &Path, from: &str, to: &str) {
 /// reaches what as the ruleset answers it (D-20261224-1434-18, -19, -1440; REQ-FIREWALL-218).
 #[test]
 fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_claims() {
-    let at = Workspace::new("diff-moved");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     let machine = project.join("served.atomos.yaml");
     rewritten(&machine, "TCP-LISTEN:8081", "TCP-LISTEN:8082");
     rewritten(&machine, "speaks: [tcp/8081]", "speaks: [tcp/8082]");
@@ -236,9 +237,10 @@ fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_c
 /// No change is said where there is none.
 #[test]
 fn a_project_compared_with_itself_changes_nothing_and_every_step_keeps_its_key() {
-    let at = Workspace::new("diff-same");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     let machines = machines_answered(&project, &baseline);
     let served = &machines[0];
     for part in ["steps", "decisions", "openings", "claims", "findings"] {
@@ -279,9 +281,10 @@ fn a_project_compared_with_itself_changes_nothing_and_every_step_keeps_its_key()
 /// bound by it, and it is no change of the project.
 #[test]
 fn what_a_build_wrote_beside_the_project_binds_both_sides_alike() {
-    let at = Workspace::new("diff-keys");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     // SSH on both: what the authority is trusted by.
     for side in [&baseline, &project] {
         let file = side.join("served.atomos.yaml");
@@ -314,9 +317,10 @@ fn what_a_build_wrote_beside_the_project_binds_both_sides_alike() {
 /// is compared, and the command fails at its end (the coordinator, 2026-12-25).
 #[test]
 fn a_machine_the_baseline_cannot_be_read_as_is_said_and_the_others_are_compared() {
-    let at = Workspace::new("diff-unreadable");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     for side in [&baseline, &project] {
         std::fs::copy(
             side.join("served.atomos.yaml"),
@@ -372,9 +376,10 @@ fn a_machine_the_baseline_cannot_be_read_as_is_said_and_the_others_are_compared(
 /// comparing it.
 #[test]
 fn a_baseline_with_a_key_since_lapsed_is_compared_not_refused() {
-    let at = Workspace::new("diff-lapsed");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     let file = baseline.join("atomos.project.yaml");
     let text = std::fs::read_to_string(&file).expect("read");
     std::fs::write(&file, format!("{text}\n{}", lapsed_entry())).expect("written");
@@ -407,9 +412,10 @@ fn a_baseline_with_a_key_since_lapsed_is_compared_not_refused() {
 /// A machine added to the project is new, everything of it added; one taken out is gone.
 #[test]
 fn a_machine_only_one_side_has_is_new_or_gone_and_everything_of_it_is_said() {
-    let at = Workspace::new("diff-machines");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     std::fs::copy(
         project.join("served.atomos.yaml"),
         project.join("second.atomos.yaml"),
@@ -468,9 +474,10 @@ fn a_machine_only_one_side_has_is_new_or_gone_and_everything_of_it_is_said() {
 /// file named as a project are refused, each saying why (§6).
 #[test]
 fn what_cannot_be_compared_is_refused_with_why() {
-    let at = Workspace::new("diff-refused");
-    let baseline = served_copied(&at, "baseline");
-    let project = served_copied(&at, "project");
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
+    let baseline = served_copied(at, "baseline");
+    let project = served_copied(at, "project");
     let (ok, _, said) = diffed(&project, &baseline, &["-m", "nobody"]);
     assert!(!ok);
     assert!(

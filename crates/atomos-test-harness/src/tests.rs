@@ -269,24 +269,145 @@ fn threads_of(line: &str, threads: Threads, count: usize) -> Vec<(usize, ThreadI
 }
 
 /// Verifies: REQ-TEST-857. Technique: partition (the target's `Main`, with
-/// and without a thread count asked; one thread asked). Oracle:
+/// and without a thread count asked). Oracle:
 /// specification (decision 0104: every test of a target that needs the
 /// main thread runs on it; libtest-mimic's
 /// `threads::check_test_on_main_thread`).
 #[test]
 fn the_main_thread_runs_every_test_where_it_must() {
     let main = std::thread::current().id();
-    for (line, threads) in [
-        ("", Threads::Main),
-        ("--test-threads 4", Threads::Main),
-        ("--test-threads 1", Threads::Asked),
-    ] {
+    for (line, threads) in [("", Threads::Main), ("--test-threads 4", Threads::Main)] {
         assert_eq!(
             threads_of(line, threads, 3),
             [(0, main), (1, main), (2, main)],
             "{line:?} on {threads:?}"
         );
     }
+}
+
+/// Verifies: REQ-TEST-857. Technique: partition (one thread asked, and
+/// several). Oracle: specification (libtest runs each test on a thread of
+/// its own named by the test, which a test's directory is named by, CONTRIBUTING
+/// §5d rule 31) -- each test on a thread of its own, none the calling
+/// one, named by its test.
+#[test]
+fn each_test_asked_runs_on_a_thread_of_its_own_named_by_it() {
+    let main = std::thread::current().id();
+    for line in ["--test-threads 1", "--test-threads 4"] {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let trials = (0..3)
+            .map(|index| {
+                let seen = Arc::clone(&seen);
+                Trial::test(format!("t{index}"), move || {
+                    let current = std::thread::current();
+                    seen.lock().unwrap_or_else(PoisonError::into_inner).push((
+                        index,
+                        current.id(),
+                        current.name().map(str::to_owned),
+                    ));
+                    Ok(())
+                })
+            })
+            .collect();
+        let (conclusion, _) = ran(line, Threads::Asked, trials);
+        assert_eq!(conclusion, counted(0, 3, 0, 0), "{line:?}");
+        let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        seen.sort_unstable_by_key(|(index, _, _)| *index);
+        let mut threads: Vec<ThreadId> = seen.iter().map(|(_, id, _)| *id).collect();
+        assert!(!threads.contains(&main), "{line:?}: {seen:?}");
+        threads.dedup();
+        assert_eq!(threads.len(), 3, "{line:?}: {seen:?}");
+        let names: Vec<Option<String>> = seen.into_iter().map(|(_, _, name)| name).collect();
+        assert_eq!(
+            names,
+            [
+                Some("t0".to_owned()),
+                Some("t1".to_owned()),
+                Some("t2".to_owned())
+            ],
+            "{line:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-TEST-857. Technique: partition (tests on the main
+/// thread: one that passes, one that panics, and the thread after them).
+/// Oracle: specification (a test run on the process's own thread is said
+/// as the running one, which its directory is named by, CONTRIBUTING §5d
+/// rule 31; libtest names each test's thread by it) -- each test's
+/// directory is named by the test, and once the run ended the thread's is
+/// named by the thread again.
+#[test]
+fn each_test_on_the_main_thread_is_said_as_the_running_one_and_names_its_directory() {
+    use atomos_syscall_process::temporary::{RunningTest, TemporaryDirectory};
+    let place = atomos_testkit::directory!();
+    let named = |place: &std::path::Path| {
+        let made = TemporaryDirectory::for_test_in(place).expect("made");
+        let file = made.path().file_name().expect("a name").to_string_lossy();
+        file.rsplit_once('-').expect("a name and a -").0.to_owned()
+    };
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let trials = ["suite::first", "second"]
+        .into_iter()
+        .map(|name| {
+            let seen = Arc::clone(&seen);
+            let place = place.path().to_owned();
+            Trial::test(name, move || {
+                seen.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push((RunningTest::name(), named(&place)));
+                assert!(name != "second", "it fails");
+                Ok(())
+            })
+        })
+        .collect();
+    let (conclusion, _) = ran("", Threads::Main, trials);
+    assert_eq!(conclusion, counted(0, 1, 1, 0));
+    assert_eq!(
+        *seen.lock().unwrap_or_else(PoisonError::into_inner),
+        [
+            (Some("suite::first".to_owned()), "first".to_owned()),
+            (Some("second".to_owned()), "second".to_owned()),
+        ]
+    );
+    assert_eq!(named(place.path()), "each_test_on_the_main_thread_is_");
+}
+
+/// A panic's payload that panics again as it goes: after its test's panic
+/// was caught, out of the test's thread.
+struct Loud;
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        panic!("a payload that panics as it goes");
+    }
+}
+
+/// Verifies: REQ-TEST-857. Technique: fault injection (a test's thread
+/// that cannot be started, as no stack of half the address space can be
+/// had; a panic that leaves the thread, its payload's as it goes). Oracle:
+/// specification (each fails the test, saying why, and the run goes on).
+#[test]
+fn a_test_whose_thread_fails_fails_saying_why() {
+    let unstarted = crate::ran_on(
+        std::thread::Builder::new().stack_size(usize::MAX / 2),
+        Box::new(|| Ok(())),
+    );
+    assert!(
+        matches!(&unstarted, crate::report::Outcome::Failed(Some(said))
+            if said.starts_with("the test's thread could not be started: ")),
+        "{unstarted:?}"
+    );
+    let trials = vec![
+        Trial::test("loud", || std::panic::panic_any(Loud)),
+        Trial::test("after", || Ok(())),
+    ];
+    let (conclusion, said) = ran("--test-threads 1", Threads::Asked, trials);
+    assert_eq!(conclusion, counted(0, 1, 1, 0));
+    assert!(
+        said.contains("---- loud ----\ntest panicked outside its body\n"),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-TEST-857. Technique: state transition (two tests each

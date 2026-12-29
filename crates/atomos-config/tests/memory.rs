@@ -407,10 +407,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     else {
         panic!("the person's claim is a command");
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-person-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let total = memory_total();
     let bytes = |share: u8| (as_systemd_writes(total, share)).to_string();

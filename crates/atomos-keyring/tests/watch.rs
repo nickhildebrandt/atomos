@@ -653,10 +653,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-keyring-unkept-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let pool = temporary.path().join("pool");
     std::fs::create_dir(&pool).expect("a directory");
     let mut kept = Kept::open(

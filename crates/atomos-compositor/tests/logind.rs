@@ -262,8 +262,10 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    let file = tempfile::NamedTempFile::new().expect("a file");
-    let refused = logind.take_device(file.path()).expect_err("a regular file");
+    let file_directory = atomos_testkit::directory!();
+    let file = file_directory.path().join("file");
+    std::fs::write(&file, b"").expect("an empty file of the test's own");
+    let refused = logind.take_device(&file).expect_err("a regular file");
     assert!(matches!(refused, Error::NotADevice { .. }), "{refused:?}");
     assert!(refused.to_string().ends_with("is no character device"));
     let refused = logind

@@ -351,7 +351,7 @@ pub(crate) mod tests {
         // What `signed_by` holds to the db key is what was held to the
         // record: read through the descriptor opened then, never by its name
         // again, and hashed once more as it is read.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let uki = an_image();
         let file = at.join("laptop.efi");
@@ -397,7 +397,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_uki_that_is_not_the_one_its_record_names_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let uki = a_laptop_build(at, "laptop", &an_image());
         std::fs::write(&uki, b"MZ, another UKI").expect("written over");
@@ -410,7 +410,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_is_no_uki_is_never_held_to_the_db_key() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let output = Output::new(false);
         let keys = at.join("keys");
@@ -441,7 +441,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_finished_build_is_installed_only_as_its_record_and_the_db_key_say() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let place = laptop(at);
         let output = Output::new(false);

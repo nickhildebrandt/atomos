@@ -479,7 +479,7 @@ mod tests {
     /// 0263's verdicts.
     #[test]
     fn a_machine_without_uinput_is_unmet_and_a_touchpad_kept_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.claim, "gestures");
         assert_eq!(record.verdict, Verdict::Unmet, "{:?}", record.evidence);

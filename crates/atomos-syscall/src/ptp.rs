@@ -239,7 +239,10 @@ mod tests {
         // answers a PTP clock's request: the kernel refuses each with
         // ENOTTY, before it writes anything.
         let null = std::fs::File::open("/dev/null").expect("opened");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = std::fs::File::create(directory.path().join("plain")).expect("made");
         for clock in [&null, &file] {
             assert_eq!(super::ptp_sys_offset_precise(clock), Err(Errno::NOTTY));

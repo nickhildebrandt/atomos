@@ -244,7 +244,7 @@ pub(crate) mod tests {
     fn a_uki_is_read_with_the_system_its_command_line_names_beside_it() {
         // Decision 0061: what `atomos install` writes onto every disk -- the
         // UKI, and in slot A the system its build wrote beside it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("gw.efi");
         let missing = read(&path).err().expect("no UKI there");
         assert!(
@@ -287,7 +287,7 @@ pub(crate) mod tests {
     fn a_uki_s_system_is_read_from_beside_it_as_its_command_line_names_it() {
         // Decision 0061: the system its build wrote beside a UKI, held as its
         // command line says.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
@@ -422,7 +422,7 @@ pub(crate) mod tests {
         use atomos_installer::held::Held;
 
         use crate::install::finished::Build;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");

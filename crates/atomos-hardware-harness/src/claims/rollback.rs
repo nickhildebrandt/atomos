@@ -979,8 +979,8 @@ mod tests {
     /// started from the USB disk's ESP (`sda1`, mounted at `/efi`), the root
     /// read from `sda5` and `sda6` by the verity device `root`, the internal
     /// disk's ESP beside it, two UKIs, the desktop's selected.
-    fn a_laptop() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn a_laptop() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         variable(root, SECURE_BOOT, &[0]);
         loader(root, "LoaderDevicePartUUID", PARTITION);
@@ -1431,7 +1431,7 @@ mod tests {
     /// kept.
     #[test]
     fn an_entry_not_written_whole_is_taken_away() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join(ARMED);
         std::fs::write(&path, b"title A ver").expect("written");
         let failed = whole_or_none(&path, Err(std::io::Error::other("no space")));

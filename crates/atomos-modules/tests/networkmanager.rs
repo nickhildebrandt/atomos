@@ -335,7 +335,7 @@ fn the_base_module_has_no_legacy_part() {
 #[test]
 #[ignore = "an oracle: needs the pinned NetworkManager and unshare, and the mechanism stage runs it"]
 fn networkmanager_reads_the_settings_this_build_writes_for_it() {
-    let temporary = common::oracle::scratch("atomos-nm-");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let empty = directory.join("empty");
     std::fs::create_dir_all(&empty).expect("a directory for the files");

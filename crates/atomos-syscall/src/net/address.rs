@@ -784,7 +784,10 @@ mod tests {
     #[test]
     fn a_path_of_107_bytes_is_bound_with_its_nul_and_one_of_108_is_refused() {
         use std::os::fd::AsRawFd as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let opened = std::fs::File::open(directory.path()).expect("the directory");
         // Reached through the directory's descriptor (CONTRIBUTING 5d rule
         // 31), its name filled up to 107 bytes in all.

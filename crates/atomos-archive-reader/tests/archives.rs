@@ -28,7 +28,7 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
 
-use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
+use common::{Node, created, lay_out, member_name, opened, said, tar_at, tree, zip_at};
 
 /// The tree every round trip starts from.
 const TREE: [(&str, &str); 7] = [
@@ -74,7 +74,7 @@ fn every_type_with_folders_round_trips_its_tree() {
         if kind.format.container == Container::Single {
             continue;
         }
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let source = laid_out(&root.path().join("in"));
         let path = root.path().join(format!("archive{}", kind.extensions[0]));
         created(&path, kind.format, std::slice::from_ref(&source));
@@ -103,7 +103,7 @@ fn every_type_with_folders_round_trips_its_tree() {
 /// on.
 #[test]
 fn a_file_past_the_reader_s_progress_interval_is_extracted_whole() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let file = root.path().join("large.bin");
     let content: Vec<u8> = (0..3_u32 << 20).map(|value| (value % 251) as u8).collect();
     fs::write(&file, &content).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -130,7 +130,7 @@ fn a_single_file_is_compressed_and_extracted_by_its_name() {
         .iter()
         .filter(|kind| kind.creatable && kind.format.container == Container::Single)
     {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let file = root.path().join("notes.txt");
         fs::write(&file, b"one line\n").unwrap_or_else(|error| panic!("{}", said(&error)));
         let path = root.path().join(format!("notes.txt{}", kind.extensions[0]));
@@ -163,7 +163,7 @@ fn a_single_file_is_compressed_and_extracted_by_its_name() {
 
 #[test]
 fn a_single_file_type_holds_one_file_and_nothing_else() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[("a.txt", "a"), ("b.txt", "b"), ("folder/", "")],
@@ -218,7 +218,7 @@ fn entry_names(path: &Path) -> BTreeSet<String> {
 #[test]
 fn added_files_join_the_archive_and_replace_their_namesakes() {
     for extension in [".tar.gz", ".zip", ".tar.zst"] {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let path = project_archive(root.path(), extension);
         lay_out(
             &root.path().join("more"),
@@ -275,7 +275,7 @@ fn added_files_join_the_archive_and_replace_their_namesakes() {
 
 #[test]
 fn an_archive_is_never_added_to_itself() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".tar");
     let additions = sources::gathered(
         std::slice::from_ref(&path),
@@ -298,7 +298,7 @@ fn an_archive_is_never_added_to_itself() {
 #[test]
 fn deleted_entries_and_folders_leave_the_rest() {
     for extension in [".tar.xz", ".zip"] {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let path = project_archive(root.path(), extension);
         let archive = opened(&path);
         let positions = archive
@@ -324,7 +324,7 @@ fn deleted_entries_and_folders_leave_the_rest() {
 #[test]
 fn a_renamed_folder_takes_its_contents_along() {
     for extension in [".tar.bz2", ".zip"] {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let path = project_archive(root.path(), extension);
         writing::rename(
             &opened(&path),
@@ -379,7 +379,7 @@ fn saved_as_another_type_the_tree_is_the_same() {
         (".tar", ".tar.lzma"),
     ];
     for (from, to) in pairs {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let path = project_archive(root.path(), from);
         let target = root.path().join(format!("converted{to}"));
         let (kind, _) = atomos_archive_manager_model::format::by_name(&target.to_string_lossy())
@@ -400,7 +400,7 @@ fn saved_as_another_type_the_tree_is_the_same() {
 
 #[test]
 fn a_single_file_cannot_be_changed_or_saved_as_another_type() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let file = root.path().join("notes.txt");
     fs::write(&file, b"x").unwrap_or_else(|error| panic!("{}", said(&error)));
     let path = root.path().join("notes.txt.gz");
@@ -443,7 +443,7 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
     // sets none: an archive, and every golden that shows one, its size
     // among them, is the same byte for byte whether root on a build VM
     // wrote it or a person of ID 1000.
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".tar.gz");
     let file = fs::File::open(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut archive = atomos_archive_read::tar::Reader::new(flate2::read::GzDecoder::new(file));
@@ -465,7 +465,7 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
 
 #[test]
 fn a_changed_archive_keeps_its_permission_bits() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".zip");
     // Bits no new archive has, so that only the old one's can give them.
     fs::set_permissions(&path, fs::Permissions::from_mode(0o640))
@@ -482,7 +482,7 @@ fn a_changed_archive_keeps_its_permission_bits() {
 
 #[test]
 fn a_damaged_archive_is_left_as_it_was_when_a_change_fails() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".tar.gz");
     let whole = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
@@ -510,7 +510,7 @@ fn a_damaged_archive_is_left_as_it_was_when_a_change_fails() {
 
 #[test]
 fn a_stopped_operation_leaves_nothing_half_written() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     for extension in [".tar", ".zip"] {
         let path = project_archive(&root.path().join(extension), extension);
         let archive = opened(&path);
@@ -550,7 +550,7 @@ fn a_stopped_operation_leaves_nothing_half_written() {
 
 #[test]
 fn extraction_keeps_or_flattens_folders_and_strips_the_folder_one_is_in() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".tar");
     let archive = opened(&path);
     let chosen = archive
@@ -592,7 +592,7 @@ fn extraction_keeps_or_flattens_folders_and_strips_the_folder_one_is_in() {
 
 #[test]
 fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".zip");
     let archive = opened(&path);
     let out = root.path().join("out");
@@ -675,7 +675,7 @@ fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
 
 #[test]
 fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = project_archive(root.path(), ".tar.gz");
     let misnamed = root.path().join("project.zip");
     fs::copy(&path, &misnamed).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -715,7 +715,7 @@ fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
 
 #[test]
 fn a_link_and_a_hard_link_are_extracted_as_links() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("links.tar");
     tar_at(
         &path,
@@ -800,7 +800,7 @@ fn a_link_and_a_hard_link_are_extracted_as_links() {
 /// by the person's right to write it and its folder (D1, F18).
 #[test]
 fn an_archive_is_modifiable_by_its_type_and_the_rights_to_it() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("in/a.txt", "a"), ("locked/", "")]);
     let source = [root.path().join("in/a.txt")];
     let zip = root.path().join("plain.zip");
@@ -866,7 +866,7 @@ fn names_keep_their_bytes_and_their_separators() {
         container: Container::Zip,
         compression: Compression::None,
     };
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     // A ZIP archive made on Windows, its folder parted by a backslash, and
     // one made on Unix, whose backslash is part of a name.
     let path = root.path().join("windows.zip");
@@ -1063,7 +1063,7 @@ fn asked(program: &str, arguments: &[&str], folder: &Path) -> String {
 #[test]
 #[ignore = "an oracle: needs the pinned GNU tar, gzip, xz and Info-ZIP's unzip, and unshare, and the mechanism stage runs it"]
 fn gnu_tar_and_unzip_read_what_the_engine_writes() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let source = laid_out(root.path());
     let expected = project(root.path());
     for name in ["made.tar", "made.tar.gz", "made.tar.xz", "made.zip"] {
@@ -1090,7 +1090,7 @@ fn gnu_tar_and_unzip_read_what_the_engine_writes() {
 #[test]
 #[ignore = "an oracle: needs the pinned GNU tar, gzip and xz, and unshare, and the mechanism stage runs it"]
 fn the_engine_reads_what_gnu_tar_writes() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     laid_out(root.path());
     // A name longer than ustar's 100 bytes, and a hard link.
     let long = format!("project/{}.txt", "long".repeat(40));

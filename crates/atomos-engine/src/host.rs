@@ -1325,7 +1325,7 @@ mod tests {
     /// and `memory.current`.
     #[test]
     fn the_memory_available_is_the_machine_s_or_its_group_s_whichever_is_less() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let put = |path: &str, text: &str| {
             let at = root.join(path);
@@ -1373,7 +1373,7 @@ mod tests {
     /// proc(5)'s `flags` and `Groups:`, group(5).
     #[test]
     fn kvm_is_read_with_whether_the_machine_is_virtual_and_the_user_in_its_group() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let put = |path: &str, text: &str| {
             let at = root.join(path);

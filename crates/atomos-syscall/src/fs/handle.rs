@@ -117,7 +117,10 @@ mod tests {
 
     #[test]
     fn a_file_keeps_its_handle_when_it_is_renamed_and_another_has_its_own() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let first = directory.path().join("first");
         let second = directory.path().join("second");
         std::fs::create_dir(&first).expect("made");

@@ -20,12 +20,12 @@ use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sources::{Need, Sources};
 use atomos_modulekit::step::Step;
-use tempfile::TempDir;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use common::modules::Reads;
 
 /// Put a file in a directory, making the directories above it.
-fn put(directory: &TempDir, path: &str, contents: &str) {
+fn put(directory: &TemporaryDirectory, path: &str, contents: &str) {
     let target = directory.path().join(path);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).expect("create the directories");
@@ -34,7 +34,7 @@ fn put(directory: &TempDir, path: &str, contents: &str) {
 }
 
 /// Put a symbolic link in a directory, where one may have been.
-fn link(directory: &TempDir, path: &str, target: &str) {
+fn link(directory: &TemporaryDirectory, path: &str, target: &str) {
     let at = directory.path().join(path);
     let _ = fs::remove_file(&at);
     std::os::unix::fs::symlink(target, at).expect("make the link");
@@ -51,7 +51,7 @@ fn gathered_of(
 }
 
 /// The digest gathered for one need, from one directory.
-fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
+fn gathered(directory: &TemporaryDirectory, need: Need) -> [u8; 32] {
     let (name, need_again) = (need.name.clone(), need.clone());
     let gathered = gathered_of(
         &common::config(""),
@@ -66,7 +66,7 @@ fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
 
 #[test]
 fn what_a_file_contains_decides_its_digest() {
-    let workspace = common::directory("contents");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "motd", "welcome\n");
     let before = gathered(&workspace, Need::file("motd"));
 
@@ -82,7 +82,7 @@ fn what_a_file_contains_decides_its_digest() {
 fn a_file_that_did_not_change_has_the_digest_it_had() {
     // The other half, and the one the cache exists for: a build that changed
     // nothing must not redo the work.
-    let workspace = common::directory("stable");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "motd", "welcome\n");
     assert_eq!(
         gathered(&workspace, Need::file("motd")),
@@ -92,7 +92,7 @@ fn a_file_that_did_not_change_has_the_digest_it_had() {
 
 #[test]
 fn a_file_in_a_tree_changes_the_trees_digest() {
-    let workspace = common::directory("tree");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "site/index.html", "page");
     put(&workspace, "site/assets/style.css", "css");
     let before = gathered(&workspace, Need::tree("site", false));
@@ -107,7 +107,7 @@ fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
     // of a file's, nothing of a directory's -- so the rest of a mode is no
     // input: a checkout under umask 002, 022 or 077 builds the same steps.
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("umask");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "motd", "hello\n");
     put(&workspace, "site/index.html", "page");
     let chmod = |path: &str, mode| {
@@ -146,7 +146,7 @@ fn a_files_executable_bit_is_part_of_its_digest_alone_and_in_a_tree() {
     // execute it, so `chmod +x` on the source is a different image even with
     // the same bytes in it.
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("file-mode");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "hook", "#!/bin/sh\n");
     put(&workspace, "site/hook", "#!/bin/sh\n");
     let chmod = |path: &str, mode| {
@@ -169,7 +169,7 @@ fn a_files_executable_bit_is_part_of_its_digest_alone_and_in_a_tree() {
 
 #[test]
 fn a_file_added_to_a_tree_changes_its_digest_even_when_nothing_else_did() {
-    let workspace = common::directory("added");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "site/index.html", "page");
     let before = gathered(&workspace, Need::tree("site", false));
 
@@ -181,7 +181,7 @@ fn a_file_added_to_a_tree_changes_its_digest_even_when_nothing_else_did() {
 fn the_dot_file_answer_is_part_of_what_a_tree_is() {
     // The same directory with and without dot files is not the same input,
     // and a build that cached across the two would produce the other one.
-    let workspace = common::directory("dots");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "site/index.html", "page");
     put(&workspace, "site/.htaccess", "rules");
 
@@ -196,7 +196,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     // The ordinary case, and worth an assertion of its own: gathering is what
     // costs a build a filesystem, and a configuration whose steps read nothing
     // should not touch one at all.
-    let workspace = common::directory("nothing");
+    let workspace = atomos_testkit::directory!();
     let gathered = gathered_of(
         &common::config(""),
         &Registry::new(Vec::new(), |_| {
@@ -217,7 +217,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
 fn a_name_is_read_once_however_many_steps_read_it() {
     // Two modules reading the same file is one read: a configuration that
     // ships a certificate to three places should not read it three times.
-    let workspace = common::directory("once");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "motd", "welcome\n");
 
     let registry = Registry::new(vec![Box::new(Reads(vec![Need::file("motd")]))], |_| {
@@ -238,7 +238,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
 fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     // The check step resolves every path a configuration names, so this is
     // almost always a file that moved between the check and the build.
-    let workspace = common::directory("missing");
+    let workspace = atomos_testkit::directory!();
     let Err(error) = gathered_of(
         &common::config(""),
         &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))], &[]),
@@ -262,7 +262,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
 fn where_a_link_in_a_tree_points_is_part_of_what_the_tree_is() {
     // A link is copied as a link, so what it points at is what the image gets
     // -- and repointing it changes the copy without changing a single file.
-    let workspace = common::directory("links");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "site/index.html", "page");
     put(&workspace, "site/other.html", "page");
     link(&workspace, "site/current.html", "index.html");
@@ -308,7 +308,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
     // an edit to a dot file changes what the first copies and not what the
     // second does, so each has its own digest -- one digest for both would
     // leave one of them served from the cache with the old file in it.
-    let workspace = common::directory("dot-files-twice");
+    let workspace = atomos_testkit::directory!();
     put(&workspace, "site/index.html", "<p>hello</p>\n");
     put(&workspace, "site/.htaccess", "Deny from all\n");
     let (with, without) = (Need::tree("site", true), Need::tree("site", false));

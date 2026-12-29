@@ -134,6 +134,8 @@
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
 //! behind.
+//! And a test's own [`directory`](mod@directory), named by the test, in its place, and
+//! removed when it ends, also after a panic.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -154,6 +156,7 @@ pub mod credentials;
 pub mod dbus_daemon;
 pub mod decision_table;
 pub mod descriptors;
+pub mod directory;
 pub mod disks;
 pub mod driver_run;
 pub mod dyndns2;

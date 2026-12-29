@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn a_disk_is_read_in_every_stretch_of_its_data_and_in_none_of_its_holes() {
         const MEBIBYTE: u64 = 1 << 20;
-        let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let directory = atomos_testkit::directory!();
         let raw = directory.path().join("sparse.raw");
         let mut file = std::fs::File::create(&raw).expect("the disk");
         let control: &[u8] = b"the control, at the disk's first byte";

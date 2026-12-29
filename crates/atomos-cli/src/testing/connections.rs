@@ -364,7 +364,7 @@ pub(crate) mod tests {
         // the machine's sent, and one the machine only forwards -- from an
         // address its card never claimed, a router's way -- or sends to
         // another card than the prober's.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("card0.pcap");
         let first = handshake(8080, None);
         let second = handshake(8443, Some(20));
@@ -450,7 +450,7 @@ pub(crate) mod tests {
         // machine goes on with; an answer on a VLAN the wire does not
         // carry; and the prober's own ARP, which claims nothing of the
         // machine's.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("card0.pcap");
         let capture = [
             begun(),
@@ -497,7 +497,7 @@ pub(crate) mod tests {
         // the machine's: a wire whose card is no hardware address, a file
         // that is not there, and one that is not pcap's. Oracle: the error,
         // which names the file or the address.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("card0.pcap");
         let asked = windows(&file, Vec::new());
         let unread = asked
@@ -554,7 +554,7 @@ pub(crate) mod tests {
         // A state transition: before, asked, answered -- the lengths read
         // on either side of the ask, the answer handed on; and a run that
         // keeps no capture draws none.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("card0.pcap");
         std::fs::write(&file, header()).expect("written");
         let mut kept = Windows::of(directory.path(), 1, true);

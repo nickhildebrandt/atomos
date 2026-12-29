@@ -210,7 +210,7 @@ mod tests {
     /// as it was when the buffer is opened again, a half-written file gone.
     #[test]
     fn readings_are_kept_in_order_and_outlive_the_program() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut buffer = Buffer::open(directory.path(), 100).expect("opened");
         assert!(buffer.is_empty());
         assert_eq!(buffer.oldest().expect("read"), None);
@@ -246,7 +246,7 @@ mod tests {
     /// larger than the bound is not kept, counted as dropped.
     #[test]
     fn the_bound_drops_the_oldest_and_counts_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut buffer = Buffer::open(directory.path(), 10).expect("opened");
         assert_eq!(buffer.kept(b"aaaa").expect("kept"), 0);
         assert_eq!(buffer.kept(b"bbbbbb").expect("kept"), 0);
@@ -265,7 +265,7 @@ mod tests {
     /// taken away where it can be.
     #[test]
     fn a_failed_write_holds_up_no_later_reading() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut buffer = Buffer::open(directory.path(), 100).expect("opened");
         // Something in the way of the first reading's file beside its name.
         std::fs::create_dir(directory.path().join("00000000000000000000.new")).expect("made");
@@ -279,7 +279,7 @@ mod tests {
     /// the error is the caller's to say.
     #[test]
     fn a_buffer_that_cannot_be_written_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert!(Buffer::open(&directory.path().join("gone"), 10).is_err());
         let mut buffer = Buffer::open(directory.path(), 10).expect("opened");
         std::fs::create_dir(directory.path().join("00000000000000000000.new")).expect("in the way");

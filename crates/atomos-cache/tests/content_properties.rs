@@ -25,14 +25,6 @@ use atomos_tree_digest::Tree;
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 
-/// A directory of the case's own, removed when the case ends.
-fn case_directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-content-properties-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the case's own")
-}
-
 /// A tree read as a recipe's result is: every entry the recipe's moment.
 fn read_built(root: &Path) -> atomos_cache::content::tree::Inventory {
     static NONE: std::sync::OnceLock<BTreeMap<atomos_cache::content::tree::RelativePath, Vec<u8>>> =
@@ -180,7 +172,7 @@ proptest! {
         // exactly where nothing it depends on made other bytes, runs where
         // it reads only recorded outputs, and waits otherwise (primitivesplan
         // §4.3).
-        let directory = case_directory("plan");
+        let directory = atomos_testkit::directory!();
         let index = Outputs::new(Store::open(directory.path()).expect("a store"));
         let took = Duration::from_secs(1);
         let first = keys(&actions, &made);
@@ -241,8 +233,8 @@ proptest! {
         // The same files written twice -- at two times, in two orders --
         // read as one tree, kept as one manifest, and laid again as the
         // tree they were read as.
-        let one = case_directory("one");
-        let other = case_directory("other");
+        let one = atomos_testkit::directory!();
+        let other = atomos_testkit::directory!();
         written(one.path(), &files, false, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.0));
         written(other.path(), &files, true, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.1));
         let first = read_built(one.path());
@@ -250,10 +242,10 @@ proptest! {
         prop_assert_eq!(&first.tree, &second.tree);
         let manifest = |tree: &Tree| Manifest { parts: BTreeMap::from([(Part::Runtime, tree.clone())]) };
         prop_assert_eq!(manifest(&first.tree).digest(), manifest(&second.tree).digest());
-        let cache = case_directory("cache");
+        let cache = atomos_testkit::directory!();
         let contents = Contents::open(cache.path(), None).expect("opened");
         contents.keep(&manifest(&first.tree), &first.files).expect("kept");
-        let laid = case_directory("laid");
+        let laid = atomos_testkit::directory!();
         contents.lay(&first.tree, &laid.path().join("tree")).expect("laid");
         prop_assert_eq!(read_built(&laid.path().join("tree")).tree, first.tree);
     }
@@ -271,13 +263,13 @@ proptest! {
             Place { name: BLOBS, layout: Layout::Store, retained: false },
             Place { name: MANIFESTS, layout: Layout::Store, retained: false },
         ];
-        let cache = case_directory("cache");
+        let cache = atomos_testkit::directory!();
         let unnoted = Contents::open(cache.path(), None).expect("opened");
         let usage = Usage::new();
         let noted = Contents::open(cache.path(), Some(&usage)).expect("opened");
         let mut kept = Vec::new();
         for (at, contents) in artefacts.iter().enumerate() {
-            let root = case_directory("artefact");
+            let root = atomos_testkit::directory!();
             for content in contents.keys() {
                 fs::write(root.path().join(format!("file-{content}")), format!("content {content}"))
                     .expect("written");
@@ -344,7 +336,7 @@ proptest! {
     ) {
         // Each arrival a download put under its digest, or a file of a
         // tree kept: one entry for each content, whoever brought it.
-        let cache = case_directory("cache");
+        let cache = atomos_testkit::directory!();
         let contents = Contents::open(cache.path(), None).expect("opened");
         let downloads = Store::open(cache.path().join(BLOBS)).expect("the blobs");
         for (content, fetched) in &arrivals {
@@ -353,7 +345,7 @@ proptest! {
             if *fetched {
                 downloads.put(&digest.hex(), bytes.as_bytes()).expect("fetched");
             } else {
-                let root = case_directory("tree");
+                let root = atomos_testkit::directory!();
                 fs::write(root.path().join("file"), &bytes).expect("written");
                 let found = read_built(root.path());
                 contents

@@ -3,7 +3,6 @@
 //! The vault: the way it opens at boot and the secrets it gives.
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
-use indoc::indoc;
 
 use super::check_of;
 use super::common::claims::{claims, claims_on};
@@ -186,7 +185,7 @@ fn asked_on_the_line_decided(
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     atomos_testkit::executable::write(
@@ -390,25 +389,25 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     );
 
     let wireless = claims_on(
-        indoc! {"
-            networks:
-              - name: office
-                internet: none
-                wifi:
-                  ssid: Office
-                  passphrase: vault:office-wifi
-            sites:
-              - name: office
-                timezone: Europe/Vienna
-        "},
-        indoc! {"
-            target: vm
-            hardware: [wifi]
-            networks:
-              - network: office
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "networks:\n",
+            "  - name: office\n",
+            "    internet: none\n",
+            "    wifi:\n",
+            "      ssid: Office\n",
+            "      passphrase: vault:office-wifi\n",
+            "sites:\n",
+            "  - name: office\n",
+            "    timezone: Europe/Vienna\n",
+        ),
+        concat!(
+            "target: vm\n",
+            "hardware: [wifi]\n",
+            "networks:\n",
+            "  - network: office\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let Check::CommandOutputContains { needle, .. } =
         check_of(&wireless, "networks:secret_from_vault/office")
@@ -491,7 +490,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
         ),
     ];
     let derived = derive(&vaulted_and_signed("vm", "hypervisor"));
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     // `script` run where systemctl shows `shown` of each property.
@@ -568,21 +567,21 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         ["NetworkManager.service", "nftables.service"]
     );
     let serving = on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: lan
-                vlan: 10
-                range: 192.168.10.0/24
-        "},
-        indoc! {"
-            target: vm
-            vault:
-              unlock: hypervisor
-            networks:
-              - network: lan
-                role: provider
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: lan\n",
+            "    vlan: 10\n",
+            "    range: 192.168.10.0/24\n",
+        ),
+        concat!(
+            "target: vm\n",
+            "vault:\n",
+            "  unlock: hypervisor\n",
+            "networks:\n",
+            "  - network: lan\n",
+            "    role: provider\n",
+        ),
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(

@@ -818,7 +818,7 @@ mod tests {
 
     #[test]
     fn a_build_s_files_replaced_after_they_were_verified_are_never_written() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let uki = an_office_built(at);
         let (system, _) = a_system();
@@ -915,7 +915,7 @@ mod tests {
         // settings that read or not, that fit their machine or not -- and a
         // virtual machine's disk, which carries none. Oracle: the refusal's
         // words, and nothing written.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         let medium = at.join("medium.img");
@@ -1018,7 +1018,7 @@ mod tests {
 
     #[test]
     fn a_medium_carries_every_machine_the_project_installs_in_the_sectors_it_stands_for() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let uki = an_image();
         an_office_built(at);
@@ -1150,7 +1150,7 @@ mod tests {
     #[test]
     fn a_medium_that_does_not_read_back_is_said_so() {
         // What is no medium, and what has no end to look for its table at.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let none = directory.path().join("zeroes.img");
         std::fs::write(&none, vec![0; 1 << 20]).expect("written");
         let carried = atomos_image::installer::Carried {
@@ -1182,7 +1182,7 @@ mod tests {
 
     #[test]
     fn writing_over_a_device_is_asked_before_a_build_is_read_and_again_before_it_is_written() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("sdx");
         let device = super::Named {
             path: &at,
@@ -1232,7 +1232,7 @@ mod tests {
 
     #[test]
     fn a_file_there_is_written_over_through_what_was_opened_and_emptied_first() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         let medium = at.join("medium.img");
@@ -1255,7 +1255,7 @@ mod tests {
 
     #[test]
     fn a_link_a_name_under_dev_that_is_no_device_and_what_is_neither_are_never_written() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         let keys = Some(at.join("keys"));
@@ -1285,7 +1285,7 @@ mod tests {
         );
         assert!(!missing.exists(), "nothing made at {}", missing.display());
         // A file under /dev -- in /dev/shm, which is memory -- is no disk.
-        let shm = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
+        let shm = atomos_testkit::directory::within("/dev/shm");
         let file = shm.path().join("medium.img");
         std::fs::write(&file, b"not a disk").expect("written");
         let said = refused(written_into(at, &file, None, keys.clone()));
@@ -1307,7 +1307,7 @@ mod tests {
         // refused before anything is read or written, whichever way the
         // vault opens -- as a virtual machine's disk is, without exception
         // (virtual_disk.rs's own test).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         office(at);
         let pools = "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
@@ -1348,7 +1348,7 @@ mod tests {
 
     #[test]
     fn a_medium_is_a_project_s_of_a_machine_it_installs_and_one_boot_loader_s() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let medium = at.join("medium.img");
         // An image built already, which is no project's machine.
@@ -1406,7 +1406,7 @@ mod tests {
         );
         assert!(!medium.exists(), "nothing written");
         // Machines signed by two db keys: no one boot loader starts both.
-        let other = tempfile::tempdir().expect("a directory");
+        let other = atomos_testkit::directory!();
         let at = other.path();
         office(at);
         for machine in ["laptop", "desk"] {
@@ -1521,7 +1521,7 @@ mod tests {
         else {
             return;
         };
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         office(at);
         let said = refused(command(
@@ -1546,7 +1546,7 @@ mod tests {
 
     #[test]
     fn a_name_for_yes_is_a_device_s_and_dev_is_dev_however_it_is_reached() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         let medium = at.join("medium.img");
@@ -1586,7 +1586,7 @@ mod tests {
     fn a_medium_is_never_written_into_a_file_named_for_another_format() {
         // Decision 0141: a medium is a raw disk -- a `.qcow2` holding one is
         // read as no qcow2.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         for ending in ["qcow2", "vmdk", "vhd", "vhdx", "vdi", "QCOW2"] {
@@ -1608,7 +1608,7 @@ mod tests {
 
     #[test]
     fn a_medium_that_cannot_be_written_says_where() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         let nowhere = at.join("gone/medium.img");
@@ -1621,7 +1621,7 @@ mod tests {
 
     #[test]
     fn a_medium_is_never_written_over_a_build_it_is_written_from() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         an_office_built(at);
         for file in ["laptop.efi", "desk.root.raw", "laptop.manifest.json"] {

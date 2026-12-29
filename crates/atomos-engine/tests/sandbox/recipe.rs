@@ -116,7 +116,7 @@ pub(super) fn a_recipe_gives_nothing_away(work: &Path) {
 
 /// [`recipe_built`], with no declaration, in a directory of its own under `work`.
 fn built_in_a_fresh(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
-    let fresh = tempfile::tempdir_in(work).expect("a directory");
+    let fresh = atomos_testkit::directory::within(work);
     recipe_built(fresh.path(), script, &BTreeMap::new())
 }
 
@@ -279,7 +279,7 @@ pub(super) fn owners_and_modes_are_declared(work: &Path) {
         "the bit a program set is not in the result"
     );
 
-    let fresh = tempfile::tempdir_in(work).expect("a directory");
+    let fresh = atomos_testkit::directory::within(work);
     let set_id = recipe_built(
         fresh.path(),
         script,
@@ -297,7 +297,7 @@ pub(super) fn owners_and_modes_are_declared(work: &Path) {
             if path == "usr/bin/tool" && *what == "set-user-ID"),
         "{set_id:?}"
     );
-    let fresh = tempfile::tempdir_in(work).expect("a directory");
+    let fresh = atomos_testkit::directory::within(work);
     let unmade = recipe_built(
         fresh.path(),
         "true",

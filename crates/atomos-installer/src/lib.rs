@@ -40,7 +40,7 @@
 //! ```
 //! use atomos_installer::serial::{self, Sources};
 //!
-//! let root = tempfile::tempdir()?;
+//! let root = atomos_testkit::directory!();
 //! let (by_id, devices) = (root.path().join("by-id"), root.path().join("block"));
 //! std::fs::create_dir(&by_id)?;
 //! let disk = root.path().join("sdb");

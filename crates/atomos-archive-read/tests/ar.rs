@@ -435,7 +435,7 @@ fn data_by_dpkg_deb(place: &std::path::Path, archive: &[u8]) -> Result<Vec<u8>, 
 #[test]
 #[ignore = "an oracle: needs the pinned dpkg-deb, and unshare, and the mechanism stage runs it"]
 fn dpkg_deb_refuses_what_the_reader_refuses_and_reads_what_it_reads() {
-    let place = common::place("ar-oracle");
+    let place = atomos_testkit::directory!();
     let data = |archive: &[u8]| {
         ar::read(archive, Dialect::Debian).map(|members| {
             members

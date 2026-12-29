@@ -433,8 +433,11 @@ mod tests {
     use crate::tests::parts;
 
     /// A credentials directory holding `files`, as systemd lays one out.
-    fn laid(files: &[(&str, &[u8])]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn laid(files: &[(&str, &[u8])]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         for (name, contents) in files {
             std::fs::write(directory.path().join(name), contents).expect("written");
         }

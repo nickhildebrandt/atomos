@@ -309,10 +309,7 @@ fn a_held_mount_that_cannot_be_said_is_refused() {
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-held-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let mut rootfs = Rootfs::new();
     let name = systemd::held(&mut rootfs, atomos_modules::systemd::ID, &snapshot_held())
@@ -355,10 +352,7 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dataset-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let mut rootfs = Rootfs::new();
     systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &papers())

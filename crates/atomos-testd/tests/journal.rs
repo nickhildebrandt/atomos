@@ -11,7 +11,7 @@ use atomos_testkit::run::Run;
 /// first on the path.
 struct Journal {
     /// Its directory, there until the test ends.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The path the daemon is run with.
     path: String,
 }
@@ -19,7 +19,7 @@ struct Journal {
 impl Journal {
     /// No journalctl anywhere on the path: a directory of nothing.
     fn nowhere() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().display().to_string();
         Self {
             _directory: directory,
@@ -28,7 +28,7 @@ impl Journal {
     }
 
     fn saying(script: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         atomos_testkit::executable::write(
             directory.path().join("journalctl"),
             format!("#!/bin/sh\n{script}\n"),
@@ -65,7 +65,7 @@ fn journal_cursor_prints_where_the_journal_ends_and_fails_where_it_cannot_say() 
         (true, "s=1;i=2\n".to_owned(), String::new())
     );
     // The journal ends after what journald stores once synchronised.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let stored = directory.path().join("stored");
     std::fs::write(&stored, "-- cursor: before the late line\n").expect("written");
     let late = Journal::saying(&format!(

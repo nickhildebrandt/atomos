@@ -207,7 +207,7 @@ mod tests {
     /// listed.
     #[test]
     fn every_controller_is_read_with_its_modules_and_an_unread_count_is_none() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let sysfs = root.path();
         assert_eq!(controllers(sysfs).expect("listed").len(), 0);
         for (path, contents) in [

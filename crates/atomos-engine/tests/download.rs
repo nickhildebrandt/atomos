@@ -269,7 +269,7 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
     posted(&published, "2026-11", b"FR,2.0.0.0\n");
     let wanted = countries(&published, 1 << 20);
     let (_, plan) = planned(wanted, wanted.name);
-    let directory = common::directory("kept");
+    let directory = atomos_testkit::directory!();
     let cache = common::cache(directory.path());
     let fetch = from(&published);
     let fetching = Fetching {
@@ -406,7 +406,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     let published = Published::start();
     let wanted = countries(&published, 4);
     let (_, plan) = planned(wanted, wanted.name);
-    let directory = common::directory("larger");
+    let directory = atomos_testkit::directory!();
     let cache = common::cache(directory.path());
     let fetch = from(&published);
     let fetching = Fetching {
@@ -902,7 +902,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
         plan::derive(&config, &registry, &aux).expect("a plan")
     };
     let pin = pin_of(&wanted, "2026-10", b"DE,1.0.0.0\n");
-    let directory = common::directory("given");
+    let directory = atomos_testkit::directory!();
     let cache = common::cache(directory.path());
     let fetch = from(&published);
     let fetching = Fetching {
@@ -996,7 +996,7 @@ fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_a
     let pin = pin_of(&wanted, "2026-10", b"DE,1.0.0.0\n");
     aux.pin(wanted.name, pin.clone());
     let pinned = plan::derive(&config, &registry, &aux).expect("a plan");
-    let directory = common::directory("given-fresh");
+    let directory = atomos_testkit::directory!();
     let cache = common::cache(directory.path());
     let fetch = from(&published);
     let fetching = Fetching {
@@ -1049,7 +1049,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     posted(&published, "2026-12", b"DE");
     let wanted = countries(&published, 1 << 20);
     let (_, plan) = planned(wanted, wanted.name);
-    let directory = common::directory("unkept");
+    let directory = atomos_testkit::directory!();
     let cache = common::cache(directory.path());
     let blobs = directory.path().join(atomos_cache::places::BLOBS);
     std::fs::create_dir_all(&blobs).expect("its place");

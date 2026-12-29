@@ -252,7 +252,7 @@ fn a_gpu_slower_than_two_refreshes_makes_the_rate_fall_said_once_with_its_cause(
 /// nothing. Oracle: `intel_gt_sysfs_pm.c`'s `throttle_reason_*`.
 #[test]
 fn the_gpu_drawn_on_is_asked_under_the_screen_s_root_as_the_rate_falls() {
-    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = atomos_testkit::directory!();
     let gt = root.path().join("sys/class/drm/card0/gt/gt0");
     std::fs::create_dir_all(&gt).expect("laid out");
     let held = |held: &str| {

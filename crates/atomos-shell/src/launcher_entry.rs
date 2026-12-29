@@ -375,7 +375,7 @@ mod tests {
     /// sets no entry, and what could not be told is said and asked again.
     #[test]
     fn a_sender_is_the_app_its_unit_names_and_nothing_else_is_an_app() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = |group: &str| running_in(directory.path(), group);
         let mut journal = Recording::default();
         for (group, expected) in [

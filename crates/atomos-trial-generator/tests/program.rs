@@ -37,7 +37,7 @@ fn three_directories_are_taken_and_only_the_first_is_ever_written() {
     // The machine the test runs on is no atomos image: whatever its boot,
     // the early and the late directory stay empty, and the run ends 0
     // where its boot lays nothing, or names the file it lacks.
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let [normal, early, late] = ["normal", "early", "late"].map(|name| at.path().join(name));
     for directory in [&normal, &early, &late] {
         std::fs::create_dir(directory).expect("made");

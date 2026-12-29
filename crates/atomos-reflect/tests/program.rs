@@ -109,7 +109,10 @@ fn the_program_takes_a_protocol_and_a_table_and_nothing_else() {
 #[test]
 fn a_table_it_cannot_read_or_that_does_not_hold_together_ends_it_said() {
     // Partition (no file, no table); oracle: §6a -- a failure said, exit 1.
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("reflect").expect("a directory of the test's own");
     let missing = directory.path().join("missing.json");
     let out = run(&["mdns", missing.to_str().expect("a path")]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
@@ -133,7 +136,8 @@ fn a_table_it_cannot_read_or_that_does_not_hold_together_ends_it_said() {
 fn a_network_whose_socket_cannot_be_joined_ends_it_said() {
     // Partition (a card that is there, under an address it does not
     // carry: the group cannot be joined there); oracle: §6a, exit 1.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("reflect").expect("a directory of the test's own");
     let path = table_file(
         directory.path(),
         vec![Network {
@@ -157,7 +161,10 @@ fn the_program_tells_systemd_it_is_ready_and_ends_at_sigterm() {
     // State transition (started, ready, terminated); oracle: sd_notify(3)
     // -- READY=1 once serving, STOPPING=1 as it ends -- and exit 0 at
     // SIGTERM, a card that is not there said at Warning.
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("reflect").expect("a directory of the test's own");
     let path = table_file(directory.path(), vec![absent()]);
     let notify = UnixDatagram::bind(directory.path().join("notify")).expect("a socket");
     let mut notify = Uninterrupted::new(notify, Timeout::Answer.duration());

@@ -58,11 +58,8 @@ fn the_hardware_s_claims_ask_the_running_watch_and_its_own_verdict() {
 
 /// A tree laid out as the kernel's `/sys` is, in a directory of the test's
 /// own: each file with its value, each path ending in `/` a directory.
-fn sys(tree: &[(&str, &str)]) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-claim-sys-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+fn sys(tree: &[(&str, &str)]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     for (path, value) in tree {
         let file = temporary.path().join(path);
         if path.ends_with('/') {

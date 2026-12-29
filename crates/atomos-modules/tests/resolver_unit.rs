@@ -92,10 +92,7 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_router_s_image_carries_one_unit_of_unbound_s_its_own() -> ExitCode {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-resolver-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         temporary.path().join("sandbox"),
         temporary.path().join("packages"),

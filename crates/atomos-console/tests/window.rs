@@ -945,7 +945,7 @@ fn ends_with_codes() {
     let window = Window::new(&application, &fresh_settings());
     // The command closes its terminal, and exits once the test saw the
     // terminal's end: the code comes after it.
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let seen = directory.path().join("seen");
     let closes_first = vec![
         "/bin/sh".to_owned(),
@@ -1154,7 +1154,7 @@ fn ended_before_answer() {
 fn directory_in_no_utf8() {
     use std::os::unix::ffi::OsStrExt as _;
     let application = registered();
-    let parent = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let parent = atomos_testkit::directory!();
     let directory = parent.path().join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     std::fs::create_dir(&directory).expect("made");
     let window = Window::new(&application, &fresh_settings());
@@ -2009,7 +2009,7 @@ fn command_line() {
 /// value, with upstream's message, and says a missing schema.
 fn program() {
     let program = env!("CARGO_BIN_EXE_atomos-console");
-    let empty = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let empty = atomos_testkit::directory!();
     let ran = |run: Run| {
         run.output()
             .unwrap_or_else(|error| panic!("{}", said(&error)))

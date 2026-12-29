@@ -261,10 +261,7 @@ fn each_locale_s_conventions_are_those_its_glibc_source_states() {
     if held_again() || held_two() {
         return;
     }
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-textdomain-locales-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     // German, American English and Egyptian Arabic, the three the desktop's
     // window tests and the rulebook's right-to-left checks are held to; and
     // French, whose separator is a character beyond ASCII, U+202F NARROW

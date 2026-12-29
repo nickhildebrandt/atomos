@@ -988,8 +988,7 @@ mod tests {
     /// are read up to the root.
     #[test]
     fn each_editorconfig_file_passed_over_is_named_with_why() {
-        let scratch =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path();
         let deepest = root.join("a/b/c/d/e");
         std::fs::create_dir_all(&deepest)

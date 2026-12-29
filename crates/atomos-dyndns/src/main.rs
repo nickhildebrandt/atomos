@@ -619,7 +619,7 @@ mod tests {
     /// messages).
     #[test]
     fn the_secret_is_the_credential_the_keyring_gave_the_unit() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert!(matches!(secret(None), Err(Error::Uncredentialed)));
         let absent = secret(Some(directory.path())).expect_err("absent");
         assert!(matches!(absent, Error::Credential(_)));
@@ -1515,7 +1515,7 @@ mod tests {
             inside(std::path::Path::new(&at));
             return;
         }
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         // A process namespace of its own as well: the provider goes with the
         // test, however it ends.

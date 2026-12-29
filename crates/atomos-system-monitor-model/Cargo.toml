@@ -54,8 +54,6 @@ atomos-error = { workspace = true }
 # The bounds of the tests' waits for a signalled process (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# The directories the tests lay a /proc of their own in (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

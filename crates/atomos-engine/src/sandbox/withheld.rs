@@ -100,10 +100,7 @@ mod tests {
     fn what_cannot_be_withheld_from_the_programs_stops_the_run_naming_it() {
         // A limit that cannot be written: here a directory, in the sandbox a
         // `/proc` without the namespace's sysctls.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-withheld-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let said = withhold_from_the_programs(temporary.path())
             .expect_err("a directory is no limit")
             .to_string();

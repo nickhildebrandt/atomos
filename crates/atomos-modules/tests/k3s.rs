@@ -519,7 +519,7 @@ struct PodsMember {
     /// The member's ruleset.
     written: String,
     /// The directory the set's file is laid in, kept while it is read.
-    _own: tempfile::TempDir,
+    _own: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The set's file.
     laid: String,
 }
@@ -529,7 +529,7 @@ impl PodsMember {
     fn new() -> Self {
         let member = common::built_assembled(common::cluster().swap_remove(0));
         let written = member.text("/etc/nftables.conf");
-        let own = common::oracle::scratch("atomos-k3s-pods");
+        let own = atomos_testkit::directory!();
         let laid = own.path().join("own.nft");
         let subnet = atomos_node::pods::Network::read("10.42.0.0/24").expect("a subnet");
         std::fs::write(&laid, atomos_node::pods::file(subnet)).expect("written");
@@ -561,7 +561,7 @@ fn pods_judged_with_a_stand_in(program: &str, run: impl FnOnce(&str) -> String) 
         .map(|directory| directory.join(program))
         .find(|at| at.is_file())
         .unwrap_or_else(|| panic!("{program} is installed"));
-    let held = common::oracle::scratch("atomos-k3s-held");
+    let held = atomos_testkit::directory!();
     // Written by a process of its own (§5d rule 36).
     atomos_testkit::executable::write(
         held.path().join(program),

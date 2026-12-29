@@ -16,7 +16,7 @@ use atomos_desktop_testkit::harness::Test;
 
 use super::{
     Answers, FRONT, Plugged, Sends, TESTED, asked_turn, closed, drawn_and_named, fresh_settings,
-    opened, opened_with, part, places, provider, scratch, streaming, turn, until,
+    opened, opened_with, part, places, provider, streaming, turn, until,
 };
 
 /// The tests of this module.
@@ -94,7 +94,7 @@ pub(crate) fn access_tests() -> Vec<Test> {
 /// The portal grants the front camera: the provider is handed the remote,
 /// and the viewfinder shows the camera, mirrored as a front camera is.
 fn granted() {
-    let root = scratch("granted-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(window.page(), "camera");
     // The provider was handed the portal's remote: the fake portal's is
@@ -124,7 +124,7 @@ fn granted() {
 
 /// The person refused: the permission page.
 fn refused() {
-    let root = scratch("refused-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],
@@ -143,7 +143,7 @@ fn refused() {
 /// The portal grants a remote on which no camera is listed: the absent
 /// page (a camera plugged in then is shown: `devices`' `plugged`).
 fn absent() {
-    let root = scratch("absent-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[]);
     until("the cameras are listed", || window.state() == State::Absent);
     assert_eq!(window.page(), "absent");
@@ -156,7 +156,7 @@ fn absent() {
 /// portal's service file). The page of a bus without the portal, said as a
 /// warning; the portal that comes later is asked, and the camera shown.
 fn unserved() {
-    let root = scratch("unserved-");
+    let root = atomos_testkit::directory!();
     let window = super::opened_unserved(places(root.path()), &[FRONT]);
     assert_eq!(window.page(), "unserved");
     // No capture runs, and a camera may come: the modes may be chosen.
@@ -196,7 +196,7 @@ fn served_and_witnessed() {
 /// A window closed while the bus has no portal lets its watch go: the
 /// portal that comes then is asked by nobody, and no provider starts.
 fn unserved_closed() {
-    let root = scratch("unserved-closed-");
+    let root = atomos_testkit::directory!();
     let window = super::opened_unserved(places(root.path()), &[FRONT]);
     closed(&window);
     served_and_witnessed();
@@ -208,7 +208,7 @@ fn unserved_closed() {
 /// comes to the state, and awaits no portal: the one that comes then is
 /// asked by nobody.
 fn unserved_after_closing() {
-    let root = scratch("unserved-after-");
+    let root = atomos_testkit::directory!();
     let application = super::registered();
     provider::stopped();
     provider::plug(&[FRONT]);
@@ -260,7 +260,7 @@ fn appearance() {
 /// owns the name by the time the bus is asked -- it came between the two:
 /// the portal is asked again, and the camera shown.
 fn came_between() {
-    let root = scratch("came-between-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],
@@ -274,8 +274,8 @@ fn came_between() {
 }
 
 /// The failure's page with the portal's sentence, for `answers`.
-fn portal_failure(answers: Answers, topic: &str) {
-    let root = scratch(topic);
+fn portal_failure(answers: Answers) {
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],
@@ -295,34 +295,34 @@ fn portal_failure(answers: Answers, topic: &str) {
 
 /// `AccessCamera` fails.
 fn failing() {
-    portal_failure(Answers::Failing, "failing-");
+    portal_failure(Answers::Failing);
 }
 
 /// A portal on the bus refuses `AccessCamera` with `ServiceUnknown`, the
 /// bus's word for a name nobody owns: the bus says the name is owned, so it
 /// is the portal failing, not a bus without one.
 fn unknown() {
-    portal_failure(Answers::Unknown, "unknown-");
+    portal_failure(Answers::Unknown);
 }
 
 /// The response is no response.
 fn malformed() {
-    portal_failure(Answers::Malformed, "malformed-");
+    portal_failure(Answers::Malformed);
 }
 
 /// The remote comes without its descriptor.
 fn undescribed() {
-    portal_failure(Answers::Undescribed, "undescribed-");
+    portal_failure(Answers::Undescribed);
 }
 
 /// The remote comes as something that is no handle.
 fn unhandled() {
-    portal_failure(Answers::Unhandled, "unhandled-");
+    portal_failure(Answers::Unhandled);
 }
 
 /// The provider reaches no `PipeWire`.
 fn unstarted() {
-    let root = scratch("unstarted-");
+    let root = atomos_testkit::directory!();
     provider::refuse(true);
     let window = opened_with(
         places(root.path()),
@@ -342,7 +342,7 @@ fn unstarted() {
 /// never started.
 fn unprovided() {
     for provider in ["atomosnosuchprovider", "v4l2deviceprovider"] {
-        let root = scratch("unprovided-");
+        let root = atomos_testkit::directory!();
         let devices = Devices { provider, ..TESTED };
         let window = opened_with(
             places(root.path()),
@@ -360,7 +360,7 @@ fn unprovided() {
 /// The provider's bus is watched already, as by a window that did not let
 /// it go: the cameras cannot be followed, and the window says so.
 fn followed() {
-    let root = scratch("followed-");
+    let root = atomos_testkit::directory!();
     let held = provider::watched();
     let window = opened_with(
         places(root.path()),
@@ -378,7 +378,7 @@ fn followed() {
 /// The portal refuses, and then fails the call it answered: the refusal
 /// stands, said once.
 fn contradicted() {
-    let root = scratch("contradicted-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],
@@ -393,7 +393,7 @@ fn contradicted() {
 
 /// A window closed while its provider starts lets the provider go.
 fn early() {
-    let root = scratch("early-");
+    let root = atomos_testkit::directory!();
     provider::stopped();
     provider::plug(&[FRONT]);
     super::portal::answer(Answers::Granted);
@@ -418,7 +418,7 @@ fn stream_failed() {
         (Sends::Ending, None),
         (Sends::Refusing, None),
     ] {
-        let root = scratch("stream-");
+        let root = atomos_testkit::directory!();
         let broken = Plugged {
             sends,
             ..Plugged::camera("v4l2_input.broken", "Broken Camera")
@@ -445,7 +445,7 @@ fn stream_failed() {
 /// A camera of no mode the model takes fails as it is opened; a camera
 /// plugged in beside it is opened in its place.
 fn modeless() {
-    let root = scratch("modeless-");
+    let root = atomos_testkit::directory!();
     let bayer = Plugged {
         sends: Sends::Bayer,
         ..Plugged::camera("v4l2_input.bayer", "Bayer Camera")
@@ -469,7 +469,7 @@ fn modeless() {
 
 /// A camera that sends JPEG is shown, decoded.
 fn jpeg() {
-    let root = scratch("jpeg-");
+    let root = atomos_testkit::directory!();
     let camera = Plugged {
         sends: Sends::Jpeg,
         ..Plugged::camera("v4l2_input.jpeg", "JPEG Camera")

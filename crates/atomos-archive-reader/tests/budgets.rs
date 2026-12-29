@@ -104,7 +104,7 @@ use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::{created, said, scratch};
+use common::{created, said};
 
 /// The first entry's budget at the 95th percentile.
 const FIRST_ENTRY: Duration = Duration::from_millis(10);
@@ -159,7 +159,7 @@ fn the_first_entry_comes_within_its_budget() {
     let runs = FIRST_ENTRY_BUDGET.runs(
         since,
         || {
-            let directory = scratch();
+            let directory = atomos_testkit::directory!();
             let tree = directory.path().join("one");
             common::lay_out(&tree, &[("one.txt", "one")]);
             let path = directory.path().join("one.tar");
@@ -174,7 +174,7 @@ fn the_first_entry_comes_within_its_budget() {
         .judged(&runs)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     eprintln!("{judged}");
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let large = directory.path().join("large");
     fs::write(&large, vec![0_u8; LARGE_BYTES]).unwrap_or_else(|error| panic!("{}", said(&error)));
     let decoded = directory.path().join("large.tar.gz");
@@ -263,7 +263,7 @@ fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
 /// `processor`.
 fn extraction_kept(processor: usize) {
     let measuring = Measuring::new();
-    let out = scratch();
+    let out = atomos_testkit::directory!();
     let extracted = |times: usize| {
         let out = out.path();
         move |measured: &Measured| {
@@ -325,12 +325,10 @@ fn the_extraction_share_over_paired_runs() {
 )]
 fn extraction_share_measured(processor: usize) {
     let measuring = Measuring::new();
-    let into = std::env::var_os("ATOMOS_MEASURED_INTO").map_or_else(scratch, |folder| {
-        tempfile::Builder::new()
-            .prefix("archive-")
-            .tempdir_in(folder)
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
-    });
+    let into = std::env::var_os("ATOMOS_MEASURED_INTO").map_or_else(
+        || atomos_testkit::directory!(),
+        atomos_testkit::directory::within,
+    );
     let out = into.path().join("out");
     let mut extracted = |measured: &Measured| {
         compared(
@@ -462,7 +460,7 @@ fn spread(values: impl Iterator<Item = f64>) -> String {
 /// twelve folders, half the files, as each again.
 struct Measuring {
     /// The directory that holds them.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The files.
     tree: PathBuf,
 }
@@ -470,7 +468,7 @@ struct Measuring {
 impl Measuring {
     /// The files laid out.
     fn new() -> Self {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let tree = directory.path().join("tree");
         for index in 0..FILES {
             let folder = tree.join(format!("folder-{}", index / 256));

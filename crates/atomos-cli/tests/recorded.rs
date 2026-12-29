@@ -16,18 +16,16 @@ use std::path::Path;
 
 use atomos_testkit::timeout::Timeout;
 
-use common::Workspace;
-
 /// A project of `machines`, each a machine file with one account.
-fn project_of(name: &str, machines: &[&str]) -> Workspace {
-    let at = Workspace::new(&format!("recorded-{name}"));
+fn project_of(machines: &[&str]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     let listed = machines
         .iter()
         .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
         .collect::<Vec<_>>()
         .concat();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         format!(
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n\
              {listed}"
@@ -36,12 +34,12 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
     .expect("a project");
     for machine in machines {
         std::fs::write(
-            at.join(format!("{machine}.atomos.yaml")),
+            at.path().join(format!("{machine}.atomos.yaml")),
             "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
     }
-    atomos_config::recommended::write(&at).expect("its choices written");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
     at
 }
 
@@ -121,10 +119,7 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
     let produced = common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
-            concat!(
-                env!("CARGO_TARGET_TMPDIR"),
-                "/recorded-administrator/id_atomos"
-            ),
+            atomos_testkit::kept_directory!("recorded-administrator").join("id_atomos"),
         )
         .args(options)
         .args(["--yes", "build"])
@@ -141,9 +136,9 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
 
 #[test]
 fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
-    let at = project_of("none", &["gw"]);
+    let at = project_of(&["gw"]);
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -152,9 +147,9 @@ fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
         "{said}"
     );
     assert!(!said.contains("Read configuration"), "{said}");
-    std::fs::write(at.join("gw.manifest.json"), "<html>").expect("written");
+    std::fs::write(at.path().join("gw.manifest.json"), "<html>").expect("written");
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -162,15 +157,18 @@ fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
         said.contains("building from the record gw.manifest.json: not as recorded: it is not the record of a build"),
         "{said}"
     );
-    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
+    assert!(
+        !at.path().join("cache").exists(),
+        "nothing was opened: {said}"
+    );
 }
 
 #[test]
 fn a_record_of_another_atomos_is_refused_naming_both() {
-    let at = project_of("atomos", &["gw"]);
-    record(&at, "0.0.1");
+    let at = project_of(&["gw"]);
+    record(at.path(), "0.0.1");
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -185,11 +183,11 @@ fn a_record_of_another_atomos_is_refused_naming_both() {
 
 #[test]
 fn a_record_of_another_commit_of_this_version_is_refused_naming_both() {
-    let at = project_of("commit", &["gw"]);
+    let at = project_of(&["gw"]);
     let other = "0123456789abcdef0123456789abcdef01234567";
-    recorded_by(&at, env!("CARGO_PKG_VERSION"), Some(other));
+    recorded_by(at.path(), env!("CARGO_PKG_VERSION"), Some(other));
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -207,10 +205,10 @@ fn a_record_of_another_commit_of_this_version_is_refused_naming_both() {
 #[test]
 fn a_record_that_names_no_commit_is_refused_whatever_this_atomos_knows() {
     // Decision 0068: a commit nobody knows cannot be had again.
-    let at = project_of("unknown", &["gw"]);
-    recorded_by(&at, env!("CARGO_PKG_VERSION"), None);
+    let at = project_of(&["gw"]);
+    recorded_by(at.path(), env!("CARGO_PKG_VERSION"), None);
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -221,16 +219,19 @@ fn a_record_that_names_no_commit_is_refused_whatever_this_atomos_knows() {
         )),
         "{said}"
     );
-    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
+    assert!(
+        !at.path().join("cache").exists(),
+        "nothing was opened: {said}"
+    );
 }
 
 #[test]
 fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_fetched() {
-    let at = project_of("plan", &["gw"]);
-    common::signing_keys(&at.join("atomos.project.keys/gw"));
-    record(&at, env!("CARGO_PKG_VERSION"));
+    let at = project_of(&["gw"]);
+    common::signing_keys(&at.path().join("atomos.project.keys/gw"));
+    record(at.path(), env!("CARGO_PKG_VERSION"));
     let (ok, said) = build(
-        &at,
+        at.path(),
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
@@ -266,12 +267,13 @@ const RELEASE: &str = "2.4.1\n";
 /// A project of `gw` and `desk` whose every file has a variable a command
 /// fills that cannot run -- the project's `branch`, `gw`'s `revision`,
 /// `desk`'s `seat` -- and `gw` one a file fills, `release`.
-fn of_commands_that_cannot_run(name: &str) -> Workspace {
-    let at = project_of(name, &["gw", "desk"]);
-    common::signing_keys(&at.join("atomos.project.keys/gw"));
-    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+fn of_commands_that_cannot_run() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = project_of(&["gw", "desk"]);
+    common::signing_keys(&at.path().join("atomos.project.keys/gw"));
+    let project =
+        std::fs::read_to_string(at.path().join("atomos.project.yaml")).expect("the project");
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         format!(
             "variables:\n  - name: branch\n    command: [{NO_PROGRAM}, symbolic-ref, HEAD]\n\
              description: \"office on ${{branch}}\"\n{project}"
@@ -293,11 +295,11 @@ fn of_commands_that_cannot_run(name: &str) -> Workspace {
             ),
         ),
     ] {
-        let file = at.join(format!("{machine}.atomos.yaml"));
+        let file = at.path().join(format!("{machine}.atomos.yaml"));
         let written = std::fs::read_to_string(&file).expect("the machine");
         std::fs::write(&file, format!("variables:\n{variables}{written}")).expect("the machine");
     }
-    std::fs::write(at.join("RELEASE"), RELEASE).expect("the release");
+    std::fs::write(at.path().join("RELEASE"), RELEASE).expect("the release");
     at
 }
 
@@ -357,8 +359,8 @@ fn its_variables(release: &str) -> Vec<atomos_engine::manifest::Variable> {
 /// one from no record runs the first command it meets and fails there.
 #[test]
 fn a_build_from_a_record_runs_no_command_of_any_file_of_the_project() {
-    let at = of_commands_that_cannot_run("commands");
-    let (ok, said) = build(&at, &["gw.atomos.yaml"]);
+    let at = of_commands_that_cannot_run();
+    let (ok, said) = build(at.path(), &["gw.atomos.yaml"]);
     assert!(!ok, "{said}");
     assert!(
         said.contains(&format!(
@@ -367,12 +369,12 @@ fn a_build_from_a_record_runs_no_command_of_any_file_of_the_project() {
         "the project's command is run without a record: {said}"
     );
     recorded_with(
-        &at,
+        at.path(),
         (env!("CARGO_PKG_VERSION"), atomos_version::COMMIT),
         its_variables(RELEASE),
     );
     let from_record = ["gw.atomos.yaml", "--from-record", "gw.manifest.json"];
-    let (ok, said) = build_with(&at, &["--verbose"], &from_record);
+    let (ok, said) = build_with(at.path(), &["--verbose"], &from_record);
     assert!(!ok, "{said}");
     if atomos_version::COMMIT.is_none() {
         assert!(
@@ -410,8 +412,8 @@ fn a_build_from_a_record_runs_no_command_of_any_file_of_the_project() {
         );
     }
     // The file another than the record's build read: refused naming both.
-    std::fs::write(at.join("RELEASE"), "2.4.2\n").expect("another release");
-    let (ok, said) = build(&at, &from_record);
+    std::fs::write(at.path().join("RELEASE"), "2.4.2\n").expect("another release");
+    let (ok, said) = build(at.path(), &from_record);
     assert!(!ok, "{said}");
     assert!(
         said.contains("the variable \"release\" reads the file RELEASE, whose SHA-256 is ")
@@ -421,14 +423,14 @@ fn a_build_from_a_record_runs_no_command_of_any_file_of_the_project() {
     // And a record that names another machine's variable no more: refused
     // at it, where its command would run.
     recorded_with(
-        &at,
+        at.path(),
         (env!("CARGO_PKG_VERSION"), atomos_version::COMMIT),
         its_variables("2.4.2\n")
             .into_iter()
             .filter(|variable| variable.name != "seat")
             .collect(),
     );
-    let (ok, said) = build(&at, &from_record);
+    let (ok, said) = build(at.path(), &from_record);
     assert!(!ok, "{said}");
     assert!(
         said.contains(
@@ -444,10 +446,10 @@ fn a_build_from_a_record_runs_no_command_of_any_file_of_the_project() {
 /// build refuses it, naming the vault, before anything is built.
 #[test]
 fn a_private_key_in_a_variable_is_refused_by_every_build_naming_the_vault() {
-    let at = project_of("keyed", &["gw"]);
+    let at = project_of(&["gw"]);
     let (begin, end) = ("-----BEGIN", "-----END");
     let key = format!("{begin} PRIVATE KEY-----\nAAAAnot-a-key\n{end} PRIVATE KEY-----\n");
-    std::fs::write(at.join("site.key"), &key).expect("the key");
+    std::fs::write(at.path().join("site.key"), &key).expect("the key");
     for variable in [
         format!(
             "    value: {}\n",
@@ -455,18 +457,18 @@ fn a_private_key_in_a_variable_is_refused_by_every_build_naming_the_vault() {
         ),
         format!(
             "    command: [/usr/bin/cat, {}]\n",
-            at.join("site.key").display()
+            at.path().join("site.key").display()
         ),
     ] {
         std::fs::write(
-            at.join("gw.atomos.yaml"),
+            at.path().join("gw.atomos.yaml"),
             format!(
                 "variables:\n  - name: tls\n{variable}description: ${{tls}}\nusers:\n  - name: \
                  nick\n    service: false\n"
             ),
         )
         .expect("the machine");
-        let (ok, said) = build(&at, &["gw.atomos.yaml"]);
+        let (ok, said) = build(at.path(), &["gw.atomos.yaml"]);
         assert!(!ok, "{said}");
         assert!(
             said.contains("the variable \"tls\", from ")
@@ -485,17 +487,17 @@ fn a_private_key_in_a_variable_is_refused_by_every_build_naming_the_vault() {
 /// is read.
 #[test]
 fn a_build_from_a_record_of_an_image_is_refused_naming_it() {
-    let at = project_of("image", &["gw"]);
-    record(&at, env!("CARGO_PKG_VERSION"));
+    let at = project_of(&["gw"]);
+    record(at.path(), env!("CARGO_PKG_VERSION"));
     std::fs::write(
-        at.join("gw.efi"),
+        at.path().join("gw.efi"),
         b"MZ\x00\x01, an image and no configuration",
     )
     .expect("an image");
     // The project's file no reader takes: a build that read it would say so
     // first.
-    std::fs::write(at.join("atomos.project.yaml"), "name: [unread\n").expect("written");
-    let (ok, said) = build(&at, &["gw.efi", "--from-record", "gw.manifest.json"]);
+    std::fs::write(at.path().join("atomos.project.yaml"), "name: [unread\n").expect("written");
+    let (ok, said) = build(at.path(), &["gw.efi", "--from-record", "gw.manifest.json"]);
     assert!(!ok, "{said}");
     if atomos_version::COMMIT.is_none() {
         assert!(
@@ -515,9 +517,9 @@ fn a_build_from_a_record_of_an_image_is_refused_naming_it() {
 
 #[test]
 fn a_record_is_of_one_machine_and_a_build_of_several_is_refused() {
-    let at = project_of("several", &["gw", "desk"]);
-    record(&at, env!("CARGO_PKG_VERSION"));
-    let (ok, said) = build(&at, &["--from-record", "gw.manifest.json"]);
+    let at = project_of(&["gw", "desk"]);
+    record(at.path(), env!("CARGO_PKG_VERSION"));
+    let (ok, said) = build(at.path(), &["--from-record", "gw.manifest.json"]);
     assert!(!ok, "{said}");
     if atomos_version::COMMIT.is_none() {
         // The record is read, and held to this atomos, before the project

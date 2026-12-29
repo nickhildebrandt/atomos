@@ -76,10 +76,7 @@ mod tests {
         // compiler makes of its list. Technique: oracle comparison.
         // Oracle: glib-compile-resources, its SVGs stripped by xmllint.
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
-        let directory = tempfile::Builder::new()
-            .prefix("shell-resource-")
-            .tempdir()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let made = directory.path().join("shell.gresource");
         let status = atomos_testkit::run::command("/usr/bin/glib-compile-resources")
             .env_clear()

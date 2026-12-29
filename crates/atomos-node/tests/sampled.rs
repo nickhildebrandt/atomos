@@ -179,8 +179,10 @@ fn values_taken(received: &Received) -> Vec<i64> {
 fn every_reading_reaches_the_receiver_in_order_while_it_goes_away_and_comes_back() {
     let project = Issuer::made();
     let mut received = project.receiver();
-    let root = tempfile::tempdir().expect("a directory");
-    let state = tempfile::tempdir().expect("a directory");
+    // A shallow directory: the provider's socket in it is reached by its
+    // path (§5d rule 31).
+    let root = atomos_testkit::shallow::directory("node").expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     let (mut sampler, said) =
         project.sampler(&received, Some(&project.machine), root.path(), state.path());
     let port = received.address().port();
@@ -258,8 +260,10 @@ fn every_reading_reaches_the_receiver_in_order_while_it_goes_away_and_comes_back
 fn a_receiver_refuses_a_sampler_without_a_certificate_its_project_issued() {
     let project = Issuer::made();
     let received = project.receiver();
-    let root = tempfile::tempdir().expect("a directory");
-    let state = tempfile::tempdir().expect("a directory");
+    // A shallow directory: the provider's socket in it is reached by its
+    // path (§5d rule 31).
+    let root = atomos_testkit::shallow::directory("node").expect("a directory of the test's own");
+    let state = atomos_testkit::directory!();
     provider(root.path()).store(1, Ordering::SeqCst);
     let stranger = Issuer::made();
     for presenting in [None, Some(&stranger.machine), Some(&project.receiver)] {

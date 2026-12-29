@@ -169,7 +169,7 @@ fn answered(call: &Message, answer: Answer) -> Message {
 /// authentication, no greeting --, as a broker that hangs.
 pub(crate) struct Silent {
     /// The directory its socket is in, which the bus takes over.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// Its socket.
     listener: UnixListener,
     /// The connections it took, held open and unanswered.

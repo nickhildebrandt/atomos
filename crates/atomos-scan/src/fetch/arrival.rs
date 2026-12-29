@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn an_answer_is_received_digested_and_unpacked_on_the_way() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let store = Store::open(directory.path()).expect("a store");
         let body = gzipped(b"{\"a\": 1}");
         let got = received(

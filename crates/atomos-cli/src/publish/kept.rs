@@ -120,10 +120,7 @@ mod tests {
     /// check that refused, and so are lines signed that do not read.
     #[test]
     fn a_kept_publication_is_held_to_the_owners_before_a_line_of_it_is_read() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-kept-")
-            .tempdir()
-            .expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let gw = temporary.path().join("gw");
         std::fs::create_dir_all(&gw).expect("a directory");
         let key = PrivateKey::generate().expect("a key");

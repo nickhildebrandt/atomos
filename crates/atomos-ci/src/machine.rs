@@ -547,7 +547,7 @@ mod tests {
     /// never "no bound".
     #[test]
     fn the_tightest_limit_of_the_group_and_those_above_it_holds() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let kernel = kernel_in(at.path());
         laid(&kernel, "user.slice", "17179869184");
         laid(&kernel, "user.slice/session.scope", "max");
@@ -811,7 +811,7 @@ mod tests {
     /// bound unread never taken for none.
     #[test]
     fn a_machine_is_measured_by_its_kernel_s_files() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| directory.path().join(name);
         let kernel = kernel_in(directory.path());
         let measured =

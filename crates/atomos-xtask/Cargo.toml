@@ -64,9 +64,6 @@ atomos-testkit = { workspace = true }
 # the job that starts the rounds holds it: the test program it becomes is to
 # inherit none of it.
 jobserver = { workspace = true }
-# A test's repository, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

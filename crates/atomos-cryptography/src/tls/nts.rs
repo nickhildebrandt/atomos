@@ -1390,7 +1390,10 @@ pub(crate) mod tests {
         let today = now();
         let (world, key) = certified("time.test", today - DAY, today + DAY);
         let (other, _) = certified("other.test", today - DAY, today + DAY);
-        let temporary = crate::tls::tests::directory("nts-store");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let store = trust::Store {
             file: Some(trust::Place {
                 path: temporary.path().join("roots.pem"),

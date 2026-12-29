@@ -107,8 +107,8 @@ impl std::io::Write for Journal {
 struct Served {
     socket: PathBuf,
     journal: Arc<Mutex<Vec<u8>>>,
-    _directory: tempfile::TempDir,
-    _keys: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
+    _keys: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Served {
@@ -123,16 +123,6 @@ impl Served {
     }
 }
 
-/// A directory for a socket the client connects to by its path.
-fn socket_directory() -> tempfile::TempDir {
-    // The client is handed the socket's path, as the app is handed
-    // /run/atomos-scand's, and connects to it by that path: the directory
-    // is a shallow one, whose path leaves room for the socket's name in an
-    // address wherever the checkout lies (§5d rule 31).
-    atomos_testkit::shallow::directory("document-scanner")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// The service, finding the scanners `found`, answering each connection
 /// on its socket on a thread of its own, as `atomos-scand` does.
 #[expect(
@@ -140,16 +130,19 @@ fn socket_directory() -> tempfile::TempDir {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn served(found: &[&Scanner]) -> Served {
-    let keys = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let keys = atomos_testkit::directory!();
     let journal = Arc::new(Mutex::new(Vec::new()));
     let service = Arc::new(atomos_scand::service::Service::new(
         Standing(found.iter().map(|scanner| instance(scanner)).collect()),
         keys::Store::at(&keys.path().join("keys")),
         Box::new(Journal(Arc::clone(&journal))),
     ));
-    let directory = socket_directory();
+    // The client is handed the socket's path, as the app is handed
+    // /run/atomos-scand's, and connects to it by that path: a shallow
+    // directory, whose path leaves room for the socket's name in an address
+    // wherever the checkout lies (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("document-scanner")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let socket = directory.path().join("de.ts13.atomos.Scanner");
     let listener = UnixListener::bind(&socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -270,7 +263,12 @@ fn the_scanners_found_are_listed_and_a_service_not_running_is_said_so() {
             key_confirmed: false,
         }]
     );
-    let directory = socket_directory();
+    // The client is handed the socket's path, as the app is handed
+    // /run/atomos-scand's, and connects to it by that path: a shallow
+    // directory, whose path leaves room for the socket's name in an address
+    // wherever the checkout lies (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("document-scanner")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let missing = Service::at(&directory.path().join("de.ts13.atomos.Scanner"));
     assert_eq!(
         missing,
@@ -558,7 +556,7 @@ fn a_scanner_s_state_or_a_setting_it_lacks_is_said_as_what_to_do() {
 /// connection as the test says.
 struct Fake {
     socket: PathBuf,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// The connection the fake service answers.
@@ -617,7 +615,12 @@ impl Peer {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn fake(answer: impl FnOnce(&mut Peer) + Send + 'static) -> Fake {
-    let directory = socket_directory();
+    // The client is handed the socket's path, as the app is handed
+    // /run/atomos-scand's, and connects to it by that path: a shallow
+    // directory, whose path leaves room for the socket's name in an address
+    // wherever the checkout lies (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("document-scanner")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let socket = directory.path().join("de.ts13.atomos.Scanner");
     let listener = UnixListener::bind(&socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

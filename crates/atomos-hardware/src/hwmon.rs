@@ -433,7 +433,7 @@ mod tests {
     /// marked temperatures, a temperature without a mark left out.
     #[test]
     fn the_monitors_are_listed_with_their_alarms_and_marked_temperatures() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let sysfs = root.path();
         for (path, contents) in [
             ("class/hwmon/hwmon0/name", "k10temp\n"),
@@ -512,7 +512,7 @@ mod tests {
     /// cannot be listed is unread.
     #[test]
     fn no_class_is_no_monitor_and_an_unreadable_reading_is_named() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         assert_eq!(devices(root.path()).expect("listed").len(), 0);
         put(root.path(), "class/hwmon/hwmon0/temp1_input", "hot\n");
         std::os::unix::fs::symlink(

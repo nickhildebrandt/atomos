@@ -383,10 +383,7 @@ mod tests {
         // An `openssl` that says what it is given and ends as it is told,
         // first on the script's PATH: the verdict alone is under test here
         // (the oracle in atomos-modules' trust.rs asks real servers).
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-certificate-script-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let place = temporary.path();
         atomos_testkit::executable::write(
             place.join("openssl"),

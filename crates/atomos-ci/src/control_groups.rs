@@ -740,7 +740,7 @@ mod tests {
     /// the test's own: the kernel's interface files written as it lists
     /// them, and a group's made where the code under test writes them.
     struct Stand {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Stand {
@@ -748,7 +748,7 @@ mod tests {
         /// controller, and no process left in it once they moved.
         fn new() -> Self {
             let stand = Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory: atomos_testkit::directory!(),
             };
             let scope = stand.scope();
             std::fs::create_dir_all(&scope).expect("the scope");
@@ -991,7 +991,7 @@ mod tests {
     /// `oom_kill` count, and a file without one named.
     #[test]
     fn a_group_s_kills_for_want_of_memory_are_its_events_oom_kill() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let group = at.path();
         let events = group.join("memory.events");
         std::fs::write(
@@ -1021,7 +1021,7 @@ mod tests {
     /// and of those below it, as `cgroup.procs` lists them.
     #[test]
     fn a_group_s_processes_are_its_own_and_those_of_the_groups_below_it() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let group = at.path().join("test");
         let below = group.join("machine.scope");
         std::fs::create_dir_all(below.join("empty")).expect("made");

@@ -721,8 +721,8 @@ fn a_started_component_speaks() {
 /// identity on the component's standard error, `<3>[name] `, naming the
 /// role not granted.
 fn a_component_process_on_a_display_that_grants_no_role_ends() {
-    let mut said =
-        tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut said = atomos_syscall_process::temporary::unnamed_file()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let child = crate::command_line::started_as_a_component(&["switcher"], said.as_fd());
     let status = crate::command_line::ended_within(&child, Timeout::Answer);
     let mut text = String::new();

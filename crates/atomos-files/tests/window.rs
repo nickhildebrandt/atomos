@@ -104,8 +104,7 @@ fn thumbnailer() -> ! {
 /// This program linked under the thumbnailer's name, in the target
 /// directory: the thumbnailer the tests' windows start.
 fn thumbnailer_path() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("thumbnailer-{}", std::process::id()))
+    let path = atomos_testkit::kept_directory!(&format!("thumbnailer-{}", std::process::id()))
         .join(THUMBNAILER);
     if !path.exists() {
         let program = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -308,15 +307,6 @@ fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> 
         panic!("no {identifier}");
     };
     found
-}
-
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Runs the main context until a toast of the window says `words`, an

@@ -837,7 +837,7 @@ mod tests {
 
     #[test]
     fn touchpads_and_keyboards_are_found_and_a_keyboard_s_hid_reports_never() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         let (devices, found) = super::nodes(&machine);
         assert_eq!(
@@ -877,7 +877,7 @@ mod tests {
 
     #[test]
     fn each_device_is_kept_as_libinput_record_keeps_it_and_replays() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path());
         described(&machine, "input3", false);
         described(&machine, "input5", true);
@@ -999,7 +999,7 @@ mod tests {
 
     #[test]
     fn a_machine_whose_touchpad_is_not_recorded_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let nothing = captured(&Machine::under(directory.path()), &Settings::default());
         // A keyboard alone: the topic is the touchpad's.
         let machine = laid_out(directory.path());
@@ -1051,7 +1051,7 @@ mod tests {
         assert_eq!(streams[0].0.ended, None);
         drop(writer);
         // A directory read: refused, and its stream ended.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut streams = vec![(
             Stream {
                 name: "event2".to_owned(),

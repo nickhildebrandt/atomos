@@ -41,11 +41,8 @@ const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
 const PRIMARY: &str = "localhost";
 
 /// A directory of this test's own, only this user reads.
-fn workspace(name: &str) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-provider-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .expect("its mode");
@@ -179,7 +176,7 @@ fn zone_server(at: &Path) -> (u16, Running, std::path::PathBuf) {
 #[test]
 #[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
 fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
-    let temporary = workspace("rfc2136");
+    let temporary = workspace();
     let at = temporary.path();
     let (port, _serving, root) = zone_server(at);
 
@@ -291,7 +288,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     reason = "the program's request given the harness's bound (CONTRIBUTING.md §5d rule 38)"
 )]
 fn the_provider_takes_the_update_the_program_sends_over_its_https() {
-    let temporary = workspace("dyndns2");
+    let temporary = workspace();
     let at = temporary.path();
     // The world's certificate for the loopback's address, as the world
     // serves its provider with one for the provider's name.

@@ -108,7 +108,7 @@ fn landing_run(under: &Path, name: &str, base: &str, (ending, exit): (&str, u8))
 // decision's codes and the verdict's words.
 #[test]
 fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let home = directory.path();
     let repository = home.join("repository");
     let onto = landed_onto(&repository);

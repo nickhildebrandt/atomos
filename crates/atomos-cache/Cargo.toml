@@ -52,9 +52,6 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # The store held to any key, payload and damage (M0.17).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

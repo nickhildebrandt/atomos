@@ -647,10 +647,7 @@ mod tests {
     fn a_file_adds_its_path_and_its_bytes_and_files_are_found_in_one_order() {
         // Technique: example-based; oracle: the framing (a file renamed is
         // another input) and a sort independent of the directory's order.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-epoch-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         std::fs::create_dir_all(root.join("b/c")).expect("made");
         for (name, text) in [
@@ -702,10 +699,7 @@ mod tests {
     fn the_epochs_code_is_written_where_cargo_says_or_its_absence_is_said() {
         // Technique: partition (an output directory, none, one that is no
         // directory); oracle: the file read back, and each message.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-epoch-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let out = temporary.path();
         generate(Some(out.as_os_str()), "epoch.rs", "const A: u64 = 1;\n").expect("written");
         assert_eq!(

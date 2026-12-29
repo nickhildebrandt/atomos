@@ -845,7 +845,7 @@ mod tests {
 
     #[test]
     fn an_answer_not_received_is_said_by_what_failed_and_where() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let keeper = Keeper::open(
             directory.path(),
             &atomos_cache::usage::Usage::new(),

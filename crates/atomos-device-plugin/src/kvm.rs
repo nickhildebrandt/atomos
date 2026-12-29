@@ -148,7 +148,7 @@ mod tests {
             Presence::of(Path::new("/dev/null")),
             Presence::Absent(Absence::OtherDevice { major: 1, minor: 3 })
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("kvm");
         std::fs::write(&file, b"").expect("written");
         assert_eq!(

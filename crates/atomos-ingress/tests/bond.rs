@@ -290,7 +290,7 @@ fn a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leave
     namespaced(
         "a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leaves_it_judged_inside",
         || {
-            let scratch = tempfile::tempdir().expect("a directory");
+            let scratch = atomos_testkit::directory!();
             let root = scratch.path();
             let net = mounted(root);
             let sockets = cabled();

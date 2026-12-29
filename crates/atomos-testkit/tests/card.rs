@@ -353,8 +353,8 @@ fn a_script_s_cards_are_waited_for_where_it_asks_and_it_is_answered() {
         "{absent}"
     );
     // What a script that fails started ends with it: its group is ended.
-    let noted = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("card-scripted-{}", std::process::id()));
+    let place = atomos_testkit::directory!();
+    let noted = place.path().join("noted");
     let failed =
         card::scripted(scripting(Part::Starts).env(NOTED, &noted)).expect_err("no such card");
     let failed = atomos_error::said(&failed);

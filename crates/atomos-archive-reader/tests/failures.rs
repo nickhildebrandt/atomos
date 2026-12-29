@@ -30,7 +30,7 @@ use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
 use atomos_syscall_process::replacement::{self, Existing, moved};
 
-use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
+use common::{Node, created, lay_out, member_name, opened, said, tar_at, tree, zip_at};
 
 /// A ZIP archive.
 const ZIP: Format = Format {
@@ -82,14 +82,14 @@ fn extract(path: &Path, into: &Path, request: &Request) -> Result<extraction::Re
 
 #[test]
 fn a_destination_that_cannot_be_opened_is_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let result = Destination::open(&root.path().join("missing"));
     assert!(matches!(result, Err(Error::Open { .. })), "{result:?}");
 }
 
 #[test]
 fn a_folder_one_may_not_write_into_fails_every_kind_of_entry() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let out = root.path().join("out");
     fs::create_dir_all(out.join("ro")).unwrap_or_else(|error| panic!("{}", said(&error)));
     chmod(&out.join("ro"), 0o555);
@@ -142,7 +142,7 @@ fn a_folder_one_may_not_write_into_fails_every_kind_of_entry() {
 
 #[test]
 fn a_folder_one_may_not_look_into_is_said_before_and_during_extraction() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(root.path(), "a.zip", ZIP, &[("locked/a.txt", "a")]);
     for mode in [0o000, 0o444] {
         let out = root.path().join(format!("out-{mode:o}"));
@@ -174,7 +174,7 @@ fn a_folder_one_may_not_look_into_is_said_before_and_during_extraction() {
 
 #[test]
 fn a_link_on_the_way_hides_what_lies_behind_it_from_the_conflicts() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(root.path(), "a.zip", ZIP, &[("docs/a.txt", "a")]);
     let out = root.path().join("out");
     fs::create_dir_all(root.path().join("elsewhere"))
@@ -192,7 +192,7 @@ fn a_link_on_the_way_hides_what_lies_behind_it_from_the_conflicts() {
 
 #[test]
 fn the_destination_s_own_calls_refuse_what_they_must() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[("folder/", ""), ("data", "x"), ("pointer", "-> data")],
@@ -260,7 +260,7 @@ fn retyped(block: &mut [u8], flag: u8) {
 
 #[test]
 fn damaged_data_is_said_and_its_half_written_file_removed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("damaged.zip");
     damaged_zip(&path);
     let out = root.path().join("out");
@@ -286,7 +286,7 @@ fn damaged_zip(path: &Path) {
 
 #[test]
 fn a_file_replaced_by_damaged_data_stays_as_it_was() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("damaged.zip");
     damaged_zip(&path);
     let out = root.path().join("out");
@@ -345,7 +345,7 @@ fn partials(folder: &Path) -> Vec<PathBuf> {
 /// stays; a hidden name of the mark's token is swept once its holder ended.
 #[test]
 fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let out = root.path().join("out");
     lay_out(&out, &[("in/kept.txt", "old")]);
     let folder = out.join("in");
@@ -459,7 +459,7 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
 /// has its name before its 128th is added, every one once it is, whole.
 #[test]
 fn a_batch_names_its_files_the_moment_it_is_full() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let destination =
         Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut batch = destination.batch(None);
@@ -488,7 +488,7 @@ fn a_batch_names_its_files_the_moment_it_is_full() {
 
 #[test]
 fn a_batch_names_its_files_of_an_extraction_however_many() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let nodes: Vec<(String, String)> = (0..300)
         .map(|index| (format!("many/{index:03}.txt"), index.to_string()))
         .collect();
@@ -529,7 +529,7 @@ fn file_then_folder_of_its_name(path: &Path, more: usize) {
 
 #[test]
 fn a_file_whose_name_a_later_entry_made_a_folder_is_said_and_nothing_hidden_left() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     // Said when the files are named at the end, and when a full batch is
     // named on the way.
     for more in [0, 300] {
@@ -550,7 +550,7 @@ fn a_file_whose_name_a_later_entry_made_a_folder_is_said_and_nothing_hidden_left
 
 #[test]
 fn the_whole_files_before_a_damaged_entry_are_kept_as_they_were_written() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("second-damaged.zip");
     let second = vec![b'x'; 100_000];
     let stored = |name| zip::Header {
@@ -591,7 +591,7 @@ fn the_whole_files_before_a_damaged_entry_are_kept_as_they_were_written() {
 /// mark too.
 #[test]
 fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let register_folder = root.path().join("register");
     let out = root.path().join("out");
     lay_out(&out, &[("in/", "")]);
@@ -656,7 +656,7 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
 /// swept once it is not.
 #[test]
 fn a_mark_another_process_holds_is_left_to_it() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let register_folder = root.path().join("register");
     fs::create_dir_all(&register_folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     let token = "4294967295.00000000000000e1";
@@ -690,7 +690,7 @@ fn a_mark_another_process_holds_is_left_to_it() {
 
 #[test]
 fn an_extraction_stopped_part_way_leaves_no_file_and_no_record() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("damaged.zip");
     damaged_zip(&path);
     let out = root.path().join("out");
@@ -711,7 +711,7 @@ fn an_extraction_stopped_part_way_leaves_no_file_and_no_record() {
 
 #[test]
 fn a_link_that_cannot_replace_what_is_there_leaves_nothing_hidden() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("folder/inner", "x"), ("data", "x")]);
     let destination =
         Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -742,7 +742,7 @@ fn a_link_that_cannot_replace_what_is_there_leaves_nothing_hidden() {
 
 #[test]
 fn an_encrypted_entry_is_listed_skipped_and_copied_as_it_is_stored() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("locked.zip");
     let mut bytes = stored_zip(&path, b"secret");
     // The general purpose flag's bit 0, in the local header and the
@@ -782,7 +782,7 @@ fn an_encrypted_entry_is_listed_skipped_and_copied_as_it_is_stored() {
 
 #[test]
 fn a_zip_name_said_to_be_utf8_that_is_not_is_read_as_cp437() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("names.zip");
     let mut bytes = stored_zip(&path, b"x");
     for (index, signature) in [(0, b"PK\x03\x04"), (1, b"PK\x01\x02")] {
@@ -805,7 +805,7 @@ fn a_zip_name_said_to_be_utf8_that_is_not_is_read_as_cp437() {
 
 #[test]
 fn damaged_and_unnamed_compressed_files_are_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let garbage = root.path().join("broken.gz");
     fs::write(
         &garbage,
@@ -844,7 +844,7 @@ fn damaged_and_unnamed_compressed_files_are_said() {
 
 #[test]
 fn unusual_tar_members_are_listed_as_what_they_are() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("odd.tar");
     tar_at(
         &path,
@@ -911,7 +911,7 @@ fn unusual_tar_members_are_listed_as_what_they_are() {
 
 #[test]
 fn a_link_whose_name_is_taken_is_skipped_or_replaced() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(
         root.path(),
         "links.tar",
@@ -965,7 +965,7 @@ fn a_link_whose_name_is_taken_is_skipped_or_replaced() {
 
 #[test]
 fn an_entry_outside_the_folder_one_is_in_keeps_its_whole_name() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(
         root.path(),
         "a.tar",
@@ -987,7 +987,7 @@ fn an_entry_outside_the_folder_one_is_in_keeps_its_whole_name() {
 
 #[test]
 fn a_zip_archive_of_more_entries_than_the_limit_is_refused() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(root.path(), "two.zip", ZIP, &[("a", "a"), ("b", "b")]);
     let limits = Limits {
         entries: 1,
@@ -1002,7 +1002,7 @@ fn a_zip_archive_of_more_entries_than_the_limit_is_refused() {
 
 #[test]
 fn a_zip_link_without_a_target_or_with_a_damaged_one_is_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("links.zip");
     zip_at(
         &path,
@@ -1038,7 +1038,7 @@ fn a_zip_link_without_a_target_or_with_a_damaged_one_is_said() {
 /// reader's record of a link matches the special file it was listed as.
 #[test]
 fn a_zip_link_listed_as_special_survives_a_change_of_its_archive() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("kept.zip");
     zip_at(
         &path,
@@ -1063,7 +1063,7 @@ fn a_zip_link_listed_as_special_survives_a_change_of_its_archive() {
 
 #[test]
 fn files_to_add_that_cannot_be_named_or_read_are_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -1151,7 +1151,7 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
 
 #[test]
 fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("data", "x"), ("gone", "y")]);
     let additions = sources::gathered(
         &[root.path().join("data"), root.path().join("gone")],
@@ -1204,7 +1204,7 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
 /// gathered, `Addition::identity`).
 #[test]
 fn a_file_replaced_by_another_of_its_size_is_said_as_changed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("data", "x"), ("other", "y")]);
     let additions = sources::gathered(
         &[root.path().join("data")],
@@ -1238,7 +1238,7 @@ fn a_file_replaced_by_another_of_its_size_is_said_as_changed() {
 
 #[test]
 fn a_new_archive_where_none_may_be_written_is_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("data", "x"), ("ro/", ""), ("taken/", "")]);
     chmod(&root.path().join("ro"), 0o555);
     let additions = sources::gathered(
@@ -1269,7 +1269,7 @@ fn a_new_archive_where_none_may_be_written_is_said() {
 
 #[test]
 fn two_files_of_one_name_cannot_both_be_in_a_zip_archive() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -1310,7 +1310,7 @@ fn two_files_of_one_name_cannot_both_be_in_a_zip_archive() {
 
 #[test]
 fn an_archive_gone_before_a_change_is_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = archive_of(root.path(), "a.tar", TAR, &[("a", "a")]);
     let archive = opened(&path);
     fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1328,7 +1328,7 @@ fn an_archive_gone_before_a_change_is_said() {
 
 #[test]
 fn hard_links_and_special_members_survive_or_leave_a_rewrite_as_they_must() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("links.tar");
     tar_at(
         &path,
@@ -1381,7 +1381,7 @@ fn tar_with_hard_links(path: &Path) {
 /// file, rather than dropping them without a word.
 #[test]
 fn hard_links_to_a_file_replaced_link_the_new_file() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("links.tar");
     tar_with_hard_links(&path);
     lay_out(root.path(), &[("in/data", "new")]);
@@ -1430,7 +1430,7 @@ fn hard_links_to_a_file_replaced_link_the_new_file() {
 /// data, the second links it.
 #[test]
 fn hard_links_chosen_without_their_file_share_one_copy() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("links.tar");
     tar_with_hard_links(&path);
     let out = root.path().join("out");
@@ -1464,7 +1464,7 @@ fn hard_links_chosen_without_their_file_share_one_copy() {
 /// lost between a copy and a link.
 #[test]
 fn a_hard_link_to_a_file_appended_again_links_its_last() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("appended.tar");
     tar_at(
         &path,
@@ -1489,7 +1489,7 @@ fn a_hard_link_to_a_file_appended_again_links_its_last() {
 
 #[test]
 fn a_time_before_a_zip_archive_s_era_becomes_its_first_day() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("old.txt", "o")]);
     let long_ago = std::time::UNIX_EPOCH - std::time::Duration::from_hours(24 * 3650);
     fs::File::options()
@@ -1525,7 +1525,7 @@ fn a_time_before_a_zip_archive_s_era_becomes_its_first_day() {
 
 #[test]
 fn a_header_that_does_not_hold_is_said_as_damage() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let tarred = archive_of(root.path(), "a.tar", TAR, &[("a", "a"), ("b", "b")]);
     let mut bytes = fs::read(&tarred).unwrap_or_else(|error| panic!("{}", said(&error)));
     // The second header's name, its checksum now wrong.
@@ -1557,7 +1557,7 @@ fn a_header_that_does_not_hold_is_said_as_damage() {
 
 #[test]
 fn an_archive_replaced_by_garbage_after_it_was_opened_is_said_as_damage() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     for (name, format) in [("a.tar", TAR), ("a.zip", ZIP)] {
         let path = archive_of(root.path(), name, format, &[("a", "a")]);
         let archive = opened(&path);
@@ -1653,7 +1653,7 @@ fn packed_zip(path: &Path, name: &str, method: u16, data: &[u8], crc: u32) {
 
 #[test]
 fn bzip2_and_zstandard_zip_entries_are_read_and_held_to_their_checksums() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     for (method, data) in [
         (
             12,
@@ -1683,7 +1683,7 @@ fn bzip2_and_zstandard_zip_entries_are_read_and_held_to_their_checksums() {
 /// never a success that left the entry out.
 #[test]
 fn an_archive_that_lost_an_entry_since_it_was_listed_is_said_as_damaged() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     for (format, name) in [(TAR, "lost.tar"), (ZIP, "lost.zip")] {
         let path = archive_of(root.path(), name, format, &[("a", "a"), ("b", "b")]);
         let archive = opened(&path);
@@ -1719,7 +1719,7 @@ fn an_archive_that_lost_an_entry_since_it_was_listed_is_said_as_damaged() {
 /// without it: a file system's time is no earlier than the epoch here.
 #[test]
 fn a_time_before_the_epoch_is_listed_and_not_given_to_the_file() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("old.tar");
     tar_at(
         &path,

@@ -1192,7 +1192,7 @@ fn fcitx5_holding_the_keyboard(
 #[ignore = "a measurement: run it with --ignored when the compositor's bound on an input method's answer is asked again, ATOMOS_ORACLES naming the pinned environment (measurement 0442)"]
 fn fcitx5_answers_each_press_it_is_handed_and_how_soon() {
     const ROUNDS: usize = 50;
-    let home = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("fcitx5's home");
+    let home = atomos_testkit::directory!();
     let (mut world, mut fcitx5) = fcitx5_holding_the_keyboard(home.path(), PROFILE, Timeout::Start);
     // Each key of TYPED pressed alone, the world turned until fcitx5
     // answers -- any request -- or an answer's bound has passed; its
@@ -1253,7 +1253,7 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
     const ROUNDS: usize = 10;
     /// Control's modifier in the German keymap.
     const CONTROL: u32 = 4;
-    let home = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("fcitx5's home");
+    let home = atomos_testkit::directory!();
     let (mut world, mut fcitx5) =
         fcitx5_holding_the_keyboard(home.path(), PROFILE_SWITCHED, Timeout::Scenario);
     let mut time = 0;
@@ -1345,7 +1345,7 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
 #[test]
 #[ignore = "an oracle: needs the pinned fcitx5, and unshare, and the mechanism stage runs it"]
 fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
-    let home = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("fcitx5's home");
+    let home = atomos_testkit::directory!();
     let (mut world, mut fcitx5) = fcitx5_holding_the_keyboard(home.path(), PROFILE, Timeout::Start);
     // Each key pressed and released well within the keyboard's repeat
     // delay: fcitx5 repeats a key it holds itself.

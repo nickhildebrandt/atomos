@@ -217,11 +217,11 @@ mod tests {
     /// read where the driver keeps it, and nothing elsewhere.
     #[test]
     fn the_programs_history_is_read_where_the_driver_keeps_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join(PROGRAM_TIMES), "kept\n").expect("written");
         assert_eq!(history_in(Some(directory.path().as_os_str())), "kept\n");
         assert_eq!(history_in(None), "");
-        let empty = tempfile::tempdir().expect("a directory of the test's own");
+        let empty = atomos_testkit::directory!();
         assert_eq!(history_in(Some(empty.path().as_os_str())), "");
     }
 

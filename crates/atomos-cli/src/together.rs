@@ -226,7 +226,7 @@ mod tests {
         let budget = super::budget();
         assert!(budget.cores >= 1, "{budget:?}");
         assert!(budget.memory_bytes > 0, "{budget:?}");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(&directory.path().join("gw.efi")), &config);

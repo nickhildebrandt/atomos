@@ -39,9 +39,6 @@ atomos-syscall = { workspace = true }
 atomos-testkit = { workspace = true }
 # Any secret, of any length, kept and read back whole (§7).
 proptest = { workspace = true }
-# A test's credentials directory, removed when the test ends (§5d rule 31,
-# decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -279,7 +279,13 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
 /// The test's listening socket in a directory of its own, and the engine
 /// started and connected to it, with [`ATTEMPT`] set to `attempt` where
 /// there is one.
-fn engine_started(attempt: Option<&str>) -> (tempfile::TempDir, Connection, Child) {
+fn engine_started(
+    attempt: Option<&str>,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Connection,
+    Child,
+) {
     let attempt: Vec<(&str, &str)> = attempt
         .map(|attempt| (ATTEMPT, attempt))
         .into_iter()
@@ -296,8 +302,12 @@ fn engine_started(attempt: Option<&str>) -> (tempfile::TempDir, Connection, Chil
 fn engine_with(
     environment: &[(&str, &str)],
     said: Stdio,
-) -> (tempfile::TempDir, Connection, Child) {
-    let directory = tempfile::tempdir().expect("a directory");
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Connection,
+    Child,
+) {
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("engine");
     let listener = UnixListener::bind(&path).expect("listening");
     let mut command = atomos_testkit::run::command(std::env::current_exe().expect("the program"));

@@ -314,8 +314,8 @@ fn a_module_s_signature_is_detached_and_names_its_signer_by_issuer_and_serial() 
 }
 
 /// A running root of a test's: the certificates `named` at [`SIGNERS`].
-fn root_naming(named: &str) -> tempfile::TempDir {
-    let root = tempfile::tempdir().expect("a directory");
+fn root_naming(named: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     let path = root.path().join(SIGNERS.trim_start_matches('/'));
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
     std::fs::write(path, named).expect("written");
@@ -465,7 +465,7 @@ fn the_certificates_a_running_image_names_are_read_from_its_root_or_refused_sayi
     // image's own, at one path in its /usr; one not there, not read, too
     // large or naming nothing is said with its place. Technique: partition.
     // Oracle: the path the build lays it at.
-    let missing = tempfile::tempdir().expect("a directory");
+    let missing = atomos_testkit::directory!();
     let refused = admission::signers(missing.path()).expect_err("not there");
     assert!(matches!(refused, Unread::Read { .. }));
     let said = atomos_error::said(&refused);
@@ -512,10 +512,7 @@ fn the_certificates_a_running_image_names_are_read_from_its_root_or_refused_sayi
 /// What `sbverify` says of `image` against the certificate of `key`, and
 /// whether it believes it.
 fn sbverify(image: &[u8], key: &DbKey) -> (bool, String) {
-    let scratch = tempfile::Builder::new()
-        .prefix("atomos-admission-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let scratch = atomos_testkit::directory!();
     let (file, certificate) = (
         scratch.path().join("image.efi"),
         scratch.path().join("db.crt"),

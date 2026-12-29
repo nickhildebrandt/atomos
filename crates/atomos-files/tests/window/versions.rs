@@ -45,7 +45,7 @@ use atomos_files_model::versions::SNAPSHOTS;
 use super::operations::{VIEWER, answered, apps, ended, undone};
 use super::{
     act, aged, browser_of, descendants, dialog, dismissed, enabled, golden, loaded, part, said,
-    scratch, select, toasted, until, went, window_in,
+    select, toasted, until, went, window_in,
 };
 
 /// The moments the tests take their snapshots at, oldest first.
@@ -104,7 +104,7 @@ struct Dataset {
     /// The scratch folder, in the harness's home folder: on the file
     /// system of the person's trash, as a home dataset is, so that Restore
     /// may put the file in the trash.
-    scratch: tempfile::TempDir,
+    scratch: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Dataset {
@@ -118,10 +118,7 @@ impl Dataset {
     /// [`Dataset::laid_out`], in `base`.
     fn laid_out_in(base: &Path) -> Self {
         let dataset = Self {
-            scratch: tempfile::Builder::new()
-                .prefix("versions-")
-                .tempdir_in(base)
-                .unwrap_or_else(|error| panic!("{}", said(&error))),
+            scratch: atomos_testkit::directory::within(base),
         };
         std::fs::create_dir(dataset.root()).unwrap_or_else(|error| panic!("{}", said(&error)));
         let id = atomos_syscall::fs::statx(
@@ -427,7 +424,7 @@ fn versions_offered() {
     }
     dismissed(&window);
     window.destroy();
-    let elsewhere = scratch("unkept-");
+    let elsewhere = atomos_testkit::directory!();
     std::fs::write(elsewhere.path().join("a.txt"), "a")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window_in(elsewhere.path());
@@ -983,10 +980,7 @@ fn deleted_for_good() {
 /// no snapshot is taken of -- what the tests' own mount table says of
 /// every folder -- one and several: that they cannot be restored.
 fn unkept_said() {
-    let elsewhere = tempfile::Builder::new()
-        .prefix("unkept-")
-        .tempdir_in(glib::home_dir())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let elsewhere = atomos_testkit::directory::within(glib::home_dir());
     for name in ["a.txt", "b.txt"] {
         std::fs::write(elsewhere.path().join(name), "a")
             .unwrap_or_else(|error| panic!("{}", said(&error)));

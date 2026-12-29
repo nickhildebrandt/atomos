@@ -555,10 +555,7 @@ mod tests {
         // The prober's own arguments: nmap finds the port a server answers
         // on and not the one nothing does; OpenSSL's client tells TLS from
         // the clear, and both from nothing at all.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-spoken-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         // Held for the whole test: nothing listens, and nothing takes it
         // before nmap's look.
@@ -772,10 +769,7 @@ mod tests {
         // The prober's own arguments, against OpenSSL's server: trusted by
         // the root that issued it, for its name -- and refused by another
         // root, and for another name, each saying why.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-certified-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let made = |name: &str| {
             let (certificate, key) = (
@@ -956,10 +950,7 @@ mod tests {
         // file before it quits on its own is a race; asked this often, it
         // is lost at least once, and the certificate holds every time.
         const ASKED: usize = 20;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-closing-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let server = atomos_cryptography::tls::Server::self_certified("site.example")
             .expect("a server for site.example");

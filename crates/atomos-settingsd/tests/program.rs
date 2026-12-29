@@ -259,10 +259,10 @@ fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
 fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed() {
     let mut system = bus::logind_and_systemd_s_bus();
     let session = bus::the_person_s_session_bus();
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-settingsd-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     // The daemon runs as the test's user: logind keeps the session of it.
     let mut said = Said::laptop_of(atomos_syscall::process::getuid().as_raw());
     said.logind.classes = Some(directory.path().to_owned());
@@ -331,10 +331,10 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
 fn the_public_display_is_never_asked_for_the_idle_notifier() {
     let mut system = bus::logind_and_systemd_s_bus();
     let session = bus::the_person_s_session_bus();
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-settingsd-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     // The daemon runs as the test's user: logind keeps the session of it.
     let mut said = Said::laptop_of(atomos_syscall::process::getuid().as_raw());
     said.logind.classes = Some(directory.path().to_owned());

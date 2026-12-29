@@ -842,7 +842,7 @@ mod tests {
 
     #[test]
     fn a_record_whose_declaration_has_a_line_changed_is_refused_by_its_image_s_digest() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let first = super::Hop {
@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn what_a_version_declares_is_its_own_record_s_held_to_what_its_image_says() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let hop = |version: &str| super::Hop {
@@ -996,7 +996,7 @@ mod tests {
 
     #[test]
     fn a_machine_runs_a_kept_version_only_as_the_system_kept_under_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let version = "20240101t0000z";
@@ -1038,7 +1038,7 @@ mod tests {
 
     #[test]
     fn a_record_that_declares_nothing_or_what_does_not_read_describes_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let hop = super::Hop {
@@ -1085,7 +1085,7 @@ mod tests {
     #[test]
     fn a_manifest_is_described_of_files_that_hold_together_and_never_of_others() {
         use atomos_update::manifest::Part;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let mut hop = super::Hop {
@@ -1190,7 +1190,7 @@ mod tests {
     /// Verifies: REQ-UPDATE-240. Technique: scenario. Oracle: specification.
     #[test]
     fn a_version_whose_generation_does_not_read_is_passed_over_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         // One whose record carries no base-files, one of another version,
@@ -1240,7 +1240,7 @@ mod tests {
     #[test]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         // A directory that is another's is never taken for the store.
         let others = super::Store::at("/".into(), super::LOCK_WAIT, &Moved::new());
@@ -1392,7 +1392,7 @@ mod tests {
             "20240701t0000z",
             "20240801t0000z",
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let recorded = |version: &str| {
@@ -1492,7 +1492,7 @@ mod tests {
 
     #[test]
     fn one_command_uses_a_store_at_a_time_and_another_is_told_which_lock_holds_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("published");
         let store =
             super::Store::at(at.clone(), std::time::Duration::ZERO, &Moved::new()).expect("taken");
@@ -1523,7 +1523,7 @@ mod tests {
     #[test]
     fn a_manifest_that_cannot_be_kept_before_or_put_in_place_is_said() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let read = |file: &str| std::fs::read_to_string(at.join(file)).expect("there");
         // Nothing published yet: nothing to keep before.

@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_usb_camera_is_captured_by_its_nodes_and_descriptors_and_never_its_serial() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         // Laid out as sysfs lays it out: each node a directory below its
         // interface, the class's entry a link to it, and the node's
@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_node_is_unmet_and_a_node_of_no_usb_device_is_said_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         assert_eq!(
             captured(&machine).unmet.as_deref(),

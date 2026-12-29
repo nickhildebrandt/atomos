@@ -36,6 +36,9 @@ name = "own"
 path = "tests/own.rs"
 
 [dependencies]
+# A test's directory that could not be removed is said with every cause
+# under it (§5d rule 39): the error crate, a leaf on nothing.
+atomos-error = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
 bitflags = { workspace = true }
@@ -59,10 +62,6 @@ linux-raw-sys = { workspace = true }
 # readers read as written (§7a rule 5), and every number an error could
 # be (`Errno::new`).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the files the locks' tests lock, the directories the
-# replacement's tests write in, and the process trees proc_pid's tests lay.
-tempfile = { workspace = true }
 
 [features]
 # The crashes a power cut makes at each step of a replacement's commit, and

@@ -1487,8 +1487,8 @@ pub(crate) mod tests {
     /// A small workspace with a sound site: one crate, one decision, one
     /// measurement, two roadmap rows, the repository's release key and
     /// three pages that say what they were given.
-    pub(crate) fn workspace() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         for (file, repository) in release::tests::PUBLISHED {
             put(
@@ -1621,7 +1621,7 @@ pub(crate) mod tests {
     }
 
     /// A release of the five files a release holds, held to their sums.
-    pub(crate) fn released() -> tempfile::TempDir {
+    pub(crate) fn released() -> atomos_syscall_process::temporary::TemporaryDirectory {
         release::tests::released(&release::tests::RELEASE)
     }
 
@@ -2126,7 +2126,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_copy_that_cannot_be_written_fails_the_build_naming_where_it_was_to_go() {
-        let public = tempfile::tempdir().expect("a directory of the test's own");
+        let public = atomos_testkit::directory!();
         let text = "body { margin: 0 }\n".repeat(200);
         for name in ["a.css", "b.css", "c.css"] {
             std::fs::write(public.path().join(name), &text).expect("written");
@@ -2590,7 +2590,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_manual_is_taken_only_as_a_build_left_it_and_never_from_within_the_site() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let source = directory.path().join("html");
         put(&source, "index.html", "<p>a page</p>");
         let Err(Error::Malformed { why, .. }) = built(&source, &directory.path().join("site"))
@@ -2662,7 +2662,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_site_is_built_only_where_it_empties_nothing_of_anyone_elses() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let source = workspace.path().join("site");
         let target = workspace.path().join("target");
         std::fs::create_dir_all(&source).expect("made");
@@ -2710,7 +2710,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directorys_files_are_its_files_and_not_what_is_beneath_them() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         put(directory.path(), "site.css", "body {}");
         put(directory.path(), "deeper/site.js", "");
         let found = files(directory.path()).expect("listed");
@@ -2733,7 +2733,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_that_is_not_there_is_named() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let gone = directory.path().join("gone");
         assert!(matches!(
             files(&gone),

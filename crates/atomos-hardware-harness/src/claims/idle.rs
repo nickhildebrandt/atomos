@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn a_lit_rest_is_measured_by_partition_at_the_set_backlight() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut pace = Rest::new(&machine);
         let mut touches = 0;
@@ -874,7 +874,7 @@ mod tests {
 
     #[test]
     fn a_backlight_unread_at_the_end_and_a_machine_without_processes_are_said_by_what_is_missing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::fs::remove_file(
             machine.path("/sys/class/backlight/intel_backlight/actual_brightness"),
@@ -908,7 +908,7 @@ mod tests {
 
     #[test]
     fn a_kernel_thread_s_wakeups_are_counted_and_its_memory_is_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::fs::create_dir_all(machine.path("/proc/2/task/2")).expect("laid out");
         // kthreadd: its flags carry PF_KTHREAD (0x200000), it has no
@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn a_lit_rest_the_desktop_dimmed_blanked_or_slept_in_is_invalid() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut dimmed = Rest::new(&machine);
         dimmed.actual_at_end = Some("120\n");
@@ -952,7 +952,7 @@ mod tests {
             &"the desktop changed the backlight during the run: 120 at its end, not the 500 written".to_owned()
         ));
         // Blanked at the third look: seen then, and said once.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut blanking = Rest::new(&machine);
         blanking.state_at = Some((4, DARK));
@@ -970,7 +970,7 @@ mod tests {
             "{record:?}"
         );
         // A look that cannot read the display's state says so.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut unread = Rest::new(&machine);
         unread.unread_at = Some(3);
@@ -982,7 +982,7 @@ mod tests {
             ),
             "{record:?}"
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut slept = Rest::new(&machine);
         slept.suspended = true;
@@ -997,7 +997,7 @@ mod tests {
 
     #[test]
     fn a_lit_rest_needs_a_touch_and_a_lit_display_it_can_see() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), DARK, "500\n");
         let record = asked(Panel::Lit, &machine, &mut Rest::new(&machine));
         assert_eq!(record.verdict, Verdict::Invalid);
@@ -1029,7 +1029,7 @@ mod tests {
 
     #[test]
     fn the_panel_s_backlight_is_the_firmware_s_and_its_absence_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         for (name, kind) in [
             ("acpi_video0", "firmware"),
@@ -1046,7 +1046,7 @@ mod tests {
         std::fs::remove_dir_all(machine.path("/sys/class/backlight/acpi_video0")).expect("removed");
         assert_eq!(backlight(&machine).as_deref(), Some("zz_platform"));
         // Without one, the run is measured and says so.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::fs::remove_dir_all(machine.path("/sys/class/backlight/intel_backlight"))
             .expect("removed");
@@ -1059,7 +1059,7 @@ mod tests {
         );
         assert_eq!(value(&record, "backlight"), None);
         // A backlight whose brightness cannot be written is said.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::fs::remove_file(machine.path("/sys/class/backlight/intel_backlight/max_brightness"))
             .expect("removed");
@@ -1072,7 +1072,7 @@ mod tests {
 
     #[test]
     fn a_blanked_rest_waits_for_the_desktop_s_own_blanking() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut pace = Rest::new(&machine);
         pace.state_at = Some((1, DARK));
@@ -1093,7 +1093,7 @@ mod tests {
 
     #[test]
     fn a_desktop_that_never_blanks_leaves_the_blanked_rest_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         let mut pace = Rest::new(&machine);
         let record = asked(Panel::Blanked, &machine, &mut pace);
@@ -1112,7 +1112,7 @@ mod tests {
 
     #[test]
     fn a_blanked_rest_the_display_lit_again_in_is_invalid() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), DARK, "500\n");
         let mut pace = Rest::new(&machine);
         pace.state_at = Some((1, LIT));
@@ -1142,7 +1142,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_control_groups_or_a_suspend_count_says_what_it_did_not_measure() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::fs::remove_dir_all(machine.path("/sys/fs/cgroup")).expect("removed");
         std::fs::remove_dir_all(machine.path("/sys/power")).expect("removed");
@@ -1159,7 +1159,7 @@ mod tests {
 
     #[test]
     fn the_desktop_is_named_by_its_compositor_s_program() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), LIT, "500\n");
         std::os::unix::fs::symlink("/usr/bin/gnome-shell", machine.path("/proc/2000/exe"))
             .expect("linked");

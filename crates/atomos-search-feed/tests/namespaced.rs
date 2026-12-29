@@ -508,10 +508,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     // The bus in the namespace's own /tmp, which hides the system's
     // temporary directory where that lies beneath it: listening as `bus`
     // in a directory of the test's own, as the test kit's bus listens.
-    let place = tempfile::Builder::new()
-        .prefix("bus-")
-        .tempdir_in(PLACE)
-        .expect("the bus's directory");
+    let place = atomos_testkit::directory::within(PLACE);
     let listening = UnixListener::bind(place.path().join("bus")).expect("the bus's socket");
     let bus = Bus::serving(place, listening.into(), Configuration::session());
     let mut connection = bus.connect();

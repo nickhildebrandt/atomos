@@ -46,9 +46,6 @@ atomos-testkit = { workspace = true }
 # expiries (§7); the reader of a request, atomos-wake-interface's, is held
 # to any input by the afl target fuzz/targets/read_wake_request.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -122,7 +122,7 @@ mod tests {
     /// master wrap a handed device key opens is found at its place.
     #[test]
     fn each_place_keeps_its_two_wraps_or_is_said_with_why() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let place = |name: &str| {
             let at = directory.path().join(name);
             std::fs::create_dir(&at).expect("made");

@@ -4,7 +4,7 @@
 //! copies under tests/golden/storage: what `atomos validate` says of each
 //! example's pools, a seam of its own.
 
-use super::{atomos, directory, one};
+use super::{atomos, one};
 
 /// What `validate` said of a machine, the way a golden copy holds it: the
 /// exit code, then standard output and standard error, the project's
@@ -66,7 +66,7 @@ pub(super) fn the_storage_design_s_examples_validate_as_their_golden_copies_say(
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
             .expect("an example's file")
             .to_owned();
-        let temporary = directory(&format!("storage-{name}"));
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         one(
             at,

@@ -36,7 +36,7 @@ use atomos_pgwire::backend::{self, Message};
 use atomos_pgwire::frame;
 use atomos_pgwire::frontend;
 use atomos_pgwire::startup::{self, Startup, Version};
-use tempfile::TempDir;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use crate::said_lines;
 use crate::timeout::Timeout;
@@ -69,9 +69,9 @@ pub struct Postgres {
     /// The namespaces' first process, the server under it.
     child: Child,
     /// The data directory.
-    data: TempDir,
+    data: TemporaryDirectory,
     /// The directory of its socket.
-    socket: TempDir,
+    socket: TemporaryDirectory,
     /// Every line unshare, the shell and the server said, as they said it.
     said: Arc<Mutex<Vec<String>>>,
     /// The lines said, each handed over as it is said, for a test that
@@ -125,17 +125,11 @@ impl Postgres {
                 pinned.display()
             );
         }
-        let data = tempfile::Builder::new()
-            .prefix("atomos-postgres-")
-            .tempdir()
-            .expect("a data directory under the system's temporary one");
+        let data = crate::directory!();
         // PostgreSQL binds its socket by its path, and a socket's path is
         // cut at 107 bytes: the directory is under the system's temporary
         // one, whose paths are short.
-        let socket = tempfile::Builder::new()
-            .prefix("atomos-postgres-")
-            .tempdir()
-            .expect("a socket directory under the system's temporary one");
+        let socket = crate::directory!();
         let server = format!(
             "{PROGRAMS}/initdb -D \"$0\" -U {SUPERUSER} --auth=trust -E UTF8 --locale=C.UTF-8 \
              >\"$0.initdb\" 2>&1 || exit 1; \
@@ -766,7 +760,7 @@ mod tests {
     /// listens in, its process one that waits: what a [`Postgres`] holds
     /// once started, without PostgreSQL.
     fn played() -> (Postgres, UnixListener) {
-        let socket = tempfile::tempdir().expect("a directory");
+        let socket = crate::directory!();
         let listener = UnixListener::bind(socket.path().join(".s.PGSQL.5432")).expect("bound");
         let child = crate::run::command("sleep")
             .arg("60")
@@ -774,7 +768,7 @@ mod tests {
             .expect("sleep runs");
         let server = Postgres {
             child,
-            data: tempfile::tempdir().expect("a directory"),
+            data: crate::directory!(),
             socket,
             said: Arc::new(Mutex::new(vec!["a line".to_owned()])),
             lines: Mutex::new(mpsc::channel().1),
@@ -860,8 +854,8 @@ mod tests {
     /// `postgres` runs `postgres`, a script, as its server; its packages
     /// make no account or group, so its [`crate::oracle::ACCOUNTS`] are
     /// empty.
-    fn environment(postgres: &str) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn environment(postgres: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = crate::directory!();
         let programs = root.path().join("usr/lib/postgresql/17/bin");
         std::fs::create_dir_all(&programs).expect("made");
         std::fs::create_dir(root.path().join("etc")).expect("made");
@@ -932,7 +926,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "name postgresql-17 in ci/oracles/packages")]
     fn an_environment_without_postgresql_says_how_to_lay_one_out() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = crate::directory!();
         let _server = Postgres::start_over(Path::new(root.path()));
     }
 }

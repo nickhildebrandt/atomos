@@ -576,7 +576,7 @@ mod tests {
     /// stated or built.
     #[test]
     fn release_programs_builds_what_it_chooses_and_fails_where_it_can_choose_nothing() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let root = scratch.path().join("checkout");
         let table = root.join(set::TABLE);
         std::fs::create_dir_all(table.parent().expect("in a directory")).expect("made");

@@ -283,7 +283,7 @@ mod tests {
     /// Verifies: REQ-TIME-57. Technique: scenario. Oracle: invariant.
     #[test]
     fn the_root_dispersion_recorded_holds_the_offset_still_to_be_slewed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Recording::default();
         let (status, _, _) = steering(directory.path(), (&behind, EPOCH), || {
@@ -317,7 +317,7 @@ mod tests {
     /// Verifies: REQ-TIME-45. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_status_record_that_cannot_be_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
         let mut journal = Recording::default();
@@ -329,7 +329,7 @@ mod tests {
     /// Verifies: REQ-TIME-198. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_waiters_marker_is_there_while_the_clock_is_synchronised_and_made_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A server to ask: the clock can be set, and no other marker made.
         let synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
         let marker = directory.path().join(atomos_time_record::waiting::MARKER);
@@ -367,7 +367,7 @@ mod tests {
     fn a_machine_nothing_can_set_marks_it_until_the_process_stops() {
         // No server and no hypervisor's clock: nothing can set it, from
         // the first round on; both markers taken away as it stops.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let synchroniser = synchroniser(&[], false, directory.path());
         let unsettable = directory
             .path()
@@ -391,7 +391,7 @@ mod tests {
     /// Verifies: REQ-TIME-198. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_marker_that_cannot_be_made_or_taken_away_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
         let mut journal = Recording::default();
@@ -425,7 +425,7 @@ mod tests {
     /// ruling's answer (i), a jump held for the boot.
     #[test]
     fn a_record_of_this_boot_is_remembered_and_none_of_another_or_none_at_all() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("status");
         let now = BootMoment {
             realtime: 1_800_000_000 * NANOSECONDS,
@@ -462,7 +462,7 @@ mod tests {
     /// ruling's answer (i).
     #[test]
     fn a_synchroniser_started_again_in_the_boot_forgets_no_jump_and_says_a_new_one_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let now = crate::trust::read().expect("the clocks");
         // A record of this boot that says the clock jumped: a synchroniser
         // started again takes it up, and writes it on.

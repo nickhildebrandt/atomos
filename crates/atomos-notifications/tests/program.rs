@@ -294,7 +294,7 @@ fn summaries(bus: &mut Connection) -> Vec<String> {
 
 #[test]
 fn it_serves_and_keeps_what_it_holds_across_a_restart() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
@@ -328,7 +328,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
 
 #[test]
 fn a_burst_is_written_whole_without_a_stop() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
@@ -347,7 +347,7 @@ fn a_burst_is_written_whole_without_a_stop() {
 
 #[test]
 fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
@@ -385,7 +385,7 @@ fn shell_signals(bus: &mut Connection) -> Vec<String> {
 
 #[test]
 fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let bus = Bus::start("notifications");
     let mut first = the_shell(&bus);
     let (daemon, _) = Daemon::start(&bus, state.path());
@@ -466,7 +466,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
 /// interface refuses it and answers the true owner still.
 #[test]
 fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let bus = Bus::start("notifications");
     let mut shell = the_shell(&bus);
     let (daemon, _) = Daemon::start(&bus, state.path());
@@ -501,7 +501,7 @@ fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
 
 #[test]
 fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let record = state.path().join("atomos/notifications");
     std::fs::create_dir_all(record.parent().expect("a directory")).expect("the directory");
     std::fs::write(&record, "not a record\n").expect("written");
@@ -516,7 +516,7 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
 #[test]
 fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     // Its directory is a file: neither read nor written.
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
@@ -552,7 +552,7 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
 
 #[test]
 fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, _) = Daemon::start(&bus, state.path());
@@ -574,7 +574,7 @@ fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
 
 #[test]
 fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
@@ -690,7 +690,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         );
     }
     // A bus that is not there: the client's failure, said whole.
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let gone = Run::new(PROGRAM)
         .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
         .env_remove("XDG_STATE_HOME")
@@ -706,7 +706,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
 /// invalid and ignored, and the default under `HOME` is used.
 #[test]
 fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let bus = Bus::start("notifications");
     let (daemon, line) =
         Daemon::start_at_home(&bus, Path::new("relative/state"), Some(home.path()));

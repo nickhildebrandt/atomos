@@ -338,7 +338,7 @@ mod tests {
     /// the part failing, where they name none or cannot be read.
     #[test]
     fn the_targets_part_writes_each_program_s_target_into_its_recording() {
-        let directory = tempfile::tempdir().expect("the test's own files");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("0.recorded");
         let messages = directory.path().join("0.messages");
         let program = recorded::Recorded::new(

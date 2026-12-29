@@ -437,7 +437,7 @@ mod tests {
     /// nothing where nothing is before.
     #[test]
     fn on_develop_the_base_is_head_its_parent_or_nothing_before() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let base = |named: Option<&str>| resolved(root, named);
         atomos_testkit::repository::made(root, &["-b", "develop"]);
@@ -456,7 +456,7 @@ mod tests {
         // A name given where HEAD names nothing: HEAD is no commit, and no
         // commit is below it.
         assert!(matches!(base(Some("HEAD")), Err(Baseless::Unknown(name)) if name == "HEAD"));
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         atomos_testkit::repository::made(elsewhere.path(), &["-b", "develop"]);
         let other = committed(elsewhere.path(), "elsewhere");
         let url = format!("file://{}", elsewhere.path().display());
@@ -527,7 +527,7 @@ mod tests {
     /// base and its remedy.
     #[test]
     fn off_develop_the_base_is_where_it_parts_or_named_or_none_with_why() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let base = |named: Option<&str>| resolved(root, named);
         atomos_testkit::repository::made(root, &["-b", "develop"]);
@@ -604,7 +604,7 @@ mod tests {
         git(root, &["checkout", "-q", "stack"]);
         assert!(matches!(base(None), Err(Baseless::Unrelated)));
         // Outside a repository Git cannot say.
-        let outside = tempfile::tempdir().expect("a directory");
+        let outside = atomos_testkit::directory!();
         let unasked = resolved(outside.path(), None).expect_err("no repository");
         assert!(matches!(unasked, Baseless::Unasked(_)));
         assert_eq!(
@@ -621,7 +621,7 @@ mod tests {
     /// the repository does not hold is no start of the history.
     #[test]
     fn a_shallow_history_has_no_base_of_its_own() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let origin = directory.path().join("origin");
         std::fs::create_dir(&origin).expect("made");
         atomos_testkit::repository::made(&origin, &["-b", "develop"]);
@@ -675,7 +675,7 @@ mod tests {
     /// to give one, as a run reports it.
     #[test]
     fn the_task_says_the_object_and_the_base_or_why_there_is_none() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         let first = committed(root, "first");
@@ -706,7 +706,7 @@ mod tests {
                 super::main(&arguments, &atomos_output::Output::kept(false).0)
             )
         };
-        let outside = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = atomos_testkit::directory!();
         assert_eq!(
             status(&[&outside.path().display().to_string()]),
             format!("{:?}", std::process::ExitCode::FAILURE)

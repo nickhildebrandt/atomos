@@ -493,7 +493,7 @@ mod tests {
     #[test]
     fn the_process_s_own_user_and_group_are_read() {
         let (user, group) = ids().expect("read");
-        let probe = tempfile::tempdir().expect("a directory");
+        let probe = atomos_testkit::directory!();
         let made = std::fs::metadata(probe.path()).expect("its owner");
         assert_eq!(
             (user, group),

@@ -48,6 +48,7 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Instant;
 
 use atomos_arguments::Environment;
+use atomos_syscall_process::temporary::RunningTest;
 
 use arguments::{Ignored, NAME, PROGRAM, Reading, read_words};
 use report::{Outcome, Report};
@@ -172,11 +173,15 @@ impl Conclusion {
 pub enum Threads {
     /// As the command line asks: on `--test-threads` threads, or as many as
     /// `RUST_TEST_THREADS` says, or as the machine has processors; where
-    /// that is one, the thread that runs them.
+    /// that is one, one after another. Each test runs on a thread of its
+    /// own named by the test, as libtest runs it.
     Asked,
     /// One after another on the thread that runs them, the program's main
     /// thread, whatever the command line asks: the tests need that thread
-    /// -- GTK started there (decision 0104), a namespace it entered.
+    /// -- GTK started there (decision 0104), a namespace it entered. Each
+    /// test is said as the running one while it runs
+    /// (`atomos_syscall_process::temporary::RunningTest`), which its
+    /// directory is named by, as the thread's name names none.
     Main,
 }
 
@@ -301,12 +306,18 @@ fn run_into(
             .or_else(|| std::thread::available_parallelism().ok())
             .map_or(1, NonZeroUsize::get),
     };
+    let on_main = matches!(threads, Threads::Main);
     if width == 1 {
         for trial in trials {
             let outcome = if skipped(&trial) {
                 Outcome::Ignored
-            } else {
+            } else if on_main {
+                // On the process's own thread, whose name names no test:
+                // said as the running one, which its directory is named by.
+                let _running = RunningTest::said(&trial.name);
                 ran(trial.body)
+            } else {
+                ran_as(&trial.name, trial.body)
             };
             // Each line said whole once its test has ended, as on many
             // threads: the harness holds no test's output back, and a line
@@ -340,7 +351,7 @@ fn run_into(
                         let outcome = if skipped(&trial) {
                             Outcome::Ignored
                         } else {
-                            ran(trial.body)
+                            ran_as(&trial.name, trial.body)
                         };
                         // Taken always: the calling thread reads the
                         // channel until its last sender is gone.
@@ -364,6 +375,31 @@ fn run_into(
     }
     report.summary(&conclusion, started.elapsed());
     conclusion
+}
+
+/// Runs a test's body on a thread of its own named `name`, as libtest runs
+/// each test: what a test names by its thread -- its directory
+/// (`TemporaryDirectory::for_test`), a panic's line -- names the test.
+fn ran_as(name: &str, body: Box<dyn FnOnce() -> Result<(), Failed> + Send>) -> Outcome {
+    ran_on(std::thread::Builder::new().name(name.to_owned()), body)
+}
+
+/// Runs a test's body on the thread `thread` starts. A thread that cannot
+/// be started fails the test, saying why, and so does a panic that leaves
+/// the thread although the body's is caught: its payload's, as it goes.
+fn ran_on(
+    thread: std::thread::Builder,
+    body: Box<dyn FnOnce() -> Result<(), Failed> + Send>,
+) -> Outcome {
+    match thread.spawn(move || ran(body)) {
+        Ok(running) => running
+            .join()
+            .unwrap_or_else(|_| Outcome::Failed(Some("test panicked outside its body".to_owned()))),
+        Err(error) => Outcome::Failed(Some(format!(
+            "the test's thread could not be started: {}",
+            atomos_error::said(&error)
+        ))),
+    }
 }
 
 /// Runs a test's body: passed, or failed with what it returned, or with

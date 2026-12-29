@@ -36,8 +36,6 @@ atomos-elf = { workspace = true }
 atomos-testkit = { workspace = true }
 # Property tests over the pin's reader and writer (§7).
 proptest = { workspace = true }
-# A sysroot of its own for each case.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

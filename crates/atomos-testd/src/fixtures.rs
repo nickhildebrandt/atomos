@@ -532,17 +532,14 @@ pub(crate) mod tests {
     /// a test may give a file -- and the test's layer beside it, holding
     /// `laid`, each at its path with its mode.
     pub(crate) struct Machine {
-        _directory: tempfile::TempDir,
+        _directory: atomos_syscall_process::temporary::TemporaryDirectory,
         root: std::path::PathBuf,
         layer: std::path::PathBuf,
     }
 
     impl Machine {
         pub(crate) fn with(laid: &[(&str, &[u8], u32)]) -> Self {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-testd-fixtures-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path().join("root");
             let layer = directory.path().join("layer");
             std::fs::create_dir_all(root.join("etc")).expect("the root's /etc");

@@ -872,7 +872,10 @@ mod tests {
     /// the host, and what runs where apps run as no app is refused.
     #[test]
     fn the_app_a_process_runs_as_is_its_unit_s_or_none_for_the_host() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let pid = atomos_syscall::process::getpid().expect("ours");
         let pidfd =
             atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())

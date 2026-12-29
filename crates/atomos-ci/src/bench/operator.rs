@@ -237,7 +237,7 @@ esac
         // with the run's key and the bench's mail, every command confirmed
         // with `--yes` and given the passphrase, the build given no archive
         // -- and the loop's answers in the project's files.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let planted = project(root.path(), &[CHOICE, ENTRY]);
         operated(&planted).expect("operated");
         let read = |name: &str| std::fs::read_to_string(planted.1.join(name)).expect("read");
@@ -285,7 +285,7 @@ esac
         // Technique: fault injection -- an administrator not admitted, a
         // vault entry not drawn, and an `atomos` that is not there. Oracle:
         // nothing silent: each said with what failed.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         for (name, fails, said) in [
             (
                 "a",

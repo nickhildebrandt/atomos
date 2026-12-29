@@ -537,7 +537,7 @@ mod tests {
         // starts, and the pool's partition by the GUID the list beside it
         // names -- drawn at every write, as `atomos install` draws an
         // installed machine's (Q-543).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, ONE_POOL);
         let uki = built(at);
@@ -634,7 +634,7 @@ mod tests {
     /// whatever image it is written from; one with no vault is written.
     #[test]
     fn a_virtual_machine_whose_vault_opens_at_boot_is_refused_on_every_way() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, ONE_POOL);
         let runner = at.join("runner.atomos.yaml");
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn a_virtual_machine_without_pools_lists_none_and_is_the_same_disk_written_twice() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, "");
         let uki = built(at);
@@ -704,7 +704,7 @@ mod tests {
 
     #[test]
     fn what_is_no_virtual_machine_s_disk_is_refused_before_anything_is_written() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, ONE_POOL);
         built(at);
@@ -767,7 +767,7 @@ mod tests {
         let said = refused(written(at, &at.join("runner.root.raw"), None, (true, None)));
         assert!(said.contains("of a build it is written from"), "{said}");
         // A build that is not there.
-        let elsewhere = tempfile::tempdir().expect("a directory");
+        let elsewhere = atomos_testkit::directory!();
         let said = refused(super::super::command(
             &Medium::Write {
                 destination: at.join("runner.img"),
@@ -788,7 +788,7 @@ mod tests {
 
     #[test]
     fn a_descriptor_s_place_that_holds_anything_else_is_never_written_over() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, "");
         built(at);
@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn a_descriptor_of_another_disk_is_never_written_over() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, "");
         built(at);
@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn a_file_that_takes_no_disk_or_reads_none_back_is_said_to_hold_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("runner.img");
         std::fs::write(&at, b"").expect("written");
         let front = [7u8; 512];
@@ -958,7 +958,7 @@ mod tests {
 
     #[test]
     fn a_descriptor_that_is_not_written_or_reads_back_otherwise_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("runner.vmdk");
         // Written and read back as written.
         let mut file = std::fs::File::options()
@@ -1004,7 +1004,7 @@ mod tests {
 
     #[test]
     fn a_disk_that_does_not_read_back_as_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         lab(at, ONE_POOL);
         let uki = built(at);

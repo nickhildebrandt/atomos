@@ -242,7 +242,12 @@ mod tests {
     /// programs of `/usr/lib/atomos` (the time service's, which every image
     /// holds, among them), the XDP object, the atomos Desktop and the atomos
     /// Manual; and the desktop and the manual it was handed.
-    fn fitted() -> (Rootfs, Desktop, Manual, [tempfile::TempDir; 2]) {
+    fn fitted() -> (
+        Rootfs,
+        Desktop,
+        Manual,
+        [atomos_syscall_process::temporary::TemporaryDirectory; 2],
+    ) {
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
@@ -268,11 +273,11 @@ mod tests {
         ] {
             rootfs.write(place, bytes, 0o755).expect("written");
         }
-        let desktop_at = tempfile::tempdir().expect("a directory");
+        let desktop_at = atomos_testkit::directory!();
         crate::desktop::tests::laid(desktop_at.path(), &crate::desktop::tests::program());
         let desktop = Desktop::read(desktop_at.path()).expect("a desktop");
         crate::desktop::written(&config, &mut rootfs, Some(&desktop)).expect("laid");
-        let manual_at = tempfile::tempdir().expect("a directory");
+        let manual_at = atomos_testkit::directory!();
         crate::manual::tests::laid(manual_at.path());
         let manual = Manual::read(manual_at.path()).expect("a manual");
         crate::manual::written(&config, &mut rootfs, Some(&manual)).expect("laid");

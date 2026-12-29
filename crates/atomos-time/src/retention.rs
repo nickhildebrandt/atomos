@@ -1216,7 +1216,7 @@ mod tests {
     /// state of the clock the file records.
     #[test]
     fn an_entry_of_a_record_s_message_without_its_datum_records_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let name = "system@stepped.journal";
         std::fs::write(
             directory.path().join(name),
@@ -1842,7 +1842,7 @@ mod tests {
     /// where P is not: a directory without the file lists none.
     #[test]
     fn each_condition_of_the_running_boot_decides_it_alone() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str, holding: bool| {
             let path = directory.path().join(name);
             std::fs::create_dir(&path).expect("a directory");
@@ -2015,7 +2015,7 @@ mod tests {
         // alone; a memory whose system file could not be read or holds
         // nothing (review 4: never the pool's instead, an earlier boot's);
         // an archive, another active file, a file dated by its name.
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (pool, memory) = (
             directory.path().join("pool"),
             directory.path().join("memory"),
@@ -2255,7 +2255,7 @@ mod tests {
     /// Verifies: REQ-TIME-230, REQ-TIME-232. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_file_gone_already_is_said_gone_and_one_that_cannot_go_is_an_error() {
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("system@x.journal");
         std::fs::write(&path, b"x").expect("written");
         assert_eq!(remove(&path).expect("removed"), Removal::Removed);

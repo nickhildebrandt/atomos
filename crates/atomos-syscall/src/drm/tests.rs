@@ -1475,7 +1475,10 @@ fn the_vkms_card_is_the_card_of_the_platform_device_vkms_and_none_without_one() 
     use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::symlink;
 
-    let sysfs = tempfile::tempdir().expect("a sysfs of the test's own");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     assert_eq!(vkms_card(sysfs.path()), None, "no DRM at all");
     let drm = sysfs.path().join("class/drm");
     let device = |name: &str, linked: &str| {

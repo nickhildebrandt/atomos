@@ -348,7 +348,7 @@ mod tests {
     fn a_machine_reads_its_own_start_s_records_and_none_of_an_earlier_start_s() {
         // A workspace's earlier machine left its records, the last cut as
         // its QEMU was killed; this one reads from where it started.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let file = at.path().join(super::TRANSCRIPT);
         std::fs::write(&file, "1 13 TESTD round 1\n2 70 TESTD sum").expect("written");
         let written = Written::from_now(&file);
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "follows record 1: the records between them are lost")]
     fn a_record_lost_from_the_transcript_fails_its_judge_with_its_own_words() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = crate::directory!();
         let file = at.path().join(super::TRANSCRIPT);
         std::fs::write(&file, "1 1 a\n3 1 b\n").expect("written");
         let _ = Written { file, from: 0 }.read(false);

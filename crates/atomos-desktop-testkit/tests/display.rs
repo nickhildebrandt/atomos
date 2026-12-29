@@ -60,7 +60,9 @@ const RUNTIME: &str = "runtime directory ";
 const SYSTEM_SERVICE: &str = "de.ts13.atomos.DisplayTest";
 
 /// The cache directory this target names in place of the display's.
-const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
+fn cache() -> PathBuf {
+    atomos_testkit::kept_directory!("display-cache")
+}
 
 thread_local! {
     /// The directory the harness last bound this target's language from,
@@ -76,7 +78,7 @@ fn spoken(directory: &Path) {
 
 fn main() -> ExitCode {
     let harness = Harness::new(tests())
-        .environment("XDG_CACHE_HOME", CACHE)
+        .environment("XDG_CACHE_HOME", cache())
         .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
     if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
         harness
@@ -193,14 +195,6 @@ fn golden(id: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(id)
         .join(file)
-}
-
-/// A directory of the test's own (§5d rule 31).
-fn directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("display-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A window holding `child`, presented and drawn.
@@ -420,7 +414,7 @@ fn label_changed() {
         picture::difference(&drawn, &drawn),
         Some(picture::Difference::default())
     );
-    let evidence = directory();
+    let evidence = atomos_testkit::directory!();
     let reference = golden("picture", "label.png");
     let differs = picture::compare_keeping(&changed, &reference, evidence.path())
         .map(|()| "the same")
@@ -539,7 +533,7 @@ fn counted(picture: &gtk::gdk::Texture, such: impl Fn([u8; 4]) -> bool) -> usize
 fn other_size() {
     let wider = label("atomos, a label far wider than the window its reference shows");
     assert_eq!(picture::difference(&wider, &label("atomos")), None);
-    let evidence = directory();
+    let evidence = atomos_testkit::directory!();
     let refused =
         picture::compare_keeping(&wider, &golden("picture", "label.png"), evidence.path())
             .map(|()| "the same")
@@ -564,7 +558,7 @@ fn other_size() {
 /// Pictures that cannot be written are said as not kept, with why, and the
 /// comparison's failure is said all the same.
 fn unkept() {
-    let evidence = directory();
+    let evidence = atomos_testkit::directory!();
     let file = evidence.path().join("file");
     std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let differs =
@@ -612,7 +606,7 @@ fn kept_in_the_run() {
             run,
         )
     };
-    let run = directory();
+    let run = atomos_testkit::directory!();
     let said = failed(Some(run.path()));
     // Kept in the directory of the process that compared, its id.
     let pictures = run.path().join("atomos-pictures");
@@ -675,7 +669,7 @@ fn kept_by_each_test() {
             .expect_err("a changed label");
         panic!("{}", atomos_error::said(&differs));
     }
-    let run = directory();
+    let run = atomos_testkit::directory!();
     // Both tests' names begin so, and no other's.
     let said = failed_in(&["a_failed_comparison_"], Some(run.path()));
     let pictures = run.path().join("atomos-pictures");
@@ -706,7 +700,7 @@ fn kept_by_each_test() {
 }
 
 fn missing_reference() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let missing = picture::compare(&label("atomos"), &directory.path().join("none.png"))
         .map(|()| "the same")
         .expect_err("no reference");
@@ -981,7 +975,7 @@ fn blessing() {
         }
         return;
     }
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("file");
     std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let picture = directory.path().join("new/label.png");
@@ -1258,7 +1252,7 @@ fn split_arrows() {
 }
 
 fn compiled() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let po = directory.path().join("de.po");
     std::fs::write(
         &po,
@@ -1279,7 +1273,7 @@ fn compiled() {
 }
 
 fn uncompiled() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let absent = translations::compiled(&directory.path().join("absent.po"), "x", directory.path())
         .map(|_| ())
         .expect_err("no file");
@@ -1309,7 +1303,7 @@ fn uncompiled() {
 }
 
 fn tree_golden() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let golden = directory.path().join("tree.txt");
     let missing = accessibility::compare("Generic GtkBox\n", &golden)
         .map(|()| "the same")
@@ -1610,12 +1604,11 @@ fn failed_windows() {
         std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The run with the harness's language, and the bare one.
     for mode in ["1", BARE] {
-        // Under the system's temporary directory (`nothing_left`, above), in a
-        // run of the harness's own that dies with this one.
-        let temporary = tempfile::Builder::new()
-            .prefix("display-")
-            .tempdir()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Under the system's temporary directory, shallow (`nothing_left`,
+        // above): the child's display makes its own shallow directory in
+        // it. In a run of the harness's own that dies with this one.
+        let temporary =
+            atomos_testkit::shallow::directory("runs").expect("a directory of the test's own");
         let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
             .args(["--pdeathsig", "KILL", "--"])
             .arg(&binary)
@@ -1656,7 +1649,7 @@ fn failed_windows() {
 fn environment() {
     assert_eq!(
         std::env::var_os("XDG_CACHE_HOME"),
-        Some(std::ffi::OsString::from(CACHE))
+        Some(cache().into_os_string())
     );
 }
 

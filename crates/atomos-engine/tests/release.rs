@@ -896,8 +896,11 @@ fn kinds_answered() -> std::collections::BTreeMap<String, Vec<u8>> {
 }
 
 /// A store of its own, in a directory removed with it.
-fn fresh_store() -> (tempfile::TempDir, atomos_engine::store::Cache) {
-    let directory = tempfile::tempdir().expect("a directory");
+fn fresh_store() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    atomos_engine::store::Cache,
+) {
+    let directory = atomos_testkit::directory!();
     let cache = atomos_engine::store::Cache::at(directory.path()).expect("a store");
     (directory, cache)
 }
@@ -1109,7 +1112,7 @@ type Laid = (String, bool, u32, Vec<u8>);
 /// build that unpacked a release with it would.
 fn laid_by_gnu_tar(tar: &[u8]) -> Vec<Laid> {
     use std::os::unix::fs::PermissionsExt as _;
-    let place = common::directory("release-oracle");
+    let place = atomos_testkit::directory!();
     std::fs::write(place.path().join("release.tar"), tar).expect("written");
     let out = place.path().join("out");
     std::fs::create_dir(&out).expect("made");

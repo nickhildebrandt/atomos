@@ -138,7 +138,7 @@ mod tests {
     /// everywhere but where the laying follows them.
     #[test]
     fn a_sysroot_not_its_pins_is_laid_and_said_by_the_laying_alone() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let mark = scratch.path().join("laid");
         let program = |name: &str, script: &str| {
             let path = scratch.path().join(name);
@@ -216,7 +216,7 @@ mod tests {
         // Requirement: a sysroot is laid where the workspace has one.
         // Technique: the three states of the pins' directory. Oracle: a
         // pin is a `.pin` file there.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert!(!declared(directory.path()), "no directory");
         let pins = directory.path().join(PINS);
         std::fs::create_dir_all(&pins).expect("made");

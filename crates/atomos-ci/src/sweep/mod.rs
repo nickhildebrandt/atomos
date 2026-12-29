@@ -793,7 +793,7 @@ mod tests {
     /// rounds', and clippy's two passes beside cargo's own.
     #[test]
     fn every_build_directory_the_plan_names_is_swept_with_the_target_root() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let named = [
             crate::plan::TARGET,
@@ -822,7 +822,7 @@ mod tests {
     /// from no other process.
     #[test]
     fn a_sweep_keeps_away_from_what_uses_the_repository_and_nothing_else() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().canonicalize().expect("real");
         let at = |path: &str| format!("{}/{path}", root.display());
         let target = [root.join("target")];
@@ -883,7 +883,7 @@ mod tests {
     /// names.
     #[test]
     fn the_machine_s_table_holds_a_process_as_it_is() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let real = directory.path().canonicalize().expect("real");
         let pointed = real.join("target").display().to_string();
         let mut child = atomos_testkit::run::command("sleep")
@@ -994,7 +994,7 @@ mod tests {
     /// wait or once asked to end; and a run lock that is no file is none.
     #[test]
     fn a_run_holds_the_lock_beside_runs_and_waits_for_a_sweep() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let first = hold(root, Duration::ZERO, || None).expect("held");
         let second = hold(root, Duration::ZERO, || None).expect("held beside it");
@@ -1012,7 +1012,7 @@ mod tests {
         );
         drop(sweep);
         assert!(hold(root, Duration::ZERO, || None).is_ok());
-        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let other = atomos_testkit::directory!();
         std::fs::create_dir_all(other.path().join("target/.atomos-run-lock")).expect("made");
         assert!(matches!(
             hold(other.path(), Duration::ZERO, || None),
@@ -1031,7 +1031,7 @@ mod tests {
     fn the_machine_s_own_senses_are_its_own() {
         let clock = System.clock();
         assert!(clock.wall > 1.7e9 && clock.since_boot > 0.0 && clock.boot.len() == 36);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, "x").expect("written");
         let found = std::fs::symlink_metadata(&file).expect("there");
@@ -1064,7 +1064,7 @@ mod tests {
     /// why.
     #[test]
     fn the_members_are_what_cargo_says_and_its_faults_are_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let planted = |place: &Path, name: &str| {
             std::fs::create_dir_all(place.join("src")).expect("made");
             std::fs::write(place.join("src/lib.rs"), "").expect("written");

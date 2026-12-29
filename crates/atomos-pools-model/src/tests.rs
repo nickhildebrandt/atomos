@@ -736,14 +736,14 @@ fn the_members_are_laid_out_in_one_device_that_survives_what_is_asked() {
 /// blocks whose entries are `entries`, and a partition of it per
 /// `(name, number, bytes, labels)`, its labels' places holding those.
 pub(crate) struct Faked {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Faked {
     /// A machine of nothing yet, in a directory of the test's own: shared
     /// with the labels' tests, which lay their members in one.
     pub(crate) fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for place in ["sys", "dev", "etc", "efi/EFI/atomos"] {
             std::fs::create_dir_all(directory.path().join(place)).expect("made");
         }

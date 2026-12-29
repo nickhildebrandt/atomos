@@ -248,7 +248,7 @@ mod tests {
     fn the_answer_is_of_what_the_kernel_s_files_say() {
         // Technique: the files as the kernel and the SPL give them, and one
         // that is not there -- a machine without ZFS, which never passes.
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = atomos_testkit::directory!();
         let meminfo = scratch.path().join("meminfo");
         let arcstats = scratch.path().join("arcstats");
         std::fs::write(&meminfo, MEMINFO).expect("written");

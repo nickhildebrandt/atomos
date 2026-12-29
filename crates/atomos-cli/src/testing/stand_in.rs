@@ -426,13 +426,6 @@ mod tests {
     const MAGIC: usize = 0x40;
     const LABEL: usize = 0x12b;
 
-    fn scratch(case: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-stand-in-{case}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn mounts_of_one_file_system_are_one_disk_with_every_subvolume_they_name() {
         let mounts = [
@@ -496,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_disk_stood_in_is_a_btrfs_named_as_its_mounts_find_it() {
-        let scratch = scratch("made");
+        let scratch = atomos_testkit::directory!();
         let at = scratch.path();
         let disks = made(
             at,
@@ -564,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_disk_that_cannot_be_made_says_why() {
-        let scratch = scratch("unmade");
+        let scratch = atomos_testkit::directory!();
         let at = scratch.path();
         let long = "l".repeat(256);
         let refused = made(at, "image", &[stand_in(false, &long, None, "/srv")], &[])
@@ -596,7 +589,7 @@ mod tests {
     fn a_pool_s_disks_are_each_one_marked_member_of_guids_nobody_foresees() {
         // Q-370: what atomos-init looks for -- the type and `<pool>:<n>` --
         // read back by atomos-init's own reader.
-        let scratch = scratch("members");
+        let scratch = atomos_testkit::directory!();
         let at = scratch.path();
         let pools = [pool("data", 2, 512 << 20), pool("logs", 1, 512 << 20)];
         let drawn = super::drawn(&pools, &[]).expect("drawn");
@@ -719,7 +712,7 @@ mod tests {
             named,
             [("data", 2, MEMBER_SIZE), ("logs", 1, more + (2 << 20))]
         );
-        let scratch = scratch("reserving");
+        let scratch = atomos_testkit::directory!();
         let disks = members(scratch.path(), "image", &drawn).expect("made");
         // The table's front alone, read: the disk is sparse and large.
         let mut file = std::fs::File::open(&disks[1]).expect("the disk");

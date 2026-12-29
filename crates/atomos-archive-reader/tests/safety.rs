@@ -27,7 +27,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
 
-use common::{Node, member_name, opened, said, scratch, tree};
+use common::{Node, member_name, opened, said, tree};
 
 /// One member of a tar archive made by hand: its name as raw bytes.
 struct Member<'a> {
@@ -89,7 +89,7 @@ fn extract_all(path: &Path, into: &Path) -> Result<extraction::Report, Error> {
 
 #[test]
 fn a_name_that_climbs_out_is_refused_and_never_made() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("climb.tar");
     tar_of(
         &path,
@@ -134,7 +134,7 @@ fn a_name_that_climbs_out_is_refused_and_never_made() {
 
 #[test]
 fn a_link_already_in_the_destination_is_never_followed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let outside = root.path().join("outside");
     let out = root.path().join("out");
     fs::create_dir_all(&outside).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -150,7 +150,7 @@ fn a_link_already_in_the_destination_is_never_followed() {
 
 #[test]
 fn a_link_the_archive_makes_is_never_written_through() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let outside = root.path().join("outside");
     let out = root.path().join("out");
     fs::create_dir_all(&outside).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -184,7 +184,7 @@ fn a_link_the_archive_makes_is_never_written_through() {
 
 #[test]
 fn no_file_gets_a_set_user_id_bit_and_no_device_is_made() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("bits.tar");
     tar_of(
         &path,
@@ -230,7 +230,7 @@ fn no_file_gets_a_set_user_id_bit_and_no_device_is_made() {
 
 #[test]
 fn a_hard_link_out_of_the_archive_is_never_made() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("hard.tar");
     tar_of(
         &path,
@@ -253,7 +253,7 @@ fn a_hard_link_out_of_the_archive_is_never_made() {
 
 #[test]
 fn a_zip_name_that_climbs_out_is_refused() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("climb.zip");
     let mut writer = zip::Writer::new(
         fs::File::create(&path).unwrap_or_else(|error| panic!("{}", said(&error))),
@@ -274,7 +274,7 @@ fn a_zip_name_that_climbs_out_is_refused() {
 
 #[test]
 fn a_size_the_destination_cannot_hold_is_refused_before_anything_is_written() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("bomb.zip");
     fs::write(&path, declaring("huge.bin", b"tiny", 1 << 62))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -357,7 +357,7 @@ fn declaring(name: &str, data: &[u8], size: u64) -> Vec<u8> {
 
 #[test]
 fn an_archive_of_more_entries_than_the_limit_is_refused() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let path = root.path().join("many.tar");
     tar_of(&path, &[file(b"a", b""), file(b"b", b""), file(b"c", b"")]);
     let limits = Limits {
@@ -377,7 +377,7 @@ fn an_archive_of_more_entries_than_the_limit_is_refused() {
 /// the way to a name is no way at all.
 #[test]
 fn a_member_is_found_as_what_it_is_through_no_link() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let secret = root.path().join("id_ed25519");
     fs::write(&secret, b"secret").unwrap_or_else(|error| panic!("{}", said(&error)));
     let out = root.path().join("out");
@@ -432,7 +432,7 @@ fn a_member_is_found_as_what_it_is_through_no_link() {
 /// names is never written.
 #[test]
 fn a_link_replaces_a_file_and_is_never_written_through() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let secret = root.path().join("id_ed25519");
     fs::write(&secret, b"secret").unwrap_or_else(|error| panic!("{}", said(&error)));
     let out = root.path().join("out");

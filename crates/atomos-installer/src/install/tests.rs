@@ -198,7 +198,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
     // it. Technique: partition -- a removable device, a fixed one, a file,
     // numbers the kernel has no name for. Oracle: the kernel's `removable`
     // as `atomos_hardware::transport` reads it.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let machine = Machine {
         block: directory.path().join("sys"),
         dev: directory.path().join("dev"),
@@ -367,7 +367,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     use atomos_image::boot_order::{self, VENDOR};
     use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption, Node};
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");
     let variable = |name: &str, value: &[u8]| {
@@ -502,7 +502,7 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
     // variables left, and the reasons as the decision words them.
     use atomos_image::boot_order::VENDOR;
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");
     let devices = directory.path().join("devices");
@@ -590,7 +590,7 @@ fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
     // Requirement: §7, what the installer writes it reads back. Technique:
     // the UKI written, another asked for, and a disk that does not read.
     // Oracle: the UKI's bytes, and the disk named as not read back.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let uki = vec![0xAB; 4096];
     let layout = atomos_image::disk::Layout {
         uki: &uki,
@@ -656,7 +656,7 @@ fn a_device_s_image_larger_than_the_room_where_it_is_laid_out_is_refused_before_
     // no room, exactly the room, a file's disk, which is not laid out
     // there. Oracle: the image's stored bytes, in whole pages
     // (`Laid::stored`).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let layout = layout(2);
     let laid = crate::device::Laid::disk(&layout).expect("laid out");
     let device = Target {
@@ -714,7 +714,7 @@ fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
     // Requirement: the-installer.md 5a.2, the disks pool by pool as the
     // settings name them. Technique: example of two pools, and the
     // boundary of none. Oracle: the settings' order, members from one.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let named: BTreeMap<String, PathBuf> = ["S1", "S2", "S3"]
         .into_iter()
         .map(|serial| {
@@ -814,7 +814,7 @@ fn a_disk_named_for_a_serial_it_does_not_carry_is_refused_before_anything_is_wri
     // reads it (a device the kernel shows another serial of has a test of
     // its own). The oracle is the rule: the identification, the refusal's
     // text, and the bytes of both files, unchanged.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (by_id, devices) = (directory.path().join("by-id"), directory.path().join("sys"));
     std::fs::create_dir(&by_id).expect("made");
     let sources = Sources {
@@ -907,7 +907,7 @@ fn a_device_the_kernel_shows_another_serial_of_is_refused_before_its_admission()
     // refused, naming the path and both serials, before its admission asks
     // for root; the file admitted beside it as it was. Every machine the
     // tests run on has a block device the kernel names.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (by_id, devices) = (directory.path().join("by-id"), directory.path().join("sys"));
     std::fs::create_dir(&by_id).expect("made");
     let sources = Sources {

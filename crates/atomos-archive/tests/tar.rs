@@ -648,7 +648,10 @@ fn extracted_by(
     arguments: &[&str],
     format: Format,
 ) -> BTreeMap<Vec<u8>, (Shown, i64)> {
-    let place = common::place("tar-oracle");
+    let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let mut members = extractable();
     if format == Format::Ustar {
         members.retain(|planned| {
@@ -680,7 +683,10 @@ fn gnu_tar_and_bsdtar_extract_what_the_writer_writes_as_it_was_written() {
 #[test]
 #[ignore = "an oracle: needs the pinned GNU tar and bsdtar, and unshare, and the mechanism stage runs it"]
 fn gnu_tar_and_bsdtar_list_the_owners_the_writer_writes() {
-    let place = common::place("tar-owners");
+    let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let owned = Planned {
         name: b"owned".to_vec(),
         kind: Kind::Regular,

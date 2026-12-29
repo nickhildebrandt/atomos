@@ -540,7 +540,7 @@ impl<L: Listener> EventSource for Accepting<L> {
 ///
 /// use atomos_serving::accepting::{Accepted, Accepting, Polled};
 ///
-/// let directory = tempfile::tempdir()?;
+/// let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))?;
 /// let path = directory.path().join("socket");
 /// let listener = UnixListener::bind(&path)?;
 /// listener.set_nonblocking(true)?;
@@ -640,8 +640,8 @@ mod tests {
     use atomos_journal::message::Message;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
     use atomos_testkit::timeout::Timeout;
-    use tempfile::TempDir;
 
     use super::{
         Accepted, Accepting, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener, Polled, serve,
@@ -827,7 +827,7 @@ mod tests {
     /// its directory and client, to be kept while it is used.
     fn scripted(
         answers: impl IntoIterator<Item = Result<Option<UnixStream>, io::Error>>,
-    ) -> (TempDir, UnixStream, Scripted) {
+    ) -> (TemporaryDirectory, UnixStream, Scripted) {
         // Shallow enough for a socket's address (§5d rule 31).
         let directory = atomos_testkit::shallow::directory("accepting").expect("a directory");
         let path = directory.path().join("socket");
@@ -938,7 +938,7 @@ mod tests {
 
     /// A listening socket of the test's own in `directory`, made not to
     /// wait, and its path.
-    fn listening(directory: &TempDir) -> (UnixListener, std::path::PathBuf) {
+    fn listening(directory: &TemporaryDirectory) -> (UnixListener, std::path::PathBuf) {
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path).expect("bound");
         listener.set_nonblocking(true).expect("made not to wait");
@@ -952,7 +952,7 @@ mod tests {
     /// connection, which the look without a wait hands on.
     #[test]
     fn a_polled_socket_is_ready_with_a_connection_alone_and_hands_it_on() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (listener, path) = listening(&directory);
         let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
         assert_eq!(format!("{polled:?}"), "Polled { .. }");
@@ -998,7 +998,7 @@ mod tests {
             );
             return;
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (listener, path) = listening(&directory);
         let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
         let _client = UnixStream::connect(&path).expect("connected");

@@ -259,7 +259,7 @@ fn until(event_loop: &mut EventLoop<Echo>, echo: &mut Echo, done: impl Fn(&Echo)
 
 /// A directory of the test's own, shallow enough for a socket's address
 /// in every checkout and build (§5d rule 31).
-fn directory() -> tempfile::TempDir {
+fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
     atomos_testkit::shallow::directory("serving").expect("a directory")
 }
 

@@ -87,7 +87,7 @@ fn daemon_configuration() -> String {
 /// it; both end with it.
 pub(crate) struct Daemon {
     /// Its runtime directory: its socket, its configuration, its log.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The daemon.
     child: Child,
     /// The camera's pipeline, and its connection to the daemon.

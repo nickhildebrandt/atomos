@@ -344,15 +344,6 @@ fn reset(settings: gio::Settings) -> gio::Settings {
     settings
 }
 
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// A window of the Settings on `sources`, presented.
 pub(crate) fn window_on(sources: Sources) -> Window {
     let application = registered();

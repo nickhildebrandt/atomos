@@ -294,10 +294,7 @@ fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) 
         Some("/etc/systemd/system"),
         "the units atomos wrote are read where it writes them"
     );
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-every-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let units = at.join("units");
     std::fs::create_dir(&units).expect("a directory for the units");
@@ -784,10 +781,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-own-unit-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let root = at.join("root");
     for path in present {

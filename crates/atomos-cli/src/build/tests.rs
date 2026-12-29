@@ -109,10 +109,7 @@ fn the_engine_s_stages_are_steps_of_the_route_from_its_first_on() {
 /// Verifies: STD-DOC-17.
 #[test]
 fn a_build_ends_with_the_hardware_its_image_needs() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-needs-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("gw.atomos.yaml");
     std::fs::write(&file, "target: vm\n").expect("a configuration");
     atomos_config::recommended::write(&file).expect("its choices written");
@@ -204,7 +201,7 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
         &Given::new(),
     )
     .expect("a key");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let kept_in = directory.path().join("keys");
     // The machine's own pair, private then public; no peer was handed
     // a file, so nothing more.
@@ -262,10 +259,7 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
 #[test]
 fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
     use crate::program::Wanted;
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-testable-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let nowhere = Directory::named(std::path::Path::new(NOWHERE));
     // What ships needs none.
     assert!(testable(Wanted::WhatShips, nowhere).is_ok());
@@ -343,7 +337,7 @@ fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before
 /// with the place and the mode its module lays it with.
 fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
     let program = std::path::PathBuf::from("/bin/true");
-    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let at = atomos_testkit::directory!();
     let every = every_program_in(at.path());
     let asked = crate::program::Where {
         programs: Directory::named(&every),
@@ -563,7 +557,7 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
     .expect("parses");
     // The time service's, Setup's and the power service's programs
     // there, the pools' not.
-    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let at = atomos_testkit::directory!();
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
         [
@@ -608,7 +602,7 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
              users: [ada]\n",
     )
     .expect("it reads");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     for page in atomos_config::schema::desktop::pages() {
         let file = directory.path().join("manual").join(&page);
         std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
@@ -679,7 +673,7 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
              users: [ada]\n",
     )
     .expect("it reads");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     desktop_laid_in(directory.path());
     assert!(
         super::desktop_tree(&desktop, Directory::named(directory.path()))
@@ -929,10 +923,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
 
 #[test]
 fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-summary-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("gw.atomos.yaml");
     std::fs::write(&file, "target: vm\n").expect("a configuration");
     atomos_config::recommended::write(&file).expect("its choices written");
@@ -1102,10 +1093,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
     use std::fmt::Write as _;
 
     let bound = |count: u16| {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-room-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (mut declared, mut joined) = (String::new(), String::new());
         let mut wired = String::from(
             "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [52:54:00:12:34:56, \
@@ -1259,10 +1247,7 @@ fn the_summary_names_every_file_a_build_wrote_by_what_it_is_and_its_size() {
 
 #[test]
 fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-placed-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let output = directory.path().join("out/gw.efi");
@@ -1370,10 +1355,7 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
 
 #[test]
 fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-placed-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let output = directory.path().join("gw.efi");
@@ -1448,10 +1430,7 @@ fn the_settings_an_earlier_build_derived_go_where_this_one_derives_none_but_give
     // M11.8). Technique: decision table -- derived or not, a file given
     // or not, the file given the one there or another. Oracle: the
     // settings taken away, or none.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-stale-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let named = placing::Named::new(Some(&directory.path().join("gw.efi")), &config);
@@ -1609,7 +1588,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
     // way a program is in the directory `--programs` names -- taken with
     // a list, taken without one, not taken, laid with the desktop.
     // Oracle: the lists written here.
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     put(
         at.path(),
         &[
@@ -1710,7 +1689,7 @@ fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
     // package's assets, an independent list -- but the test daemon,
     // which a test's own layer lays, never a build, and the device
     // signer, in no image until a module asks it (docs/releases.md).
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let programs = crate::shipped::released_for_images();
     assert!(programs.len() >= 9, "{programs:?}");
     for program in &programs {
@@ -1757,7 +1736,7 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
     // read in part or passed over (roadmap M4.102). Technique: one
     // breaker of each kind -- no list's lines, no file to read. Oracle:
     // the refusal's words.
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     put(at.path(), &[("crates/atomos-init", "anyhow 1.0.0\n")]);
     std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
     let programs = Directory::named(at.path());

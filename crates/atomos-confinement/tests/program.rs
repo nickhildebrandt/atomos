@@ -286,7 +286,7 @@ fn spawned(path: &Path, attempts: usize) -> i32 {
 /// The test's directory: `writable`, where the action may write;
 /// `elsewhere`, where it may not; and `programs`, where its programs lie.
 struct Places {
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     writable: PathBuf,
     elsewhere: PathBuf,
     programs: PathBuf,
@@ -294,7 +294,10 @@ struct Places {
 
 impl Places {
     fn new() -> Self {
-        let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let [writable, elsewhere, programs] =
             ["writable", "elsewhere", "programs"].map(|name| directory.path().join(name));
         for place in [&writable, &elsewhere, &programs] {

@@ -257,7 +257,7 @@ mod tests {
         waits: bool,
         processes: &[Process<'_>],
     ) -> (bool, String, bool, Vec<String>) {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let bin = at.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");

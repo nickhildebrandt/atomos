@@ -1197,7 +1197,7 @@ fn a_start_that_cannot_be_says_why() {
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     // The test's process, as the bus would hand its pidfd over: a socket's
     // peer is the test itself.
     let (ours, theirs) = UnixStream::pair().expect("a pair");

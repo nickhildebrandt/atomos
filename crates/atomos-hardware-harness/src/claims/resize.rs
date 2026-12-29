@@ -2097,7 +2097,7 @@ mod tests {
             (false, false, Front::Behind),
         ] {
             let bus = Bus::start("resize");
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = Machine::under(directory.path());
             std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
             let socket = bus
@@ -2113,7 +2113,7 @@ mod tests {
                 "/org/freedesktop/login1/session/_32"
             );
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         assert!(matches!(
             standing(&machine, 2999, PATIENCE),
@@ -2520,8 +2520,14 @@ mod tests {
 
     /// A machine whose compositor runs as `uid` with `home`, its process
     /// 2999, and a greeter's as a system user, 314.
-    fn session(uid: u32, home: &str) -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn session(
+        uid: u32,
+        home: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for (pid, user, environment) in [
             ("314", 117, "HOME=/var/lib/greeter\0".to_owned()),
@@ -2575,7 +2581,13 @@ mod tests {
     /// A machine whose compositor runs as process `pid` of the person ada,
     /// at home in `/home/ada`, its journal the file `written` journald
     /// wrote, which says `message`: the process and boot are that entry's.
-    fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
+    fn journalled(
+        written: &[u8],
+        message: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
         let mut file = File::open(written).expect("a journal file");
         let (pid, boot) = (0..file.entries())
             .map(|index| file.entry(index).expect("an entry"))
@@ -2590,7 +2602,7 @@ mod tests {
                 Some((pid, entry.boot_id))
             })
             .expect("a process's message");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let process = machine.path(&format!("/proc/{pid}"));
         std::fs::create_dir_all(&process).expect("laid out");
@@ -2723,7 +2735,7 @@ mod tests {
     /// in it, which stays, said.
     #[test]
     fn the_folder_is_the_person_s_and_leaves_nothing_behind() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/home/ada")).expect("laid out");
         let ada = ours(directory.path(), "/home/ada");
@@ -2808,7 +2820,7 @@ mod tests {
     /// to; a group the person's files cannot be given to.
     #[test]
     fn a_folder_that_cannot_be_made_or_given_leaves_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let home = machine.path("/home/ada");
         std::fs::create_dir_all(&home).expect("laid out");
@@ -2858,7 +2870,7 @@ mod tests {
     /// a home another user owns is not the person's.
     #[test]
     fn no_link_leads_the_folder_out_of_the_person_s_home() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let elsewhere = machine.path("/etc");
         std::fs::create_dir_all(&elsewhere).expect("laid out");

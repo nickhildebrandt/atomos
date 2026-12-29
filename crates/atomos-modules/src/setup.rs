@@ -404,7 +404,7 @@ mod tests {
     fn systemd_verifies_every_line_of_the_target() {
         let mut rootfs = Rootfs::new();
         crate::systemd::target(&mut rootfs, &TARGET).expect("written");
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join(SETUP_TARGET);
         std::fs::write(
             &path,

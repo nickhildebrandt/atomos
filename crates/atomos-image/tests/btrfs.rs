@@ -91,13 +91,6 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn scratch(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-btrfs-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// What `command` wrote to its standard output, run with `args`; the test
 /// fails, saying what it said, where it refused. The machine's program
 /// (`atomos_testkit::run::command`) or the pinned one
@@ -432,8 +425,8 @@ fn compare(case: &Case, at: &Path) {
 #[test]
 #[ignore = "an oracle: needs the pinned mkfs.btrfs and btrfs, and unshare, and the mechanism stage runs it"]
 fn mkfs_btrfs_makes_the_filesystem_the_writer_makes() {
-    for (n, case) in cases().iter().enumerate() {
-        let temporary = scratch(&n.to_string());
+    for case in &cases() {
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         compare(case, at);
     }

@@ -30,7 +30,7 @@ const QUIET: Duration = Duration::from_millis(200);
 /// as the checkout is deep. The directory goes with it.
 struct Fake {
     _directory: atomos_qemu::directory::Directory,
-    _temporary: tempfile::TempDir,
+    _temporary: atomos_syscall_process::temporary::TemporaryDirectory,
     socket: PathBuf,
     heard: Receiver<String>,
 }
@@ -41,11 +41,8 @@ impl Fake {
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn start(name: &str) -> Self {
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-qmp-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+    fn start() -> Self {
+        let temporary = atomos_testkit::directory!();
         let directory =
             atomos_qemu::directory::Directory::open(temporary.path()).expect("the directory");
         let socket = directory
@@ -125,7 +122,7 @@ fn answer(stream: UnixStream, tell: &mpsc::Sender<String>) {
 
 #[test]
 fn each_button_and_cable_is_asked_for_as_qmp_documents_it() {
-    let fake = Fake::start("buttons");
+    let fake = Fake::start();
     monitor::reset(&fake.socket).expect("reset");
     monitor::reboots_in_place(&fake.socket, true).expect("in place");
     monitor::reboots_in_place(&fake.socket, false).expect("ending");
@@ -145,7 +142,7 @@ fn each_button_and_cable_is_asked_for_as_qmp_documents_it() {
 
 #[test]
 fn a_screen_dump_that_wrote_no_picture_is_said_by_its_file() {
-    let fake = Fake::start("unwritten");
+    let fake = Fake::start();
     let file = fake.socket.with_file_name("unwritten.ppm");
     let why = screen::shown(&fake.socket, &file)
         .expect_err("no picture")
@@ -155,7 +152,7 @@ fn a_screen_dump_that_wrote_no_picture_is_said_by_its_file() {
 
 #[test]
 fn a_refusal_or_no_answer_is_said_and_names_the_command() {
-    let fake = Fake::start("refused");
+    let fake = Fake::start();
     let refused = monitor::cable(&fake.socket, "nosuchcard", true)
         .expect_err("refused")
         .to_string();
@@ -175,7 +172,7 @@ fn a_refusal_or_no_answer_is_said_and_names_the_command() {
 
 #[test]
 fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
-    let fake = Fake::start("keys");
+    let fake = Fake::start();
     screen::press(&fake.socket, &["y", "ret"]).expect("pressed");
     screen::press_together(&fake.socket, &["alt", "left"]).expect("pressed together");
     assert_eq!(
@@ -207,7 +204,7 @@ fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
 
 #[test]
 fn a_pointer_is_moved_and_a_drag_made_as_an_absolute_pointing_device_does() {
-    let fake = Fake::start("pointer");
+    let fake = Fake::start();
     let moved = |x: u32, y: u32| {
         format!(
             r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"abs","data":{{"axis":"x","value":{x}}}}},{{"type":"abs","data":{{"axis":"y","value":{y}}}}}]}}}}"#
@@ -242,7 +239,7 @@ fn a_pointer_is_moved_and_a_drag_made_as_an_absolute_pointing_device_does() {
 
 #[test]
 fn a_key_is_held_down_and_let_go_as_its_own_events() {
-    let fake = Fake::start("held");
+    let fake = Fake::start();
     let mut qmp = monitor::Qmp::connect(&fake.socket).expect("QMP");
     screen::hold(&mut qmp, "alt", true).expect("held");
     screen::hold(&mut qmp, "alt", false).expect("let go");
@@ -262,7 +259,7 @@ fn a_key_is_held_down_and_let_go_as_its_own_events() {
 
 #[test]
 fn a_button_is_held_let_go_and_clicked_as_qmp_documents_it() {
-    let fake = Fake::start("buttons");
+    let fake = Fake::start();
     let moved = |x: u32, y: u32| {
         format!(
             r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"abs","data":{{"axis":"x","value":{x}}}}},{{"type":"abs","data":{{"axis":"y","value":{y}}}}}]}}}}"#

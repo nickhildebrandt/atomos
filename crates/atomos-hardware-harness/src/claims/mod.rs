@@ -180,7 +180,7 @@ mod tests {
     /// that finds nothing to ask says so, it never passes.
     #[test]
     fn every_claim_answers_under_its_word_and_holds_nothing_on_an_empty_machine() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let settings = Settings {
             cycles: Some(1),

@@ -537,7 +537,7 @@ fn while_locked_the_overview_is_left_and_not_opened_again() {
 /// short (§5d rule 31).
 struct Systemd {
     socket: UnixDatagram,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     path: String,
 }
 
@@ -723,7 +723,7 @@ fn a_record_that_says_nothing_known_starts_the_session_locked() {
     // another byte, the unlocked byte twice -- none of them known
     // unlocked: locked, and written locked.
     for content in [&b""[..], b"x", b"uu"] {
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         file.write_all_at(content, 0).expect("written");
         let world = World::kept(
             Record::kept(None, None, Handed::read(file.try_clone().expect("a copy")))
@@ -857,7 +857,7 @@ fn a_record_that_cannot_be_stored_is_no_session_served() {
 fn a_record_that_cannot_be_written_is_said() {
     // A record handed back that refuses writes -- opened for reading only:
     // each change is said, at the error's priority.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("record");
     std::fs::write(&path, [UNLOCKED]).expect("written");
     let mut record =

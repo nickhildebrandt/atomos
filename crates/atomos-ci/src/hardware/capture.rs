@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn a_capture_is_kept_for_its_owner_alone_and_never_where_it_could_be_committed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captures = directory.path().join("state/captures");
         let path = kept_in(&captures, "one.tar", b"archive").expect("kept");
         assert_eq!(std::fs::read(&path).expect("read"), b"archive");

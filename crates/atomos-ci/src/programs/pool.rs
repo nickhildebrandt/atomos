@@ -575,7 +575,7 @@ mod tests {
             said.contains("reading end, /proc/self/fd/2147483647"),
             "{said}"
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let gone = directory.path().join("gone");
         let refused = Pool::opened(&Named::Fifo(gone)).expect_err("no such pipe");
         let said = atomos_error::said(&refused);
@@ -606,7 +606,7 @@ mod tests {
     /// a token not written still held.
     #[test]
     fn a_pipe_the_kernel_refuses_is_said_and_no_token_is_lost() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, "").expect("written");
         let mut pool = Pool {

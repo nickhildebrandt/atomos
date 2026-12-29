@@ -430,16 +430,9 @@ mod tests {
         unread, warm,
     };
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-ci-recipes-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_project_is_a_directory_with_its_file_and_they_come_in_order() {
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         for (name, project) in [("studio", true), ("lobby", true), ("notes", false)] {
             std::fs::create_dir(directory.path().join(name)).expect("made");
             if project {
@@ -466,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_cache_is_laid_with_the_shared_recipes_and_downloads_once() {
-        let shared = scratch();
+        let shared = atomos_testkit::directory!();
         let cache = laid(shared.path(), Path::new("examples/office")).expect("laid");
         assert_eq!(cache, shared.path().join("acceptance-warming/office"));
         let target = |kept: &str| std::fs::read_link(cache.join(kept)).expect("a link");
@@ -485,7 +478,7 @@ mod tests {
 
     #[test]
     fn the_store_s_entries_are_read_written_down_and_held_to_each_other() {
-        let shared = scratch();
+        let shared = atomos_testkit::directory!();
         let store = shared.path().join("acceptance-recipes");
         assert!(entries(&store).expect("none").is_empty(), "no store, none");
         for (head, rest, bytes) in [("ab", "cdef", 3), ("12", "3456", 5)] {
@@ -554,7 +547,7 @@ mod tests {
 
     #[test]
     fn every_project_s_recipes_are_built_its_time_kept_and_the_store_held_to_what_it_left() {
-        let at = scratch();
+        let at = atomos_testkit::directory!();
         let (examples, output) = examples_in(at.path());
         let shared = at.path().join("tmp");
         let history = at.path().join("times/recipes.tsv");
@@ -602,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_store_named_relatively_is_linked_to_where_it_is() {
-        let at = scratch();
+        let at = atomos_testkit::directory!();
         let (examples, output) = examples_in(at.path());
         let here = std::env::current_dir().expect("here");
         let relative = here
@@ -627,7 +620,7 @@ mod tests {
 
     #[test]
     fn what_was_not_built_laid_written_or_kept_fails_the_job_named() {
-        let at = scratch();
+        let at = atomos_testkit::directory!();
         let (examples, output) = examples_in(at.path());
         let shared = at.path().join("tmp");
         let history = at.path().join("times/recipes.tsv");
@@ -687,7 +680,7 @@ mod tests {
         // Technique: error guessing -- a key's directory this account may
         // not read. Oracle: `entries`' documentation, the store named.
         use std::os::unix::fs::PermissionsExt as _;
-        let shared = scratch();
+        let shared = atomos_testkit::directory!();
         let store = shared.path().join("acceptance-recipes");
         let head = store.join("ab");
         std::fs::create_dir_all(&head).expect("made");

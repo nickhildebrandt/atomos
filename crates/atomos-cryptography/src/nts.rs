@@ -580,7 +580,10 @@ mod tests {
             }
             return;
         }
-        let temporary = crate::tls::tests::directory("base-provider");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let configuration = temporary.path().join("openssl.cnf");
         std::fs::write(
             &configuration,

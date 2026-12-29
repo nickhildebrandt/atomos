@@ -26,10 +26,11 @@
 //! or `/tmp` -- which is the machine's and not the checkout's. The mutation
 //! stage, whose copies of the workspace are in it, makes it a short one of
 //! its own under `/var/tmp` (`ci/run-all.sh`, `stage_mutation`).
-//! The directory is `atomos-<topic>-XXXXXX`, its last six characters random,
+//! The directory is `atomos-<topic>-` and 16 random hexadecimal digits,
 //! made exclusively and of mode 0700 -- its owner's alone, as the XDG Base
-//! Directory Specification asks of a directory for sockets -- and removed
-//! with its [`tempfile::TempDir`] (decision 0052). [`ROOM`] bytes are left
+//! Directory Specification asks of a directory for sockets -- a test's
+//! [`TemporaryDirectory`] like every other ([`crate::directory`](mod@crate::directory)), named by
+//! its topic rather than by its test, which would make it long. [`ROOM`] bytes are left
 //! below it for a socket's name, and a temporary directory too deep for
 //! them is refused, saying so, rather than met as a socket that cannot be
 //! bound.
@@ -39,10 +40,10 @@
 //! makes that directory deep on purpose instead
 //! ([`crate::qemu::deeper_than_an_address`]).
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use atomos_qemu::directory::ADDRESS_LENGTH;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 /// The bytes a socket's name below a [`directory`] may take, its separator
 /// from the directory not counted. The longest a test gives a socket today
@@ -50,7 +51,7 @@ use atomos_qemu::directory::ADDRESS_LENGTH;
 pub const ROOM: usize = 32;
 
 /// A new directory of the test's own in the system's temporary directory,
-/// `atomos-<topic>-XXXXXX`, mode 0700, removed when the returned directory
+/// `atomos-<topic>-` and 16 hexadecimal digits, mode 0700, removed when the returned directory
 /// is dropped; [`ROOM`] bytes are left below it for a socket's name.
 ///
 /// # Errors
@@ -63,25 +64,17 @@ pub const ROOM: usize = 32;
 ///
 /// Where `topic` is empty or names more than a file -- a `/` in it: a
 /// test's own word.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the shallow directory is the system's temporary directory's, by the rule that \
-              names it (§5d rule 31)"
-)]
-pub fn directory(topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
-    directory_in(&tempfile::env::temp_dir(), topic)
+pub fn directory(topic: &str) -> Result<TemporaryDirectory, std::io::Error> {
+    directory_in(&crate::directory::system_place(), topic)
 }
 
 /// [`directory`], in `base`.
-fn directory_in(base: &Path, topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
+fn directory_in(base: &Path, topic: &str) -> Result<TemporaryDirectory, std::io::Error> {
     assert!(
         !topic.is_empty() && !topic.contains('/'),
         "a shallow directory's topic is a word of a file's name, and {topic:?} is not"
     );
-    let made = tempfile::Builder::new()
-        .prefix(&format!("atomos-{topic}-"))
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in(base)?;
+    let made = TemporaryDirectory::for_test_named(base, &format!("atomos-{topic}-"))?;
     let length = made.path().as_os_str().len();
     if length + "/".len() + ROOM > ADDRESS_LENGTH {
         return Err(std::io::Error::new(
@@ -106,14 +99,21 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_qemu::directory::ADDRESS_LENGTH;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{ROOM, directory, directory_in};
+
+    /// The random hexadecimal digits that end a directory's name.
+    const DIGITS: usize = 16;
 
     /// A base of the test's own whose path is `length` bytes long, under
     /// `/tmp` so that it can be as short as the test needs whatever
     /// `TMPDIR` says.
-    fn base_of(length: usize) -> (tempfile::TempDir, PathBuf) {
-        let temporary = tempfile::tempdir_in("/tmp").expect("a directory of the test's own");
+    fn base_of(length: usize) -> (TemporaryDirectory, PathBuf) {
+        // Named short, not by the test: the base's own length is the
+        // test's to choose.
+        let temporary = TemporaryDirectory::for_test_named(Path::new("/tmp"), "b-")
+            .expect("a directory of the test's own");
         let short = temporary.path().as_os_str().len();
         assert!(short + 2 <= length, "{}", temporary.path().display());
         let base = temporary.path().join("b".repeat(length - short - 1));
@@ -123,9 +123,9 @@ mod tests {
     }
 
     /// The deepest base a directory of `topic` leaves [`ROOM`] bytes below:
-    /// `<base>/atomos-<topic>-XXXXXX/<name>`.
+    /// `<base>/atomos-<topic>-<16 digits>/<name>`.
     fn deepest(topic: &str) -> usize {
-        ADDRESS_LENGTH - ROOM - "/".len() - "/atomos-".len() - topic.len() - "-XXXXXX".len()
+        ADDRESS_LENGTH - ROOM - "/".len() - "/atomos-".len() - topic.len() - "-".len() - DIGITS
     }
 
     #[test]
@@ -143,7 +143,7 @@ mod tests {
             .and_then(|name| name.to_str())
             .expect("a name of text");
         let random = name.strip_prefix("atomos-t-").expect("the topic's name");
-        assert_eq!(random.len(), 6, "{name}");
+        assert_eq!(random.len(), DIGITS, "{name}");
         // The longest name, in a subdirectory, as a program makes one.
         let nested = path.join("n".repeat(ROOM / 2));
         std::fs::create_dir(&nested).expect("a subdirectory");
@@ -178,7 +178,7 @@ mod tests {
         let refused = directory_in(&base, "t").expect_err("too deep");
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
         let said = refused.to_string();
-        let length = deepest("t") + 1 + "/atomos-t-XXXXXX".len();
+        let length = deepest("t") + 1 + "/atomos-t-".len() + DIGITS;
         assert!(
             said.starts_with(&format!(
                 "the test's directory {}/atomos-t-",
@@ -206,11 +206,7 @@ mod tests {
     fn a_directory_is_its_owner_s_alone_in_the_temporary_directory_and_goes_with_its_handle() {
         let made = directory("owned").expect("made");
         let path = made.path().to_owned();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the system's temporary directory the shallow one is to be in"
-        )]
-        let temporary = tempfile::env::temp_dir();
+        let temporary = crate::directory::system_place();
         assert_eq!(
             path.parent(),
             Some(temporary.as_path()),

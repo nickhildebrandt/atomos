@@ -1003,27 +1003,6 @@ fn nothing_can_be_beneath_a_file() {
 
 // The same, asked of squashfs-tools: the reference implementation.
 
-/// A directory of one test's own, named after the test, gone when the test
-/// is.
-struct Workspace(tempfile::TempDir);
-
-impl std::ops::Deref for Workspace {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        self.0.path()
-    }
-}
-
-fn workspace(name: &str) -> Workspace {
-    Workspace(
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-squashfs-oracle-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own"),
-    )
-}
-
 fn image_of(tree: &Tree<'_>, at: &Path) -> PathBuf {
     let mut buffer = Cursor::new(Vec::new());
     write(tree, &mut buffer, &Zstd::default()).expect("a writable tree");
@@ -1110,11 +1089,11 @@ fn populated<'a>(big: &'a [u8], tree: &mut Tree<'a>) {
 #[test]
 #[ignore = "an oracle: needs unsquashfs, and the mechanism stage runs it"]
 fn the_reference_implementation_accepts_the_superblock() {
-    let at = workspace("superblock");
+    let at = atomos_testkit::directory!();
     let mut tree = Tree::new();
     let big = noise(BLOCK_SIZE as usize + 999);
     populated(&big, &mut tree);
-    let image = image_of(&tree, &at);
+    let image = image_of(&tree, at.path());
 
     let report = unsquashfs(&["-s", image.to_str().unwrap()]);
     assert!(report.contains("valid SQUASHFS 4:0 superblock"), "{report}");
@@ -1137,7 +1116,7 @@ fn the_reference_implementation_accepts_the_superblock() {
 fn the_reference_implementation_reads_the_longest_name_and_link_target_allowed() {
     // The limits the writer refuses past are the ones a reader holds to: a
     // 256-byte name and a 4095-byte target come back whole.
-    let at = workspace("longest");
+    let at = atomos_testkit::directory!();
     let name = "n".repeat(256);
     let target = "t".repeat(4095);
     let mut tree = Tree::new();
@@ -1154,7 +1133,7 @@ fn the_reference_implementation_reads_the_longest_name_and_link_target_allowed()
         },
     )
     .unwrap();
-    let image = image_of(&tree, &at);
+    let image = image_of(&tree, at.path());
     let listing = unsquashfs(&["-lls", image.to_str().unwrap()]);
     assert!(
         listing.contains(&format!("squashfs-root/srv/{name}")),
@@ -1169,11 +1148,11 @@ fn the_reference_implementation_reads_the_longest_name_and_link_target_allowed()
 #[test]
 #[ignore = "an oracle: needs unsquashfs, and the mechanism stage runs it"]
 fn the_reference_implementation_lists_the_tree_we_wrote() {
-    let at = workspace("listing");
+    let at = atomos_testkit::directory!();
     let mut tree = Tree::new();
     let big = noise(BLOCK_SIZE as usize + 999);
     populated(&big, &mut tree);
-    let image = image_of(&tree, &at);
+    let image = image_of(&tree, at.path());
 
     // Numeric owners: names are the reading machine's own passwd, and uid
     // 1000 is whoever that machine says it is -- the test laptop's first
@@ -1223,13 +1202,13 @@ fn the_reference_implementation_extracts_what_went_in() {
     // The round trip, across an implementation boundary: contents, modes,
     // symlink targets, hard-link identity and attributes, as somebody else's
     // reader sees them.
-    let at = workspace("extract");
+    let at = atomos_testkit::directory!();
     let mut tree = Tree::new();
     let big = noise(BLOCK_SIZE as usize * 2 + 4321);
     populated(&big, &mut tree);
-    let image = image_of(&tree, &at);
+    let image = image_of(&tree, at.path());
 
-    let out = at.join("extracted");
+    let out = at.path().join("extracted");
     unsquashfs(&[
         "-d",
         out.to_str().unwrap(),
@@ -1504,10 +1483,10 @@ fn the_reference_writer_makes_the_same_filesystem_of_the_same_tree() {
     // the same filesystem: the same names in the same order with the same
     // types, modes, owners, sizes and targets, the same number of inodes and
     // ids, the same contents and the same attribute.
-    let at = workspace("differential");
+    let at = atomos_testkit::directory!();
     let items = fixture();
-    let ours_at = image_of(&our_tree(&items), &at);
-    let theirs_at = theirs(&items, &at);
+    let ours_at = image_of(&our_tree(&items), at.path());
+    let theirs_at = theirs(&items, at.path());
 
     let listing = |image: &Path| unsquashfs(&["-lln", "-UTC", image.to_str().unwrap()]);
     assert_eq!(listing(&ours_at), listing(&theirs_at));
@@ -1536,7 +1515,7 @@ fn the_reference_writer_makes_the_same_filesystem_of_the_same_tree() {
     }
 
     let unpacked = |image: &Path, name: &str| {
-        let into = at.join(name);
+        let into = at.path().join(name);
         unsquashfs(&["-d", into.to_str().unwrap(), image.to_str().unwrap()]);
         into
     };

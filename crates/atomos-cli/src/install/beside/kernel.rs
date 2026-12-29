@@ -139,7 +139,7 @@ mod tests {
         // partition where the slots go refused. A partition named instead
         // of the disk is the disk's admission's (atomos_installer::device's
         // whole_disk), and a mounted ESP the ESP's (esp_device).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         std::fs::write(&disk, b"").expect("written");
         // The disk's partitions under its numbers, as /sys/dev/block links
@@ -217,7 +217,7 @@ mod tests {
         // bytes: the ESP found by its byte, the other system's partition
         // below the slots, and one where the slots go refused (decision
         // 0133).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         let block = directory.path().join("block");
         as_the_kernel_knows_it(&block, "sda1", ESP, "8:1");
@@ -256,7 +256,7 @@ mod tests {
         // for it, what is no partition, and -- where this machine has a
         // disk -- a device that is not the one the numbers name, the ESP
         // mounted, and one this user may not open alone.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let nodes = directory.path();
         let disk = Path::new("/dev/sdz");
         let admitted =

@@ -386,11 +386,11 @@ fn unit_file(
     built: &common::Built,
     name: &str,
     program: Option<(&str, &str)>,
-) -> (tempfile::TempDir, std::path::PathBuf) {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-services-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut unit = built.text(&format!("/etc/systemd/system/{name}.service"));
     if let Some((written, own)) = program {

@@ -14,15 +14,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_image_viewer_model::view::folder::{Folder, MOST_ENTRIES, Step, is_picture_name};
 use proptest::prelude::*;
-use tempfile::TempDir;
-
-/// A directory for one test, under Cargo's temporary directory.
-fn folder_directory() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("folder-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// An empty file at `path`.
 fn touched(path: &Path) {
@@ -128,7 +119,7 @@ fn the_steps_stop_at_the_ends() {
 /// left out, read from a real folder.
 #[test]
 fn a_folder_is_read_from_the_disk() {
-    let directory = folder_directory();
+    let directory = atomos_testkit::directory!();
     for name in ["b.jpg", "a.png", "notes.txt", ".c.jpg"] {
         touched(&directory.path().join(name));
     }
@@ -151,7 +142,7 @@ fn a_folder_is_read_from_the_disk() {
 /// one entry past `MOST_ENTRIES`.
 #[test]
 fn a_folder_past_its_bound_shows_its_picture_alone() {
-    let directory = folder_directory();
+    let directory = atomos_testkit::directory!();
     for index in 0..=MOST_ENTRIES {
         touched(&directory.path().join(format!("{index}.jpg")));
     }
@@ -173,7 +164,7 @@ fn a_path_without_a_folder_or_a_listing_is_refused() {
         refused.map_err(|error| error.kind()),
         Err(std::io::ErrorKind::InvalidInput)
     );
-    let directory = folder_directory();
+    let directory = atomos_testkit::directory!();
     let missing = Folder::read(&directory.path().join("gone/a.jpg")).map(|_| ());
     assert_eq!(
         missing.map_err(|error| error.kind()),

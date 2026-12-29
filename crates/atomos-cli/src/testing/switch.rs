@@ -475,10 +475,7 @@ mod tests {
 
     #[test]
     fn a_switch_floods_what_it_does_not_know_and_sends_the_rest_where_it_learned() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-switch-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // A run's directory under a deep cache, and a network of the longest
         // name a network has, a label's 63 bytes: every socket's path longer
         // than a socket's address holds.
@@ -583,10 +580,7 @@ mod tests {
 
     #[test]
     fn a_card_that_takes_nothing_loses_its_own_frames_and_the_others_go_on() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-switch-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let switch = clear(at, "lan", 3).expect("a switch");
         let directory = Directory::open(at).expect("the run's directory");
@@ -617,7 +611,7 @@ mod tests {
 
     #[test]
     fn a_switch_whose_directory_is_none_or_whose_sockets_have_no_address_is_not_started() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let missing = clear(&temporary.path().join("missing"), "lan", 1).expect_err("no directory");
         assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
         // A name so long that even the directory's descriptor leaves its
@@ -634,7 +628,9 @@ mod tests {
     }
 
     /// The run's directory of a switch test, and a directory held on it.
-    fn directory_of(temporary: &tempfile::TempDir) -> Directory {
+    fn directory_of(
+        temporary: &atomos_syscall_process::temporary::TemporaryDirectory,
+    ) -> Directory {
         Directory::open(temporary.path()).expect("the run's directory")
     }
 
@@ -672,7 +668,7 @@ mod tests {
         // overtaking one held. Technique: a scenario over the switch's real
         // sockets; oracle: the profile's least delay, a lower bound that
         // load only lengthens (CONTRIBUTING rule 45), and the order sent.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let conditions = Arc::new(Conditions::default());
         let switch = Switch::start(
             temporary.path(),
@@ -750,7 +746,7 @@ mod tests {
         // bound where the provider sends to the card, sending where the
         // provider listens. Technique: a scenario with a stand-in
         // provider's socket; oracle: the frames each side sent.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = directory_of(&temporary);
         let at = |name: &str| temporary.path().join(name);
         let provider =
@@ -812,7 +808,7 @@ mod tests {
         // each frame's time from its send to its arrival, and the share
         // lost, against the profile's bounds and the binomial bound.
         const FRAMES: u32 = 60_000;
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let conditions = Arc::new(Conditions::default());
         let _switch = Switch::start(
             temporary.path(),

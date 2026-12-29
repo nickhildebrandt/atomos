@@ -111,10 +111,7 @@ fn the_service_may_make_a_thread_for_each_connection_and_one_ending_beside_it() 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_socket_and_the_service() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-instance-listener-units-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let socket = directory.path().join("atomos-instance-listener.socket");
     let service = directory.path().join("atomos-instance-listener.service");
     std::fs::write(&socket, SOCKET_UNIT).expect("the socket unit");

@@ -23,10 +23,7 @@ use super::{
 /// nothing of it.
 #[test]
 fn what_a_machine_s_thread_read_is_handed_to_the_command_s() {
-    let at = tempfile::Builder::new()
-        .prefix("atomos-reading-handed-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let at = atomos_testkit::directory!();
     let machine = at.path().join("gw.atomos.yaml");
     std::fs::write(&machine, "hostname: gw\n").expect("written");
     let display = machine.display().to_string();
@@ -105,10 +102,7 @@ fn journal_of(
 fn a_refusal_shows_the_text_that_was_read_and_not_the_file_on_disk() {
     // An edit reads the project's file as it would be, before it is
     // written: a refusal of that text shows that text's line.
-    let at = tempfile::Builder::new()
-        .prefix("atomos-reading-as-read-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let at = atomos_testkit::directory!();
     let project = at.path().join("atomos.project.yaml");
     std::fs::write(
         &project,
@@ -128,10 +122,7 @@ domian: x
 
 #[test]
 fn a_write_cut_short_beside_a_file_is_finished_before_it_is_read_and_said_once() {
-    let at = tempfile::Builder::new()
-        .prefix("atomos-reading-finished-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let at = atomos_testkit::directory!();
     let directory = std::fs::canonicalize(at.path()).expect("a directory");
     let project = directory.join("atomos.project.yaml");
     std::fs::write(&project, "name: before\n").expect("written");
@@ -220,7 +211,7 @@ fn a_machine_s_inputs_are_the_variables_its_configuration_holds_read_beside_its_
     // project variable each uses, one only `b` uses, and one the
     // project's own file uses; oracle: each machine's variables by name
     // and the value read beside `b`'s file, not the project's.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let choices = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n";
     std::fs::write(
@@ -350,7 +341,7 @@ fn recorded_as(
 /// runs once for both members.
 #[test]
 fn the_record_names_every_file_s_variables_once() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (project, runs) = a_project_of_three_files(directory.path());
     let recorded = super::resolution(&project)
         .and_then(|project| project.recorded())
@@ -399,7 +390,7 @@ fn the_record_names_every_file_s_variables_once() {
 /// machine of it, the one read and the other.
 #[test]
 fn a_machine_s_reading_keeps_the_resolution_of_its_whole_project() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let (project, _) = a_project_of_three_files(at);
     // The project without its pair, whose file provides no network for
@@ -435,7 +426,7 @@ fn a_machine_s_reading_keeps_the_resolution_of_its_whole_project() {
 /// and no other's.
 #[test]
 fn a_build_from_a_record_hands_each_file_its_own_variables() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let (project, _) = a_project_of_three_files(at);
     let edition = recorded_as(
@@ -465,7 +456,7 @@ fn a_build_from_a_record_hands_each_file_its_own_variables() {
     );
     assert_eq!(taken.of(Some((&project, "a.atomos.yaml"))), Vec::new());
     // Through a link to the project's directory: the same project.
-    let linked = tempfile::tempdir().expect("a directory for the link");
+    let linked = atomos_testkit::directory!();
     let link = linked.path().join("project");
     std::os::unix::fs::symlink(at, &link).expect("linked");
     assert_eq!(
@@ -477,7 +468,7 @@ fn a_build_from_a_record_hands_each_file_its_own_variables() {
     );
     // Another project's file of the same name, and a file of none: the
     // record names nothing of either.
-    let elsewhere = tempfile::tempdir().expect("another directory");
+    let elsewhere = atomos_testkit::directory!();
     let other = elsewhere.path().join("atomos.project.yaml");
     assert_eq!(
         taken.of(Some((&other, atomos_config::project::FILE))),
@@ -488,7 +479,7 @@ fn a_build_from_a_record_hands_each_file_its_own_variables() {
 
 #[test]
 fn a_machine_of_a_project_is_its_project_s_wherever_it_is_built_from() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let real = std::fs::canonicalize(directory.path()).expect("there");
     std::fs::write(
         real.join("atomos.project.yaml"),
@@ -565,10 +556,7 @@ fn a_machine_keeps_its_own_keys_below_the_instance_s() {
     assert_eq!(single.project(), None);
     assert_eq!(single.keys(), single.shared_keys());
     // The root where `--keys` holds one, else beside the project.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-root-in-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let given = temporary.path().to_path_buf();
     assert_eq!(machine.root_in(None), machine.shared_keys());
     assert_eq!(machine.root_in(Some(&given)), machine.shared_keys());
@@ -581,10 +569,7 @@ fn atomos_s_own_file_is_the_one_machine_of_a_project_of_nothing_else() {
     // The prober's file, with no project beside it: read as the one
     // machine of a project that declares nothing else, called as its
     // file is named.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-own-file-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join("prober.atomos.yaml");
     std::fs::write(&file, "target: vm\n").expect("a configuration");
     atomos_config::recommended::write(&file).expect("its choices written");
@@ -607,10 +592,7 @@ fn atomos_s_own_file_is_the_one_machine_of_a_project_of_nothing_else() {
 /// alone.
 #[test]
 fn the_record_names_a_lone_file_s_variables_by_its_own_name() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-lone-record-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join("kiosk.atomos.yaml");
     std::fs::write(temporary.path().join("SEAT"), "front").expect("written");
     std::fs::write(
@@ -648,10 +630,7 @@ fn the_record_names_a_lone_file_s_variables_by_its_own_name() {
 
 #[test]
 fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-places-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let image = at.join("image.qcow2");
     std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
@@ -677,12 +656,8 @@ fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
 
 #[test]
 fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
-    let file = tempfile::Builder::new()
-        .prefix("atomos-latin1-")
-        .suffix(".yaml")
-        .tempfile()
-        .expect("a file of the test's own");
-    let path = file.path();
+    let directory = atomos_testkit::directory!();
+    let path = &directory.path().join("latin1.yaml");
     std::fs::write(path, b"name: x\ndescription: caf\xe9\n").expect("written");
     let why = hand_written(path)
         .map_err(|error| atomos_error::said(error.as_ref()))
@@ -695,11 +670,11 @@ fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
 
 /// Berlin's and Hamburg's gateways, linked (Q-274), as a project in a
 /// directory of the test's own; that directory, and the project's file.
-fn linked_project(case: &str) -> (tempfile::TempDir, PathBuf) {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-cli-linked-{case}-"))
-        .tempdir()
-        .expect("a directory of the test's own");
+fn linked_project() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -737,7 +712,7 @@ fn linked_project(case: &str) -> (tempfile::TempDir, PathBuf) {
 
 #[test]
 fn a_link_s_other_end_is_known_by_the_public_half_written_beside_the_project() {
-    let (_directory, project) = linked_project("ends");
+    let (_directory, project) = linked_project();
     let keys = project.with_file_name("keys");
     let shared = project.with_file_name("shared");
     std::fs::create_dir_all(&keys).expect("a keys directory");
@@ -798,11 +773,11 @@ fn a_link_s_other_end_is_known_by_the_public_half_written_beside_the_project() {
 /// A site of two -- `keeper`, whose pool holds the backups, and `files`,
 /// which it pulls (Q-454) -- in a directory of the test's own; that
 /// directory, and the project's file.
-fn backed_up_project() -> (tempfile::TempDir, PathBuf) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-cli-backed-up-")
-        .tempdir()
-        .expect("a directory of the test's own");
+fn backed_up_project() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+) {
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -1030,7 +1005,7 @@ fn counting(at: &Path, machines: &[&str]) -> PathBuf {
 #[test]
 fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
     for machines in [&["gw"][..], &["gw", "nas"], &["a", "b", "c", "d", "e"]] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let file = counting(at, machines);
         let located = super::located(Some(&file))
@@ -1106,7 +1081,7 @@ fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
 /// its command ran once, and both members were read with its one value.
 #[test]
 fn a_router_pair_s_one_file_is_read_once_for_both_its_members() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let file = at.join("atomos.project.yaml");
     std::fs::write(
@@ -1169,7 +1144,7 @@ fn a_router_pair_s_one_file_is_read_once_for_both_its_members() {
 fn a_machine_s_file_that_does_not_read_is_refused_at_its_project_s_line() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let file = at.join("atomos.project.yaml");
     std::fs::write(
@@ -1262,7 +1237,7 @@ fn a_machine_s_file_that_does_not_read_is_refused_at_its_project_s_line() {
 /// command, asked of nobody again.
 #[test]
 fn what_the_machines_need_is_judged_until_it_is_met_and_then_held() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let project = super::resolution(&described(directory.path(), 2))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
     let mut judged = Vec::new();
@@ -1359,7 +1334,7 @@ proptest::proptest! {
             )
         })
     ) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = described(directory.path(), count);
         let expected = every_one_assembled(&file);
         let project = super::resolution(&file)
@@ -1383,7 +1358,7 @@ proptest::proptest! {
 /// administrator (decision 0096).
 #[test]
 fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let runs = at.join("runs");
     std::fs::create_dir(&runs).expect("made");

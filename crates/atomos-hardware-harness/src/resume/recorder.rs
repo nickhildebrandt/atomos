@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn a_made_instance_records_each_cycle_between_two_marks_of_the_wall_clock() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         // Each left behind by a run that did not end is taken away, and the
         // harness's made anew.
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn the_display_s_blanks_are_recorded_where_the_kernel_offers_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         // Made with the event the kernel lists where DRM is loaded.
         let instance = Instance::made_by(&machine, Span::Resume, |made| {
@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn a_closing_is_recorded_in_its_own_instance_with_its_filters_and_its_stacks_trigger() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         let text = |file: &str| {
             machine
@@ -637,7 +637,7 @@ mod tests {
 
     #[test]
     fn a_kernel_that_offers_an_event_of_the_closing_not_records_no_closing_and_says_which() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         let mut instance = Instance::made_by(&machine, Span::Closing, |made| {
             for event in CLOSING
@@ -667,7 +667,7 @@ mod tests {
 
     #[test]
     fn an_instance_that_cannot_be_set_up_is_taken_away_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         // Made with a directory where its `tracing_on` is: its first write
         // is refused.
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn a_closing_s_instance_that_cannot_be_made_set_up_or_begun_leaves_the_resume_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = tracefs(directory.path());
         // The closing's instance that cannot be made, set up or begun is
         // taken away, and said for the closing: the resume is recorded all

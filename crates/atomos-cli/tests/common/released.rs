@@ -64,7 +64,7 @@ pub(crate) fn alone() -> &'static Path {
         .get_or_init(|| {
             atomos_testkit::executable::alone(
                 Path::new(env!("CARGO_BIN_EXE_atomos")),
-                &Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-alone"),
+                &atomos_testkit::kept_directory!("atomos-alone"),
             )
         })
         .program()

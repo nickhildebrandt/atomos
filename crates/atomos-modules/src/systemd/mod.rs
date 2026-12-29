@@ -1762,10 +1762,7 @@ pub(crate) mod tests {
     /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
     /// under a root of its own, beside a stand-in for each program it runs.
     pub(crate) fn scored(file: &str, unit: &str) -> u32 {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-unit-scored-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("a tree");

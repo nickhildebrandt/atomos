@@ -49,7 +49,7 @@ fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_i
         "the sysroot and each component's release and pin answered"
     );
 
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let ran = run(Run::new(PROGRAM)
         .args([atomos_sysroot::ANSWER])
         .env(atomos_sysroot::VARIABLE, directory.path()));

@@ -20,13 +20,19 @@
 //! where the content was let come, `Connection: close` on the last answer
 //! alone and only where the connection closes, every answer framed by its
 //! own fields and one to `HEAD` without content; and the content read of
-//! each request answered after it. What the machine wrote is read back by
-//! httparse, the reference reader, and a chunked content by a decoder of
-//! the test's own. The same stream fed in pieces of any size comes to the
-//! same requests, the same bytes written and the same close as the stream
-//! fed whole.
+//! each request answered after it. What the machine wrote is held to the
+//! exact bytes RFC 9112 writes the predicted answers in -- `100 Continue`
+//! where it came, each status line, its `X-Request`, the framing field and
+//! `Connection: close` the machine writes after the caller's fields, the
+//! empty line, and the content as its framing writes it, chunk by chunk --
+//! so that no field is added, left out or moved, and no byte of content is
+//! written in an answer to `HEAD`. The same stream fed in pieces of any
+//! size comes to the same requests, the same bytes written and the same
+//! close as the stream fed whole.
 
 mod common;
+
+use std::fmt;
 
 use atomos_error::said;
 use atomos_http::server::{self, After, Close, Discarded, Next, Responded};
@@ -134,40 +140,21 @@ struct Course {
     requests: Vec<String>,
     /// Each request's content as the server read it before its answer.
     contents: Vec<Vec<u8>>,
-    /// The answers written, in order.
-    answers: Vec<Answered>,
+    /// Every byte the server wrote: its answers, in order.
+    written: Wire,
     /// Why the connection closed; none where it waits for the next
     /// request.
     close: Option<Close>,
 }
 
-/// An answer as it was written.
-#[derive(Debug, PartialEq, Eq)]
-struct Answered {
-    /// The request it answers, by its place in the stream (its
-    /// `X-Request` field).
-    request: usize,
-    /// Whether `100 Continue` came before it.
-    continued: bool,
-    /// Its status.
-    status: u16,
-    /// Whether it says `Connection: close`.
-    close: bool,
-    /// How its fields frame its content.
-    framing: Said,
-    /// The content that follows its head.
-    content: Vec<u8>,
-}
+/// Bytes on the wire, shown as escaped text where two courses differ.
+#[derive(PartialEq, Eq, Default)]
+struct Wire(Vec<u8>);
 
-/// How an answer's fields frame its content.
-#[derive(Debug, PartialEq, Eq)]
-enum Said {
-    /// Neither field.
-    Nothing,
-    /// `Content-Length`.
-    Length(u64),
-    /// `Transfer-Encoding: chunked`.
-    Chunked,
+impl fmt::Debug for Wire {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "\"{}\"", self.0.escape_ascii())
+    }
 }
 
 /// What RFC 9112 says the connection of `exchanges` comes to.
@@ -200,35 +187,65 @@ fn predicted(exchanges: &[Exchange]) -> Course {
         } else {
             None
         };
-        // RFC 9112 section 6.3, rule 1, and RFC 9110 section 9.3.2: an
-        // answer to HEAD has no content, its fields those a GET's would
-        // have; any other is framed by its own fields, never by the
-        // connection's close, which would end a connection kept.
-        let head = exchange.method == Method::Head;
-        let framing = match &exchange.reply {
-            Body::Empty if head => Said::Nothing,
-            Body::Empty => Said::Length(0),
-            Body::Length(bytes) => Said::Length(length(bytes)),
-            Body::Chunked(_) => Said::Chunked,
-        };
-        outcome.answers.push(Answered {
-            request: index,
+        outcome.written.0.extend_from_slice(&answer_written(
+            index,
+            exchange,
             continued,
-            status: 200,
-            close: close.is_some(),
-            framing,
-            content: if head {
-                Vec::new()
-            } else {
-                exchange.reply.bytes()
-            },
-        });
+            close.is_some(),
+        ));
         if close.is_some() {
             outcome.close = close;
             break;
         }
     }
     outcome
+}
+
+/// The answer to the `index`-th request, `exchange`'s, as RFC 9112 writes
+/// it: `100 Continue` first where `continued` (RFC 9110 section 10.1.1),
+/// the status line of `200` with its phrase (RFC 9110 section 15.3.1),
+/// the caller's one field, then the framing field and, where the
+/// connection closes after it, `Connection: close` (RFC 9112 section 9.6),
+/// the empty line, and the content. An answer to `HEAD` has no content and
+/// the fields a `GET`'s would have, but that it says no content of its own
+/// by no field (RFC 9110 section 9.3.2); any other is framed by its own
+/// fields, never by the connection's close, which would end a connection
+/// kept (RFC 9112 section 6.3): no content by a length of none, chunks each
+/// by its size in lower-case hexadecimal digits, and the last by `0` and an
+/// empty trailer section (section 7.1).
+fn answer_written(index: usize, exchange: &Exchange, continued: bool, close: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    if continued {
+        out.extend_from_slice(b"HTTP/1.1 100 Continue\r\n\r\n");
+    }
+    out.extend_from_slice(format!("HTTP/1.1 200 OK\r\nX-Request: {index}\r\n").as_bytes());
+    let head = exchange.method == Method::Head;
+    match &exchange.reply {
+        Body::Empty if head => {}
+        Body::Empty => out.extend_from_slice(b"Content-Length: 0\r\n"),
+        Body::Length(bytes) => {
+            out.extend_from_slice(format!("Content-Length: {}\r\n", bytes.len()).as_bytes());
+        }
+        Body::Chunked(_) => out.extend_from_slice(b"Transfer-Encoding: chunked\r\n"),
+    }
+    if close {
+        out.extend_from_slice(b"Connection: close\r\n");
+    }
+    out.extend_from_slice(b"\r\n");
+    match &exchange.reply {
+        _ if head => {}
+        Body::Empty => {}
+        Body::Length(bytes) => out.extend_from_slice(bytes),
+        Body::Chunked(chunks) => {
+            for chunk in chunks {
+                out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
+                out.extend_from_slice(chunk);
+                out.extend_from_slice(b"\r\n");
+            }
+            out.extend_from_slice(b"0\r\n\r\n");
+        }
+    }
+    out
 }
 
 /// The length of `bytes`, as a field says it.
@@ -457,8 +474,7 @@ impl<'plan> Driver<'plan> {
         })
     }
 
-    /// What the connection came to, its answers read back from what the
-    /// machine wrote.
+    /// What the connection came to, every byte the machine wrote with it.
     fn outcome(&self) -> Result<Course, TestCaseError> {
         let close = match &self.stand {
             Some(Stand::Closed(close)) => Some(*close),
@@ -472,120 +488,9 @@ impl<'plan> Driver<'plan> {
         Ok(Course {
             requests: self.requests.clone(),
             contents: self.contents.clone(),
-            answers: answers(&self.written, self.exchanges)?,
+            written: Wire(self.written.clone()),
             close,
         })
-    }
-}
-
-/// The answers `output` holds, read by httparse, each content by its
-/// fields -- none for one to `HEAD`, known by the request its `X-Request`
-/// field names among `exchanges`.
-fn answers(mut output: &[u8], exchanges: &[Exchange]) -> Result<Vec<Answered>, TestCaseError> {
-    let mut answers = Vec::new();
-    let mut continued = false;
-    while !output.is_empty() {
-        let mut fields = [httparse::EMPTY_HEADER; 16];
-        let mut head = httparse::Response::new(&mut fields);
-        let taken = match head.parse(output) {
-            Ok(httparse::Status::Complete(taken)) => taken,
-            Ok(httparse::Status::Partial) => {
-                return Err(TestCaseError::fail("an answer's head was cut short"));
-            }
-            Err(error) => return Err(TestCaseError::fail(said(&error))),
-        };
-        prop_assert_eq!(head.version, Some(1));
-        let status = head.code.unwrap_or_default();
-        let values = |name: &str| -> Vec<&[u8]> {
-            head.headers
-                .iter()
-                .filter(|field| field.name.eq_ignore_ascii_case(name))
-                .map(|field| field.value)
-                .collect()
-        };
-        output = &output[taken..];
-        if status == 100 {
-            prop_assert!(!continued, "two 100 Continue before one answer");
-            prop_assert!(head.headers.is_empty(), "100 Continue with fields");
-            continued = true;
-            continue;
-        }
-        let request = match values("X-Request").as_slice() {
-            [value] => std::str::from_utf8(value)
-                .ok()
-                .and_then(|text| text.parse::<usize>().ok()),
-            _ => None,
-        }
-        .ok_or_else(|| TestCaseError::fail("an answer names no request"))?;
-        let close = match values("Connection").as_slice() {
-            [] => false,
-            [value] if value.eq_ignore_ascii_case(b"close") => true,
-            other => return Err(TestCaseError::fail(format!("Connection: {other:?}"))),
-        };
-        let framing = match (
-            values("Content-Length").as_slice(),
-            values("Transfer-Encoding").as_slice(),
-        ) {
-            ([], []) => Said::Nothing,
-            ([value], []) => Said::Length(
-                std::str::from_utf8(value)
-                    .ok()
-                    .and_then(|text| text.parse().ok())
-                    .ok_or_else(|| TestCaseError::fail("a length that is no number"))?,
-            ),
-            ([], [value]) if value.eq_ignore_ascii_case(b"chunked") => Said::Chunked,
-            other => return Err(TestCaseError::fail(format!("a framing of {other:?}"))),
-        };
-        let to_head = exchanges
-            .get(request)
-            .is_some_and(|exchange| exchange.method == Method::Head);
-        let (content, taken) = match framing {
-            _ if to_head => (Vec::new(), 0),
-            Said::Nothing => (output.to_vec(), output.len()),
-            Said::Length(length) => {
-                let length = usize::try_from(length).unwrap_or(usize::MAX);
-                let content = output
-                    .get(..length)
-                    .ok_or_else(|| TestCaseError::fail("a content cut short"))?;
-                (content.to_vec(), length)
-            }
-            Said::Chunked => dechunked_by_hand(output)
-                .ok_or_else(|| TestCaseError::fail("chunks that do not read"))?,
-        };
-        output = &output[taken..];
-        answers.push(Answered {
-            request,
-            continued,
-            status,
-            close,
-            framing,
-            content,
-        });
-        continued = false;
-    }
-    prop_assert!(!continued, "100 Continue and no answer after it");
-    Ok(answers)
-}
-
-/// The chunked content that begins `input`, its trailer section empty,
-/// and how many bytes it took (RFC 9112 section 7.1): none where it does
-/// not read.
-fn dechunked_by_hand(input: &[u8]) -> Option<(Vec<u8>, usize)> {
-    let mut content = Vec::new();
-    let mut at = 0;
-    loop {
-        let end = at + input[at..].windows(2).position(|pair| pair == b"\r\n")?;
-        let size = usize::from_str_radix(std::str::from_utf8(&input[at..end]).ok()?, 16).ok()?;
-        at = end + 2;
-        if size == 0 {
-            return (input.get(at..at + 2)? == b"\r\n").then_some((content, at + 2));
-        }
-        content.extend_from_slice(input.get(at..at + size)?);
-        at += size;
-        if input.get(at..at + 2)? != b"\r\n" {
-            return None;
-        }
-        at += 2;
     }
 }
 
@@ -648,6 +553,9 @@ fn any_exchange() -> impl Strategy<Value = Exchange> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    /// Verifies: M4.225, decision 0395. Technique: model-based,
+    /// metamorphic (the stream whole and in pieces). Oracle: the model --
+    /// RFC 9112 section 9's connection and the exact bytes of its answers.
     #[test]
     fn a_connection_is_served_as_rfc_9112_s_model_predicts_whole_and_in_pieces(
         exchanges in proptest::collection::vec(any_exchange(), 1..=8),

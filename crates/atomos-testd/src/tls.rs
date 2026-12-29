@@ -545,14 +545,6 @@ mod tests {
 
     use super::{Served, findings, named, strict};
 
-    /// A directory of the test's own, gone when the test is.
-    fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-testd-tls-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// A certificate of its own for `names` in `at`, `server.crt` and
     /// `server.key`, made by `openssl req` with `key` and `more`.
     fn certificate(at: &Path, key: &[&str], names: &str, more: &[&str]) {
@@ -645,7 +637,7 @@ mod tests {
     /// alone is asked as well.
     #[test]
     fn a_certificate_is_held_to_its_horizon_as_its_server_serves_it() {
-        let temporary = directory("horizon");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         let root = at.join("server.crt");
@@ -704,7 +696,7 @@ mod tests {
                     || why.starts_with("the certificate ends in 2d"),
                 "{version}: {why}"
             );
-            let other = directory("horizon-other");
+            let other = atomos_testkit::directory!();
             certificate(other.path(), &EC, "DNS:site.test", &["-days", "2"]);
             let why = held(day, &other.path().join("server.crt"))
                 .expect_err("a root that signed nothing it serves");
@@ -772,7 +764,7 @@ mod tests {
         let closing = std::thread::spawn(move || drop(listener.accept()));
         // Roots that load, so that what fails is the handshake the server
         // ended, never the client's own making.
-        let temporary = directory("ended");
+        let temporary = atomos_testkit::directory!();
         certificate(temporary.path(), &EC, "DNS:site.test", &["-days", "2"]);
         let why = super::ends(at, "site.test", &temporary.path().join("server.crt"))
             .expect_err("no handshake");
@@ -785,7 +777,7 @@ mod tests {
 
     #[test]
     fn a_server_of_tls_1_3_alone_with_a_certificate_for_its_name_holds() {
-        let temporary = directory("holds");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         // OpenSSL's own server takes ffdhe2048 and X25519 unless told
@@ -827,7 +819,7 @@ mod tests {
 
     #[test]
     fn a_server_that_takes_what_is_weak_is_found_out_for_each_of_it() {
-        let temporary = directory("weak");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(
             at,
@@ -886,7 +878,7 @@ mod tests {
     /// session agreed.
     #[test]
     fn a_server_that_serves_the_levels_otherwise_is_found_out() {
-        let temporary = directory("hybrid");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         let root = at.join("server.crt");
@@ -939,7 +931,7 @@ mod tests {
         // `atomos-time serve`'s key exchange, as OpenSSL's server stands for
         // it: TLS 1.3, atomos's groups for serving, `ntske/1` agreed by ALPN
         // (RFC 8915 section 4) -- held to all of it, and found nothing.
-        let temporary = directory("nts");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:clock.test", &["-days", "2"]);
         let root = at.join("server.crt");
@@ -1001,7 +993,7 @@ mod tests {
         // warning, `unrecognized_name`, or an empty `HelloRequest` before
         // its hello, and OpenSSL's client passes over either -- under TLS
         // 1.3 as under 1.2, for it knows the version only from the hello.
-        let temporary = directory("prefaced");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         let root = at.join("server.crt");
@@ -1055,7 +1047,7 @@ mod tests {
                 "the key is agreed in no group, where X25519MLKEM768 is asked of it",
             ),
         ] {
-            let temporary = directory("unnamed");
+            let temporary = atomos_testkit::directory!();
             let at = temporary.path();
             certificate(at, key, "DNS:site.test", &["-days", "2"]);
             let server = Server::start(at, more);
@@ -1171,7 +1163,7 @@ mod tests {
         use super::connected;
 
         // The names as the handshake reads them of what the server shows.
-        let temporary = directory("named");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificate(at, &EC, "DNS:*.Office.test", &["-days", "2"]);
         let server = Server::start(at, &[]);

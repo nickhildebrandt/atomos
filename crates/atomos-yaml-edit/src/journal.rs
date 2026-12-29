@@ -804,19 +804,11 @@ mod tests {
     use crate::key::{JournalKey, Keyring};
     use crate::{Error, replace::System};
 
-    /// A directory of the test's own.
-    fn directory_of_its_own() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-edit-journal-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// A user's journal key, made in a state directory of the test's own,
     /// and where it is.
     struct User {
         /// The state directory.
-        _state: tempfile::TempDir,
+        _state: atomos_syscall_process::temporary::TemporaryDirectory,
         /// Where the key is.
         keyring: Keyring,
         /// The key.
@@ -826,7 +818,7 @@ mod tests {
     impl User {
         /// A user of the test's own, their key made.
         fn new() -> Self {
-            let state = directory_of_its_own();
+            let state = atomos_testkit::directory!();
             let keyring = Keyring::at(state.path().join("atomos/journal.key"));
             let key = keyring.made().expect("a key");
             Self {
@@ -1144,7 +1136,7 @@ mod tests {
 
     #[test]
     fn a_journal_of_a_write_cut_short_is_finished_and_taken_away() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         std::fs::write(at.path().join("a"), "new a").expect("written");
         std::fs::write(at.path().join("b"), "old b").expect("written");
         std::fs::write(at.path().join("gone"), "old").expect("written");
@@ -1191,7 +1183,7 @@ mod tests {
 
     #[test]
     fn a_planted_journal_with_digests_that_fit_is_never_honoured_never_removed_and_said() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         std::fs::write(at.path().join("vault.yaml"), "kept").expect("written");
         let canonical = std::fs::canonicalize(at.path()).expect("a directory");
         // Sealed under another user's key, under a name of the form the
@@ -1232,7 +1224,7 @@ mod tests {
         );
         // A user with no key yet wrote nothing: all of it is foreign to
         // them, and no key is made by reading.
-        let state = directory_of_its_own();
+        let state = atomos_testkit::directory!();
         let keyless = Keyring::at(state.path().join("atomos/journal.key"));
         assert_eq!(
             recovered_on(&System, &keyless, at.path())
@@ -1270,7 +1262,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_regular_file_of_the_user_s_own_is_foreign() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         let canonical = std::fs::canonicalize(at.path()).expect("a directory");
         std::fs::write(at.path().join("elsewhere"), "kept").expect("written");
         // A link, a directory and a pipe under the user's own names: none
@@ -1306,7 +1298,7 @@ mod tests {
 
         // Root's own where the test runs as somebody else; where it runs as
         // root, one given to nobody.
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let path = if atomos_syscall::process::geteuid().is_root() {
             let path = at.path().join("given");
             std::fs::write(&path, "x").expect("written");
@@ -1324,7 +1316,7 @@ mod tests {
 
     #[test]
     fn a_file_changed_after_the_crash_refuses_the_whole_of_it_unchanged() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         std::fs::write(at.path().join("a"), "old a").expect("written");
         std::fs::write(at.path().join("b"), "a person's").expect("written");
         let id = user.id();
@@ -1383,7 +1375,7 @@ mod tests {
         // Not there before and not to be: done, nothing to take away.
         user.recovered(at.path()).expect("nothing to do");
         // A file of another directory taken away: refused.
-        let outside = directory_of_its_own();
+        let outside = atomos_testkit::directory!();
         let elsewhere = Journal::of(vec![
             Recorded::of(
                 std::fs::canonicalize(outside.path())
@@ -1447,8 +1439,8 @@ mod tests {
 
     #[test]
     fn a_journal_of_the_user_s_own_is_honoured_only_bound_to_its_directory_and_its_write() {
-        let (at, user) = (directory_of_its_own(), User::new());
-        let outside = directory_of_its_own();
+        let (at, user) = (atomos_testkit::directory!(), User::new());
+        let outside = atomos_testkit::directory!();
         std::fs::write(outside.path().join("a"), "old a").expect("written");
         std::fs::write(at.path().join("b"), "old b").expect("written");
         // Its first file in another directory: a journal carried from
@@ -1537,7 +1529,7 @@ mod tests {
 
     #[test]
     fn what_a_journal_names_is_read_only_as_a_regular_file_of_bounded_size() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         std::fs::write(at.path().join("b"), "old b").expect("written");
         let id = user.id();
         let journal = journal_of(
@@ -1578,7 +1570,7 @@ mod tests {
 
     #[test]
     fn a_file_past_the_bound_is_read_no_further_and_refused() {
-        let at = directory_of_its_own();
+        let at = atomos_testkit::directory!();
         let path = at.path().join("growing");
         std::fs::write(&path, "1234").expect("written");
         let parts = |limit: u64| {
@@ -1637,7 +1629,7 @@ mod tests {
 
     #[test]
     fn what_a_writer_running_still_holds_is_left_to_it() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         let journal = at
             .path()
             .join(format!(".atomos-edit.{}.journal", user.id()));
@@ -1697,7 +1689,7 @@ mod tests {
 
     #[test]
     fn a_journal_never_renamed_means_nothing_was_written() {
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         std::fs::write(at.path().join("a"), "old a").expect("written");
         std::fs::write(at.path().join("b"), "old b").expect("written");
         let id = user.id();
@@ -1733,7 +1725,7 @@ mod tests {
     fn what_cannot_be_read_is_said_and_nothing_is_done() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let (at, user) = (directory_of_its_own(), User::new());
+        let (at, user) = (atomos_testkit::directory!(), User::new());
         let file = at.path().join("a file");
         std::fs::write(&file, "x").expect("written");
         let unrecovered = |result: Result<Recovered, Error>| {

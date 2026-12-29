@@ -110,7 +110,7 @@ fn what_goes_in_carries_only_the_attributes_that_come_back_out() {
     // whatever it names before the root is changed, and none of the build
     // machine's namespaces: what goes in is what a step hands back, so a step
     // that runs the sandbox changes no attribute by running it.
-    let workspace = common::directory("attributes");
+    let workspace = atomos_testkit::directory!();
     let mut tree = one_of_everything();
     tree.put(
         "/usr/bin/labelled",
@@ -148,7 +148,7 @@ fn what_goes_in_carries_only_the_attributes_that_come_back_out() {
 
 #[test]
 fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
-    let workspace = common::directory("out");
+    let workspace = atomos_testkit::directory!();
     let manifest =
         materialise(&one_of_everything(), &workspace.path().join("root")).expect("written out");
 
@@ -195,7 +195,7 @@ fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
     // Its mode is set after the owner, inside, once everything is written:
     // set while writing, it refused the files that go in it.
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("read-only");
+    let workspace = atomos_testkit::directory!();
     let mut tree = one_of_everything();
     tree.put("/opt", Entry::directory(0o755).owned_by(us()))
         .expect("a directory");
@@ -224,7 +224,7 @@ fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
 fn writing_the_same_image_out_twice_is_writing_it_out() {
     // A second run over a work directory that is still there is a run, not a
     // failure -- the links are the part that would refuse.
-    let workspace = common::directory("twice");
+    let workspace = atomos_testkit::directory!();
     materialise(&one_of_everything(), &workspace.path().join("root")).expect("once");
     materialise(&one_of_everything(), &workspace.path().join("root")).expect("again");
     assert_eq!(
@@ -237,7 +237,7 @@ fn writing_the_same_image_out_twice_is_writing_it_out() {
 
 #[test]
 fn what_is_on_disk_comes_back_as_the_image_it_was() {
-    let workspace = common::directory("back");
+    let workspace = atomos_testkit::directory!();
     let manifest =
         materialise(&one_of_everything(), &workspace.path().join("root")).expect("written out");
     take_ownership(&workspace.path().join("root"), &manifest).expect("applied");
@@ -275,7 +275,7 @@ fn two_names_in_two_directories_are_decided_by_path_order_too() {
     // The walk goes directory by directory; which name is the file is still
     // the first in path order, so that the second name never points at
     // something that sorts after it.
-    let workspace = common::directory("links-apart");
+    let workspace = atomos_testkit::directory!();
     let root = workspace.path().join("root");
     fs::create_dir_all(root.join("a")).expect("a directory");
     fs::create_dir_all(root.join("z")).expect("another");
@@ -297,7 +297,7 @@ fn two_names_in_two_directories_are_decided_by_path_order_too() {
 fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
     // A socket here; a pipe would be the same, and reading one as a file
     // would wait for a writer that never comes.
-    let workspace = common::directory("socket");
+    let workspace = atomos_testkit::directory!();
     let root = workspace.path().join("root");
     fs::create_dir_all(root.join("run")).expect("a directory");
     // Bound through the directory's descriptor: a socket's address holds 107
@@ -322,7 +322,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
     // Made into text by replacing what is not, two such names would have
     // become one, and one of the two files would have been lost.
     use std::os::unix::ffi::OsStrExt as _;
-    let named = common::directory("bytes");
+    let named = atomos_testkit::directory!();
     let root = named.path().join("root");
     fs::create_dir_all(root.join("srv")).expect("a directory");
     fs::write(
@@ -338,7 +338,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
         atomos_error::said(&error)
     );
 
-    let linked = common::directory("link-bytes");
+    let linked = atomos_testkit::directory!();
     let root = linked.path().join("root");
     fs::create_dir_all(&root).expect("a directory");
     std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(b"caf\xe9"), root.join("to"))
@@ -355,7 +355,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
 
 #[test]
 fn a_manifest_survives_being_written_down() {
-    let workspace = common::directory("manifest");
+    let workspace = atomos_testkit::directory!();
     let manifest =
         materialise(&one_of_everything(), &workspace.path().join("root")).expect("written out");
 
@@ -368,7 +368,7 @@ fn a_manifest_that_stops_in_the_middle_is_refused() {
     // Nothing but this program writes one, so a short one means the two halves
     // of a build disagreeing about their own format -- which is worth saying
     // rather than reading half an image's ownership.
-    let workspace = common::directory("short");
+    let workspace = atomos_testkit::directory!();
     let bytes = materialise(&one_of_everything(), &workspace.path().join("root"))
         .expect("written out")
         .encode();
@@ -383,7 +383,7 @@ fn a_manifest_that_stops_in_the_middle_is_refused() {
 fn a_path_that_cannot_be_written_out_is_named() {
     // A tree is a hundred thousand paths; "Not a directory" alone does not say
     // which of them the sandbox could not write.
-    let workspace = common::directory("named");
+    let workspace = atomos_testkit::directory!();
     fs::create_dir_all(workspace.path().join("root")).expect("a root");
     fs::write(
         workspace.path().join("root").join("etc"),
@@ -504,7 +504,7 @@ fn left(path: &std::path::Path, contents: &str) {
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
 fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
-    let workspace = common::directory("sync");
+    let workspace = atomos_testkit::directory!();
     let base = workspace.path().join("root");
     let mut tree = more();
     let manifest = materialise(&tree, &base).expect("written out");
@@ -603,7 +603,7 @@ fn given_an_acl(path: &std::path::Path) {
 )]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_reaches_the_tree_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("programs");
+    let workspace = atomos_testkit::directory!();
     let base = workspace.path().join("root");
     let tree = more();
     let manifest = materialise(&tree, &base).expect("written out");
@@ -713,7 +713,7 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_reaches_the_tree_as
 )]
 fn a_set_id_file_a_program_left_is_read_back_and_reaches_the_tree_without_its_bits() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("set-id");
+    let workspace = atomos_testkit::directory!();
     let base = workspace.path().join("root");
     let tree = more();
     let manifest = materialise(&tree, &base).expect("written out");
@@ -774,7 +774,7 @@ fn a_set_id_file_a_program_left_is_read_back_and_reaches_the_tree_without_its_bi
 #[test]
 fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("opaque");
+    let workspace = atomos_testkit::directory!();
     let (upper, lower) = (
         workspace.path().join("upper"),
         workspace.path().join("lower"),
@@ -843,7 +843,7 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
     // Overlayfs marks a directory that holds whiteouts with `x` (Linux 6.7):
     // laid over the one below, not replacing it.
-    let workspace = common::directory("not-opaque");
+    let workspace = atomos_testkit::directory!();
     let (upper, lower) = (
         workspace.path().join("upper"),
         workspace.path().join("lower"),
@@ -859,7 +859,7 @@ fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
 fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     // The lower layer is read by a process that does not stand in the tree:
     // a link there to a directory outside is not followed, and hides nothing.
-    let workspace = common::directory("opaque-link");
+    let workspace = atomos_testkit::directory!();
     let (upper, lower) = (
         workspace.path().join("upper"),
         workspace.path().join("lower"),

@@ -1112,7 +1112,7 @@ mod tests {
     fn the_files_of_a_workspace_are_its_crates_manifests_programs_and_the_table() {
         // Technique: example on a directory of the test's own; oracle: the
         // tree the deps stage reads from the index holds the same paths.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         for (path, text) in [
             (
@@ -1144,7 +1144,7 @@ mod tests {
                 TABLE
             ]
         );
-        let none = tempfile::tempdir().expect("a directory of the test's own");
+        let none = atomos_testkit::directory!();
         assert!(
             matches!(files(none.path()), Err(Unread::File(why)) if why.contains("crates cannot be read")),
         );

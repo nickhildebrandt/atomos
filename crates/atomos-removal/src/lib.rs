@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn a_directory_is_taken_away_whole_what_an_earlier_removal_left_first() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("20240601t0000z");
         std::fs::create_dir_all(at.join("inner")).expect("made");
         std::fs::write(at.join("record.json"), "{}").expect("written");
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_removal_that_stops_part_of_the_way_leaves_the_directory_out_of_its_name() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("20240601t0000z");
         let gone = aside(&at);
         held(&at);
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_renamed_is_said_and_stays_as_it_was() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("4242");
         std::fs::create_dir(&at).expect("made");
         set(directory.path(), 0o500);
@@ -291,7 +291,7 @@ mod tests {
     fn a_rename_that_cannot_be_synced_is_said_by_the_directory_it_is_in() {
         // A directory that may be written and passed through, and not read:
         // the rename is made, and the directory cannot be opened to sync it.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("4242");
         std::fs::create_dir(&at).expect("made");
         set(directory.path(), 0o300);
@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_directory_another_takes_away_at_the_same_moment_is_as_good_as_taken_away() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("20240601t0000z");
         // Renamed aside by another already, and half removed: what is left
         // goes, and there is nothing to rename.
@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn what_is_absent_is_a_directory_with_all_it_holds_a_file_or_a_link_as_itself() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let kept = directory.path().join("kept");
         std::fs::create_dir(&kept).expect("made");
         std::fs::write(kept.join("file"), "").expect("written");

@@ -80,7 +80,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // Under the system's temporary directory: systemd's notification
     // socket is named to the program by its path, which has to fit an
     // address (§5d rule 31).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("scand").expect("a directory of the test's own");
     let notify = UnixDatagram::bind(directory.path().join("notify")).expect("a socket");
     let mut notify = Uninterrupted::new(notify, Timeout::Answer.duration());
     let path = directory.path().join("socket");

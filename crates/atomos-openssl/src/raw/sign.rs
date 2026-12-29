@@ -933,7 +933,10 @@ mod tests {
     /// command's signature (RFC 8017, section 8.1).
     #[test]
     fn an_rsa_pss_signature_verifies_under_its_own_mask_and_salt_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let (key, signature) = signed_by_openssl(
             directory.path(),
             &["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
@@ -982,7 +985,10 @@ mod tests {
     /// `openssl` command's key and signature.
     #[test]
     fn a_key_restricted_to_pss_is_its_own_kind_and_verifies_pss() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let (key, signature) = signed_by_openssl(
             directory.path(),
             &["-algorithm", "RSA-PSS", "-pkeyopt", "rsa_keygen_bits:2048"],

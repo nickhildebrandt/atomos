@@ -172,9 +172,7 @@ fn a_group_s_example_is_one_of_a_command_in_it() {
 
 #[test]
 fn every_example_that_reads_only_the_project_runs_in_a_reader_s_project() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let home = directory.path().join("home");
     std::fs::create_dir(&home).expect("a home");
     let project = prepared(LISTING, directory.path(), &home);
@@ -360,9 +358,7 @@ fn the_story_runs_every_example_that_changes_the_project_and_nothing_else() {
 /// the rest in the reader's project, Anna's under a home of their own.
 #[test]
 fn every_example_that_changes_the_project_runs_in_order_in_a_reader_s_project() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let home = |name: &str| {
         let home = directory.path().join("homes").join(name);
         std::fs::create_dir_all(&home).expect("a home");
@@ -415,9 +411,7 @@ fn every_example_that_changes_the_project_runs_in_order_in_a_reader_s_project() 
 /// What `atomos <command> --help` says, as the program says it.
 #[test]
 fn the_program_s_help_says_a_command_s_examples() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let said = reader(
         env!("CARGO_BIN_EXE_atomos"),
         directory.path(),

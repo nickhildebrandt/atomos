@@ -39,14 +39,17 @@ fn openssl_in(directory: &Path, arguments: &[&str]) -> Vec<u8> {
 /// the certificate it issued itself for it.
 struct Signer {
     /// The directory, removed when the signer is dropped.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Signer {
     /// A key of `genpkey`'s `options`, and its certificate for `subject`
     /// (`/C=GR/CN=issuer`, as `req -subj` writes one).
     fn new(options: &[&str], subject: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let mut generating = vec!["genpkey", "-out", "key.pem"];
         generating.extend_from_slice(options);
         openssl_in(directory.path(), &generating);

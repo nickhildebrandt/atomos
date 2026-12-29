@@ -110,7 +110,7 @@ fn broken(claim: &Expectation, table: &Table) -> Table {
         panic!("{}: {:?}", claim.id, claim.breaker);
     };
     let (copying, _) = breaks.split_once(" && ").expect("the copy first");
-    let scratch = tempfile::tempdir().expect("a directory");
+    let scratch = atomos_testkit::directory!();
     let (from, to) = (
         scratch.path().join("table.json"),
         scratch.path().join("broken.json"),

@@ -201,10 +201,7 @@ fn what_a_drop_in_cannot_say_as_it_was_given_is_refused() {
 fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
     // The packaged unit and the drop-in side by side, where systemd looks for
     // both, and a target to load them through.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-conditions-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let drop_ins = directory.join("sshd-keygen.service.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");

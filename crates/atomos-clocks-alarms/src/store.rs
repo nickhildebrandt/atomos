@@ -160,14 +160,9 @@ mod tests {
         }
     }
 
-    /// A directory of the test's own.
-    fn directory() -> tempfile::TempDir {
-        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     #[test]
     fn a_schedule_written_reads_back_the_same_from_its_file() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let file = path(directory.path(), ALARMS);
         assert_eq!(read(&file).ok().flatten(), None, "no file yet");
         let mut timer = Timer::new(
@@ -200,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_file_not_in_its_normal_form_is_refused_whole_and_refused_records_are_said() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("garbage");
         std::fs::write(&file, b"\xff\x00not a variant at all")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -230,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_read_or_written_says_which_and_why() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let error = read(directory.path())
             .map(|_| "read")
             .expect_err("a directory is no file");

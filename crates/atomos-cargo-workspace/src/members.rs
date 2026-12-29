@@ -310,8 +310,12 @@ mod tests {
     /// A workspace in a directory of its own: each of `crates` a directory
     /// holding a manifest, each of `bare` one holding none, each of `files`
     /// a file.
-    fn workspace(crates: &[&str], bare: &[&str], files: &[&str]) -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn workspace(
+        crates: &[&str],
+        bare: &[&str],
+        files: &[&str],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         for place in crates {
             std::fs::create_dir_all(root.path().join(place)).expect("made");
             std::fs::write(root.path().join(place).join("Cargo.toml"), "[package]\n")

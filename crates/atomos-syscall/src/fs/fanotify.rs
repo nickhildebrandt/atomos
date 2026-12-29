@@ -485,7 +485,10 @@ mod tests {
     /// its file system statfs(2)'s.
     #[test]
     fn a_marked_directory_tells_a_name_made_renamed_and_removed_by_its_handle() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let fanotify =
             super::init(InitFlags::NONBLOCK | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME)
                 .expect("a group, unprivileged");
@@ -581,7 +584,10 @@ mod tests {
     /// process).
     #[test]
     fn a_marked_file_s_opening_and_reading_are_told_with_this_process() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("read");
         std::fs::write(&file, b"x").expect("written");
         let fanotify = super::init(InitFlags::NONBLOCK).expect("a group, unprivileged");
@@ -632,7 +638,10 @@ mod tests {
     /// `CAP_SYS_ADMIN`, `EPERM` without it.
     #[test]
     fn a_file_system_s_mark_is_refused_without_the_capability() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let fanotify =
             super::init(InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME).expect("a group");
         let refused = super::mark(

@@ -1112,11 +1112,11 @@ mod tests {
     };
 
     /// A cache of the one place [`POOL`], in a directory of the test's own.
-    fn pool() -> (tempfile::TempDir, Domain) {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-cache-collection-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn pool() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Domain,
+    ) {
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir(directory.path().join(POOL.name)).expect("the place");
         let domain = Domain::new(directory.path(), &[POOL]);
         (directory, domain)

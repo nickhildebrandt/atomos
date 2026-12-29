@@ -448,8 +448,8 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
 
 /// An image's root of the test's own whose units are `drop_ins`, each a
 /// path under its units' directory and its text.
-fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
-    let root = tempfile::tempdir().expect("a directory of the test's own");
+fn units(drop_ins: &[(&str, &str)]) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     for (path, text) in drop_ins {
         let path = root.path().join(atomos_init::layers::UNITS).join(path);
         std::fs::create_dir_all(path.parent().expect("its slice's"))
@@ -473,10 +473,7 @@ struct Shown {
 /// base: all as systemd reads them from a directory of their own, what it
 /// shows of each unit.
 fn read_by_systemd(total: u64) -> Shown {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-layers-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let built = built("");
     let memory = atomos_init::layers::of(total, 0);

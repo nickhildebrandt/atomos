@@ -90,8 +90,8 @@ fn the_code_of_the_fixture_model_is_its_golden_files_on_every_run() {
 
 /// The fixture in a crate's root of the test's own: its files copied
 /// into `model/`, and [`PINS`] beside them.
-fn fixture() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn fixture() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     let model = directory.path().join(pins::MODEL);
     std::fs::create_dir_all(&model).expect("made");
     for file in ["s3.json", "codes.json"] {
@@ -106,7 +106,12 @@ fn fixture() -> tempfile::TempDir {
 }
 
 /// The fixture of the test's own, `change` made to its files.
-fn changed(change: impl FnOnce(&Path)) -> (tempfile::TempDir, Result<Files, Error>) {
+fn changed(
+    change: impl FnOnce(&Path),
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Result<Files, Error>,
+) {
     let directory = fixture();
     change(&directory.path().join(pins::MODEL));
     let result = regenerated(directory.path());

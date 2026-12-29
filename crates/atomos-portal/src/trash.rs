@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn a_call_without_its_descriptor_trashes_nothing() {
-        let data = tempfile::tempdir().expect("a directory");
+        let data = atomos_testkit::directory!();
         assert!(matches!(
             trashed(None, &App::Host, data.path()),
             Err(Error::Undescribed)

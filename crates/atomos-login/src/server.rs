@@ -964,7 +964,7 @@ mod tests {
             },
             uid,
         }];
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let hush = Hush::default();
         let mut judged = Recording::default();
         // Root, where root is this test's own user: whatever session it is
@@ -1074,7 +1074,7 @@ mod tests {
 
     #[test]
     fn the_greeter_s_account_is_found_beside_the_persons() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let passwd = directory.path().join("passwd");
         std::fs::write(
             &passwd,

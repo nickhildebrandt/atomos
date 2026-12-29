@@ -5,7 +5,7 @@
 //! each have a file of their own, and the files refused before anything is
 //! built -- one of no machine, and a second of a machine bound already.
 
-use super::{atomos, directory};
+use super::atomos;
 
 /// A project of two stateless machines, `gw` and `files`, each with one
 /// network `lan` it names no socket for, so that each is refused unbound;
@@ -13,8 +13,8 @@ use super::{atomos, directory};
 /// binding `lan` to a slot of its own; a second file naming `gw`
 /// (`again`), and one naming no machine (`class`). For the scenarios of
 /// roadmap M3.198.
-fn per_machine(name: &str) -> tempfile::TempDir {
-    let temporary = directory(name);
+fn per_machine() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -68,7 +68,7 @@ pub(super) fn each_machine_of_a_project_is_bound_by_the_settings_file_that_names
     // unbound ([`per_machine`]): no file, both (in another order than the
     // project's), one, several files named alone, one machine named.
     // Oracle: what each machine is bound by, as `validate` says it.
-    let temporary = per_machine("per-machine");
+    let temporary = per_machine();
     let at = temporary.path();
     let ran = |words: &[&str]| ran_in(at, words);
     // No file: the first machine's network is bound nowhere, and the
@@ -144,7 +144,7 @@ pub(super) fn a_settings_file_of_no_machine_or_of_one_bound_already_is_refused_b
     // the project of [`per_machine`], each refusal in each command, then
     // one machine tested and an image built already. Oracle: the
     // refusals' sentences, and nothing read before them.
-    let temporary = per_machine("per-machine-refused");
+    let temporary = per_machine();
     let at = temporary.path();
     let ran = |words: &[&str]| ran_in(at, words);
     let refusals = [

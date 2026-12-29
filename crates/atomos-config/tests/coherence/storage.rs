@@ -2,8 +2,6 @@
 
 //! Pools against their disks, their names and their mount points.
 
-use indoc::indoc;
-
 use super::{VM, accepts, accepts_on, gateway, pool};
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
@@ -11,13 +9,13 @@ use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 fn a_pool_of_one_disk_survives_nothing_by_the_table_and_is_taken() {
     // Q-509's table: one disk survives none, with no line to say so -- a
     // mirror of one disk is not a layout that can be written.
-    let config = accepts(&pool(indoc! {"
-            - name: data
-              disks: 1
-              datasets:
-                - name: srv
-                  path: /srv
-    "}));
+    let config = accepts(&pool(concat!(
+        "- name: data\n",
+        "  disks: 1\n",
+        "  datasets:\n",
+        "    - name: srv\n",
+        "      path: /srv\n",
+    )));
     assert_eq!(config.pools[0].survives(), 0);
 }
 
@@ -38,47 +36,47 @@ fn a_pool_on_a_virtual_machine_is_one_disk_and_no_faster_ones() {
 
 #[test]
 fn two_pools_under_one_name_are_rejected() {
-    let c = expect_contradiction(&pool(indoc! {"
-            - name: data
-              disks: 2
-              datasets:
-                - name: a
-                  path: /srv/a
-            - name: data
-              disks: 2
-              datasets:
-                - name: b
-                  path: /srv/b
-    "}));
+    let c = expect_contradiction(&pool(concat!(
+        "- name: data\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: a\n",
+        "      path: /srv/a\n",
+        "- name: data\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: b\n",
+        "      path: /srv/b\n",
+    )));
     assert_eq!(c.primary.field, "pools.name");
     assert_eq!(c.related.len(), 1);
 }
 
 #[test]
 fn one_pool_cannot_declare_a_dataset_name_twice() {
-    let c = expect_contradiction(&pool(indoc! {"
-            - name: data
-              disks: 2
-              datasets:
-                - name: srv
-                  path: /srv
-                - name: srv
-                  path: /home
-    "}));
+    let c = expect_contradiction(&pool(concat!(
+        "- name: data\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: srv\n",
+        "      path: /srv\n",
+        "    - name: srv\n",
+        "      path: /home\n",
+    )));
     assert_eq!(c.primary.field, "pools.datasets.name");
 }
 
 #[test]
 fn two_datasets_cannot_share_a_mount_point() {
-    let c = expect_contradiction(&pool(indoc! {"
-            - name: data
-              disks: 2
-              datasets:
-                - name: a
-                  path: /srv
-                - name: b
-                  path: /srv
-    "}));
+    let c = expect_contradiction(&pool(concat!(
+        "- name: data\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: a\n",
+        "      path: /srv\n",
+        "    - name: b\n",
+        "      path: /srv\n",
+    )));
     assert!(c.problem.contains("both mounted at /srv"), "{}", c.problem);
     assert!(c.remedy.contains("hides the first"), "{}", c.remedy);
 }
@@ -86,30 +84,30 @@ fn two_datasets_cannot_share_a_mount_point() {
 #[test]
 fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
     // One pool mounts or does not as a unit, so nesting inside it is safe.
-    accepts(&pool(indoc! {"
-            - name: data
-              disks: 2
-              datasets:
-                - name: srv
-                  path: /srv
-                - name: archive
-                  path: /srv/archive
-    "}));
+    accepts(&pool(concat!(
+        "- name: data\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: srv\n",
+        "      path: /srv\n",
+        "    - name: archive\n",
+        "      path: /srv/archive\n",
+    )));
 
     // Across pools, the inner mount silently becomes an empty directory
     // whenever the outer pool is missing.
-    let c = expect_contradiction(&pool(indoc! {"
-            - name: system
-              disks: 2
-              datasets:
-                - name: srv
-                  path: /srv
-            - name: backup
-              disks: 2
-              datasets:
-                - name: archive
-                  path: /srv/archive
-    "}));
+    let c = expect_contradiction(&pool(concat!(
+        "- name: system\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: srv\n",
+        "      path: /srv\n",
+        "- name: backup\n",
+        "  disks: 2\n",
+        "  datasets:\n",
+        "    - name: archive\n",
+        "      path: /srv/archive\n",
+    )));
     assert!(c.problem.contains("different pools"), "{}", c.problem);
     assert!(c.remedy.contains("empty directory"), "{}", c.remedy);
 }
@@ -191,21 +189,21 @@ fn a_realistic_two_pool_layout_is_accepted() {
     // The encrypted pool's key is the vault's (decision 0054).
     accepts(&format!(
         "{}vault:\n  unlock: passphrase\n",
-        pool(indoc! {"
-            - name: system
-              disks: 2
-              datasets:
-                - name: www
-                  path: /var/www
-                - name: srv
-                  path: /srv
-            - name: backup
-              disks: 2
-              encrypted: true
-              datasets:
-                - name: archive
-                  path: /var/backups
-    "})
+        pool(concat!(
+            "- name: system\n",
+            "  disks: 2\n",
+            "  datasets:\n",
+            "    - name: www\n",
+            "      path: /var/www\n",
+            "    - name: srv\n",
+            "      path: /srv\n",
+            "- name: backup\n",
+            "  disks: 2\n",
+            "  encrypted: true\n",
+            "  datasets:\n",
+            "    - name: archive\n",
+            "      path: /var/backups\n",
+        ))
     ));
 }
 

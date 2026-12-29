@@ -24,9 +24,7 @@ use atomos_text_editor::file_actions::ACTION;
 use atomos_text_editor::messages::{self, filled};
 use atomos_text_editor::window::Window;
 
-use super::{
-    activate, descendants, drained, golden, opened, said, scratch, until, window, windows,
-};
+use super::{activate, descendants, drained, golden, opened, said, until, window, windows};
 
 /// The fixtures' apps, by their desktop file IDs' names.
 const SPELLER: &str = "de.ts13.atomos.test.Speller";
@@ -101,7 +99,7 @@ fn collected(menu: &gio::MenuModel, labels: &mut Vec<String>) {
 fn offered() {
     let window = read_window();
     assert_eq!(actions_offered(&window), [] as [String; 0]);
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     opened(&window, scratch.path(), "notes.txt", b"notes\n");
     assert_eq!(actions_offered(&window), ["Check Spelling", "Format"]);
     // The menu opened again offers the same, not its earlier offer twice.
@@ -146,7 +144,7 @@ fn run_on_choice() {
     let printer = App::served(PRINTER).unwrap_or_else(|error| panic!("{}", said(&error)));
     // A draft has no file to hand.
     action_chosen(&window, SPELLER);
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let (_, file) = opened(&window, scratch.path(), "notes.txt", b"notes\n");
     // The impostor's action, which the menu withholds, runs nothing.
     action_chosen(&window, PRINTER);

@@ -23,7 +23,7 @@ use crate::acceptance::slots::{
     of_the_start, on_the_esp, until_said, updated_braked, updated_braked_with, writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
-use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
+use crate::acceptance::vaulted::administrator_key;
 use crate::common::fixtures::member_s_bucket;
 
 /// What `machine` said until the newest version started, where it is
@@ -137,7 +137,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     // The signer's approval alone: shown its acts, and short of four eyes.
-    let first = update.approved(&at, ADMINISTRATOR_KEY.as_ref());
+    let first = update.approved(&at, &administrator_key());
     assert!(first.contains("awaiting another signature"), "{first}");
     // Blocked still after a restart, its signer's approval handed over with
     // it: four eyes are a second administrator's, and waiting is no
@@ -198,7 +198,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         publication.contains("the publication is held back: "),
         "{publication}"
     );
-    let said = update.approved(&at, ADMINISTRATOR_KEY.as_ref());
+    let said = update.approved(&at, &administrator_key());
     assert!(said.contains("awaiting another signature"), "{said}");
     let said = update.approved(&at, &co_signer_key(&at));
     // Read as words: the summary's table wraps a row at its width, wherever

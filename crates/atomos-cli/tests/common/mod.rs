@@ -49,31 +49,6 @@ pub(crate) fn microseconds(read: &str) -> Option<i128> {
     Some(seconds.parse::<i128>().ok()? * 1_000_000 + fraction.parse::<i128>().ok()?)
 }
 
-/// A directory of one test's own, gone when the test is.
-///
-/// Its name ends in letters of chance, so that two runs of the suite at once
-/// -- a coverage run beside an ordinary one -- never share one.
-pub(crate) struct Workspace(tempfile::TempDir);
-
-impl Workspace {
-    pub(crate) fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-cli-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-}
-
-impl std::ops::Deref for Workspace {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        self.0.path()
-    }
-}
-
 /// The two keys a build signs with, of the test's own, in `keys`, as `atomos
 /// init` makes a project's first machine's: a db key and its certificate
 /// (Q-405), and a PCR policy key (decision 0065) -- each unless one is there
@@ -129,7 +104,7 @@ pub(crate) fn signing_keys(keys: &Path) {
 /// once, and a test's commands share their key as one person's do -- a
 /// write one of them leaves behind is the next one's own, not foreign.
 pub(crate) fn state() -> std::path::PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-cli-state")
+    atomos_testkit::kept_directory!("atomos-cli-state")
 }
 
 /// The value of the line `name=` of `said`: what a script a test runs

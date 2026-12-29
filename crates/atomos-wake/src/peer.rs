@@ -52,14 +52,14 @@ mod tests {
             group_of(1000, &UNIT),
             "/user.slice/user-1000.slice/user@1000.service/session.slice/atomos-clocks-alarms.service"
         );
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let roots = rooted(at.path(), &[&group_of(1000, &UNIT)]);
         assert!(matches!(judged_process(1000, 42, &roots, &RULES), Ok(0)));
     }
 
     #[test]
     fn a_process_outside_the_person_s_alarm_service_is_refused() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let at = at.path().join("roots");
         // Process 42 in every other group, and none in the alarm service's
         // of user 1000.

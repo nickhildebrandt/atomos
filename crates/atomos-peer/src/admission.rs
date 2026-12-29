@@ -604,7 +604,10 @@ mod tests {
     /// `sd_uid_get_display`) and logind's record format (systemd 263).
     #[test]
     fn the_person_in_front_is_admitted_from_their_session_and_their_manager() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let manager = |unit: &UserUnit<'_>| crate::group_of(PERSON, unit);
         let cases: [(&str, Option<&str>, Session, bool); 10] = [
             // In the scope of the session in front.
@@ -685,7 +688,10 @@ mod tests {
     /// the process in each in turn, judged by logind's record of each.
     #[test]
     fn the_person_s_own_session_from_afar_is_refused_while_they_sit_in_front() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         person(&roots, PERSON, "active", Some("c1"));
         session(&roots, "c1", &IN_FRONT, &[7]);
@@ -739,7 +745,10 @@ mod tests {
     /// desktop behind: the two kinds differ exactly there.
     #[test]
     fn the_user_of_an_active_local_session_is_admitted_whatever_their_process() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let console = Session {
             kind: CONSOLE,
             leader: 8,
@@ -846,7 +855,10 @@ mod tests {
     /// in none of or does not lead, and why its session is not in front.
     #[test]
     fn each_rule_says_why_it_does_not_admit() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         person(&roots, PERSON, "active", Some("c1"));
         session(&roots, "c1", &IN_FRONT, &[7]);
@@ -951,7 +963,10 @@ mod tests {
     /// session closed -- admits nobody.
     #[test]
     fn a_display_session_that_names_no_record_s_file_admits_nobody() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         group(&roots, &crate::group_of(PERSON, &APP), &[PID]);
         for display in ["../sessions/c1", "c9"] {
@@ -977,7 +992,10 @@ mod tests {
     /// only as a member.
     #[test]
     fn a_session_s_leader_and_its_members_are_admitted_by_their_role() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         session(
             &roots,
@@ -1017,7 +1035,10 @@ mod tests {
     /// sessions replaced by a file, the refusal naming the directory.
     #[test]
     fn a_session_rule_whose_records_cannot_be_read_refuses_before_a_later_rule() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         std::fs::remove_dir(&roots.sessions).expect("removed");
         std::fs::write(&roots.sessions, "").expect("a file in its place");
@@ -1038,7 +1059,10 @@ mod tests {
     /// process that cannot be named refuses such a rule.
     #[test]
     fn the_process_is_asked_once_and_only_where_a_rule_reads_it() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         let asked = std::cell::Cell::new(0);
         let process = || {
@@ -1082,7 +1106,10 @@ mod tests {
     /// before the process is asked or any file read.
     #[test]
     fn a_rule_s_unit_that_is_no_component_is_refused_before_anything_is_read() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         let unnamed = UserUnit {
             slice: "app.slice",
@@ -1105,7 +1132,10 @@ mod tests {
     /// refused, found as the groups are listed.
     #[test]
     fn a_slice_of_the_most_groups_is_read_and_one_more_refuses() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         let slice = roots.groups.join("user.slice/user-1000.slice");
         for index in 1..MOST_GROUPS {
@@ -1128,7 +1158,10 @@ mod tests {
     /// person in front, the same slice, is refused for its groups.
     #[test]
     fn a_person_in_front_of_no_seat_is_refused_without_their_groups_read() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         person(&roots, PERSON, "active", Some("c1"));
         let away = Session {
@@ -1159,7 +1192,10 @@ mod tests {
     /// and a slice that is no directory each refuse, naming what failed.
     #[test]
     fn a_group_that_does_not_read_refuses() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let roots = roots(at.path());
         // A group's processes that do not read.
         group(&roots, "/user.slice/user-1000.slice", &[]);
@@ -1313,7 +1349,7 @@ mod tests {
             added in rules(),
             running in any::<bool>(),
         ) {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
             let roots = roots(at.path());
             person(&roots, PERSON, state, display);
             // A process is in one group: the one the case puts it in.
@@ -1364,7 +1400,7 @@ mod tests {
             second in sessions(PERSON),
             display in prop_oneof![Just(None), Just(Some("c1")), Just(Some("c2"))],
         ) {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
             let roots = roots(at.path());
             person(&roots, PERSON, "active", display);
             session(&roots, "c1", &first, &others(first.leader));

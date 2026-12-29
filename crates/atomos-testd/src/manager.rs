@@ -838,7 +838,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
     #[test]
     fn each_process_s_root_is_found_by_its_number() {
         // Oracle: proc(5), a process a directory named by its number.
-        let proc = tempfile::tempdir().expect("a directory");
+        let proc = atomos_testkit::directory!();
         for entry in ["1", "42", "self", "net"] {
             std::fs::create_dir(proc.path().join(entry)).expect("an entry");
         }
@@ -1008,7 +1008,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         // asked; a user's service passed over -- held, then broken by a
         // keyring that reaches the private socket. Oracle: the decision's
         // table: the bus said why, the private socket nobody's.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let mut out = Vec::new();
         super::told(&[], &machine(at.path(), kept_out), &mut out).expect("held");
         assert_eq!(
@@ -1047,7 +1047,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         // grant. Oracle: the decision -- the unit a grant lifts whole is said
         // not judged, and no other unit gets out by it.
         const GRANT: &str = "the container host's exception";
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let granted = super::Machine {
             read: granted_files,
             ..machine(at.path(), reaching)
@@ -1095,7 +1095,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         // Technique: error guessing, each question the claim asks left
         // unanswered. Oracle: the claim fails where it could not ask --
         // what could not be asked was not seen to be out of reach.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let silent = super::Machine {
             held: at.path().join("absent"),
             ..machine(at.path(), kept_out)
@@ -1161,7 +1161,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         // capabilities or none, a real uid apart from its effective one, a
         // field missing, a bounding set that is no number. Oracle:
         // proc_pid_status(5), unix(7)'s SO_PEERCRED and setpriv(1).
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let echoed = super::Machine {
             asked: |argv| Ok(argv.join(" ")),
             read: |path| match path {
@@ -1213,7 +1213,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
             (machine.asked)(&["false"]),
             Err("false failed: ".to_owned())
         );
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("file");
         std::fs::write(&file, "text").expect("written");
         assert_eq!(
@@ -1227,7 +1227,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
     #[test]
     fn a_process_holds_the_sockets_its_descriptors_link_to() {
         // Oracle: proc_pid_fd(5), a socket's link `socket:[<inode>]`.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         for (fd, link) in [
             ("0", "/dev/null"),
             ("3", "socket:[42]"),

@@ -76,10 +76,6 @@ atomos-testkit = { workspace = true }
 # The tokens' numbers, held to round-trip whatever their fields, and any
 # sequence of a watched directory's changes held to what it tells (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): a regular file, which epoll refuses to watch, and the directories
-# the watch is tested in.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -367,10 +367,7 @@ mod tests {
         // claim streamed as it is answered, a line said again no attempt
         // more.
         let output = atomos_output::Output::new(false);
-        let run = tempfile::Builder::new()
-            .prefix("atomos-telling-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let run = atomos_testkit::directory!();
         let subject = crate::testing::record::Subject::new(
             "gw",
             (std::path::Path::new("gw.efi"), None, None),
@@ -495,7 +492,7 @@ mod tests {
     /// streamed before the next is asked).
     #[test]
     fn each_test_left_to_the_prober_is_asked_once_and_told_as_it_comes() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("events.jsonl");
         // What the run's record held when the second test was asked.
         let streamed_before = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
@@ -579,7 +576,7 @@ mod tests {
     fn a_daemon_is_waited_for_until_it_says_enough_or_that_it_can_ask_nothing() {
         use super::super::qemu::tests::{BOOTED, running_on_a_stand_in, said_on};
         let patience = atomos_testkit::timeout::Timeout::Answer.duration();
-        let summed = tempfile::tempdir().expect("a directory of the test's own");
+        let summed = atomos_testkit::directory!();
         let serial = summed.path().join("serial.log");
         said_on(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
         let mut running = running_on_a_stand_in(summed.path(), serial);
@@ -593,7 +590,7 @@ mod tests {
         )
         .expect("summed up");
         assert!(said.ends_with("TESTD summary 1 answered\n"), "{said}");
-        let unable = tempfile::tempdir().expect("a directory of the test's own");
+        let unable = atomos_testkit::directory!();
         let serial = unable.path().join("serial.log");
         said_on(
             &serial,

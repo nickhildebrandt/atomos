@@ -1267,7 +1267,7 @@ mod tests {
 
     #[test]
     fn a_zone_is_written_only_where_it_changed_and_readable_by_everyone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         assert_eq!(known(at, Feed::Feodo).expect("nothing"), None);
         let version = |zone: &str, published: Option<&str>, fetched| Version {
@@ -1346,7 +1346,7 @@ mod tests {
 
     #[test]
     fn a_list_is_written_only_where_it_changed_and_removed_with_its_version() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let version = |list: Option<&str>| Version {
             zone: None,
@@ -1382,7 +1382,7 @@ mod tests {
 
     #[test]
     fn a_publisher_s_wait_is_remembered_until_a_version_is_kept() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         assert_eq!(waiting(at, Feed::Threatfox), None);
         wait(at, Feed::Threatfox, 86_400).expect("remembered");
@@ -1402,7 +1402,7 @@ mod tests {
 
     #[test]
     fn the_runs_a_publisher_was_not_reached_in_are_counted_until_it_answers() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         assert_eq!(unreached(at, Feed::Feodo), 0);
         // Nothing to forget is forgotten.
@@ -1429,7 +1429,7 @@ mod tests {
 
     #[test]
     fn what_weighs_more_than_its_bound_is_never_read_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("list");
         std::fs::write(&place, "12345").expect("written");
         assert_eq!(read_within(&place, 5).expect("within"), "12345");
@@ -1464,7 +1464,7 @@ mod tests {
 
     #[test]
     fn what_is_kept_wrongly_or_cannot_be_read_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::write(kept_file(at, Feed::Urlhaus), "nonsense").expect("written");
         let error = known(at, Feed::Urlhaus).expect_err("refused");

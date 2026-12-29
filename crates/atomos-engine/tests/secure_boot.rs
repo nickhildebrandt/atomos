@@ -8,7 +8,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
@@ -219,34 +219,13 @@ fn a_fixed_key_signs_a_module_and_an_image_as_the_bytes_blessed() {
 
 // --- held to sbverify ------------------------------------------------------
 
-/// A directory of its own, gone again afterwards.
-struct Scratch(tempfile::TempDir);
-
-impl Scratch {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-secure-boot-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &Path {
-        self.0.path()
-    }
-
-    fn at(&self, name: &str) -> PathBuf {
-        self.path().join(name)
-    }
-
-    fn read(&self, name: &str) -> String {
-        std::fs::read_to_string(self.at(name)).expect(name)
-    }
+/// The file `name` in the test's directory `at`, as text.
+fn read_text(at: &Path, name: &str) -> String {
+    std::fs::read_to_string(at.join(name)).expect(name)
 }
 
 /// A db key and its certificate, as OpenSSL makes them: RSA, 2048 bits.
-fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
+fn certified_key(at: &Path, name: &str) -> (String, String) {
     let (key, certificate) = (format!("{name}.key"), format!("{name}.crt"));
     let made = atomos_testkit::run::command("openssl")
         .args([
@@ -254,9 +233,9 @@ fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
         ])
         .arg(format!("/CN=atomos test {name}"))
         .arg("-keyout")
-        .arg(scratch.at(&key))
+        .arg(at.join(&key))
         .arg("-out")
-        .arg(scratch.at(&certificate))
+        .arg(at.join(&certificate))
         .output()
         .expect("openssl is installed; the mechanism stage checks for it");
     assert!(
@@ -264,13 +243,13 @@ fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
         "{}",
         String::from_utf8_lossy(&made.stderr)
     );
-    (scratch.read(&key), scratch.read(&certificate))
+    (read_text(at, &key), read_text(at, &certificate))
 }
 
 /// What `sbverify` says of `image` against `certificate`, and whether it
 /// believes it.
-fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, String) {
-    let file = scratch.at("image.efi");
+fn sbverify(at: &Path, image: &[u8], certificate: &Path) -> (bool, String) {
+    let file = at.join("image.efi");
     std::fs::write(&file, image).expect("written");
     let out = atomos_testkit::run::command("sbverify")
         .arg("--cert")
@@ -291,22 +270,26 @@ fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, Strin
 #[test]
 #[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
 fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
-    let scratch = Scratch::new("believed");
-    let (key, certificate) = certified_key(&scratch, "db");
+    let directory = atomos_testkit::directory!();
+    let (key, certificate) = certified_key(directory.path(), "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
     let signed = db.sign(pe32_plus()).expect("signed");
-    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    let (believed, said) = sbverify(directory.path(), &signed, &directory.path().join("db.crt"));
     assert!(believed, "{said}");
 
     // Signed by somebody else's key: not believed.
-    let _ = certified_key(&scratch, "other");
-    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("other.crt"));
+    let _ = certified_key(directory.path(), "other");
+    let (believed, said) = sbverify(
+        directory.path(),
+        &signed,
+        &directory.path().join("other.crt"),
+    );
     assert!(!believed, "{said}");
 
     // One byte of a section changed after signing: not believed either.
     let mut changed = signed.clone();
     changed[0x400 + 0x123] ^= 1;
-    let (believed, said) = sbverify(&scratch, &changed, &scratch.at("db.crt"));
+    let (believed, said) = sbverify(directory.path(), &changed, &directory.path().join("db.crt"));
     assert!(!believed, "{said}");
 
     // And the same image signed twice is the same bytes (§13).
@@ -318,22 +301,26 @@ fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
 fn sbverify_believes_what_a_project_s_own_db_key_signs() {
     // The certificate `atomos init` makes (a leaf of its key's own, its
     // key's use a digital signature), as firmware's verifier takes it.
-    let scratch = Scratch::new("project");
+    let directory = atomos_testkit::directory!();
     let (key, certificate) =
         atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
-    std::fs::write(scratch.at("db.crt"), &certificate).expect("written");
+    std::fs::write(directory.path().join("db.crt"), &certificate).expect("written");
     let signed = Signer::new(key.expose_secret(), &certificate)
         .expect("the build's signer")
         .sign(pe32_plus())
         .expect("signed");
-    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    let (believed, said) = sbverify(directory.path(), &signed, &directory.path().join("db.crt"));
     assert!(believed, "{said}");
     // A test run's certificate is made the same way.
     let run = Signer::of_a_test_run().expect("a key of the run's own");
     let run_certificate = Certificate::read_der(run.certificate()).expect("DER");
-    std::fs::write(scratch.at("run.crt"), run_certificate.pem().expect("PEM")).expect("written");
+    std::fs::write(
+        directory.path().join("run.crt"),
+        run_certificate.pem().expect("PEM"),
+    )
+    .expect("written");
     let signed = run.sign(pe32_plus()).expect("signed");
-    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("run.crt"));
+    let (believed, said) = sbverify(directory.path(), &signed, &directory.path().join("run.crt"));
     assert!(believed, "{said}");
 }
 
@@ -342,32 +329,32 @@ fn sbverify_believes_what_a_project_s_own_db_key_signs() {
 fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
     // The format pads what it hashes to eight bytes before the table; an
     // image that ends on an odd byte is where padding goes wrong.
-    let scratch = Scratch::new("odd");
-    let (key, certificate) = certified_key(&scratch, "db");
+    let directory = atomos_testkit::directory!();
+    let (key, certificate) = certified_key(directory.path(), "db");
     let mut odd = pe32_plus();
     odd.extend_from_slice(b"three");
     let signed = Signer::new(&key, &certificate)
         .expect("a key and its certificate")
         .sign(odd)
         .expect("signed");
-    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    let (believed, said) = sbverify(directory.path(), &signed, &directory.path().join("db.crt"));
     assert!(believed, "{said}");
 }
 
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_signed() {
-    let scratch = Scratch::new("mismatched");
-    let (key, _) = certified_key(&scratch, "db");
-    let (_, other) = certified_key(&scratch, "other");
+    let directory = atomos_testkit::directory!();
+    let (key, _) = certified_key(directory.path(), "db");
+    let (_, other) = certified_key(directory.path(), "other");
     assert!(matches!(Signer::new(&key, &other), Err(Error::Mismatched)));
 }
 
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_db_key_signs_an_image_once() {
-    let scratch = Scratch::new("twice");
-    let (key, certificate) = certified_key(&scratch, "db");
+    let directory = atomos_testkit::directory!();
+    let (key, certificate) = certified_key(directory.path(), "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
     let signed = db.sign(pe32_plus()).expect("signed");
     assert!(matches!(
@@ -409,16 +396,16 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
     // The signature a kernel module carries (decision 0054), held to
     // OpenSSL's CMS verification, as the kernel's PKCS #7 parser checks it:
     // detached, the certificate given from outside.
-    let scratch = Scratch::new("module");
-    let (key, certificate) = certified_key(&scratch, "db");
+    let directory = atomos_testkit::directory!();
+    let (key, certificate) = certified_key(directory.path(), "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
     let module = a_module();
     let signed = db.sign_module(&module).expect("signed");
     let (body, pkcs7) = split_module(&signed);
     assert_eq!(body, module.as_slice(), "the module itself is untouched");
     let verify = |content: &[u8]| {
-        std::fs::write(scratch.at("module.ko"), content).expect("written");
-        std::fs::write(scratch.at("module.p7s"), pkcs7).expect("written");
+        std::fs::write(directory.path().join("module.ko"), content).expect("written");
+        std::fs::write(directory.path().join("module.p7s"), pkcs7).expect("written");
         atomos_testkit::run::command("openssl")
             .args([
                 "cms",
@@ -430,11 +417,11 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
                 "-nointern",
             ])
             .arg("-in")
-            .arg(scratch.at("module.p7s"))
+            .arg(directory.path().join("module.p7s"))
             .arg("-content")
-            .arg(scratch.at("module.ko"))
+            .arg(directory.path().join("module.ko"))
             .arg("-certfile")
-            .arg(scratch.at("db.crt"))
+            .arg(directory.path().join("db.crt"))
             .arg("-out")
             .arg("/dev/null")
             .output()
@@ -466,16 +453,16 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
     // the same key and module are the same bytes.
     let sign_file = std::env::var_os("ATOMOS_SIGN_FILE")
         .expect("ATOMOS_SIGN_FILE names linux-kbuild's scripts/sign-file");
-    let scratch = Scratch::new("sign-file");
-    let (key, certificate) = certified_key(&scratch, "db");
+    let directory = atomos_testkit::directory!();
+    let (key, certificate) = certified_key(directory.path(), "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
     let module = a_module();
-    std::fs::write(scratch.at("module.ko"), &module).expect("written");
+    std::fs::write(directory.path().join("module.ko"), &module).expect("written");
     let signed = atomos_testkit::run::command(sign_file)
         .arg("sha256")
-        .arg(scratch.at("db.key"))
-        .arg(scratch.at("db.crt"))
-        .arg(scratch.at("module.ko"))
+        .arg(directory.path().join("db.key"))
+        .arg(directory.path().join("db.crt"))
+        .arg(directory.path().join("module.ko"))
         .output()
         .expect("sign-file runs");
     assert!(
@@ -483,6 +470,6 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
         "{}",
         String::from_utf8_lossy(&signed.stderr)
     );
-    let theirs = std::fs::read(scratch.at("module.ko")).expect("signed in place");
+    let theirs = std::fs::read(directory.path().join("module.ko")).expect("signed in place");
     assert_eq!(db.sign_module(&module).expect("signed"), theirs);
 }

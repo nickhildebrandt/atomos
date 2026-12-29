@@ -1073,7 +1073,10 @@ mod tests {
 
     #[test]
     fn a_unix_socket_is_bound_by_its_path_and_by_an_abstract_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("socket");
         let listener = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
         super::bind(&listener, &SocketAddrUnix::new(&path).expect("short")).expect("bound");

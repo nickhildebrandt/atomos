@@ -38,7 +38,7 @@ use atomos_text_editor::window::Window;
 use glib::translate::IntoGlib as _;
 use sourceview5::prelude::*;
 
-use super::{activate, descendants, drained, opened, page, said, scratch, session, until, window};
+use super::{activate, descendants, drained, opened, page, said, session, until, window};
 
 /// The tests of this part.
 pub(super) fn panel_tests() -> Vec<Test> {
@@ -359,7 +359,7 @@ fn file_folder() {
     );
     until("the file manager on the bus", || on_bus.get());
 
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, file) = opened(&window, scratch.path(), "shown.txt", b"shown\n");
     activate(&window, "win.toggle-properties");
@@ -603,7 +603,7 @@ fn highlighted_row(
 /// the best match on Enter and a row on its activation, and forgets a
 /// document through its row's button.
 fn popover_searches() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     // "quokka" lies in this folder's name, its letters apart.
     let folder = scratch.path().join("quiet-old-kakapo-kiwi-area");
@@ -767,7 +767,7 @@ fn focus_in(window: &Window, widget: &impl IsA<gtk::Widget>) -> bool {
 /// the list, from a row's button as from the row, and from the first row
 /// back to the search; outside the list Up leaves the focus.
 fn popover_keys() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let files = closed_files(
         &window,
@@ -1055,7 +1055,7 @@ fn files_in(directory: &Path) -> Vec<PathBuf> {
 /// lays out at once, and the settings applied are kept privately.
 fn printed() {
     forget_print_settings();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let output = scratch.path().join("out");
     std::fs::create_dir(&output).unwrap_or_else(|error| panic!("{}", said(&error)));
     keep_print_settings(&output);
@@ -1102,7 +1102,7 @@ fn printed() {
 /// A print cancelled in its dialog writes nothing and says nothing.
 fn print_cancelled() {
     forget_print_settings();
-    let output = scratch();
+    let output = atomos_testkit::directory!();
     keep_print_settings(output.path());
     let window = window();
     let page = page(&window);
@@ -1128,7 +1128,7 @@ fn print_cancelled() {
 /// says so, with GTK's reason, as the journal does as a warning.
 fn print_failed() {
     forget_print_settings();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     keep_print_settings(&scratch.path().join("missing"));
     let window = window();
     let page = page(&window);
@@ -1161,7 +1161,7 @@ fn print_failed() {
 /// warning.
 fn print_unkept() {
     forget_print_settings();
-    let output = scratch();
+    let output = atomos_testkit::directory!();
     keep_print_settings(output.path());
     let window = window();
     let page = page(&window);

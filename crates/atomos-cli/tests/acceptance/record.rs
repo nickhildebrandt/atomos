@@ -662,10 +662,7 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
     }
     // Out of the system in one reading: the directory of atomos's programs
     // whole, and every other file laid.
-    let scratch = tempfile::Builder::new()
-        .prefix("laid-")
-        .tempdir_in(at)
-        .expect("a directory of the test's own");
+    let scratch = atomos_testkit::directory::within(at);
     let unpacked = scratch.path().join("root");
     let elsewhere = hashes
         .iter()

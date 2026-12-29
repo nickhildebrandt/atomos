@@ -33,8 +33,8 @@ use gtk::pango;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, drained, fresh_settings, of_type, opened, page, respond, said, scratch, session,
-    text_of, until, window,
+    activate, drained, fresh_settings, of_type, opened, page, respond, said, session, text_of,
+    until, window,
 };
 
 /// The tests of this part.
@@ -207,9 +207,8 @@ fn alert_rows(dialog: &adw::AlertDialog) -> Vec<(String, String, bool)> {
 /// with the folder each is saved in; the one unchecked is not saved.
 fn saves_checked() {
     let window = window();
-    let home =
-        tempfile::tempdir_in(glib::home_dir()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let drafts = scratch();
+    let home = atomos_testkit::directory::within(glib::home_dir());
+    let drafts = atomos_testkit::directory!();
     let kept = Document::for_file(
         drafts.path(),
         &gio::File::for_path(home.path().join("notes.txt")),
@@ -258,7 +257,7 @@ fn saves_checked() {
 /// is saved as the check showed it, checked; an unchecked one is not.
 fn checks_held_weakly() {
     let window = window();
-    let drafts = scratch();
+    let drafts = atomos_testkit::directory!();
     let gone = Document::new(drafts.path());
     gone.set_text("Gone row");
     let unchecked = Document::new(drafts.path());
@@ -324,7 +323,7 @@ fn one_answered() {
 /// local path names is written as its address.
 fn folders() {
     let window = window();
-    let drafts = scratch();
+    let drafts = atomos_testkit::directory!();
     let root = Document::for_file(drafts.path(), &gio::File::for_path("/"));
     let resource = Document::for_file(
         drafts.path(),
@@ -420,7 +419,7 @@ fn encoding_row(rows: &[EncodingRow], charset: &str) -> EncodingRow {
 /// it is chosen has ended; one gone says so; and a closed dialog no
 /// longer follows the document.
 fn encoding_reread() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "accent.txt", b"caf\xc3\xa9\n");
     let document = page.document();
@@ -863,7 +862,7 @@ fn locked(directory: &Path, locked: &[&str]) -> gio::Settings {
 /// A setting an administrator locked is not written: the indent width
 /// shown and the font chosen are kept from it.
 fn locked_settings() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let settings = locked(scratch.path(), &[keys::INDENT_WIDTH, keys::CUSTOM_FONT]);
     assert!(!settings.is_writable(keys::INDENT_WIDTH));
     assert!(settings.is_writable(keys::USE_SYSTEM_FONT));

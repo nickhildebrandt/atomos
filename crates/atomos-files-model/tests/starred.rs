@@ -13,15 +13,6 @@ use atomos_files_model::starred::{
     Error, LONGEST_LINE, LONGEST_TEXT, MOST_STARRED, Starred, starrable,
 };
 use proptest::prelude::*;
-use tempfile::TempDir;
-
-/// A directory for one test, under Cargo's temporary directory.
-fn starred_directory() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("starred-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// The list `text` holds, which must read.
 fn starred_of(text: &str) -> Starred {
@@ -191,7 +182,7 @@ fn only_a_file_below_the_home_folder_may_be_starred() {
 
 #[test]
 fn a_saved_list_loads_back_and_a_missing_one_is_empty() {
-    let directory = starred_directory();
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("starred");
     let loaded =
         Starred::load(&file).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -215,7 +206,7 @@ fn a_saved_list_loads_back_and_a_missing_one_is_empty() {
 
 #[test]
 fn a_list_that_cannot_be_loaded_says_why() {
-    let directory = starred_directory();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     assert!(
         matches!(Starred::load(root), Err(Error::Io { .. })),
@@ -251,7 +242,7 @@ fn a_list_that_cannot_be_loaded_says_why() {
 
 #[test]
 fn a_list_that_cannot_be_saved_says_why() {
-    let directory = starred_directory();
+    let directory = atomos_testkit::directory!();
     let list = starred_of("file:///a\n");
     // A folder not there yet is made, the person's alone.
     let into_missing = directory.path().join("missing/starred");
@@ -289,7 +280,7 @@ fn a_list_that_cannot_be_saved_says_why() {
 
 #[test]
 fn changes_at_once_are_each_kept_and_an_unchanged_list_is_not_written() {
-    let directory = starred_directory();
+    let directory = atomos_testkit::directory!();
     let kept = directory.path().join("starred");
     // Many changes at once, as a star while a move carries others: each
     // reads, changes and writes the list, and none is lost.

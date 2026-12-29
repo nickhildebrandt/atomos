@@ -91,7 +91,7 @@ fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() 
     // Requirement: cargo links through the sysroot alone (zfssysroot, item
     // 3). Technique: the directives of a laid sysroot, read back. Oracle:
     // cargo's build script protocol, and the pin's library paths.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (pin, root) = laid(directory.path());
     let out = directory.path().join("out");
     let lines = directives(
@@ -189,7 +189,7 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
     // Requirement: a missing or stale sysroot fails with one sentence
     // naming the command that lays it (zfssysroot, item 3). Technique: one
     // case per refusal. Oracle: cargo's `cargo::error=` directive, one line.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (pin, root) = laid(directory.path());
     let out = directory.path().join("out");
     let pins = std::slice::from_ref(&pin);
@@ -263,7 +263,7 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
 fn two_components_that_lay_one_library_are_refused_by_its_link() {
     // Requirement: every failure says where. Technique: the one component
     // twice, so that its libraries' links collide. Oracle: the link's path.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (pin, root) = laid(directory.path());
     let out = directory.path().join("out");
     let refused = directives(&[pin.clone(), pin], &["zfs"], (&root, &out)).expect_err("refused");
@@ -387,7 +387,7 @@ fn a_program_links_the_sysroot_s_library_and_never_the_machine_s_of_the_same_nam
     // machine's own are where another crate's build script names them.
     // Oracle: rustc, linking as cargo has it link from what `directives`
     // says, and the program's DT_NEEDED as its ELF says it.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let work = directory.path();
     let host = work.join("host");
     std::fs::create_dir_all(&host).expect("made");

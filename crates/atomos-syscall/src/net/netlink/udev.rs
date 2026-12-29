@@ -824,8 +824,15 @@ mod tests {
 
     /// A datagram socket of the tests' own given udev's filter for `net`,
     /// as a socket of the group is, and one to send to it from.
-    fn restricted() -> (tempfile::TempDir, UnixDatagram, UnixDatagram) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn restricted() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        UnixDatagram,
+        UnixDatagram,
+    ) {
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
         restrict(&reader, "net").expect("restricted");
         let writer = UnixDatagram::unbound().expect("a socket");
@@ -860,7 +867,7 @@ mod tests {
         let as_another = handed == [format!("{:?}", Heard::Foreign(Some(uid)))];
         assert_eq!((as_root, as_another), (uid == 0, uid != 0), "{handed:?}");
         // No socket at all: the kernel's answer.
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         assert_eq!(for_each_queued(&file, |_| ()), Err(Errno::NOTSOCK));
     }
 

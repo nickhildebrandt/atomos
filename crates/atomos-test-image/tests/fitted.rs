@@ -2370,7 +2370,7 @@ fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_imag
             },
         )
         .expect("a test image");
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let file = root.path().join("keyring.yaml");
         for (name, _, content) in moded_entries_of(&layer_of(&shipped, &tested)) {
             if name == place {

@@ -150,7 +150,7 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
              /EFI/atomos/desk/atomos_20261220t0900z.efi\noptions @1\n",
         ]
     );
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     for sector in Size::ALL {
         let path = directory
             .path()

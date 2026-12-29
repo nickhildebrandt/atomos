@@ -511,10 +511,7 @@ mod tests {
     /// guessing; oracle: the contents on disk, and the name said).
     #[test]
     fn two_sources_of_one_name_are_refused() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-sources-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let source = |name, contents| Source { name, contents };
         super::sources_laid(at, &[source("a.c", b"a"), source("b.c", b"b")]).expect("laid");
@@ -704,7 +701,7 @@ mod tests {
     /// refusal said as it is (`ENAMETOOLONG`).
     #[test]
     fn a_file_to_bind_over_is_made_kept_or_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         super::file_to_mount_on(root, "etc/passwd").expect("made");
         assert!(root.join("etc/passwd").is_file());
@@ -739,7 +736,7 @@ mod tests {
     /// is none is said.
     #[test]
     fn the_places_are_mounted_only_with_a_room_written_for_them() {
-        let place = tempfile::tempdir().expect("a directory");
+        let place = atomos_testkit::directory!();
         let missing = super::room(place.path()).expect_err("none written");
         assert!(matches!(missing, super::Error::Io { .. }), "{missing:?}");
         std::fs::write(place.path().join(super::ROOM), "a room").expect("written");

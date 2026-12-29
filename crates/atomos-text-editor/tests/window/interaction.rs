@@ -28,7 +28,7 @@ use atomos_text_editor::window::Window;
 
 use super::pages::InfoBars;
 use super::{
-    activate, descendants, drained, golden, of_type, page, registered, said, scratch, until, window,
+    activate, descendants, drained, golden, of_type, page, registered, said, until, window,
 };
 
 /// The tests of the interaction patterns.
@@ -267,7 +267,7 @@ fn info_bars_drawn() {
 /// window, and in the journal as a warning.
 fn help_said() {
     let window = window();
-    let nowhere = scratch();
+    let nowhere = atomos_testkit::directory!();
     glib::spawn_future_local(help::said(
         Some(window.clone().upcast()),
         &PROGRAM,
@@ -593,7 +593,7 @@ fn compact_header() {
 /// the window's bars after a window that moved it (roadmap M22.450), as
 /// the wide one's; and what it keeps follows nothing.
 fn pages_freed() {
-    let folder = scratch();
+    let folder = atomos_testkit::directory!();
     for width in [MINIMUM_WIDTH, 500, 800] {
         let window = window();
         window.open_folder(&gio::File::for_path(folder.path()));

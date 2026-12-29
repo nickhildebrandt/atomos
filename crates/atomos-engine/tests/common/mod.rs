@@ -65,7 +65,7 @@ pub(crate) type Named = (&'static str, fn(&Path));
 /// Each of `tests`, a name and its body, as a test of atomos's one test
 /// harness (`atomos-test-harness`, roadmap M3.224), so that the target reads
 /// libtest's words -- a filter, `--exact`, `--list` -- as every target does:
-/// run in a [`directory`] of its own named for it, or in a `work` directory
+/// run in a directory of its own named for it, or in a `work` directory
 /// within that one where `in_work` (what is kept beside the work then goes
 /// with the test), its log heard and said where it failed.
 pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
@@ -73,7 +73,7 @@ pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
         .iter()
         .map(|&(name, test)| {
             Trial::test(name, move || {
-                let temporary = directory(name);
+                let temporary = atomos_testkit::directory!();
                 let work = if in_work {
                     temporary.path().join("work")
                 } else {
@@ -86,30 +86,6 @@ pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
             })
         })
         .collect()
-}
-
-/// A directory of the test's own, under the target's directory for tests and
-/// gone when the test is.
-///
-/// Its name says the test binary and what the test called it, and ends in
-/// letters of chance, so that two runs of the suite at once never share one.
-/// A name holds no separator: one directory whatever it says -- "/sys" in one
-/// made two, and the outer one stayed behind.
-pub(crate) fn directory(name: &str) -> tempfile::TempDir {
-    let name: String = name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-{}-{name}-", env!("CARGO_CRATE_NAME")))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
 }
 
 /// A cache on a directory.

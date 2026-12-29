@@ -382,16 +382,11 @@ fn every_error_of_the_client_says_itself() {
     }
 }
 
-/// A test's directory.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 /// An asker that has gone has no thumbnailer started for it: the helper,
 /// which is not there, is never looked for.
 #[test]
 fn an_asker_that_has_gone_has_no_thumbnailer_started() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("image.png");
     std::fs::write(&image, b"\x89PNG").expect("written");
     let stop = Stop::default();
@@ -408,7 +403,7 @@ fn an_asker_that_has_gone_has_no_thumbnailer_started() {
 
 #[test]
 fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("image.png");
     std::fs::write(&image, b"\x89PNG").expect("written");
     // No helper is there: each is refused before one would be started.

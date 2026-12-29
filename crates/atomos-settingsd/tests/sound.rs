@@ -1279,7 +1279,8 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
     // session. Technique: boundary value (served first past the deadline,
     // the answer waiting in the socket). Oracle: the played server answers
     // each request at once.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
     let mut journal = Journal::default();
@@ -1323,7 +1324,8 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     // sockets: a full one takes no more and is waited on for writing, a
     // write to one its server closed fails (EPIPE), and a read of one closed
     // over bytes it never read is reset (ECONNRESET).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
     let mut journal = Journal::default();

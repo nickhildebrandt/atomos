@@ -22,7 +22,7 @@ use atomos_varlink::message::Call;
 pub(crate) struct Served<D> {
     pub(crate) service: Arc<Service<D>>,
     pub(crate) journal: Arc<Kept>,
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// What the service said, and the word that it said more; and the text
@@ -94,9 +94,7 @@ pub(crate) fn service_with<D: Discovery>(
     keys: &str,
     made: impl FnOnce(Service<D>) -> Service<D>,
 ) -> Served<D> {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     let journal = Arc::new(Kept::default());
     let service = Arc::new(made(Service::new(
         discovery,

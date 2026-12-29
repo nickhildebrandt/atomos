@@ -579,11 +579,6 @@ fn descriptors_allowed() -> usize {
     usize::try_from(LIMITS.descriptors).expect("a count")
 }
 
-/// A test's directory.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 /// `bytes` written into `directory` as `name`, and opened.
 fn written(directory: &Path, name: &str, bytes: &[u8]) -> (PathBuf, std::fs::File) {
     let path = directory.join(name);
@@ -651,7 +646,7 @@ fn reference() -> Vec<Reference> {
 }
 
 fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let mut made = BTreeSet::new();
     for (what, bytes, requests) in reference() {
         let (_, picture) = written(directory.path(), "picture", &bytes);
@@ -833,7 +828,7 @@ impl std::fmt::Display for Discrepancy {
 }
 
 fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (gif, _) = written(directory.path(), "picture.gif", b"GIF89a\x01\x00\x01\x00");
     let request = Request::fitted(32, 32, Colour::Native).expect("a box");
     // A helper past its start: its refusal of the GIF is said by the
@@ -883,7 +878,7 @@ fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
 }
 
 fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
     let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
     let mut loader =
@@ -930,7 +925,7 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
 /// "The person's file in the helper"): a metamorphic relation, a PNG and
 /// a JPEG each, fitted and whole.
 fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let pictures = [
         ("photo.jpg", images::photo_jpeg(640, 480)),
         (
@@ -989,7 +984,7 @@ fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(),
 /// under its own limit, so the frame comes.
 fn a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_the_helper_may_open()
 -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
     let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
     let held = in_flight(descriptors_allowed() + 1);
@@ -1069,7 +1064,7 @@ fn the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags() -> Result<()
 
 fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() -> Result<(), Failed>
 {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (gif, _) = written(directory.path(), "picture.gif", b"GIF89a\x01\x00\x01\x00");
     let mut loader =
         Loader::start(Path::new(HELPER), &gif).map_err(|error| atomos_error::said(&error))?;
@@ -1107,7 +1102,7 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
 /// hangs, the strictest timeout later and without a cause (picturehang,
 /// 2026-12-24).
 fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (_, picture) = written(directory.path(), "photo.jpg", &images::photo_jpeg(64, 48));
     let (mut said, standard_error) = std::io::pipe().expect("a pipe");
     let mut probe = Probe::start_saying(
@@ -1158,7 +1153,7 @@ fn at_once() -> Duration {
 }
 
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     // Its channel a file, not a socket: its first receive fails, its work
     // ends, it says why on its standard error -- a pipe of the test's --
@@ -1198,7 +1193,7 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
 }
 
 fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), Failed> {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (picture, _) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     let script = |name: &str, body: &str| {
         let path = directory.path().join(name);
@@ -1373,7 +1368,7 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     let runs = FIRST_FRAME.runs(
         since,
         || {
-            let directory = directory();
+            let directory = atomos_testkit::directory!();
             let (picture, _) = written(directory.path(), "photo.jpg", photo());
             (directory, picture)
         },
@@ -1590,7 +1585,7 @@ fn load_per_processor() -> f64 {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_first_frame_measured() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
     println!("photo: 6000 by 4000, {} bytes", photo().len());
     let runs = 31;
@@ -1633,7 +1628,7 @@ fn the_first_frame_measured() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_arenas_measured() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
     let bounded = launch::environment();
     let unbounded: Vec<OsString> = bounded

@@ -21,7 +21,7 @@ use atomos_document_scanner::window::Window;
 use super::service::{ScanService, Script, Shade, Step, paper};
 use super::{
     application_socket, chooser_answered, drained, fixture, golden, idle, opened_with, pressed,
-    registered, respond, said, scratch, text, until,
+    registered, respond, said, text, until,
 };
 
 /// The tests that run before any window of the application opens.
@@ -304,7 +304,7 @@ fn version() {
 /// Where the state folder is no absolute path, the program keeps no draft
 /// in it, nor anywhere relative to where it is run.
 fn relative_state() {
-    let working = scratch("relative-state-");
+    let working = atomos_testkit::directory!();
     let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-document-scanner"))
         .args(["--version"])
         .current_dir(working.path())
@@ -325,7 +325,7 @@ fn relative_state() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_settings() {
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = program(&[], Some(empty.path()));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");

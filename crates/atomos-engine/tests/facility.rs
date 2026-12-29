@@ -269,7 +269,7 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
 
 #[test]
 fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_hash() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let cache = Cache::at(directory.path()).expect("a store");
     let now = after_the_release();
     let unasked = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
@@ -361,7 +361,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
 
 #[test]
 fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let cache = Cache::at(directory.path()).expect("a store");
     let mut result = Rootfs::new();
     result
@@ -464,7 +464,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         );
         return;
     }
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let builder = |name: &str, key: u8, told: std::process::Stdio| {
         atomos_testkit::run::command(std::env::current_exe().expect("this test"))
@@ -675,7 +675,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
     // Its subscriber hears the facility's lines whichever test of the
     // process reached them first (`atomos_testkit::heard::unheard_known`).
     atomos_testkit::heard::unheard_known();
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let cache = Cache::at(directory.path()).expect("a store");
     let heard = std::sync::Arc::new(Heard::default());
     let listening = || Listening {
@@ -771,7 +771,7 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
     // The acceptance tests share one store of recipe results: two of them
     // that build the same OpenZFS at once both keep it, and what is found
     // afterwards is the one or the other, whole.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (one, other) = (
         Cache::at(directory.path()).expect("a store"),
         Cache::at(directory.path()).expect("the same store"),
@@ -1085,7 +1085,7 @@ impl atomos_modulekit::sandbox::Sandbox for Asked {
 struct Bench {
     registry: atomos_modulekit::registry::Registry,
     plan: atomos_engine::plan::Plan,
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     catalogue: Catalogue,
 }
 
@@ -1101,7 +1101,7 @@ fn bench() -> Bench {
     let plan =
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
             .expect("a plan");
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let kept = hex::encode(atomos_cryptography::digest::content(b"release"));
     Cache::at(directory.path())
         .expect("a store")
@@ -1593,7 +1593,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     // signed with this key, holding the recipe alone -- and a recipe that
     // fails, and a plan with no step that builds from source. Oracle:
     // `build::recipes`' documentation and the manual's "Its recipes alone".
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let cache = Cache::at(directory.path()).expect("a store");
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
@@ -1629,7 +1629,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     let found = recipes_alone(modules(false), &cache, &other).expect("found");
     assert_eq!(said(&found), (2, recipe(Made::Kept), vec![]));
     // A recipe whose build fails fails the build, saying why.
-    let fresh = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let fresh = atomos_testkit::directory!();
     let why = recipes_alone(
         modules(true),
         &Cache::at(fresh.path()).expect("a store"),

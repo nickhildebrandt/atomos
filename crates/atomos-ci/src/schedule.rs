@@ -1669,7 +1669,7 @@ mod tests {
     #[test]
     fn the_scheduled_job_fails_on_a_look_older_than_sixty_days() {
         use atomos_conformance::technology_register::REGISTER;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let (output, _kept) = Output::kept(false);
         let day = |text: &str| atomos_conformance::Day::written(text).expect("a day");
@@ -1858,7 +1858,7 @@ mod tests {
     /// file with what this program was built from, each that differs named.
     #[test]
     fn the_program_is_the_schedule_of_the_checkout_whose_code_it_was_built_from() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // This workspace's files, copied by their paths.
         let workspace = directory.path().join("this-workspace");
         let checkout = &directory.path().join("checkout");
@@ -1914,7 +1914,7 @@ mod tests {
     #[test]
     fn the_install_records_the_schedule_s_code_whole_beside_the_program() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let libexec = directory.path().join("libexec");
         std::fs::create_dir_all(&libexec).expect("made");
         let record = libexec.join(super::RECORD);
@@ -1966,7 +1966,7 @@ mod tests {
     #[test]
     fn the_install_fails_naming_what_it_cannot_sweep_read_or_lay() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let libexec = directory.path().join("libexec");
         std::fs::create_dir_all(&libexec).expect("made");
         let set = |path: &Path, mode: u32| {
@@ -2332,7 +2332,7 @@ mod tests {
             "{timer}"
         );
         let (output, _kept) = Output::kept(false);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("checkout");
         std::fs::create_dir_all(root.join("crates")).expect("made");
         std::fs::create_dir_all(root.join("fuzz")).expect("made");
@@ -2378,7 +2378,7 @@ mod tests {
     /// and a job that cannot have that release runs nothing, said.
     #[test]
     fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().to_owned();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(

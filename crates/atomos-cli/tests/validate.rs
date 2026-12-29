@@ -37,10 +37,7 @@ fn atomos() -> Run {
     common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
-            concat!(
-                env!("CARGO_TARGET_TMPDIR"),
-                "/validate-administrator/id_atomos"
-            ),
+            atomos_testkit::kept_directory!("validate-administrator").join("id_atomos"),
         )
         .timeout(Timeout::Start)
 }
@@ -404,10 +401,12 @@ fn the_studio_s_workloads_are_said_once_with_their_lines() {
 /// The studio copied into a directory of `name`'s, its project file
 /// changed by `change`: the project's directory.
 fn studio_changed(
-    name: &str,
     change: impl Fn(&str) -> String,
-) -> (tempfile::TempDir, std::path::PathBuf) {
-    let at = directory(name);
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let at = atomos_testkit::directory!();
     let project = copied(
         std::path::Path::new("../../examples/studio"),
         &at.path().join("studio"),
@@ -426,9 +425,7 @@ fn studio_changed(
 /// holds `validate`, said at the project file's line with the lines to
 /// write, as a machine's is.
 fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
-    let (_at, project) = studio_changed("unacknowledged-workloads", |text| {
-        without_acknowledgement(text, "unbuilt-workloads")
-    });
+    let (_at, project) = studio_changed(|text| without_acknowledgement(text, "unbuilt-workloads"));
     let out = atomos()
         .args(["validate"])
         .args([&project])
@@ -477,13 +474,15 @@ fn without_acknowledgement(text: &str, warning: &str) -> String {
     }
 }
 
-/// The office's example copied into a directory of `name`'s, its project
-/// file changed by `change`: the project's directory.
+/// The office's example copied into a directory of the test's own, its
+/// project file changed by `change`: the project's directory.
 fn office_changed(
-    name: &str,
     change: impl Fn(&str) -> String,
-) -> (tempfile::TempDir, std::path::PathBuf) {
-    let at = directory(name);
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let at = atomos_testkit::directory!();
     let project = copied(
         std::path::Path::new("../../examples/office"),
         &at.path().join("office"),
@@ -528,9 +527,8 @@ const OFFICE_ESCROWED_NOWHERE: &str =
 /// acknowledgement is taken out: at its machine's entry in the project's
 /// file, with the digest to write.
 fn a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key() {
-    let (_at, project) = office_changed("unacknowledged-escrow", |text| {
-        without_acknowledgement(text, "unlock-key-without-escrow")
-    });
+    let (_at, project) =
+        office_changed(|text| without_acknowledgement(text, "unlock-key-without-escrow"));
     let said = refused(&project);
     let line = std::fs::read_to_string(project.join("atomos.project.yaml"))
         .expect("the project")
@@ -554,9 +552,8 @@ fn a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key() {
 /// with its file into a project of another name, answers nothing there:
 /// the finding holds it again, its facts said to have changed.
 fn the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there() {
-    let (_at, project) = office_changed("copied-elsewhere", |text| {
-        text.replacen("\nname: office\n", "\nname: elsewhere\n", 1)
-    });
+    let (_at, project) =
+        office_changed(|text| text.replacen("\nname: office\n", "\nname: elsewhere\n", 1));
     let said = refused(&project);
     for words in [
         "warning[unlock-key-without-escrow] holds the build until it is acknowledged",
@@ -583,7 +580,7 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
             "no image reference",
         ),
     ] {
-        let (_at, project) = studio_changed(case, |text| {
+        let (_at, project) = studio_changed(|text| {
             let (before, after) = text.split_once("    image: ").expect("the wiki's image");
             let (_, rest) = after.split_once('\n').expect("a line");
             format!("{before}    image: {image}\n{rest}")
@@ -611,7 +608,7 @@ fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_sett
     // transition -- the same files, without the settings and with them.
     // Oracle: Q-119's rule as the build states it
     // (`machine::every_network_is_bound`), whose refusal is the build's.
-    let temporary = directory("unbound");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     one(
         at,
@@ -666,7 +663,7 @@ fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() 
     // neither of, are refused with it. Technique: example of each, in the
     // directory of a project whose machine the file does not bind. Oracle:
     // the file's own meaning, the project left unread.
-    let temporary = directory("settings-alone");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     one(at, "gw", "networks:\n  - network: lte\n");
     std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("the settings");
@@ -731,7 +728,7 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     // which the refusal names -- the settings file, or for a network bound
     // nowhere the configuration -- since no step of the route names the
     // binding.
-    let temporary = directory("settings-differential");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     one(at, "gw", "networks:\n  - network: lte\n");
     let said = |arguments: Vec<String>| {
@@ -834,7 +831,7 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
     // file's name and the refusal's words, as the remedy the requirement
     // names. Its `updates` line is left out: the project admits no
     // administrator here, which a push needs.
-    let temporary = directory("malformed-root");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     every_file_copied(std::path::Path::new("data/machines/gateway"), at);
     let machine = at.join("gateway.atomos.yaml");
@@ -889,7 +886,7 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // each machine says who pulls it. Its machines take the versions an
     // administrator pushes, so it is read as its tests build it: with one
     // admitted.
-    let temporary = directory("backup");
+    let temporary = atomos_testkit::directory!();
     let administrator = an_administrator(temporary.path());
     let project = copied(
         std::path::Path::new("data/machines/backup"),
@@ -920,14 +917,6 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     ] {
         assert!(words.contains(said), "{said}: {words}");
     }
-}
-
-/// A directory of one test's own, gone when the test is.
-fn directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-cli-validate-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
 }
 
 /// An administrator admitted to a project, as `atomos admin init` writes
@@ -1136,7 +1125,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     // builds it ([`common::fixtures::FORMS`]), admitted.
     use common::fixtures::{FORMS, built_without_an_administrator};
 
-    let temporary = directory("fixtures");
+    let temporary = atomos_testkit::directory!();
     let administrator = an_administrator(temporary.path());
     let mut fixtures: Vec<std::path::PathBuf> = std::fs::read_dir("data/machines")
         .expect("the fixtures")
@@ -1376,10 +1365,7 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
     let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
     let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/refusals");
     for (case, changes) in BROKEN {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-validate-refusals-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         for file in std::fs::read_dir(&office).expect("the office") {
             let file = file.expect("a file of the office").path();
             let name = file.file_name().expect("a name");
@@ -1464,10 +1450,7 @@ fn expectations_can_be_listed() {
 fn validate_checks_the_inputs_too() {
     // The third level: `validate` answers "would this build run through here
     // and now", not "is this text well formed". There is no switch to skip it.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-cli-inputs-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let dir = temporary.path();
     let config = one(dir, "gw", "files:\n  - from: ./absent\n    to: /etc/motd\n");
 
@@ -1484,10 +1467,7 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     // A socket is there to look at and not there to copy. The look the third
     // level takes passes it; the build's own reading refuses it -- and that
     // refusal has to come before the line a script greps for, not after it.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-cli-socket-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let dir = temporary.path();
     // Bound through the directory's open descriptor, as its path may be
     // longer than a socket's address holds (108 bytes) where the checkout
@@ -1520,10 +1500,7 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
     // column of its `${` in the file as written. Technique: error guessing (a
     // source path that is not there, given by a variable); oracle: the
     // refusal, and the place of `${motd}` found in the file itself.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-cli-substituted-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let dir = temporary.path();
     let config = one_using(
         dir,
@@ -1561,14 +1538,6 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
     );
 }
 
-/// A test's own directory, beneath the target's.
-fn own(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// Verifies: CONTRIBUTING §14b (every variable resolved once), REQ-BUILD-717.
 fn each_variable_is_said_with_where_its_value_came_from() {
     // Technique: partition of a variable's sources -- a literal and a
@@ -1576,7 +1545,7 @@ fn each_variable_is_said_with_where_its_value_came_from() {
     // resolution phase specifies it: the name and where its value came
     // from, never the value (decision 0282 T5, amended 2026-12-26); and
     // the description with both values substituted.
-    let temporary = own("atomos-cli-variables-");
+    let temporary = atomos_testkit::directory!();
     let config = one_using(
         temporary.path(),
         "gw",
@@ -1616,7 +1585,7 @@ fn a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected() 
     // an error's specified shape (CONTRIBUTING §6): its identifier, file,
     // line and column, the field, what was expected against what was
     // found, and what to do; the route stopped at the step that failed.
-    let temporary = own("atomos-cli-codeset-");
+    let temporary = atomos_testkit::directory!();
     let config = one(temporary.path(), "gw", "keyboard: de\nlocale: de_DE\n");
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -1652,7 +1621,7 @@ fn an_administration_interface_the_internet_reaches_holds_the_build_until_acknow
     // "application-without-tests", "console", "services.console: port
     // tcp/9090 wan; unit console.service", as Python's hashlib over the
     // length-prefixed fields computes them.
-    let temporary = own("atomos-cli-public-");
+    let temporary = atomos_testkit::directory!();
     let config = one(
         temporary.path(),
         "web",
@@ -1955,10 +1924,7 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
 fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     // One secret two fields refer to is one secret; and what is said about it
     // comes after the line saying which file this is, not before it.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-secrets-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     one(
         at,
@@ -2026,10 +1992,7 @@ fn said_and_not_held(stderr: &[u8], way: &str) {
 fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     // Q-120, Q-123: by name, and the memory, so that a very small virtual
     // machine is not built unawares.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-qemu-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     one(
         at,
@@ -2063,10 +2026,7 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
     // directory that is no project's, is said with what makes one; a file
     // that is no machine of a project -- a configuration of a single file --
     // is refused, saying the same.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-found-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let validated = |arguments: &[&str]| {
         let out = atomos()
@@ -2127,11 +2087,8 @@ fn digest_said(at: &std::path::Path, machine: &str, id: &str) -> String {
 /// A project of a router and a server, written into a directory of its own:
 /// one of each test's, which `test` names. The router acknowledges its
 /// state in memory, by the digest its stop says.
-fn office_project(test: &str) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-project-{test}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn office_project() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let router = "networks:\n  - network: lan\n    role: provider\n    socket: pci-0000:00:10.0\n    \
                   tagged: false\n  - network: uplink\n    role: consumer\n    address: dhcp\n    \
@@ -2177,7 +2134,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
 /// Oracle: the refusal names the broken file, after the route of the
 /// machine given, and nothing is said valid.
 fn one_machine_validated_reads_every_machine_and_each_says_its_own_fault() {
-    let temporary = office_project("needs");
+    let temporary = office_project();
     let at = temporary.path();
     std::fs::write(at.join("gw.atomos.yaml"), "networks: [\n").expect("a broken machine");
     for given in ["files", "gw"] {
@@ -2204,7 +2161,7 @@ fn one_machine_validated_reads_every_machine_and_each_says_its_own_fault() {
 }
 
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
-    let temporary = office_project("named");
+    let temporary = office_project();
     let at = temporary.path();
     let every = atomos()
         .args(["validate"])
@@ -2275,7 +2232,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 fn a_machine_s_file_is_read_as_its_project_reads_it() {
     // Alone, a machine's file has neither a name nor the networks it is on:
     // named, it is the machine of the project beside it that it describes.
-    let temporary = office_project("file");
+    let temporary = office_project();
     let at = temporary.path();
     let file = atomos()
         .args(["validate", "files.atomos.yaml", "--expectations"])
@@ -2309,10 +2266,7 @@ fn a_machine_s_file_is_read_as_its_project_reads_it() {
 fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     // Never an error: a zone newer than the copy is real, and the build
     // decides against the image's own zoneinfo. Said, with where it is set.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-unknown-zone-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let file = one_using(
         at,
@@ -2347,7 +2301,7 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     // Decision 0154: the router keeps its threat feeds in memory and the
     // file server keeps data nothing backs up, neither acknowledged -- both
     // said, the second machine read although the first was held.
-    let temporary = office_project("held");
+    let temporary = office_project();
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
@@ -2391,7 +2345,7 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
     // Technique: state of two machines, both held by it, the second by it
     // alone. Oracle: the count of its stop in what the command said, and
     // the second machine's own held finding said where it is not answered.
-    let temporary = office_project("said-once");
+    let temporary = office_project();
     let at = temporary.path();
     let administrator = an_administrator(at);
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
@@ -2473,7 +2427,7 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     // The router, read first, is held by its state in memory; the file
     // server after it is refused for a source it does not have. Both are
     // said.
-    let temporary = office_project("held-then-refused");
+    let temporary = office_project();
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
@@ -2511,7 +2465,7 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
     // Decision 0154, one path: root over SSH, which nothing of this file
     // raises, is refused here as the build refuses it; the machine's memory
     // is shown by its hardware alone, and left to what reads it.
-    let temporary = office_project("stale");
+    let temporary = office_project();
     let at = temporary.path();
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
     let acknowledged = |stale: &str| {
@@ -2554,7 +2508,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     // `lan` lets its clients reach each other, which the router raises at
     // the project's line and the project acknowledges; its DNSSEC is the
     // router's line, which the project cannot answer for.
-    let temporary = office_project("acknowledged");
+    let temporary = office_project();
     let at = temporary.path();
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
     std::fs::write(
@@ -2624,7 +2578,7 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
     // virtual addresses is not built yet (roadmap M21.11), nor the
     // failover gated on it (M5.5) -- by the pair's name, by a member's, and
     // among every machine of the project.
-    let temporary = directory("pair");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -2684,7 +2638,7 @@ fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
     // Technique: metamorphic, the scale doubled. Oracle: the project
     // validates at every scale (it raises no finding to acknowledge,
     // M0.288), and the row's bound on the exponent of its steps.
-    let at = directory("synthetic");
+    let at = atomos_testkit::directory!();
     let points: Vec<(f64, f64)> = [1_u32, 2]
         .into_iter()
         .map(|scale| {

@@ -297,7 +297,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
     let (_, origin) = heard(&recorded, "trixie.InRelease").expect("as recorded");
     let download = |url: &str, _: u64| snapshot("trixie.InRelease")(url);
     let given = recorded::Taken::new(Some(&recorded), &origin, &download);
-    let directory = common::directory("nowhere");
+    let directory = atomos_testkit::directory!();
     let wanted = atomos_oci::fetch::Wanted {
         sources: vec!["debian/pool/main/e/emacs/emacs.deb".to_owned()],
         sha256: "e".repeat(64),

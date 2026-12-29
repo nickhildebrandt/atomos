@@ -750,7 +750,7 @@ mod tests {
     /// Oracle: the kernel's layout of `/sys/class/drm`.
     #[test]
     fn a_card_is_told_by_its_driver_and_its_nodes() {
-        let sysfs = tempfile::tempdir().expect("a directory");
+        let sysfs = atomos_testkit::directory!();
         assert_eq!(seen(sysfs.path(), "card0"), Seen::NotYet, "no card");
         for firmware in FIRMWARE_FRAMEBUFFERS {
             card(sysfs.path(), "card0", firmware, &["card0"]);
@@ -795,7 +795,7 @@ mod tests {
     /// the card as the kernel lists it after the takeover.
     #[test]
     fn a_gpu_bound_after_the_firmware_s_framebuffer_is_waited_for() {
-        let sysfs = tempfile::tempdir().expect("a directory");
+        let sysfs = atomos_testkit::directory!();
         card(sysfs.path(), "card0", "simple-framebuffer", &["card0"]);
         let waits = Cell::new(0);
         let found = settled(
@@ -875,8 +875,8 @@ mod tests {
     /// layout of `/sys/class/drm` and `/dev/dri`.
     #[test]
     fn the_machine_is_found_as_the_kernel_lays_it_out() {
-        let sysfs = tempfile::tempdir().expect("a directory");
-        let nodes = tempfile::tempdir().expect("a directory");
+        let sysfs = atomos_testkit::directory!();
+        let nodes = atomos_testkit::directory!();
         let places = (sysfs.path(), nodes.path());
         let card0 = Path::new("/dev/dri/card0");
         assert!(matches!(
@@ -944,7 +944,7 @@ mod tests {
     /// and node give.
     #[test]
     fn the_gpu_draws_only_where_mesa_has_its_own_driver_for_the_render_node() {
-        let nodes = tempfile::tempdir().expect("a directory");
+        let nodes = atomos_testkit::directory!();
         let never = |_: OwnedFd| -> Result<(Renderer, bool), atomos_graphics::Error> {
             panic!("no node to make a renderer on")
         };
@@ -991,7 +991,7 @@ mod tests {
     #[test]
     fn the_units_are_told_nothing_or_exactly_softpipe_and_cairo() {
         assert_eq!(SOFTWARE, "GALLIUM_DRIVER=softpipe\nGSK_RENDERER=cairo\n");
-        let nodes = tempfile::tempdir().expect("a directory");
+        let nodes = atomos_testkit::directory!();
         File::create(nodes.path().join("renderD128")).expect("a node");
         let gpu = on_render_node(
             Seen::RenderNode("renderD128".to_owned()),
@@ -1124,7 +1124,7 @@ mod tests {
         /// A way the decision's renderer is made.
         type Made = Box<dyn FnOnce(OwnedFd) -> Result<(Renderer, bool), atomos_graphics::Error>>;
 
-        let nodes = tempfile::tempdir().expect("a directory");
+        let nodes = atomos_testkit::directory!();
         let node = Seen::RenderNode("renderD128".to_owned());
         assert!(
             on_render_node(node.clone(), nodes.path(), made_on)
@@ -1199,7 +1199,7 @@ mod tests {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
         use atomos_syscall_process::Errno;
 
-        let nodes = tempfile::tempdir().expect("a directory");
+        let nodes = atomos_testkit::directory!();
         let card = nodes.path().join("card0");
         File::create(&card).expect("a card");
         File::create(nodes.path().join("renderD128")).expect("a node");

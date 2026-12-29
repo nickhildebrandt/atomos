@@ -71,10 +71,7 @@ mod tests {
     fn a_sys_refused_says_what_refuses_the_sandbox_s_namespaces() {
         // The tests run unprivileged, outside a namespace of their own: as
         // a kernel that refuses user namespaces leaves the sandbox.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-sys-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let refused = a_sys_of_its_own(temporary.path()).expect_err("unprivileged, out here");
         let said = atomos_error::said(&refused);
         assert!(

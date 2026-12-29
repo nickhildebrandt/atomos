@@ -95,8 +95,12 @@ exit 0
 
 /// A repository with the stages above and the judging below as the
 /// driver's own program, and a run's directory beside it.
-fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn fixture() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
@@ -580,7 +584,11 @@ fn affected_judged(
     failing: bool,
     within: Duration,
     interrupted: bool,
-) -> (tempfile::TempDir, PathBuf, Vec<Done>) {
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    Vec<Done>,
+) {
     let (directory, root, run) = fixture();
     let mut told = vec![("ATOMOS_FIXTURE_VERDICT".to_owned(), verdict.to_owned())];
     if failing {
@@ -828,7 +836,7 @@ const KEEPING: &str = "ATOMOS_CI_TEST_KEEPING";
 /// whole, as `cargo xtask verdict` reaches it (`verdict::judged`): no row
 /// of a quarantine, no base, nothing recorded to run again.
 fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("affected-legacy.log");
     std::fs::write(&path, log).expect("written");
     atomos_ci::verdict::judged(&atomos_ci::verdict::Judging {
@@ -882,7 +890,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
         std::fs::write(into, kept.status()).expect("written");
         return;
     }
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let into = directory.path().join("kept");
     let program = std::env::current_exe().expect("this test");
     let said = atomos_testkit::run::test_output(NAME, KEEPING, &into, Timeout::Start)

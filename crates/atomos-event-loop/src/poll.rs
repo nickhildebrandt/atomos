@@ -463,7 +463,7 @@ mod tests {
         let poll = Poll::new().expect("a poll");
         assert_eq!(super::drained(&poll.clock), Ok(()));
         // One that cannot be read is the kernel's refusal.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let written = std::fs::File::create(directory.path().join("file")).expect("a file");
         assert_eq!(super::drained(&written.into()), Err(Errno::BADF));
     }

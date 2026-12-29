@@ -5,54 +5,50 @@
 
 use atomos_config::expectations::{Beside, Breaker, Check, Expectation, Flood, Level};
 use atomos_ingress_definition::attachment::Protection;
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 use super::common::projects::on;
 
 /// A project of a network handed out, one provided and handed nothing,
 /// one the internet reaches, and a VPN of its own.
-const PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: lan
-        vlan: 10
-        range: 192.168.10.0/24
-        dhcp: 192.168.10.100-192.168.10.200
-      - name: servers
-        vlan: 20
-        range: 192.168.20.0/24
-      - name: uplink
-        internet: exposed
-"};
+const PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: lan\n",
+    "    vlan: 10\n",
+    "    range: 192.168.10.0/24\n",
+    "    dhcp: 192.168.10.100-192.168.10.200\n",
+    "  - name: servers\n",
+    "    vlan: 20\n",
+    "    range: 192.168.20.0/24\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
 /// A router of [`PROJECT`] on all three.
-const ROUTER: &str = indoc! {"
-    networks:
-      - network: lan
-        role: provider
-      - network: servers
-        role: provider
-      - network: uplink
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-"};
+const ROUTER: &str = concat!(
+    "networks:\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "  - network: servers\n",
+    "    role: provider\n",
+    "  - network: uplink\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 /// A project of the uplink alone.
-const UPLINK: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: uplink
-        internet: exposed
-"};
+const UPLINK: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
 /// A machine of [`UPLINK`], as somebody else's client.
-const CLIENT: &str = indoc! {"
-    networks:
-      - network: uplink
-"};
+const CLIENT: &str = concat!("networks:\n", "  - network: uplink\n");
 
 /// How a test starts the network's unit of `interface` again: the refusal
 /// of a restart by hand, which the unit holds as one that holds a
@@ -104,21 +100,21 @@ fn every_wire_gets_the_early_drops_and_a_provided_one_storm_control_and_dhcp_whe
 
 #[test]
 fn a_pppoe_session_carries_no_frame_the_program_reads() {
-    let dialled = indoc! {"
-        networks:
-          - network: lan
-            role: provider
-          - network: servers
-            role: provider
-          - network: uplink
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let dialled = concat!(
+        "networks:\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "  - network: servers\n",
+        "    role: provider\n",
+        "  - network: uplink\n",
+        "    pppoe:\n",
+        "      username: ISP-user\n",
+        "      password: vault:pppoe-isp\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let router = on(PROJECT, dialled).expect("the router");
     assert_eq!(
         words(&router),
@@ -303,25 +299,25 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
         }
     );
     // The last VLAN moved to the first, never past the last there is.
-    let last = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: lan
-            vlan: 4094
-            range: 192.168.10.0/24
-          - name: uplink
-            internet: exposed
-    "};
-    let lone = indoc! {"
-        networks:
-          - network: lan
-            role: provider
-          - network: uplink
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let last = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: lan\n",
+        "    vlan: 4094\n",
+        "    range: 192.168.10.0/24\n",
+        "  - name: uplink\n",
+        "    internet: exposed\n",
+    );
+    let lone = concat!(
+        "networks:\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "  - network: uplink\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let claims = claims_on(last, lone);
     let Breaker::Commands { breaks, .. } = &claim(&claims, "ingress:judged/lan").breaker else {
         panic!("commands");
@@ -710,38 +706,38 @@ fn a_bond_s_card_plugged_in_again_is_asked_once_on_a_bond_of_two_cards() {
 
 #[test]
 fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
-    let project = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: lan
-            vlan: 10
-            range: 192.168.10.0/24
-            dhcp: 192.168.10.100-192.168.10.200
-          - name: office
-            vlan: 30
-            range: 192.168.30.0/24
-            dhcp: 192.168.30.100-192.168.30.200
-          - name: guests
-            vlan: 40
-            range: 192.168.40.0/24
-            dhcp: 192.168.40.100-192.168.40.200
-          - name: uplink
-            internet: exposed
-    "};
-    let router = indoc! {"
-        networks:
-          - network: lan
-            role: provider
-          - network: office
-            role: provider
-          - network: guests
-            role: provider
-          - network: uplink
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let project = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: lan\n",
+        "    vlan: 10\n",
+        "    range: 192.168.10.0/24\n",
+        "    dhcp: 192.168.10.100-192.168.10.200\n",
+        "  - name: office\n",
+        "    vlan: 30\n",
+        "    range: 192.168.30.0/24\n",
+        "    dhcp: 192.168.30.100-192.168.30.200\n",
+        "  - name: guests\n",
+        "    vlan: 40\n",
+        "    range: 192.168.40.0/24\n",
+        "    dhcp: 192.168.40.100-192.168.40.200\n",
+        "  - name: uplink\n",
+        "    internet: exposed\n",
+    );
+    let router = concat!(
+        "networks:\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "  - network: office\n",
+        "    role: provider\n",
+        "  - network: guests\n",
+        "    role: provider\n",
+        "  - network: uplink\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let mut config = on(project, router).expect("the router");
     config.machine = Some(atomos_config::machine::Machine {
         hostname: "gw".to_owned(),
@@ -910,32 +906,32 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
     // Two networks Kea serves, the first arriving untagged once the machine
     // is bound: the claim is the tagged one's, whose interface
     // NetworkManager makes last; with neither tagged, the first's.
-    let project = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: office
-            vlan: 30
-            range: 192.168.30.0/24
-            dhcp: 192.168.30.100-192.168.30.200
-          - name: lan
-            vlan: 10
-            range: 192.168.10.0/24
-            dhcp: 192.168.10.100-192.168.10.200
-          - name: uplink
-            internet: exposed
-    "};
-    let router = indoc! {"
-        networks:
-          - network: office
-            role: provider
-          - network: lan
-            role: provider
-          - network: uplink
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let project = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: office\n",
+        "    vlan: 30\n",
+        "    range: 192.168.30.0/24\n",
+        "    dhcp: 192.168.30.100-192.168.30.200\n",
+        "  - name: lan\n",
+        "    vlan: 10\n",
+        "    range: 192.168.10.0/24\n",
+        "    dhcp: 192.168.10.100-192.168.10.200\n",
+        "  - name: uplink\n",
+        "    internet: exposed\n",
+    );
+    let router = concat!(
+        "networks:\n",
+        "  - network: office\n",
+        "    role: provider\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "  - network: uplink\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let held = |tagged: &[&str]| -> Vec<String> {
         let mut config = on(project, router).expect("the router");
         config.machine = Some(atomos_config::machine::Machine {
@@ -958,34 +954,34 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
 
 /// A project of two networks handed out, `office` and `lan`, and the
 /// internet.
-const TWO_SERVED: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: office
-        vlan: 30
-        range: 192.168.30.0/24
-        dhcp: 192.168.30.100-192.168.30.200
-      - name: lan
-        vlan: 10
-        range: 192.168.10.0/24
-        dhcp: 192.168.10.100-192.168.10.200
-      - name: uplink
-        internet: exposed
-"};
+const TWO_SERVED: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: office\n",
+    "    vlan: 30\n",
+    "    range: 192.168.30.0/24\n",
+    "    dhcp: 192.168.30.100-192.168.30.200\n",
+    "  - name: lan\n",
+    "    vlan: 10\n",
+    "    range: 192.168.10.0/24\n",
+    "    dhcp: 192.168.10.100-192.168.10.200\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+);
 
 /// A router of [`TWO_SERVED`] on all three, `lan` bound tagged.
-const SERVING_TWO: &str = indoc! {"
-    networks:
-      - network: office
-        role: provider
-      - network: lan
-        role: provider
-      - network: uplink
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-"};
+const SERVING_TWO: &str = concat!(
+    "networks:\n",
+    "  - network: office\n",
+    "    role: provider\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "  - network: uplink\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 #[test]
 fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_another() {

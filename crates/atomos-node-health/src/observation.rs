@@ -345,7 +345,7 @@ mod tests {
     /// with what it is past.
     #[test]
     fn every_alarm_raised_and_every_temperature_at_a_mark_is_past() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let sysfs = root.path();
         for (path, contents) in [
             ("class/hwmon/hwmon0/name", "k10temp\n"),
@@ -430,7 +430,7 @@ mod tests {
     /// either; an alarm whose file went with its monitor is no alarm.
     #[test]
     fn a_machine_without_sensors_has_nothing_to_read() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let none = Monitors::listed(root.path(), super::HELD).expect("listed");
         assert!(!none.reads_anything());
         assert_eq!(none.held().len(), 0);
@@ -453,7 +453,7 @@ mod tests {
     /// listed with none, never taken for nought.
     #[test]
     fn the_memory_is_every_controller_its_counts_none_where_unread() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         assert_eq!(memory(root.path()).expect("listed").len(), 0);
         put(root.path(), "devices/system/edac/mc/mc0/ce_count", "2\n");
         put(root.path(), "devices/system/edac/mc/mc0/ue_count", "0\n");
@@ -500,7 +500,7 @@ mod tests {
     /// with none; one no longer listed is gone, its counts with it.
     #[test]
     fn a_monitor_gone_is_not_back_and_a_controller_unread_is_unread() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         put(root.path(), "class/hwmon/hwmon0/fan1_alarm", "0\n");
         put(root.path(), "class/hwmon/hwmon1/fan1_alarm", "1\n");
         let monitors = Monitors::listed(root.path(), super::HELD).expect("listed");

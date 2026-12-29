@@ -559,10 +559,10 @@ mod tests {
 
     #[test]
     fn the_state_reaches_a_socket_by_its_path() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = temporary.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
         notify(path.to_str(), "READY=1\nSTATUS=open").expect("told");
@@ -587,10 +587,10 @@ mod tests {
 
     #[test]
     fn systemd_is_told_on_its_socket_and_its_watchdog_read_from_the_environment() {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let root = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let path = root.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket");
         let mut systemd = Systemd {
@@ -623,13 +623,13 @@ mod tests {
 
     #[test]
     fn descriptors_go_beside_the_state_as_one_datagram() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = temporary.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
-        let kept = tempfile::tempfile().expect("a file to keep");
+        let kept = atomos_syscall_process::temporary::unnamed_file().expect("a file to keep");
         notify_with(
             path.to_str(),
             "FDSTORE=1\nFDNAME=kept",

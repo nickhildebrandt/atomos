@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn a_descriptor_s_own_flags_are_set_and_read_back() {
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         assert_eq!(super::fcntl_getfd(&file), Ok(FdFlags::CLOEXEC));
         super::fcntl_setfd(&file, FdFlags::empty()).expect("cleared");
         assert_eq!(super::fcntl_getfd(&file), Ok(FdFlags::empty()));

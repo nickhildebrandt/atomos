@@ -590,7 +590,7 @@ mod tests {
         // one. Oracle: the module's rule, the first 200 an address had is
         // every later answer, and the archive is asked it once.
         let (origin, asked_of) = archive();
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Archive::served_from(store.path(), move |address| {
             address.replace("http://deb.debian.org", &format!("http://{origin}"))
         })
@@ -644,7 +644,7 @@ mod tests {
         // rule, one address fetched as itself: the archive asked that path
         // alone, never the pool's file the pattern would name.
         let (origin, asked_of) = archive();
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Archive::served_from(store.path(), move |address| {
             address.replace("deb.debian.org", &origin)
         })
@@ -669,7 +669,7 @@ mod tests {
         // Oracle: the module's rule -- an answer other than 200 is handed
         // on and not kept -- and RFC 9110's 404 and 502 for a gateway.
         let (origin, asked_of) = archive();
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Archive::served_from(store.path(), move |address| {
             address.replace("deb.debian.org", &origin)
         })
@@ -717,7 +717,7 @@ mod tests {
         // its Content-Range, the whole for no range, 416 past the end --
         // as the fetcher asks a large file in ranges.
         let (origin, _) = archive();
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Archive::served_from(store.path(), move |address| {
             address.replace("deb.debian.org", &origin)
         })
@@ -757,7 +757,7 @@ mod tests {
         // forward proxy is asked in absolute form), RFC 1123's host names,
         // the module's one host, and RFC 9110's 400, 403 and 405; the
         // store untouched.
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Archive::served_from(store.path(), str::to_owned).expect("served");
         for (request, status) in [
             (
@@ -860,7 +860,7 @@ mod tests {
     fn an_archive_that_cannot_keep_its_copies_is_not_served() {
         // Technique: fault injection, the store under a file. Oracle: §6a,
         // the error says the place it could not make.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         std::fs::write(root.path().join("file"), "x").expect("written");
         let refused = Archive::served(&root.path().join("file/store")).expect_err("refused");
         assert!(
@@ -878,7 +878,7 @@ mod tests {
         // served; RFC 9110's 502 for a gateway, its why naming the place;
         // the directory left as it was.
         let (origin, _) = archive();
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let standing = store.path().join("deb.debian.org/debian/pool/a.deb");
         std::fs::create_dir_all(standing.join("held")).expect("a directory in its place");
         let served = Archive::served_from(store.path(), move |address| {
@@ -922,7 +922,7 @@ mod tests {
         // Oracle: RFC 9110's 502 for a gateway that could not ask, naming
         // the address; a write that failed is the connection's end, said
         // as the kernel said it, and nothing kept.
-        let store = tempfile::tempdir().expect("a directory");
+        let store = atomos_testkit::directory!();
         let served = Served {
             store: store.path().to_owned(),
             origin: Box::new(str::to_owned),

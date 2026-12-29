@@ -162,7 +162,7 @@ struct Places {
     /// The second network namespace's maker.
     elsewhere: Elsewhere,
     /// The test's directory, its Unix sockets' paths in it.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The directory held open: a socket is bound through its descriptor,
     /// `/proc/self/fd/N` (§5d rule 31), whatever its path's length.
     held: std::fs::File,
@@ -186,10 +186,7 @@ impl Places {
             "ip link add {CARD} type dummy: {}",
             String::from_utf8_lossy(&out.stdout)
         );
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-composition-overlap-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let held = std::fs::File::open(directory.path())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         Self {

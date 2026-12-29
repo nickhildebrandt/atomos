@@ -28,7 +28,7 @@ use sourceview5::prelude::*;
 
 use super::{
     activate, bytes, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
-    scratch, text_of, until, window,
+    text_of, until, window,
 };
 
 /// The tests of this part.
@@ -328,7 +328,7 @@ fn trimmed_on_save() {
         (true, Some(false), false),
     ];
     for (preference, configured, trimmed) in rows {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         if let Some(value) = configured {
             std::fs::write(
                 scratch.path().join(".editorconfig"),
@@ -420,7 +420,7 @@ fn configured(
 /// ASCII in every text. Oracle: the bytes of the file read back, written
 /// out by hand in each encoding.
 fn written_as_configured() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (lf, cr, crlf) = (
         sourceview5::NewlineType::Lf,
@@ -517,7 +517,7 @@ fn written_as_configured() {
 /// mark, and the document read again. Oracle: the document's line ends and
 /// the bytes written, the file's own, without the mark `utf-8-bom` asked.
 fn undiscovered_line_ends() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (lf, crlf) = (sourceview5::NewlineType::Lf, sourceview5::NewlineType::CrLf);
     let directory = scratch.path().join("undiscovered");
@@ -553,7 +553,7 @@ fn undiscovered_line_ends() {
 /// number; a number and `off`; `true` and `false`. Oracle: the view's own
 /// properties, and the bytes written for the final newline.
 fn configured_page() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let directory = |name: &str| scratch.path().join(name);
     let page = configured(
@@ -660,7 +660,7 @@ fn pause() -> Duration {
 /// back, written no earlier than the pause after the last edit; the
 /// document no longer modified; no save begun after the close.
 fn autosaved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let settings = autosave(true);
     settings
@@ -697,7 +697,7 @@ fn autosaved() {
 /// state-based testing through the window's own action. Oracle: the page
 /// in the new window, and the bytes of the file read back.
 fn autosave_moved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let (page, _) = opened(&window, scratch.path(), "moved.txt", b"one\n");
@@ -735,7 +735,7 @@ fn autosave_moved() {
 /// edit follow each other without the main loop run between them; no save
 /// begun when the focus leaves again with none due.
 fn autosaved_on_focus_loss() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let (page, _) = opened(&window, scratch.path(), "focus.txt", b"one\n");
@@ -776,7 +776,7 @@ fn autosaved_on_focus_loss() {
 /// main loop run past the pause. Oracle: the preference's default read
 /// back, and the bytes of the file unchanged after the pause.
 fn not_autosaved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let settings = fresh_settings();
     assert!(!settings.boolean(setting::AUTOSAVE), "off by default");
     let pause = auto_save_delay(&settings);
@@ -800,7 +800,7 @@ fn not_autosaved() {
 /// the banner's title read back, the count of the document's saves, the
 /// journal's entries, and the bytes of the file.
 fn autosave_failed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let directory = scratch.path().join("locked");
@@ -866,7 +866,7 @@ fn autosave_failed() {
 /// 2026-12-22). Oracle: the bytes of the file read back, the file's own
 /// with the edit's byte, and the characters ISO 8859-1 gives those bytes.
 fn latin1_kept() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let eight = b"\xa4\xa6\xa8\xb4\xb8\xbc\xbd\xbe";
     let long = [eight as &[u8], b"\r\nsecond line\r\nthird\r\n"].concat();
@@ -908,7 +908,7 @@ fn latin1_kept() {
 /// read back after each save; the text and the cursor's place read back;
 /// the text after one undo, the trim's alone taken back.
 fn autosave_trims_beside_the_cursor() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let directory = scratch.path().join("trimmed");
@@ -970,7 +970,7 @@ fn autosave_trims_beside_the_cursor() {
 /// first column of a line. Oracle: the bytes of the file read back, and
 /// the selection's ends read back.
 fn autosave_trims_beside_the_selection() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let directory = scratch.path().join("selected");
@@ -1017,7 +1017,7 @@ fn autosave_trims_beside_the_selection() {
 /// other program's; the save begun; the info bar's state and the banners
 /// read back; the bytes after the file was read again and edited.
 fn autosave_refused_over_change() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let (page, _) = opened(&window, scratch.path(), "shared.txt", b"one\n");
@@ -1062,7 +1062,7 @@ fn autosave_refused_over_change() {
 /// loop run past the pause. Oracle: the bytes of the file, unchanged, and
 /// the count of saves begun; the bytes after the save by hand and an edit.
 fn autosave_not_over_restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let path = scratch.path().join("kept.txt");
     std::fs::write(&path, b"on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1108,7 +1108,7 @@ fn autosave_not_over_restored() {
 /// Oracle: the local one's file written a pause after its edit; no save
 /// begun for the administrator's, which stays modified, and no banner.
 fn autosave_not_as_administrator() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let window = window();
     autosave(true);
@@ -1160,7 +1160,7 @@ type Asking = fn(&atomos_text_editor::window::Window, &Page);
 /// it. Oracle: the bytes of the file and the count of saves begun while the
 /// question is open and after the answer.
 fn autosave_held_by_question() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     // Each question, asked of a page with an edit due to be saved; a window
     // of its own for each, as the window's Discard closes it.
     let questions: [(&str, Asking); 3] = [

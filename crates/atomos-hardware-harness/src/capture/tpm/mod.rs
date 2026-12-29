@@ -205,7 +205,7 @@ mod tests {
         gpt.extend(b" end");
         let measured =
             format!("\x1e{{\"pcr\":15,\"content\":{{\"string\":\"machine-id:{machine_id}\"}}}}\n");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = with_a_tpm(
             directory.path(),
             &[(FIRMWARE_LOG, &gpt), (MEASURE_LOG, measured.as_bytes())],
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn a_tpm_without_logs_banks_or_an_answer_says_so_and_a_machine_without_one_is_unmet() {
         let (_, _, check) = known();
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let unmet = captured(&machine, &check);
         assert_eq!(unmet.unmet.as_deref(), Some("the machine has no TPM"));

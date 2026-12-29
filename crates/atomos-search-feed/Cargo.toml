@@ -78,8 +78,6 @@ atomos-test-harness = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), a
 # test's timeouts, and the program started as its socket unit starts it.
 atomos-testkit = { workspace = true }
-# A test's home, removed when the test ends (§5d rule 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

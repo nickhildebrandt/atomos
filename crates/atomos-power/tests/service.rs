@@ -34,11 +34,11 @@ use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, names_a_supply, serve};
 use atomos_power::server::{PER_USER, reserving};
 use atomos_syscall::net::netlink::uevent::Announcement;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_testkit::peers::Written;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
-use tempfile::TempDir;
 
 use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL, Silent};
 
@@ -46,9 +46,9 @@ use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL, Silent};
 struct Service {
     /// The machine's directory: its sysfs, logind's records and the
     /// control groups, its kept profile.
-    root: TempDir,
+    root: TemporaryDirectory,
     /// The socket's directory.
-    run: TempDir,
+    run: TemporaryDirectory,
     announce: UnixStream,
     /// systemd, as the service tells it.
     told: Told,
@@ -185,7 +185,7 @@ fn supervised(
     manager: String,
     watchdog: Option<Duration>,
 ) -> Service {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     // The socket is bound by its path, which an address holds only 107
     // bytes of: a shallow directory, wherever the checkout lies (§5d rule
     // 31).
@@ -1087,7 +1087,7 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
 /// What `serve` says and ends with, handed `socket` on a machine without
 /// knobs, nothing told systemd.
 fn refused(socket: Result<OwnedFd, std::io::Error>) -> (u8, String) {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     let places = places(root.path(), nowhere());
     let (_announce, heard) = pair();
     let mut told = Told::default();
@@ -1158,7 +1158,7 @@ fn the_service_serves_the_socket_systemd_hands_it_and_nothing_else() {
 
 #[test]
 fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(&root.path().join("sys"));
     common::write(root.path(), "state/profile", "performance\n");
     let places = places(root.path(), nowhere());
@@ -1217,7 +1217,7 @@ fn the_reserve_past_the_total_is_kept_for_the_person_in_front() {
 fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     assert!(Kernel::open().is_ok());
     // What is no socket cannot be read as one: the service ends, said.
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(&root.path().join("sys"));
     let run = atomos_testkit::shallow::directory("power-piped")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

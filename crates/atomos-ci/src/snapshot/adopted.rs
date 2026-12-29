@@ -357,14 +357,13 @@ pub fn refresh(
             recorded.display()
         ))
     })?;
-    let home = tempfile::Builder::new()
-        .prefix(&format!(".{INDEX}-"))
-        .tempdir_in(place)
-        .map_err(|source| Error::Written {
-            path: place.to_owned(),
-            source,
-        })?
-        .keep();
+    let home =
+        atomos_syscall_process::temporary::TemporaryDirectory::new_in(place, &format!(".{INDEX}-"))
+            .map_err(|source| Error::Written {
+                path: place.to_owned(),
+                source,
+            })?
+            .keep();
     // The lock cargo audit reads: the record, or the one a checkout changed,
     // beside it until its entries are fetched.
     let asked = if changed {
@@ -672,7 +671,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// older ones removed, a record the same lock gives not written anew.
     #[test]
     fn the_entries_are_fetched_with_the_release_and_replaced_whole() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(&place).expect("made");
         let audit_file = directory.path().join("cargo-audit");
@@ -786,7 +785,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// -- the next refresh, holding the lock, removes each, and nothing else.
     #[test]
     fn what_a_killed_refresh_left_beside_the_record_the_next_removes() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(place.join(".atomos-index-kept")).expect("made");
         std::fs::write(place.join(".atomos-index.lock.4242"), "version = 4\n").expect("written");
@@ -814,7 +813,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// removed, the record and the link as they were.
     #[test]
     fn a_lock_that_cannot_be_laid_beside_the_record_or_renamed_fails_the_refresh() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         let beside = place.join(format!(".atomos-index.lock.{}", std::process::id()));
         std::fs::create_dir_all(&beside).expect("made");
@@ -871,7 +870,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// the link and the entries left as they were.
     #[test]
     fn a_fetch_that_brings_no_entry_fails_naming_each_crate_and_leaves_the_link() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(&place).expect("made");
         let audit_file = directory.path().join("cargo-audit");
@@ -966,7 +965,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// lock given. Oracle: specification -- each refused, saying what.
     #[test]
     fn a_record_without_a_release_or_out_of_form_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path();
         let audit = Program::new("cargo-audit");
         let database = place.join("advisory-db-0123");
@@ -1034,7 +1033,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// release pinned, or why not, naming the file that says it.
     #[test]
     fn a_checkout_gives_its_adopted_crates_and_its_pinned_release() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let checkout = directory.path();
         let checksum = "a".repeat(64);
         std::fs::create_dir_all(checkout.join("crates/atomos-a")).expect("made");
@@ -1117,7 +1116,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
     /// -- one refresh at a time, the second waiting at most its bound.
     #[test]
     fn a_refresh_holds_the_lock_alone_and_waits_at_most_its_bound() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let place = directory.path();
         let held = alone(place, Duration::ZERO).expect("free");
         let busy = alone(place, Duration::from_millis(300)).expect_err("held");

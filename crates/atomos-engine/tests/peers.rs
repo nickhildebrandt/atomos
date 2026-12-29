@@ -49,7 +49,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
 
     // As the build keeps it: named after the network, which is what
     // `wg-quick` names the tunnel on the device.
-    let temporary = common::directory("handed");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let written = at.join("vpn.conf");
     std::fs::write(&written, &file).expect("written");

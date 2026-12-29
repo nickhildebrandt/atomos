@@ -1347,14 +1347,13 @@ fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_rou
         .split_once(" && ")
         .map(|(_, path)| path.to_owned())
         .expect("a route, then a path");
-    let asked = tempfile::Builder::new()
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    std::fs::write(asked.path(), format!("{first}\n{second}\n{path_alone}\n"))
-        .expect("a writable temporary directory");
+    let directory = atomos_testkit::directory!();
+    let asked = directory.path().join("asked");
+    std::fs::write(&asked, format!("{first}\n{second}\n{path_alone}\n"))
+        .expect("a writable directory of the test's own");
     let image = image_of(&project, &machine);
     let written = rules(&image);
-    let file = asked.path().display().to_string();
+    let file = asked.display().to_string();
     let held = behaviour(&image, &written, "ways", &[("ASKED", &file)]);
     for script in [&first, &second, &path_alone] {
         assert!(held.contains(&format!("asked held: {script}")), "{held}");

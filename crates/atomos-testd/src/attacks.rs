@@ -568,13 +568,13 @@ mod tests {
         readable: bool,
     ) -> (Vec<Answer>, Vec<String>, Vec<Asked>) {
         ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
-        let folder = tempfile::tempdir().expect("a folder of the machine's groups");
+        let folder = atomos_testkit::directory!();
         let groups = if readable {
             folder.path().to_owned()
         } else {
             folder.path().join("none")
         };
-        let root = tempfile::tempdir().expect("a root of the machine's");
+        let root = atomos_testkit::directory!();
         let round = Round::run_by(stood_in, groups.clone(), root.path().to_owned());
         let made = RefCell::new(Vec::new());
         let answered = ids
@@ -985,7 +985,7 @@ mod tests {
         // child and its child's; a unit whose name only begins alike; one
         // whose events cannot be read -- as cgroup-v2.rst's `cgroup.events`
         // says `populated`.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let group = |path: &str, events: Option<&str>| {
             let at = root.path().join(path);
             std::fs::create_dir_all(&at).expect("a group");
@@ -1117,8 +1117,8 @@ mod tests {
         assert!(text.ends_with("[Journal]\nForwardToConsole=no\n"), "{text}");
         let round_on = |answers: Vec<Answered>| {
             ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
-            let root = tempfile::tempdir().expect("a root of the machine's");
-            let groups = tempfile::tempdir().expect("a folder of the machine's groups");
+            let root = atomos_testkit::directory!();
+            let groups = atomos_testkit::directory!();
             let round = Round::run_by(stood_in, groups.path().to_owned(), root.path().to_owned());
             (root, groups, round)
         };
@@ -1195,7 +1195,7 @@ mod tests {
         // daemon says them on the console.
         let made = |root: &std::path::Path| {
             ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), Vec::new()));
-            let groups = tempfile::tempdir().expect("a folder of the machine's groups");
+            let groups = atomos_testkit::directory!();
             let round = Round::run_by(stood_in, groups.path().to_owned(), root.to_owned());
             let answered = round.ask(&claim("exhaustion:fork_bomb", "attack"), |_| {
                 Answer::Ok(crate::answer::content(""))
@@ -1213,7 +1213,7 @@ mod tests {
         };
         let drop_in = "run/systemd/journald.conf.d/60-atomos-attack-round.conf";
 
-        let folder = tempfile::tempdir().expect("a folder");
+        let folder = atomos_testkit::directory!();
         let root = folder.path().join("a file");
         std::fs::write(&root, "").expect("written");
         let (_groups, round) = made(&root);
@@ -1235,7 +1235,7 @@ mod tests {
         );
         assert_eq!(restarts(), 0);
 
-        let root = tempfile::tempdir().expect("a root of the machine's");
+        let root = atomos_testkit::directory!();
         let (_groups, round) = made(root.path());
         std::fs::remove_file(root.path().join(drop_in)).expect("taken away");
         let heard = RefCell::new(Vec::new());

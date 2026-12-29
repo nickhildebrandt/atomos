@@ -747,11 +747,6 @@ mod tests {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
-    /// A folder of the test's own.
-    fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     /// The names in `folder`, sorted.
     fn names(folder: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(folder)
@@ -813,7 +808,7 @@ mod tests {
     /// folder its names alone.
     #[test]
     fn a_member_appears_whole_only_once_its_batch_is_named() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let out = root.path().join("out");
         fs::create_dir_all(out.join("in"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -863,7 +858,7 @@ mod tests {
     /// left behind.
     #[test]
     fn a_name_taken_between_staging_and_naming_is_answered_by_the_conflict_policy() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let destination = Destination::open(root.path())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut batch = destination.batch(None);
@@ -920,7 +915,7 @@ mod tests {
     /// name stays, and the next start's sweep removes it and the mark.
     #[test]
     fn a_hidden_name_a_killed_extraction_left_is_swept_by_the_next_start() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let out = root.path().join("out");
         fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let marks_folder = root.path().join("register");
@@ -968,7 +963,7 @@ mod tests {
     /// refused and left.
     #[test]
     fn a_name_is_removed_unless_it_is_a_folder() {
-        let folder = scratch();
+        let folder = atomos_testkit::directory!();
         fs::create_dir(folder.path().join("inner"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         fs::write(folder.path().join("file"), "x")

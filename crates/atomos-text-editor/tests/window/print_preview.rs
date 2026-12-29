@@ -21,7 +21,7 @@ use atomos_text_editor::print::{self, Outcome, PAGE_SHOWN, Preview};
 use atomos_text_editor::window::Window;
 use gtk::{gdk, gsk};
 
-use super::{drained, of_type, page, said, scratch, until, window};
+use super::{drained, of_type, page, said, until, window};
 
 /// The tests of this part.
 pub(super) fn print_preview_tests() -> Vec<Test> {
@@ -240,7 +240,7 @@ fn leave_test(window: &Window, page: &Page) {
 /// 1", one of `L + 1` as "Page 1 of 2". The preview is the program's own
 /// widget, and no handler GTK runs only for a preview left to it ran.
 fn page_boundary() {
-    let output = scratch();
+    let output = atomos_testkit::directory!();
     let (window, page) = printing("");
     let pages_of = |count: usize| {
         page.document().set_text(&lines(count));

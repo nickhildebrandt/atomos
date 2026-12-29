@@ -285,7 +285,10 @@ fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_s
     // machines'. Oracle: the two environments the coordinator's ruling of
     // 2026-12-24 allows, and the line that names the one written.
     use atomos_compositor::drawing::SOFTWARE;
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let path = directory.path().join("drawing.env");
     let output = Run::new(PROGRAM)
         .args([OsStr::new("--drawing"), path.as_os_str()])
@@ -388,7 +391,13 @@ fn started_with(variables: &[(&str, &OsStr)]) -> Started {
 /// Sends SIGTERM to the program and waits for its end: whether it
 /// succeeded, what it said after its first line, and its runtime
 /// directory, kept to be looked into.
-fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
+fn stopped(
+    started: Started,
+) -> (
+    bool,
+    String,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
     signalled(&started, Signal::TERM);
     its_end(started)
 }
@@ -401,7 +410,13 @@ fn signalled(started: &Started, signal: Signal) {
 
 /// Waits for the program's end: whether it succeeded, what it said after
 /// its first line, and its runtime directory, kept to be looked into.
-fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
+fn its_end(
+    mut started: Started,
+) -> (
+    bool,
+    String,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
     let child = &mut started.child.0;
     assert!(
         run::ended(child, Timeout::Answer).expect("its end waited for"),
@@ -578,6 +593,8 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     // unit's confinement; systemd named the unit's own. The program binds
     // and serves in the unit's, and serves its interfaces on no bus but
     // the one its command line names -- none here.
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
     let session = atomos_testkit::shallow::directory("session").expect("a directory");
     let bus = Bus::start("compositor-session");
     let program = started_with(&[
@@ -834,7 +851,8 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
 /// Oracle: what systemd was told, in order.
 #[test]
 fn asked_to_stop_it_tells_systemd_it_stops_as_it_told_it_was_ready() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
     let program = started_with(&[("NOTIFY_SOCKET", notify.as_os_str())]);
@@ -849,7 +867,7 @@ fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside
     // Decision 0361: `--state` names the directory the windows' layouts
     // are kept in, read before any client. A record of another shape is
     // set aside and said, and the program serves.
-    let state = tempfile::tempdir().expect("a state directory");
+    let state = atomos_testkit::directory!();
     std::fs::write(state.path().join("windows.json"), b"{}").expect("written");
     let program = started_on(&[OsStr::new("--state"), state.path().as_os_str()], &[]);
     let before = program.before.clone();
@@ -876,7 +894,7 @@ fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside
 /// was, nothing made beside it.
 #[test]
 fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
-    let place = tempfile::tempdir().expect("a directory");
+    let place = atomos_testkit::directory!();
     let state = place.path().join("state");
     std::fs::write(&state, b"a file").expect("written");
     let program = started_on(&[OsStr::new("--state"), state.as_os_str()], &[]);
@@ -903,7 +921,10 @@ fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
 
 #[test]
 fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
-    let empty = tempfile::tempdir().expect("a directory of no themes");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let empty =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let program = started_with(&[("XCURSOR_PATH", empty.path().as_os_str())]);
     // Stopped first, so that a failed check leaves no program running.
     let before = program.before.clone();
@@ -1055,7 +1076,8 @@ fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
 
 #[test]
 fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started_on() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     // A file where the bus's socket is to be: no socket at all.
     let planted = directory.path().join("bus");
     std::fs::write(&planted, b"").expect("the file planted");
@@ -1443,14 +1465,27 @@ fn the_release_compositor_profile_is_the_release_one_unwinding() {
 /// The program started headless as a kiosk's, systemd's notification
 /// socket bound by the test: the program, the socket, and the directory
 /// the socket is in.
-fn started_as_kiosk() -> (Started, UnixDatagram, tempfile::TempDir) {
+fn started_as_kiosk() -> (
+    Started,
+    UnixDatagram,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
     started_as_watched_kiosk(None)
 }
 
 /// [`started_as_kiosk`], watched by systemd for `watchdog`'s microseconds
 /// (`WATCHDOG_USEC`) where it names some.
-fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, tempfile::TempDir) {
-    let directory = tempfile::tempdir().expect("a directory");
+fn started_as_watched_kiosk(
+    watchdog: Option<&str>,
+) -> (
+    Started,
+    UnixDatagram,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
     // Each datagram stamped with the moment the kernel queued it, asked
@@ -1934,8 +1969,10 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     // program -- a shell that executes it in its place keeps it --, the
     // program as the image lays it for its person, which the kernel starts
     // undumpable.
-    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let laid = atomos_testkit::directory!();
     let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = atomos_testkit::run::command("/bin/sh")
         .args([
@@ -1976,6 +2013,8 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
     // user -- this test -- can neither list its descriptors, nor open one
     // anew for writing, nor change one's mode through `/proc/<pid>/fd`,
     // which would let it write the record unlocked and kill the compositor.
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
     let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
     let path = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&path).expect("systemd's socket");
@@ -2067,6 +2106,8 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
     );
     for screen in [&["--headless"][..], &["--device", "/nonexistent/card0"]] {
         let runtime =
+            // A shallow directory: a socket in it is reached by its path (§5d
+            // rule 31).
             atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
         let output = Run::new(PROGRAM)
             .args(screen)
@@ -2109,6 +2150,8 @@ fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
     // closed). The session would start locked, but no change of its lock
     // could be written to the record systemd still holds -- a later unlock
     // and lock would leave it saying unlocked. The compositor does not run.
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let output = atomos_testkit::run::command("/bin/sh")
         .args([
@@ -2145,7 +2188,10 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     // could not take (here number 3, closed, named other than the record)
     // is said as a desktop's would be, at its start -- before its seat, on
     // a system bus nobody serves, ends it.
-    let directory = tempfile::tempdir().expect("a directory");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("compositor").expect("a directory of the test's own");
     let output = atomos_testkit::run::command("/bin/sh")
         .args([
             OsStr::new("-c"),
@@ -2196,7 +2242,7 @@ fn a_restart_s_record_is_out_of_the_person_s_reach_from_the_compositor_s_exec_on
     // Technique: state, the moment between exec and the program's first
     // step. Oracle: the kernel's ptrace access modes (`ptrace(2)`, "Ptrace
     // access mode checking"; `prctl(2)`, `PR_SET_DUMPABLE`).
-    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let laid = atomos_testkit::directory!();
     let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
     let record = holding(lock_record::LOCKED);
     let mut held = Held::start(&program, &record);
@@ -2226,7 +2272,7 @@ fn a_record_handed_to_a_compositor_its_person_could_reach_is_in_doubt_and_not_se
     // above 1 would refuse the memory and `pidfd_getfd(2)` whatever the
     // program's mode). Technique: breaker. Oracle: the kernel's ptrace
     // access modes, as above.
-    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let laid = atomos_testkit::directory!();
     let program = laid_for_the_person(laid.path(), 0o755);
     let record = holding(lock_record::LOCKED);
     let mut held = Held::start(&program, &record);
@@ -2271,7 +2317,7 @@ fn a_compositor_killed_before_its_first_step_is_followed_by_one_that_starts_lock
     // -- and the compositor systemd starts in its place, handed the same
     // record, starts locked. Technique: state transition, the kill in the
     // moment held open. Oracle: S3, a restart starts as the record says.
-    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let laid = atomos_testkit::directory!();
     let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
     let record = holding(lock_record::LOCKED);
     let mut held = Held::start(&program, &record);
@@ -2383,8 +2429,8 @@ struct Held {
     lines: BufReader<ChildStderr>,
     /// The named pipe's end the dynamic loader waits on, until it goes.
     pipe: Option<std::fs::File>,
-    _runtime: tempfile::TempDir,
-    _directory: tempfile::TempDir,
+    _runtime: atomos_syscall_process::temporary::TemporaryDirectory,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Held {

@@ -440,8 +440,7 @@ mod tests {
 
     #[test]
     fn a_state_older_than_the_file_s_is_dropped_and_a_newer_one_written() {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("windows");
         let last = Mutex::new(0);
         let wrote = |tabs, generation| {
@@ -460,8 +459,7 @@ mod tests {
 
     #[test]
     fn a_write_after_one_that_panicked_takes_its_turn_still() {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("windows");
         let last = Arc::new(Mutex::new(0));
         let held = Arc::clone(&last);
@@ -479,8 +477,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_leaves_the_file_s_state_as_it_was() {
-        let directory =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let directory = atomos_testkit::directory!();
         // The writer makes the directories it misses, but not one through a
         // file.
         let plain = directory.path().join("plain");

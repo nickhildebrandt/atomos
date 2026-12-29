@@ -625,7 +625,7 @@ mod tests {
     /// failed and no budget's.
     #[test]
     fn a_run_whose_table_cannot_be_read_fails_and_is_kept() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let within = Within {
             tier: Tier::Release,
             strict: false,
@@ -634,7 +634,11 @@ mod tests {
             driver: root.path().join("driver"),
             base: None,
         };
-        let unread = super::run(root.path(), tempfile::tempfile().expect("a log"), &within);
+        let unread = super::run(
+            root.path(),
+            atomos_syscall_process::temporary::unnamed_file().expect("a log"),
+            &within,
+        );
         assert!(
             matches!(&unread, Outcome::Failed(why) if why.starts_with("budgets: ci/budgets.tsv could not be read")),
             "{unread:?}"
@@ -657,7 +661,7 @@ mod tests {
     /// and is red, naming what ran, where none comes.
     #[test]
     fn the_stage_begins_only_on_a_quiet_machine_and_is_red_naming_what_ran() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let far = Instant::now() + Timeout::Answer.duration();
         listed(
             root.path(),
@@ -761,7 +765,7 @@ mod tests {
     /// every test it cannot judge a failure.
     #[test]
     fn each_budget_runs_alone_on_a_quiet_machine_and_one_not_judged_fails_the_stage() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let far = Instant::now() + Timeout::Start.duration();
         let own = std::env::current_exe().expect("this test's program");
         let unit = |program: &Path, target: &str| Unit {
@@ -858,7 +862,7 @@ mod tests {
     /// program past its end.
     #[test]
     fn a_budget_left_no_quiet_machine_or_no_time_fails_the_stage() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let units = vec![Unit {
             program: Path::new("/bin/false").to_owned(),
             directory: root.path().to_owned(),
@@ -911,8 +915,8 @@ mod tests {
     /// Oracle: the test programs cargo says it built.
     #[test]
     fn the_budgets_programs_are_built_as_the_stages_before_built_them() {
-        let root = tempfile::tempdir().expect("a directory");
-        let target = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
+        let target = atomos_testkit::directory!();
         let cargo = Program::cargo().env("CARGO_TARGET_DIR", target.path());
         let far = Instant::now() + Timeout::Build.duration();
         assert!(

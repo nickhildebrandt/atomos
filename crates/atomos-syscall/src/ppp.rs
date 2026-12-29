@@ -367,7 +367,10 @@ mod tests {
     fn a_call_on_a_descriptor_of_no_ppp_is_refused_by_the_kernel() {
         // What is not `/dev/ppp` -- a file, a pipe -- has none of PPP's
         // requests: the kernel answers `ENOTTY`, the call made.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("not-ppp");
         std::fs::write(&file, b"").expect("written");
         let file = file.to_str().expect("a path of UTF-8");
@@ -406,7 +409,10 @@ mod tests {
     fn a_number_no_int_holds_is_refused_before_any_call() {
         // The kernel keeps a channel's index and a unit's number as an
         // `int`: the largest is handed on, one more is refused here.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("not-ppp");
         std::fs::write(&file, b"").expect("written");
         let file = file.to_str().expect("UTF-8");
@@ -450,7 +456,10 @@ mod tests {
     /// Verifies: REQ-SYSCALL-4. Technique: partition. Oracle: observation.
     #[test]
     fn the_device_is_opened_closed_on_exec_and_waiting_as_asked() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("device");
         std::fs::write(&file, b"").expect("written");
         let file = file.to_str().expect("UTF-8");

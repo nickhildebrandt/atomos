@@ -1285,14 +1285,14 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
 /// The receiver of a machine, as the project made it: where the keyring
 /// gave it its key, and the pin an administrator's command holds it to.
 struct Receiving {
-    credentials: tempfile::TempDir,
+    credentials: atomos_syscall_process::temporary::TemporaryDirectory,
     pin: Pin,
 }
 
 impl Receiving {
     fn new() -> Self {
         let (key, public) = Identity::generated().expect("a key");
-        let credentials = tempfile::tempdir().expect("a directory");
+        let credentials = atomos_testkit::directory!();
         std::fs::write(credentials.path().join(RECEIVER_KEY), key.expose_secret()).expect("given");
         Self {
             credentials,

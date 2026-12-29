@@ -417,9 +417,8 @@ fn this_binary() -> PathBuf {
 /// which is this binary acting as `name` says. A hard link, never a copy
 /// (§5d rule 36).
 fn linked(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("answers-{}", std::process::id()))
-        .join(name);
+    let path =
+        atomos_testkit::kept_directory!(&format!("answers-{}", std::process::id())).join(name);
     if !path.exists() {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)
@@ -706,10 +705,7 @@ fn the_helper_s_descriptors_are_bounded_and_without_the_limit_they_are_not() -> 
 /// Verifies: R18.5, R22.52. Technique: breaker with control. Oracle:
 /// specification (`RLIMIT_FSIZE` of nought: `SIGXFSZ`).
 fn a_write_into_a_file_ends_the_helper_and_without_the_limit_it_is_written() -> Result<(), Failed> {
-    let directory = tempfile::Builder::new()
-        .prefix("answers-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .map_err(|error| atomos_error::said(&error))?;
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("written");
     let target = file.to_string_lossy().into_owned();
     let (said, ended) = run(&["limits", "write", &target]);

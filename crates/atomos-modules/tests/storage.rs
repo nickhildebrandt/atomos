@@ -239,10 +239,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     // (decision 0077) -- in a root of the test's own whose
     // accounts are the places' own: a directory made of its owner and mode,
     // and an owner the root does not know refused.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-owners-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let built = built_example("office/gw01.atomos.yaml");
     let owners = built.text(atomos_modules::storage::OWNERS);
@@ -325,10 +322,7 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
         &Recording::default(),
     );
     let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-places-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let uid = std::fs::metadata(root).expect("its owner").uid();
     // The rule as the image lays it, for the test's account in its root.
@@ -1387,10 +1381,7 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         (at("      - name: ada\n        path: /home/ada\n"), true),
         (at("      - name: homes\n        path: /home\n"), false),
     ] {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-homes-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let uid = std::fs::metadata(root).expect("its owner").uid();
         let mut files = Vec::new();

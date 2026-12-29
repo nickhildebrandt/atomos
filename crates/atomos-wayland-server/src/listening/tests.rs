@@ -18,7 +18,7 @@ use super::{ListeningSocket, Unheld};
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("wayland-1");
     let socket = ListeningSocket::bind(&path).expect("bound");
     assert!(path.exists());
@@ -51,7 +51,7 @@ fn a_name_is_held_by_one_server_and_free_again_once_it_ends() {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_socket_left_by_a_server_that_ended_is_replaced() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("wayland-2");
     // Bound and forgotten: its file stays, no lock holds it.
     drop(UnixListener::bind(&path).expect("bound"));
@@ -65,7 +65,7 @@ fn a_socket_left_by_a_server_that_ended_is_replaced() {
 /// `wl_socket_lock` appends `.lock` to the whole name).
 #[test]
 fn two_names_that_differ_in_their_extension_are_held_by_two_locks() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let first = ListeningSocket::bind(&directory.path().join("wayland.a")).expect("bound");
     let second = ListeningSocket::bind(&directory.path().join("wayland.b")).expect("bound too");
     assert!(directory.path().join("wayland.a.lock").exists());
@@ -76,7 +76,7 @@ fn two_names_that_differ_in_their_extension_are_held_by_two_locks() {
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
 #[test]
 fn a_directory_not_there_is_said_unwritable() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("gone").join("wayland-3");
     assert!(matches!(
         ListeningSocket::bind(&path),

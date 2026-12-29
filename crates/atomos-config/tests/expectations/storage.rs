@@ -6,20 +6,19 @@
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
-use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
 use super::{argv, built, check_of, decides, inside};
 
 /// One pool of two disks, a mirror by the table, with one dataset.
-const MIRRORED: &str = indoc! {"
-    pools:
-      - name: data
-        disks: 2
-        datasets:
-          - name: srv
-            path: /srv
-"};
+const MIRRORED: &str = concat!(
+    "pools:\n",
+    "  - name: data\n",
+    "    disks: 2\n",
+    "    datasets:\n",
+    "      - name: srv\n",
+    "        path: /srv\n",
+);
 
 #[test]
 fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
@@ -208,7 +207,7 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
         panic!("a yes or no: {:?}", imported.check);
     };
     assert!(argv[2].contains(RECORD), "{argv:?}");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let record = directory.path().join("pools.id");
     std::fs::write(&record, "other 18\ndata 17\n").expect("written");
     let held = Check::CommandSucceeds {
@@ -391,14 +390,14 @@ fn an_encrypted_pool_s_key_is_claimed_written_nowhere() {
 
 #[test]
 fn a_dataset_claims_both_its_filesystem_and_its_identity() {
-    let expectations = claims(indoc! {"
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    let expectations = claims(concat!(
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
     // Of the filesystem seen there, mounted last: one laid over the dataset
     // hides it. Its whole name: `data/srv` is not `data/srv_old`.
     let mounted = inside(&check_of(&expectations, "storage:mounted/srv")).clone();
@@ -670,15 +669,15 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
     // The pool's own claims and the journal's on it: built, on any target, since the machine
     // creates the pool at its first start (Q-370) -- and where the pool is
     // encrypted and its keys are in a vault a TPM opens (decision 0258).
-    let source = indoc! {"
-        target: installation
-        pools:
-          - name: data
-            disks: 1
-            datasets:
-              - name: srv
-                path: /srv
-    "};
+    let source = concat!(
+        "target: installation\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 1\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    );
     let vm = source
         .replace("target: installation", "target: vm")
         .replace("disks: 1\n", "disks: 1\n    capacity: 8GiB\n");
@@ -728,34 +727,34 @@ fn a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset() {
 /// An encrypted first pool, its dataset's key the vault's and its own two --
 /// the journal's and the device vault's -- the early key's (Q-399); and a
 /// second pool encrypted beside it.
-const EARLY: &str = indoc! {"
-    vault:
-      unlock: passphrase
-    pools:
-      - name: data
-        disks: 1
-        encrypted: true
-        datasets:
-          - name: srv
-            path: /srv
-      - name: safe
-        disks: 1
-        encrypted: true
-        datasets:
-          - name: papers
-            path: /var/papers
-"};
+const EARLY: &str = concat!(
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "pools:\n",
+    "  - name: data\n",
+    "    disks: 1\n",
+    "    encrypted: true\n",
+    "    datasets:\n",
+    "      - name: srv\n",
+    "        path: /srv\n",
+    "  - name: safe\n",
+    "    disks: 1\n",
+    "    encrypted: true\n",
+    "    datasets:\n",
+    "      - name: papers\n",
+    "        path: /var/papers\n",
+);
 
 /// The blocks of a project whose network `lan` hands out addresses: Kea's
 /// leases, which the first pool keeps (decision 0094).
-const LEASED: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: lan
-        range: 192.168.10.0/24
-        vlan: 10
-        dhcp: 192.168.10.100-192.168.10.200
-"};
+const LEASED: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: lan\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+    "    dhcp: 192.168.10.100-192.168.10.200\n",
+);
 
 /// Every claim the machine `gw` of `source` is asked where it serves
 /// [`LEASED`]'s network too, and keeps state on its first pool.
@@ -773,10 +772,7 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-early-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     for (tool, script) in tools {
         atomos_testkit::executable::write(
@@ -1305,10 +1301,7 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
 fn a_mode_is_claimed_as_stat_says_it() {
     // The mode as stat says it is the mode as the claim writes it: the
     // setgid bit in front, no nought before it.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-owned-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     std::fs::set_permissions(
         directory.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o2755),

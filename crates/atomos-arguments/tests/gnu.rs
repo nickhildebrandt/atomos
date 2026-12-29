@@ -157,7 +157,10 @@ fn words_of(flag: &Flag) -> Vec<Vec<u8>> {
 #[test]
 #[ignore = "an oracle: needs ls cp, and the mechanism stage runs it"]
 fn a_value_is_taken_or_refused_as_gnu_s_own_programs_take_or_refuse_it() {
-    let place = tempfile::TempDir::new().expect("a directory of the test's own");
+    let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let directory = place.path();
     let source = directory.join("source");
     std::fs::write(&source, b"copied").expect("a file to copy");

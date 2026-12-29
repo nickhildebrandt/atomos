@@ -63,9 +63,8 @@ fn providing(rest: &str) -> String {
     )
 }
 
-/// A list of pools under `pools`. The body is written unindented --
-/// `indoc!` strips the common prefix anyway -- and the indentation the YAML
-/// needs is added here.
+/// A list of pools under `pools`. The body is written from its first column,
+/// and the indentation the YAML needs is added here.
 fn pool(body: &str) -> String {
     let mut indented = String::new();
     for line in body.lines().filter(|l| !l.trim().is_empty()) {

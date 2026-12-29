@@ -93,7 +93,10 @@ fn bound(directory: &std::path::Path) -> Result<(OwnedFd, OwnedFd, SocketAddrUni
 /// the datagram's whole length returned (archreview-r28 Q2-1, r20 H-1).
 fn a_datagram_cut_to_the_buffer_is_said_cut_with_and_without_asking_its_length()
 -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     let (receiver, sender, name) = bound(directory.path())?;
     let message = [7_u8; 64];
     let mut buffer = [0_u8; 16];
@@ -142,7 +145,10 @@ fn the_most_descriptors_a_message_carries_come_beside_the_sender_s_credentials()
 /// iterator's contract that an error is yielded once and ends the reading
 /// (archreview-r28 Q2-6).
 fn a_removed_directory_is_read_as_one_error() -> Result<(), Failed> {
-    let gone = tempfile::tempdir().map_err(|error| said(&error))?;
+    let gone = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     let opened = OwnedFd::from(std::fs::File::open(gone.path()).map_err(|error| said(&error))?);
     drop(gone);
     let read: Vec<_> = Dir::read_from(&opened)

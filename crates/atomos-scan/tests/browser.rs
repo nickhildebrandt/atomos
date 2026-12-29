@@ -243,7 +243,7 @@ fn an_acknowledgement_of_a_browser_behind_lapses_with_its_maker_s_next_milestone
 /// 157.0.8103.38 came out 44 days before 159.0.8154.112.
 #[test]
 fn an_image_holding_chromium_is_held_to_google_s_releases_through_the_scan_s_fetch() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let bill = br#"{"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,

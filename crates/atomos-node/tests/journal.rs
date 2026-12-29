@@ -308,10 +308,7 @@ fn file_compared(path: &Path) -> usize {
 #[test]
 #[ignore = "an oracle: needs the pinned journalctl, systemd-journald, systemd-cat and logger, unshare and timeout, and the mechanism stage runs it"]
 fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
-    let scratch = tempfile::Builder::new()
-        .prefix("atomos-node-journal-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let scratch = atomos_testkit::directory!();
     for (index, asked) in [
         Asked {
             compact: true,

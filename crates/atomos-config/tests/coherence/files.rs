@@ -3,20 +3,18 @@
 //! Files copied against each other, the mount points, and what the image
 //! generates.
 
-use indoc::indoc;
-
 use super::accepts;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid};
 
 #[test]
 fn two_copies_to_one_destination_are_rejected() {
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./a
-            to: /etc/motd
-          - from: ./b
-            to: /etc/motd
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /etc/motd\n",
+        "  - from: ./b\n",
+        "    to: /etc/motd\n",
+    ));
     assert_eq!(c.primary.field, "files.to");
     assert_eq!(c.related.len(), 1);
 }
@@ -25,17 +23,17 @@ fn two_copies_to_one_destination_are_rejected() {
 fn a_file_written_under_a_mount_point_is_rejected() {
     // The copy succeeds, the mount covers it, and the running system never
     // sees the file. Nothing fails; the file is simply not there.
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./config
-            to: /srv/app/config
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./config\n",
+        "    to: /srv/app/config\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
     assert!(c.problem.contains("covered by a mount"), "{}", c.problem);
     assert_eq!(c.related[0].field, "pools.datasets.path");
 }
@@ -63,11 +61,11 @@ fn a_copy_that_fights_a_generated_file_is_rejected() {
 fn a_copy_fighting_a_file_every_image_has_is_still_rejected() {
     // /etc/nftables.conf is written whatever the file says, so there is no
     // line to point at -- and the report says so rather than inventing one.
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./rules
-            to: /etc/nftables.conf
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./rules\n",
+        "    to: /etc/nftables.conf\n",
+    ));
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
 }
 
@@ -93,25 +91,25 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
 /// remedy per cause).
 #[test]
 fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
-    let identity = expect_contradiction(indoc! {"
-        files:
-          - from: ./x
-            to: /srv/media/x
-        mounts:
-          - path: /srv/media
-            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
-    "});
-    let dataset = expect_contradiction(indoc! {"
-        files:
-          - from: ./x
-            to: /srv/media/x
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: media
-                path: /srv/media
-    "});
+    let identity = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./x\n",
+        "    to: /srv/media/x\n",
+        "mounts:\n",
+        "  - path: /srv/media\n",
+        "    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n",
+    ));
+    let dataset = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./x\n",
+        "    to: /srv/media/x\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: media\n",
+        "        path: /srv/media\n",
+    ));
     let kernel = expect_contradiction("files:\n  - from: ./x\n    to: /run/x\n");
     for (refused, field, remedy) in [
         (
@@ -141,14 +139,14 @@ fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
     }
     // Beside a mount, not under it: nothing covers the copy.
     accepts("files:\n  - from: ./x\n    to: /runx\n");
-    accepts(indoc! {"
-        files:
-          - from: ./x
-            to: /srv/mediax
-        mounts:
-          - path: /srv/media
-            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./x\n",
+        "    to: /srv/mediax\n",
+        "mounts:\n",
+        "  - path: /srv/media\n",
+        "    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n",
+    ));
 }
 
 /// Verifies: REQ-RESOURCE-1. Technique: metamorphic, two spellings of one
@@ -157,15 +155,15 @@ fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
 /// them are two claims on one path, a contradiction).
 #[test]
 fn two_copies_to_one_file_by_two_spellings_are_two_copies_to_it() {
-    let c = expect_contradiction(indoc! {"
-        files:
-          - from: ./a
-            to: /bin/tool
-            mode: '0755'
-          - from: ./b
-            to: /usr/bin/tool
-            mode: '0755'
-    "});
+    let c = expect_contradiction(concat!(
+        "files:\n",
+        "  - from: ./a\n",
+        "    to: /bin/tool\n",
+        "    mode: '0755'\n",
+        "  - from: ./b\n",
+        "    to: /usr/bin/tool\n",
+        "    mode: '0755'\n",
+    ));
     assert!(c.problem.starts_with("two files are copied to"), "{c:?}");
     assert_eq!(c.related.len(), 1);
 }
@@ -190,16 +188,16 @@ fn a_copy_that_replaces_atomos_s_file_of_the_locked_core_is_refused() {
 
 #[test]
 fn an_ordinary_file_copy_is_accepted() {
-    accepts(indoc! {"
-        files:
-          - from: ./motd
-            to: /etc/motd
-          - from: ./notice.issue
-            to: /etc/issue.d/notice.issue
-            mode: \"0644\"
-            owner: root
-            group: root
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./motd\n",
+        "    to: /etc/motd\n",
+        "  - from: ./notice.issue\n",
+        "    to: /etc/issue.d/notice.issue\n",
+        "    mode: \"0644\"\n",
+        "    owner: root\n",
+        "    group: root\n",
+    ));
 }
 
 #[test]
@@ -234,17 +232,17 @@ fn the_machine_s_name_for_a_person_is_the_description_s_where_there_is_one() {
 fn a_file_outside_every_mount_point_is_accepted() {
     // The mount check has to let the ordinary case through: a file in /etc
     // alongside a pool mounted at /srv.
-    accepts(indoc! {"
-        files:
-          - from: ./motd
-            to: /etc/motd
-        pools:
-          - name: data
-            disks: 2
-            datasets:
-              - name: srv
-                path: /srv
-    "});
+    accepts(concat!(
+        "files:\n",
+        "  - from: ./motd\n",
+        "    to: /etc/motd\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    disks: 2\n",
+        "    datasets:\n",
+        "      - name: srv\n",
+        "        path: /srv\n",
+    ));
 }
 
 #[test]

@@ -366,14 +366,6 @@ mod tests {
     use super::{JournalKey, Keyring, Refusal, checked};
     use crate::Error;
 
-    /// A state directory of the test's own.
-    fn state() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-edit-key-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// What is in `directory`, by name, in order.
     fn names(directory: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(directory)
@@ -397,7 +389,7 @@ mod tests {
 
     #[test]
     fn the_key_is_made_once_private_and_read_back_the_same() {
-        let state = state();
+        let state = atomos_testkit::directory!();
         let file = state.path().join("state/atomos/journal.key");
         let keyring = Keyring::at(file.clone());
         // Nothing there: no key, and none made by asking.
@@ -430,7 +422,7 @@ mod tests {
 
     #[test]
     fn a_key_made_second_is_not_the_key_and_leaves_nothing() {
-        let state = state();
+        let state = atomos_testkit::directory!();
         let keyring = Keyring::at(state.path().join("atomos/journal.key"));
         let first = keyring.made().expect("made");
         let second = JournalKey::generated().expect("a key");
@@ -444,7 +436,7 @@ mod tests {
 
     #[test]
     fn a_key_that_is_not_the_user_s_alone_is_refused_named() {
-        let state = state();
+        let state = atomos_testkit::directory!();
         let directory = state.path().join("atomos");
         let file = directory.join("journal.key");
         let keyring = Keyring::at(file.clone());
@@ -511,7 +503,7 @@ mod tests {
     fn a_key_another_user_owns_is_refused() {
         // Its directory: root's own where the test runs as somebody else;
         // where it runs as root, one given to nobody.
-        let state = state();
+        let state = atomos_testkit::directory!();
         let running = atomos_syscall::process::geteuid().as_raw();
         let path = if running == 0 {
             let path = state.path().join("given");
@@ -558,7 +550,7 @@ mod tests {
 
     #[test]
     fn a_key_that_cannot_be_read_or_made_is_said() {
-        let state = state();
+        let state = atomos_testkit::directory!();
         // Its directory below a file.
         let file = state.path().join("file");
         std::fs::write(&file, "x").expect("written");
@@ -699,7 +691,7 @@ mod tests {
 
     #[test]
     fn commands_that_make_the_key_at_once_end_with_one() {
-        let state = state();
+        let state = atomos_testkit::directory!();
         let mut makers: Vec<std::process::Child> = (0..8)
             .map(|_| {
                 atomos_testkit::run::command(std::env::current_exe().expect("a test"))

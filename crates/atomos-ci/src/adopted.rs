@@ -1171,7 +1171,7 @@ mod tests {
         /// audit, and other kinds follow nothing adopted).
         #[test]
         fn the_register_is_derived_from_the_adopted_crates_manifests() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             whole(root);
             written(
@@ -1241,7 +1241,7 @@ mod tests {
         /// question is unanswered, and no member is left out of the register).
         #[test]
         fn a_record_that_cannot_be_read_is_an_error_not_a_verdict() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             let unread = register(root).expect_err("no members");
             assert!(
@@ -1257,7 +1257,7 @@ mod tests {
             );
             // A member whose manifest cannot be read -- here a directory in
             // its place -- is an error, never a crate left out.
-            let other = tempfile::tempdir().expect("a directory of the test's own");
+            let other = atomos_testkit::directory!();
             std::fs::create_dir_all(other.path().join("crates/atomos-z/Cargo.toml")).expect("made");
             let unread = register(other.path()).expect_err("a manifest unread");
             assert!(
@@ -2007,7 +2007,7 @@ mod tests {
         /// cargo's.
         #[test]
         fn a_version_whose_index_entry_the_snapshot_does_not_keep_is_named_unjudged() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let index = directory.path();
             let kept = "index/index.crates.io-1949cf8c6b5b557f/.cache";
             let other = "index/index.crates.io-0000000000000000/.cache";
@@ -2114,7 +2114,7 @@ mod tests {
                     .to_owned(),
             ));
             assert_eq!(unjudged(&adoptions, None), no_snapshot);
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             // The release followed kept, in cargo's layout; smithay's 0.7.0 never asked.
             written(
                 directory.path(),
@@ -2165,7 +2165,7 @@ mod tests {
         /// that changes the adopting crate; each other case says why not.
         #[test]
         fn a_commit_holds_only_in_the_history_up_to_head_and_changing_the_crate() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             atomos_testkit::repository::made(root, &["-b", "main"]);
             std::fs::create_dir_all(root.join("crates/atomos-a")).expect("made");
@@ -2280,7 +2280,7 @@ mod tests {
                     )
                 );
             }
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             for name in ["", "../x", "Wayland"] {
                 let refused = super::super::compared(
                     directory.path(),
@@ -2310,7 +2310,7 @@ mod tests {
         /// error -- through the driver's own entry, as the stage starts it.
         #[test]
         fn the_command_answers_each_question_with_its_status() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             let at = root.display().to_string();
             let at = at.as_str();
@@ -2409,7 +2409,7 @@ mod tests {
         /// the tree's own history: a fix in no repository fails.
         #[test]
         fn the_advisories_are_judged_against_the_tree_s_own_history() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             whole(root);
             written(

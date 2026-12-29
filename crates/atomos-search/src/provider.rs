@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn a_result_set_is_the_index_s_best_names_as_identifiers() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         std::fs::create_dir(home.path().join("Music")).expect("made");
         std::fs::write(home.path().join("Music/Caf\u{e9} del mar.flac"), b"").expect("written");
         std::fs::write(home.path().join("cafe.txt"), b"").expect("written");

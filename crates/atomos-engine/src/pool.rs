@@ -383,13 +383,6 @@ mod tests {
     use crate::manifest::digest;
     use crate::upstream::Unfetched;
 
-    fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-pool-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     fn package(name: &str, bytes: &[u8]) -> Package {
         Package {
             path: format!("debian/pool/main/{name}_1_amd64.deb"),
@@ -440,7 +433,7 @@ mod tests {
 
     #[test]
     fn a_package_is_fetched_once_kept_by_its_hash_and_handed_over_by_its_name() {
-        let temporary = directory("once");
+        let temporary = atomos_testkit::directory!();
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir(&archives).expect("apt's archives");
         let libc = package("libc6", b"a library");
@@ -508,7 +501,7 @@ mod tests {
 
     #[test]
     fn a_kept_file_that_is_not_its_package_is_fetched_again() {
-        let temporary = directory("again");
+        let temporary = atomos_testkit::directory!();
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir_all(&pool).expect("the pool");
         std::fs::create_dir(&archives).expect("apt's archives");
@@ -553,7 +546,7 @@ mod tests {
     fn a_steps_packages_are_fetched_at_once_by_the_scheduler_and_each_handed_over() {
         use atomos_testkit::hosted::{Fault, Hosted};
 
-        let temporary = directory("several");
+        let temporary = atomos_testkit::directory!();
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir(&archives).expect("apt's archives");
         let host = Hosted::start();
@@ -607,7 +600,7 @@ mod tests {
 
     #[test]
     fn the_first_package_that_cannot_be_had_is_the_answer_and_nothing_wrong_is_kept() {
-        let temporary = directory("refused");
+        let temporary = atomos_testkit::directory!();
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir(&archives).expect("apt's archives");
         let good = package("good", b"good bytes");
@@ -660,7 +653,7 @@ mod tests {
     fn a_package_no_place_has_names_every_place_asked_and_a_failure_ends_the_asking() {
         use super::Fetcher as _;
 
-        let temporary = directory("nowhere");
+        let temporary = atomos_testkit::directory!();
         let asked = Mutex::new(Vec::new());
         let missing = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
             asked.lock().expect("held by nobody").push(url.to_owned());
@@ -703,7 +696,7 @@ mod tests {
 
     #[test]
     fn a_hash_or_a_name_that_could_leave_its_directory_is_refused_before_it_is_fetched() {
-        let temporary = directory("unnameable");
+        let temporary = atomos_testkit::directory!();
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir(&archives).expect("apt's archives");
         let good = package("good", b"good bytes");
@@ -752,7 +745,7 @@ mod tests {
     fn a_pool_or_archives_that_cannot_be_written_names_the_path() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let temporary = directory("unwritable");
+        let temporary = atomos_testkit::directory!();
         let good = package("good", b"good bytes");
         let archive = Archive::serving(&[(&good, b"good bytes")]);
         let download = |url: &str, size: u64| archive.download(url, size);
@@ -804,7 +797,7 @@ mod tests {
     fn what_is_in_the_way_goes_and_what_is_handed_over_is_the_builds_own() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let temporary = directory("hand");
+        let temporary = atomos_testkit::directory!();
         let kept = temporary.path().join("kept.deb");
         std::fs::write(&kept, b"the package").expect("kept");
         let copy = |handed: &Path| {

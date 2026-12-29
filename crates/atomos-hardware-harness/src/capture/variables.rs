@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn a_boot_entry_is_kept_without_its_partition_s_guid_and_a_database_as_it_is() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let attributes = 7_u32.to_le_bytes();
         let with = |data: &[u8]| {
             let mut bytes = attributes.to_vec();
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn entries_without_identifiers_and_a_variable_that_cannot_be_read_are_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = firmware(
             directory.path(),
             &[(format!("Boot0001-{GLOBAL}"), entry("atomos", [0x22; 16]))],
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_efi_variables_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(
             &Machine::under(directory.path()),
             &Check::of(&[]).expect("searchable"),

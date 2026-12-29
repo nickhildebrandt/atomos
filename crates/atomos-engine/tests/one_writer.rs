@@ -148,10 +148,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     );
 
     // The first step kept, the second not: a warm build of the same plan.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-one-writer-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let workspace = temporary.path();
     let cache = Cache::at(workspace).expect("a usable cache");
     let registry = two_on_one_path(Touch::Write);
@@ -362,10 +359,7 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-one-dir-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let workspace = temporary.path();
     let cache = Cache::at(workspace).expect("a usable cache");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
@@ -512,10 +506,7 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
 fn and_a_step_from_the_cache_says_the_same() {
     // The layer marks which of its paths the module wrote, so the second
     // writer is refused warm as it is cold.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-one-writer-installs-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let workspace = temporary.path();
     let cache = Cache::at(workspace).expect("a usable cache");
     let registry = after_the_installing_one("/etc/ours");

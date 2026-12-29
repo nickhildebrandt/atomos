@@ -961,7 +961,7 @@ mod tests {
     /// times finer than the guard needs, and the probe's file is gone after.
     #[test]
     fn a_file_system_of_the_kernel_s_clock_is_measured_fine_enough() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let measured = granularity_of(directory.path())
             .expect("measured")
             .expect("samples");
@@ -1075,10 +1075,7 @@ mod tests {
     /// and where a namespace is refused, never taken for absent.
     #[test]
     fn a_file_of_the_machine_s_that_could_not_be_read_is_said_never_taken_for_absent() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-machine-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let work = root.join("work");
         std::fs::create_dir_all(&work).expect("the work directory");
@@ -1455,7 +1452,7 @@ mod tests {
     /// file system as statfs(2) says it.
     #[test]
     fn this_machine_is_read_with_its_kernel_and_the_work_file_system() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let read = Machine::read(directory.path());
         let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("release");
         let mut parts = release.trim().split(['.', '-']);

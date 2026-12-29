@@ -134,7 +134,7 @@ mod tests {
     /// nothing made where they would have gone.
     #[test]
     fn a_place_that_is_not_there_copies_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let into = directory.path().join("records");
         super::copied(&directory.path().join("not-there"), &into);
         assert!(!into.exists());

@@ -27,8 +27,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # Every second the grammar can name, printed and read back (§7).
 proptest = { workspace = true }
-# The backup's files laid out in a folder of a test's own.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

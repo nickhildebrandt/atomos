@@ -1554,11 +1554,13 @@ mod tests {
         .expect("a project");
     }
 
-    fn a_project_s_vault() -> (tempfile::TempDir, PathBuf, Asking, PrivateKey) {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-machine-vault-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn a_project_s_vault() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        PathBuf,
+        Asking,
+        PrivateKey,
+    ) {
+        let temporary = atomos_testkit::directory!();
         let project = temporary.path().join("atomos.project.yaml");
         a_project_s_file(&project);
         let key = PrivateKey::generate().expect("a key");
@@ -2148,10 +2150,7 @@ mod tests {
 
     #[test]
     fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-vault-shadow-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let path = at.path().join("vault");
         let own = SecretBox::new(Box::from("the machine's own passphrase"));
         let mut made = Vault::create(&own, Cost::DEFAULT).expect("a vault");
@@ -2169,10 +2168,7 @@ mod tests {
 
     #[test]
     fn a_vault_not_there_or_damaged_is_said_by_its_file() {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-vault-unread-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let project = at.path().join("atomos.project.yaml");
         let asking = Asking::holding(PrivateKey::generate().expect("a key"));
         let said = format!(
@@ -2188,7 +2184,7 @@ mod tests {
 
     #[test]
     fn a_vault_that_cannot_be_read_is_named_before_any_passphrase_is_tried() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let missing = at.path().join("atomos.project.vault");
         let refused = super::open(&missing, &SecretBox::new(Box::from("unused")))
             .expect_err("nothing to open");
@@ -2209,7 +2205,7 @@ mod tests {
         // `atomos vault init` refuses a project without an owner, whose
         // first `atomos admin init` admits and makes the vault; a file of
         // its own has no administrators to admit.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let file = at.path().join("gw.atomos.yaml");
         assert_eq!(
             made_by(&file, None),

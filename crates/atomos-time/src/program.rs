@@ -1363,7 +1363,7 @@ mod tests {
         // Decision 0295: a boot never recorded set is dated by the first
         // record that follows it in its sequence; its removal says both its
         // own stamp and that record's moment, the one it was judged by.
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("system@never-set.journal");
         std::fs::write(&path, b"").expect("written");
         let expired = crate::retention::Expired {
@@ -1386,7 +1386,7 @@ mod tests {
         // by the time service's record after the next file of its kind;
         // its removal says the moment its name gives and that it was not
         // judged by that, but by the record.
-        let directory = tempfile::TempDir::new().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("system@damaged.journal");
         std::fs::write(&path, b"no journal at all").expect("written");
         let expired = crate::retention::Expired {

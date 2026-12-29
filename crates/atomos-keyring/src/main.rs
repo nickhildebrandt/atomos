@@ -1167,6 +1167,7 @@ mod tests {
     use atomos_keyring::early;
     use atomos_keyring::state::Cause;
     use atomos_secret::{SecretBox, SecretString};
+    use atomos_testkit::shallow;
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
@@ -1177,11 +1178,8 @@ mod tests {
         told,
     };
 
-    /// A directory of the test's own, shallow (§5d rule 31): the program's
-    /// sockets are reached by their paths in it.
-    fn directory() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("keyring-main").expect("a directory of the test's own")
-    }
+    // Each test's directory is a shallow one (§5d rule 31): the program's
+    // sockets are reached by their paths in it.
 
     /// A keyring at `socket` that answers one hand-over with `answer`, and
     /// gives back what it was handed.
@@ -1211,7 +1209,7 @@ mod tests {
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let (file, public) = made(at.path());
@@ -1229,7 +1227,7 @@ mod tests {
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
         use std::os::unix::fs::PermissionsExt as _;
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let made_in = at.path().join("made");
@@ -1254,7 +1252,7 @@ mod tests {
     #[test]
     fn a_refused_file_stays_and_the_hand_over_fails() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "refused: no unit keeps it\n");
         let (file, public) = made(at.path());
@@ -1273,7 +1271,7 @@ mod tests {
     #[test]
     fn nothing_is_handed_over_from_a_file_that_is_not_there_or_to_a_keyring_that_is_not() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let socket = at.path().join("keep");
         let absent = at.path().join("absent");
         assert_eq!(
@@ -1321,7 +1319,7 @@ mod tests {
 
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         assert!(tables(&at.path().join("absent")).expect("none").is_empty());
         std::fs::write(at.path().join("10-comments"), "# nothing\n").expect("written");
         assert!(tables(at.path()).expect("a table").is_empty());
@@ -1344,7 +1342,7 @@ mod tests {
         // Q-266: the periods are the configuration's to say, read once
         // before the vault opens. Technique: state of the file -- none,
         // short, refused. Oracle: the configuration's format.
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let file = at.path().join("keyring.yaml");
         let mut heard = Recording::default();
         assert_eq!(
@@ -1640,7 +1638,7 @@ mod tests {
         // itself, and the unlock key in it opens the vault as it is;
         // nothing else opens it, and nobody is asked (Q-484).
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock) = written_with("right");
         let status = |_: &str| {};
         let early = at.path().join("no-early-unit");
@@ -1808,7 +1806,7 @@ mod tests {
     )]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock) = written_with("right");
         let (device, _) = by_passphrase_installed(&written, &unlock, 5);
         let wrapped = || by_passphrase_installed(&written, &unlock, 5).1;
@@ -1958,7 +1956,7 @@ mod tests {
     /// counted by `Vault::names`.
     #[test]
     fn the_vault_written_at_its_path_opens_or_is_a_cause_and_an_unnamed_way_a_failure() {
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock) = written_with("right");
         let wrapped = || by_passphrase_installed(&written, &unlock, 5).1;
         let vault = at.path().join("vault");
@@ -2047,7 +2045,7 @@ mod tests {
         // and a person's passphrase reach -- at every start and at the
         // first alike (Q-370).
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock) = written_with("right");
         let vault = at.path().join("vault");
         std::fs::write(&vault, &written).expect("written");
@@ -2143,7 +2141,7 @@ mod tests {
     #[test]
     fn the_early_unit_derives_nothing_where_the_vault_does_not_open() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right\n");
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
@@ -2257,7 +2255,7 @@ mod tests {
 
     #[test]
     fn the_password_agents_answer_or_withdraw_the_question_asked() {
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let questions = at.path().join("questions");
         std::fs::create_dir(&questions).expect("made");
         let asking = crate::ask::question("de", "intranet");
@@ -2334,7 +2332,7 @@ mod tests {
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let mut heard = Recording::default();
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right");
         let (opened, none) = (
             tpm_opening(Some(installed(&written, &unlock))),
@@ -2479,7 +2477,7 @@ mod tests {
 
     #[test]
     fn the_early_unit_gives_the_key_and_the_unlock_key_once_each_and_ends() {
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let socket = at.path().join("give");
         let (written, unlock) = written_with("right");
         let key = Vault::open_with(&written, UnlockKey::unsealed(&bytes(&unlock)).expect("32"))
@@ -2594,7 +2592,7 @@ mod tests {
     #[test]
     fn the_gate_opens_where_the_keyring_gives_secrets_and_fails_where_the_version_may_be_at_fault()
     {
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (give, measured) = (at.path().join("give"), at.path().join("measured"));
         assert_eq!(
             opened(&give, &measured, &mut Recording::default()),
@@ -2779,7 +2777,7 @@ mod tests {
     #[test]
     fn a_shut_vault_s_keyring_refuses_what_it_is_handed_and_marks_the_machine_s_cause_alone() {
         use atomos_keyring::keep;
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
         let mut said = Recording::default();
         let status = degraded(&Cause::NoCredential, (&keeping, &measured), &mut said).expect("up");
@@ -2834,7 +2832,7 @@ mod tests {
         use atomos_keyring::networkmanager::Secrets;
         use atomos_namespace::{ReverseDomainName, Standard};
         use atomos_testkit::bus::{Bus, Service, answer};
-        let at = directory();
+        let at = shallow::directory("keyring-main").expect("a directory of the test's own");
         let table = at.path().join("secrets");
         std::fs::write(
             &table,

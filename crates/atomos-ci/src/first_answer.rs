@@ -1530,7 +1530,7 @@ mod tests {
         );
         // The late program's log read from its file, and none where it is
         // gone.
-        let kept = tempfile::tempdir().expect("a directory of the test's own");
+        let kept = atomos_testkit::directory!();
         let named = kept.path().join("0.1.program");
         std::fs::write(&named, "test a::c ... ").expect("written");
         assert_eq!(
@@ -1691,7 +1691,7 @@ mod tests {
     /// quarantine, or passed, is no red.
     #[test]
     fn each_red_test_is_said_with_its_class_and_its_repetition() {
-        let run = tempfile::tempdir().expect("a directory of the test's own");
+        let run = atomos_testkit::directory!();
         let mut unnamed = judged("-", "a", Some(Class::Unnamed), None);
         unnamed.test = None;
         let mut passed = judged("a::passed", "a", None, None);

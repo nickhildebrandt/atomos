@@ -2179,10 +2179,7 @@ mod tests {
 
     #[test]
     fn what_was_handed_is_read_and_the_dhcp_client_s_scripts_written_only_then() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-handed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let (from, run, packing) = (
             temporary.path().join("handed"),
             temporary.path().join("run"),
@@ -2249,10 +2246,7 @@ mod tests {
         // handed what it asks and what that asking came to, and handed what
         // does not unpack, which fails without asking anything.
         use super::probed;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-probed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let (from, run, packing) = (
             temporary.path().join("handed"),
             temporary.path().join("run"),
@@ -2293,10 +2287,7 @@ mod tests {
         // claims, it is the prober's failure, naming the file. Technique:
         // one fault each, in a required file and in one that may be left
         // out. Oracle: the error's words.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-unhanded-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let (from, run, packing) = (
             temporary.path().join("handed"),
             temporary.path().join("run"),
@@ -2350,7 +2341,7 @@ mod tests {
     fn a_request_s_content_is_written_whole_or_refused_as_the_line_says() {
         use super::Carried;
 
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("body");
         assert_eq!(carried(("-", "-", "-"), &file), Ok(Carried::Nothing));
         let encoded = atomos_cryptography::base64::encode(b"{\"offset\": 0.25}\n\xff");

@@ -165,10 +165,7 @@ fn links_of(image: &Rootfs) -> BTreeMap<String, String> {
 /// What `systemctl --root preset-all` leaves of `image`'s links, and what
 /// atomos's evaluation leaves of them over every unit the tree has.
 fn both(image: Rootfs) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-presets-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     on_disk(&image, temporary.path());
     let out = atomos_testkit::run::command("systemctl")
         .arg(format!("--root={}", temporary.path().display()))
@@ -267,10 +264,7 @@ const EXAMPLE_MACHINES: [&str; 4] = [
 fn systemctl_presets_change_nothing_of_the_example_machines_images() {
     for machine in EXAMPLE_MACHINES {
         let built = common::built_example(machine);
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-presets-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // What systemd reads of units and presets, and nothing else.
         let read = [
             "etc/systemd/system/",

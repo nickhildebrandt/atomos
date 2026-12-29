@@ -95,9 +95,6 @@ atomos-testkit = { workspace = true }
 # A transcript's bytes, kept as hexadecimal text.
 hex = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

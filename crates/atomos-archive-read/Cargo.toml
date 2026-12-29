@@ -57,9 +57,6 @@ atomos-error = { workspace = true }
 # 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the

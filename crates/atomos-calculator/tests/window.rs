@@ -1223,15 +1223,6 @@ fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> 
         .unwrap_or_else(|| panic!("no {identifier}"))
 }
 
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// Runs the main context until a toast of the window says `words`, a
 /// start's timeout at most.
 fn toasted(window: &Window, words: &str) {

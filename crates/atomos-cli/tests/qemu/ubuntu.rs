@@ -743,8 +743,8 @@ fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -
 /// where it is not -- by the engine's own scheduler, held to its size and
 /// its SHA-256 on the way.
 fn downloaded(file: &Pinned) -> PathBuf {
-    let into = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("acceptance-downloads/ubuntu")
+    let into = atomos_testkit::kept_directory!("acceptance-downloads")
+        .join("ubuntu")
         .join(file.sha256);
     std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
     atomos_oci::fetch::Fetcher::default()

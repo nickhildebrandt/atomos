@@ -972,12 +972,17 @@ mod tests {
     }
 
     /// A journal's directory holding `files`, and a state directory.
-    fn journal(files: &[(&str, &[u8])]) -> (tempfile::TempDir, tempfile::TempDir) {
-        let journal = tempfile::tempdir().expect("a directory");
+    fn journal(
+        files: &[(&str, &[u8])],
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
+        let journal = atomos_testkit::directory!();
         for (name, bytes) in files {
             std::fs::write(journal.path().join(name), bytes).expect("written");
         }
-        (journal, tempfile::tempdir().expect("a directory"))
+        (journal, atomos_testkit::directory!())
     }
 
     fn shipping(
@@ -1156,7 +1161,7 @@ mod tests {
         let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
         assert_eq!(round(&mut shipper).0, Round::Idle);
         drop(shipper);
-        let aside = tempfile::tempdir().expect("a directory");
+        let aside = atomos_testkit::directory!();
         moved(
             Name::path(&journal.path().join("system.journal")),
             Name::path(&aside.path().join("system.journal")),
@@ -1538,7 +1543,7 @@ mod tests {
 
     #[test]
     fn a_directory_watched_or_said_unwatched() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut out = Vec::new();
         let mut watch = watched(directory.path(), &mut out).expect("watched");
         assert_eq!(String::from_utf8_lossy(&out), "");
@@ -1687,7 +1692,7 @@ mod tests {
 
     #[test]
     fn a_shipper_starts_from_what_its_unit_gives_it() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let context = context(temporary.path());
         let Started {
             settings,
@@ -1737,7 +1742,7 @@ mod tests {
 
     #[test]
     fn a_shipper_without_what_its_unit_gives_it_does_not_start_and_says_why() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let whole = context(at);
         // A root's file that holds no certificate: no client to take the
@@ -1828,7 +1833,7 @@ mod tests {
     /// runs it.
     #[test]
     fn a_metrics_shipper_starts_from_what_its_unit_gives_it_or_says_why_not() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let whole = context(at);
         let sampled = |context: &Context| {
@@ -1932,7 +1937,7 @@ mod tests {
             (&project.receiver, true, "authority"),
             (&elsewhere.receiver, false, "authority"),
         ] {
-            let temporary = tempfile::tempdir().expect("a directory");
+            let temporary = atomos_testkit::directory!();
             let received = Received::start(
                 receiver.certificate().as_bytes(),
                 receiver.key().expose_secret().as_bytes(),
@@ -2026,8 +2031,13 @@ mod tests {
     /// largest, of fields of `kind`: the oldest entry's fields just within
     /// [`BUDGET`], the next one's every byte of [`ENTRY_LARGEST`], none unread,
     /// so that it is shipped and the round holds both.
-    fn largest_round(kind: &str) -> (tempfile::TempDir, tempfile::TempDir) {
-        let journal = tempfile::tempdir().expect("a directory");
+    fn largest_round(
+        kind: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
+        let journal = atomos_testkit::directory!();
         let wide = kind == "small-wide";
         // The oldest entry's object counts toward BUDGET with its fields:
         // each item four bytes of it in a compact file, sixteen in a wide
@@ -2046,7 +2056,7 @@ mod tests {
             std::fs::write(journal.path().join(format!("system@{file}.journal")), bytes)
                 .expect("written");
         }
-        (journal, tempfile::tempdir().expect("a directory"))
+        (journal, atomos_testkit::directory!())
     }
 
     /// The most this process held at once, in bytes: its resident memory's

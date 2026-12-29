@@ -1364,22 +1364,22 @@ mod tests {
     /// systemd.special(7)'s user-UID.slice and app.slice.
     #[test]
     fn the_gpu_the_person_and_her_apps_slice_are_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(gpu_of(&laid_out(directory.path(), "i915")), Gpu::Known);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(gpu_of(&laid_out(directory.path(), "vgem")), Gpu::None);
         assert_eq!(
             gpu_of(&Machine::under(directory.path().join("none"))),
             Gpu::None
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(
             gpu_of(&laid_out(directory.path(), "nouveau")),
             Gpu::Unknown(vec!["nouveau".to_owned()])
         );
         // A hybrid machine: the session may draw on the GPU the reader does
         // not know, so the machine is not one whose drawing is judged.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let hybrid = laid_out(directory.path(), "i915");
         let node = hybrid.path("/sys/class/drm/renderD129/device");
         std::fs::create_dir_all(&node).expect("laid out");
@@ -1658,7 +1658,7 @@ mod tests {
     /// Oracle: specification -- measurement 0396's protocol.
     #[test]
     fn each_app_is_started_cold_and_warm_alone_and_judged() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "i915");
         let apps = apps();
         let mut played = Played::new(&machine, &apps, &[HOLDS, 160 * 1024]);
@@ -1760,7 +1760,7 @@ mod tests {
     /// apps). Oracle: specification -- R20.1, measurement 0396's protocol.
     #[test]
     fn an_app_in_software_fails_and_the_person_s_apps_are_never_touched() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "i915");
         let apps = apps();
         let budgets = held_to(&apps, 150);
@@ -1809,7 +1809,7 @@ mod tests {
     /// measurement 0396's protocol.
     #[test]
     fn what_cannot_be_started_stopped_or_read_is_said_and_never_passed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "i915");
         let apps = apps();
         let budgets = held_to(&apps, 150);
@@ -1926,7 +1926,7 @@ mod tests {
     /// specification -- measurement 0396's protocol.
     #[test]
     fn what_the_person_or_the_gpu_interrupts_is_said_and_never_passed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), "i915");
         let apps = apps();
         let budgets = held_to(&apps, 150);
@@ -2004,7 +2004,7 @@ mod tests {
                 "app-org.example.One.service's own process ended".to_owned(),
             ),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = laid_out(directory.path(), "i915");
             let apps = apps();
             let budgets = held_to(&apps, 150);
@@ -2071,7 +2071,7 @@ mod tests {
                 ),
             ),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = laid_out(directory.path(), "i915");
             let apps = apps();
             let budgets = held_to(&apps, 150);
@@ -2103,7 +2103,7 @@ mod tests {
     #[test]
     fn the_claim_asks_the_renderer_then_the_person_s_manager() {
         let held = renderer(Verdict::Held, "on iris");
-        let empty = tempfile::tempdir().expect("a directory");
+        let empty = atomos_testkit::directory!();
         let nobody = Machine::under(empty.path());
         assert_eq!(run(&nobody, &Settings::default()).verdict, Verdict::Unmet);
         let record = asked(&nobody, &held, &Settings::default());

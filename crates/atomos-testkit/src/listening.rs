@@ -970,7 +970,7 @@ mod tests {
             let elsewhere = held_elsewhere(shared);
             assert_eq!(looked(transport, port), Holding::Taken, "{transport:?}");
             // Its own, and it is the server's.
-            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let temporary = crate::directory!();
             stand_in(
                 temporary.path(),
                 4711,
@@ -995,7 +995,7 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let found = bound(Transport::Tcp, port).expect("the diagnostics");
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         stand_in(temporary.path(), 4711, OURS, &[]);
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok());
         assert_eq!(
@@ -1018,7 +1018,7 @@ mod tests {
 
     #[test]
     fn a_port_is_the_server_s_only_where_every_socket_taking_the_loopback_is_and_one_is_there() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let proc = temporary.path();
         let looked = |pid: u32, found: Vec<Socket>, sockets: &[u64]| {
             stand_in(proc, pid, OURS, sockets);
@@ -1085,7 +1085,7 @@ mod tests {
 
     #[test]
     fn a_server_in_another_network_namespace_is_elsewhere_and_one_unreadable_says_so() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let proc = temporary.path();
         stand_in(proc, 4711, "net:[4026532000]", &[1]);
         assert_eq!(
@@ -1114,7 +1114,7 @@ mod tests {
             holding(Path::new("/proc"), NO_PROCESS, 1, unasked).expect("readable"),
             Holding::Ended(None)
         );
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let zombie = stand_in(temporary.path(), 4711, OURS, &[]);
         std::fs::write(zombie.join("stat"), "4711 (openssl) Z 1").expect("its state");
         assert_eq!(
@@ -1147,7 +1147,7 @@ mod tests {
     fn a_descriptor_that_is_no_link_or_no_socket_is_passed_over() {
         // A descriptor closed while it is read: its entry is there, and no
         // link is read from it. And links that are no socket's.
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let server = stand_in(temporary.path(), 4711, OURS, &[]);
         std::fs::write(server.join("fd/3"), "").expect("no link");
         for (descriptor, target) in [("4", "socket:[one]"), ("5", "pipe:[1]"), ("6", "socket:[1")] {
@@ -1266,7 +1266,7 @@ mod tests {
 
     #[test]
     fn a_port_is_drawn_by_the_files_the_kernel_says_its_range_in() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let (range, unprivileged) = (
             temporary.path().join("ip_local_port_range"),
             temporary.path().join("ip_unprivileged_port_start"),
@@ -1281,7 +1281,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "no range of ports in \"60999 32768\"")]
     fn a_range_that_is_none_is_said() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let range = temporary.path().join("ip_local_port_range");
         std::fs::write(&range, "60999 32768").expect("written");
         drawn_by(&range, &temporary.path().join("absent"), 0);
@@ -1699,7 +1699,7 @@ mod tests {
         // the one it listens on.
         let foreign = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let taken = foreign.local_addr().expect("its address").port();
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let at = temporary.path();
         let made = crate::run::command("openssl")
             .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])

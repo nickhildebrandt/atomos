@@ -436,7 +436,10 @@ mod tests {
     /// written, and the error's words.
     #[test]
     fn the_machine_s_file_is_read_whole_or_refused() {
-        let directory = crate::tls::tests::directory("exceptions");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("cryptographic-exceptions");
         assert_eq!(Exceptions::kept(&path).ok(), Some(Exceptions::none()));
         let kept = Exceptions::of(&[declared(

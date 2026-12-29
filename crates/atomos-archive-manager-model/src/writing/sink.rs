@@ -480,11 +480,6 @@ mod tests {
     use crate::format::Compression;
     use crate::time::Utc;
 
-    /// A file of the test's own.
-    fn scratch_file() -> File {
-        tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     /// A sink of `holder` into `file`.
     fn opened<'a>(holder: Holder, file: &'a File, control: &'a Control) -> Box<dyn Sink + 'a> {
         sink(
@@ -542,7 +537,8 @@ mod tests {
     fn a_file_shorter_than_its_size_is_said_to_have_changed() {
         for holder in [Holder::Tar(Compression::None), Holder::Zip] {
             let control = Control::new();
-            let file = scratch_file();
+            let file = atomos_syscall_process::temporary::unnamed_file()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut sink = opened(holder, &file, &control);
             let result = put(sink.as_mut(), 10, &mut &b"short"[..]);
             assert!(
@@ -556,7 +552,8 @@ mod tests {
     fn a_file_that_cannot_be_read_is_said_as_its_own_failure() {
         for holder in [Holder::Tar(Compression::Gzip), Holder::Zip] {
             let control = Control::new();
-            let file = scratch_file();
+            let file = atomos_syscall_process::temporary::unnamed_file()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut sink = opened(holder, &file, &control);
             let result = put(sink.as_mut(), 10, &mut Broken);
             assert!(
@@ -569,7 +566,8 @@ mod tests {
     #[test]
     fn a_stopped_operation_stops_a_tar_entry() {
         let control = Control::new();
-        let file = scratch_file();
+        let file = atomos_syscall_process::temporary::unnamed_file()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut sink = opened(Holder::Tar(Compression::None), &file, &control);
         control.cancel();
         let result = put(sink.as_mut(), 5, &mut &b"words"[..]);
@@ -578,9 +576,10 @@ mod tests {
 
     /// A file opened for reading alone, which every write fails.
     fn read_only() -> File {
-        let named = tempfile::NamedTempFile::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        File::open(named.path()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        let named_directory = atomos_testkit::directory!();
+        let named = named_directory.path().join("named");
+        std::fs::write(&named, b"").expect("an empty file of the test's own");
+        File::open(&named).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// A sink of `holder` into `file`, opened for reading alone.

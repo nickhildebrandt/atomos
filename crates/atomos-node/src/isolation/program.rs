@@ -533,7 +533,7 @@ mod tests {
     /// Oracle: the unit's contract -- a failure only where it cannot start.
     #[test]
     fn the_program_does_not_start_without_its_settings() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let absent = temporary.path().join("isolation");
         let mut out: Vec<u8> = Vec::new();
         assert_eq!(
@@ -559,7 +559,7 @@ mod tests {
     /// scenario on the test's own network. Oracle: the unit's contract.
     #[test]
     fn the_program_observes_the_machine_s_own_kernel_without_privilege() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("isolation");
         std::fs::write(&file, "network lo 127.0.0.1\n").expect("written");
         let mut out: Vec<u8> = Vec::new();

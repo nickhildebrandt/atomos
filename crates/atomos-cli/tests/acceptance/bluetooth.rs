@@ -507,7 +507,7 @@ pub(crate) struct Bridged {
     /// The socket's address, as a D-Bus client is given one.
     pub(crate) address: String,
     _held: std::fs::File,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// [`Bridged`], to the machine at `port`, as root by `key`.
@@ -516,10 +516,7 @@ pub(crate) struct Bridged {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-bluetooth-bus-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // Bound, and connected to, through the directory's descriptor (§5d rule
     // 31): its own path may be longer than a socket's address holds.
     let held = std::fs::File::open(directory.path()).expect("the directory");

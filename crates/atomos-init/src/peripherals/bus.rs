@@ -487,7 +487,7 @@ mod tests {
     /// second pass that finds nothing to write; the kernel's authorisation document.
     #[test]
     fn every_controller_holds_its_interfaces_before_any_device_below_it_is_authorised() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let bus = Bus::under(sys.path());
         assert!(bus.holding());
@@ -531,11 +531,11 @@ mod tests {
             ("1\n", false),
             ("2\n", false),
         ] {
-            let sys = tempfile::tempdir().expect("a directory");
+            let sys = atomos_testkit::directory!();
             machine(sys.path(), written);
             assert_eq!(Bus::under(sys.path()).holding(), holding, "{written}");
         }
-        let none = tempfile::tempdir().expect("a directory");
+        let none = atomos_testkit::directory!();
         assert!(!Bus::under(none.path()).holding());
     }
 
@@ -543,7 +543,7 @@ mod tests {
     /// The facts of each device read through its handle; the files laid.
     #[test]
     fn each_device_says_its_facts_through_its_own_handle() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let bus = Bus::under(sys.path());
         let devices = bus.devices();
@@ -596,7 +596,7 @@ mod tests {
     /// refuses; decision 0310, "the service dies": every device allowed.
     #[test]
     fn opening_every_gate_admits_every_device_and_every_controller_to_come() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let controller = sys.path().join("devices/pci0000:00/0000:00:14.0/usb1");
         std::fs::write(controller.join("authorized_default"), "0\n").expect("a default");
@@ -628,7 +628,7 @@ mod tests {
     /// never a guess.
     #[test]
     fn what_the_kernel_never_writes_is_an_error() {
-        let sys = tempfile::tempdir().expect("a directory");
+        let sys = atomos_testkit::directory!();
         machine(sys.path(), "0\n");
         let controller = "devices/pci0000:00/0000:00:14.0/usb1";
         std::fs::write(sys.path().join(controller).join("1-1/authorized"), "yes\n")

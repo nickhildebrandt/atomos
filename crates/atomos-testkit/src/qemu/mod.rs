@@ -1640,13 +1640,11 @@ pub fn workspace() -> Workspace {
     let workspace = if under.is_dir() {
         workspace_in(under)
     } else {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "an acceptance test's workspace is large and kept where it fails, so it \
-                      lies under /var/tmp, and where there is none under the system's \
-                      temporary directory, never in Cargo's target directory (§10)"
-        )]
-        workspace_in(&std::env::temp_dir())
+        // An acceptance test's workspace is large and kept where it fails,
+        // so it lies under /var/tmp, and where there is none under the
+        // system's temporary directory, never in Cargo's target directory
+        // (§10).
+        workspace_in(&crate::directory::system_place())
     };
     // Recorded from now on, its record kept whether it passes or fails
     // ([`crate::evidence`]); a test that cannot keep one fails here, before

@@ -467,7 +467,7 @@ mod tests {
     /// none, is no sweep, and a file that is not there holds none.
     #[test]
     fn a_record_is_three_fields_and_anything_else_no_sweep() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let state = directory.path().join("state");
         assert_eq!(records_of(&state), []);
         std::fs::write(&state, "1.5 b 2.5\n1 b\nx b 1\n1 b y\n3 - 4\n").expect("written");
@@ -493,7 +493,7 @@ mod tests {
     /// changes nothing above it; what is not there is an error.
     #[test]
     fn a_tree_goes_whole_whatever_its_permissions_and_depth() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let mode = |path: &Path, mode| {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
@@ -579,7 +579,7 @@ mod tests {
     /// any more is no fingerprint to arm.
     #[test]
     fn arming_keeps_a_fingerprint_s_times_and_moves_its_change_time() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let signal = directory.path().join("lib-a");
         std::fs::write(&signal, [0_u8; 16]).expect("written");
         let at = SystemTime::UNIX_EPOCH + Duration::new(1_000_000_000, 123_456_789);
@@ -660,7 +660,7 @@ mod tests {
     /// beside the sweeps of the last three days up to now.
     #[test]
     fn a_sweep_is_recorded_beside_the_last_days_sweeps() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let clock = Clock {
             wall: 1e6,
             boot: String::new(),

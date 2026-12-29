@@ -36,8 +36,8 @@ use common::{opened, strings};
 
 /// A home of the test's own: a folder of music with a name the folding
 /// changes, a file at its top and a hidden one.
-fn home() -> tempfile::TempDir {
-    let home = tempfile::tempdir().expect("a home");
+fn home() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let home = atomos_testkit::directory!();
     fs::create_dir(home.path().join("Music")).expect("made");
     fs::write(home.path().join("Music/Caf\u{e9} del mar.flac"), b"").expect("written");
     fs::write(home.path().join("cafe.txt"), b"").expect("written");
@@ -570,7 +570,7 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
         Names::new(),
         2,
     ));
-    let kept_in = tempfile::tempdir().expect("a cache");
+    let kept_in = atomos_testkit::directory!();
     let kept = kept_in.path().join("atomos/search/names");
     let stop = serving::stop().expect("a stop");
     let (said, heard) = mpsc::channel::<(Priority, String)>();
@@ -665,7 +665,7 @@ fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
         Names::new(),
         2,
     )));
-    let kept_in = tempfile::tempdir().expect("a cache");
+    let kept_in = atomos_testkit::directory!();
     let kept = kept_in.path().join("names");
     let bus = Bus::start("search-caught-up");
     let mut connection = bus.connect();

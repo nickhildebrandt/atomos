@@ -23,7 +23,7 @@ use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw, read, vmdk};
 
-use common::{guid, place};
+use common::guid;
 
 /// A UKI as far as the reader is concerned: what a PE file begins with, and
 /// enough after it to cross clusters and a FAT chain of many links,
@@ -134,7 +134,7 @@ fn refused(path: &Path) -> read::Error {
 
 #[test]
 fn a_uki_is_read_as_it_is() {
-    let temporary = place("uki");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     let path = at.join("image.efi");
@@ -189,7 +189,7 @@ fn a_uki_that_cannot_be_read_to_its_end_is_refused_by_its_name() {
 
 #[test]
 fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
-    let temporary = place("formats");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     for format in FORMATS {
@@ -282,7 +282,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_uki_systemd_boot_starts_is_read() {
         version_uki(RUNNING, "running"),
         version_uki("20261210t0800z", "newer"),
     );
-    let place = place("versions");
+    let place = atomos_testkit::directory!();
     let at = place.path();
     // Each with its name and what starts it, systemd-boot at the fallback
     // path: what a disk that starts it elsewhere holds as well.
@@ -363,7 +363,7 @@ fn where_only_the_directory_orders_two_ukis_the_one_started_is_read_only_of_the_
         version_uki("20261210t0800z", "newer"),
         version_uki("20261210t0800z", "copy"),
     );
-    let place = place("tied");
+    let place = atomos_testkit::directory!();
     let at = place.path();
     let tied = |other| {
         [
@@ -446,7 +446,7 @@ fn two_ukis_ranked_alike_of_which_one_cannot_be_read_whole_refuse_the_disk() {
     // one of those of a cluster's size read once.
     let newer = version_uki("20261210t0800z", "newer");
     let first = version_uki(RUNNING, "running");
-    let place = place("tied-unread");
+    let place = atomos_testkit::directory!();
     let tied = [
         atomos_fat::write::File {
             path: "EFI/Linux/atomos_20261210t0800z+3-0.efi",
@@ -505,7 +505,7 @@ fn a_disk_whose_menu_starts_an_entry_of_its_own_program_says_so() {
     let lost: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi /EFI/Linux/gone.efi\n";
     let rooted: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi gone.efi\n";
     let elsewhere: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi /OTHER/x.efi\n";
-    let place = place("described");
+    let place = atomos_testkit::directory!();
     let at = place.path();
     let written = |conf: &[u8], name: &str| {
         let beside = [
@@ -601,7 +601,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     // under `EFI/atomos/` -- the fallback path stays the other system's.
     // Their loader is no UKI; the version's is what the disk starts, by
     // atomos's systemd-boot.
-    let temporary = place("beside");
+    let temporary = atomos_testkit::directory!();
     let theirs = b"MZ, the other system's boot loader";
     let path = disk_file(temporary.path(), Format::Raw, theirs);
     let (esp, sectors) = disk::place(&[], Size::Bytes512).esp;
@@ -672,7 +672,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
 
 #[test]
 fn what_is_no_image_is_refused_by_what_it_lacks() {
-    let temporary = place("nothing");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let text = at.join("notes.txt");
     std::fs::write(&text, "not a disk\n".repeat(200)).expect("written");
@@ -710,7 +710,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
 
 #[test]
 fn what_this_does_not_read_is_refused_by_name_rather_than_read_wrong() {
-    let temporary = place("unread");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
 
@@ -765,7 +765,7 @@ fn what_this_does_not_read_is_refused_by_name_rather_than_read_wrong() {
 
 #[test]
 fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
-    let temporary = place("hostile");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
 
@@ -789,7 +789,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
 fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
     // Found by the fuzz target `read_image`; with overflow checks on, as the
     // release build has them, each was a panic rather than an error.
-    let temporary = place("counted");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
 
@@ -848,7 +848,7 @@ fn esp_entry(path: &Path) -> (u64, u64) {
 
 #[test]
 fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() {
-    let temporary = place("damaged");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
 
@@ -889,7 +889,7 @@ fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() 
 
 #[test]
 fn a_partition_table_that_is_none_is_said_to_be_none() {
-    let temporary = place("tabled");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     // Entries of a size no table has; an ESP that ends before it starts.
@@ -952,7 +952,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
 
 #[test]
 fn a_volume_that_is_no_fat_or_leads_past_itself_is_said_to_be() {
-    let temporary = place("fat");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     // A boot sector without its signature, or with the size of a root
@@ -1266,7 +1266,7 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
     // Q-370: the list beside the UKI, read back whole; none where there is
     // none; and one whose chain leads off the volume refused, not read as
     // none -- a list that is there and broken is never no list.
-    let temporary = place("members");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     let listed = b"data:1 00112233-4455-4677-8899-aabbccddeeff\n";
@@ -1305,7 +1305,7 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
 
 #[test]
 fn a_fat_chain_reaches_the_volumes_last_cluster_and_no_further() {
-    let temporary = place("bounds");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     // The root directory's chain on through the volume's last cluster: the
@@ -1329,7 +1329,7 @@ fn a_fat_chain_reaches_the_volumes_last_cluster_and_no_further() {
 
 #[test]
 fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
-    let temporary = place("lengths");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     // A directory may be 2 MiB, 512 clusters: a root whose chain comes back
@@ -1395,7 +1395,7 @@ fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
 
 #[test]
 fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() {
-    let temporary = place("entries");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     // A volume label of the EFI directory's name, before it in the root and
@@ -1477,7 +1477,7 @@ proptest::proptest! {
 #[test]
 #[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
 fn what_qemu_img_writes_in_each_format_is_read_the_same() {
-    let temporary = place("oracle");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     let ours = disk_file(at, Format::Qcow2, &uki);
@@ -1528,7 +1528,7 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
 fn a_disk_of_4096_byte_sectors_is_read_out_of_every_format_in_its_own_sectors() {
     // The table is found where it is: its header at byte 4096 on a disk laid
     // out in 4096-byte sectors, and the ESP where its entry says in those.
-    let temporary = place("large");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     for format in FORMATS {
@@ -1552,7 +1552,7 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
     // The boot entry the firmware is given names the ESP by its first
     // sector and its size in the disk's own sectors -- 256 and 262 144 of
     // 4096 bytes, where a disk of 512 says 2048 and 2 097 152.
-    let temporary = place("large-beside");
+    let temporary = atomos_testkit::directory!();
     let path = disk_in(
         temporary.path(),
         (Format::Raw, Size::Bytes4096),
@@ -1593,7 +1593,7 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
 #[test]
 fn a_disk_whose_header_is_at_neither_sector_is_no_partitioned_disk() {
     // Noughts at byte 512 and at byte 4096: no table in either size.
-    let temporary = place("neither");
+    let temporary = atomos_testkit::directory!();
     let path = disk_in(temporary.path(), (Format::Raw, Size::Bytes4096), b"MZ", &[]);
     patch(&path, 4096, &[0; 8]);
     let error = refused(&path);
@@ -1614,7 +1614,7 @@ fn a_disk_whose_header_is_at_neither_sector_is_no_partitioned_disk() {
 fn a_disk_s_sectors_are_read_off_where_its_table_s_header_is_in_every_format() {
     // Decision 0133: the header at byte 512 or at byte 4096, in whatever
     // container holds the disk; a UKI, and a disk with no table, have none.
-    let temporary = place("sectors");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki = uki();
     for format in FORMATS {
@@ -1652,7 +1652,7 @@ fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read()
     // settings' `default` names an entry by its identifier, its file's name
     // under `loader/entries/`, whose `efi` names the program from the ESP's
     // root -- and the UKI's name, a version's.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let fallback = uki();
     let theirs = b"MZ, the gateway's UKI";
     let entry =

@@ -793,17 +793,9 @@ mod tests {
         assert!(!text.contains("nothing reached"), "{text}");
     }
 
-    /// A directory of its own for a test, empty.
-    fn a_cache(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-cli-{name}-"))
-            .tempdir()
-            .expect("a cache")
-    }
-
     #[test]
     fn a_root_that_cannot_be_written_is_said_with_the_cache_it_is_of() {
-        let cache = a_cache("unwritable-root");
+        let cache = atomos_testkit::directory!();
         let root = cache.path();
         // The roots' directory is a file: nothing can be registered in it.
         std::fs::write(root.join("roots"), b"").expect("in the way");
@@ -839,7 +831,7 @@ mod tests {
 
     #[test]
     fn a_build_registers_its_root_before_its_record_and_its_command_says_both_collections_as_one() {
-        let cache = a_cache("caching");
+        let cache = atomos_testkit::directory!();
         let root = cache.path();
         let record = root.join("gw.manifest.json");
         let project = Project {
@@ -905,7 +897,7 @@ mod tests {
         // a cache that cannot be worked out. Oracle: decision 0091 as amended
         // 2026-12-22, point 1: collected when the command ends, whether its
         // builds went through or not, never hiding the command's own error.
-        let cache = a_cache("holding");
+        let cache = atomos_testkit::directory!();
         let root = cache.path().to_owned();
         let entry = an_old_step(&root, "445566");
         let file = [crate::reading::Place::File(root.join("gw.atomos.yaml"))];
@@ -950,7 +942,7 @@ mod tests {
         // command" -- room made once, where a cap is set, as the first
         // build opens the cache; the cache collected once the command ends,
         // whatever became of its builds (decision 0091 as amended).
-        let cache = a_cache("command");
+        let cache = atomos_testkit::directory!();
         let root = cache.path();
         let capped = || Caps {
             machine: Some(1 << 30),
@@ -1006,7 +998,7 @@ mod tests {
         // amended): one lease covers every machine the command is about to
         // build, taken before any collection, and the warm build stays warm
         // with a cap set and a checkout older than an hour.
-        let cache = a_cache("checkout");
+        let cache = atomos_testkit::directory!();
         let root = cache.path();
         let earlier = root.join("earlier");
         std::fs::create_dir_all(&earlier).expect("a checkout");
@@ -1060,7 +1052,7 @@ mod tests {
 
     #[test]
     fn a_record_moved_is_kept_by_the_root_of_its_bytes_and_a_report_by_its_feeds() {
-        let cache = a_cache("keep");
+        let cache = atomos_testkit::directory!();
         let root = cache.path();
         let record = root.join("gw.manifest.json");
         std::fs::write(&record, b"{\"a\": \"record\"}").expect("a record");

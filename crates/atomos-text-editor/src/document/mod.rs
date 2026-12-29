@@ -2238,7 +2238,11 @@ mod tests {
         /// asked, then removed and asked. Oracle: GIO's local backend.
         #[test]
         fn a_local_file_is_asked_with_its_inode_and_one_not_there_is_not_found() {
-            let scratch = surely(tempfile::tempdir());
+            let scratch = surely(
+                atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+                    "CARGO_TARGET_TMPDIR"
+                )),
+            );
             let path = scratch.path().join("notes.txt");
             surely(std::fs::write(&path, b"text\n"));
             let file = gio::File::for_path(&path);

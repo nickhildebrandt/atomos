@@ -1318,7 +1318,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_emptied_is_said_and_one_that_can_is_empty() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("runner.img");
         std::fs::write(&at, b"what it held").expect("written");
         // Opened for reading alone, it cannot be cut short.
@@ -1369,7 +1369,7 @@ mod tests {
     fn a_disk_whose_sectors_the_kernel_does_not_say_is_refused_not_guessed() {
         // A file has no logical block for the kernel to say (ENOTTY): never
         // taken for 512.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("disk");
         std::fs::write(&path, [0u8; 512]).expect("written");
         let file = std::fs::File::open(&path).expect("opened");
@@ -1418,7 +1418,7 @@ mod tests {
 
     #[test]
     fn a_disk_goes_onto_a_device_or_into_a_file_of_the_sectors_it_is_said_to_stand_for() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("medium.img");
         let opened = Onto::opened(&file, None).expect("a file to make");
         assert!(matches!(
@@ -1489,7 +1489,7 @@ mod tests {
     fn a_device_is_confirmed_by_its_name_and_said_as_a_person_recognises_it() {
         // What a front end confirms writing over it by, and says it as: its
         // name, what it is, where it was opened. Technique: example.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("device");
         let device = stood_in(&at, 4096, sector::Size::Bytes512);
         assert_eq!(device.name(), "sdx");
@@ -1503,7 +1503,7 @@ mod tests {
         // Decision 0141: a virtual machine's disk goes into a file in its
         // hypervisor's format, never onto a device, which is refused before
         // anything is written. Technique: example. Oracle: the decision.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let stick = directory.path().join("stick.img");
         let device = stood_in(&stick, 1 << 20, sector::Size::Bytes512);
         let said = atomos_error::said(
@@ -1523,10 +1523,7 @@ mod tests {
     fn an_image_of_its_own_is_made_anew_and_never_through_a_link_someone_left() {
         // Root writes it on its way onto a device: a link at its name to a
         // file of somebody's is taken away, and the file left as it was.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-install-raw-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let theirs = at.join("theirs");
         std::fs::write(&theirs, b"not to be written over").expect("written");
@@ -1567,7 +1564,7 @@ mod tests {
 
     #[test]
     fn a_disk_is_named_as_the_kernel_names_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("block/sdc");
         std::fs::create_dir_all(&disk).expect("made");
         let sys = directory.path().join("8:32");
@@ -1589,7 +1586,7 @@ mod tests {
         // page 0x83, the name of page 0x80 after the vendor and model.
         // Oracle: REQ-STORAGE-348, the label's serial said where the two
         // differ.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let sys = directory.path().join("8:16");
         let device = sys.join("device");
         std::fs::create_dir_all(&device).expect("made");
@@ -1620,7 +1617,7 @@ mod tests {
         // through -- said so at the choice (the coordinator's ruling 2 of
         // 2026-12-28); one that comes out, named by its USB device's
         // serial, is not. Oracle: the ruling.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let sys = directory.path().join("8:32");
         let scsi = directory
             .path()
@@ -1666,7 +1663,7 @@ mod tests {
         // as Linux 6.12 lays them. Oracle: the machine's hardware record
         // of the same tree (`atomos_hardware::disk::disks`), which leaves
         // the stick on USB out, and each description written out.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = root.path();
         let put = |path: &str, contents: &[u8]| {
             let file = at.join(path);
@@ -1752,7 +1749,7 @@ mod tests {
 
     #[test]
     fn a_device_s_directory_says_it_in_use_by_its_own_or_its_partitions_numbers() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let sys = directory.path().join("8:0");
         std::fs::create_dir_all(sys.join("device")).expect("made");
         // In use where it, or a partition of it, is mounted.
@@ -1788,7 +1785,7 @@ mod tests {
     fn a_partition_is_refused_and_a_whole_disk_admitted() {
         // Partition: what the kernel says of a device under its numbers --
         // a partition, whose directory holds `partition`, or a whole disk.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let sys = directory.path().join("8:1");
         std::fs::create_dir_all(&sys).expect("made");
         whole_disk(Path::new("/dev/sda"), &sys).expect("a whole disk");
@@ -1819,7 +1816,7 @@ mod tests {
 
     #[test]
     fn where_a_disk_is_written_says_its_sectors_its_size_and_refuses_a_layout_larger() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let device = directory.path().join("device");
         let large = Onto::Device(stood_in(&device, 8 * 4096, sector::Size::Bytes4096));
         assert_eq!(
@@ -1904,7 +1901,7 @@ mod tests {
 
     #[test]
     fn a_stream_is_written_as_it_was_verified_or_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let from = directory.path().join("system.raw");
         std::fs::write(&from, b"a system").expect("written");
         let held = crate::held::Held::opened(&from).expect("opened");
@@ -1976,7 +1973,7 @@ mod tests {
         // Technique: a memory file as the source, whose FICLONERANGE into a
         // file of the test's directory is refused. Oracle: the bytes, and
         // the refusal of a changed source.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let into = directory.path().join("disk.raw");
         let mut file = std::fs::OpenOptions::new()
             .read(true)
@@ -2027,7 +2024,7 @@ mod tests {
         // Technique: a disk's file opened for reading alone, which
         // FICLONERANGE refuses and a write refuses as no file to write
         // (EBADF). Oracle: nothing shared, and the write's error.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let from = directory.path().join("system.raw");
         std::fs::write(&from, vec![7_u8; 8192]).expect("written");
         let held = crate::held::Held::opened(&from).expect("opened");
@@ -2076,7 +2073,7 @@ mod tests {
         // in the disk's file.
         let program = std::env::current_exe().expect("this test's program");
         let beside = program.parent().expect("its directory");
-        let directory = tempfile::tempdir_in(beside).expect("a directory beside it");
+        let directory = atomos_testkit::directory::within(beside);
         let from = directory.path().join("system.raw");
         let system: Vec<u8> = (0..2 * 4096 + 100)
             .map(|at| u8::try_from(at % 251).expect("under 251"))
@@ -2182,7 +2179,7 @@ mod tests {
             "read and written",
             "copied in the kernel, read back",
         ];
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let system = directory.path().join("system.raw");
         let block: Vec<u8> = (0..1 << 20)
             .map(|at: usize| {
@@ -2305,7 +2302,7 @@ mod tests {
 
     #[test]
     fn a_disk_written_into_a_file_says_what_it_could_not_write_and_where() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let into = directory.path().join("disk.raw");
         std::fs::write(&into, b"there before").expect("written");
         let laid = Laid::disk(&a_layout(sector::Size::Bytes512, None)).expect("laid out");
@@ -2367,7 +2364,7 @@ mod tests {
         // A file this user may not write, where the user is not root, who
         // may write any.
         if !atomos_syscall::process::geteuid().is_root() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let kept = directory.path().join("kept.img");
             std::fs::write(&kept, b"kept").expect("written");
             std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
@@ -2384,7 +2381,7 @@ mod tests {
 
     #[test]
     fn an_image_is_written_onto_a_device_every_byte_holes_as_zeroes_and_nothing_past_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let image = directory.path().join("disk.raw");
         // Data, a hole, data: a disk image as the installer leaves one.
         let file = std::fs::File::create(&image).expect("made");
@@ -2441,7 +2438,7 @@ mod tests {
 
     #[test]
     fn an_image_larger_than_the_device_is_refused_before_a_byte() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let image = directory.path().join("disk.raw");
         std::fs::write(&image, vec![0x11; 4 * 4096]).expect("written");
         let device = directory.path().join("device");
@@ -2501,7 +2498,7 @@ mod tests {
     /// block is a multiple of, then a whole block again.
     fn turned_at_a_tail(offset: u32, memory: u32) {
         let block = usize::try_from(offset).expect("small");
-        let directory = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
+        let directory = atomos_testkit::directory::within("/dev/shm");
         let path = directory.path().join("device");
         std::fs::write(&path, vec![0xee; 2 * block + ALIGNED]).expect("what was there before");
         let file = std::fs::OpenOptions::new()
@@ -2566,7 +2563,7 @@ mod tests {
 
     #[test]
     fn a_device_is_opened_alone_or_said_why_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("device");
         std::fs::write(&path, [0u8; 512]).expect("written");
         // O_EXCL without O_CREAT asks nothing of a file: only a block
@@ -2662,10 +2659,7 @@ mod tests {
         // And one that takes no such write: through the cache from the start.
         // The system's temporary directory, as /tmp is memory on many
         // systems -- Debian's since 13.
-        let memory = tempfile::Builder::new()
-            .prefix("atomos-devices-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let memory = atomos_testkit::directory!();
         let (cached, held) = as_onto_a_device(memory.path());
         assert!(expected(&held), "every byte where it belongs");
         assert!(

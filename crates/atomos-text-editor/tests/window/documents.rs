@@ -19,8 +19,8 @@ use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, at, descendants, drained, fresh_settings, opened, page, said, scratch, session,
-    text_of, until, window, windows,
+    activate, at, descendants, drained, fresh_settings, opened, page, said, session, text_of,
+    until, window, windows,
 };
 
 /// The tests of this part.
@@ -76,7 +76,7 @@ fn typed() {
 /// The command line's `+3:2` places the cursor; a file is titled by its
 /// name, and its directory written home-relative.
 fn cursor_asked() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("lines.txt");
     std::fs::write(&path, "one\ntwo\nthree\nfour\n")
@@ -103,7 +103,7 @@ fn cursor_asked() {
 
 /// A file already open is raised, not opened again.
 fn opened_twice() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (_, file) = opened(&window, scratch.path(), "once.txt", b"once\n");
     windows().new_draft(&window);
@@ -121,7 +121,7 @@ fn opened_twice() {
 
 /// A Latin-1 file with Windows line ends is saved as it was read.
 fn round_trip() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "latin.txt", b"caf\xe9\r\nb\r\n");
     let document = page.document();
@@ -144,7 +144,7 @@ fn round_trip() {
 
 /// A draft saved to a file takes the file, and its draft is gone.
 fn saved_as() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let page = page(&window);
     let document = page.document();
@@ -175,7 +175,7 @@ fn saved_as() {
 /// A file changed by another program shows the info bar; reading it again
 /// takes the new text.
 fn changed_on_disk() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "watched.txt", b"before\n");
     let document = page.document();
@@ -243,7 +243,7 @@ fn go_to_line() {
 
 /// A closed file comes back with the reopen action.
 fn reopened() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (_, file) = opened(&window, scratch.path(), "closed.txt", b"closed\n");
     activate(&window, "win.close-current-page");
@@ -261,7 +261,7 @@ fn reopened() {
 
 /// A modeline sets the tab width and spaces for its page.
 fn modeline() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(
         &window,
@@ -280,7 +280,7 @@ fn modeline() {
 
 /// An `.editorconfig` file above a document sets its indentation.
 fn editorconfig() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     std::fs::write(
         scratch.path().join(".editorconfig"),
         "root = true\n[*.txt]\nindent_style = space\nindent_size = 3\n",
@@ -320,7 +320,7 @@ fn standard_input() {
 
 /// A file that cannot be read shows the failure in the info bar.
 fn unreadable() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let directory = scratch.path().join("a-directory");
     std::fs::create_dir(&directory).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -637,7 +637,7 @@ fn load_outcome(document: &Document) -> Result<(), glib::Error> {
 /// A file of a read-only file system is read and marked read-only, the
 /// window showing the mark.
 fn read_only_file_system() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let path = scratch.path().join("kept.txt");
     std::fs::write(&path, "kept\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let file = StandInFile::new(&path, stand_in::Volume::Mounted);
@@ -670,7 +670,7 @@ fn read_only_file_system() {
 /// volume cannot be mounted, the load fails with that, said as the
 /// document's failure.
 fn unmountable() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let path = scratch.path().join("away.txt");
     std::fs::write(&path, "away\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let file = StandInFile::new(&path, stand_in::Volume::Unmountable);
@@ -699,7 +699,7 @@ fn unmountable() {
 /// not mounted after its mount, no second mount is asked: the read fails
 /// with that, said as the document's failure.
 fn mounted_once() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let path = scratch.path().join("mounted.txt");
     std::fs::write(&path, "mounted\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let file = StandInFile::new(&path, stand_in::Volume::Mountable);

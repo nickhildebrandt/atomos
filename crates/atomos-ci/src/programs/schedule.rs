@@ -1230,7 +1230,7 @@ mod tests {
     /// never.
     #[test]
     fn a_first_answer_s_run_ends_at_a_red_and_a_stage_s_never() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let so = |status, cut_short, late| State::Ended {
             status,
             took: Duration::ZERO,
@@ -1437,7 +1437,8 @@ mod tests {
     /// short with the run: its status, and an ended one left as it is.
     #[test]
     fn a_program_is_reaped_as_it_ended_and_hung_past_its_deadline_or_cut_short() {
-        let log = tempfile::tempfile().expect("a log of the test's own");
+        let log =
+            atomos_syscall_process::temporary::unnamed_file().expect("a log of the test's own");
         for (late, cut, wanted) in [
             (false, false, Status::Exited(-Signal::KILL.as_raw())),
             (true, false, Status::Hung),
@@ -1464,7 +1465,8 @@ mod tests {
     /// hung and the other as cut short.
     #[test]
     fn a_program_the_kernel_still_holds_is_left_to_it_hung() {
-        let log = tempfile::tempfile().expect("a log of the test's own");
+        let log =
+            atomos_syscall_process::temporary::unnamed_file().expect("a log of the test's own");
         for late in [false, true] {
             let (mut program, pid) = sleeping(&log, late);
             program.abandoned(Instant::now());
@@ -1586,7 +1588,7 @@ mod tests {
     /// never written).
     #[test]
     fn a_program_s_run_is_kept_as_a_row_its_history_reads_back() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let ran = |cut_short: bool, spawned: bool| State::Ended {
             status: Status::Exited(0),
             took: Duration::from_millis(1500),
@@ -1637,7 +1639,7 @@ mod tests {
     /// it.
     #[test]
     fn times_that_cannot_be_kept_are_said_and_end_nothing() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let mut program = ended(
             results.path(),
             0,
@@ -1707,7 +1709,7 @@ mod tests {
     /// neither history is made, and nothing is said.
     #[test]
     fn a_first_answer_s_run_keeps_no_times() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let mut program = ended(
             results.path(),
             0,
@@ -1758,7 +1760,7 @@ mod tests {
     /// with its seconds, and the one never started counted.
     #[test]
     fn a_step_s_outcome_says_how_long_the_named_program_ran_and_how_many_never_started() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let cut = |seconds: f64| State::Ended {
             status: Status::Hung,
             took: Duration::from_secs_f64(seconds),
@@ -1789,7 +1791,7 @@ mod tests {
     /// `DEADLINE` line in `ci/legacy.sh` says (roadmap M0.465).
     #[test]
     fn a_late_program_s_step_says_what_its_deadline_was_drawn_from() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let late = State::Ended {
             status: Status::Hung,
             took: crate::deadline::STEP.unmeasured,
@@ -1825,7 +1827,7 @@ mod tests {
     fn the_tree_s_histories_of_other_machines_are_those_beside_its_own() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         let machines = root.path().join("test-times");
         for (machine, kept) in [
             ("build2", true),
@@ -1892,7 +1894,7 @@ mod tests {
     /// line that names a red program's failure begins a line of its own.
     #[test]
     fn a_program_cut_short_at_a_red_is_marked_so() {
-        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let results = atomos_testkit::directory!();
         let so = |status, cut_short| State::Ended {
             status,
             took: Duration::ZERO,
@@ -2193,7 +2195,7 @@ mod tests {
         let cases: Vec<Case> = atomos_json::from_str(FIRST_RUNNER).expect("the cases");
         assert!(cases.len() >= 7, "{} cases", cases.len());
         for case in &cases {
-            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let results = atomos_testkit::directory!();
             let seen = replayed(case, results.path());
             let (ours, theirs) = (moments(&seen.starts), moments(&case.python.starts));
             let names = |moments: &[(f64, Vec<String>)]| {

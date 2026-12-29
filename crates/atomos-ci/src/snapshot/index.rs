@@ -319,7 +319,7 @@ mod tests {
     /// entry's fault where it is no cargo's.
     #[test]
     fn a_version_is_kept_only_where_an_entry_in_cargo_s_layout_holds_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let registry = directory.path();
         let first = "index/index.crates.io-1949cf8c6b5b557f/.cache";
         let second = "index/index.crates.io-0000000000000000/.cache";

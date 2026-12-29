@@ -23,7 +23,10 @@ use crate::tpm::Tpm;
 #[test]
 fn a_secret_is_kept_in_a_file_of_this_user_s_alone_and_only_its_path_handed() {
     use std::os::unix::fs::PermissionsExt as _;
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let file = directory.path().join("setup.credential");
     let kept = Credential::kept(&file, "atomos.test.setup", "a secret").expect("kept");
     assert_eq!(kept, Credential::File(file.clone()));

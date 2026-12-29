@@ -90,7 +90,7 @@ mod tests {
     /// (`file`).
     #[test]
     fn a_restricted_file_is_root_s_alone_and_holds_what_was_written_last() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let path = scratch.path().join("secret");
         file(&path, b"first, and longer\n").expect("written");
         assert_eq!(mode_of(&path), 0o600);
@@ -112,7 +112,7 @@ mod tests {
     /// beside it so.
     #[test]
     fn a_restricted_directory_is_root_s_alone_whether_it_was_there_or_not() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let parent = scratch.path().join("made");
         let made = parent.join("deeper");
         directory(&made).expect("made");
@@ -132,7 +132,7 @@ mod tests {
     /// be, and a directory that is not there for a file.
     #[test]
     fn what_cannot_be_made_restricted_is_said_with_its_path() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let in_the_way = scratch.path().join("a-file");
         std::fs::write(&in_the_way, "").expect("a file where a directory is to be");
         let under = in_the_way.join("keys");

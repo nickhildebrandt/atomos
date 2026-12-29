@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn the_devices_keys_are_read_and_a_device_that_says_none_is_passed_over() {
-        let devices = tempfile::tempdir().expect("a directory");
+        let devices = atomos_testkit::directory!();
         let device = |name: &str, bitmap: Option<&str>| {
             let capabilities = devices.path().join(name).join("capabilities");
             fs::create_dir_all(&capabilities).expect("the device's directory");

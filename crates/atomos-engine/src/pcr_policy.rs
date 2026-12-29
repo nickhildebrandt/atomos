@@ -252,7 +252,7 @@ mod tests {
         // systemd's `pkfp`, which names the key a signature is by: held to
         // the `openssl` command's PKCS #1 of the same key.
         let key = PolicyKey::generate().expect("a key");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("public.pem");
         std::fs::write(&path, key.public_pem().expect("public")).expect("written");
         let written = atomos_testkit::run::command("openssl")

@@ -173,7 +173,9 @@ mod tests {
     /// is not there is made only when asked, and opened as it is after.
     #[test]
     fn a_file_is_opened_to_be_locked_and_never_through_a_link() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let target = directory.path().join("target");
         let link = directory.path().join("link");
         std::os::unix::fs::symlink(&target, &link).expect("linked");
@@ -210,7 +212,9 @@ mod tests {
         // an agent reading /proc for its call, held still: a child with a
         // copy of the lock's descriptor -- `cat`'s standard output -- which
         // it closes only when its input ends.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let path = directory.path().join("lock");
         let opened = || File::create(&path).expect("the lock's file");
         let held = Locked::exclusive(opened()).expect("free");
@@ -239,7 +243,9 @@ mod tests {
 
     #[test]
     fn shared_locks_are_held_together_and_keep_an_exclusive_one_out() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
         let path = directory.path().join("lock");
         let opened = || File::create(&path).expect("the lock's file");
         let first = Locked::shared(opened()).expect("free");
@@ -262,7 +268,7 @@ mod tests {
         // What the kernel answers where it refuses -- a descriptor that is
         // no file to lock -- handed through as it said it.
         let refused = Locked::tried(
-            tempfile::tempfile().expect("a file"),
+            crate::temporary::unnamed_file().expect("a file"),
             Err(TryLockError::Error(std::io::Error::from_raw_os_error(9))),
         )
         .expect_err("refused");
@@ -272,10 +278,12 @@ mod tests {
         );
         assert_eq!(refused.to_string(), "the lock could not be taken");
         assert_eq!(std::io::Error::from(refused).raw_os_error(), Some(9));
-        let held = std::io::Error::from(Untaken::Held(tempfile::tempfile().expect("a file")));
+        let held = std::io::Error::from(Untaken::Held(
+            crate::temporary::unnamed_file().expect("a file"),
+        ));
         assert_eq!(held.kind(), std::io::ErrorKind::WouldBlock);
         assert_eq!(
-            Untaken::Held(tempfile::tempfile().expect("a file")).to_string(),
+            Untaken::Held(crate::temporary::unnamed_file().expect("a file")).to_string(),
             "the lock is held by another"
         );
     }

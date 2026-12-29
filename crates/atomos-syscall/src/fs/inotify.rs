@@ -262,7 +262,10 @@ mod tests {
 
     #[test]
     fn an_event_of_a_watched_file_itself_has_no_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"").expect("made");
         let inotify = made();
@@ -281,7 +284,10 @@ mod tests {
 
     #[test]
     fn a_name_made_in_a_watched_directory_is_told_with_its_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inotify = made();
         let mut buffer = [0_u8; 4096];
         // Nothing yet, and the descriptor does not wait.
@@ -305,7 +311,10 @@ mod tests {
 
     #[test]
     fn a_watch_taken_away_tells_its_end_and_is_taken_away_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inotify = made();
         let watch =
             super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
@@ -324,7 +333,10 @@ mod tests {
 
     #[test]
     fn several_events_are_read_at_once_in_their_order() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inotify = made();
         let watch =
             super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");

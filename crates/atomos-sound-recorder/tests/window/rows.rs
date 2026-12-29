@@ -22,7 +22,7 @@ use atomos_sound_recorder::window::Window;
 
 use super::{
     DAY, act, chmod, drained, drawn_and_named, file, golden, made, names, part, places, row, said,
-    scratch, three, toasted, until, window,
+    three, toasted, until, window,
 };
 
 /// The tests of this module.
@@ -74,7 +74,7 @@ pub(crate) fn rows_tests() -> Vec<Test> {
 /// Two deletions undone in the order they were made, not the reverse, put
 /// each recording back in its place by time, not at the index it left.
 fn undone_in_turn() {
-    let root = scratch("undone-in-turn-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -107,12 +107,25 @@ fn renamed_uncached() {
 
 /// The window with the three recordings, the row named `name` open and its
 /// waveform read.
-pub(crate) fn opened(name: &str) -> (tempfile::TempDir, Window, Row) {
-    opened_in(scratch("rows-"), name)
+pub(crate) fn opened(
+    name: &str,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Window,
+    Row,
+) {
+    opened_in(atomos_testkit::directory::within(glib::home_dir()), name)
 }
 
 /// [`opened`], with the recordings and their caches in `root`.
-fn opened_in(root: tempfile::TempDir, name: &str) -> (tempfile::TempDir, Window, Row) {
+fn opened_in(
+    root: atomos_syscall_process::temporary::TemporaryDirectory,
+    name: &str,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Window,
+    Row,
+) {
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -446,7 +459,7 @@ fn undone() {
 /// A deletion: the recording gone from the list, and the toast at the
 /// bottom of the window naming it, with Undo, as a person sees it.
 fn deletion_drawn() {
-    let root = scratch("deletion-drawn-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -493,7 +506,7 @@ fn deleted() {
 /// Where GIO keeps no trash -- it answers `NOT_SUPPORTED` there -- a
 /// deletion's toast dismissed deletes the file for good, and its cache.
 fn deleted_for_good() {
-    let root = without_a_trash("untrashable-");
+    let root = atomos_testkit::directory::shared_memory();
     // GIO itself says it keeps no trash here.
     let probe = root.path().join("probe");
     std::fs::write(&probe, b"").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -528,19 +541,6 @@ fn carried_out(window: &Window, row: &Row, places: &Places) {
     until("its cache is deleted", || !places.cache_of(&name).exists());
 }
 
-/// A directory of the test's own where GIO keeps no trash: in the
-/// system's shared memory, a mount GIO counts as the system's own on every
-/// Linux machine (CONTRIBUTING.md section 5d, rule 31) -- unless the
-/// system's temporary directory, and with it the harness's home, lies
-/// there too: then GIO takes the home trash, and the test's first
-/// assertion says so.
-fn without_a_trash(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in("/dev/shm")
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// The file the person's trash holds for what was at `original`: the one
 /// whose information file names that path (the freedesktop.org Trash
 /// Specification 1.0), escaped as a URI's path is.
@@ -565,7 +565,7 @@ fn in_the_trash(original: &Path) -> Option<PathBuf> {
 
 /// Deletions still pending when the window closes are carried out.
 fn closed_with_deletions() {
-    let root = scratch("closed-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     made(&places, "One", 5, DAY);
     made(&places, "Two", 5, DAY * 2);
@@ -595,7 +595,7 @@ fn exported() {
     assert_eq!(dialog.title().as_deref(), Some("Export Recording"));
     dialog.close();
     drained();
-    let destination = scratch("exported-");
+    let destination = atomos_testkit::directory::within(glib::home_dir());
     let chosen = destination.path().join("Lecture.ogg");
     std::fs::write(&chosen, b"replaced").unwrap_or_else(|error| panic!("{}", said(&error)));
     let context = glib::MainContext::default();

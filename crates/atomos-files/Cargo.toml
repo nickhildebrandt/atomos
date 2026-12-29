@@ -103,8 +103,6 @@ atomos-search = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # How long a test waits for the main loop (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The folders a test browses, made and removed with it.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -200,7 +200,7 @@ struct Place {
     client: Connection,
     manager: Option<Manager>,
     bus: Bus,
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// An entry said, as [`Place::said`] gives it, and its fields, each a name
@@ -216,7 +216,7 @@ impl Place {
     /// The test's process in `unit`, which the manager says is `said`; no
     /// manager on the bus where it is `None`.
     fn managed(unit: &UserUnit<'_>, said: Option<Unit>) -> Self {
-        let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let directory = atomos_testkit::directory!();
         let uid = own_uid();
         let written = written(
             directory.path(),
@@ -1097,10 +1097,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
 /// bus's own refusal.
 #[test]
 fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-compositor-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // The socket reached through the directory's descriptor, so that the
     // path stays within a socket address's bound wherever the test runs.
     let held = std::fs::File::open(directory.path()).expect("the directory");

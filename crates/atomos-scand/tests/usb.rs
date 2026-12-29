@@ -1159,7 +1159,7 @@ fn a_device_that_cannot_be_claimed_is_not_listed_and_what_kept_it_is_said() {
 // specification over a sysfs and a /dev/bus/usb of the test's own.
 #[test]
 fn the_machine_s_usb_is_listed_from_sysfs_and_a_node_that_is_no_device_refuses_a_claim() {
-    let root = tempfile::tempdir().expect("a root");
+    let root = atomos_testkit::directory!();
     let device = root.path().join("sys/bus/usb/devices/1-1");
     std::fs::create_dir_all(&device).expect("a directory");
     let descriptors: Vec<u8> = [

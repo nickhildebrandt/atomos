@@ -118,10 +118,7 @@ fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-escape and systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-mounts-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for path in AWKWARD_PATHS {
         let escaped = atomos_testkit::run::pinned("systemd-escape")

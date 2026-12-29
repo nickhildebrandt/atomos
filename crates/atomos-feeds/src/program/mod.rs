@@ -1235,13 +1235,13 @@ mod tests {
 
     pub(super) struct World {
         pub(super) published: Published,
-        pub(super) directory: tempfile::TempDir,
+        pub(super) directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl World {
         pub(super) fn new(settings: &str) -> Self {
             let published = Published::start();
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             std::fs::create_dir(directory.path().join("state")).expect("the state");
             std::fs::create_dir(directory.path().join("requests")).expect("the requests");
             std::fs::create_dir(directory.path().join("credentials")).expect("credentials");

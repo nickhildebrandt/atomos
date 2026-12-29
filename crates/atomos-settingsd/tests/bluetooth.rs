@@ -158,10 +158,8 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
 fn a_socket_that_cannot_be_bound_is_said_and_the_rest_is_served() {
     // The runtime directory's place taken by a file: the daemon's own
     // directory cannot be made there.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-settingsd-bluetooth-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     let blocked = directory.path().join("runtime");
     std::fs::write(&blocked, b"").expect("a file in the directory's place");
     let mut journal = common::Journal::default();
@@ -210,10 +208,10 @@ fn a_socket_that_cannot_be_bound_is_said_and_the_rest_is_served() {
 fn a_caller_whose_unit_cannot_be_read_is_said_and_may_not_pair() {
     // No process of the test's in the processes' place: the caller's unit
     // is not read, which the service notes and the daemon says.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-settingsd-bluetooth-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     let bus = common::bus::logind_and_systemd_s_bus();
     let mut journal = common::Journal::default();
     let mut hosted = atomos_settingsd::bluetooth::Hosted::start(
@@ -247,10 +245,10 @@ fn a_round_whose_client_failed_is_said_and_the_next_rests() {
     // The bus BlueZ is asked on gone: the round fails, is said, and the
     // rounds rest -- nothing waited on, the wait no longer than the rest,
     // and a round asked meanwhile not made.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-settingsd-bluetooth-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory: a socket in it is reached by its path (§5d
+    // rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("settingsd").expect("a directory of the test's own");
     let mut bus = common::bus::logind_and_systemd_s_bus();
     let mut journal = common::Journal::default();
     let mut hosted = atomos_settingsd::bluetooth::Hosted::start(

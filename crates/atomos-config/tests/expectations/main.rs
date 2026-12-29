@@ -46,7 +46,6 @@ mod vault;
 mod wireguard;
 
 use atomos_config::expectations::Check;
-use indoc::indoc;
 
 /// The machine `gw`, built from its file `source` alone.
 fn built(source: &str) -> atomos_config::schema::Config {
@@ -56,41 +55,41 @@ fn built(source: &str) -> atomos_config::schema::Config {
 
 /// The project blocks [`COHERENT`] is on: a network it provides and one
 /// the internet reaches into, which it dials.
-const HOME: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: private
-        vlan: 10
-        range: 192.168.10.0/24
-      - name: external
-        internet: exposed
-"};
+const HOME: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: private\n",
+    "    vlan: 10\n",
+    "    range: 192.168.10.0/24\n",
+    "  - name: external\n",
+    "    internet: exposed\n",
+);
 
 /// A router of [`HOME`]: its file.
-const COHERENT: &str = indoc! {"
-    users:
-      - name: nick
-        service: false
-      - name: archivist
-        service: false
-    networks:
-      - network: private
-        role: provider
-      - network: external
-        pppoe:
-          username: ISP-user
-          password: vault:pppoe-isp
-    ssh:
-      reachable_from: [private]
-      users:
-        - user: nick
-          keys:
-            - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-"};
+const COHERENT: &str = concat!(
+    "users:\n",
+    "  - name: nick\n",
+    "    service: false\n",
+    "  - name: archivist\n",
+    "    service: false\n",
+    "networks:\n",
+    "  - network: private\n",
+    "    role: provider\n",
+    "  - network: external\n",
+    "    pppoe:\n",
+    "      username: ISP-user\n",
+    "      password: vault:pppoe-isp\n",
+    "ssh:\n",
+    "  reachable_from: [private]\n",
+    "  users:\n",
+    "    - user: nick\n",
+    "      keys:\n",
+    "        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+);
 
 fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
     expectations
@@ -121,10 +120,7 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     atomos_testkit::executable::write(
         directory.join(tool),

@@ -465,7 +465,7 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
         });
     let stamped = config.declaration().expect("published").digest();
     let built = built_assembled(config);
-    let root = tempfile::tempdir().expect("a directory");
+    let root = atomos_testkit::directory!();
     let carried = |administrators: &str| {
         for (path, text) in [
             (

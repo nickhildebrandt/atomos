@@ -752,7 +752,7 @@ mod tests {
     /// the descriptors around it are still open.
     #[test]
     fn a_descriptor_closed_since_the_listing_is_left_out_and_the_rest_are_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         symlink("/dev/pts/1", directory.path().join("0")).expect("a link");
         symlink("pipe:[9]", directory.path().join("4")).expect("a link");
         let descriptors = std::fs::File::open(directory.path()).expect("the descriptors");

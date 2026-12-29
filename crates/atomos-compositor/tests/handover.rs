@@ -1099,7 +1099,7 @@ fn taken_from(firmware: Option<&std::path::Path>) -> (Vec<(Priority, &'static st
 
 #[test]
 fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was_read_is_said() {
-    let table = tempfile::tempdir().expect("a directory");
+    let table = atomos_testkit::directory!();
     for (file, held) in [
         ("status", "1"),
         ("type", "0"),
@@ -1151,7 +1151,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
 /// [`BAR_AWAITED_US`] after the screen was taken, or none.
 #[test]
 fn only_a_session_that_awaits_its_own_client_awaits_its_bar() {
-    let table = tempfile::tempdir().expect("a directory");
+    let table = atomos_testkit::directory!();
     let firmware = table.path().join("absent");
     for (awaits_a_client, held) in [(true, Some(BAR_AWAITED_US)), (false, None)] {
         let (mut world, _frames) = handed_over(None);

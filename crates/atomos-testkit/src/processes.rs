@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn descendants_are_followed_down_by_each_process_s_parent() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let proc = temporary.path();
         let process = |pid: &str, stat: Option<&[u8]>| {
             let directory = proc.join(pid);

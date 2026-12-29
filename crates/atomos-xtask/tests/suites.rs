@@ -36,7 +36,7 @@ fn manifest(name: &str, more: &str) -> String {
 /// A repository planted for the test, in a directory removed when the test
 /// ends.
 struct Planted {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Planted {
@@ -48,7 +48,7 @@ impl Planted {
     /// within its targets; and one fuzz target. Both locks written by the
     /// real cargo, every file staged.
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory::system();
         let planted = Self { directory };
         for (path, text) in [
             (
@@ -217,7 +217,7 @@ fn the_contract_job_fails_where_cargo_or_git_cannot_say_the_tree() {
     );
     assert!(log.contains("the fuzz targets"), "{log}");
 
-    let unversioned = tempfile::tempdir().expect("a directory of the test's own");
+    let unversioned = atomos_testkit::directory::system();
     let log = unversioned.path().join("suites.log");
     let outcome = atomos_ci::suites::run(
         unversioned.path(),
@@ -329,7 +329,7 @@ fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
     assert!(unread.errors.contains("index"), "{}", unread.errors);
     assert!(unread.output.is_empty(), "{}", unread.output);
 
-    let unversioned = tempfile::tempdir().expect("a directory of the test's own");
+    let unversioned = atomos_testkit::directory::system();
     let outside = Said::from(
         Run::new(PROGRAM)
             .args(["suites", "list"])

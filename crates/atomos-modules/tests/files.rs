@@ -10,6 +10,7 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
 
 use atomos_config::schema::Config;
 use atomos_engine::plan;
@@ -20,86 +21,68 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sources::Sources;
 
-/// A directory beside a configuration, with the files it ships.
-struct Shipped(tempfile::TempDir);
-
-impl Shipped {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-files-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
+/// The file `path` in the test's directory `at`, holding `contents`, of
+/// mode `mode`, its directories made.
+fn file(at: &Path, path: &str, contents: &[u8], mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let target = at.join(path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).expect("create the directories");
     }
+    fs::write(&target, contents).expect("write the file");
+    fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+}
 
-    fn path(&self) -> &std::path::Path {
-        self.0.path()
-    }
+/// The link `path` in the test's directory `at`, to `target`.
+fn link(at: &Path, path: &str, target: &str) {
+    std::os::unix::fs::symlink(target, at.join(path)).expect("make the link");
+}
 
-    fn file(&self, path: &str, contents: &[u8], mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
-        let target = self.path().join(path);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).expect("create the directories");
-        }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
-        self
-    }
+/// Build `gw`'s file `source`, which ships these files, and say what
+/// went wrong.
+fn try_build(at: &Path, source: &str) -> Result<Rootfs, run::Error> {
+    try_build_config(at, &common::alone(source))
+}
 
-    fn link(&self, path: &str, target: &str) -> &Self {
-        std::os::unix::fs::symlink(target, self.path().join(path)).expect("make the link");
-        self
-    }
+/// Build `config`, which ships these files, and say what went wrong.
+fn try_build_config(at: &Path, config: &Config) -> Result<Rootfs, run::Error> {
+    try_build_config_on(at, config, common::image())
+}
 
-    /// Build `gw`'s file `source`, which ships these files, and say what
-    /// went wrong.
-    fn try_build(&self, source: &str) -> Result<Rootfs, run::Error> {
-        self.try_build_config(&common::alone(source))
-    }
+/// [`try_build_config`], onto `image` as it is given.
+fn try_build_config_on(
+    at: &Path,
+    config: &Config,
+    mut image: Rootfs,
+) -> Result<Rootfs, run::Error> {
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new(at);
+    let asked = plan::Answers::of(config, &registry, &Generated::unknown())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let aux = asked
+        .gather(&sources)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let plan = asked.derive(&registry, &aux).expect("a plan");
 
-    /// Build `config`, which ships these files, and say what went wrong.
-    fn try_build_config(&self, config: &Config) -> Result<Rootfs, run::Error> {
-        self.try_build_config_on(config, common::image())
-    }
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        &common::sandboxes::Nothing,
+        &Cache::none(),
+    )
+    .map(|_| image)
+}
 
-    /// [`Shipped::try_build_config`], onto `image` as it is given.
-    fn try_build_config_on(
-        &self,
-        config: &Config,
-        mut image: Rootfs,
-    ) -> Result<Rootfs, run::Error> {
-        let registry = atomos_modules::registry().expect("it registers");
-        let sources = Sources::new(self.path());
-        let asked = plan::Answers::of(config, &registry, &Generated::unknown())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let aux = asked
-            .gather(&sources)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let plan = asked.derive(&registry, &aux).expect("a plan");
+/// Build `gw`'s file `source`, which ships these files.
+fn built_shipping(at: &Path, source: &str) -> Rootfs {
+    built_config_shipping(at, &common::alone(source))
+}
 
-        run::run(
-            &plan,
-            &registry,
-            &mut image,
-            &sources,
-            &common::sandboxes::Nothing,
-            &Cache::none(),
-        )
-        .map(|_| image)
-    }
-
-    /// Build `gw`'s file `source`, which ships these files.
-    fn build(&self, source: &str) -> Rootfs {
-        self.build_config(&common::alone(source))
-    }
-
-    /// Build `config`, which ships these files.
-    fn build_config(&self, config: &Config) -> Rootfs {
-        self.try_build_config(config)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
+/// Build `config`, which ships these files.
+fn built_config_shipping(at: &Path, config: &Config) -> Rootfs {
+    try_build_config(at, config).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn copy(what: &str) -> String {
@@ -110,10 +93,10 @@ fn copy(what: &str) -> String {
 
 #[test]
 fn a_copied_file_holds_what_its_source_held() {
-    let shipped = Shipped::new("contents");
-    shipped.file("motd", b"welcome to gw\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "motd", b"welcome to gw\n", 0o644);
 
-    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    let image = built_shipping(shipped.path(), &copy("  - from: motd\n    to: /etc/motd\n"));
     assert_eq!(
         image.read("/etc/motd").expect("the copy"),
         b"welcome to gw\n",
@@ -125,11 +108,14 @@ fn a_copied_file_holds_what_its_source_held() {
 fn a_file_that_is_not_text_survives_being_copied() {
     // A certificate, a key, an image. A module that treated a copy as text
     // would corrupt every one of them.
-    let shipped = Shipped::new("binary");
+    let shipped = atomos_testkit::directory!();
     let bytes: Vec<u8> = (0..=255u8).collect();
-    shipped.file("blob", &bytes, 0o600);
+    file(shipped.path(), "blob", &bytes, 0o600);
 
-    let image = shipped.build(&copy("  - from: blob\n    to: /usr/share/blob\n"));
+    let image = built_shipping(
+        shipped.path(),
+        &copy("  - from: blob\n    to: /usr/share/blob\n"),
+    );
     assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
 }
 
@@ -141,7 +127,7 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // a privilege bit never comes along unwritten. The 077 sources are
     // private on disk, which the input check refuses before any build
     // (`atomos-config`'s tests/inputs.rs); here is the module's rule alone.
-    let shipped = Shipped::new("mode-of-git");
+    let shipped = atomos_testkit::directory!();
     let cases = [
         ("motd-002", 0o664, 0o644),
         ("motd-022", 0o644, 0o644),
@@ -151,7 +137,7 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
         ("hook-setuid", 0o4755, 0o755),
     ];
     for (name, on_disk, _) in cases {
-        shipped.file(name, b"#!/bin/sh\n", on_disk);
+        file(shipped.path(), name, b"#!/bin/sh\n", on_disk);
     }
     let copies = cases
         .iter()
@@ -159,7 +145,7 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
         .collect::<Vec<_>>()
         .concat();
 
-    let image = shipped.build(&copy(&copies));
+    let image = built_shipping(shipped.path(), &copy(&copies));
     for (name, on_disk, in_image) in cases {
         assert_eq!(
             image
@@ -174,21 +160,22 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
 
 #[test]
 fn a_declared_mode_is_the_mode_the_copy_has() {
-    let shipped = Shipped::new("mode-declared");
-    shipped.file("secret", b"token\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "secret", b"token\n", 0o644);
 
-    let image = shipped.build(&copy(
-        "  - from: secret\n    to: /etc/secret\n    mode: \"0600\"\n",
-    ));
+    let image = built_shipping(
+        shipped.path(),
+        &copy("  - from: secret\n    to: /etc/secret\n    mode: \"0600\"\n"),
+    );
     assert_eq!(image.entry("/etc/secret").expect("the copy").mode, 0o600);
 }
 
 #[test]
 fn a_copy_belongs_to_root_unless_it_was_given_to_somebody() {
-    let shipped = Shipped::new("owner-default");
-    shipped.file("motd", b"hello\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "motd", b"hello\n", 0o644);
 
-    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    let image = built_shipping(shipped.path(), &copy("  - from: motd\n    to: /etc/motd\n"));
     assert_eq!(
         image.entry("/etc/motd").expect("the copy").owner,
         Owner::ROOT
@@ -206,8 +193,8 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
-    let shipped = Shipped::new("owner-image");
-    shipped.file("thing", b"x\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "thing", b"x\n", 0o644);
 
     let step = Step::new(
         atomos_modules::files::ID,
@@ -245,10 +232,11 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
 fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     // Which is why the module runs after the one that creates them: an owner
     // that does not exist yet is a copy owned by nobody.
-    let shipped = Shipped::new("owner-declared");
-    shipped.file("thing", b"x\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "thing", b"x\n", 0o644);
 
-    let image = shipped.build(
+    let image = built_shipping(
+        shipped.path(),
         "users:\n  - name: ada\n    service: false\nfiles:\n  - from: thing\n    \
          to: /srv/thing\n    owner: ada\n    group: ada\n",
     );
@@ -262,8 +250,8 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
 fn only_a_copy_that_makes_directories_in_its_owner_s_home_carries_the_home() {
     // The home is part of a copy's step only where the copy makes something
     // in it: the same person's copy elsewhere keeps the key it had.
-    let shipped = Shipped::new("home-input");
-    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "ssh_config", b"Host *\n", 0o600);
     let project = "\
 domain: home.arpa
 networks:
@@ -330,8 +318,8 @@ files:
 fn a_file_where_a_directory_on_the_way_into_a_home_goes_fails_the_build_by_its_name() {
     // The image holds a file at ~/.ssh: the copy into it refuses to turn it
     // into the person's directory, and says which.
-    let shipped = Shipped::new("home-in-the-way");
-    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "ssh_config", b"Host *\n", 0o600);
     let project = "\
 domain: home.arpa
 networks:
@@ -372,8 +360,7 @@ files:
     image
         .put("/home/ada/.ssh", Entry::file("in the way\n", 0o644))
         .expect("a file in the way");
-    let error = shipped
-        .try_build_config_on(&config, image)
+    let error = try_build_config_on(shipped.path(), &config, image)
         .expect_err("a file is not made a directory");
     let said = atomos_error::said(&error);
     assert!(said.contains("making /home/ada/.ssh"), "{said}");
@@ -385,8 +372,8 @@ fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
     // the person's and closed -- made by the tree it would be root's and
     // open, and the person could not write in their own ~/.ssh. The keys
     // are not in it: they are root's file for the account.
-    let shipped = Shipped::new("into-ssh");
-    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "ssh_config", b"Host *\n", 0o600);
     let project = "\
 domain: home.arpa
 networks:
@@ -423,7 +410,7 @@ files:
 ";
 
     let config = common::on(project, source);
-    let image = shipped.build_config(&config);
+    let image = built_config_shipping(shipped.path(), &config);
     // The directory is the account's with its own group, as the home is,
     // whatever group the copy is given: none here, so root's.
     let ada = Owner::user(36_398, 36_398);
@@ -453,18 +440,19 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     // put the tree's files below a link in the image.
     use std::os::unix::fs::PermissionsExt as _;
 
-    let shipped = Shipped::new("tree-through-a-link");
-    shipped.file("releases/42/index.html", b"<h1>", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "releases/42/index.html", b"<h1>", 0o644);
     fs::set_permissions(
         shipped.path().join("releases/42"),
         fs::Permissions::from_mode(0o750),
     )
     .expect("a mode of the checkout's own");
-    shipped.link("site", "releases/42");
+    link(shipped.path(), "site", "releases/42");
 
-    let image = shipped.build(&copy(
-        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
-    ));
+    let image = built_shipping(
+        shipped.path(),
+        &copy("  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n"),
+    );
 
     let root = image.entry("/srv/www").expect("the tree's top");
     assert_eq!(root.content, Content::Directory, "a directory, not a link");
@@ -477,14 +465,15 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
 
 #[test]
 fn a_recursive_copy_brings_the_tree_with_its_shape() {
-    let shipped = Shipped::new("tree");
-    shipped.file("site/index.html", b"<h1>", 0o644);
-    shipped.file("site/assets/style.css", b"body{}", 0o644);
-    shipped.link("site/current.html", "index.html");
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "site/index.html", b"<h1>", 0o644);
+    file(shipped.path(), "site/assets/style.css", b"body{}", 0o644);
+    link(shipped.path(), "site/current.html", "index.html");
 
-    let image = shipped.build(&copy(
-        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
-    ));
+    let image = built_shipping(
+        shipped.path(),
+        &copy("  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n"),
+    );
 
     assert_eq!(image.read("/srv/www/index.html").expect("a file"), b"<h1>");
     assert_eq!(
@@ -512,8 +501,8 @@ fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     // each read bit, whatever mode the checkout gave them.
     use std::os::unix::fs::PermissionsExt as _;
 
-    let shipped = Shipped::new("tree-declared");
-    shipped.file("keys/host/id", b"material", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "keys/host/id", b"material", 0o644);
     for directory in ["keys", "keys/host"] {
         fs::set_permissions(
             shipped.path().join(directory),
@@ -523,10 +512,13 @@ fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     }
 
     let tree = |mode: &str| {
-        shipped.build(&copy(&format!(
-            "  - from: keys\n    to: /etc/keys\n    recursive: true\n    \
+        built_shipping(
+            shipped.path(),
+            &copy(&format!(
+                "  - from: keys\n    to: /etc/keys\n    recursive: true\n    \
              dot_files: false\n{mode}"
-        )))
+            )),
+        )
     };
     let mode = |image: &Rootfs, path: &str| image.entry(path).expect("in the image").mode;
 
@@ -550,27 +542,30 @@ fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
 
 #[test]
 fn the_dot_file_answer_decides_what_comes_along() {
-    let shipped = Shipped::new("dots");
-    shipped.file("site/index.html", b"page", 0o644);
-    shipped.file("site/.htaccess", b"rules", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "site/index.html", b"page", 0o644);
+    file(shipped.path(), "site/.htaccess", b"rules", 0o644);
 
-    let without = shipped.build(&copy(
-        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
-    ));
+    let without = built_shipping(
+        shipped.path(),
+        &copy("  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n"),
+    );
     assert!(!without.exists("/srv/www/.htaccess"));
 
-    let with = shipped.build(&copy(
-        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: true\n",
-    ));
+    let with = built_shipping(
+        shipped.path(),
+        &copy("  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: true\n"),
+    );
     assert_eq!(with.read("/srv/www/.htaccess").expect("a file"), b"rules");
 }
 
 #[test]
 fn a_tree_belongs_to_whoever_it_was_given_to() {
-    let shipped = Shipped::new("tree-owner");
-    shipped.file("site/index.html", b"page", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "site/index.html", b"page", 0o644);
 
-    let image = shipped.build(
+    let image = built_shipping(
+        shipped.path(),
         "users:\n  - name: ada\n    service: false\nfiles:\n  - from: site\n    to: /srv/www\n    \
          recursive: true\n    dot_files: false\n    owner: ada\n    group: ada\n",
     );
@@ -595,8 +590,8 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
-    let shipped = Shipped::new("owner-missing");
-    shipped.file("thing", b"x\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "thing", b"x\n", 0o644);
 
     let step = Step::new(
         atomos_modules::files::ID,
@@ -641,8 +636,8 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
-    let shipped = Shipped::new("owner-packaged");
-    shipped.file("thing", b"x\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "thing", b"x\n", 0o644);
     let step = Step::new(
         atomos_modules::files::ID,
         "copy thing to /srv/thing",
@@ -679,8 +674,8 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
 
 #[test]
 fn a_source_that_moved_since_the_check_says_which_one() {
-    let shipped = Shipped::new("moved");
-    shipped.file("motd", b"hello\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "motd", b"hello\n", 0o644);
 
     let config = common::projects::alone(&copy("  - from: motd\n    to: /etc/motd\n"))
         .expect("the fixture parses");
@@ -714,10 +709,12 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
     // One file, one writer (§11c). A copy onto a path a module generates would
     // otherwise be won by whichever step ran last -- silently. The check step
     // knows the common paths; this is the build catching all the others.
-    let shipped = Shipped::new("onto-a-module");
-    shipped.file("target", b"vm\n", 0o644);
-    let Err(error) = shipped.try_build("files:\n  - from: ./target\n    to: /etc/atomos/target\n")
-    else {
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "target", b"vm\n", 0o644);
+    let Err(error) = try_build(
+        shipped.path(),
+        "files:\n  - from: ./target\n    to: /etc/atomos/target\n",
+    ) else {
         panic!("two writers for one file is not a build");
     };
     let said = atomos_error::said(&error);
@@ -754,8 +751,8 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
 fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Rootfs, String> {
     use atomos_modulekit::module::Legacy as _;
 
-    let shipped = Shipped::new("replaces");
-    shipped.file("thing", b"ours\n", 0o644);
+    let shipped = atomos_testkit::directory!();
+    file(shipped.path(), "thing", b"ours\n", 0o644);
     let mut record = atomos_modulekit::written::Written::default();
     record.wrote(
         atomos_modules::apt::ID,

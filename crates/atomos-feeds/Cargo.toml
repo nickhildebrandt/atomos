@@ -96,9 +96,6 @@ flate2 = { workspace = true }
 # Its readers held to any input (§7); the afl target is
 # fuzz/targets/read_threat_feeds.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

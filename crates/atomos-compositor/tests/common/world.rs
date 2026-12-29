@@ -275,7 +275,7 @@ pub(crate) struct World<S: Screen = Headless> {
     /// ends their apps' units under unless a test names its own: Force
     /// Quit reaches nothing of the machine the test runs on (CONTRIBUTING
     /// §7), whatever unit the test runs in.
-    _unplaced: tempfile::TempDir,
+    _unplaced: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -422,7 +422,7 @@ impl<S: Screen> World<S> {
         queue: EventQueue<Told>,
         stepped: Option<Stepped>,
     ) -> Self {
-        let unplaced = tempfile::tempdir().expect("an empty directory");
+        let unplaced = atomos_testkit::directory!();
         session
             .desktop_mut()
             .place_units_under(atomos_compositor::desktop::Placing {

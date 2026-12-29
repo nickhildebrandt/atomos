@@ -145,7 +145,7 @@ pub struct Network {
     index: String,
     downloads: String,
     repositories: PathBuf,
-    scratch: tempfile::TempDir,
+    scratch: atomos_syscall_process::temporary::TemporaryDirectory,
     fetched: RefCell<BTreeSet<String>>,
     made: Cell<usize>,
 }
@@ -160,9 +160,7 @@ impl Network {
     /// directory in it.
     pub fn new(index: &str, downloads: &str, repositories: &Path) -> Result<Self, Unread> {
         let made = std::fs::create_dir_all(repositories).and_then(|()| {
-            tempfile::Builder::new()
-                .prefix(".scratch-")
-                .tempdir_in(repositories)
+            atomos_syscall_process::temporary::TemporaryDirectory::new_in(repositories, ".scratch-")
         });
         let scratch = made.map_err(|error| {
             Unread::new(
@@ -673,7 +671,7 @@ mod tests {
     /// archive.
     #[test]
     fn crates_io_is_read_through_its_index_and_its_downloads() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let (good, checksum) = packed(
             scratch.path(),
             "lib-1.0.0",
@@ -776,7 +774,7 @@ mod tests {
     #[test]
     fn a_tree_s_files_are_named_in_utf_8_and_bounded() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let place = |name: &str| {
             let place = scratch.path().join(name);
             std::fs::create_dir(&place).expect("made");
@@ -818,7 +816,7 @@ mod tests {
     /// commit and a repository that is none, unread.
     #[test]
     fn a_repository_is_read_by_its_tags_commits_and_files() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let upstream = scratch.path().join("upstream");
         std::fs::create_dir_all(upstream.join("lib")).expect("made");
         atomos_testkit::repository::made(&upstream, &["--initial-branch=main"]);
@@ -923,7 +921,7 @@ mod tests {
     /// repositories that cannot be made, refused.
     #[test]
     fn where_a_page_answers_from_is_followed_through_its_moves() {
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let address = server(
             [
                 ("/old".to_owned(), (301, b"/new".to_vec())),

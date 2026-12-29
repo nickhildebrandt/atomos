@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_workspace_is_counted_from_its_files() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let root = workspace.path();
         put(root, "crates/one/Cargo.toml", "");
         put(
@@ -272,7 +272,7 @@ mod tests {
     /// beneath a crate; a place's own file). Oracle: the files laid.
     #[test]
     fn a_crate_is_counted_flat_or_under_its_place() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let root = workspace.path();
         put(root, "crates/one/Cargo.toml", "");
         put(root, "crates/one/src/lib.rs", "#![forbid(unsafe_code)]\n");
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_listed_or_a_file_read_is_named() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         let Err(Error::File { doing, path, .. }) = counted(workspace.path()) else {
             panic!("refused");
         };

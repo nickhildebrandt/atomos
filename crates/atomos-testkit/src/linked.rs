@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn a_program_that_is_not_there_or_not_a_program_is_said_so() {
-        let place = tempfile::tempdir().expect("a directory");
+        let place = crate::directory!();
         let absent = place.path().join("absent");
         assert!(matches!(read(&absent), Err(Error::Unreadable { .. })));
         let text = place.path().join("text");

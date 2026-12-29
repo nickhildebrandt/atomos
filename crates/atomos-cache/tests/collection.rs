@@ -45,72 +45,57 @@ const PLACES: [Place; 3] = [
 /// The variable that makes this test binary the child the crash test kills.
 const CHILD: &str = "ATOMOS_CACHE_COLLECTION_CHILD";
 
-/// A cache of its own per test.
-struct Cache(tempfile::TempDir);
+/// The cache in the test's directory `at`, of the places [`PLACES`].
+fn domain(at: &Path) -> Domain {
+    Domain::new(at, &PLACES)
+}
 
-impl Cache {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-collection-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
+/// The store of the steps' results in the cache at `at`.
+fn steps(at: &Path) -> Store {
+    Store::open(at.join("steps")).expect("a store")
+}
 
-    fn path(&self) -> &Path {
-        self.0.path()
-    }
+/// An entry of the steps under `key`, last used `used`.
+fn aged_step(at: &Path, key: &str, bytes: usize, used: SystemTime) -> PathBuf {
+    steps(at).put(key, &vec![b's'; bytes]).expect("kept");
+    let path = at.join("steps").join(&key[..2]).join(&key[2..]);
+    aged(&path, used);
+    path
+}
 
-    fn domain(&self) -> Domain {
-        Domain::new(self.path(), &PLACES)
-    }
+/// A file `name` of the place `place`, last used `used`.
+fn used_file(at: &Path, place: &str, name: &str, bytes: usize, used: SystemTime) -> PathBuf {
+    let directory = at.join(place);
+    fs::create_dir_all(&directory).expect("a place");
+    let path = directory.join(name);
+    fs::write(&path, vec![b'f'; bytes]).expect("written");
+    aged(&path, used);
+    path
+}
 
-    fn steps(&self) -> Store {
-        Store::open(self.path().join("steps")).expect("a store")
-    }
+/// A record a build left, for a root to be anchored at.
+fn left_record(at: &Path, name: &str) -> PathBuf {
+    let path = at.join(name);
+    fs::write(&path, format!("the record of {name}")).expect("written");
+    path
+}
 
-    /// An entry of the steps under `key`, last used `used`.
-    fn step(&self, key: &str, bytes: usize, used: SystemTime) -> PathBuf {
-        self.steps().put(key, &vec![b's'; bytes]).expect("kept");
-        let path = self.path().join("steps").join(&key[..2]).join(&key[2..]);
-        aged(&path, used);
-        path
-    }
+/// The root of `anchor` registered in the cache at `at`, reaching `references`.
+fn register(at: &Path, anchor: &Anchor, references: &[(&str, &str)], how: Registration) {
+    register_for(at, anchor, None, references, how);
+}
 
-    /// A file `name` of the place `place`, last used `used`.
-    fn file(&self, place: &str, name: &str, bytes: usize, used: SystemTime) -> PathBuf {
-        let directory = self.path().join(place);
-        fs::create_dir_all(&directory).expect("a place");
-        let path = directory.join(name);
-        fs::write(&path, vec![b'f'; bytes]).expect("written");
-        aged(&path, used);
-        path
-    }
-
-    /// A record a build left, for a root to be anchored at.
-    fn record(&self, name: &str) -> PathBuf {
-        let path = self.path().join(name);
-        fs::write(&path, format!("the record of {name}")).expect("written");
-        path
-    }
-
-    fn register(&self, anchor: &Anchor, references: &[(&str, &str)], how: Registration) {
-        self.register_for(anchor, None, references, how);
-    }
-
-    /// The same, as the root of the project whose file is `project`.
-    fn register_for(
-        &self,
-        anchor: &Anchor,
-        project: Option<&Path>,
-        references: &[(&str, &str)],
-        how: Registration,
-    ) {
-        Roots::of(self.path())
-            .register(&root(anchor, project, references), how)
-            .expect("registered");
-    }
+/// The same, as the root of the project whose file is `project`.
+fn register_for(
+    at: &Path,
+    anchor: &Anchor,
+    project: Option<&Path>,
+    references: &[(&str, &str)],
+    how: Registration,
+) {
+    Roots::of(at)
+        .register(&root(anchor, project, references), how)
+        .expect("registered");
 }
 
 /// A root of `anchor` -- its file's bytes read as it is registered -- of
@@ -179,21 +164,21 @@ fn weighed(paths: &[&Path]) -> u64 {
 
 #[test]
 fn what_no_root_reaches_goes_and_what_one_reaches_stays() {
-    let cache = Cache::new("reached");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let (kept, gone) = (key(1), key(2));
-    let kept_step = cache.step(&kept, 100, long_ago(0));
-    let gone_step = cache.step(&gone, 100, long_ago(0));
-    let kept_package = cache.file("packages/pool", "aa.deb", 300, long_ago(0));
-    let gone_package = cache.file("packages/pool", "bb.deb", 300, long_ago(0));
-    let gone_test = cache.file("tests", "cc-dd.efi", 500, long_ago(0));
-    cache.register(
+    let kept_step = aged_step(cache.path(), &kept, 100, long_ago(0));
+    let gone_step = aged_step(cache.path(), &gone, 100, long_ago(0));
+    let kept_package = used_file(cache.path(), "packages/pool", "aa.deb", 300, long_ago(0));
+    let gone_package = used_file(cache.path(), "packages/pool", "bb.deb", 300, long_ago(0));
+    let gone_test = used_file(cache.path(), "tests", "cc-dd.efi", 500, long_ago(0));
+    register(
+        cache.path(),
         &Anchor::File(record),
         &[("steps", &kept), ("packages/pool", "aa.deb")],
         Registration::Replacing,
     );
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(kept_step.exists() && kept_package.exists(), "reached");
@@ -220,22 +205,24 @@ fn what_no_root_reaches_goes_and_what_one_reaches_stays() {
 
 #[test]
 fn a_root_dies_with_its_record_and_what_only_it_reached_goes() {
-    let cache = Cache::new("dead");
+    let cache = atomos_testkit::directory!();
     let (gw, ap) = (
-        cache.record("gw.manifest.json"),
-        cache.record("ap.manifest.json"),
+        left_record(cache.path(), "gw.manifest.json"),
+        left_record(cache.path(), "ap.manifest.json"),
     );
     let shared = key(1);
     let (only_gw, only_ap) = (key(2), key(3));
     for one in [&shared, &only_gw, &only_ap] {
-        cache.step(one, 10, long_ago(0));
+        aged_step(cache.path(), one, 10, long_ago(0));
     }
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(gw.clone()),
         &[("steps", &shared), ("steps", &only_gw)],
         Registration::Replacing,
     );
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(ap.clone()),
         &[("steps", &shared), ("steps", &only_ap)],
         Registration::Replacing,
@@ -246,8 +233,7 @@ fn a_root_dies_with_its_record_and_what_only_it_reached_goes() {
     let again = cache.path().join(".ap.partial");
     fs::write(&again, "another build's record").expect("written");
     moved(Name::path(&again), Name::path(&ap), Existing::Replaced).expect("in its place");
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 2, "both roots are dead");
@@ -257,18 +243,33 @@ fn a_root_dies_with_its_record_and_what_only_it_reached_goes() {
 
 #[test]
 fn a_build_replaces_its_root_and_a_test_extends_it() {
-    let cache = Cache::new("replaced");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let anchor = Anchor::File(record.clone());
     let (old, new) = (key(1), key(2));
-    cache.step(&old, 10, long_ago(0));
-    cache.step(&new, 10, long_ago(0));
-    let image = cache.file("tests", "ab-cd.efi", 10, long_ago(0));
-    cache.register(&anchor, &[("steps", &old)], Registration::Replacing);
+    aged_step(cache.path(), &old, 10, long_ago(0));
+    aged_step(cache.path(), &new, 10, long_ago(0));
+    let image = used_file(cache.path(), "tests", "ab-cd.efi", 10, long_ago(0));
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &old)],
+        Registration::Replacing,
+    );
     // The next build of the same record: its root in place of the last.
-    cache.register(&anchor, &[("steps", &new)], Registration::Replacing);
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &new)],
+        Registration::Replacing,
+    );
     // A test of the image it left: beside it.
-    cache.register(&anchor, &[("tests", "ab-cd.efi")], Registration::Extending);
+    register(
+        cache.path(),
+        &anchor,
+        &[("tests", "ab-cd.efi")],
+        Registration::Extending,
+    );
     let roots = Roots::of(cache.path()).all();
     assert_eq!(roots.len(), 1, "one root an anchor and its bytes");
     let found = roots[0].root.as_ref().expect("reads");
@@ -281,14 +282,18 @@ fn a_build_replaces_its_root_and_a_test_extends_it() {
     let again = cache.path().join(".gw.partial");
     fs::write(&again, "the next build's record").expect("written");
     moved(Name::path(&again), Name::path(&record), Existing::Replaced).expect("in its place");
-    cache.register(&anchor, &[("steps", &old)], Registration::Extending);
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &old)],
+        Registration::Extending,
+    );
     assert_eq!(
         Roots::of(cache.path()).all().len(),
         2,
         "the old and the new"
     );
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 1, "the root of the bytes no longer there");
@@ -321,14 +326,19 @@ fn a_root_registered_before_its_record_is_placed_lives_once_it_is() {
     // A build registers the root of its record's bytes before it puts the
     // record in place: once placed, the new one lives and the old dies;
     // killed between the two, the record that is there keeps its root.
-    let cache = Cache::new("before-placed");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let anchor = Anchor::File(record.clone());
     let (before, after, never) = (key(1), key(2), key(3));
-    let before_step = cache.step(&before, 10, long_ago(0));
-    let after_step = cache.step(&after, 10, long_ago(0));
-    let never_step = cache.step(&never, 10, long_ago(0));
-    cache.register(&anchor, &[("steps", &before)], Registration::Replacing);
+    let before_step = aged_step(cache.path(), &before, 10, long_ago(0));
+    let after_step = aged_step(cache.path(), &after, 10, long_ago(0));
+    let never_step = aged_step(cache.path(), &never, 10, long_ago(0));
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &before)],
+        Registration::Replacing,
+    );
     let ahead = |bytes: &[u8], reached: &str| {
         Roots::of(cache.path())
             .register(
@@ -342,7 +352,7 @@ fn a_root_registered_before_its_record_is_placed_lives_once_it_is() {
     };
     let placed = b"the record of the next build";
     ahead(placed, &after);
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     let mut live: Vec<bool> = survey.roots.iter().map(|root| root.live).collect();
     live.sort_unstable();
     assert_eq!(
@@ -351,8 +361,7 @@ fn a_root_registered_before_its_record_is_placed_lives_once_it_is() {
         "the new one not yet, the old one still"
     );
     fs::write(&record, placed).expect("placed");
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(after_step.exists() && !before_step.exists());
@@ -360,8 +369,7 @@ fn a_root_registered_before_its_record_is_placed_lives_once_it_is() {
     // The next build killed before it placed its record: the record there
     // keeps its root, and the one never placed reaches nothing.
     ahead(b"a record never placed", &never);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(after_step.exists() && !never_step.exists());
@@ -370,19 +378,19 @@ fn a_root_registered_before_its_record_is_placed_lives_once_it_is() {
 
 #[test]
 fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
-    let cache = Cache::new("moved");
-    let record = cache.record("gw.manifest.json");
-    let step = cache.step(&key(1), 10, long_ago(0));
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
+    let step = aged_step(cache.path(), &key(1), 10, long_ago(0));
     let project = cache.path().join("atomos.project.yaml");
-    cache.register_for(
+    register_for(
+        cache.path(),
         &Anchor::File(record.clone()),
         Some(&project),
         &[("steps", &key(1))],
         Registration::Replacing,
     );
     let collect = || {
-        cache
-            .domain()
+        domain(cache.path())
             .collect(&Policy::reached(None))
             .expect("collected")
     };
@@ -442,7 +450,7 @@ fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
     );
     // A file no root has the bytes of keeps nothing; one that is not there
     // is said.
-    let stranger = cache.record("stranger.manifest.json");
+    let stranger = left_record(cache.path(), "stranger.manifest.json");
     assert_eq!(Roots::of(cache.path()).kept(&stranger).expect("read"), None);
     let error = Roots::of(cache.path())
         .kept(&cache.path().join("nowhere.json"))
@@ -467,33 +475,35 @@ fn a_rehearsal_says_what_the_collection_after_it_takes_and_takes_nothing() {
     // nothing, and a cap that takes what is reached, longest unused first.
     // What a collection tidies as it reads stays as it is too: a record
     // touched since its root was written, and a lease nobody holds.
-    let cache = Cache::new("rehearsed");
+    let cache = atomos_testkit::directory!();
     let (gone, kept) = (
-        cache.record("gone.manifest.json"),
-        cache.record("kept.manifest.json"),
+        left_record(cache.path(), "gone.manifest.json"),
+        left_record(cache.path(), "kept.manifest.json"),
     );
     let reached: Vec<String> = (1..=3).map(key).collect();
     let only_gone = key(9);
     let mut paths: Vec<PathBuf> = reached
         .iter()
         .zip([30, 20, 10])
-        .map(|(key, older)| cache.step(key, 1_000, long_ago(older)))
+        .map(|(key, older)| aged_step(cache.path(), key, 1_000, long_ago(older)))
         .collect();
-    paths.push(cache.step(&only_gone, 1_000, long_ago(40)));
-    let twin = cache.file("packages/pool", "aa.deb", 8_192, long_ago(5));
+    paths.push(aged_step(cache.path(), &only_gone, 1_000, long_ago(40)));
+    let twin = used_file(cache.path(), "packages/pool", "aa.deb", 8_192, long_ago(5));
     let second = cache.path().join("packages/pool/bb.deb");
     atomos_testkit::links::hard(&twin, &second).expect("linked");
-    let linked = cache.file("packages/pool", "cc.deb", 8_192, long_ago(5));
+    let linked = used_file(cache.path(), "packages/pool", "cc.deb", 8_192, long_ago(5));
     let outside = cache.path().join("kept-elsewhere.deb");
     atomos_testkit::links::hard(&linked, &outside).expect("linked");
     paths.extend([twin, second, linked]);
     let references: Vec<(&str, &str)> = reached.iter().map(|key| ("steps", key.as_str())).collect();
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(kept.clone()),
         &references,
         Registration::Replacing,
     );
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(gone.clone()),
         &[("steps", only_gone.as_str())],
         Registration::Replacing,
@@ -518,14 +528,14 @@ fn a_rehearsal_says_what_the_collection_after_it_takes_and_takes_nothing() {
     };
     let before = written();
 
-    let rehearsed = cache.domain().rehearsed(&policy);
+    let rehearsed = domain(cache.path()).rehearsed(&policy);
     assert!(
         paths.iter().all(|path| path.exists()),
         "a rehearsal takes no entry"
     );
     assert_eq!(written(), before, "nor any root, nor writes one again");
     assert!(unheld.exists(), "nor any lease");
-    let collected = cache.domain().collect(&policy).expect("collected");
+    let collected = domain(cache.path()).collect(&policy).expect("collected");
     assert!(!unheld.exists(), "a collection tidies");
     assert_eq!(rehearsed, collected, "what it said is what was done");
     assert_eq!(rehearsed.roots, 1, "the dead root");
@@ -539,11 +549,15 @@ fn a_rehearsal_says_what_the_collection_after_it_takes_and_takes_nothing() {
 
 #[test]
 fn what_was_used_within_the_grace_stays_though_nothing_reaches_it() {
-    let cache = Cache::new("grace");
-    let recent = cache.step(&key(1), 10, SystemTime::now() - GRACE / 2);
-    let old = cache.step(&key(2), 10, SystemTime::now() - GRACE - GRACE / 2);
-    let collected = cache
-        .domain()
+    let cache = atomos_testkit::directory!();
+    let recent = aged_step(cache.path(), &key(1), 10, SystemTime::now() - GRACE / 2);
+    let old = aged_step(
+        cache.path(),
+        &key(2),
+        10,
+        SystemTime::now() - GRACE - GRACE / 2,
+    );
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(recent.exists(), "used within the grace");
@@ -553,20 +567,24 @@ fn what_was_used_within_the_grace_stays_though_nothing_reaches_it() {
 
 #[test]
 fn a_running_build_holds_what_it_used_and_what_its_root_reaches_even_under_a_cap() {
-    let cache = Cache::new("held");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let anchor = Anchor::File(record.clone());
     let (planned, other) = (key(1), key(2));
-    let planned_step = cache.step(&planned, 1_000, long_ago(0));
-    let other_step = cache.step(&other, 1_000, long_ago(0));
-    cache.register(&anchor, &[("steps", &planned)], Registration::Replacing);
+    let planned_step = aged_step(cache.path(), &planned, 1_000, long_ago(0));
+    let other_step = aged_step(cache.path(), &other, 1_000, long_ago(0));
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &planned)],
+        Registration::Replacing,
+    );
     // A build of the image under way: its record already replaced, its new
     // root not yet registered.
     let lease = Lease::taken(cache.path(), Some(&anchor), None).expect("taken");
     fs::remove_file(&record).expect("replaced");
-    let used = cache.step(&key(3), 1_000, SystemTime::now());
-    let collected = cache
-        .domain()
+    let used = aged_step(cache.path(), &key(3), 1_000, SystemTime::now());
+    let collected = domain(cache.path())
         .collect(&Policy {
             keeping: Keeping::Reached,
             cap: Some(10),
@@ -586,8 +604,7 @@ fn a_running_build_holds_what_it_used_and_what_its_root_reaches_even_under_a_cap
         "over the cap: what is held stays"
     );
     drop(lease);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 1, "once the build is gone, so is the root");
@@ -602,7 +619,7 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
     // project wants every root of that project, dead or not, while it runs
     // (measurement 0204); a collection without it takes what no live root
     // reaches.
-    let cache = Cache::new("checkouts");
+    let cache = atomos_testkit::directory!();
     let earlier = cache.path().join("earlier").join("office");
     fs::create_dir_all(&earlier).expect("a checkout");
     let (record, project) = (
@@ -611,9 +628,10 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
     );
     fs::write(&record, "the record of files").expect("written");
     let (files, others) = (key(1), key(2));
-    let files_step = cache.step(&files, 1_000, long_ago(0));
-    let others_step = cache.step(&others, 1_000, long_ago(0));
-    cache.register_for(
+    let files_step = aged_step(cache.path(), &files, 1_000, long_ago(0));
+    let others_step = aged_step(cache.path(), &others, 1_000, long_ago(0));
+    register_for(
+        cache.path(),
         &Anchor::File(record.clone()),
         Some(&project),
         &[("steps", &files)],
@@ -623,7 +641,8 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
     fs::create_dir_all(&another).expect("a checkout");
     let lobby = another.join("kiosk01.manifest.json");
     fs::write(&lobby, "the record of kiosk01").expect("written");
-    cache.register_for(
+    register_for(
+        cache.path(),
         &Anchor::File(lobby.clone()),
         Some(&another.join("atomos.project.yaml")),
         &[("steps", &others)],
@@ -640,7 +659,9 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
         project: None,
         grace: Duration::ZERO,
     };
-    let collected = cache.domain().collect(&under_a_cap).expect("collected");
+    let collected = domain(cache.path())
+        .collect(&under_a_cap)
+        .expect("collected");
     assert!(
         files_step.exists(),
         "reached by the root an earlier checkout of the project left"
@@ -653,8 +674,7 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
     );
     // The command done: its project's dead root is nobody's any more.
     drop(command);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 1, "the earlier checkout's root goes");
@@ -663,26 +683,36 @@ fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_we
 
 #[test]
 fn under_a_cap_unreached_goes_first_then_what_has_gone_longest_unused() {
-    let cache = Cache::new("cap");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     // Four reached entries of a thousand bytes, the first the oldest; one
     // unreached, used lately; the cap fits two and a half of them.
     let keys: Vec<String> = (1..=4).map(key).collect();
     let paths: Vec<PathBuf> = keys
         .iter()
         .zip([40, 30, 20, 10])
-        .map(|(key, older)| cache.step(key, 1_000, long_ago(older)))
+        .map(|(key, older)| aged_step(cache.path(), key, 1_000, long_ago(older)))
         .collect();
     // Used within the grace -- not within the last minute, which no
     // collection takes from.
-    let lately = cache.file("tests", "ee-ff.efi", 1_000, SystemTime::now() - GRACE / 4);
+    let lately = used_file(
+        cache.path(),
+        "tests",
+        "ee-ff.efi",
+        1_000,
+        SystemTime::now() - GRACE / 4,
+    );
     let references: Vec<(&str, &str)> = keys.iter().map(|key| ("steps", key.as_str())).collect();
-    cache.register(&Anchor::File(record), &references, Registration::Replacing);
+    register(
+        cache.path(),
+        &Anchor::File(record),
+        &references,
+        Registration::Replacing,
+    );
     let each = weighed(&[&paths[0]]);
     let cap = 2 * each + each / 2;
     let unreached = weighed(&[&lately]);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(cap)))
         .expect("collected");
     assert!(!lately.exists(), "the unreached goes first, grace or not");
@@ -702,20 +732,20 @@ fn under_a_cap_unreached_goes_first_then_what_has_gone_longest_unused() {
 
 #[test]
 fn an_emptied_cache_keeps_only_what_running_builds_hold() {
-    let cache = Cache::new("emptied");
-    let record = cache.record("gw.manifest.json");
-    let reached = cache.step(&key(1), 10, SystemTime::now());
-    cache.register(
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
+    let reached = aged_step(cache.path(), &key(1), 10, SystemTime::now());
+    register(
+        cache.path(),
         &Anchor::File(record),
         &[("steps", &key(1))],
         Registration::Replacing,
     );
-    let package = cache.file("packages/pool", "aa.deb", 10, long_ago(0));
+    let package = used_file(cache.path(), "packages/pool", "aa.deb", 10, long_ago(0));
     let lease = Lease::taken(cache.path(), None, None).expect("taken");
-    let held = cache.step(&key(2), 10, SystemTime::now());
+    let held = aged_step(cache.path(), &key(2), 10, SystemTime::now());
     aged(&reached, long_ago(0));
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::emptied())
         .expect("collected");
     assert!(held.exists(), "a running build's");
@@ -727,10 +757,10 @@ fn an_emptied_cache_keeps_only_what_running_builds_hold() {
 #[test]
 fn a_collection_takes_nothing_that_is_not_an_entry_nor_through_a_link() {
     use std::os::unix::fs::symlink;
-    let cache = Cache::new("not-ours");
-    let elsewhere = Cache::new("elsewhere");
+    let cache = atomos_testkit::directory!();
+    let elsewhere = atomos_testkit::directory!();
     // Somebody else's downloads, linked in as the prober's are.
-    let theirs = elsewhere.file("pool", "aa.deb", 10, long_ago(0));
+    let theirs = used_file(elsewhere.path(), "pool", "aa.deb", 10, long_ago(0));
     fs::create_dir_all(cache.path().join("packages")).expect("made");
     symlink(
         elsewhere.path().join("pool"),
@@ -766,8 +796,7 @@ fn a_collection_takes_nothing_that_is_not_an_entry_nor_through_a_link() {
     let file = cache.path().join("tests/a.efi");
     symlink(cache.path().join("steps/README"), &file).expect("linked");
     untouched.push(file);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::emptied())
         .expect("collected");
     for path in &untouched {
@@ -779,16 +808,23 @@ fn a_collection_takes_nothing_that_is_not_an_entry_nor_through_a_link() {
 
 #[test]
 fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
-    let cache = Cache::new("abandoned");
-    let _ = cache.steps();
+    let cache = atomos_testkit::directory!();
+    let _ = steps(cache.path());
     let staging = cache.path().join("steps/staging");
     let (abandoned, writing) = (staging.join("4242-0"), staging.join("4242-1"));
     for path in [&abandoned, &writing] {
         fs::write(path, b"half a layer").expect("written");
     }
     aged(&abandoned, long_ago(0));
-    let fetched = cache.file("packages/pool", ".4242.0.aa.deb.atomos", 10, long_ago(0));
-    let fetching = cache.file(
+    let fetched = used_file(
+        cache.path(),
+        "packages/pool",
+        ".4242.0.aa.deb.atomos",
+        10,
+        long_ago(0),
+    );
+    let fetching = used_file(
+        cache.path(),
         "packages/pool",
         ".4242.1.bb.deb.atomos",
         10,
@@ -802,8 +838,7 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
     let holder = Lock::taken(&staging.join(".4343.lock"))
         .expect("looked")
         .expect("free");
-    let _ = cache
-        .domain()
+    let _ = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(
@@ -816,8 +851,8 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
 
 #[test]
 fn a_root_that_does_not_read_is_taken_away_and_reaches_nothing() {
-    let cache = Cache::new("unreadable");
-    let step = cache.step(&key(1), 10, long_ago(0));
+    let cache = atomos_testkit::directory!();
+    let step = aged_step(cache.path(), &key(1), 10, long_ago(0));
     let roots = cache.path().join("roots");
     fs::create_dir_all(&roots).expect("made");
     let unreadable = roots.join("0123456789abcdef0123456789abcdef");
@@ -834,10 +869,9 @@ fn a_root_that_does_not_read_is_taken_away_and_reaches_nothing() {
     fs::write(&binary, [0xff, 0xfe]).expect("written");
     let other = roots.join("notes.txt");
     fs::write(&other, "not a root").expect("written");
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(survey.unreadable, 2);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 2);
@@ -847,41 +881,47 @@ fn a_root_that_does_not_read_is_taken_away_and_reaches_nothing() {
 
 #[test]
 fn one_collection_runs_at_a_time() {
-    let cache = Cache::new("one-at-a-time");
-    let step = cache.step(&key(1), 10, long_ago(0));
+    let cache = atomos_testkit::directory!();
+    let step = aged_step(cache.path(), &key(1), 10, long_ago(0));
     let roots = cache.path().join("roots");
     fs::create_dir_all(&roots).expect("made");
     let lock = atomos_syscall_process::locked::Locked::exclusive(
         fs::File::create(roots.join("collecting")).expect("made"),
     )
     .expect("locked");
-    assert_eq!(cache.domain().collect(&Policy::reached(None)), None);
+    assert_eq!(domain(cache.path()).collect(&Policy::reached(None)), None);
     assert!(step.exists(), "left to the collection running");
     drop(lock);
-    assert!(cache.domain().collect(&Policy::reached(None)).is_some());
+    assert!(
+        domain(cache.path())
+            .collect(&Policy::reached(None))
+            .is_some()
+    );
     assert!(!step.exists());
 }
 
 #[test]
 fn a_survey_says_what_a_collection_would_take_and_takes_nothing() {
-    let cache = Cache::new("survey");
-    let record = cache.record("gw.manifest.json");
-    let first = cache.step(&key(1), 100, long_ago(0));
-    cache.step(&key(2), 100, long_ago(0));
-    cache.step(&key(3), 100, SystemTime::now());
-    let package = cache.file("packages/pool", "aa.deb", 300, long_ago(0));
-    cache.register(
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
+    let first = aged_step(cache.path(), &key(1), 100, long_ago(0));
+    aged_step(cache.path(), &key(2), 100, long_ago(0));
+    aged_step(cache.path(), &key(3), 100, SystemTime::now());
+    let package = used_file(cache.path(), "packages/pool", "aa.deb", 300, long_ago(0));
+    register(
+        cache.path(),
         &Anchor::File(record.clone()),
         &[("steps", &key(1))],
         Registration::Replacing,
     );
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::Named("scan".to_owned()),
         &[],
         Registration::Replacing,
     );
     let _lease = Lease::taken(cache.path(), None, None).expect("taken");
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(survey.running, 1);
     let (steps, pool, tests) = (survey.places[0], survey.places[1], survey.places[2]);
     assert_eq!(steps.0, "steps");
@@ -930,7 +970,7 @@ fn a_survey_says_what_a_collection_would_take_and_takes_nothing() {
         ]
     );
     assert_eq!(
-        cache.domain().survey(&Policy::reached(None)),
+        domain(cache.path()).survey(&Policy::reached(None)),
         survey,
         "nothing was taken"
     );
@@ -942,20 +982,25 @@ fn two_collections_at_once_take_each_entry_once_and_nothing_reached() {
     // it, the other leaves it to that one and takes nothing -- never half
     // each, nor an entry twice. Repeated, so that some of the rounds start
     // them while the other is still at work.
-    for round in 0..8 {
-        let cache = Cache::new(&format!("at-once-{round}"));
-        let record = cache.record("gw.manifest.json");
+    for _ in 0..8 {
+        let cache = atomos_testkit::directory!();
+        let record = left_record(cache.path(), "gw.manifest.json");
         let keys: Vec<String> = (1..=400).map(key).collect();
         for key in &keys {
-            cache.step(key, 10, long_ago(0));
+            aged_step(cache.path(), key, 10, long_ago(0));
         }
         let reached: Vec<(&str, &str)> = keys
             .iter()
             .step_by(2)
             .map(|key| ("steps", key.as_str()))
             .collect();
-        cache.register(&Anchor::File(record), &reached, Registration::Replacing);
-        let domain = cache.domain();
+        register(
+            cache.path(),
+            &Anchor::File(record),
+            &reached,
+            Registration::Replacing,
+        );
+        let domain = domain(cache.path());
         let start = std::sync::Barrier::new(2);
         let collected: Vec<Option<atomos_cache::collection::Collected>> =
             std::thread::scope(|scope| {
@@ -984,7 +1029,7 @@ fn two_collections_at_once_take_each_entry_once_and_nothing_reached() {
         for collected in collected.iter().flatten() {
             assert_eq!(collected.kept.entries, 200, "{collected:?}");
         }
-        let store = cache.steps();
+        let store = steps(cache.path());
         for (index, key) in keys.iter().enumerate() {
             assert_eq!(
                 store.get(key).expect("asked").is_some(),
@@ -1001,9 +1046,9 @@ fn a_build_that_begins_during_a_collection_is_robbed_of_nothing_it_uses() {
     // oldest first. A build that takes its lease after the leases were
     // read and uses an entry the collection is about to take keeps it: the
     // entry is looked at again right before it is taken.
-    let cache = Cache::new("lease-during");
+    let cache = atomos_testkit::directory!();
     let keys: Vec<String> = (1..=12_000).map(key).collect();
-    let store = cache.steps();
+    let store = steps(cache.path());
     let path = |key: &str| cache.path().join("steps").join(&key[..2]).join(&key[2..]);
     for (index, key) in keys.iter().enumerate() {
         store.put(key, b"unreached").expect("kept");
@@ -1013,7 +1058,7 @@ fn a_build_that_begins_during_a_collection_is_robbed_of_nothing_it_uses() {
         );
     }
     let (first, last) = (path(&keys[0]), keys[keys.len() - 1].clone());
-    let domain = cache.domain();
+    let domain = domain(cache.path());
     let collected = std::thread::scope(|scope| {
         let collecting = scope.spawn(|| domain.collect(&Policy::reached(None)));
         // Once the collection is taking entries, the build begins and uses
@@ -1040,7 +1085,7 @@ fn a_build_that_begins_during_a_collection_is_robbed_of_nothing_it_uses() {
 /// A cache two projects and a configuration of no project share, as
 /// [`two_projects`] lays it out.
 struct Shared {
-    cache: Cache,
+    cache: atomos_syscall_process::temporary::TemporaryDirectory,
     office: PathBuf,
     lab: PathBuf,
     /// The office's own entries, the longest unused first.
@@ -1053,36 +1098,56 @@ struct Shared {
 /// The office's records reach four entries of their own -- the last by two
 /// of its roots -- one it shares with the lab and one with a configuration
 /// of no project; the lab reaches one of its own besides.
-fn two_projects(name: &str) -> Shared {
-    let cache = Cache::new(name);
+fn two_projects() -> Shared {
+    let cache = atomos_testkit::directory!();
     let (office, lab) = (
         cache.path().join("office/atomos.project.yaml"),
         cache.path().join("lab/atomos.project.yaml"),
     );
     let office_own: Vec<PathBuf> = (1..=4)
-        .map(|number| cache.step(&key(number), 1_000, long_ago(u64::from(100 - number))))
+        .map(|number| {
+            aged_step(
+                cache.path(),
+                &key(number),
+                1_000,
+                long_ago(u64::from(100 - number)),
+            )
+        })
         .collect();
     let others = [
-        cache.step(&key(10), 1_000, long_ago(200)),
-        cache.step(&key(11), 1_000, long_ago(200)),
-        cache.step(&key(20), 1_000, long_ago(300)),
+        aged_step(cache.path(), &key(10), 1_000, long_ago(200)),
+        aged_step(cache.path(), &key(11), 1_000, long_ago(200)),
+        aged_step(cache.path(), &key(20), 1_000, long_ago(300)),
     ];
     let office_keys: Vec<String> = (1..=4).map(key).chain([key(10), key(11)]).collect();
     let references: Vec<(&str, &str)> = office_keys
         .iter()
         .map(|key| ("steps", key.as_str()))
         .collect();
-    let record = |name| Anchor::File(cache.record(name));
+    let record = |name| Anchor::File(left_record(cache.path(), name));
     let how = Registration::Replacing;
-    cache.register_for(&record("gw.manifest.json"), Some(&office), &references, how);
-    cache.register_for(
+    register_for(
+        cache.path(),
+        &record("gw.manifest.json"),
+        Some(&office),
+        &references,
+        how,
+    );
+    register_for(
+        cache.path(),
         &record("ap.manifest.json"),
         Some(&lab),
         &[("steps", &key(10)), ("steps", &key(20))],
         how,
     );
-    cache.register(&record("lone.manifest.json"), &[("steps", &key(11))], how);
-    cache.register_for(
+    register(
+        cache.path(),
+        &record("lone.manifest.json"),
+        &[("steps", &key(11))],
+        how,
+    );
+    register_for(
+        cache.path(),
         &record("ap2.manifest.json"),
         Some(&office),
         &[("steps", &key(4))],
@@ -1105,9 +1170,9 @@ fn a_project_s_cap_takes_only_what_its_own_roots_alone_reach() {
         lab,
         office_own,
         others,
-    } = two_projects("project-cap");
+    } = two_projects();
     let each = weighed(&[&office_own[0]]);
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     let mut exclusive: Vec<(Option<PathBuf>, u64)> = survey
         .roots
         .iter()
@@ -1128,8 +1193,7 @@ fn a_project_s_cap_takes_only_what_its_own_roots_alone_reach() {
         project: office,
         bytes: 2 * each,
     };
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None).bounding(Some(bound)))
         .expect("collected");
     let left: Vec<bool> = office_own.iter().map(|path| path.exists()).collect();
@@ -1157,10 +1221,9 @@ fn a_project_s_cap_takes_only_what_its_own_roots_alone_reach() {
 fn a_project_of_no_root_takes_nothing_and_the_machine_s_cap_takes_from_everybody() {
     let Shared {
         cache, office_own, ..
-    } = two_projects("machine-cap");
+    } = two_projects();
     let each = weighed(&[&office_own[0]]);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None).bounding(Some(Bound {
             project: cache.path().join("elsewhere/atomos.project.yaml"),
             bytes: 0,
@@ -1168,8 +1231,7 @@ fn a_project_of_no_root_takes_nothing_and_the_machine_s_cap_takes_from_everybody
         .expect("collected");
     assert_eq!(collected.project, Some(Amount::default()));
     assert_eq!(collected.over_project, Amount::default());
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(each)))
         .expect("collected");
     assert_eq!(collected.kept.entries, 1);
@@ -1183,13 +1245,14 @@ fn entries_used_at_one_moment_are_taken_by_a_cap_in_the_order_of_their_names() {
     // last by name first, and a cap that keeps one: the first by name goes
     // -- the order a cap takes in is the collection's own, the same in
     // every order a listing may give (its property tests).
-    let cache = Cache::new("cap-tie");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let moment = long_ago(10);
     for key in ["aa02", "aa01"] {
-        cache.step(key, 1_000, moment);
+        aged_step(cache.path(), key, 1_000, moment);
     }
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(record),
         &[("steps", "aa01"), ("steps", "aa02")],
         Registration::Replacing,
@@ -1199,8 +1262,7 @@ fn entries_used_at_one_moment_are_taken_by_a_cap_in_the_order_of_their_names() {
         cache.path().join("steps/aa/02"),
     );
     let each = weighed(&[&first]);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(each)))
         .expect("collected");
     assert!(!first.exists() && second.exists());
@@ -1209,15 +1271,15 @@ fn entries_used_at_one_moment_are_taken_by_a_cap_in_the_order_of_their_names() {
 
 #[test]
 fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
-    let cache = Cache::new("linked");
-    let package = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));
+    let cache = atomos_testkit::directory!();
+    let package = used_file(cache.path(), "packages/pool", "aa.deb", 8_192, long_ago(10));
     let twin = cache.path().join("packages/pool/bb.deb");
     atomos_testkit::links::hard(&package, &twin).expect("linked");
     let outside = cache.path().join("kept-elsewhere.deb");
-    let other = cache.file("packages/pool", "cc.deb", 8_192, long_ago(5));
+    let other = used_file(cache.path(), "packages/pool", "cc.deb", 8_192, long_ago(5));
     atomos_testkit::links::hard(&other, &outside).expect("linked");
     let each = weighed(&[&package]);
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(
         survey.places[1].1.unreached,
         Amount {
@@ -1226,8 +1288,7 @@ fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
         },
         "three names, two files"
     );
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(!package.exists() && !twin.exists() && !other.exists());
@@ -1245,17 +1306,29 @@ fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
 /// A cache with one file of the pool under two names, `aa.deb` and
 /// `bb.deb`, both long unused, a root reaching `reached` of them: the cache,
 /// the two names, and what the file weighs.
-fn linked_pair(name: &str, reached: &[&str]) -> (Cache, PathBuf, PathBuf, u64) {
-    let cache = Cache::new(name);
-    let record = cache.record("gw.manifest.json");
-    let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));
+fn linked_pair(
+    reached: &[&str],
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    PathBuf,
+    u64,
+) {
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
+    let first = used_file(cache.path(), "packages/pool", "aa.deb", 8_192, long_ago(10));
     let second = cache.path().join("packages/pool/bb.deb");
     atomos_testkit::links::hard(&first, &second).expect("linked");
     let references: Vec<(&str, &str)> = reached
         .iter()
         .map(|name| ("packages/pool", *name))
         .collect();
-    cache.register(&Anchor::File(record), &references, Registration::Replacing);
+    register(
+        cache.path(),
+        &Anchor::File(record),
+        &references,
+        Registration::Replacing,
+    );
     let each = weighed(&[&first]);
     (cache, first, second, each)
 }
@@ -1268,8 +1341,8 @@ fn a_file_linked_under_a_name_that_goes_and_one_that_stays_is_weighed_under_the_
     // passed on to the name left when a weighed name goes is held by
     // `a_cap_takes_every_name_of_a_file_and_frees_it_once` and
     // `a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s`.)
-    let (cache, first, second, each) = linked_pair("successor", &["bb.deb"]);
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let (cache, first, second, each) = linked_pair(&["bb.deb"]);
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(
         (survey.places[1].1.kept, survey.places[1].1.unreached),
         (
@@ -1284,8 +1357,7 @@ fn a_file_linked_under_a_name_that_goes_and_one_that_stays_is_weighed_under_the_
         ),
         "the file kept under bb.deb, aa.deb taken and freeing nothing"
     );
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(!first.exists() && second.exists());
@@ -1306,9 +1378,8 @@ fn a_file_linked_under_a_name_that_goes_and_one_that_stays_is_weighed_under_the_
 
     // And a cap takes it under the name it is weighed under: no file is
     // left in a cache weighing nothing.
-    let (cache, first, second, each) = linked_pair("successor-cap", &["bb.deb"]);
-    let collected = cache
-        .domain()
+    let (cache, first, second, each) = linked_pair(&["bb.deb"]);
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(0)))
         .expect("collected");
     assert!(!first.exists() && !second.exists());
@@ -1330,9 +1401,8 @@ fn a_file_linked_under_a_name_that_goes_and_one_that_stays_is_weighed_under_the_
 
 #[test]
 fn a_cap_takes_every_name_of_a_file_and_frees_it_once() {
-    let (cache, first, second, each) = linked_pair("both-reached", &["aa.deb", "bb.deb"]);
-    let collected = cache
-        .domain()
+    let (cache, first, second, each) = linked_pair(&["aa.deb", "bb.deb"]);
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(0)))
         .expect("collected");
     assert!(!first.exists() && !second.exists());
@@ -1354,31 +1424,32 @@ fn a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s()
     // `aa.deb`, the office's alone and its longest unused, is one file with
     // `bb.deb`, the lab's: taking `aa.deb` takes the file out of what the
     // office alone reaches, which is then under its cap -- `cc.deb` stays.
-    let cache = Cache::new("successor-project");
+    let cache = atomos_testkit::directory!();
     let (office, lab) = (
         cache.path().join("office/atomos.project.yaml"),
         cache.path().join("lab/atomos.project.yaml"),
     );
-    let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(20));
+    let first = used_file(cache.path(), "packages/pool", "aa.deb", 8_192, long_ago(20));
     let second = cache.path().join("packages/pool/bb.deb");
     atomos_testkit::links::hard(&first, &second).expect("linked");
-    let other = cache.file("packages/pool", "cc.deb", 8_192, long_ago(10));
+    let other = used_file(cache.path(), "packages/pool", "cc.deb", 8_192, long_ago(10));
     let how = Registration::Replacing;
-    cache.register_for(
-        &Anchor::File(cache.record("gw.manifest.json")),
+    register_for(
+        cache.path(),
+        &Anchor::File(left_record(cache.path(), "gw.manifest.json")),
         Some(&office),
         &[("packages/pool", "aa.deb"), ("packages/pool", "cc.deb")],
         how,
     );
-    cache.register_for(
-        &Anchor::File(cache.record("ap.manifest.json")),
+    register_for(
+        cache.path(),
+        &Anchor::File(left_record(cache.path(), "ap.manifest.json")),
         Some(&lab),
         &[("packages/pool", "bb.deb")],
         how,
     );
     let each = weighed(&[&first]);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None).bounding(Some(Bound {
             project: office,
             bytes: each,
@@ -1407,7 +1478,7 @@ fn a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s()
 
 #[test]
 fn a_root_s_file_a_crash_left_half_written_goes_once_it_is_a_day_old() {
-    let cache = Cache::new("roots-abandoned");
+    let cache = atomos_testkit::directory!();
     let roots = cache.path().join("roots");
     fs::create_dir_all(&roots).expect("made");
     let (left, writing) = (roots.join(".4242-0"), roots.join(".4242-1"));
@@ -1415,8 +1486,7 @@ fn a_root_s_file_a_crash_left_half_written_goes_once_it_is_a_day_old() {
         fs::write(path, b"anchor").expect("written");
     }
     aged(&left, long_ago(0));
-    let _ = cache
-        .domain()
+    let _ = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(!left.exists() && writing.exists());
@@ -1430,18 +1500,22 @@ fn permitted(path: &Path, mode: u32) {
 
 #[test]
 fn a_root_that_cannot_be_written_is_refused_and_one_that_cannot_be_taken_is_left() {
-    let cache = Cache::new("unwritable-roots");
-    let record = cache.record("gw.manifest.json");
-    cache.register(&Anchor::File(record.clone()), &[], Registration::Replacing);
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
+    register(
+        cache.path(),
+        &Anchor::File(record.clone()),
+        &[],
+        Registration::Replacing,
+    );
     // The lock a collection takes is there before the directory is closed.
-    cache
-        .domain()
+    domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     fs::remove_file(&record).expect("the record gone");
     let roots = cache.path().join("roots");
     permitted(&roots, 0o555);
-    let other = cache.record("ap.manifest.json");
+    let other = left_record(cache.path(), "ap.manifest.json");
     let refused = Roots::of(cache.path()).register(
         &root(&Anchor::File(other), None, &[("steps", &key(1))]),
         Registration::Replacing,
@@ -1452,8 +1526,7 @@ fn a_root_that_cannot_be_written_is_refused_and_one_that_cannot_be_taken_is_left
     );
     // A root whose record is gone, which cannot be taken away: left where
     // it is, and not counted as taken.
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 0);
@@ -1468,8 +1541,7 @@ fn a_root_that_cannot_be_written_is_refused_and_one_that_cannot_be_taken_is_left
     );
     assert_eq!(Roots::of(cache.path()).all().len(), 1);
     permitted(&roots, 0o755);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.roots, 1);
@@ -1478,7 +1550,7 @@ fn a_root_that_cannot_be_written_is_refused_and_one_that_cannot_be_taken_is_left
 
 #[test]
 fn a_lease_that_cannot_be_made_leaves_nothing_and_what_is_no_lease_holds_nothing() {
-    let cache = Cache::new("lease-refused");
+    let cache = atomos_testkit::directory!();
     // An anchor no path can be made absolute from: refused, and its
     // half-made lease taken away again.
     let refused = Lease::taken(cache.path(), Some(&Anchor::File(PathBuf::new())), None);
@@ -1495,11 +1567,10 @@ fn a_lease_that_cannot_be_made_leaves_nothing_and_what_is_no_lease_holds_nothing
     let unopened = leases.join("1-1");
     fs::write(&unopened, b"").expect("a file");
     permitted(&unopened, 0o000);
-    let old = cache.step(&key(1), 10, long_ago(0));
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let old = aged_step(cache.path(), &key(1), 10, long_ago(0));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(survey.running, 0);
-    cache
-        .domain()
+    domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(!old.exists());
@@ -1533,12 +1604,12 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
         let _ = Domain::new(&cache, &PLACES).collect(&Policy::reached(None));
         return;
     }
-    let cache = Cache::new("killed");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let keys: Vec<String> = (1..=12_000).map(key).collect();
     let payload = |key: &str| key.as_bytes().repeat(4);
     let path = |key: &str| cache.path().join("steps").join(&key[..2]).join(&key[2..]);
-    let store = cache.steps();
+    let store = steps(cache.path());
     for key in &keys {
         store.put(key, &payload(key)).expect("kept");
         aged(&path(key), long_ago(0));
@@ -1548,7 +1619,12 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
         .step_by(3)
         .map(|key| ("steps", key.as_str()))
         .collect();
-    cache.register(&Anchor::File(record), &reached, Registration::Replacing);
+    register(
+        cache.path(),
+        &Anchor::File(record),
+        &reached,
+        Registration::Replacing,
+    );
     let mut child = atomos_testkit::run::command(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
@@ -1590,8 +1666,7 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
         "killed midway, not before or after: {left} left"
     );
     // And the next collection finishes what this one began.
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert_eq!(collected.unreached.entries, left - 4_000);
@@ -1603,10 +1678,15 @@ fn a_dead_root_registered_again_before_it_is_taken_away_stays() {
     // A collection finds a root dead, and before it takes it away the root
     // is alive again -- its record copied back -- or its anchor's build has
     // begun: looked at again under the roots' lock, it stays.
-    let cache = Cache::new("dead-again");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let anchor = Anchor::File(record.clone());
-    cache.register(&anchor, &[("steps", &key(1))], Registration::Replacing);
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &key(1))],
+        Registration::Replacing,
+    );
     let bytes = fs::read(&record).expect("read");
     fs::remove_file(&record).expect("gone");
     let roots = Roots::of(cache.path());
@@ -1646,12 +1726,22 @@ fn a_dead_root_registered_again_before_it_is_taken_away_stays() {
 fn an_image_seen_as_it_was_is_not_read_again_when_a_test_extends_its_root() {
     // A test's image is gigabytes: registered again while the system says
     // of it what it said, its bytes are the ones read before.
-    let cache = Cache::new("seen-before");
-    let image = cache.file("images", "gw.raw", 4096, long_ago(0));
+    let cache = atomos_testkit::directory!();
+    let image = used_file(cache.path(), "images", "gw.raw", 4096, long_ago(0));
     let anchor = Anchor::File(image.clone());
-    cache.register(&anchor, &[("tests", "aa-bb.efi")], Registration::Extending);
+    register(
+        cache.path(),
+        &anchor,
+        &[("tests", "aa-bb.efi")],
+        Registration::Extending,
+    );
     permitted(&image, 0o000);
-    cache.register(&anchor, &[("tests", "aa-cc.efi")], Registration::Extending);
+    register(
+        cache.path(),
+        &anchor,
+        &[("tests", "aa-cc.efi")],
+        Registration::Extending,
+    );
     permitted(&image, 0o644);
     let roots = Roots::of(cache.path()).all();
     assert_eq!(roots.len(), 1, "one root, extended");
@@ -1679,25 +1769,30 @@ fn a_build_s_own_collection_takes_what_only_the_record_it_replaced_reached() {
     // At the end of a build its lease is still held. The root of the record
     // it replaced is superseded by the root of the record it put in place:
     // what only the old one reached goes now, not at the next build.
-    let cache = Cache::new("superseded");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     let anchor = Anchor::File(record.clone());
     let (old, kept) = (key(1), key(2));
-    let old_step = cache.step(&old, 10, long_ago(0));
-    let kept_step = cache.step(&kept, 10, long_ago(0));
-    cache.register(
+    let old_step = aged_step(cache.path(), &old, 10, long_ago(0));
+    let kept_step = aged_step(cache.path(), &kept, 10, long_ago(0));
+    register(
+        cache.path(),
         &anchor,
         &[("steps", &old), ("steps", &kept)],
         Registration::Replacing,
     );
     let lease = Lease::taken(cache.path(), Some(&anchor), None).expect("taken");
     // Mid-build: the record before is there, and all it reaches is held.
-    let survey = cache.domain().survey(&Policy::reached(None));
+    let survey = domain(cache.path()).survey(&Policy::reached(None));
     assert_eq!(survey.places[0].1.kept.entries, 2);
     fs::write(&record, "the record of this build").expect("placed");
-    cache.register(&anchor, &[("steps", &kept)], Registration::Replacing);
-    let collected = cache
-        .domain()
+    register(
+        cache.path(),
+        &anchor,
+        &[("steps", &kept)],
+        Registration::Replacing,
+    );
+    let collected = domain(cache.path())
         .collect(&Policy::reached(None))
         .expect("collected");
     assert!(!old_step.exists() && kept_step.exists());
@@ -1707,16 +1802,17 @@ fn a_build_s_own_collection_takes_what_only_the_record_it_replaced_reached() {
 
 #[test]
 fn an_entry_a_cap_cannot_take_is_kept_and_the_next_taken_in_its_place() {
-    let cache = Cache::new("cap-untaken");
-    let record = cache.record("gw.manifest.json");
+    let cache = atomos_testkit::directory!();
+    let record = left_record(cache.path(), "gw.manifest.json");
     // Three reached entries in folders of their own; the oldest in a folder
     // nothing can be taken from.
     let (oldest, older, newest) = (
-        cache.step("aa01", 1_000, long_ago(30)),
-        cache.step("bb01", 1_000, long_ago(20)),
-        cache.step("cc01", 1_000, long_ago(10)),
+        aged_step(cache.path(), "aa01", 1_000, long_ago(30)),
+        aged_step(cache.path(), "bb01", 1_000, long_ago(20)),
+        aged_step(cache.path(), "cc01", 1_000, long_ago(10)),
     );
-    cache.register(
+    register(
+        cache.path(),
         &Anchor::File(record),
         &[("steps", "aa01"), ("steps", "bb01"), ("steps", "cc01")],
         Registration::Replacing,
@@ -1724,8 +1820,7 @@ fn an_entry_a_cap_cannot_take_is_kept_and_the_next_taken_in_its_place() {
     let each = weighed(&[&oldest]);
     let folder = oldest.parent().expect("a folder").to_owned();
     permitted(&folder, 0o555);
-    let collected = cache
-        .domain()
+    let collected = domain(cache.path())
         .collect(&Policy::reached(Some(2 * each)))
         .expect("collected");
     permitted(&folder, 0o755);
@@ -1740,7 +1835,7 @@ fn an_entry_a_cap_cannot_take_is_kept_and_the_next_taken_in_its_place() {
 /// Oracle: the entry still there, or gone.
 #[test]
 fn a_retained_place_goes_only_when_the_cache_is_emptied() {
-    let cache = Cache::new("retained");
+    let cache = atomos_testkit::directory!();
     let places = [
         Place {
             name: "steps",
@@ -1765,7 +1860,7 @@ fn a_retained_place_goes_only_when_the_cache_is_emptied() {
         .join(&source[..2])
         .join(&source[2..]);
     aged(&source_path, long_ago(0));
-    let step_path = cache.step(&step, 100, long_ago(0));
+    let step_path = aged_step(cache.path(), &step, 100, long_ago(0));
     for policy in [Policy::reached(None), Policy::reached(Some(0))] {
         let collected = domain.collect(&policy).expect("collected");
         assert!(source_path.exists(), "{policy:?} keeps what is retained");

@@ -387,7 +387,7 @@ mod tests {
             u64::try_from(packed.len()).is_ok_and(|length| length < PROGRESS_EVERY),
             "fewer bytes than one progress of the archive's own"
         );
-        let mut file = tempfile::tempfile().expect("a file");
+        let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         file.write_all(&packed).expect("written");
         let length = u64::try_from(packed.len()).expect("a length");
         (file, length, zeros)

@@ -66,9 +66,6 @@ atomos-testkit = { workspace = true }
 # trashed under, held to any input (§7); the afl target is
 # fuzz/targets/read_portal_input.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

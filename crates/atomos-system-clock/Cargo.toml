@@ -36,8 +36,6 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Any span a fixed clock is moved by and any set of deadlines.
 proptest = { workspace = true }
-# The zone file a test changes under its monitor.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

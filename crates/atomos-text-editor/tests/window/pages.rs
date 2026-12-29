@@ -44,7 +44,7 @@ use sourceview5::prelude::*;
 
 use super::{
     activate, at, descendants, drained, fresh_settings, half_read, of_type, opened, page, respond,
-    said, scratch, session, text_of, until, window, windows,
+    said, session, text_of, until, window, windows,
 };
 
 /// The tests of this part.
@@ -455,7 +455,7 @@ fn is_language(document: &Document, id: &str) -> bool {
 /// for input methods (upstream's #454); it is not saved over the file; read
 /// again once it can be, the person edits it again.
 fn failed_load_is_said() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("later.txt");
     std::fs::create_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -524,7 +524,7 @@ fn failed_load_is_said() {
 /// A failure whose message holds a long path without a space wraps inside
 /// the info bar: the window keeps its width, and asks for no more.
 fn long_failure() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let mut path = scratch.path().to_owned();
     for part in 0..3 {
         path.push(format!("{part}{}", "x".repeat(200)));
@@ -563,7 +563,7 @@ fn long_failure() {
 /// whose the file is; a draft and a file already the administrator's are
 /// not asked for.
 fn administrator_offered() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let locked = scratch.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(locked.join("secret.txt"), "secret\n")
@@ -639,7 +639,7 @@ fn administrator_offered() {
 /// its text, every character read, stays a person's to edit, as upstream;
 /// read again in an encoding named, it reads whole.
 fn fallback() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let mut contents = b"ascii ".repeat(4000);
     contents.extend_from_slice(b"\ncaf\xe9\n");
@@ -703,7 +703,7 @@ fn reread(document: &Document, charset: &'static str) -> Result<(), glib::Error>
 /// line, the last one kept apart where the buffer keeps it implicit; a
 /// second reading begun while one runs is refused.
 fn converted() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "ends.txt", b"one\r\ntwo\r\n");
     let document = page.document();
@@ -752,7 +752,7 @@ fn converted() {
 /// A reload in an encoding that is none, or that cannot read the file,
 /// and one of a file gone are said; a draft has nothing to read again.
 fn failed_reloads() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let draft = page(&window).document();
     draft.insert_at_cursor("kept");
@@ -817,7 +817,7 @@ fn place_at(document: &Document, line: i32, offset: i32) {
 /// holds them, at its line's end where the line is shorter, and at the
 /// end where the line is gone.
 fn reload_cursor() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(
         &window,
@@ -868,7 +868,7 @@ pub(super) fn loaded(document: &Document) {
 
 /// A draft restored without a file is said, and the info bar is closed.
 fn restored_draft() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let id = draft_of(&drafts, "kept words\n");
     let window = window();
@@ -903,7 +903,7 @@ fn restored_draft() {
 /// Cancel keeps them; Discard reads the file again and deletes the draft;
 /// a document without changes is read again without asking.
 fn restored_discarded() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let path = scratch.path().join("kept.txt");
     std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -949,7 +949,7 @@ fn restored_discarded() {
 /// Restored changes of a file are saved over it with the info bar's
 /// button, and the draft is deleted.
 fn restored_saved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let path = scratch.path().join("kept.txt");
     std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -980,7 +980,7 @@ fn restored_saved() {
 /// is said in an alert and in the journal as a warning, and the text stays
 /// modified.
 fn refused_save() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let shut = scratch.path().join("shut");
     std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -1018,7 +1018,7 @@ fn refused_save() {
 /// starts no second save, nor a save as; the save before closing, which
 /// the person asked for, waits for the save that runs and then saves.
 fn unsaved_restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let draft = page(&window).document();
     draft.insert_at_cursor("nowhere");
@@ -1061,7 +1061,7 @@ fn unsaved_restored() {
 /// typing falls in the write (text typed while a save that names no file
 /// asks it is written, see `overwrite::typed_while_asked`).
 fn typed_during_save() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "typed.txt", b"before\n");
     let document = page.document();
@@ -1096,7 +1096,7 @@ fn typed_during_save() {
 /// dialog was open -- waits for the read to end, the encoding chosen not
 /// set before, and then saves in it: nothing refused, nothing said.
 fn save_as_waits() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let settings = fresh_settings();
     settings
         .set_string(
@@ -1242,7 +1242,7 @@ const SAVES_AS: [SaveAs; 4] = [
 /// the dialog, and remembers the folder; cancelled, it writes nothing; a
 /// file's dialog opens in its folder.
 fn save_as() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let folder = gio::File::for_path(scratch.path()).uri().to_string();
     let settings = fresh_settings();
     let elsewhere = scratch.path().join("elsewhere");
@@ -1319,7 +1319,7 @@ fn save_as() {
 /// a modified draft. GTK's chooser answers a typed folder whatever it is
 /// once its accepting is asked through its action, as a portal's may.
 fn saved_as_root() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let folder = gio::File::for_path(scratch.path()).uri().to_string();
     let window = window();
     let settings = fresh_settings();
@@ -1364,7 +1364,7 @@ fn saved_as_root() {
 /// A file named that is not there yet opens empty, writable and saved; a
 /// draft without a draft written reads nothing.
 fn missing() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let window = window();
     let document = Document::for_file(
@@ -1409,7 +1409,7 @@ fn loaded_as(document: &Document, syntax: Language) {
 /// language GtkSourceView knows as choices; one it does not know is
 /// guessed again.
 fn syntax_restored() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     for name in ["plain.rs", "named.txt", "unknown.rs"] {
         std::fs::write(scratch.path().join(name), "fn main() {}\n")
@@ -1524,7 +1524,7 @@ fn suggesting_languages(
 /// the session cannot keep is not remembered; plain text suggests `.txt`; a
 /// save keeps the language chosen.
 fn language_chosen_names_page() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let page = page(&window);
     let document = page.document();
@@ -1592,7 +1592,7 @@ fn language_chosen_names_page() {
 /// A language chosen in the dialog of a page outside any session is the
 /// document's, with no session to remember it.
 fn language_without_session() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let document = Document::new(scratch.path());
     let page = Page::new(&document, &fresh_settings());
     let holder = gtk::Window::new();
@@ -1631,7 +1631,7 @@ fn language_without_session() {
 /// written home-relative, as the administrator's, or as an address where
 /// no local path names it.
 fn titles() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let draft = Document::new(&drafts);
     assert_eq!(draft.title(), "New Document");
@@ -1775,7 +1775,7 @@ fn drafted(document: &Document) -> Result<(), glib::Error> {
 /// before either answers; an empty draft is none; one that cannot be
 /// deleted is left, and none is written over what is in its place.
 fn drafts_written() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     std::fs::create_dir(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     set_mode(&drafts, 0o755);
@@ -1858,7 +1858,7 @@ fn drafts_written() {
 /// A draft that cannot be written is said, to a write that waited for it
 /// as well, and kept as the document's draft failure.
 fn draft_unwritten() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let blocked = scratch.path().join("a-file");
     std::fs::write(&blocked, "").unwrap_or_else(|error| panic!("{}", said(&error)));
     let homeless = Document::new(&blocked.join("drafts"));
@@ -1890,7 +1890,7 @@ fn draft_unwritten() {
 /// or its changes discarded meanwhile -- does not come back once written,
 /// nor is its writing told; the next write writes it again.
 fn discarded_while_written() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let document = Document::new(&drafts);
     let draft = drafts.join(document.draft_id());
@@ -1942,7 +1942,7 @@ fn resource_file() -> gio::File {
 /// A document of a resource, which no local path names, is read, and its
 /// folder written as its address.
 fn resource() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let file = resource_file();
     let document = Document::for_file(&scratch.path().join("drafts"), &file);
@@ -2016,7 +2016,7 @@ fn page_actions() {
 /// A page in no window has nowhere to show the print dialog: printing it
 /// does nothing.
 fn print_without_window() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let document = Document::new(scratch.path());
     document.set_text("paper");
     let page = Page::new(&document, &fresh_settings());
@@ -2092,7 +2092,7 @@ fn position_label_released() {
 /// choice, read back as written and told by its source; an empty font is
 /// the desktop's; a property that is none has no source.
 fn every_setting() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let document = Document::new(scratch.path());
     let settings = PageSettings::new(&fresh_settings(), &document);
     assert_eq!(settings.source("tab-width"), Some(Source::Preferences));
@@ -2165,7 +2165,7 @@ fn written(path: &Path, text: &str) {
 /// page and names its language, plain text included, unless its line is
 /// longer than a modeline is looked for in.
 fn discovered() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let root = scratch.path();
     written(
         &root.join(".editorconfig"),
@@ -2238,7 +2238,7 @@ fn discovered() {
 /// and let go of what they followed; a read of `.editorconfig` files that
 /// ends after its settings finds nobody.
 fn released() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let preferences = fresh_settings();
     let document = Document::new(&drafts);
@@ -2271,7 +2271,7 @@ fn released() {
 /// The page's font is the desktop's monospace font where the person chose
 /// none, and follows it.
 fn system_font() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let document = Document::new(scratch.path());
     let settings = PageSettings::new(&fresh_settings(), &document);
     assert_eq!(settings.font(), style::system_font());

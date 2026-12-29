@@ -93,7 +93,7 @@ pub struct Held {
     notify: UnixDatagram,
     /// The directory of its sockets and of the notification socket, there
     /// until the test ends: shallow, as a socket's path is 107 bytes at most.
-    scratch: tempfile::TempDir,
+    scratch: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Held {

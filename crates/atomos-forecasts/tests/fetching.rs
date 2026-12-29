@@ -76,7 +76,7 @@ fn cell(index: usize) -> Cell {
 
 /// A service again on `directory`'s cache: the program started anew.
 fn service_again(
-    directory: &tempfile::TempDir,
+    directory: &atomos_syscall_process::temporary::TemporaryDirectory,
     published: &Published,
     clock: &Moved,
     said: &Said,
@@ -88,7 +88,7 @@ fn service_again(
 fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // A position as precise as a phone's, through the interface's reader.
@@ -130,7 +130,7 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
 fn no_request_is_made_before_the_forecast_expires_and_one_after_asks_whether_it_changed() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     let first = service.answer(Request::Forecast(oslo()), USER);
@@ -182,7 +182,7 @@ fn no_request_is_made_before_the_forecast_expires_and_one_after_asks_whether_it_
 fn a_cell_whose_request_failed_waits_longer_with_each_failure_across_a_start() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), status(500));
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let mut serving = service(directory.path(), &published, &clock, &said);
     let unavailable = Answer::Unavailable(Cause::Network);
@@ -240,7 +240,7 @@ fn a_cell_whose_request_failed_waits_longer_with_each_failure_across_a_start() {
             ..Document::default()
         },
     );
-    let unheld = tempfile::tempdir().expect("a directory");
+    let unheld = atomos_testkit::directory!();
     let refusing = service(unheld.path(), &malformed, &clock, &said);
     clock.to(0);
     assert_eq!(
@@ -279,7 +279,7 @@ fn a_429_and_a_403_are_waited_out_across_a_start_of_the_service() {
     ] {
         let published = Published::start();
         published.publish(&path_of(&oslo()), status(code));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (said, clock) = (Said::default(), Moved::new());
         let service = service(directory.path(), &published, &clock, &said);
         assert_eq!(
@@ -321,7 +321,7 @@ fn a_429_and_a_403_are_waited_out_across_a_start_of_the_service() {
 fn a_failure_with_a_forecast_held_answers_with_it_and_its_expiry_says_so() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let holding = service(directory.path(), &published, &clock, &said);
     let held = holding.answer(Request::Forecast(oslo()), USER);
@@ -353,7 +353,7 @@ fn a_failure_with_a_forecast_held_answers_with_it_and_its_expiry_says_so() {
     // Without one held, the cause.
     let elsewhere = Published::start();
     elsewhere.publish(&path_of(&oslo()), status(500));
-    let fresh = tempfile::tempdir().expect("a directory");
+    let fresh = atomos_testkit::directory!();
     let failing = service(fresh.path(), &elsewhere, &clock, &said);
     assert_eq!(
         failing.answer(Request::Forecast(oslo()), USER),
@@ -494,10 +494,12 @@ struct Seen {
 /// What `OTHER` sees calling `Held`, `Forecast` and `Held` for Oslo ten
 /// minutes after the start of a service in `directory` -- and in between
 /// `before`, run first, which the test makes another person's or nobody's.
-fn seen_by_the_other(before: impl FnOnce(&Service)) -> (Seen, tempfile::TempDir) {
+fn seen_by_the_other(
+    before: impl FnOnce(&Service),
+) -> (Seen, atomos_syscall_process::temporary::TemporaryDirectory) {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let (service, touched) = recorded(directory.path(), &published, &clock, &said);
     before(&service);
@@ -618,7 +620,7 @@ fn a_person_s_fetch_after_another_s_is_a_miss_and_nothing_of_the_other_s_crosses
 fn a_person_s_failure_waits_for_that_person_alone() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     let fetched = service.answer(Request::Forecast(oslo()), USER);
@@ -665,7 +667,7 @@ fn a_person_s_failure_waits_for_that_person_alone() {
 fn a_person_s_forecast_is_kept_a_day_after_it_last_asked_and_taken_away_by_a_start() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let serving = service(directory.path(), &published, &clock, &said);
     let fetched = serving.answer(Request::Forecast(oslo()), USER);
@@ -728,7 +730,7 @@ fn a_person_s_forecast_is_kept_a_day_after_it_last_asked_and_taken_away_by_a_sta
 fn a_user_is_asked_at_most_forty_cells_an_hour_and_held_counts_against_nothing() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     assert!(matches!(
@@ -797,7 +799,7 @@ fn a_user_is_asked_at_most_forty_cells_an_hour_and_held_counts_against_nothing()
 fn held_reads_one_file_of_its_caller_s_and_writes_nothing() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let (service, touched) = recorded(directory.path(), &published, &clock, &said);
     assert_eq!(taken(&touched), [Touched::Swept, Touched::State]);
@@ -857,7 +859,7 @@ fn held_reads_one_file_of_its_caller_s_and_writes_nothing() {
 #[test]
 fn a_change_of_the_state_that_could_not_be_kept_is_kept_at_the_run_s_end() {
     let published = Published::start();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // A directory the state cannot be written in: the cell counted stays
@@ -886,7 +888,7 @@ fn a_change_of_the_state_that_could_not_be_kept_is_kept_at_the_run_s_end() {
 fn a_clock_set_back_stretches_no_wait_no_forecast_and_no_count_by_its_step() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), status(500));
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // A failure waits a minute; the clock is then set back seven hours:
@@ -933,7 +935,7 @@ fn a_clock_set_back_stretches_no_wait_no_forecast_and_no_count_by_its_step() {
 fn the_journal_names_no_cell_a_forecast_was_asked_for() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // A fetch, a 304, a failure, MET's pause and a user's forty cells: each
@@ -974,7 +976,7 @@ fn the_journal_names_no_cell_a_forecast_was_asked_for() {
 fn a_caller_asking_again_writes_no_forecast_and_no_state() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     let file = directory
@@ -1034,7 +1036,7 @@ fn a_caller_asking_again_writes_no_forecast_and_no_state() {
 #[test]
 fn at_most_sixty_cells_are_asked_of_met_in_an_hour_across_a_start() {
     let published = Published::start();
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // Nothing is published: each is a failure, and counts all the same --
@@ -1109,7 +1111,7 @@ fn at_most_sixty_cells_are_asked_of_met_in_an_hour_across_a_start() {
 fn held_never_asks_met() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
@@ -1129,7 +1131,7 @@ fn held_never_asks_met() {
 fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let person = directory.path().join("1000-person1000");
     std::fs::create_dir(&person).expect("made");
@@ -1182,7 +1184,7 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
 fn a_state_that_does_not_read_closes_the_way_to_met_for_an_hour_across_starts() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     // A forecast USER holds, current, and a state that does not read.
     let berlin = Cell::of(52.52, 13.405).expect("a cell");
@@ -1235,7 +1237,7 @@ fn a_state_that_does_not_read_closes_the_way_to_met_for_an_hour_across_starts() 
 fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // A directory the state cannot be written in.
@@ -1277,7 +1279,7 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
 fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     // The person's directory, which no file can be written in.
@@ -1343,7 +1345,7 @@ fn a_caller_of_no_account_is_fetched_nothing_and_nothing_is_written() {
     // file, not even the state.
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
     let momentary = 61_184;

@@ -138,7 +138,7 @@ const ROOTS: [&str; 9] = [
 
 #[test]
 fn a_log_of_rfc_6962_s_reference_leaves_reaches_every_reference_root() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let store = Directory::open(&directory.path().join("log")).expect("a store");
     let mut log = Log::open(store, common::signer(), common::ORIGIN).expect("a log");
     assert_eq!(hex::encode(log.reader().checkpoint().root), ROOTS[0]);
@@ -157,7 +157,7 @@ fn a_log_of_rfc_6962_s_reference_leaves_reaches_every_reference_root() {
         assert_eq!(hex::encode(log.reader().root(size).expect("a root")), *root);
     }
     // The same leaves in one append reach the same root.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let store = Directory::open(&directory.path().join("log")).expect("a store");
     let mut log = Log::open(store, common::signer(), common::ORIGIN).expect("a log");
     let borrowed: Vec<&[u8]> = leaves.iter().map(Vec::as_slice).collect();

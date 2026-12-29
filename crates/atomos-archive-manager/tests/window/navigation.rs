@@ -25,7 +25,7 @@ use gtk::gdk::{Key, ModifierType};
 
 use super::{
     act, activate_row, dialog, dismissed, drained, enabled, laid_out, linked_reader, made, made_of,
-    names, opened, part, registered, said, scratch, select, window, window_with,
+    names, opened, part, registered, said, select, window, window_with,
 };
 
 /// The tests of this module.
@@ -64,8 +64,11 @@ pub(crate) fn navigation_tests() -> Vec<Test> {
 }
 
 /// A window showing the project archive, kept with the folder it is in.
-fn project_shown() -> (Window, tempfile::TempDir) {
-    let root = scratch("walked-");
+fn project_shown() -> (
+    Window,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = window();
     opened(&window, &path);
@@ -388,7 +391,7 @@ fn searched() {
 /// list and a search's nothing found two states of one: each stack
 /// crossfades, and each change shows the page asked for.
 fn crossfaded() {
-    let root = scratch("crossfaded-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = window();
     let pages: adw::ViewStack = part(&window, "pages");
@@ -521,7 +524,7 @@ fn view_options_sort() {
 /// list, the sidebar and the search, unless Show Hidden Files is on; a
 /// hidden folder entered shows what it holds.
 fn hidden_files() {
-    let root = scratch("hidden-");
+    let root = atomos_testkit::directory!();
     let project = laid_out(root.path());
     for (path, text) in [
         (".hidden.txt", "hidden\n"),
@@ -820,7 +823,7 @@ fn sort_kept() {
         settings.boolean(setting::VIEW_SIDEBAR),
         "the width's choice"
     );
-    let root = scratch("sorted-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.zip");
     for method in [
         SortMethod::Name,
@@ -866,8 +869,11 @@ fn sort_kept() {
 }
 
 /// A window showing the project archive, laid out for its pictures.
-fn pictured_project() -> (Window, tempfile::TempDir) {
-    let root = scratch("pictured-");
+fn pictured_project() -> (
+    Window,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = super::pictured();
     opened(&window, &path);

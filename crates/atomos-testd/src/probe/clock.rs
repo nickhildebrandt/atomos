@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn a_span_is_counted_by_the_machine_s_clock_where_the_harness_answers_it_alone() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // No port, as on the real clock: the prober's monotonic clock.
         let absent = directory.path().join("absent");
         assert!(!on_the_machine_s(&absent));
@@ -1182,7 +1182,7 @@ mod tests {
     )]
     fn the_daemon_answers_the_world_s_time_and_sets_its_clock_where_it_is_the_machine_s() {
         static SET: Mutex<Vec<u128>> = Mutex::new(Vec::new());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // The machine's: the harness answers, and the clock is set to it.
         let (port, harness) = UnixStream::pair().expect("a pair");
         let setting = |time| {
@@ -1413,7 +1413,7 @@ mod tests {
     #[test]
     fn the_machine_s_clock_is_kept_until_its_port_closes() {
         static SET: Mutex<Vec<u128>> = Mutex::new(Vec::new());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (port, harness) = UnixStream::pair().expect("a pair");
         // The harness answers a time, then why it has none, then closes.
         let answering = std::thread::spawn(move || {
@@ -1480,7 +1480,7 @@ mod tests {
         // offset, read back from what the daemon returns, sets the
         // prober's clock to and records for its time servers alike.
         static SET: Mutex<Vec<u128>> = Mutex::new(Vec::new());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let record = directory.path().join("status");
         let true_time = 1_800_000_000_000_000_000_u128;
         let day = 86_400_000_000_000_i64;
@@ -1635,7 +1635,7 @@ mod tests {
 
     #[test]
     fn the_true_clock_is_the_harness_s_where_its_port_is_and_else_the_hypervisor_s() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = |name: &str| -> &'static str {
             Box::leak(
                 directory
@@ -1750,7 +1750,7 @@ mod tests {
 
     #[test]
     fn a_port_is_opened_where_there_is_one_and_a_clock_set_only_to_a_time_the_kernel_keeps() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         assert!(matches!(opened(&directory.path().join("absent")), Ok(None)));
         let port = directory.path().join("port");
         std::fs::write(&port, "").expect("a port");

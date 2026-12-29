@@ -415,7 +415,7 @@ mod tests {
                 },
                 Settings::closing("a member of etcd's"),
             );
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let written = |name: &str, content: &[u8]| {
                 let path = directory.path().join(name);
                 std::fs::write(&path, content).expect("written");

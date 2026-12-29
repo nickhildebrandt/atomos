@@ -491,7 +491,7 @@ mod tests {
     /// passed over and said.
     #[test]
     fn a_results_directory_reads_as_its_layout() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "corpus/read_tar/id-1", "seed");
         put(root, "corpus/read_tar/id-0", "another");
@@ -596,7 +596,7 @@ mod tests {
     /// form, without an end, or a list out of form.
     #[test]
     fn a_run_whose_outcomes_do_not_read_is_unfinished() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         put(root, "mutants/00-d3e45266-20261209T0606/outcomes.json", "{");
         put(
@@ -642,7 +642,7 @@ mod tests {
     /// not said otherwise.
     #[test]
     fn a_sanitizer_s_run_reads_as_its_record_and_finds() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let line = |run: &str, ended: &str| {
             format!("2026-12-25T03:10:00Z\t46b25c9926\taddress\t{run}\t{ended}\n")
@@ -713,7 +713,7 @@ mod tests {
     /// error naming it.
     #[test]
     fn nothing_reads_as_nothing_and_a_bad_record_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let snapshot = read(directory.path()).expect("read");
         assert_eq!(snapshot.corpus, []);
         assert_eq!(snapshot.runs, []);
@@ -729,12 +729,12 @@ mod tests {
     /// gone since it was listed -- each an error naming its path.
     #[test]
     fn what_cannot_be_read_is_an_error_naming_its_path() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         put(directory.path(), "corpus", "a file");
         let error = read(directory.path()).expect_err("refused");
         assert!(atomos_error::said(&error).contains("corpus could not be read"));
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         put(
             directory.path(),
             "mutants/00-d3e45266-20261209T0606/outcomes.json",
@@ -770,7 +770,7 @@ mod tests {
     /// read by no part. Oracle: the secret's text, said nowhere.
     #[test]
     fn a_link_among_the_results_is_refused_and_never_followed() {
-        let outside = tempfile::tempdir().expect("a directory");
+        let outside = atomos_testkit::directory!();
         let secret = outside.path().join("secret");
         std::fs::write(&secret, "a host's secret\n").expect("written");
         let away = outside.path().to_owned();
@@ -796,7 +796,7 @@ mod tests {
                 &secret,
             ),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let root = directory.path();
             put(root, &format!("{run}/outcomes.json"), PASSED);
             put(root, "sanitizers.tsv", RECORDED);
@@ -832,7 +832,7 @@ mod tests {
     /// file looked at itself is held.
     #[test]
     fn a_file_put_in_another_s_place_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         put(directory.path(), "looked", "a");
         put(directory.path(), "opened", "b");
         let metadata =
@@ -860,7 +860,7 @@ mod tests {
     /// file, leaves the run unfinished, said.
     #[test]
     fn a_run_whose_outcomes_or_list_is_no_file_is_unfinished() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("mutants/00-d3e45266-20261209T0606/outcomes.json"))
             .expect("made");

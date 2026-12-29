@@ -21,7 +21,7 @@ use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings_model::panel::Panel;
 
-use super::{act, drained, drawn_and_named, nowhere, part, scratch, until, window_on};
+use super::{act, drained, drawn_and_named, nowhere, part, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn search_tests() -> Vec<Test> {
@@ -53,7 +53,7 @@ fn shown(sidebar: &Sidebar) -> Vec<String> {
 
 /// Without a search, every panel but System's subpages.
 fn listed() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let sidebar: Sidebar = part(&window, "sidebar");
     assert_eq!(
@@ -77,7 +77,7 @@ fn listed() {
 /// entry's delay has passed; Ctrl+F's action opens and closes it; an
 /// emptied search lists every panel again.
 fn searched() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let sidebar: Sidebar = part(&window, "sidebar");
     let bar: gtk::SearchBar = part(&window, "search_bar");
@@ -105,7 +105,7 @@ fn searched() {
 /// An item activated shows its panel and selects it; a subpage selects
 /// System's.
 fn activated() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let sidebar: Sidebar = part(&window, "sidebar");
     sidebar.emit_by_name::<()>("activated", &[&5_u32]);
@@ -124,7 +124,7 @@ fn activated() {
 /// At 360 by 294 the window is one pane: the sidebar a page of boxed
 /// lists, and a panel shown in its place.
 fn narrow() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     window.opened_at(Panel::System);
     window.set_default_size(360, 294);
@@ -167,7 +167,7 @@ fn stacked(view: &adw::NavigationView) -> Vec<String> {
 /// the kit's content stack, and it shows the panel's own navigation view,
 /// the panel's page its one page; the panel before keeps its own view.
 fn crossfaded() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let panels: adw::ViewStack = part(&window, "panels");
     assert_eq!(
@@ -204,7 +204,7 @@ fn crossfaded() {
 /// System's page without a push, and one reached from a sibling subpage is
 /// pushed over System's page in its place.
 fn pushed() {
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(nowhere(directory.path()));
     let panels: adw::ViewStack = part(&window, "panels");
     window.show_panel(Panel::System);

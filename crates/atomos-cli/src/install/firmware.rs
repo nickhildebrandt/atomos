@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn this_machine_starts_from_a_disk_its_firmware_or_its_root_names() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let devices = at.join("devices");
         std::fs::create_dir(&devices).expect("made");
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn the_root_is_a_block_device_s_or_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         assert_eq!(root_device(&directory.path().join("missing")), None);
         // /proc is the kernel's, numbered anonymously.
         assert_eq!(root_device(Path::new("/proc")), None);
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn under_secure_boot_db_must_hold_the_project_s_certificate() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let keys = at.join("keys");
         std::fs::create_dir(&keys).expect("made");

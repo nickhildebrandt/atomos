@@ -75,10 +75,7 @@ printf 'elsewhere\t%s %s\n' "$handed" $((after - before))
 #[test]
 #[ignore = "an oracle: needs unshare, nsenter, ip and busybox, and the mechanism stage runs it"]
 fn a_client_without_an_address_is_answered_on_its_network_and_never_by_the_way_out() {
-    let scratch = tempfile::Builder::new()
-        .prefix("atomos-dhcp-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let scratch = atomos_testkit::directory!();
     let ran = atomos_testkit::run::command("unshare")
         .args([
             "--user",

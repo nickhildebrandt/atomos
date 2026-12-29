@@ -56,8 +56,12 @@ fn unpacked(path: &Path) -> String {
 
 /// A workspace and a record beside it, in a directory of the test's
 /// own.
-fn places() -> (tempfile::TempDir, PathBuf, PathBuf) {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+fn places() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    PathBuf,
+    PathBuf,
+) {
+    let directory = crate::directory!();
     let workspace = directory.path().join("workspace");
     std::fs::create_dir(&workspace).expect("made");
     let record = directory.path().join("record");
@@ -717,7 +721,7 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     // then where its console is. Oracle: §6a, nothing silent: the
     // error names the file and the system's reason, never a transcript
     // read as none.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = crate::directory!();
     let console = directory.path().join("serial.log");
     let transcript = directory.path().join("transcript");
     std::fs::create_dir(&transcript).expect("a directory in its place");
@@ -1179,7 +1183,7 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     // split across two readings, a console written anew and one that
     // cannot be read. Oracle: the module's rules of what a console
     // says, and the bytes read: what was read before never again.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = crate::directory!();
     let console = directory.path().join("gw01.serial.log");
     let mut watched = Watched {
         label: "gw01".to_owned(),
@@ -1297,7 +1301,7 @@ fn a_record_is_placed_in_the_run_or_beside_the_profile_and_old_ones_are_swept() 
         );
     }
 
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = crate::directory!();
     let alone = directory.path().join("qemu-records");
     let now = SystemTime::now();
     for (program, test, age) in [
@@ -1362,7 +1366,7 @@ fn a_record_is_placed_in_the_run_or_beside_the_profile_and_old_ones_are_swept() 
 fn a_test_begun_is_recorded_where_its_program_and_run_place_it() {
     // Technique: example, the entry the workspace takes. Oracle: the
     // place `placed` gives this program in this environment.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = crate::directory!();
     let test = "evidence::tests::a_test_begun_is_recorded_where_its_program_and_run_place_it";
     begin(test, directory.path()).expect("begun");
     end(true).expect("kept");

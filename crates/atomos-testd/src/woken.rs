@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn a_span_is_said_as_what_happened_in_it() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         machine(at.path(), &[(7, 10, 1), (8, 3, 0)], 5_000, 400, "100.25");
         let span = measured(
             &at.path().join("units"),
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_thread_gone_from_the_list_to_its_status_is_left_out() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         machine(at.path(), &[(7, 10, 1)], 5_000, 400, "1.00");
         std::fs::write(
             at.path().join("units/watch.service/cgroup.threads"),
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_is_said_as_why() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let units = at.path().join("units");
         let processes = at.path().join("proc");
         let why = |unit: &str| said(unit, measured(&units, &processes, unit, 1, |_| {}));

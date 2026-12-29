@@ -10,7 +10,6 @@
 mod common;
 
 use atomos_config::decisions::{Decision, derive};
-use indoc::indoc;
 
 use common::projects::{alone, machine, on};
 
@@ -46,15 +45,15 @@ fn all_about<'a>(decisions: &'a [Decision], what: &str) -> Vec<&'a Decision> {
 
 /// A project's private network `gw` provides, and an uplink the internet
 /// reaches into.
-const PRIVATE_AND_WAN: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: private
-        range: 192.168.10.0/24
-        vlan: 130
-      - name: wan
-        internet: exposed
-"};
+const PRIVATE_AND_WAN: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: private\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 130\n",
+    "  - name: wan\n",
+    "    internet: exposed\n",
+);
 
 fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
     decisions
@@ -65,16 +64,16 @@ fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
 
 #[test]
 fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
-    let source = indoc! {"
-        vault:
-          unlock: passphrase
-        networks:
-          - network: private
-            role: provider
-          - network: wan
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "};
+    let source = concat!(
+        "vault:\n",
+        "  unlock: passphrase\n",
+        "networks:\n",
+        "  - network: private\n",
+        "    role: provider\n",
+        "  - network: wan\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
     let decisions = decided_on(PRIVATE_AND_WAN, source);
     let resolver = about(&decisions, "resolver");
     assert_eq!(resolver.decided, "this machine, on the loopback");
@@ -513,16 +512,16 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     assert_eq!(kept.decided, "none: a stateless image");
     assert!(kept.because.contains("no pool"), "{kept:?}");
 
-    let stateful = decided(indoc! {"
-        target: vm
-        pools:
-          - name: data
-            capacity: 8GiB
-            disks: 1
-            datasets:
-              - name: work
-                path: /srv/work
-    "});
+    let stateful = decided(concat!(
+        "target: vm\n",
+        "pools:\n",
+        "  - name: data\n",
+        "    capacity: 8GiB\n",
+        "    disks: 1\n",
+        "    datasets:\n",
+        "      - name: work\n",
+        "        path: /srv/work\n",
+    ));
     let kept = about(&stateful, "persistence");
     assert_eq!(kept.decided, "on the pool data");
     assert!(kept.because.contains("data partition"), "{kept:?}");
@@ -567,33 +566,33 @@ fn a_machine_s_timezone_is_its_site_s() {
 
 /// A project of a router, which provides `lan` and goes out by `wan`, and a
 /// desk on `lan`, neither of whose files writes an address.
-const ROUTED: &str = indoc! {"
-    name: office
-    domain: office.example.com
-    networks:
-      - name: wan
-        internet: exposed
-      - name: lan
-        range: 192.168.10.0/24
-        vlan: 10
-    machines:
-      - name: router
-        instances: one
-      - name: desk
-        instances: one
-"};
+const ROUTED: &str = concat!(
+    "name: office\n",
+    "domain: office.example.com\n",
+    "networks:\n",
+    "  - name: wan\n",
+    "    internet: exposed\n",
+    "  - name: lan\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+    "machines:\n",
+    "  - name: router\n",
+    "    instances: one\n",
+    "  - name: desk\n",
+    "    instances: one\n",
+);
 
 /// The router's file in [`ROUTED`].
-const ROUTER: &str = indoc! {"
-    vault:
-      unlock: passphrase
-    networks:
-      - network: wan
-      - network: lan
-        role: provider
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-"};
+const ROUTER: &str = concat!(
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "networks:\n",
+    "  - network: wan\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+);
 
 /// What [`ROUTER`] adds to route `lan` out by `wan`.
 const ROUTE: &str = "firewall:\n  routes:\n    - from: lan\n      to: wan\n";
@@ -706,41 +705,41 @@ fn a_way_out_the_project_derives_is_said_and_one_of_the_machine_s_own_is_not() {
 
 /// The project of [`PUBLIC`]: an uplink the internet reaches, and `lan`,
 /// with a tunnel of its own beside its wire.
-const PUBLIC_PROJECT: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: uplink
-        internet: exposed
-      - name: lan
-        vlan: 10
-        range: 192.168.10.0/24
-        wireguard:
-          peers:
-            - name: phone
-              address: 192.168.10.30
-              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-"};
+const PUBLIC_PROJECT: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: uplink\n",
+    "    internet: exposed\n",
+    "  - name: lan\n",
+    "    vlan: 10\n",
+    "    range: 192.168.10.0/24\n",
+    "    wireguard:\n",
+    "      peers:\n",
+    "        - name: phone\n",
+    "          address: 192.168.10.30\n",
+    "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+);
 
 /// A router of [`PUBLIC_PROJECT`] whose uplink the internet reaches at an
 /// address it routes to, and a page the internet reaches there: everything
 /// the flood and spoofing protection decides.
-const PUBLIC: &str = indoc! {"
-    networks:
-      - network: uplink
-        address: 5.1.0.20/24
-        gateway: 5.1.0.1
-      - network: lan
-        role: provider
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-    vault:
-      unlock: passphrase
-    services:
-      - name: web
-        command: [/usr/sbin/nginx]
-        speaks: [https]
-        reachable_from: [uplink]
-"};
+const PUBLIC: &str = concat!(
+    "networks:\n",
+    "  - network: uplink\n",
+    "    address: 5.1.0.20/24\n",
+    "    gateway: 5.1.0.1\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "services:\n",
+    "  - name: web\n",
+    "    command: [/usr/sbin/nginx]\n",
+    "    speaks: [https]\n",
+    "    reachable_from: [uplink]\n",
+);
 
 #[test]
 fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() {
@@ -819,14 +818,14 @@ fn a_seat_session_says_what_its_logins_hold_of_the_memory_and_why() {
     // Measurement 0193: the seat session runs as logins do, so its
     // logins hold all but the services' floor -- said with the line of the
     // desktop session it follows from.
-    let decisions = decided(indoc! {"
-        users:
-          - name: ada
-            service: false
-            shell: /bin/bash
-        desktop:
-          users: [ada]
-    "});
+    let decisions = decided(concat!(
+        "users:\n",
+        "  - name: ada\n",
+        "    service: false\n",
+        "    shell: /bin/bash\n",
+        "desktop:\n",
+        "  users: [ada]\n",
+    ));
     let memory = about(&decisions, "memory");
     assert_eq!(
         memory.decided,
@@ -843,14 +842,14 @@ fn a_seat_session_says_what_its_logins_hold_of_the_memory_and_why() {
     );
     // A kiosk is a seat session as well: one memory model, said from the
     // kiosk's line, its account holding what the desktop's person does.
-    let decisions = decided(indoc! {"
-        users:
-          - name: kiosk
-            service: true
-        kiosk:
-          user: kiosk
-          url: https://intranet.example.com/lobby
-    "});
+    let decisions = decided(concat!(
+        "users:\n",
+        "  - name: kiosk\n",
+        "    service: true\n",
+        "kiosk:\n",
+        "  user: kiosk\n",
+        "  url: https://intranet.example.com/lobby\n",
+    ));
     let memory = about(&decisions, "memory");
     assert_eq!(
         memory.decided,

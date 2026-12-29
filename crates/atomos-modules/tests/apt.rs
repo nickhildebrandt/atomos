@@ -1515,10 +1515,7 @@ fn through_the_cache(
     work: &std::path::Path,
     supplies: &atomos_engine::run::Supplies<'_>,
 ) -> Vec<(String, bool)> {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-packages-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let packages = temporary.path();
     // Made here, by this process, so that its owner is the person building.
     std::fs::create_dir_all(packages).expect("a directory for the cache");
@@ -1553,7 +1550,7 @@ fn through_the_cache(
     let again = asked.lock().expect("held by nobody").split_off(before);
     // And once with a pool of its own, empty, which must make the same
     // image (Q-103).
-    let unshared = pool_of_its_own();
+    let unshared = atomos_testkit::directory!();
     let fresh = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("fresh"),
         unshared.path(),
@@ -1708,16 +1705,6 @@ fn raising<'a>(
         .collect()
 }
 
-/// A pool of packages of a sandbox's own, empty: outside the sandbox's
-/// directory, whose every directory no build holds is cleared, and gone
-/// with the test.
-fn pool_of_its_own() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-apt-packages-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// The sandbox the run installs in: in `work`, its packages in `pool`.
 fn sandbox_in(work: &std::path::Path, pool: &std::path::Path) -> atomos_engine::sandbox::Sandbox {
     atomos_engine::sandbox::Sandbox::with_helper(
@@ -1749,12 +1736,9 @@ const NO_CALLER: &[&str] = &[
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn run() -> ExitCode {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-apt-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let work = temporary.path();
-    let pool = pool_of_its_own();
+    let pool = atomos_testkit::directory!();
     let sandbox = sandbox_in(work, pool.path());
 
     // What a build gives its package steps in place of a network (§15.5),

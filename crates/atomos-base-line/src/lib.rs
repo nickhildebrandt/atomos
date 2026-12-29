@@ -637,7 +637,7 @@ mod tests {
         let carried = configuration(&data, linux)
             .expect("read with its pin")
             .expect("a kernel's");
-        let copy = tempfile::tempdir().expect("a directory of the test's own");
+        let copy = atomos_testkit::directory!();
         let place = copy.path().join(CONFIGURATIONS);
         std::fs::create_dir(&place).expect("the place");
         let file = "debian-6.12.122-1-amd64.config";

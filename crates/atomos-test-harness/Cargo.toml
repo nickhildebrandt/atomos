@@ -32,15 +32,19 @@ name = "program"
 # A test program's words, read with libtest's grammar by atomos's one
 # reader of command lines (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# A failure said whole, with its causes (§5d rule 39): a test's thread that
+# could not be started, and the tests' own.
+atomos-error = { workspace = true }
 # The run said on standard output, coloured by the one colour policy
 # (decision 0156), and a refused command line on standard error (§6b).
 atomos-output = { workspace = true }
+# The test run on the process's own thread said as the running one, which
+# its directory is named by (§5d rule 31).
+atomos-syscall-process = { workspace = true }
 # What `--version` says, as every program of atomos says it (decision 0068).
 atomos-version = { workspace = true }
 
 [dev-dependencies]
-# A failure said whole, with its causes (§5d rule 39).
-atomos-error = { workspace = true }
 # The one way a test starts a program, the fixture among them, and how long
 # a test waits for another (§5d rules 35 and 45).
 atomos-testkit = { workspace = true }

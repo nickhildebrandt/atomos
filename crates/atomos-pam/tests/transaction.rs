@@ -47,8 +47,8 @@ const CHECKER: &str = "/bin/sh -c [test \"$(tr -d '\\000')\" = right]";
 
 /// A test's PAM configuration directory, with `stack` as the service
 /// `atomos-test`'s, `CHECKER` in it replaced by the checker.
-fn stack(stack: &str) -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory");
+fn stack(stack: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     let stack = stack.replace("CHECKER", CHECKER);
     std::fs::write(directory.path().join("atomos-test"), stack).expect("the stack");
     directory
@@ -215,7 +215,7 @@ fn the_remote_user_set_is_the_one_the_modules_see_and_a_nul_is_refused() {
 
 #[test]
 fn a_transaction_that_cannot_start_says_why() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     // No stack for the service and none for `other`.
     let refused = Pam::start(
         "atomos-test",

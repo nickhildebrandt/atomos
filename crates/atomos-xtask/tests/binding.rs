@@ -15,7 +15,7 @@ use crate::common::driver::xtask;
 /// error, 1 a failure -- and the cause named.
 #[test]
 fn what_cannot_be_named_found_or_read_is_said_and_fails() {
-    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = atomos_testkit::directory::system();
     let said = xtask(
         outside.path(),
         &["binding", "atomos-pam", "atomos-nothing"],

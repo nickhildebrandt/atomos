@@ -194,7 +194,7 @@ fn a_socket_not_named_is_refused() {
 }
 
 fn a_socket_not_there_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let socket = directory.path().join("wayland-9");
     let (code, said) = run(
         &["panel"],

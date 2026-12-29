@@ -61,10 +61,7 @@ fn each_run_says_what_it_lacks() {
         "{said}"
     );
     // A pipe on standard input, where systemd hands a connection.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-exchange-rates-program-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // No caller's fault: what systemd handed is no connection, and the
     // instance fails, said at Error (CONTRIBUTING §6).
     let (status, said) = ran(&["answer"], Some(directory.path()), b"{}\0");

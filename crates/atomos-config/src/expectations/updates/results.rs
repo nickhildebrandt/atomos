@@ -278,7 +278,7 @@ mod tests {
         left: Option<&str>,
     ) -> (bool, String) {
         const RUNNING: &str = "20261201t0800z";
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let pass = directory.path().join("held");
         let os_release = directory.path().join("os-release");
         std::fs::write(&os_release, format!("IMAGE_VERSION={RUNNING}\n")).expect("written");
@@ -398,7 +398,7 @@ mod tests {
     /// too, which mounts nothing (CONTRIBUTING §7).
     fn marked_asked(status: u8, said: &str) -> (bool, String) {
         const RUNNING: &str = "20261201t0800z";
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let os_release = at.join("os-release");
         std::fs::write(&os_release, format!("IMAGE_VERSION={RUNNING}\n")).expect("written");
@@ -499,7 +499,7 @@ mod tests {
         (reached, reason_left): (&str, bool),
     ) -> (bool, String) {
         let path = "atomos-update-trial-restart.path";
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let reason = directory.path().join("trial");
         if reason_left {
             std::fs::write(&reason, "left\n").expect("left");

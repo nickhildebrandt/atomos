@@ -1224,7 +1224,7 @@ pub(crate) mod tests {
         // sectors (4Kn) -- its table read and written in them, the slots in
         // free space counted in them, the shared ESP's FAT edited in them --
         // and the other system's partition and files as they were.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: ada\n    service: false\n",
@@ -1351,7 +1351,7 @@ pub(crate) mod tests {
         // Decision 0061, M8.15: the ESP shared, atomos's files on it alone,
         // the slots in free space, the other system's partition and entry
         // byte for byte as they were.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -1455,7 +1455,7 @@ pub(crate) mod tests {
 
     #[test]
     fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_stays() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -1534,7 +1534,7 @@ pub(crate) mod tests {
     fn a_fallback_path_holding_the_boot_loader_atomos_put_beside_it_is_atomos_s() {
         // An earlier installation's systemd-boot, at the fallback path and
         // under atomos's own directory; and another system's, which is not.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         for (under_atomos, ours) in [(&b"MZ, systemd-boot"[..], true), (b"MZ, other", false)] {
             a_disk_beside_another_system(
@@ -1564,7 +1564,7 @@ pub(crate) mod tests {
     fn a_table_read_back_holding_fewer_partitions_than_it_held_is_said() {
         // Boundary: a table read back holding none of the partitions the
         // one read before held -- said, not sliced past its end.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let file = std::fs::OpenOptions::new()
@@ -1592,7 +1592,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_was_written_is_read_back_and_anything_else_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (_, uki, image, written_system) = built(directory.path());
@@ -1815,7 +1815,7 @@ pub(crate) mod tests {
         // QA's laptop: an ESP whose free clusters would not hold the new
         // UKI, which the previous one's are given back for first. Put in
         // place by its clusters, the UKI before takes no new room.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -1881,7 +1881,7 @@ pub(crate) mod tests {
         // The kernel's ESP partition, opened for this alone, stands in for
         // the whole disk's stretch of it: every byte of the ESP goes
         // through it, and none through the disk.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -1954,7 +1954,7 @@ pub(crate) mod tests {
         // no lost cluster, no file on another's chain -- and mtools reads
         // atomos's files where the firmware looks. dosfstools and mtools are
         // Debian's, pinned (decision 0077).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -2023,7 +2023,7 @@ pub(crate) mod tests {
         // Exact in clusters: the previous UKI's 1946 given back, the new
         // files take 96 more -- with 95 free refused, with 96 installed.
         for (left, fits) in [(95, false), (96, true)] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let (place, settings) = laptop(
                 directory.path(),
                 "users:\n  - name: nick\n    service: false\n",
@@ -2094,7 +2094,7 @@ pub(crate) mod tests {
     fn no_boot_entry_is_written_before_the_disk_holds_what_it_starts() {
         // The last thing settled on the disk before the firmware is told
         // fails: the firmware is never written, and the disk put back.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_, uki, image, held) = built(directory.path());
         let system = atomos_image::disk::System {
             image: &image,
@@ -2175,7 +2175,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_write_that_fails_anywhere_is_undone_and_the_disk_is_as_it_was() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         let (_, uki, image, held) = built(directory.path());
@@ -2263,7 +2263,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "pools:\n  - name: data\n    disks: 1\n    \
@@ -2361,7 +2361,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_disk_holding_another_installation_s_slots_is_refused_by_their_names_and_identifiers() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -2447,7 +2447,7 @@ pub(crate) mod tests {
     fn a_device_is_written_only_by_someone_there_to_confirm_it() {
         // Without a terminal, as the tests run: refused before the build, and
         // after it, never written.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         assert!(told(true, false, "laptop", &disk).is_err());
         told(true, true, "laptop", &disk).expect("told by --yes");
@@ -2565,7 +2565,7 @@ pub(crate) mod tests {
         // naming atomos's systemd-boot on the shared ESP, under the first
         // free number and first in the boot order, the other system's
         // entry and fallback path as they were.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -2665,7 +2665,7 @@ pub(crate) mod tests {
 
     #[test]
     fn under_secure_boot_the_certificate_its_db_holds_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -2698,7 +2698,7 @@ pub(crate) mod tests {
         // The firmware's boot order no list of numbers: refused after the
         // entry was written, which is taken away again, and every byte of
         // the disk put back.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (place, settings) = laptop(
             directory.path(),
             "users:\n  - name: nick\n    service: false\n",
@@ -2743,7 +2743,7 @@ pub(crate) mod tests {
     fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
         // Decision 0102: the entry written all the same, and said for what
         // it is -- one that hands atomos's boot loader no load options.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let plan = Plan::of(

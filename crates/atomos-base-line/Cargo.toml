@@ -60,9 +60,6 @@ proptest = { workspace = true }
 # kernel-hardening-checker's report on the line's kernel, its checks read
 # by their names (roadmap M24.13).
 serde = { features = ["derive"], workspace = true }
-# A copy of the line's configurations, in a directory of the test's own:
-# one changed byte refused by its pin.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

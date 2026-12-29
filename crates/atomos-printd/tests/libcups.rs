@@ -98,7 +98,7 @@ fn contained(socket: &Path, files: &Path, command: &[&str]) -> (bool, String) {
 #[ignore = "an oracle: needs lp, lpstat and bwrap, and the mechanism stage runs it"]
 fn libcups_s_lp_and_lpstat_print_from_a_development_environment() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let served = Served::office(&simulated, QUICK);
     let (socket, _serving) = on_a_socket(
         &served,

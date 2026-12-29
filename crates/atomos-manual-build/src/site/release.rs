@@ -318,8 +318,8 @@ pub(crate) mod tests {
 
     /// The repository's own keys and page, in a workspace of the test's own
     /// where `page` is the page.
-    fn workspace(page: Option<&str>) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn workspace(page: Option<&str>) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("docs")).expect("made");
         for (file, repository) in PUBLISHED {
             let published = std::fs::read_to_string(repository).expect("the repository's");
@@ -376,8 +376,10 @@ pub(crate) mod tests {
     }
 
     /// A release of `files`, each listed in its sums, and the signatures.
-    pub(crate) fn released(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn released(
+        files: &[(&str, &str)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let mut sums = String::new();
         for (name, contents) in files {
             std::fs::write(directory.path().join(name), contents).expect("written");

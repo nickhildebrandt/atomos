@@ -23,10 +23,6 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The reference implementation the reader is held to, value for value, in
-# a differential test (CONTRIBUTING 7a rule 6; decision 0322): never a
-# dependency of the crate itself.
-ciborium = { workspace = true }
 # The test vectors of RFC 8949, CTAP 2.1 and WebAuthn, written in
 # hexadecimal as the specifications write them.
 hex = { workspace = true }

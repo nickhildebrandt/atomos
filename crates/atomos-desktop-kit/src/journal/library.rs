@@ -169,7 +169,9 @@ mod tests {
 
     /// A socket that takes datagrams, as journald's does, and a journal
     /// that sends to it.
-    fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, System) {
+    fn journald(
+        directory: &atomos_syscall_process::temporary::TemporaryDirectory,
+    ) -> (UnixDatagram, System) {
         let path = directory.path().join("socket");
         let socket = UnixDatagram::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -191,8 +193,8 @@ mod tests {
         datagrams
     }
 
-    fn temporary() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    fn temporary() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        atomos_testkit::directory!()
     }
 
     /// `name`, which ends in a zero, as GLib's field key.

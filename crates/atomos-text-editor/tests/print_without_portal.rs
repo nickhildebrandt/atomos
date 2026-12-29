@@ -44,9 +44,7 @@ fn main() -> ExitCode {
 /// GTK's error, and the page says it in an alert: the document could not
 /// be printed, and GTK's reason.
 fn portal_unreachable() {
-    let drafts = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let drafts = atomos_testkit::directory!();
     let document = Document::new(drafts.path());
     document.set_text("printed nowhere\n");
     let page = Page::new(&document, &gio::Settings::new(settings::SCHEMA.word()));

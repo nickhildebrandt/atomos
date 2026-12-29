@@ -52,14 +52,17 @@ const OTHER: UserUnit<'static> = UserUnit {
 /// holds (`sun_path`, 108 bytes).
 struct Place {
     /// The directory.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {
     /// A new place.
     fn new() -> Self {
         Self {
-            directory: tempfile::tempdir().expect("a directory"),
+            directory: atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+                option_env!("CARGO_TARGET_TMPDIR"),
+            )
+            .expect("a directory of the test's own"),
         }
     }
 

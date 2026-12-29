@@ -261,7 +261,10 @@ mod tests {
     /// `.` and `..`.
     #[test]
     fn a_directory_s_entries_are_its_names_with_the_dots() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         // More names than one batch holds.
         let made: BTreeSet<String> = (0..2000)
             .map(|number| format!("entry-{number:05}"))
@@ -301,7 +304,10 @@ mod tests {
     /// reading lists what the directory holds when it is read.
     #[test]
     fn a_name_made_after_a_reading_is_in_the_next_reading_of_the_same_descriptor() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let opened = opened(directory.path());
         let listed = || -> Vec<(CString, Option<FileType>)> {
             let mut listed: Vec<_> = Dir::read_from(&opened)
@@ -333,7 +339,10 @@ mod tests {
     /// specification -- open(2) with `O_DIRECTORY` answers `ENOTDIR`.
     #[test]
     fn a_file_is_no_directory_to_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"").expect("made");
         let file = crate::fs::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
@@ -350,7 +359,10 @@ mod tests {
     /// (CONTRIBUTING §6a, [`Dir`]'s documentation).
     #[test]
     fn a_directory_removed_before_its_reading_answers_that_it_is_gone_once_then_ends() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let opened = opened(directory.path());
         drop(directory);
         let mut reading = Dir::read_from(&opened).expect("its own descriptor, opened at `.`");
@@ -367,7 +379,10 @@ mod tests {
     /// reader hands it on once, then ends, as decided.
     #[test]
     fn a_directory_removed_after_its_reading_is_made_answers_that_it_is_gone_once_then_ends() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let opened = opened(directory.path());
         let mut reading = Dir::read_from(&opened).expect("read");
         drop(directory);
@@ -381,7 +396,10 @@ mod tests {
     /// library's `DT_*` names, and the types the file system wrote.
     #[test]
     fn an_entry_s_type_is_the_one_the_file_system_wrote_beside_its_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         std::fs::write(directory.path().join("file"), b"").expect("made");
         std::fs::create_dir(directory.path().join("inner")).expect("made");
         std::os::unix::fs::symlink("file", directory.path().join("link")).expect("made");

@@ -203,7 +203,10 @@ fn limit_lowered() -> Result<(), String> {
 /// the working directory becomes the path, `ENOENT` for one not there --
 /// read back by getcwd(3).
 fn the_working_directory_is_changed_in_a_process_of_its_own() -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .map_err(|error| said(&error))?;
     let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
     ran("directory_changed", start)?.passed()
 }

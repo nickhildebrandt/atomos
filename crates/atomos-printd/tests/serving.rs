@@ -53,7 +53,7 @@ fn end_of(
 fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (socket, serving) = on_a_socket(&served, directory.path(), true, IDLE);
     // A job created, its document never sent: a job left.
     let ask = |request| {
@@ -95,7 +95,7 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
 fn a_caller_that_is_no_account_of_the_machine_is_refused() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (socket, _serving) = on_a_socket(
         &served,
         directory.path(),
@@ -123,7 +123,7 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
 fn a_connection_past_a_user_s_bound_is_answered_503() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (socket, _serving) = on_a_socket(
         &served,
         directory.path(),
@@ -166,7 +166,7 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
 fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (socket, _serving) = on_a_socket(
         &served,
         directory.path(),

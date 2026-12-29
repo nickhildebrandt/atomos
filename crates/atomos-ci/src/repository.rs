@@ -567,7 +567,11 @@ pub fn scratch(cache_home: Result<&Path, atomos_directories::Error>) -> Result<P
 /// Git could not be asked, refused, or answered out of its form; a file
 /// is a symbolic link, or one stands above a path a place names; no
 /// directory could be made.
-pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::TempDir, Error> {
+pub fn export(
+    root: &Path,
+    places: &[&str],
+    within: &Path,
+) -> Result<atomos_syscall_process::temporary::TemporaryDirectory, Error> {
     use std::os::unix::fs::DirBuilderExt as _;
     let staged = listed(root, None, places, Git::Inherited)?;
     unhidden(root, None, places, &staged, true)?;
@@ -584,10 +588,9 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
         .mode(0o700)
         .create(within)
         .map_err(unmade)?;
-    let into = tempfile::Builder::new()
-        .prefix("atomos-ci-index-")
-        .tempdir_in(within)
-        .map_err(unmade)?;
+    let into =
+        atomos_syscall_process::temporary::TemporaryDirectory::new_in(within, "atomos-ci-index-")
+            .map_err(unmade)?;
     let prefix = format!("--prefix={}/", into.path().display());
     asked(
         root,
@@ -606,7 +609,7 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
 #[derive(Debug)]
 pub struct Shared {
     /// The directory, as [`export`] wrote it.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Shared {
@@ -1025,10 +1028,9 @@ pub fn tree_name(root: &Path, within: &Path) -> Result<String, Error> {
         .mode(0o700)
         .create(within)
         .map_err(unmade)?;
-    let scratch = tempfile::Builder::new()
-        .prefix("atomos-tree-")
-        .tempdir_in(within)
-        .map_err(unmade)?;
+    let scratch =
+        atomos_syscall_process::temporary::TemporaryDirectory::new_in(within, "atomos-tree-")
+            .map_err(unmade)?;
     let own_index = scratch.path().join("index");
     // The index's entries spare Git hashing every file again; none yet is
     // an index of nothing.
@@ -1438,7 +1440,7 @@ mod tests {
     /// written, never quoted, from a commit and from an index alike.
     #[test]
     fn a_commit_s_paths_are_read_as_written_and_an_index_of_one_s_own_is_read() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         for path in ["plain.md", "docs/caf\u{e9}.md", "docs/a b.md"] {
@@ -1520,7 +1522,7 @@ mod tests {
     /// both of a file it moved.
     #[test]
     fn a_change_is_every_path_it_touches_both_of_a_file_moved() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         for (path, text) in [
             ("crates/a/src/lib.rs", "pub fn a() {}\n"),
@@ -1576,7 +1578,7 @@ mod tests {
     /// repository's own index untouched.
     #[test]
     fn a_commit_s_tree_is_laid_out_and_laid_again_only_where_it_differs() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir_all(root.join("crates")).expect("made");
         std::fs::write(root.join("crates/kept.rs"), "kept").expect("written");
@@ -1662,7 +1664,7 @@ mod tests {
     /// and nothing the index does not hold; a link refused, nothing written.
     #[test]
     fn the_index_is_exported_as_it_holds_each_file_and_nothing_beside() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir_all(root.join("crates")).expect("made");
         std::fs::write(root.join("crates/Cargo.toml"), "staged").expect("written");
@@ -1732,7 +1734,7 @@ mod tests {
         let mode = |path: &std::path::Path| {
             std::fs::metadata(path).expect("there").permissions().mode() & 0o777
         };
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let inside = directory.path().join("inside");
         std::fs::create_dir_all(inside.join("below")).expect("made");
         std::fs::write(inside.join("below/file"), "").expect("written");
@@ -1764,7 +1766,7 @@ mod tests {
                 .mode()
                 & 0o777
         };
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
         std::fs::write(root.join("crates/a/Cargo.toml"), "[package]").expect("written");
@@ -1939,7 +1941,7 @@ mod tests {
             stamps(b"abc\n", &["log"]),
             Err(Error::Malformed { asked, .. }) if asked == "git log"
         ));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         std::fs::write(root.join("bound"), "1\n").expect("written");
@@ -2085,7 +2087,7 @@ mod tests {
 
     #[test]
     fn the_index_is_what_is_staged_not_what_is_written() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let git = |arguments: &[&str]| {
             super::asked(root, arguments, None)
@@ -2168,7 +2170,7 @@ mod tests {
     /// and only those under a place named otherwise.
     #[test]
     fn a_commit_s_tree_is_what_it_holds_under_the_places_named() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let git = |arguments: &[&str]| {
             let said = atomos_testkit::run::Run::new("git")
@@ -2242,7 +2244,7 @@ mod tests {
     /// refusal.
     #[test]
     fn a_link_above_what_a_place_names_is_refused_by_every_reader() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         std::fs::create_dir_all(root.join("real")).expect("made");
         std::fs::create_dir_all(root.join("fuzz")).expect("made");
@@ -2325,7 +2327,7 @@ mod tests {
     /// Verifies: C-LISTS-2
     #[test]
     fn a_commit_s_files_are_read_from_git_s_objects_and_no_commit_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let git = |arguments: &[&str]| {
             let said = super::asked(root, arguments, None)
@@ -2455,7 +2457,7 @@ mod tests {
     #[test]
     fn a_change_s_own_lines_and_its_tree_s_name_are_read_against_git_s_own() {
         use std::fmt::Write as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = &directory.path().join("repository");
         // Made by the naming, beside the repository and never in it.
         let within = &directory.path().join("scratch");
@@ -2568,7 +2570,7 @@ mod tests {
     /// files as they lie, which a build compiles.
     #[test]
     fn the_working_tree_is_read_as_its_files_lie() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = &directory.path().join("repository");
         std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
         let git = |arguments: &[&str]| {
@@ -2613,7 +2615,7 @@ mod tests {
     /// cannot be read is refused and said, never read as nothing.
     #[test]
     fn what_git_cannot_read_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = &directory.path().join("repository");
         let within = &directory.path().join("scratch");
         std::fs::create_dir_all(root.join("crates/a/src")).expect("made");

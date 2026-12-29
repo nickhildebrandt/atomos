@@ -653,7 +653,7 @@ mod tests {
     /// repository. Oracle: the commit's own files.
     #[test]
     fn the_router_s_jobs_are_read_from_the_table_a_commit_holds() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         commit(root, "empty");

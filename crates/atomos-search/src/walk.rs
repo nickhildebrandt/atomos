@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn a_full_index_takes_what_it_holds_and_passes_over_the_rest() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         for name in ["a", "b", "c"] {
             fs::write(home.path().join(name), b"").expect("written");
         }
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_home_tagged_as_a_cache_holds_nothing_and_stays_a_directory() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         fs::write(home.path().join("CACHEDIR.TAG"), CACHE_SIGNATURE).expect("tagged");
         fs::write(home.path().join("cached"), b"").expect("written");
         let mut names = Names::new();

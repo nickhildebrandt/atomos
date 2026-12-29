@@ -771,7 +771,10 @@ mod tests {
     /// Verifies: SC-1, SC-2, SC-3
     #[test]
     fn what_is_no_pin_is_refused_as_such() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = directory.path().join("file");
         std::fs::write(&file, b"no pin").expect("a file");
         assert_eq!(

@@ -22,28 +22,28 @@ use std::os::unix::fs::PermissionsExt as _;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use common::founding::{admits, files_of, founded, project_with, public_of};
-use common::{PHRASE, Workspace, run, says_whole};
+use common::{PHRASE, run, says_whole};
 
 /// A project of two machines, `gw` and `desk`, as `atomos init` would have
 /// left its first machine's keys -- `gw`'s PCR policy key gone, as where it
 /// was lost or the machine added after.
-fn project_without_gw_s_policy_key(name: &str) -> Workspace {
-    let at = Workspace::new(&format!("key-{name}"));
+fn project_without_gw_s_policy_key() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
          name: gw\n    instances: one\n  - name: desk\n    instances: one\n",
     )
     .expect("a project");
     for machine in ["gw", "desk"] {
         std::fs::write(
-            at.join(format!("{machine}.atomos.yaml")),
+            at.path().join(format!("{machine}.atomos.yaml")),
             "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
     }
-    atomos_config::recommended::write(&at).expect("its choices written");
-    let keys = at.join("atomos.project.keys/gw");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
+    let keys = at.path().join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     std::fs::remove_file(keys.join("pcr-policy.key")).expect("lost");
     at
@@ -54,11 +54,11 @@ fn project_without_gw_s_policy_key(name: &str) -> Workspace {
 /// the builder's alone; asked for again, refused, the key as it was.
 #[test]
 fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
-    let at = project_without_gw_s_policy_key("pcr-policy");
-    let policy = at.join("atomos.project.keys/gw/pcr-policy.key");
+    let at = project_without_gw_s_policy_key();
+    let policy = at.path().join("atomos.project.keys/gw/pcr-policy.key");
 
     let (ok, said) = run(
-        &at,
+        at.path(),
         &[
             "key",
             "create",
@@ -77,7 +77,7 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
     assert!(!policy.exists(), "a rehearsal made the key: {said}");
 
     let (ok, said) = run(
-        &at,
+        at.path(),
         &["key", "create", "pcr-policy", "--machine", "gw"],
         &[],
     );
@@ -95,7 +95,7 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
         if rehearsed {
             arguments.push("-n");
         }
-        let (ok, said) = run(&at, &arguments, &[]);
+        let (ok, said) = run(at.path(), &arguments, &[]);
         assert!(!ok, "{said}");
         assert!(said.contains("is never replaced"), "{said}");
         assert_eq!(std::fs::read(&policy).expect("kept"), made, "{said}");
@@ -106,13 +106,13 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
 /// project has not -- each refused, saying what to name, nothing made.
 #[test]
 fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
-    let at = project_without_gw_s_policy_key("pcr-policy-machine");
-    let (ok, said) = run(&at, &["key", "create", "pcr-policy"], &[]);
+    let at = project_without_gw_s_policy_key();
+    let (ok, said) = run(at.path(), &["key", "create", "pcr-policy"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("name the machine with --machine"), "{said}");
 
     let (ok, said) = run(
-        &at,
+        at.path(),
         &["key", "create", "pcr-policy", "--machine", "router"],
         &[],
     );
@@ -121,8 +121,12 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
         said.contains("the project has no machine called \"router\"; its machines are"),
         "{said}"
     );
-    assert!(!at.join("atomos.project.keys/gw/pcr-policy.key").exists());
-    assert!(!at.join("atomos.project.keys/router").exists());
+    assert!(
+        !at.path()
+            .join("atomos.project.keys/gw/pcr-policy.key")
+            .exists()
+    );
+    assert!(!at.path().join("atomos.project.keys/router").exists());
 }
 
 /// The db key's life (class S, a state's transitions, its oracle the files
@@ -133,10 +137,10 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
 /// again, for `desk` and for `gw`, refused, every file as it was.
 #[test]
 fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
-    let at = project_without_gw_s_policy_key("secure-boot-db");
+    let at = project_without_gw_s_policy_key();
     let (gw, desk) = (
-        at.join("atomos.project.keys/gw"),
-        at.join("atomos.project.keys/desk"),
+        at.path().join("atomos.project.keys/gw"),
+        at.path().join("atomos.project.keys/desk"),
     );
     let (key, certificate) = (
         desk.join("secure-boot-db.key"),
@@ -147,9 +151,9 @@ fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
         if rehearsed {
             arguments.push("-n");
         }
-        run(&at, &arguments, &[])
+        run(at.path(), &arguments, &[])
     };
-    let (ok, said) = run(&at, &["key", "create", "secure-boot-db"], &[]);
+    let (ok, said) = run(at.path(), &["key", "create", "secure-boot-db"], &[]);
     assert!(
         !ok && said.contains("name the machine with --machine"),
         "{said}"
@@ -221,7 +225,7 @@ fn material_of(keys: &std::path::Path) -> Vec<String> {
 /// has neither a vault nor an administrator.
 #[test]
 fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
-    let at = project_without_gw_s_policy_key("other-kinds");
+    let at = project_without_gw_s_policy_key();
     for (arguments, flag, kind) in [
         (
             &["create", "recovery", "--machine", "gw"][..],
@@ -295,7 +299,7 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
     ] {
         let mut line = vec!["key"];
         line.extend_from_slice(arguments);
-        let (ok, said) = run(&at, &line, &[]);
+        let (ok, said) = run(at.path(), &line, &[]);
         assert!(!ok, "{line:?}: {said}");
         assert!(
             said.contains(&format!(
@@ -304,9 +308,13 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "{line:?}: {said}"
         );
     }
-    assert!(!at.join("atomos.project.keys/gw/pcr-policy.key").exists());
-    assert!(!at.join("atomos.project.keys/desk").exists());
-    assert!(!at.join("r").exists() && !at.join("s").exists());
+    assert!(
+        !at.path()
+            .join("atomos.project.keys/gw/pcr-policy.key")
+            .exists()
+    );
+    assert!(!at.path().join("atomos.project.keys/desk").exists());
+    assert!(!at.path().join("r").exists() && !at.path().join("s").exists());
 }
 
 /// The rehearsals of `admin set` and `key create recovery` (class S, the
@@ -317,15 +325,15 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
 /// a project with no vault among it.
 #[test]
 fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
-    let at = project_with("rehearsals", "");
-    founded(&at);
-    let anna = at.join("anna/id_atomos");
-    common::asks(&at, &anna, "anna", PHRASE);
-    admits(&at, &anna, "anna");
-    let before = files_of(&at);
+    let at = project_with("");
+    founded(at.path());
+    let anna = at.path().join("anna/id_atomos");
+    common::asks(at.path(), &anna, "anna", PHRASE);
+    admits(at.path(), &anna, "anna");
+    let before = files_of(at.path());
 
     let (ok, said) = run(
-        &at,
+        at.path(),
         &["admin", "set", "anna", "--right=diagnostics", "--dry-run"],
         &[],
     );
@@ -337,12 +345,12 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
             && said.contains("encrypted anew without them"),
         "{said}"
     );
-    assert_eq!(files_of(&at), before, "{said}");
+    assert_eq!(files_of(at.path()), before, "{said}");
 
-    let sheet = at.join("sheet.txt");
+    let sheet = at.path().join("sheet.txt");
     let sheet_text = sheet.display().to_string();
     let (ok, said) = run(
-        &at,
+        at.path(),
         &[
             "key",
             "create",
@@ -359,13 +367,13 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
             && says_whole(&said, &format!("Blank sheet written to {sheet_text}")),
         "{said}"
     );
-    assert_eq!(files_of(&at), before, "{said}");
+    assert_eq!(files_of(at.path()), before, "{said}");
     assert!(!sheet.exists(), "{said}");
 
     // What the act refuses, the rehearsal refuses: no vault to keep it in.
     moved(
-        Name::path(&at.join("atomos.project.vault")),
-        Name::path(&at.join("elsewhere.vault")),
+        Name::path(&at.path().join("atomos.project.vault")),
+        Name::path(&at.path().join("elsewhere.vault")),
         Existing::Replaced,
     )
     .expect("moved away");
@@ -373,7 +381,7 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
         &["admin", "set", "anna", "--right=diagnostics", "-n"][..],
         &["key", "create", "recovery", "-n"],
     ] {
-        let (ok, said) = run(&at, arguments, &[]);
+        let (ok, said) = run(at.path(), arguments, &[]);
         assert!(
             !ok && said.contains("there is no vault at"),
             "{arguments:?}: {said}"
@@ -387,18 +395,18 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
 /// there, or one that does not read, refused naming it.
 #[test]
 fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
-    let at = project_with("rehearsals-each", "");
-    founded(&at);
-    let anna = at.join("anna/id_atomos");
-    common::asks(&at, &anna, "anna", PHRASE);
-    admits(&at, &anna, "anna");
+    let at = project_with("");
+    founded(at.path());
+    let anna = at.path().join("anna/id_atomos");
+    common::asks(at.path(), &anna, "anna", PHRASE);
+    admits(at.path(), &anna, "anna");
     let (ok, said) = run(
-        &at,
+        at.path(),
         &["admin", "set", "anna", "--right=diagnostics"],
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let before = files_of(&at);
+    let before = files_of(at.path());
     for (rights, vault) in [
         (
             &["--right=diagnostics", "--right=lock"][..],
@@ -408,14 +416,14 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     ] {
         let mut arguments = vec!["admin", "set", "anna", "-n"];
         arguments.extend_from_slice(rights);
-        let (ok, said) = run(&at, &arguments, &[]);
+        let (ok, said) = run(at.path(), &arguments, &[]);
         assert!(ok && says_whole(&said, vault), "{arguments:?}: {said}");
-        assert_eq!(files_of(&at), before, "{said}");
+        assert_eq!(files_of(at.path()), before, "{said}");
     }
-    let paper = at.join("paper.txt");
+    let paper = at.path().join("paper.txt");
     let paper_text = paper.display().to_string();
     let (ok, said) = run(
-        &at,
+        at.path(),
         &[
             "key",
             "create",
@@ -435,23 +443,23 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     );
     assert!(!paper.exists(), "{said}");
 
-    let public = public_of(&common::administrator_key(&at));
-    let kept = at.join("public-kept");
+    let public = public_of(&common::administrator_key(at.path()));
+    let kept = at.path().join("public-kept");
     moved(Name::path(&public), Name::path(&kept), Existing::Replaced).expect("moved away");
     let rehearsed = ["admin", "set", "anna", "--right=full", "-n"];
-    let (ok, said) = run(&at, &rehearsed, &[]);
+    let (ok, said) = run(at.path(), &rehearsed, &[]);
     assert!(
         !ok && said.contains("the public half of your administrator key, which tells a rehearsal"),
         "{said}"
     );
     std::fs::write(&public, "no key\n").expect("written");
-    let (ok, said) = run(&at, &rehearsed, &[]);
+    let (ok, said) = run(at.path(), &rehearsed, &[]);
     assert!(
         !ok && said.contains("holds no administrator's public key"),
         "{said}"
     );
     moved(Name::path(&kept), Name::path(&public), Existing::Replaced).expect("put back");
-    let (ok, said) = run(&at, &rehearsed, &[]);
+    let (ok, said) = run(at.path(), &rehearsed, &[]);
     assert!(ok, "{said}");
 }
 
@@ -460,12 +468,12 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
 /// written or asked.
 #[test]
 fn one_file_for_the_words_and_the_blank_sheet_is_refused_before_anything_is_written() {
-    let at = project_with("recovery-one-file", "");
-    founded(&at);
-    let before = files_of(&at);
-    let paper_text = at.join("paper.txt").display().to_string();
+    let at = project_with("");
+    founded(at.path());
+    let before = files_of(at.path());
+    let paper_text = at.path().join("paper.txt").display().to_string();
     let (ok, said) = run(
-        &at,
+        at.path(),
         &[
             "key",
             "create",
@@ -484,6 +492,6 @@ fn one_file_for_the_words_and_the_blank_sheet_is_refused_before_anything_is_writ
         ),
         "{said}"
     );
-    assert_eq!(files_of(&at), before, "{said}");
-    assert!(!at.join("paper.txt").exists(), "{said}");
+    assert_eq!(files_of(at.path()), before, "{said}");
+    assert!(!at.path().join("paper.txt").exists(), "{said}");
 }

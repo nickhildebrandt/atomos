@@ -499,7 +499,7 @@ fn called(written: &Path) {
             signalled(&stream, &shared);
         }
     });
-    let profiles = tempfile::tempdir().expect("the browsers' profiles");
+    let profiles = atomos_testkit::directory!();
     for (name, picture) in CALLS {
         *held_offer.lock().expect("the server's state") = [None, None];
         let capture = written.join(format!("{name}.pcap"));

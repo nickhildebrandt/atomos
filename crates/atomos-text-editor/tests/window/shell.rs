@@ -49,7 +49,7 @@ use atomos_text_editor_model::session as model;
 use super::announcement::{Announcements, HeldHello};
 use super::{
     activate, closed_all, descendants, drained, fresh_settings, golden, half_read, named, opened,
-    page, registered, said, scratch, session, text_of, until, until_within, window, windows,
+    page, registered, said, session, text_of, until, until_within, window, windows,
 };
 
 /// The tests of this part.
@@ -495,7 +495,7 @@ fn visible_page_actions() {
 /// to go back to, nor while the document is read; Reset Zoom only while
 /// the view is zoomed.
 fn offered_as_upstream() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let draft = page(&window);
     let (discard_holder, discarding) = window_probe(&window, "page.discard-changes");
@@ -659,7 +659,7 @@ fn foreign_tab() {
 /// A page held after its tab closed and went still takes its title from
 /// its text.
 fn gone_window_lets_go() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let held = Page::new(&Document::new(scratch.path()), &fresh_settings());
     window.add_page(&held, true);
@@ -895,7 +895,7 @@ fn f10_pressed(window: &Window) -> bool {
 /// A list of files dropped on the tabs opens them; anything else dropped
 /// is refused.
 fn dropped() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let path = scratch.path().join("dropped.txt");
     std::fs::write(&path, "dropped\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let file = gio::File::for_path(&path);
@@ -920,7 +920,7 @@ fn dropped() {
 /// changes, and loses it once the page is saved; its indicator, the
 /// administrator's mark, stays empty for a file of the person's own.
 fn tab_marked_until_saved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (marked, _) = opened(&window, scratch.path(), "marked.txt", b"marked\n");
     let tab = window.tab_view().page(&marked);
@@ -954,7 +954,7 @@ fn icon_named(icon: Option<gio::Icon>) -> Option<String> {
 /// and closes it, a save with its check unchecked closes it unsaved, a
 /// discard closes it with its changes lost.
 fn tab_asks() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (asked, _) = opened(&window, scratch.path(), "asked.txt", b"asked\n");
     asked.document().insert_at_cursor("more ");
@@ -1129,7 +1129,7 @@ fn gone_while_asking() {
 /// writes the documents left checked, discards the others, and closes it;
 /// a discard closes it with the changes lost.
 fn window_asks() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (kept, _) = opened(&window, scratch.path(), "kept.txt", b"kept\n");
     kept.document().insert_at_cursor("x");
@@ -1199,7 +1199,7 @@ fn edited_as_saved(
 /// on with the pages taking no edit until the last ends, and the window
 /// closes once.
 fn closed_again_while_saving() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (first, _) = opened(&window, scratch.path(), "first.txt", b"first\n");
     let (second, _) = opened(&window, scratch.path(), "second.txt", b"second\n");
@@ -1257,7 +1257,7 @@ fn closed_again_while_saving() {
 /// unchecked, or one with nothing to save -- keeps the window open, the
 /// unchecked page's text with it, and the question is asked again.
 fn edited_while_closing() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (dropped, _) = opened(&window, scratch.path(), "dropped.txt", b"dropped\n");
     let (checked, _) = opened(&window, scratch.path(), "checked.txt", b"checked\n");
@@ -1308,7 +1308,7 @@ fn edited_while_closing() {
 /// edit that comes all the same once the text is written keeps the tab
 /// open, the text with it.
 fn tab_edited_while_closing() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "edited.txt", b"edited\n");
     let document = page.document();
@@ -1345,7 +1345,7 @@ fn tab_edited_while_closing() {
 /// is saved: a checked page whose save fails keeps the window open, and an
 /// unchecked page before it keeps its changes and its draft.
 fn unchecked_kept_while_save_fails() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let shut = scratch.path().join("shut");
     std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -1401,7 +1401,7 @@ fn unchecked_kept_while_save_fails() {
 /// A window destroyed frees its pages and their documents: what it put on
 /// them goes with it.
 fn freed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let shown = Page::new(&Document::new(scratch.path()), &fresh_settings());
     window.add_page(&shown, true);
@@ -1424,7 +1424,7 @@ fn freed() {
 /// A save that fails when the window closes keeps the window and the
 /// document's changes.
 fn save_fails() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let locked = scratch.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -1546,7 +1546,7 @@ fn draft_name_too_long() {
 /// A window made outside any session and application holds pages but makes
 /// no draft, window, preferences or reopening, takes no drop, and closes.
 fn sessionless() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = glib::Object::new::<Window>();
     window.set_default_size(800, 600);
@@ -1597,7 +1597,7 @@ fn answer_milliseconds() -> i32 {
 /// cookie holds nothing: nothing is let go, and the next change asks again.
 fn inhibited() {
     let services = session_manager();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     // GTK looks for the session manager as the application starts: an
     // application of its own, started while the fake serves.
     let application = adw::Application::builder()
@@ -1752,7 +1752,7 @@ fn choose_file(chooser: &gtk::Window, path: &Path) {
 /// nothing; a file chosen opens in the window. A window outside any session
 /// opens nothing.
 fn file_dialog() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let chosen = scratch.path().join("chosen.txt");
     std::fs::write(&chosen, "chosen\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -1837,7 +1837,7 @@ fn handed() {
         "an activation made a window"
     );
     assert!(window.is_visible());
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let file = |name: &str| {
         let path = scratch.path().join(name);
         std::fs::write(&path, format!("{name}\n"))
@@ -1873,7 +1873,7 @@ fn handed() {
 /// asks, and a cancel keeps the history, a clear empties it.
 fn forgotten_and_cleared() {
     let application = registered();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (_, file) = opened(&window, scratch.path(), "remembered.txt", b"remembered\n");
     activate(&window, "win.close-current-page");
@@ -1935,7 +1935,7 @@ fn statusbar() {
     );
     document.set_modified(false);
     window.destroy();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let alone = glib::Object::new::<Statusbar>();
     let document = Document::new(scratch.path());
     let shown = Page::new(&document, &fresh_settings());
@@ -2004,7 +2004,7 @@ fn help() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_schema() {
-    let empty = scratch();
+    let empty = atomos_testkit::directory!();
     let output = Run::new(PROGRAM)
         .env("GSETTINGS_SCHEMA_DIR", empty.path())
         .output()
@@ -2259,7 +2259,7 @@ fn launcher_asked(state: &Path, uri: &str) {
 /// session and the draft, and the program ends.
 fn served() {
     let services = session_manager();
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let home = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
     for name in ["first.txt", "second.txt", "launched.txt"] {
@@ -2354,7 +2354,7 @@ fn served() {
 /// window and ends by itself once unused, saying nothing -- where a program
 /// started without the service's option activates itself and runs on.
 fn started_by_the_bus() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let file = scratch.path().join("opened.txt");
     std::fs::write(&file, "opened\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let uri = gio::File::for_path(&file).uri().to_string();
@@ -2402,7 +2402,7 @@ fn started_by_the_bus() {
 /// A standalone process starts beside any other, owns no name, and, quit,
 /// closes its windows and ends without keeping a session.
 fn standalone() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let home: PathBuf = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
     let errors = scratch.path().join("standalone.errors");
@@ -2440,7 +2440,7 @@ fn standalone() {
 /// the bus counts the process's connection as the test's own, so the
 /// announcer is told by the name the relay saw, not by its process.
 fn called_once_started() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let home: PathBuf = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
     let errors = scratch.path().join("held.errors");
@@ -2490,7 +2490,7 @@ fn called_once_started() {
 /// blocking the main loop; one written to some other way, or the draft was
 /// saved to, stays, with its text.
 fn reserved_names() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let folder = save_changes::documents_folder();
     let draft = Document::new(&scratch.path().join("drafts"));
     draft.insert_at_cursor("Reserved words");
@@ -2595,7 +2595,7 @@ fn reserved_names() {
 /// own in the reserved file's place -- of another time, so of another
 /// entity tag -- leaves that file: only the file made for the draft goes.
 fn reservation_replaced() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let draft = Document::new(&scratch.path().join("drafts"));
     draft.insert_at_cursor("Replaced words");
     let reserving = draft.clone();
@@ -2659,7 +2659,7 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
 /// changes, name every control they show: the button that closes each is
 /// named, not merely given a tooltip, which names nothing.
 fn info_bar_named() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let drafts = scratch.path().join("drafts");
     let window = window();
     let draft = restored_page(&window, &drafts, "kept words\n", None);
@@ -2702,7 +2702,7 @@ fn label_tooltips(window: &Window, tip: &str) -> usize {
 /// hold no markup -- and its title has no tooltip; saved to a name of such
 /// characters, the draft's tab shows where it now lies, as it is.
 fn tooltips_escaped() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let name = "Fish & <Chips>.txt";
     let (file_page, _) = opened(&window, scratch.path(), name, b"fried\n");

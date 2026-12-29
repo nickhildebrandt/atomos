@@ -815,7 +815,7 @@ mod tests {
 
     #[test]
     fn the_alarm_is_set_to_the_armed_dispatch_s_look_and_stays_off_with_none_armed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = taking_nothing(directory.path());
         let now = Instant::now();
         // None armed -- also where the alarm went off just as its call was
@@ -839,7 +839,7 @@ mod tests {
 
     #[test]
     fn an_armed_dispatch_due_is_looked_at_and_the_alarm_set_to_its_next_look() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = taking_nothing(directory.path());
         let due = Instant::now() + BOUND.first();
         let (dispatch, _theirs) = armed(due);
@@ -866,7 +866,7 @@ mod tests {
     fn a_dispatch_whose_thread_s_clock_cannot_be_read_is_counted_as_having_used_nothing() {
         // The clock of a thread that ended: its dispatch is over, and
         // nothing of it is left to bound or to account.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = taking_nothing(directory.path());
         let now = Instant::now();
         let (dispatch, _theirs) = armed(now);
@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn a_look_keeps_the_account_from_its_part_on_and_never_looks_sooner_than_a_sixteenth() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = taking_nothing(directory.path());
         let now = Instant::now();
         let (mut armed, _theirs) = armed(now);
@@ -913,7 +913,7 @@ mod tests {
 
     #[test]
     fn a_released_call_is_never_shut_and_is_looked_at_only_until_its_account_is_kept() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = taking_nothing(directory.path());
         let now = Instant::now();
         let (mut armed, _theirs) = armed(now);
@@ -952,7 +952,7 @@ mod tests {
 
     #[test]
     fn a_look_judges_the_dispatch_s_own_time_from_near_its_budget_on() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         say(at, [0, 0], 0);
         let machine = Machine::at(at.join("stat"), at.join("task"), None);
@@ -990,7 +990,7 @@ mod tests {
 
     #[test]
     fn a_deadline_dropped_has_its_thread_ended_and_joined() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let deadline = deadline(BOUND.budget, directory.path());
         let shared = Arc::downgrade(&deadline.shared);
         drop(deadline);
@@ -1001,7 +1001,7 @@ mod tests {
 
     #[test]
     fn a_dispatch_that_ends_in_time_leaves_its_socket_open_and_says_what_it_used() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A budget no dispatch of the test comes near.
         let deadline = deadline(Timeout::Answer.duration(), directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -1029,7 +1029,7 @@ mod tests {
 
     #[test]
     fn a_dispatch_armed_accounted_is_accounted_from_its_start() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let deadline = deadline(Timeout::Answer.duration(), directory.path());
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = deadline.arm(Arc::new(ours), true).expect("armed");
@@ -1039,7 +1039,7 @@ mod tests {
 
     #[test]
     fn a_dispatch_past_its_part_has_its_account_kept_by_the_thread() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Duration::from_millis(400);
         let deadline = deadline(budget, directory.path());
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn a_dispatch_that_uses_its_budget_has_its_socket_shut_and_its_backlog_discarded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Duration::from_millis(80);
         let deadline = deadline(budget, directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -1123,7 +1123,7 @@ mod tests {
 
     #[test]
     fn a_dispatch_released_is_charged_to_its_release_and_its_socket_is_never_shut_for_the_rest() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Duration::from_millis(80);
         let deadline = deadline(budget, directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -1152,7 +1152,7 @@ mod tests {
 
     #[test]
     fn a_clean_up_watched_charges_no_one_and_shuts_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Duration::from_millis(40);
         let deadline = deadline(budget, directory.path());
         let watched = deadline.watch().expect("watched");
@@ -1168,7 +1168,7 @@ mod tests {
     fn a_dispatch_held_still_past_its_budget_keeps_its_socket() {
         // A compositor stopped by the machine, not busy for the client: the
         // budget's time passes several times, its processor time does not.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Duration::from_millis(20);
         let deadline = deadline(budget, directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -1210,7 +1210,7 @@ mod tests {
         // A descriptor that reads nothing -- a file opened for writing
         // alone -- in the alarm's place: the read fails at once, and the
         // thread ends rather than turn on a read that can never sleep.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let unreadable = std::fs::File::create(directory.path().join("alarm")).expect("made");
         let shared = Arc::new(Shared {
             slot: std::sync::Mutex::default(),
@@ -1241,7 +1241,7 @@ mod tests {
         // The thread is woken by its alarm alone, and a call that ends in
         // time leaves it off: the thread sleeps on, with no wakeup after a
         // call, until the next one comes near its account or its budget.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let budget = Timeout::Answer.duration();
         let deadline = deadline(budget, directory.path());
         assert_eq!(alarm(&deadline), None);

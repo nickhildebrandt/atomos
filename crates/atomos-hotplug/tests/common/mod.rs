@@ -132,13 +132,13 @@ pub(crate) const COMPOSITE: [Kind; 2] = [
 
 /// A test's machine.
 pub(crate) struct Machine {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Machine {
     /// A machine whose kernel holds new devices, with its controller.
     pub(crate) fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let sys = directory.path().join("sys");
         std::fs::create_dir_all(sys.join("module/usbcore/parameters")).expect("a module");
         std::fs::write(

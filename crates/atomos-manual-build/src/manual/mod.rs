@@ -500,7 +500,7 @@ mod tests {
 
     #[test]
     fn a_tree_is_copied_whole_over_what_was_there() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (from, to) = (directory.path().join("from"), directory.path().join("to"));
         write(&from.join("src/index.md"), b"page").expect("written");
         write(&to.join("stale.md"), b"old").expect("written");
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn a_tree_is_every_file_by_its_path_with_its_bytes() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir_all(directory.path().join("css")).expect("made");
         std::fs::write(directory.path().join("index.html"), b"page").expect("written");
         std::fs::write(directory.path().join("css/a.css"), b"style").expect("written");
@@ -591,7 +591,7 @@ mod tests {
 
     #[test]
     fn a_terminology_that_does_not_read_is_named() {
-        let source = tempfile::tempdir().expect("a directory of the test's own");
+        let source = atomos_testkit::directory!();
         std::fs::write(source.path().join("terminology.yaml"), "- term: machine\n")
             .expect("written");
         let Err(Error::Faults(found)) = terms(source.path()) else {
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_written_or_read_is_named_with_what_was_done() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("file");
         std::fs::write(&file, "a file").expect("written");
         let Err(Error::File { doing, .. }) = write(&file.join("under"), b"x") else {

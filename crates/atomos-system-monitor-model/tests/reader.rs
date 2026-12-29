@@ -8,12 +8,12 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_system_monitor_model::open_files::{Kind, OpenFile};
 use atomos_system_monitor_model::proc;
 use atomos_system_monitor_model::reader::{self, Error, Reader};
 use atomos_system_monitor_model::sample::{Extras, Found, Source as _, Wanted};
 use atomos_system_monitor_model::signal::Target;
-use tempfile::TempDir;
 
 /// A process's `stat` line, `name` its name.
 fn stat_line(pid: u32, name: &str, user_ticks: u64) -> String {
@@ -81,10 +81,8 @@ fn lay_process(root: &Path, pid: u32, name: &str, uid: u32) {
 
 /// A machine of two processes, two interfaces of which one is a device,
 /// and two disks of which one is.
-fn machine() -> TempDir {
-    let root = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+fn machine() -> TemporaryDirectory {
+    let root = atomos_testkit::directory!();
     let at = root.path();
     lay(
         at,
@@ -324,9 +322,7 @@ fn a_root_that_is_no_machine_s_is_refused_with_the_file() {
     lay(at, "etc/passwd", b"+\nroot:x:0:0:root:/root:/bin/sh\n");
     let reader = Reader::open(at).expect("a compat line passed over");
     assert_eq!(reader.accounts().name(0), Some("root"));
-    let bare = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let bare = atomos_testkit::directory!();
     let refused = Reader::open(bare.path()).expect_err("no proc");
     assert!(
         matches!(&refused, Error::Unreadable { path, .. } if *path == bare.path().join("proc"))

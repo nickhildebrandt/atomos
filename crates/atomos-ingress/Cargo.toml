@@ -47,9 +47,6 @@ hex = { workspace = true }
 # The reader of an object held to any input (§7); the afl target is
 # fuzz/targets/read_xdp_object.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

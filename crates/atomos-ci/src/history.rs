@@ -936,7 +936,7 @@ mod tests {
     // module's form says the file holds.
     #[test]
     fn a_history_is_appended_to_and_read_back() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("machine/stages.tsv");
         let none = read_file(&path).expect("none yet");
         assert_eq!((none.kept, none.left_behind), (Vec::new(), false));
@@ -987,7 +987,7 @@ mod tests {
     // bytes kept aside, and the module's form.
     #[test]
     fn a_file_of_an_older_form_is_left_behind_and_its_history_begun_anew() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("stages.tsv");
         let older = "1\tcommit\ta\t2.0\tok\tlint\n2\tcommit\ta\t2.0\tok\tcommit\t-\t3\n";
         std::fs::write(&path, older).expect("written");
@@ -1048,7 +1048,7 @@ mod tests {
     // as it was. Technique: fault-injection. Oracle: the error; the bytes.
     #[test]
     fn a_history_that_cannot_be_moved_aside_refuses_the_row_and_stays_as_it_was() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         // 250 bytes: a name a directory holds, but not with the ending.
         let path = directory.path().join("h".repeat(250));
         let older = "1\tcommit\ta\t2.0\tok\tlint\n";
@@ -1069,7 +1069,7 @@ mod tests {
     // before every move). Oracle: the error's words; the bytes of both.
     #[test]
     fn a_history_taken_from_its_writer_at_every_attempt_is_given_up_and_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("stages.tsv");
         let older = "1\tcommit\ta\t2.0\tok\tlint\n";
         std::fs::write(&path, older).expect("written");
@@ -1111,7 +1111,7 @@ mod tests {
     #[test]
     fn writers_at_once_leave_an_older_file_behind_once_and_keep_every_row() {
         const WRITERS: u32 = 8;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("steps.tsv");
         let older = "1\tcommit\ta\t2.0\tok\tlint\n";
         std::fs::write(&path, older).expect("written");
@@ -1154,7 +1154,7 @@ mod tests {
     #[test]
     fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
         use std::os::unix::fs::PermissionsExt as _;
-        let home = tempfile::tempdir().expect("a home of the test's own");
+        let home = atomos_testkit::directory!();
         let places = places(None, None, Some(home.path()));
         let directory = places.directory("machine").expect("a place");
         append(&directory.join("stages.tsv"), &row(1.0, "lint")).expect("kept");

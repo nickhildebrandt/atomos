@@ -324,8 +324,13 @@ mod tests {
     /// -- a record of what each line says from its first `TESTD `, a line
     /// the console's end cuts begun and cut --, and a record directory
     /// beside them.
-    fn consoles(said: &[&str]) -> (tempfile::TempDir, Vec<std::path::PathBuf>) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn consoles(
+        said: &[&str],
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Vec<std::path::PathBuf>,
+    ) {
+        let directory = crate::directory!();
         let paths = said
             .iter()
             .enumerate()

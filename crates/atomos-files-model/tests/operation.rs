@@ -32,11 +32,11 @@ use atomos_files_model::operation::{
     SYSTEM_WORDS, Stopped, Subject,
 };
 use atomos_syscall_process::replacement::{self, Existing, Name};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use proptest::prelude::*;
 
 use common::tree::{
-    Node, Scratch, Shot, laid, lay_out, said, scratch, shot, small_tree, snapshot, temporaries,
-    tops,
+    Node, Shot, laid, lay_out, said, shot, small_tree, snapshot, temporaries, tops,
 };
 
 /// Never cancelled.
@@ -94,13 +94,8 @@ fn special(path: &Path, kind: atomos_syscall::fs::FileType) {
 /// build directory's own (§5d rule 31). A move into it is a move across
 /// file systems; that the two devices differ is the tests' precondition,
 /// asserted before any of them moves a file. Its trees are a few bytes.
-fn elsewhere() -> Scratch {
-    let other = Scratch(
-        tempfile::Builder::new()
-            .prefix("files-across-")
-            .tempdir_in("/dev/shm")
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    );
+fn elsewhere() -> TemporaryDirectory {
+    let other = atomos_testkit::directory::shared_memory();
     let here = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let device = |path: &Path| {
         atomos_syscall::fs::stat(path).map_or_else(
@@ -136,7 +131,7 @@ fn every_kind() -> Vec<(&'static str, Node)> {
 
 #[test]
 fn a_copy_is_identical_and_leaves_its_source_as_it_was() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &every_kind());
     fs::create_dir(root.path().join("to")).unwrap_or_else(|error| panic!("{}", said(&error)));
     let source = root.path().join("tree");
@@ -167,7 +162,7 @@ fn a_copy_is_identical_and_leaves_its_source_as_it_was() {
 
 #[test]
 fn a_copy_into_its_own_folder_is_a_duplicate() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[("a.txt", Node::File(b"one".to_vec(), 0o644))],
@@ -187,7 +182,7 @@ fn a_copy_into_its_own_folder_is_a_duplicate() {
 
 #[test]
 fn a_name_taken_in_the_destination_keeps_both() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -225,7 +220,7 @@ fn a_name_taken_in_the_destination_keeps_both() {
 
 #[test]
 fn a_device_a_pipe_or_a_socket_is_skipped_and_said() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -251,7 +246,7 @@ fn a_device_a_pipe_or_a_socket_is_skipped_and_said() {
 
 #[test]
 fn a_folder_never_goes_into_itself() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[("d/inner/x", Node::File(b"x".to_vec(), 0o644))],
@@ -289,7 +284,7 @@ fn a_folder_never_goes_into_itself() {
 
 #[test]
 fn a_cancel_before_anything_writes_nothing() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -319,7 +314,7 @@ fn a_cancel_before_anything_writes_nothing() {
 
 #[test]
 fn a_cancel_between_files_leaves_what_was_placed_and_no_hidden_copy() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let mut nodes = Vec::new();
     let names: Vec<String> = (0..6).map(|index| format!("from/f{index}")).collect();
     for name in &names {
@@ -357,7 +352,7 @@ fn a_cancel_between_files_leaves_what_was_placed_and_no_hidden_copy() {
 
 #[test]
 fn a_cancel_between_chunks_of_a_large_file_removes_its_hidden_copy() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let large = vec![7_u8; CHUNK + 4096];
     lay_out(
         root.path(),
@@ -398,7 +393,7 @@ fn a_cancel_between_chunks_of_a_large_file_removes_its_hidden_copy() {
 
 #[test]
 fn more_than_a_batch_is_named_in_batches() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let names: Vec<String> = (0..300).map(|index| format!("from/{index:03}")).collect();
     let mut nodes: Vec<(&str, Node)> = names
         .iter()
@@ -415,7 +410,7 @@ fn more_than_a_batch_is_named_in_batches() {
 
 #[test]
 fn a_tree_deeper_or_larger_than_the_bounds_is_refused_before_anything_is_written() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -501,7 +496,7 @@ fn a_tree_deeper_or_larger_than_the_bounds_is_refused_before_anything_is_written
 
 #[test]
 fn a_move_renames_and_leaves_nothing_behind() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &every_kind());
     fs::create_dir(root.path().join("to")).unwrap_or_else(|error| panic!("{}", said(&error)));
     let source = root.path().join("tree");
@@ -523,7 +518,7 @@ fn a_move_renames_and_leaves_nothing_behind() {
 
 #[test]
 fn a_move_keeps_both_and_leaves_a_file_in_its_own_folder_where_it_is() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -548,7 +543,7 @@ fn a_move_keeps_both_and_leaves_a_file_in_its_own_folder_where_it_is() {
 #[test]
 fn a_move_to_another_file_system_copies_then_removes_its_source() {
     let other = elsewhere();
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     // Its read-only folder made writable: a source is removed name by
     // name, which a read-only folder refuses, as upstream's deletion does.
     let writable_kinds: Vec<(&str, Node)> = every_kind()
@@ -589,7 +584,7 @@ fn a_move_to_another_file_system_copies_then_removes_its_source() {
 #[test]
 fn a_move_to_another_file_system_whose_source_cannot_be_removed_stops_after_the_copy() {
     let other = elsewhere();
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &every_kind());
     let source = root.path().join("tree");
     let before = snapshot(&source);
@@ -623,7 +618,7 @@ fn a_move_to_another_file_system_whose_source_cannot_be_removed_stops_after_the_
 fn a_move_to_another_file_system_whose_empty_source_folder_cannot_be_removed_stops_after_the_copy()
 {
     let other = elsewhere();
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -654,7 +649,7 @@ fn a_move_to_another_file_system_whose_empty_source_folder_cannot_be_removed_sto
 #[test]
 fn a_move_to_another_file_system_leaves_a_pipe_or_a_socket_and_the_folders_holding_it() {
     let other = elsewhere();
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -706,7 +701,7 @@ fn a_move_to_another_file_system_leaves_a_pipe_or_a_socket_and_the_folders_holdi
 )]
 fn a_move_to_another_file_system_leaves_what_changed_or_came_after_its_copy() {
     let other = elsewhere();
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -771,7 +766,7 @@ fn a_move_to_another_file_system_leaves_what_changed_or_came_after_its_copy() {
 
 #[test]
 fn a_move_whose_source_cannot_go_stops_with_what_it_placed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -793,7 +788,7 @@ fn a_move_whose_source_cannot_go_stops_with_what_it_placed() {
 
 #[test]
 fn a_source_that_is_gone_stops_the_operation() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let gone = root.path().join("gone");
     let copied = copied(std::slice::from_ref(&gone), root.path()).0;
     assert!(
@@ -837,7 +832,7 @@ fn copied_unnamed() -> Result<Outcome, Stopped> {
 
 #[test]
 fn a_relative_source_is_found_in_the_working_folder() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("to", Node::Folder(0o755))]);
     // A name in the working folder, which every test shares: the crate's
     // own manifest, read and never written.
@@ -847,7 +842,7 @@ fn a_relative_source_is_found_in_the_working_folder() {
 
 #[test]
 fn a_rename_never_replaces_and_says_why_it_failed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -890,7 +885,7 @@ fn a_rename_never_replaces_and_says_why_it_failed() {
 
 #[test]
 fn a_new_folder_is_made_never_over_what_is_there() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let made = operation::create_folder(root.path(), "New Folder")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(made.is_dir());
@@ -918,7 +913,7 @@ fn a_new_folder_is_made_never_over_what_is_there() {
 
 #[test]
 fn a_deletion_removes_a_tree_through_no_link_and_stops_when_cancelled() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -945,7 +940,7 @@ fn a_deletion_removes_a_tree_through_no_link_and_stops_when_cancelled() {
 
 #[test]
 fn nothing_to_copy_or_move_places_nothing() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("to", Node::Folder(0o755))]);
     let (copy, seen) = copied(&[], &root.path().join("to"));
     assert_eq!(done(copy), Outcome::default());
@@ -959,7 +954,7 @@ fn nothing_to_copy_or_move_places_nothing() {
 
 #[test]
 fn a_deletion_of_a_folder_larger_than_the_bounds_is_refused() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -1109,7 +1104,7 @@ fn every_error_says_itself_and_a_stop_what_it_placed() {
 
 #[test]
 fn a_copy_with_no_free_name_stops_and_removes_its_hidden_copy() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     // Its extension leaves no room for " (Copy)" within NAME_MAX.
     let name = format!("a.{}", "x".repeat(253));
     lay_out(
@@ -1154,7 +1149,7 @@ proptest! {
         tree in small_tree(true),
         existing in small_tree(true),
     ) {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         laid(root.path(), &tree, &existing);
         let source_before = snapshot(&root.path().join("source"));
         let to_before = snapshot(&root.path().join("to"));
@@ -1181,7 +1176,7 @@ proptest! {
         tree in small_tree(false),
         existing in small_tree(true),
     ) {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         laid(root.path(), &tree, &existing);
         let sources = tops(root.path(), &tree);
         let before: Vec<(Shot, std::collections::BTreeMap<PathBuf, Shot>)> = sources
@@ -1207,7 +1202,7 @@ proptest! {
 
 #[test]
 fn progress_counts_up_to_its_totals() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &every_kind());
     fs::create_dir(root.path().join("to")).unwrap_or_else(|error| panic!("{}", said(&error)));
     let calls = Cell::new(0);

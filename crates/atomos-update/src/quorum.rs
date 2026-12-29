@@ -684,8 +684,13 @@ mod tests {
 
     /// A machine in a test's directory, with the units' runtime
     /// directories, the reasons `reasons` left in it.
-    fn machine(reasons: &[Restart]) -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn machine(
+        reasons: &[Restart],
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for at in [RESTART, ADMISSION, REJOIN] {
             let path = machine.path(at);

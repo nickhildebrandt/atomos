@@ -539,7 +539,10 @@ mod tests {
 
     #[test]
     fn a_device_s_events_are_written_whole_with_the_end_of_their_frame() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("events");
         let written = OwnedFd::from(File::create(&path).expect("created"));
         let mut asked = Vec::new();

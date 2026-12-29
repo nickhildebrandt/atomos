@@ -343,10 +343,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
         .trim()
         .to_owned();
     let url = "https://example.com/it's";
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-kiosk-claim-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     // A link rather than a copy: a program written here can be held open by
     // another test's fork at the moment it is run, which the kernel refuses
@@ -400,10 +397,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         .expect("text")
         .trim()
         .to_owned();
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos kiosk app ")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let script = at.join("run.sh");
     // Running until the test ends it, as the browser above.

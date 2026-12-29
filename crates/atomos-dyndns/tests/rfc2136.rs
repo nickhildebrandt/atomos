@@ -215,10 +215,7 @@ fn updates(message: &[u8]) -> Vec<Record> {
 /// with `certificate` its one root, to `server`; whether it believed the
 /// answer.
 fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-dyndns-nsupdate-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("root.pem");
     std::fs::write(&root, certificate).expect("the root written");
     let mut child = atomos_testkit::run::command("nsupdate")

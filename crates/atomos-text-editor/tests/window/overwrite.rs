@@ -40,7 +40,7 @@ use crate::restoring::{newest, own, page_of_file, read_file, session_ended};
 use crate::shell::{alert_headed, respond_with};
 use crate::{
     bytes, drawn_and_named, file_stamp, fresh_settings, of_type, opened, page, respond, said,
-    scratch, text_of, until, window, windows,
+    text_of, until, window, windows,
 };
 
 /// The tests of this part.
@@ -240,7 +240,7 @@ fn replace_confirmed() {
 /// saved, with Save a Copy beside Discard Changes and Reload, which reads
 /// the second writer's text and ends the state.
 fn saved_over_change_refused() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "shared.txt", "\nmine  ");
     page.page_settings()
@@ -286,7 +286,7 @@ fn saved_over_change_refused() {
 /// the name they give, the second writer's file left as it is, and the
 /// document is the copy's from then on.
 fn copied() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "shared.txt", "\nmine");
     let shared = scratch.path().join("shared.txt");
@@ -322,7 +322,7 @@ fn copied() {
 /// asking before it replaces the file -- writes their text over the second
 /// writer's, where Save was refused.
 fn replaced_by_word() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "own.txt", "\nmine");
     let own = scratch.path().join("own.txt");
@@ -357,7 +357,7 @@ fn replaced_by_word() {
 /// which the person did not see, with its bar; no alert says it as a
 /// failure.
 fn refused_on_closing() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (behind, document) = edited(&window, scratch.path(), "behind.txt", "\nmine");
     let (front, _) = edited(&window, scratch.path(), "front.txt", "\nalso");
@@ -395,7 +395,7 @@ fn refused_on_closing() {
 /// A file another program removed since its read holds no other program's
 /// text, and Save writes it anew, as upstream.
 fn gone() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "gone.txt", "\nmine");
     let path = scratch.path().join("gone.txt");
@@ -419,7 +419,7 @@ fn gone() {
 /// folder that may not be searched is no such case: GIO answers the file's
 /// query with no entity tag, which reads as changed.)
 fn unaskable() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let folder = scratch.path().join("folder");
     std::fs::create_dir(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -450,7 +450,7 @@ fn unaskable() {
 /// file changed elsewhere with its one act, Discard Changes and Reload; a
 /// Save then refused adds its sentence and Save a Copy.
 fn watched() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "watched.txt", "\nmine");
     second_write(&scratch.path().join("watched.txt"));
@@ -472,7 +472,7 @@ fn watched() {
 /// Save writes it, and is refused once another program changed it, the
 /// refusal said before the bar's state of the escapes.
 fn escapes_saved_then_refused() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let mut contents = b"ascii ".repeat(4000);
     contents.extend_from_slice(b"\ncaf\xe9\n");
@@ -508,7 +508,7 @@ fn escapes_saved_then_refused() {
 /// The document of a file not there yet saves itself into it: a file that
 /// was not there when it was read and is not there now is unchanged.
 fn missing_autosaved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     autosave(true);
     let path = scratch.path().join("new.txt");
@@ -551,7 +551,7 @@ fn refused_bar_drawn() {
         (compiled.path(), "overwrite-refused-german"),
     ] {
         application::PROGRAM.translate_from(locale);
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let window = window();
         let (page, document) = edited(&window, scratch.path(), "shared.txt", "\nmine");
         second_write(&scratch.path().join("shared.txt"));
@@ -581,7 +581,7 @@ fn refused_bar_drawn() {
 /// by the bar's state of a failed read, with its error, not hidden under
 /// the refusal's.
 fn refused_then_read_failed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (page, document) = edited(&window, scratch.path(), "removed.txt", "\nmine");
     let path = scratch.path().join("removed.txt");
@@ -611,7 +611,7 @@ fn refused_then_read_failed() {
 /// Text typed while a save asks the file is written with the rest: the
 /// document is saved, not left modified.
 fn typed_while_asked() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (_page, document) = edited(&window, scratch.path(), "asked.txt", "\nsaved");
     let saving = started({
@@ -668,7 +668,7 @@ fn restored_over(
 /// Save of the draft restored over it: the person is asked as for a file
 /// changed while it is open, and in no second dialog.
 fn changed_while_closed() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let kept = scratch.path().join("kept");
     let path = scratch.path().join("settings.conf");
     std::fs::write(&path, b"one\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -731,7 +731,7 @@ fn changed_while_closed() {
 /// A draft restored over a file changed since the person left it is told
 /// as a file changed while it is open, and Save is refused over it.
 fn restored_over_change() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("changed.txt");
     std::fs::write(&path, b"one\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -755,7 +755,7 @@ fn restored_over_change() {
 /// A draft restored over its file as the person left it is no change of
 /// another program's: Save writes it.
 fn restored_unchanged() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("left.txt");
     std::fs::write(&path, b"one\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -780,7 +780,7 @@ fn restored_unchanged() {
 /// A draft restored over a file gone since the person left it is told,
 /// and Save writes the file anew: it holds no other program's text.
 fn restored_over_gone() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("removed.txt");
     std::fs::write(&path, b"one\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -804,7 +804,7 @@ fn restored_over_gone() {
 /// A draft restored over another file put in its file's place is told
 /// changed, though that file has the time and size the file had.
 fn restored_over_replacement() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("replaced.txt");
     std::fs::write(&path, b"one\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -850,7 +850,7 @@ fn restored_over_replacement() {
 /// there; a file another program made there since is told, and not
 /// written over.
 fn restored_never_saved() {
-    let scratch = scratch();
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let path = scratch.path().join("never.txt");
     let (page, document) = restored_over(&window, &path, "mine\n", None);

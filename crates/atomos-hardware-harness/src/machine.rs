@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn an_integer_is_read_as_sysfs_writes_it_and_anything_else_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/power")).expect("laid out");
         machine.write("/sys/power/count", "42\n").expect("written");
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_there_is_said_by_the_machine_s_name_for_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let missing = machine.text("/sys/power/state").expect_err("missing");
         assert_eq!(missing.to_string(), "/sys/power/state could not be read");
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn bytes_that_are_not_utf_8_read_as_the_replacement_character_where_asked_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc/7")).expect("laid out");
         std::fs::write(machine.path("/proc/7/comm"), b"hid\xffden\n").expect("laid out");
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn an_appended_line_adds_to_what_the_file_holds() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/kernel/tracing")).expect("laid out");
         for event in ["power:suspend_resume\n", "drm:drm_vblank_event\n"] {
@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_directory_s_names_come_sorted_and_a_missing_one_has_none() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for name in ["thermal_zone2", "thermal_zone10", "thermal_zone1"] {
             std::fs::create_dir_all(machine.path(&format!("/sys/class/thermal/{name}")))

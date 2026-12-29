@@ -360,7 +360,7 @@ fn what_a_wait_found_to_warn_of_is_said_at_warning() {
 
 #[test]
 fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
     // Given udev's filter for the cards, as the service's socket is.
     udev::restrict(&reader, NET).expect("restricted");
@@ -384,7 +384,7 @@ fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
     udev::for_each_queued(&reader, |_| left += 1).expect("read");
     assert_eq!(left, 0, "every event read");
     // A descriptor that is no socket: udev's group cannot be read.
-    let file = tempfile::tempfile().expect("a file");
+    let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     let error = heard.read(&file).expect_err("no socket");
     assert!(
         matches!(error, Error::Cards(_)),
@@ -1289,7 +1289,7 @@ fn seated_loop(directory: &std::path::Path) -> Around {
 #[test]
 fn what_a_profile_learnt_and_what_a_call_changed_are_written_to_the_directory() {
     // The oracle is the directory itself, read back by its one reader.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut around = seated_loop(directory.path());
     let mut fake = Fake::with_cards(&CARDS);
     around.ran(&mut fake, 1);
@@ -1345,7 +1345,7 @@ fn what_a_profile_learnt_and_what_a_call_changed_are_written_to_the_directory() 
 
 #[test]
 fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let gone = directory.path().join("profiles");
     std::fs::create_dir(&gone).expect("the directory");
     let mut around = seated_loop(&gone);

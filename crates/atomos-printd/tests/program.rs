@@ -82,7 +82,8 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
     let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
     assert!(text.ends_with(": it is no Unix socket"), "{text}");
     // Its socket, and no state directory named.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("printd").expect("a directory of the test's own");
     let listener = UnixListener::bind(directory.path().join("socket")).expect("a socket");
     let out = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-printd"))
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listener)))
@@ -124,7 +125,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // Under the system's temporary directory: systemd's notification
     // socket is named to the program by its path, which has to fit an
     // address (§5d rule 31).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("printd").expect("a directory of the test's own");
     let notify = UnixDatagram::bind(directory.path().join("notify")).expect("a socket");
     let mut notify = Uninterrupted::new(notify, Timeout::Answer.duration());
     let path = directory.path().join("socket");

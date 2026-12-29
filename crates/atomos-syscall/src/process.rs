@@ -573,7 +573,10 @@ mod tests {
         );
         let ourselves =
             super::pidfd_open(super::getpid().expect("our ID"), PidfdFlags::empty()).expect("ours");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let file = std::fs::File::create(directory.path().join("file")).expect("made");
         let copy =
             std::fs::File::from(super::pidfd_getfd(&ourselves, file.as_raw_fd()).expect("copied"));

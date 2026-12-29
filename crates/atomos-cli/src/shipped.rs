@@ -338,7 +338,7 @@ mod tests {
             names, packaged,
             "every program the package lays, and no other"
         );
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let directory = laid(at.path(), &every);
         let programs = Directory::named(&directory);
         let read = std::fs::read("/bin/true").expect("a program");
@@ -361,7 +361,7 @@ mod tests {
         // Requirement: a program missing there is one sentence with its
         // name, the directory and the command that builds it. Technique:
         // partition -- the directory missing one. Oracle: the sentence.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let directory = laid(at.path(), &[&TIME]);
         let said = format!(
             "{:#}",
@@ -403,7 +403,7 @@ mod tests {
         // may read. Oracle: the program read as it is.
         use std::os::unix::fs::PermissionsExt as _;
 
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let directory = laid(at.path(), &[&INIT]);
         let other = directory.join("atomos-other");
         std::fs::write(&other, b"not a program").expect("written");
@@ -425,7 +425,7 @@ mod tests {
         // Oracle: the bytes, and the refusal's words.
         use std::os::unix::fs::PermissionsExt as _;
 
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let directory = at.path().join("programs");
         std::fs::create_dir(&directory).expect("made");
         // Its bytes as data, never started: no executable bit to give.
@@ -456,7 +456,7 @@ mod tests {
         // Requirement: a link is read where it leads; one that leads
         // nowhere is there, and says why it cannot be read. Technique:
         // partition -- a dangling link. Oracle: the refusal names the link.
-        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let at = atomos_testkit::directory!();
         let directory = atomos_testkit::programs::laid(
             &at.path().join("programs"),
             [(INIT.name, at.path().join("gone").as_path())],

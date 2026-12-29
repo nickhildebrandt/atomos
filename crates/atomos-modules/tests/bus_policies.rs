@@ -90,10 +90,12 @@ struct Compiled {
 )]
 fn every_example_image_s_bus_policies_compile_to_the_approved_ones() -> ExitCode {
     let examples = example_machines();
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-bus-policies-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    // The test said as running on this thread, so that its directory
+    // is named by it (`temporary::RunningTest`, rule 31).
+    let _running = atomos_syscall_process::temporary::RunningTest::said(
+        "every_example_image_s_bus_policies_compile_to_the_approved_ones",
+    );
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let started = std::time::Instant::now();
     let built: Vec<(&String, std::thread::Result<Result<Compiled, String>>)> =

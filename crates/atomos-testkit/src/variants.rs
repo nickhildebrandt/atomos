@@ -1218,10 +1218,7 @@ mod tests {
 
     #[test]
     fn a_variant_is_written_as_its_project_s_file_and_its_machine_s() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-variant-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let variant = rows().remove(0);
         // Made where it is not, and answered as the machine's file.
         let at = temporary.path().join("written");

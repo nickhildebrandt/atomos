@@ -954,7 +954,7 @@ mod tests {
         // Every server by the name it is asked by, and the address by an
         // address, as the `openssl` command reads them.
         assert_eq!(certificate.dns_names(), clocks[..2]);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("clock.pem");
         std::fs::write(&path, &world.clock[..at]).expect("written");
         let text = atomos_testkit::run::command("openssl")
@@ -1160,15 +1160,12 @@ mod tests {
         // to take as the zone's signing key though it is flagged an entry
         // point.
         let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
-        let file = tempfile::Builder::new()
-            .prefix("atomos-world-")
-            .suffix(".zone")
-            .tempfile()
-            .expect("a file of the test's own");
-        std::fs::write(file.path(), &world.master).expect("a writable temporary directory");
+        let directory = atomos_testkit::directory!();
+        let file = directory.path().join("atomos-world.zone");
+        std::fs::write(&file, &world.master).expect("a writable directory of the test's own");
         let out = atomos_testkit::run::command("dnssec-verify")
             .args(["-z", "-o", "."])
-            .arg(file.path())
+            .arg(&file)
             .output()
             .expect("dnssec-verify runs; the mechanism stage checks that it is installed");
         let said = format!(

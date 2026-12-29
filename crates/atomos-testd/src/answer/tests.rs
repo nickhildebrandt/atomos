@@ -59,10 +59,7 @@ fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended(
 
 #[test]
 fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-answer-unreadable-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let file = temporary.path().join("file");
     std::fs::write(&file, "x").expect("written");
     let beneath = format!("{}/x", file.display());
@@ -173,10 +170,7 @@ fn a_pool_service_of_a_pool_not_imported_is_said_and_never_started() {
 
 #[test]
 fn a_path_without_an_access_control_list_holds_no_entry() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-testd-acl-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let path = temporary.path().join("file");
     std::fs::write(&path, "x").expect("written");
     let path_said = path.display().to_string();
@@ -265,7 +259,7 @@ fn claim(kind: &str, fields: &[&str]) -> Claim {
 /// A directory of one test's own, or a file in one, gone when the test
 /// is.
 struct Scratch {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     path: String,
 }
 
@@ -277,11 +271,8 @@ impl std::ops::Deref for Scratch {
     }
 }
 
-fn directory(name: &str) -> Scratch {
-    let directory = tempfile::Builder::new()
-        .prefix(&format!("atomos-testd-{name}-"))
-        .tempdir()
-        .expect("a directory of the test's own");
+fn directory() -> Scratch {
+    let directory = atomos_testkit::directory!();
     Scratch {
         path: directory.path().to_string_lossy().into_owned(),
         directory,
@@ -290,7 +281,7 @@ fn directory(name: &str) -> Scratch {
 
 /// A file called `name`, with these contents, in a directory of its own.
 fn file(name: &str, contents: &str) -> Scratch {
-    let mut scratch = directory(name);
+    let mut scratch = directory();
     let path = scratch.directory.path().join(name);
     std::fs::write(&path, contents).expect("a writable temporary directory");
     scratch.path = path.to_string_lossy().into_owned();
@@ -317,7 +308,7 @@ fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not
     // there, and when it is there as the wrong kind of thing.
     let path = file("path-is", "x");
-    let folder = directory("path-is-a-directory");
+    let folder = directory();
     assert_eq!(
         about(&claim("path-is", &[&path, "anything"])),
         Answer::Ok(value("file"))
@@ -353,7 +344,7 @@ fn a_path_is_asked_of_the_filesystem_and_can_fail() {
 #[test]
 fn anything_at_a_path_is_said_as_the_kind_of_file_it_is() {
     let target = file("path-is-a-link-target", "x");
-    let folder = directory("path-is-a-link");
+    let folder = directory();
     let link = format!("{}/link", &*folder);
     std::os::unix::fs::symlink(&*target, &link).expect("a symbolic link");
     assert_eq!(
@@ -505,7 +496,7 @@ fn room_is_compared_with_its_bound_and_said_with_both_values_where_it_fails() {
     // claim. Oracle: the specification: `MemAvailable` in kibibytes,
     // `statvfs(3)`'s available fragments, `at-least` holding at the bytes
     // or more and `less-than` below them; a failure says both values.
-    let scratch = directory("room");
+    let scratch = directory();
     let directory: &str = &scratch;
     let most = u64::MAX.to_string();
     for (kind, fields) in [
@@ -582,10 +573,7 @@ fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
     // such line, a count, a line the kernel does not write -- and of a
     // file not there. Oracle: proc_meminfo(5): `MemAvailable:` and a
     // number of kibibytes, `kB`; each refusal names the file and why.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-answer-meminfo-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let meminfo = temporary.path().join("meminfo");
     let shown = meminfo.display().to_string();
     std::fs::write(&meminfo, "MemTotal:  8 kB\nMemAvailable:    2048 kB\n").expect("written");
@@ -982,7 +970,7 @@ fn an_owner_given_as_a_number_is_compared_as_one() {
 
 #[test]
 fn a_private_key_under_the_directory_is_found_and_named() {
-    let root = directory("keys");
+    let root = directory();
     let deeper = root.directory.path().join("deeper");
     std::fs::create_dir_all(&deeper).expect("a writable temporary directory");
     let key = deeper.join("id_ed25519");
@@ -1063,7 +1051,7 @@ fn a_log_file_of_its_own_is_found_and_named_and_the_journal_is_not_one() {
     // files under its own directory, a link to the documentation, a log
     // that is a link to /dev/null, directories a package made and nothing
     // writes into.
-    let root = directory("logs");
+    let root = directory();
     let log = |path: &str| root.directory.path().join(path);
     for directory in ["journal/0123", "apt", "runit/ssh"] {
         std::fs::create_dir_all(log(directory)).expect("a writable temporary directory");
@@ -1129,7 +1117,7 @@ fn the_host_key_this_machine_made_for_itself_is_not_a_leak() {
     // The claim would otherwise fail on every machine that works: the image
     // ships no host key, `sshd` makes one the first time it starts, and by
     // the time anything asks, it is there (master prompt section 25).
-    let scratch = directory("hostkey");
+    let scratch = directory();
     let root = scratch.directory.path().to_path_buf();
     let ssh = root.join("etc/ssh");
     std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
@@ -1158,7 +1146,7 @@ fn the_host_key_this_machine_made_for_itself_is_not_a_leak() {
 fn a_snakeoil_key_is_a_leak_like_any_other() {
     // No machine makes one (the cryptography standard of 2026-12-13):
     // found where ssl-cert would have put it, it is found, and named.
-    let scratch = directory("snakeoil");
+    let scratch = directory();
     let root = scratch.directory.path().to_path_buf();
     let private = root.join("etc/ssl/private");
     std::fs::create_dir_all(&private).expect("a writable temporary directory");
@@ -1190,7 +1178,7 @@ fn a_host_key_in_a_root_filesystem_kept_inside_this_one_is_not_excused() {
     // The machine's own keys are the ones in its own /etc/ssh; a tree
     // kept inside it has an etc/ssh of its own, and a key there was put
     // there by something.
-    let scratch = directory("nested-hostkey");
+    let scratch = directory();
     let nested = scratch.directory.path().join("var/lib/machines/c/etc/ssh");
     std::fs::create_dir_all(&nested).expect("a writable temporary directory");
     std::fs::write(
@@ -1208,7 +1196,7 @@ fn a_host_key_in_a_root_filesystem_kept_inside_this_one_is_not_excused() {
 fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
     // Opening a pipe waits for a writer; one under the root would have
     // held the daemon until it was killed, with no summary.
-    let scratch = directory("pipe");
+    let scratch = directory();
     let made = atomos_testkit::run::command("mkfifo")
         .arg(scratch.directory.path().join("a-pipe"))
         .status()
@@ -1258,10 +1246,7 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
     // The build's rule, asked again on the machine: a bundle with the key
     // last is a key; a library carrying the words as a constant, and a
     // script that looks for them, are not.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-testd-bundle-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     let mut library = b"\x7fELF\x02\x01\x01\x00".to_vec();
     library.extend_from_slice(&[0; 1024]);
@@ -1341,7 +1326,7 @@ fn the_zone_this_machine_is_in_is_asked_of_the_c_library() {
 fn the_console_holds_the_layout_where_it_holds_the_compiled_keymap() {
     use super::keymap_held;
 
-    let directory = directory("held");
+    let directory = directory();
     let at = std::path::Path::new(&*directory);
     let console = at.join("console");
     let console_said = console.to_string_lossy().into_owned();
@@ -1395,7 +1380,7 @@ fn the_console_holds_the_layout_where_it_holds_the_compiled_keymap() {
 fn the_compiled_keymap_is_the_one_cache_of_a_keymap_there() {
     use super::compiled_keymap;
 
-    let directory = directory("keymap");
+    let directory = directory();
     let at = std::path::Path::new(&*directory);
     assert_eq!(compiled_keymap(&at.join("absent")), None, "no directory");
     std::fs::write(at.join("cached_setup_font.sh"), "").expect("written");

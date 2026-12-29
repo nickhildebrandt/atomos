@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn a_pool_is_recorded_once_and_never_over_and_read_back() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("pools.id");
         assert_eq!(recorded(&file, "data").expect("read"), None);
         record(&file, "data", 17).expect("recorded");
@@ -380,7 +380,7 @@ mod tests {
     fn a_power_cut_while_a_pool_is_recorded_keeps_every_pool_recorded_before() {
         use atomos_syscall_process::replacement::{Step, injected};
         for step in Step::ALL {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let file = directory.path().join("pools.id");
             record(&file, "data", 17).expect("recorded");
             let staging = injected::unnamed_files_refused();
@@ -422,7 +422,7 @@ mod tests {
     /// recorded once, none lost to another writer's record.
     #[test]
     fn pools_recorded_at_once_are_each_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("pools.id");
         let pools: Vec<String> = (0..16).map(|pool| format!("pool{pool}")).collect();
         std::thread::scope(|scope| {
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn without_the_esp_nothing_is_read_or_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("EFI/atomos/pools.id");
         for error in [
             recorded(&file, "data").expect_err("no ESP"),
@@ -462,7 +462,7 @@ mod tests {
             );
         }
         // A record that is no file to read.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("pools.id");
         std::fs::create_dir(&file).expect("made");
         assert!(matches!(
@@ -494,7 +494,7 @@ mod tests {
     fn a_record_held_is_the_one_its_path_names_when_the_lock_is_had() {
         use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let esp = directory.path().join("esp");
         std::fs::create_dir(&esp).expect("made");
         let file = esp.join("pools.id");

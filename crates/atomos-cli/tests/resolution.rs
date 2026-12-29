@@ -19,7 +19,9 @@ mod common;
 
 use std::path::Path;
 
-use common::{Workspace, run, runs_of};
+use atomos_syscall_process::temporary::TemporaryDirectory;
+
+use common::{run, runs_of};
 
 /// `variables` declaring `name`, whose command makes a file of its own in
 /// `runs/<runs>` beside the file -- `mktemp`, which makes one each time it
@@ -33,8 +35,9 @@ fn counted_variable(at: &Path, name: &str, runs: &str) -> String {
 /// A project of `machines`, the project's file declaring `stamp` and each
 /// machine's file `own`, both [`counted_variable`], each machine's description
 /// saying both.
-fn counting(test: &str, machines: &[&str]) -> Workspace {
-    let at = Workspace::new(&format!("resolution-{test}"));
+fn counting(machines: &[&str]) -> TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
+    let at = directory.path();
     let project = at.join("atomos.project.yaml");
     let entries = machines
         .iter()
@@ -58,18 +61,18 @@ fn counting(test: &str, machines: &[&str]) -> Workspace {
     }
     // Their choices first: what writes them reads the files without their
     // variables' values, which a `${name}` in them needs.
-    atomos_config::recommended::write(&at).expect("their choices written");
+    atomos_config::recommended::write(at).expect("their choices written");
     let mut yaml = std::fs::read_to_string(&project).expect("the project");
-    yaml.push_str(&counted_variable(&at, "stamp", "project"));
+    yaml.push_str(&counted_variable(at, "stamp", "project"));
     std::fs::write(&project, yaml).expect("its variable");
     for machine in machines {
         let file = at.join(format!("{machine}.atomos.yaml"));
         let mut yaml = std::fs::read_to_string(&file).expect("the machine");
-        yaml.push_str(&counted_variable(&at, "own", machine));
+        yaml.push_str(&counted_variable(at, "own", machine));
         yaml.push_str("description: \"${stamp} ${own}\"\n");
         std::fs::write(&file, yaml).expect("its variable");
     }
-    at
+    directory
 }
 
 /// That every command of the project in `at` ran once, `machines`' and the
@@ -103,10 +106,11 @@ fn commands_ran(at: &Path, (project, machines): (usize, &[&str]), run: &str) {
 #[test]
 fn validate_runs_each_variable_s_command_once_however_many_machines_it_reads() {
     for machines in [&["gw"][..], &["gw", "nas"], &["a", "b", "c", "d", "e"]] {
-        let at = counting(&format!("validate-{}", machines.len()), machines);
-        let (ok, said) = run(&at, &["validate"], &[]);
+        let directory = counting(machines);
+        let at = directory.path();
+        let (ok, said) = run(at, &["validate"], &[]);
         assert!(ok, "{said}");
-        each_ran_once(&at, machines, "validate");
+        each_ran_once(at, machines, "validate");
         for name in ["stamp", "own"] {
             let rows: Vec<&str> = said
                 .lines()
@@ -139,15 +143,16 @@ fn a_project_with_a_brake_s_record_reads_its_machines_once_a_command() {
         ("directory", Some(".")),
         ("file", Some("atomos.project.yaml")),
     ] {
-        let at = counting(&format!("brake-{case}"), &machines);
+        let directory = counting(&machines);
+        let at = directory.path();
         let records = at.join("atomos.project.brake");
         std::fs::create_dir(&records).expect("the records");
         std::fs::write(records.join("gw.record"), "a record changed by hand\n").expect("written");
         let arguments: Vec<&str> = std::iter::once("validate").chain(named).collect();
-        let (ok, said) = run(&at, &arguments, &[]);
+        let (ok, said) = run(at, &arguments, &[]);
         assert!(ok, "{said}");
         assert!(said.contains("was changed by hand"), "the alert: {said}");
-        commands_ran(&at, (2, &machines), &format!("validate, named by {case}"));
+        commands_ran(at, (2, &machines), &format!("validate, named by {case}"));
     }
 }
 
@@ -160,21 +165,22 @@ fn a_project_with_a_brake_s_record_reads_its_machines_once_a_command() {
 fn a_build_runs_each_variable_s_command_once_however_many_machines_it_reads() {
     let machines = ["gw", "nas", "printer"];
     for (case, file) in [("every", None), ("one", Some("nas.atomos.yaml"))] {
-        let at = counting(&format!("build-{case}"), &machines);
+        let directory = counting(&machines);
+        let at = directory.path();
         // Every program its modules may run, and the init not there.
-        let programs = common::stand_ins_but(&at, &["atomos-init"]);
+        let programs = common::stand_ins_but(at, &["atomos-init"]);
         let given: Vec<&str> = ["--yes", "build"]
             .into_iter()
             .chain(file)
             .chain(["--programs", &programs, "--cache", "cache"])
             .collect();
-        let (ok, said) = run(&at, &given, &[]);
+        let (ok, said) = run(at, &given, &[]);
         assert!(!ok, "{said}");
         assert!(
             said.contains("atomos-init is not in"),
             "it stopped at its init: {said}"
         );
         assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
-        each_ran_once(&at, &machines, &format!("build of {case}"));
+        each_ran_once(at, &machines, &format!("build of {case}"));
     }
 }

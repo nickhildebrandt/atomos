@@ -46,6 +46,9 @@ thiserror = { workspace = true }
 # The member's server certificate for the loopback, signed as the test
 # world signs one for an address, and the cluster's authority.
 atomos-engine = { workspace = true }
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-syscall-process = { workspace = true }
 # A member of etcd's stood in for over mutual TLS on the loopback
 # (`atomos_testkit::http`), and the configuration every property test runs
 # by (§5d rule 51).
@@ -55,9 +58,6 @@ atomos-vault = { workspace = true }
 # Any answer read without a panic (§7); the afl target is
 # fuzz/targets/read_etcd_answers.rs.
 proptest = { workspace = true }
-# The client's files, in a test's directory removed when the test ends
-# (§5d rule 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -929,7 +929,7 @@ mod tests {
     /// count once per core.
     #[test]
     fn an_intel_laptop_says_what_holds_its_gpu_back_and_counts_each_core_once() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         i915(root.path(), &["pl1", "thermal"]);
         processors(root.path(), [(167, 12), (0, 0), (31, 55)]);
         let read = Throttling::of(root.path(), Gpus::Every);
@@ -986,7 +986,7 @@ mod tests {
     /// `freq0/throttle/`.
     #[test]
     fn an_xe_gpu_says_its_reasons_per_tile_and_unit() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let device = "sys/class/drm/card1/device";
         put(
             root.path(),
@@ -1051,7 +1051,7 @@ mod tests {
     /// (the compiler's offsets), `amdgpu_pm_get_access_if_active`.
     #[test]
     fn amd_gpus_say_their_throttling_by_their_metrics_revision() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let at = |card: &str, file: &str| format!("sys/class/drm/{card}/device/{file}");
         // A Navi 2x: hot at its hotspot and at its power limit.
         let navi = metrics(1, 3, &[(112, &((1_u64 << 36) | 1).to_le_bytes())]);
@@ -1149,7 +1149,7 @@ mod tests {
     /// named. Oracle: the tree.
     #[test]
     fn a_card_named_is_the_only_gpu_read() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         i915(root.path(), &["pl4"]);
         put(
             root.path(),
@@ -1192,7 +1192,7 @@ mod tests {
     /// readings of one tree. Oracle: the counts' differences.
     #[test]
     fn what_held_a_part_back_since_is_a_reason_held_now_or_a_count_that_moved() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         i915(root.path(), &[]);
         processors(root.path(), [(10, 4), (5, 1), (2, 2)]);
         let earlier = Throttling::of(root.path(), Gpus::Every);
@@ -1275,7 +1275,7 @@ mod tests {
     /// Oracle: decision 0263's processor alone; the kernel's formats.
     #[test]
     fn a_file_that_does_not_read_is_said_and_the_rest_is_read() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         i915(root.path(), &["ratl"]);
         put(
             root.path(),
@@ -1385,7 +1385,7 @@ mod tests {
     /// Oracle: the tree.
     #[test]
     fn a_machine_without_either_says_so() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let read = Throttling::of(root.path(), Gpus::Every);
         assert_eq!(
             read,

@@ -100,9 +100,8 @@ pub(crate) fn helper_by_name() {
 /// This binary linked under `name`, in a folder of this run's own under
 /// the target directory. A hard link, never a copy (§5d rule 36).
 fn linked(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("provider-{}", std::process::id()))
-        .join(name);
+    let path =
+        atomos_testkit::kept_directory!(&format!("provider-{}", std::process::id())).join(name);
     if !path.exists() {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -265,7 +264,7 @@ fn unanswered() {
 /// starts no app, without the option, it shows a window for the search
 /// alone: the breaker.
 fn started_for_a_search() {
-    let state = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let state = atomos_testkit::directory!();
     let started = || {
         Service::started(
             Path::new(env!("CARGO_BIN_EXE_atomos-calculator")),

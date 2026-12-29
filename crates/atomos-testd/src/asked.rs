@@ -547,10 +547,7 @@ mod tests {
         // what is written into the port is what the line reads; with no port
         // there is no line, and this host, which has not the machine's port,
         // has none.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-asked-")
-            .tempdir()
-            .expect("a temporary directory");
+        let temporary = atomos_testkit::directory!();
         let port = temporary.path().join("port");
         assert!(super::opened_at(&port).is_none());
         assert!(!super::present() && super::opened().is_none());

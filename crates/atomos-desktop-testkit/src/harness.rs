@@ -51,6 +51,7 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::temporary::{RunningTest, TemporaryDirectory};
 use atomos_test_harness::{Arguments, Threads, Trial};
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
@@ -66,24 +67,14 @@ const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
 /// The variable that names the file the child records its tests in.
 const RECORD: &str = "ATOMOS_DESKTOP_TEST_RECORD";
 
-/// The test this process runs now, as the harness named it: a window
-/// target runs every test of its own in one process, on GTK's one thread,
-/// so a test's name is the harness's to say, not the thread's.
-static RUNNING: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
-
 /// The name of the test the harness runs in this process now, where it
-/// runs one: what a failed test keeps is kept by it ([`crate::picture`]).
-pub(crate) fn running() -> Option<&'static str> {
-    *RUNNING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Says `name` as the test running now, or none.
-fn run_as(name: Option<&'static str>) {
-    *RUNNING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = name;
+/// runs one: a window target runs every test of its own in one process, on
+/// GTK's one thread, so a test's name is the harness's to say, not the
+/// thread's -- said as the running test ([`RunningTest`]), which its
+/// directory is named by and what a failed test keeps is kept by
+/// ([`crate::picture`]).
+pub(crate) fn running() -> Option<String> {
+    RunningTest::name()
 }
 
 /// The variables of the parent's environment the child is given: those a
@@ -362,11 +353,16 @@ impl Harness {
         // The display ends however the tests did -- passed, failed, late or
         // never started -- and what it could not take away is said; where
         // the tests' run went wrong as well, that is said first.
-        let code = tempfile::NamedTempFile::new()
+        let code = TemporaryDirectory::new("atomos-harness-")
+            .and_then(|directory| {
+                let record = directory.path().join("record");
+                std::fs::write(&record, b"")?;
+                Ok((directory, record))
+            })
             .map_err(Error::Record)
-            .and_then(|record| {
-                let ended = self.ran(&display, system.as_ref(), record.path())?;
-                let read = std::fs::read_to_string(record.path()).map_err(Error::Record)?;
+            .and_then(|(_directory, record)| {
+                let ended = self.ran(&display, system.as_ref(), &record)?;
+                let read = std::fs::read_to_string(&record).map_err(Error::Record)?;
                 let record = Record::of(&read);
                 let failed: Vec<String> = record.failed().into_iter().map(str::to_owned).collect();
                 let failing = ended.failing();
@@ -604,9 +600,9 @@ fn trials(tests: &[Test], record: Option<&Arc<File>>, language: Option<fn(&Path)
                 let began = Began::now();
                 recorded(record.as_deref(), BEGAN, name);
                 journal::began();
-                run_as(Some(name));
+                let running = RunningTest::said(name);
                 let outcome = std::panic::catch_unwind(body);
-                run_as(None);
+                drop(running);
                 let word = if outcome.is_ok() { PASSED } else { FAILED };
                 recorded(record.as_deref(), word, name);
                 if let Err(failure) = outcome {
@@ -1065,15 +1061,14 @@ mod tests {
 
     #[test]
     fn a_test_s_beginning_and_end_are_recorded_one_line_each() {
-        let file = tempfile::NamedTempFile::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let record = file
-            .reopen()
+        let directory = atomos_testkit::directory!();
+        let file = directory.path().join("record");
+        let record = std::fs::File::create(&file)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         recorded(Some(&record), "began", "drawn");
         recorded(Some(&record), "failed", "drawn");
         recorded(None, "began", "unrecorded");
-        let written = std::fs::read_to_string(file.path())
+        let written = std::fs::read_to_string(&file)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(written, "began drawn\nfailed drawn\n");
         assert_eq!(Record::of(&written).failed(), ["drawn"]);

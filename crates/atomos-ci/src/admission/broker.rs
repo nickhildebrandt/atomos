@@ -14,6 +14,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+use atomos_syscall_process::temporary::TemporaryDirectory;
+
 use super::ledger::{Account, Ticket};
 
 /// The longest request read: `reserve`, an account and a count of
@@ -65,7 +67,7 @@ pub enum Event {
 #[derive(Debug)]
 pub struct Broker {
     /// The directory, removed when this is dropped.
-    _directory: tempfile::TempDir,
+    _directory: TemporaryDirectory,
     /// The socket.
     socket: PathBuf,
 }
@@ -84,11 +86,9 @@ impl Broker {
         reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
     )]
     pub fn listening(parent: Option<&Path>, events: Sender<Event>) -> Result<Self, std::io::Error> {
-        let mut builder = tempfile::Builder::new();
-        builder.prefix("atomos-memory-");
         let directory = match parent {
-            Some(parent) => builder.tempdir_in(parent)?,
-            None => builder.tempdir()?,
+            Some(parent) => TemporaryDirectory::new_in(parent, "atomos-memory-")?,
+            None => TemporaryDirectory::new("atomos-memory-")?,
         };
         let socket = directory.path().join("broker");
         let listener = UnixListener::bind(&socket)?;
@@ -168,7 +168,7 @@ mod tests {
     /// the run to refuse, and no end follows it.
     #[test]
     fn a_request_and_its_end_or_a_line_that_is_no_request_are_handed_to_the_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (sender, events) = std::sync::mpsc::channel();
         let broker = Broker::listening(Some(directory.path()), sender).expect("listening");
         let within = atomos_testkit::timeout::Timeout::Answer.duration();

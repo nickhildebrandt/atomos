@@ -81,7 +81,7 @@ fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
     // PF-1: a neighbour with a pool waited a minute at boot for the
     // members its ESP listed and no disk held. The image and each
     // neighbour are given theirs in one run's directory, apart.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let mut carried = wired("", "", Vec::new());
     carried.mounts = vec![atomos_config::expectations::wire::StandIn {
@@ -241,8 +241,10 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
 
 /// A directory of the test's own, with a db key in its `keys` and a
 /// directory for each of the project's machines `names`.
-pub(super) fn a_project_s_directory(names: &[&str]) -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+pub(super) fn a_project_s_directory(
+    names: &[&str],
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     for name in names.iter().chain(&["keys"]) {
         std::fs::create_dir(directory.path().join(name)).expect("made");
     }
@@ -434,7 +436,7 @@ fn a_report_of_the_code_that_ran_is_only_a_coverage_run_s() {
     // (a coverage run, any other) and of the format (of the code that
     // ran, of the claims). Oracle: the refusal's documented sentence,
     // said before anything of the run is made.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     for format in [ReportFormat::Lcov, ReportFormat::Cobertura] {
         let file = directory.path().join(format.word());
         let asked = [Report {
@@ -550,10 +552,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
     // Technique: partition of the runs -- passed, failed with nothing
     // recorded, failed with something recorded. Oracle: the CTRF
     // document's errors.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-recorded-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let places = [
         crate::reading::Place::File("/srv/images/gw.efi".into()),
         crate::reading::machine_at(
@@ -758,7 +757,7 @@ fn an_image_is_read_on_its_serial_console_where_its_line_names_one_whatever_ends
         ("\0", false),
         (" console=tty0\0", false),
     ] {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (sections_of, _) = an_image_of_sections_ending(directory.path(), ending);
         let path = directory.path().join("image.efi");
         std::fs::write(
@@ -780,7 +779,7 @@ fn an_image_whose_sections_cannot_be_read_is_refused_naming_the_section() {
     // Technique: error guessing -- a section left out, one that is not
     // text, networks no build writes. Oracle: the image format
     // (`docs/boot/`), each section text the build wrote.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (sections_of, _) = an_image_of_sections(directory.path());
     let path = directory.path().join("image.efi");
     let refused = |sections: Sections<'_>| {
@@ -844,7 +843,7 @@ fn a_wlan_the_world_stands_for_is_joined_by_a_simulated_radio_on_a_wire_of_its_o
     // the image's: the machine's radio takes on the hardware address
     // the image binds it to, and the access point is on a wire of its
     // own, which carries that network alone.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (made_of, _) = an_image_of_sections(directory.path());
     let networks = bound("wlan", "52:54:00:00:00:03");
     let carried = carried_of(
@@ -882,7 +881,7 @@ fn an_image_whose_networks_or_radios_cannot_be_stood_for_is_refused_naming_it() 
     // Equivalence classes of the networks file: a line that is not ten
     // fields; a WLAN bound to no radio, which the test cannot give the
     // machine's address -- each refused, the image named first.
-    let unreadable = tempfile::tempdir().expect("a directory");
+    let unreadable = atomos_testkit::directory!();
     let (made_of, _) = an_image_of_sections(unreadable.path());
     let refused = carried_of(unreadable.path(), made_of, (b"wlan\tonly\n", b""))
         .err()
@@ -895,7 +894,7 @@ fn an_image_whose_networks_or_radios_cannot_be_stood_for_is_refused_naming_it() 
         )),
         "{told}"
     );
-    let unbound = tempfile::tempdir().expect("a directory");
+    let unbound = atomos_testkit::directory!();
     let (made_of, _) = an_image_of_sections(unbound.path());
     let networks = bound("wlan", "-");
     let refused = carried_of(
@@ -927,7 +926,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
     // no machine of the project runs, the prober hands its one address
     // to whoever asks, and two devices would be handed the same: one
     // device is booted, and an image of no class is left as it is.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (made_of, _) = an_image_of_sections(directory.path());
     let networks = bound("lan", "52:54:00:00:00:05");
     carried_of(directory.path(), made_of, (networks.as_bytes(), b"")).expect("carried");
@@ -991,7 +990,7 @@ fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machin
     // manual's "How a machine is tested", "A coverage run"), said
     // before QEMU is looked for.
     let asking = crate::vault::Asking::new(true);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let image = directory.path().join("gw.efi");
     std::fs::write(&image, b"MZ\0\0an image").expect("written");
     let asked = super::Asked {
@@ -1023,7 +1022,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
     // opened it, so none is made (decision 0091 as amended 2026-12-22).
     let asking = crate::vault::Asking::new(true);
     let named = Path::new("/srv/vaults/other.vault");
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let cache = directory.path().join("cache");
     let asked = super::Asked {
         vault: Some(named),
@@ -1055,7 +1054,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
 fn an_image_whose_world_names_a_test_s_file_it_cannot_read_is_refused() {
     // Roadmap M3.151: a `fixture` line whose mode is no octal number is
     // no world this program wrote, and the image is refused, saying so.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
     let path = directory.path().join("image.efi");
     std::fs::write(
@@ -1074,7 +1073,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
     // configuration its build read names them, as it boots; one gone
     // since its build is refused, saying which and where it was to be
     // placed.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
     let uki = directory.path().join("image.efi");
     std::fs::write(
@@ -1116,7 +1115,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
 #[test]
 fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
     use atomos_image::uki::{Payload, Section, open};
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let stub = atomos_testkit::uki::stub();
     let (mut uki, last) = open(
         &stub,
@@ -1153,7 +1152,7 @@ fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
 fn an_image_s_world_names_what_its_tests_ask_for_and_the_hub_that_pulls_it() {
     // The names its operator's tests ask for, one at an address of its
     // own; and the hub that pulls it (Q-454).
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
     let path = directory.path().join("image.efi");
     std::fs::write(
@@ -1198,7 +1197,7 @@ fn a_virtual_machine_s_pools_are_partitions_of_the_disk_laid_around_its_uki() {
     // own disk, laid out around its UKI as the installer lays it, each
     // by a GUID drawn for the test and listed for the machine to find.
     let world = "partition\tdata\t1073741824\npartition\tcache\t536870912\n";
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
     let uki = uki_of(world);
     let path = directory.path().join("image.efi");
@@ -1275,7 +1274,7 @@ fn a_virtual_machine_s_pools_are_partitions_of_the_disk_laid_around_its_uki() {
 fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
     use atomos_image::uki::{Payload, Section, open};
 
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let stub = atomos_testkit::uki::stub();
     let path = directory.path().join("image.efi");
     for (claims, said) in [
@@ -1308,7 +1307,7 @@ fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
 /// build runs, never a test that leaves the request unasked.
 #[test]
 fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("image.efi");
     let claims = "tests:put\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
                   application/json\tmissing.json\t-\n";
@@ -1419,7 +1418,7 @@ fn a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
 #[test]
 fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
     let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (uki_of, verity) = an_image_carrying(directory.path(), "storage:imported/data\n");
     let uki = uki_of(world);
     let path = directory.path().join("image.efi");
@@ -1522,7 +1521,7 @@ fn an_image_held_to_a_floor_boots_in_its_memory_with_a_blank_nvme_disk_of_its_by
     // NVMe disk of 256 GB, which `updates:hardware` holds it to once it
     // runs; a test boots it on exactly that, and every other machine as
     // before.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let at = directory.path();
     let (uki_of, _) = an_image_carrying(at, "storage:imported/data\n");
     let path = at.join("image.efi");
@@ -1740,7 +1739,7 @@ fn its_own_members_are_carried_and_listed_once(
 fn a_disk_around_a_uki_holds_the_system_its_build_wrote_beside_it_in_slot_a() {
     // Decision 0061: a test boots a UKI from a disk whose slot A holds
     // the system its build wrote beside it, held as its command line says.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("gw.efi");
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
     let written = atomos_image::verity::write(&image, [1; 32]).expect("held");

@@ -438,8 +438,7 @@ fn each_app_s_progress_shows_under_its_own_icon_and_no_other_process_sets_it() {
         icon: atomos_shell::app_item::icon_of(None),
     };
     state.set_apps(vec![installed(&COPIER), installed(&PACKER)]);
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let directory = atomos_testkit::directory!();
     let processes = directory.path().join("processes");
     state.set_processes(processes.clone());
     // The dock listens on the session bus as the shell does.

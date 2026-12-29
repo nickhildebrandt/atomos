@@ -30,7 +30,7 @@ use atomos_system_settings_model::view::{Group, Header, Kind, Row, View};
 use super::daemon::{Daemon, SPEAKERS};
 use super::pages::{SHORT, fed};
 use super::sound::{answer_to, packet};
-use super::{act, descendants, drained, nowhere, scratch, texts, until, window_on};
+use super::{act, descendants, drained, nowhere, texts, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn sound_streams_tests() -> Vec<Test> {
@@ -396,7 +396,7 @@ fn placed_as_upstream_places_them(dialog: &adw::Dialog) {
 /// start, and goes on following the server all the same.
 fn opened_on_the_server() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     sources.sound = daemon.socket();
     // The page's own bound, whose passing is what the test waits for: the
@@ -500,7 +500,7 @@ fn opened_on_the_server() {
 /// server, which takes it. With none, the group says no sound plays.
 fn applications() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     sources.sound = daemon.socket();
     let window = window_on(sources);
@@ -718,7 +718,10 @@ fn relaying(
     daemon: &Daemon,
     heard: &Heard,
     accepted: &Accepted,
-) -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::thread::JoinHandle<()>,
+) {
     // A shallow directory, as the page reaches the socket by its path
     // (§5d rule 31).
     let place = atomos_testkit::shallow::directory("relay")
@@ -806,7 +809,7 @@ fn relayed() {
     let heard: Heard = Arc::default();
     let accepted: Accepted = Arc::default();
     let (place, relay) = relaying(&daemon, &heard, &accepted);
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     sources.sound = place.path().join("native");
     let window = window_on(sources);

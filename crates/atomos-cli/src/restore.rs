@@ -284,11 +284,11 @@ mod tests {
     /// A project of a hub, `keeper`, and a machine it pulls, `files`, whose
     /// pool is `data` -- in a directory of the test's own; that directory,
     /// and the machine's file.
-    fn backed_up() -> (tempfile::TempDir, PathBuf) {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-restore-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn backed_up() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        PathBuf,
+    ) {
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         std::fs::write(
             at.join("atomos.project.yaml"),

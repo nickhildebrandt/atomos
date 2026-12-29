@@ -194,10 +194,7 @@ fn layered_asking(
 #[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, ip, ss and nft, and unshare, and the mechanism stage runs it"]
 fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them() {
     let (world, reaches) = the_machine();
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-resolvers-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     handed(at);
     let layer = at.join("layer");
@@ -386,10 +383,7 @@ fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
 /// `serve-dns` from one zone that has [`PROJECT_NAME`] at the project's
 /// resolver's own address.
 fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-resolvers-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let signed = atomos_engine::world::signed_naming(
         std::time::SystemTime::now(),

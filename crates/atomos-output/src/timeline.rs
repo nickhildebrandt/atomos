@@ -412,7 +412,10 @@ mod tests {
         // Technique: example. Oracle: the format's complete event ("ph":
         // "X", ts and dur in microseconds, pid and tid) and its metadata
         // event naming a track (thread_name).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("timeline.json");
         let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
@@ -491,7 +494,10 @@ mod tests {
     fn two_routes_are_two_tracks_and_nothing_is_written_without_a_file() {
         // Technique: example. Oracle: the format's tid, one per track, and
         // `cat` the phase a route of one phase gives its steps.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("timeline.json");
         let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
@@ -574,7 +580,10 @@ mod tests {
         // Technique: example. Oracle: the bytes the map-built events wrote
         // before an event was a struct (review jsonadopt, finding 8): the
         // members in their names' order, an absent one left out.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("timeline.json");
         let began = Instant::now();
         let timeline = Timeline::create(&path, began).expect("made");
@@ -623,7 +632,10 @@ mod tests {
                 Err(serde::ser::Error::custom("no event"))
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("timeline.json");
         let timeline = Timeline::create(&path, Instant::now()).expect("made");
         assert!(matches!(
@@ -668,7 +680,10 @@ mod tests {
         // Technique: example, with equivalence classes of a span's target
         // and level. Oracle: the timeline's rule -- atomos's own spans at
         // the level of information or louder.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("timeline.json");
         let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
@@ -698,7 +713,7 @@ mod tests {
         fn any_route_is_a_readable_timeline_of_its_steps_in_order(
             steps in prop::collection::vec((any::<String>(), 0_u8..3), 1..12),
         ) {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
             let path = directory.path().join("timeline.json");
             let (output, _kept) = Output::kept(false);
             output.timed_into(&path).expect("made");

@@ -833,7 +833,7 @@ fn written(under: &std::path::Path, evidence: &Evidence) -> String {
 // is asked. Oracle: the decision's codes.
 #[test]
 fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let repository = directory.path().join("repository");
     std::fs::create_dir_all(&repository).expect("made");
     atomos_testkit::repository::made(&repository, &[]);

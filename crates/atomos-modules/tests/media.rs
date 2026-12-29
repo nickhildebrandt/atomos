@@ -394,10 +394,7 @@ fn pw_config_merges_the_graph_s_clock_into_pipewire_s_own_configuration() {
 
     let (image, _) = asked_and_written("", "hardware: [audio]\n");
     let merged = |with_drop_in: bool| {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-media-clock-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::copy(
             "/usr/share/pipewire/pipewire.conf",
             directory.path().join("pipewire.conf"),

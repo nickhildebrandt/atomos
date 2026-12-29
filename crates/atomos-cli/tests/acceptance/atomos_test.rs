@@ -154,16 +154,16 @@ fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
 /// tested: the machine is still built from nothing but its downloads, and
 /// the prober's build is a lock's turn each, warm after the first.
 pub(crate) fn shared_with_every_test(cache: &Path) {
-    let shared = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-prober");
+    let shared = atomos_testkit::kept_directory!("acceptance-prober");
     std::fs::create_dir_all(&shared).expect("a place for the prober");
     std::fs::create_dir_all(cache).expect("a cache");
     // The downloads, shared across runs and tests (Q-081) -- and so the
     // prober's, which it links to where they really are.
-    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
+    let downloads = atomos_testkit::kept_directory!("acceptance-downloads");
     // And what recipes built, kept under keys of their inputs alone, nothing
     // of a machine's: the first test that builds a pool compiles OpenZFS for
     // every other (docs/build/cache.md). The steps' results stay each test's.
-    let recipes = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes");
+    let recipes = atomos_testkit::kept_directory!("acceptance-recipes");
     for (kept, shared) in [
         ("blobs", downloads.join("blobs")),
         ("sources", downloads.join("sources")),
@@ -261,7 +261,7 @@ pub(crate) fn atomos_test_command(
     let mut command = atomos_testkit::run::command(crate::common::released::alone());
     command
         .env(atomos_testkit::run::STATE_HOME, crate::common::state())
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key())
         .env("ATOMOS_TEST_CLOCK", "real")
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
@@ -286,7 +286,7 @@ pub(crate) fn atomos_test_run(
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
     let out = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key())
         .env("ATOMOS_TEST_CLOCK", clock)
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])

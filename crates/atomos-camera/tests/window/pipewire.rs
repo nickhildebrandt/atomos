@@ -15,7 +15,7 @@ use super::capture::{
 use super::common::pipewire::{DESCRIPTION, Daemon};
 use super::{
     Answers, TESTED, act, closed, files, fresh_settings, opened_with, places, portal, recorded_for,
-    scratch, streaming, until,
+    streaming, until,
 };
 
 /// The tests of this module.
@@ -44,7 +44,7 @@ fn through_pipewire() {
     let _remote = portal::remote_at(&daemon.socket());
     // The session manager's part, played as the Camera starts its stream.
     let linking = daemon.linking();
-    let root = scratch("pipewire-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[],

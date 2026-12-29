@@ -186,7 +186,7 @@ mod tests {
     /// `backed_up`) and the snapshot program's walk of a pool's list.
     #[test]
     fn the_keeping_is_read_from_the_backup_s_own_files() {
-        let directory = tempfile::tempdir().expect("scratch");
+        let directory = atomos_testkit::directory!();
         assert_eq!(
             of("data/ada", directory.path()).expect("read"),
             Keeping::NoBackup
@@ -229,7 +229,7 @@ mod tests {
     /// refused, never taken for none.
     #[test]
     fn a_keeping_that_cannot_be_read_is_refused() {
-        let directory = tempfile::tempdir().expect("scratch");
+        let directory = atomos_testkit::directory!();
         laid_out(
             directory.path(),
             Some("machine=files\nkeep=90\n"),

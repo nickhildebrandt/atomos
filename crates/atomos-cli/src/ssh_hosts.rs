@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn the_ssh_directory_is_the_one_named_or_the_home_s_made_and_absolute() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         let directory = ssh_directory(None, Some(home.path().into())).expect("found");
         assert_eq!(directory, home.path().join(".ssh"));
         assert!(directory.is_dir());

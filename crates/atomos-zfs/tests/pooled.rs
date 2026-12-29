@@ -809,7 +809,7 @@ fn a_pool_with_a_dataset_mounted_is_not_let_go() {
     };
     let zfs = Zfs::open().expect("ZFS opens where it is");
     let pool = scratch.named("atomos-scratch-busy");
-    let place = tempfile::tempdir().expect("a mount point");
+    let place = atomos_testkit::directory!();
     let mountpoint = place.path().display().to_string();
     zfs.create(
         &pool,

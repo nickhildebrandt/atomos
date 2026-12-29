@@ -139,19 +139,6 @@ pub(crate) fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// A directory of the test's own in the person's home -- the harness's --
-/// removed when it ends. Not under the target directory: a recording the
-/// window deletes goes to the person's trash, which GIO takes from the
-/// home only for a file on the home's file system, and for one elsewhere
-/// from its mount, or none, as the place of the checkout decides
-/// (CONTRIBUTING.md section 5d, rule 31).
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(glib::home_dir())
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
 /// The places of a test: its recordings and its caches under `root`.
 pub(crate) fn places(root: &Path) -> Places {
     Places::new(root.join("data"), root.join("cache"))
@@ -337,7 +324,7 @@ pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
 
 /// Without recordings, the empty page: its picture and tree.
 fn empty_page() {
-    let root = scratch("empty-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let window = window(&places(root.path()));
     assert_eq!(window.page(), "empty");
     assert!(window.header_shown());
@@ -347,7 +334,7 @@ fn empty_page() {
 
 /// Three recordings, newest first, with their ages and durations.
 fn list_page() {
-    let root = scratch("list-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -367,7 +354,7 @@ fn list_page() {
 /// A row opened by activation reads its waveform and shows its controls;
 /// another opened closes it; activated again it closes.
 fn opened_row() {
-    let root = scratch("opened-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -397,7 +384,7 @@ fn opened_row() {
 
 /// At the compact width a row's options are a menu.
 fn narrow() {
-    let root = scratch("narrow-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -443,7 +430,7 @@ fn controls(root: &gtk::Widget, found: &mut Vec<gtk::Widget>) {
 /// Tab from the window around once, a row open: every control is reached,
 /// the waveform among them.
 fn keyboard_walk() {
-    let root = scratch("walk-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -511,10 +498,10 @@ fn keyboard_walk() {
 /// A recording moved into the directory is listed in its place, one moved
 /// out is not; the list's close stops it.
 fn monitored() {
-    let root = scratch("monitored-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     three(&places);
-    let elsewhere = scratch("elsewhere-");
+    let elsewhere = atomos_testkit::directory::within(glib::home_dir());
     let outside = crate::places(elsewhere.path());
     let moved = made(&outside, "Moved In", 10, DAY * 20);
     let window = window(&places);
@@ -553,7 +540,7 @@ fn monitored() {
 /// A waveform decoded once is kept in its cache and read from it by the
 /// next window; a cache of another file is decoded again.
 fn waveform_cache() {
-    let root = scratch("cache-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     made(&places, "Kept", 15, DAY * 2);
     let first = window(&places);

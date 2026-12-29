@@ -488,7 +488,7 @@ fn signer() -> Composite {
 /// Verifies: REQ-MIGRATIONS-71. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_ledger_appended_to_and_opened_again_reads_what_was_written() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let store = || Directory::open(directory.path()).expect("a store");
     let mut ledger = Ledger::open(store(), signer(), "gw").expect("a ledger");
     assert_eq!(format!("{ledger:?}"), "Ledger { size: 0, .. }");
@@ -527,7 +527,7 @@ fn a_ledger_appended_to_and_opened_again_reads_what_was_written() {
 /// Verifies: REQ-MIGRATIONS-71. Technique: partition. Oracle: specification.
 #[test]
 fn an_entry_that_does_not_read_is_named_by_its_place() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let store = || Directory::open(directory.path()).expect("a store");
     // Whatever else wrote into the log under its key.
     let mut log = Log::open(store(), signer(), &origin("gw")).expect("a log");
@@ -564,7 +564,7 @@ fn an_entry_that_does_not_read_is_named_by_its_place() {
 fn an_entry_its_path_does_not_take_is_never_written_and_the_ledger_reads_on() {
     // The review's case: a second trial of one version, after a retry the
     // boot counted, would make the path refuse the log for good.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let store = || Directory::open(directory.path()).expect("a store");
     let mut ledger = Ledger::open(store(), signer(), "gw").expect("a ledger");
     let trial = at(
@@ -601,7 +601,7 @@ fn an_entry_its_path_does_not_take_is_never_written_and_the_ledger_reads_on() {
     assert_eq!(again.entries().expect("entries"), a_hop());
     // A log another writer left out of order: this writer does not open
     // on it.
-    let other = tempfile::tempdir().expect("a directory");
+    let other = atomos_testkit::directory!();
     let mut log = Log::open(
         Directory::open(other.path()).expect("a store"),
         signer(),

@@ -743,7 +743,7 @@ mod tests {
         assert_eq!(record.measures[0].value, 0);
         let (record, _) = refused(Refusing::Nothing);
         assert_eq!(record.verdict, Verdict::Recorded);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.claim, "clicks");
         assert_eq!(record.verdict, Verdict::Unmet, "{:?}", record.evidence);

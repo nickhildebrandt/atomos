@@ -424,7 +424,7 @@ fn a_device_is_what_wg_shows() {
         assert_eq!(as_wg_prints(&device), wg_dump());
         ip(&["link", "del", "wg0"]);
         ip(&["link", "add", "wg1", "type", "wireguard"]);
-        let secrets = tempfile::tempdir().expect("a directory");
+        let secrets = atomos_testkit::directory!();
         let private = secrets.path().join("private");
         let preshared = secrets.path().join("preshared");
         std::fs::write(&private, format!("{}\n", base64::encode(&[7; 32]))).expect("written");

@@ -29,11 +29,6 @@ fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Entry 
     }
 }
 
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
-
 /// The paths `host` was asked for, in order.
 fn asked(host: &Hosted) -> Vec<String> {
     host.heard()
@@ -60,7 +55,7 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
         gzip(&tar(&[("other", b"x"), ("in/t.pdf", b"%PDF-t")])),
         Fault::default(),
     );
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let store = Store::at(directory.path());
     let plain = entry("s/plain.pdf", b"%PDF-plain", &host.url("/plain.pdf"), None);
     let zipped = [
@@ -117,7 +112,7 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
 #[test]
 fn what_is_not_the_manifest_s_file_is_never_kept() {
     let host = Hosted::start();
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let store = Store::at(directory.path());
     // A tar archive cut inside its one member's data.
     let whole = tar(&[("cut.pdf", &[b'%'; 600])]);
@@ -217,7 +212,7 @@ fn a_member_that_is_not_the_pinned_file_is_said_with_both_digests() {
         zip(&[("m.pdf", b"%PDF-PINNED")]),
         Fault::default(),
     );
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let store = Store::at(directory.path());
     let pinned = entry(
         "s/m.pdf",
@@ -252,7 +247,7 @@ fn a_member_that_is_not_the_pinned_file_is_said_with_both_digests() {
 fn a_file_changed_in_its_place_is_refused_when_read() {
     let host = Hosted::start();
     host.host("/kept.pdf", b"%PDF-kept".to_vec(), Fault::default());
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let store = Store::at(directory.path());
     let kept = entry("s/kept.pdf", b"%PDF-kept", &host.url("/kept.pdf"), None);
     assert_eq!(store.fill(&[&kept], &scheduler()).fetched, 1);
@@ -284,7 +279,7 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
         zip(&[("one.pdf", b"%PDF-one")]),
         Fault::default(),
     );
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let one = entry(
         "s/one.pdf",
         b"%PDF-one",

@@ -154,8 +154,8 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
-    fn root() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    fn root() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        atomos_testkit::directory!()
     }
 
     /// The wire's fields of the messages Pick a File and Ctrl, each with

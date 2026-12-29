@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn a_run_is_settled_in_place_and_what_was_set_aside_recorded() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let run = laid_out(
             directory.path(),
             &[
@@ -963,7 +963,7 @@ mod tests {
     #[test]
     fn what_a_process_counts_after_its_profile_was_read_is_kept_where_nothing_was_set_aside() {
         // The profile as the settlement read it: function 7 cut off, 8 whole.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("atomos-1-1_0.profraw");
         let bytes = written(&[(7, 70, &[0, 1]), (8, 80, &[2, 1])]);
         let programs = programs(&[(7, 70, vec![branch()]), (8, 80, vec![branch()])]);
@@ -997,7 +997,7 @@ mod tests {
 
     #[test]
     fn a_run_that_cannot_be_read_or_whose_apart_directory_cannot_be_made_anew_says_which_file() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let run = directory.path().join("measured");
         assert!(matches!(settle(&run), Err(Error::Io { path, .. }) if path == run.join("debug")));
         laid_out(
@@ -1028,7 +1028,7 @@ mod tests {
     #[test]
     fn a_profile_the_settlement_may_not_write_fails_the_run_as_it_was() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cut_off = written(&[(7, 70, &[0, 1])]);
         let run = laid_out(
             directory.path(),
@@ -1059,7 +1059,7 @@ mod tests {
 
     #[test]
     fn a_program_without_a_binary_id_or_a_profile_of_no_program_fails_the_run() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let section = section_of(&[(7, 70, branching())]);
         let run = laid_out(
             directory.path(),
@@ -1116,7 +1116,7 @@ mod tests {
 
     #[test]
     fn a_torn_profile_is_set_apart_and_named_by_its_program_s_whole_profiles() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let section = section_of(&[(7, 70, branching())]);
         let [a1fa, be7a, c0de] = [[0xa1; 8], [0xbe; 8], [0xc0; 8]];
         // Two programs of one signature, 77, their whole profiles of one
@@ -1207,7 +1207,7 @@ mod tests {
 
     #[test]
     fn a_refused_profile_that_is_not_torn_fails_the_run_with_why_and_what_was_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let whole = written(&[(7, 70, &[2, 1])]);
         let run = laid_out(
             directory.path(),
@@ -1270,7 +1270,7 @@ mod tests {
 
     #[test]
     fn more_torn_profiles_than_a_run_s_kills_leave_by_chance_fail_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut profiles = vec![(
             "atomos-1-42_0.profraw".to_owned(),
             written(&[(7, 70, &[2, 1])]),
@@ -1359,7 +1359,7 @@ mod tests {
             "{}",
             kept.status()
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let run = directory.path().join("measured");
         let named = run.display().to_string();
         assert_eq!(task(&[&named]), ExitCode::FAILURE);

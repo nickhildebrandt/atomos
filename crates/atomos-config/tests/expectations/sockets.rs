@@ -8,7 +8,6 @@ use atomos_config::expectations::{Breaker, Check, Level, Origin, derive, wire};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::Role;
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 use super::common::projects::on;
@@ -161,18 +160,18 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
 #[test]
 fn a_machine_that_serves_no_network_claims_no_listeners_on_one() {
     let config = on(
-        indoc! {"
-            domain: office.example.com
-            networks:
-              - name: uplink
-                internet: exposed
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "},
+        concat!(
+            "domain: office.example.com\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     )
     .expect("accepted");
     let claims = derive(&config);
@@ -188,29 +187,29 @@ fn a_machine_that_serves_no_network_claims_no_listeners_on_one() {
 /// `vpn`, a `WireGuard` network of its own.
 fn vpn_server() -> Config {
     on(
-        indoc! {"
-            domain: office.example.com
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                range: 10.99.0.0/24
-                wireguard:
-                  peers:
-                    - name: camera
-                      address: 10.99.0.4
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: office.example.com\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: camera\n",
+            "          address: 10.99.0.4\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     )
     .expect("accepted")
 }

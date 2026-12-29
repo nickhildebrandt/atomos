@@ -29,7 +29,7 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
-use common::{pinned, scratch};
+use common::pinned;
 
 /// A fact of the table: the program, the fact's kind and its value.
 type Fact = (String, String, String);
@@ -177,7 +177,7 @@ fn observed(directory: &Path, package: &Package<'_>, lower: Option<&Path>) -> Sa
 
 /// A fixture observed over the pinned root, the generator's success held.
 fn observed_over_debian(package: &Package<'_>) -> Said {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let said = observed(directory.path(), package, Some(&pinned()));
     assert!(said.success, "the generator failed: {}", said.error);
     said
@@ -186,7 +186,7 @@ fn observed_over_debian(package: &Package<'_>) -> Said {
 /// A fixture read without a root: units whose conditions hold none of them
 /// started.
 fn read_without_root(package: &Package<'_>) -> Said {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     observed(directory.path(), package, None)
 }
 
@@ -788,7 +788,7 @@ fn listing(root: &Path) -> BTreeMap<PathBuf, (u32, u64, i64, i64, i64, i64)> {
 #[test]
 #[ignore = "an oracle: needs python3 and unshare with the person's subordinate IDs, and the mechanism stage runs it"]
 fn the_catalogue_observes_nothing_written_in_the_base_apt_resolves_in() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let base = directory.path().join("base");
     std::fs::create_dir_all(base.join("tmp")).expect("the base's /tmp");
     std::fs::write(base.join("kept"), "kept\n").expect("a file of the base");
@@ -895,7 +895,7 @@ fn fixture_base(directory: &Path) -> PathBuf {
 #[test]
 #[ignore = "an oracle: needs the pinned Debian root, python3, cp, and unshare with the person's subordinate IDs, and the mechanism stage runs it"]
 fn the_catalogue_observes_what_each_machine_s_names_resolve_to_in_the_base() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let base = fixture_base(directory.path());
     let work = directory.path().join("work");
     std::fs::create_dir_all(&work).expect("the generator's work");
@@ -1339,7 +1339,7 @@ fn the_catalogue_reads_the_lock_s_state_as_the_engine_wrote_it() {
     );
     assert!(said.success, "the generator refused: {}", said.error);
     assert_eq!(said.table.trim(), archive);
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let mutated = directory.path().join("packages.lock");
     std::fs::write(&mutated, text.replacen(archive, &"0".repeat(64), 1)).expect("written");
     let said = answered(
@@ -1457,7 +1457,7 @@ fn the_catalogue_reads_which_packages_to_measure_again() {
 /// installs, or what it refuses the list for -- the list's path said as
 /// `list`.
 fn images(text: &str) -> Result<Vec<(String, Vec<String>)>, String> {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let list = directory.path().join("example-installs.tab");
     std::fs::write(&list, text).expect("the list");
     let said = answered(
@@ -1589,7 +1589,7 @@ fn the_catalogue_reads_the_packages_a_machine_s_names_install() {
 #[test]
 #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
 fn the_catalogue_reads_the_packages_a_root_holds_installed() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     std::fs::create_dir_all(root.join("var/lib/dpkg")).expect("dpkg's directory");
     let stanza = |name: &str, status: &str| {

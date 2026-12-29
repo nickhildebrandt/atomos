@@ -1104,7 +1104,7 @@ mod tests {
         use std::os::fd::AsRawFd as _;
         use std::os::unix::net::UnixStream;
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("notes.txt");
         let regular = std::fs::File::create(&path).expect("a file");
         let folder = std::fs::File::open(directory.path()).expect("the directory");
@@ -1197,11 +1197,11 @@ mod tests {
     #[test]
     fn a_hang_on_a_file_says_its_kind_and_never_its_path_or_name() {
         const MARKER: &str = "Kuendigungsschreiben";
-        let directory = tempfile::Builder::new()
-            .prefix(MARKER)
-            .tempdir()
-            .expect("a directory");
-        let fifo = directory.path().join(format!("{MARKER}.odt"));
+        let directory = atomos_testkit::directory!();
+        // The word in the pipe's directory too, as in a person's own folder.
+        let folder = directory.path().join(MARKER);
+        std::fs::create_dir(&folder).expect("a folder named by the word");
+        let fifo = folder.join(format!("{MARKER}.odt"));
         atomos_syscall::fs::mknodat(
             atomos_syscall::fs::CWD,
             &fifo,

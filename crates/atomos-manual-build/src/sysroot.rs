@@ -745,7 +745,7 @@ mod tests {
         // two components pinned, then laid from nothing, then found laid,
         // over the test archive. Oracle: the pins and lock list as written,
         // and the files as laid.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (registry, output) = (registry(true), Output::new(false));
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let [zfs, own] = &pins;
@@ -805,7 +805,7 @@ mod tests {
         // other bytes under the pin's step key and under another, a
         // refusing recipe, and the pin's bytes under another key. Oracle:
         // the pins, and the error's kind.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (registry, output) = (registry(true), Output::new(false));
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let components = two(&refusing);
@@ -905,7 +905,7 @@ mod tests {
         // a recipe that cannot build, which only the store can serve.
         // Oracle: the pin, the store's answers, and the error's kind and
         // both keys.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (registry, output) = (registry(true), Output::new(false));
         let (workspace, root, store) = (
             directory.path().join("workspace"),
@@ -979,7 +979,7 @@ mod tests {
     fn what_cannot_be_had_is_refused_by_what_it_is() {
         // Requirement: every failure says where. Technique: one fault each.
         // Oracle: the error's kind and its path.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (workspace, root) = (
             directory.path().join("workspace"),
             directory.path().join("sysroot"),

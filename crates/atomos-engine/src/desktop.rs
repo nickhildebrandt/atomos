@@ -525,7 +525,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_desktop_that_is_not_whole_or_lays_anything_else_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let unread = Desktop::read(&at.join("nowhere")).expect_err("missing");
         assert!(
@@ -581,7 +581,7 @@ pub(crate) mod tests {
         // (roadmap M4.102). Technique: a desktop laid as the release lays
         // it. Oracle: the Desktop root's closure, as atomos_programs
         // derives it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         laid(directory.path(), &program());
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
@@ -596,7 +596,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_desktop_session_s_image_carries_the_desktop_with_its_programs_held_to_its_libraries() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let program = program();
         laid(directory.path(), &program);
         let desktop = Desktop::read(directory.path()).expect("read");
@@ -626,7 +626,7 @@ pub(crate) mod tests {
 
         // A program the image cannot run is refused before the machine
         // starts.
-        let unrunnable = tempfile::tempdir().expect("a directory");
+        let unrunnable = atomos_testkit::directory!();
         laid(unrunnable.path(), b"no program");
         let refused = written(
             &config,
@@ -713,7 +713,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_image_s_applications_are_indexed_by_the_types_they_open() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         laid(directory.path(), &program());
         let desktop = Desktop::read(directory.path()).expect("read");
         let config =
@@ -829,7 +829,7 @@ pub(crate) mod tests {
     fn a_graphical_kiosk_s_image_carries_the_compositor_alone_and_one_on_the_console_nothing() {
         // The owner, 2026-12-22: a kiosk ships without the apps and without
         // the shell -- of the desktop, the compositor and nothing else.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let program = program();
         laid(directory.path(), &program);
         let desktop = Desktop::read(directory.path()).expect("read");
@@ -909,7 +909,7 @@ pub(crate) mod tests {
         // with every kind but an entry. Oracle: the D-Bus Specification's
         // place of an activation file, GNU gettext's of a catalogue and
         // the desktop's schema directory.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let put = |file: &str, contents: &[u8]| {
             let path = at.join(file);
@@ -969,7 +969,7 @@ pub(crate) mod tests {
         // table's `desktop_of`, and each program's declared places (its
         // program, entry, activation file and schema, the icons and the
         // catalogue the bundle holds of the Calculator).
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         laid(directory.path(), &program());
         let desktop = Desktop::read(directory.path()).expect("read");
         let every = atomos_programs::applications();

@@ -1545,10 +1545,7 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
     // Technique: one unit of each shape the steps, root's update case and
     // the accepting sockets give. Oracle: `systemd-analyze verify`, which
     // loads each unit as the manager would and says what it cannot read.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-runs-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     for service in &verified_shapes() {

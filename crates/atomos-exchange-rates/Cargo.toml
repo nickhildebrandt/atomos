@@ -65,9 +65,6 @@ atomos-testkit = { workspace = true }
 # The calendar, the reader and the rates held to any input (§7); the afl
 # target is fuzz/targets/read_reference_rates.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the document a test's fetcher keeps.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

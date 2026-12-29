@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn the_device_s_events_are_read_until_none_is_left_and_a_switch_written() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("rfkill");
         let mut file = std::fs::File::create(&path).unwrap();
         file.write_all(&event(4, 1, 0, 0, 0)).unwrap();

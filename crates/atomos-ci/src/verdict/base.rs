@@ -1351,7 +1351,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// tree laid out where a second judging finds it laid.
     #[test]
     fn a_seeded_red_of_the_base_is_classified_foreign() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "seeded\n", &|root| {
             std::fs::create_dir_all(root.join("docs")).expect("made");
@@ -1468,7 +1468,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// change's, broken, though the change reaches nothing of the crate.
     #[test]
     fn a_red_the_change_makes_of_a_test_flaky_on_the_base_stays_the_change_s() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "flaky\n", &|root| {
             std::fs::write(root.join("data/mode"), "always\n").expect("written");
@@ -1503,7 +1503,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// change's, and the change reaches the program compiled from the file.
     #[test]
     fn a_flaky_red_of_a_program_compiled_from_a_changed_file_stays_the_change_s() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "flaky\n", &|root| {
             std::fs::write(root.join("data/included.txt"), "changed\n").expect("written");
@@ -1538,7 +1538,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// reason said, and the red stays the change's.
     #[test]
     fn a_red_the_base_cannot_judge_stays_the_change_s_with_its_reason() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "seeded\n", &|root| {
             std::fs::write(root.join("rust-toolchain.toml"), "[toolchain]\n").expect("written");
@@ -1621,7 +1621,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// change's.
     #[test]
     fn a_base_that_cannot_be_read_built_or_reached_in_time_judges_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "seeded\n", &|_| {});
         let run = root.join("target/ci/1");
@@ -1683,7 +1683,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// nothing is judged then, the reason said, and nothing laid out.
     #[test]
     fn a_base_whose_place_is_held_or_unmade_judges_nothing() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("repository");
         let commit = planted(&root, "seeded\n", &|_| {});
         let run = root.join("target/ci/1");

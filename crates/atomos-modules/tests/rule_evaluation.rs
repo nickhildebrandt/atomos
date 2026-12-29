@@ -541,7 +541,7 @@ fn sent(
     plain: usize,
     script: fn(&[(std::path::PathBuf, bool)]) -> String,
 ) -> String {
-    let scratch = common::oracle::scratch("rule-evaluation");
+    let scratch = atomos_testkit::directory!();
     let files: Vec<(std::path::PathBuf, bool)> = texts
         .iter()
         .enumerate()

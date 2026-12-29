@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_table_is_sized_in_place_with_its_thresholds_where_the_image_has_them() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         // With thresholds: both files written again, for 4 GiB.
         let both = places(
             at.path(),
@@ -528,7 +528,7 @@ mod tests {
 
     #[test]
     fn a_table_that_cannot_be_sized_says_which_file_and_why() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         // No share: unread.
         let none = places(at.path(), None, None);
         let said = atomos_error::said(&sized(&none, GIB).expect_err("no share"));
@@ -627,7 +627,7 @@ mod tests {
     /// the same way, and the files written.
     #[test]
     fn asked_nothing_it_sizes_the_table_of_the_memory_and_asked_anything_it_says_why_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let places = Places {
             share: directory.path().join("share"),
             settings: directory.path().join("settings"),

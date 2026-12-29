@@ -659,10 +659,7 @@ mod tests {
         /// modules said of the one answer.
         #[test]
         fn validate_asks_every_module_once_for_each_configuration_of_a_machine() {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-asked-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let directory = atomos_testkit::directory!();
             example_copied_into(Path::new("../../examples/office"), directory.path());
             let heard = atomos_testkit::heard::listen();
             super::super::every(
@@ -721,10 +718,7 @@ mod tests {
                 for (rooted, authorised) in
                     [(false, false), (false, true), (true, false), (true, true)]
                 {
-                    let directory = tempfile::Builder::new()
-                        .prefix("atomos-bound-")
-                        .tempdir()
-                        .expect("a directory of the test's own");
+                    let directory = atomos_testkit::directory!();
                     match &written {
                         None => example_copied_into(Path::new(&project_named), directory.path()),
                         Some(files) => {

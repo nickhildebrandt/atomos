@@ -674,16 +674,9 @@ mod tests {
     };
     use crate::reading::Place;
 
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-lock-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     #[test]
     fn a_project_s_images_are_its_own_and_go_with_it_or_with_their_machine() {
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let (office, lab) = (
             directory.path().join("office"),
             directory.path().join("lab"),
@@ -749,7 +742,7 @@ mod tests {
     fn a_crash_at_any_step_of_naming_the_project_leaves_the_old_name_or_the_whole_new() {
         use atomos_syscall_process::replacement::{Step, injected};
 
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let office = directory.path().join("office");
         std::fs::create_dir_all(&office).expect("made");
         let project = office.join("atomos.project.yaml");
@@ -804,7 +797,7 @@ mod tests {
 
     #[test]
     fn a_build_takes_the_lock_list_beside_its_project_as_it_is_told() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let path = kept_beside(&at.join("atomos.project.yaml"));
         assert_eq!(path, at.join("atomos.project.lock"));
@@ -868,7 +861,7 @@ mod tests {
         // reproducible from a lock list: the prober's is kept beside its
         // configuration and taken by every build after the first, as a
         // project's is by default.
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let prober = Place::File(at.join("prober.atomos.yaml"));
         let path = kept_beside(&at.join("prober.atomos.yaml"));
@@ -913,7 +906,7 @@ mod tests {
 
     #[test]
     fn a_lock_list_that_does_not_read_is_refused_naming_its_file() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         assert_eq!(
             read_from(&path, Whose::Project).expect("nothing there"),
@@ -966,7 +959,7 @@ mod tests {
 
     #[test]
     fn a_build_that_keeps_the_lock_list_writes_it_back_only_when_it_changed() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
             written_to: Some(path.clone()),
@@ -1010,7 +1003,7 @@ mod tests {
     /// other's away.
     #[test]
     fn machines_built_at_once_each_put_their_own_image_into_the_lock_list() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
             written_to: Some(path.clone()),
@@ -1055,7 +1048,7 @@ mod tests {
     /// refused, naming why, and the list as the others left it.
     #[test]
     fn an_image_built_from_another_state_than_the_lock_list_names_now_is_refused() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
             written_to: Some(path.clone()),
@@ -1286,7 +1279,7 @@ mod tests {
 
     #[test]
     fn every_machine_is_built_on_the_lock_list_the_one_before_it_left() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let places = [machine(temporary.path()), machine(temporary.path())];
         let mut seen = Vec::new();
         let left = raised(&places, |_, lock| {
@@ -1313,7 +1306,7 @@ mod tests {
 
     #[test]
     fn a_lock_list_raised_is_written_and_one_that_did_not_change_exits_apart() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         let output = Output::new(false);
         // Nothing changed: nothing written, and the exit says so.
@@ -1340,7 +1333,7 @@ mod tests {
 
     #[test]
     fn a_build_that_keeps_the_lock_list_writes_it_back_as_a_step_of_its_route() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path().join("atomos.project.lock");
         let output = Output::new(false);
         let route = output.route("Build");
@@ -1424,7 +1417,7 @@ mod tests {
 
     #[test]
     fn a_raise_builds_every_machine_and_writes_what_they_left() {
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         an_office(at);
         let update = updating(at, "cache");
@@ -1507,7 +1500,7 @@ mod tests {
         // opened the cache. Oracle: decision 0091 as amended 2026-12-22,
         // point 1: the command collects when it ends, whether its builds went
         // through or not, and the collection never hides its own error.
-        let temporary = directory();
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         an_office(at);
         let output = Output::new(false);

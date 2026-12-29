@@ -917,7 +917,12 @@ pub(crate) mod tests {
 
     /// A `journalctl` at a path of its own that prints `printed`: what the
     /// breaking run reads its refusals from.
-    pub(crate) fn journalctl(printed: &[String]) -> (tempfile::TempDir, String) {
+    pub(crate) fn journalctl(
+        printed: &[String],
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
         let (directory, program) =
             crate::journal::tests::counting("journalctl", "cat \"$(dirname \"$0\")/printed\"");
         std::fs::write(directory.path().join("printed"), printed.join("\n") + "\n")

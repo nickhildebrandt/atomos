@@ -145,7 +145,7 @@ fn keeping(ago: i64) -> Status {
 /// A server on the loopback, and what the test asks it with.
 struct World {
     /// The credentials and the record.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The status record it answers with.
     record: PathBuf,
     /// Where NTP is asked.
@@ -173,8 +173,7 @@ impl World {
 
     /// As [`World::new`], on the `loopback` address given.
     fn on(loopback: IpAddr, record: Option<&Status>, every: Duration) -> Self {
-        let directory =
-            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("status");
         if let Some(record) = record {
             atomos_time_record::write(&path, record).expect("a record");
@@ -750,7 +749,7 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
 /// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
 #[test]
 fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (certificate, key) = NtsServer::self_certified("localhost").expect("credentials");
     std::fs::write(directory.path().join(CERTIFICATE), certificate).expect("written");
     std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
@@ -790,7 +789,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     // A machine without a certificate -- its instance has no domain -- is
     // handed NTP's datagram socket alone and no credentials (atomos-modules'
     // unit): it serves NTP all the same.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let record = directory.path().join("status");
     atomos_time_record::write(&record, &keeping(0)).expect("a record");
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
@@ -828,7 +827,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     // certificate, and systemd hands the server its unit's default for it
     // (atomos-modules' unit): it serves NTP plain, and refuses the key
     // exchange at once rather than leave a client waiting.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     for name in [CERTIFICATE, KEY] {
         std::fs::write(
             directory.path().join(name),
@@ -903,7 +902,7 @@ fn what_systemd_hands_this_process_is_taken_and_judged() {
     // The shell puts the descriptor at 3, open across the program's start,
     // as systemd does, and is the process the program then is: a file,
     // which is no socket, taken and refused.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("handed");
     std::fs::write(&file, "").expect("a file to hand");
     let out = Run::new("sh")

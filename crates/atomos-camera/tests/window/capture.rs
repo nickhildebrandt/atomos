@@ -40,7 +40,7 @@ use gstreamer_pbutils::prelude::*;
 use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, bounds, closed, drained, drawn_and_named, files,
     fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
-    scratch, streaming, toasted, turn, until,
+    streaming, toasted, turn, until,
 };
 
 /// A JPEG at a picture's recommended step.
@@ -332,7 +332,7 @@ pub(crate) fn photographed(window: &window::Window, directory: &Path) -> std::pa
 /// A picture: a new file named as upstream names it, a JPEG of the
 /// camera's mode.
 fn picture() {
-    let root = scratch("picture-");
+    let root = atomos_testkit::directory!();
     let places = places(root.path());
     let window = opened(places.clone(), &[FRONT]);
     assert_eq!(window.mode(), Mode::Picture);
@@ -373,7 +373,7 @@ fn picture() {
 /// The back camera, mounted a quarter turn: its picture is turned upright,
 /// and not mirrored.
 fn turned() {
-    let root = scratch("turned-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[BACK]);
     let viewfinder: gtk::Picture = part(&window, "viewfinder");
     // The viewfinder turns it as the picture is turned, unmirrored.
@@ -451,7 +451,7 @@ pub(crate) fn started(window: &window::Window) {
 /// `WebM` on a machine without a graphics processor's encoder -- about as
 /// long as it ran.
 fn video() {
-    let root = scratch("video-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     started(&window);
     let label: gtk::Label = part(&window, "recording_label");
@@ -567,7 +567,7 @@ fn sound_caps(sound: SoundCodec) -> &'static str {
 /// AV1 on the build machines, the graphics processor's too where a VA-API
 /// driver is installed.
 fn every_encoder() {
-    let root = scratch("encoders-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
     let mut recorded = Vec::new();
@@ -609,7 +609,7 @@ fn every_encoder() {
 /// (SVT-AV1's AV1, through its parser): the branch builds every container
 /// with every sound alike.
 fn mp4_with_aac() {
-    let root = scratch("mp4-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -683,7 +683,7 @@ fn dropping(
 /// began (2026-12-25: SVT-AV1's start cost a video up to its first 0.9 s
 /// of picture, which its sound kept).
 fn sound_and_picture_together() {
-    let root = scratch("together-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -852,7 +852,7 @@ fn streams(
 /// 2026-12-25). The file's time begins at the first frame it holds, at
 /// zero, not with the camera, which ran three seconds before.
 fn dropped_frames() {
-    let root = scratch("dropped-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -891,7 +891,7 @@ fn dropped_frames() {
 /// nought, and it leaves no file (2026-12-25: its end finished a file
 /// without a frame, the microphone silent for its first seconds).
 fn unframed() {
-    let root = scratch("unframed-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -977,7 +977,7 @@ fn demuxed(path: &Path, container: Container) -> Result<Vec<gstreamer::ClockTime
 /// copied, as a cut leaves it, until a copy holds a whole fragment --
 /// behind the encoder's delay, a few seconds in.
 fn mp4_cut_off() {
-    let root = scratch("mp4-cut-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -1044,7 +1044,7 @@ fn mp4_cut_off() {
 /// test camera's 30 frames a second): a camera held past it fails, which
 /// the state says before the hold ends.
 fn recording_shown() {
-    let root = scratch("recording-shown-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     act(&window, "win.mode", Some(&"video".to_variant()));
     let held = provider::held();
@@ -1100,7 +1100,7 @@ fn recording_shown() {
 /// A window closed while it records waits for the video's end of stream,
 /// and the video plays.
 fn closed_recording() {
-    let root = scratch("closing-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     started(&window);
     recorded_for(&window, 1);
@@ -1208,7 +1208,7 @@ fn destroy(window: window::Window) {
 /// streaming threads, which `GStreamer` says as critical and which may end
 /// the process. The stop is `GStreamer`'s thread's, so it is waited for.
 fn destroyed() {
-    let root = scratch("destroyed-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let graph = shown_graph(&window);
     // The first frame is drawn before a live pipeline may have told its
@@ -1224,7 +1224,7 @@ fn destroyed() {
 /// up as a closed one does: the video is finished, and plays, and the
 /// camera stops once it is.
 fn destroyed_recording() {
-    let root = scratch("destroyed-recording-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let graph = shown_graph(&window);
     started(&window);
@@ -1244,7 +1244,7 @@ fn destroyed_recording() {
 /// stopped once that start is done -- the stop waits for it -- and the
 /// start does not leave it playing.
 fn destroyed_while_starting() {
-    let root = scratch("destroyed-starting-");
+    let root = atomos_testkit::directory!();
     provider::hold_starts(true);
     let window = opened_with(
         places(root.path()),
@@ -1329,7 +1329,7 @@ fn let_go_before_its_start() {
 /// A camera unplugged while it records: the video is finished all the
 /// same, and plays.
 fn unplugged_recording() {
-    let root = scratch("unplugged-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     started(&window);
     recorded_for(&window, 1);
@@ -1360,7 +1360,7 @@ fn unplugged_recording() {
 /// frames it took. The held source neither errs nor ends: the bound is
 /// what ends the wait, which no load makes shorter.
 fn stalled_recording() {
-    let root = scratch("stalled-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let rate = window
         .pipeline()
@@ -1411,7 +1411,7 @@ fn stalled_recording() {
 /// plugged in again meanwhile streams on: a stall said of the camera given
 /// up would fail the window, and stop the camera it shows now.
 fn retired_stall() {
-    let root = scratch("retired-stall-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: endless,
         ..TESTED
@@ -1468,7 +1468,7 @@ fn missing(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// A video whose microphone cannot be made is said, and the file reserved
 /// for it given back.
 fn no_microphone() {
-    let root = scratch("microphone-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: missing,
         ..TESTED
@@ -1506,7 +1506,7 @@ fn unanswered(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// the pipeline names the microphone, not the file, in the journal as an
 /// error -- and leaves no file.
 fn unanswered_microphone() {
-    let root = scratch("unanswered-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: unanswered,
         ..TESTED
@@ -1557,7 +1557,7 @@ fn unanswered_microphone() {
 /// window closed, the camera unplugged or failed -- is no whole picture:
 /// its file is taken back, and the person is told.
 fn cut_picture() {
-    let root = scratch("cut-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     // The picture is started, and the window closed before the main
     // context hears that it is written.
@@ -1585,7 +1585,7 @@ fn cut_picture() {
 /// picture and a video stopped before its first frame are said in a toast
 /// and in the journal as an error.
 fn refusals() {
-    let root = scratch("refusals-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -1789,7 +1789,7 @@ fn endless(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// A recording whose end of stream never reaches its file: the window
 /// closes after its bound all the same.
 fn stuck() {
-    let root = scratch("stuck-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: endless,
         ..TESTED
@@ -1818,7 +1818,7 @@ fn stuck() {
 /// The pictures' folder is a file: the picture is not taken, and the
 /// person is told.
 fn unwritable_picture() {
-    let root = scratch("unwritable-");
+    let root = atomos_testkit::directory!();
     std::fs::write(root.path().join("Pictures"), b"a file")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = opened(places(root.path()), &[FRONT]);
@@ -1832,7 +1832,7 @@ fn unwritable_picture() {
 
 /// The videos' folder is a file: no video starts, and the person is told.
 fn unwritable_video() {
-    let root = scratch("unwritable-");
+    let root = atomos_testkit::directory!();
     std::fs::write(root.path().join("Videos"), b"a file")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = opened(places(root.path()), &[FRONT]);
@@ -1853,7 +1853,7 @@ fn broken(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// The recording's branch fails: the person is told, and the camera shows
 /// on.
 fn failing_branch() {
-    let root = scratch("branch-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: broken,
         ..TESTED
@@ -1900,7 +1900,7 @@ fn broken_late(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// before, once the picture began later, its sound held until then
 /// (2026-12-25, the flakes stage's row 7).
 fn failing_late_branch() {
-    let root = scratch("late-branch-");
+    let root = atomos_testkit::directory!();
     let devices = Devices {
         microphone: broken_late,
         ..TESTED
@@ -1961,7 +1961,7 @@ fn failing_late_branch() {
 /// the branch, the viewfinder's frames, and the file as a player discovers
 /// it.
 fn pressed_twice() {
-    let root = scratch("twice-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     act(&window, "win.mode", Some(&"video".to_variant()));
     let press = || {
@@ -2013,7 +2013,7 @@ fn pressed_twice() {
 /// no installed plugin, or an encoder's parser not installed -- is refused
 /// as built: nothing records, and the camera shows on.
 fn unbuilt_branch() {
-    let root = scratch("unbuilt-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let camera = window
         .pipeline()
@@ -2065,7 +2065,7 @@ fn unbuilt_branch() {
 /// The shutter's look and words follow the mode and the state; it takes
 /// nothing while no camera shows.
 fn shutter() {
-    let root = scratch("shutter-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let shutter: gtk::Button = part(&window, "shutter");
     assert_eq!(

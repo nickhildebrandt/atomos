@@ -18,14 +18,6 @@ const MAGIC: usize = b"atomos-cache\n".len();
 /// How long an entry's header is: the magic, then the payload's length.
 const HEADER: usize = MAGIC + 8;
 
-/// A directory of its own for one case, removed when the case ends.
-fn place() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-cache-properties-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the case's own")
-}
-
 /// Where the store keeps `key`: its first two characters a directory, the
 /// rest the file.
 fn kept(root: &Path, key: &str) -> PathBuf {
@@ -46,7 +38,7 @@ proptest! {
         other in "[0-9a-f]{4,64}",
         payload in vec(any::<u8>(), 0..4096),
     ) {
-        let root = place();
+        let root = atomos_testkit::directory!();
         let store = Store::open(root.path()).expect("a store");
         store.put(&key, &payload).expect("written");
         prop_assert_eq!(store.get(&key).expect("read"), Some(payload));
@@ -60,7 +52,7 @@ proptest! {
     #[test]
     fn any_key_that_is_not_a_name_is_refused(key in "\\PC{0,12}") {
         prop_assume!(!(key.len() >= 4 && key.chars().all(|c| c.is_ascii_hexdigit())));
-        let root = place();
+        let root = atomos_testkit::directory!();
         let store = Store::open(root.path()).expect("a store");
         let read = store.get(&key);
         prop_assert!(matches!(read, Err(Error::BadKey { .. })), "{read:?}");
@@ -79,7 +71,7 @@ proptest! {
         at in 0..MAGIC,
         byte in any::<u8>(),
     ) {
-        let root = place();
+        let root = atomos_testkit::directory!();
         let store = Store::open(root.path()).expect("a store");
         store.put(&key, &payload).expect("written");
         let file = kept(root.path(), &key);
@@ -112,7 +104,7 @@ proptest! {
         flip in 1..=u8::MAX,
         cut in any::<bool>(),
     ) {
-        let root = place();
+        let root = atomos_testkit::directory!();
         let store = Store::open(root.path()).expect("a store");
         let key = hex::encode(atomos_cryptography::digest::content(&payload));
         let named = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::content(bytes)) == key;
@@ -236,7 +228,7 @@ fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::S
 /// laid.
 fn collected_as_laid(drawn: &[Drawn], cap: Option<u64>) -> Result<(), TestCaseError> {
     use atomos_cache::collection::{Domain, Policy};
-    let root = place();
+    let root = atomos_testkit::directory!();
     let laid = laid(root.path(), drawn);
     let theirs = root.path().join("steps/ab/notes");
     std::fs::create_dir_all(root.path().join("steps/ab")).expect("made");

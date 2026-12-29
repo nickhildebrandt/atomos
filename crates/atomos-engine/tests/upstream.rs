@@ -24,7 +24,7 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
-use tempfile::TempDir;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use common::modules::Writes;
 
@@ -73,7 +73,7 @@ const AFTER_AN_UPDATE: [u8; 32] = [2; 32];
 
 #[test]
 fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() {
-    let workspace = common::directory("update");
+    let workspace = atomos_testkit::directory!();
     let registry = three();
     build(
         &registry,
@@ -110,7 +110,7 @@ fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() 
 
 #[test]
 fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
-    let workspace = common::directory("unknown");
+    let workspace = atomos_testkit::directory!();
     let registry = three();
     build(
         &registry,
@@ -168,7 +168,7 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     // kept, but as a change to the tree the old run left; laid over the new
     // one it would mix the two (an old dpkg database over new files), so it
     // runs as well.
-    let workspace = common::directory("evicted");
+    let workspace = atomos_testkit::directory!();
     let registry = three();
     build(&registry, &common::cache(workspace.path()));
 
@@ -205,7 +205,7 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
 }
 
 /// Every entry in a directory's step store.
-fn stored(workspace: &TempDir) -> Vec<std::path::PathBuf> {
+fn stored(workspace: &TemporaryDirectory) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![workspace.path().join("steps")];
     while let Some(directory) = pending.pop() {
@@ -410,7 +410,7 @@ fn a_registry_where_nobody_installs_from_anywhere_has_nothing_to_say() {
 
 #[test]
 fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_come() {
-    let workspace = common::directory("remembered");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
 
     let first = ask(&registry, &common::cache(workspace.path()), &MORNING_FILE).0;
@@ -653,7 +653,7 @@ fn another_suite_s_release_file_served_in_a_suite_s_place_is_refused() {
 // taken); oracle: the dates Debian signed.
 #[test]
 fn a_release_file_older_than_this_machine_verified_or_the_lock_names_is_refused() {
-    let workspace = common::directory("older");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
     let newer = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
     assert!(matches!(newer, Asked::Answered { .. }), "{newer:?}");
@@ -725,7 +725,7 @@ fn a_release_file_older_than_this_machine_verified_or_the_lock_names_is_refused(
 // a mirror that answers as new as the network is never passed over.
 #[test]
 fn a_raced_mirror_that_froze_or_substitutes_is_passed_over_for_debian_s_network_and_named() {
-    let workspace = common::directory("passed-over");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
     // This machine verified September's file before.
     let first = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
@@ -795,7 +795,7 @@ fn a_raced_mirror_that_froze_or_substitutes_is_passed_over_for_debian_s_network_
 // oracle: the date Debian signed and this machine's floor.
 #[test]
 fn a_race_takes_an_answer_as_ask_would_take_it() {
-    let workspace = common::directory("raced");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
     let (rest, accept) =
         upstream::raced(&registry, &common::cache(workspace.path()), common::then())
@@ -867,7 +867,7 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     // So that what was kept of them -- each package's checksum and the
     // names a step installs -- is there without the network (Q-084,
     // Q-090).
-    let workspace = common::directory("indexes");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
     let fetch = |served: &'static Served| move |url: &str| serving(served, url);
     let heard = |served: &'static Served| {
@@ -891,7 +891,7 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
 
 #[test]
 fn a_remembered_answer_comes_back_with_its_moment() {
-    let workspace = common::directory("moment");
+    let workspace = atomos_testkit::directory!();
     let cache = common::cache(workspace.path());
     // 2024-02-29 12:00 UTC.
     let since = UNIX_EPOCH + Duration::from_hours(474_780);
@@ -936,7 +936,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
 /// no tab; what is remembered reads back as it was, or is not kept).
 #[test]
 fn an_index_no_row_can_hold_is_never_remembered() {
-    let workspace = common::directory("unwritable");
+    let workspace = atomos_testkit::directory!();
     let cache = common::cache(workspace.path());
     let index = atomos_engine::index::Index {
         path: "main/binary-amd64\tPackages".to_owned(),
@@ -963,7 +963,7 @@ fn an_index_no_row_can_hold_is_never_remembered() {
 
 #[test]
 fn the_moment_in_a_warning_is_a_date_a_person_reads() {
-    let workspace = common::directory("date");
+    let workspace = atomos_testkit::directory!();
     let registry = registry_of(archive());
     for (seconds, expected) in [
         (1_700_000_000, "2023-11-14 22:13 UTC"),
@@ -1062,7 +1062,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
 fn an_answer_the_cache_cannot_keep_is_said() {
     // A later build that cannot ask would have nothing to fall back on, and
     // that has a reason somebody should see (§6a).
-    let workspace = common::directory("unkept-answer");
+    let workspace = atomos_testkit::directory!();
     let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
     let read_only = atomos_testkit::read_only::ReadOnly::every_directory_of(&steps)

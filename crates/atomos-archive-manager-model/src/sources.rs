@@ -450,11 +450,6 @@ mod tests {
     use crate::control::{Control, Limits};
     use crate::error::Error;
 
-    /// A directory of the test's own.
-    fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     /// What `result` holds; the test fails with the error said whole.
     fn held<T>(result: Result<T, impl std::error::Error>) -> T {
         result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -494,7 +489,7 @@ mod tests {
     /// module's documentation).
     #[test]
     fn a_folder_is_gathered_whole_in_the_order_of_its_names() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["top/", "top/b.txt", "top/a/", "top/a/c.txt"]);
         let found = held(gathered(
             &[root.path().join("top")],
@@ -536,7 +531,7 @@ mod tests {
     /// path the person gave).
     #[test]
     fn a_chosen_file_is_its_own_source() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["one.txt"]);
         let chosen = root.path().join("one.txt");
         let found = held(gathered(
@@ -557,7 +552,7 @@ mod tests {
     /// partition by type; oracle: the module's documentation).
     #[test]
     fn a_link_is_stored_as_one_and_never_followed() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["elsewhere/", "elsewhere/secret", "top/"]);
         let target = root.path().join("elsewhere");
         held(std::os::unix::fs::symlink(
@@ -598,7 +593,7 @@ mod tests {
     /// openat2(2)'s `RESOLVE_NO_SYMLINKS`, which refuses the link).
     #[test]
     fn a_folder_swapped_for_a_link_between_two_reads_is_refused() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(
             root.path(),
             &[
@@ -651,7 +646,7 @@ mod tests {
     /// `ENOENT` for a name that is gone).
     #[test]
     fn a_file_removed_between_two_reads_is_said_unreadable() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["top/", "top/gone"]);
         let limits = Limits::default();
         let mut walk = held(Walk::new(
@@ -681,7 +676,7 @@ mod tests {
     /// not end.
     #[test]
     fn a_pipe_and_a_device_are_skipped_and_said() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["top/", "top/file"]);
         let pipe = root.path().join("top/pipe");
         held(atomos_syscall::fs::mknodat(
@@ -719,7 +714,7 @@ mod tests {
     /// cause (technique: boundary values; oracle: [`Limits`]' fields).
     #[test]
     fn the_limits_hold_at_their_bounds() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["a/", "a/b/", "a/b/c"]);
         let chosen = [root.path().join("a")];
         let with = |limits: Limits| {
@@ -770,7 +765,7 @@ mod tests {
     /// [`Limits::entries`]).
     #[test]
     fn what_is_left_out_counts_against_the_limit_of_entries() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["top/"]);
         let pipes = ["top/one", "top/two"].map(|name| root.path().join(name));
         for pipe in &pipes {
@@ -815,7 +810,7 @@ mod tests {
     /// errors' documentation).
     #[test]
     fn what_cannot_be_named_or_opened_is_said_and_a_cancel_ends_the_walk() {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         lay_out(root.path(), &["top/"]);
         let found = gathered(
             &[PathBuf::from("/")],

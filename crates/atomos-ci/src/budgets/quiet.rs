@@ -345,7 +345,7 @@ mod tests {
         assert!(measured.busy <= 1000, "{measured}");
         let own = super::processes(proc).expect("listed");
         assert!(own.contains_key(&std::process::id()));
-        let made = tempfile::tempdir().expect("a directory");
+        let made = atomos_testkit::directory!();
         std::fs::write(made.path().join("stat"), "cpu  1 0 0 99 0 0 0 0 0 0\n").expect("written");
         for (pid, stat) in [
             ("7", "7 (a b) S 1 1 1 0 -1 0 0 0 0 0 3 4 0 0"),

@@ -745,7 +745,7 @@ mod tests {
         /// why of each.
         #[test]
         fn a_journal_without_an_opening_reads_none_and_one_missing_is_said() {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = Machine::under(directory.path());
             let without = run(&machine, &Settings::default());
             assert_eq!(without.verdict, Verdict::Unmet, "{without:?}");

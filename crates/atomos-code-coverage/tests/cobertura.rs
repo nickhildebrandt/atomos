@@ -160,7 +160,7 @@ fn every_document_written_is_valid_against_cobertura_s_dtd() {
     // Technique: a reference implementation as the oracle: libxml2's
     // xmllint validating against Cobertura's DTD, over the golden's
     // coverage, an empty one and coverage.py's own tracefile read.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let python = lcov::read(include_str!("fixtures/lcov/coverage-py-7.6.info")).expect("read");
     for (name, coverage) in [
         ("golden", coverage()),

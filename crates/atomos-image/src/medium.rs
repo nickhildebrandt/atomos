@@ -227,7 +227,7 @@ mod tests {
 
     /// A file of `length` bytes, each its position's low byte.
     fn a_disk(length: usize) -> std::fs::File {
-        let disk = tempfile::tempfile().expect("a file");
+        let disk = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         let bytes: Vec<u8> = (0..length).map(|at| at.to_le_bytes()[0]).collect();
         disk.write_all_at(&bytes, 0).expect("written");
         disk
@@ -271,7 +271,10 @@ mod tests {
         let disk = a_disk(length + 100);
         let mut before = vec![0u8; length + 100];
         disk.read_exact_at(&mut before, 0).expect("read");
-        let journal = Journal::over(&disk, tempfile::tempfile().expect("a spool"));
+        let journal = Journal::over(
+            &disk,
+            atomos_syscall_process::temporary::unnamed_file().expect("a spool"),
+        );
         // Two writes over each other, and one longer than a stretch.
         journal.store(&[1; 300], 100).expect("written");
         journal.store(&[2; 300], 250).expect("written");
@@ -286,8 +289,10 @@ mod tests {
         disk.read_exact_at(&mut after, 0).expect("read");
         assert!(after == before, "the disk is as it was");
         // A spool that cannot be written keeps the disk from being written.
-        let read_only = tempfile::NamedTempFile::new().expect("a spool");
-        let spool = std::fs::File::open(read_only.path()).expect("opened to read");
+        let read_only_directory = atomos_testkit::directory!();
+        let read_only = read_only_directory.path().join("read_only");
+        std::fs::write(&read_only, b"").expect("an empty file of the test's own");
+        let spool = std::fs::File::open(&read_only).expect("opened to read");
         let refused = Journal::over(&disk, spool);
         assert!(refused.store(&[9; 10], 0).is_err());
         assert_eq!(refused.writes(), 0);

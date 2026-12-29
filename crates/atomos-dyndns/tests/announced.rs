@@ -69,10 +69,7 @@ fn namespace_address_is_kept_as_the_program_reads_its_settings_and_its_secret() 
         inside(Path::new(&at));
         return;
     }
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dyndns-announced-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for directory in ["upper/atomos", "work", "credentials"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");

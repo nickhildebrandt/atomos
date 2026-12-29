@@ -140,10 +140,7 @@ mod tests {
     fn a_collection_finds_an_entry_in_every_place_of_the_one_table() {
         let names: BTreeSet<&str> = PLACES.iter().map(|place| place.name).collect();
         assert_eq!(names.len(), PLACES.len(), "each name once: {PLACES:?}");
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-places-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         // Unused for longer than the grace: what nothing reaches is taken.
         let long_ago = SystemTime::now() - GRACE - GRACE;

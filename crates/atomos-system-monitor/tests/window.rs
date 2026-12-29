@@ -309,12 +309,3 @@ pub(crate) fn labels(root: &impl IsA<gtk::Widget>) -> Vec<String> {
         .map(|label| label.label().to_string())
         .collect()
 }
-
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}

@@ -1847,7 +1847,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_cannot_be_asked_leaves_what_feodo_says_and_each_allowance_for_some() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
             std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
                 .expect("copied");
@@ -1937,7 +1937,7 @@ mod tests {
     /// vocabulary's definitions (`atomos_output::StepOutcome`).
     #[test]
     fn a_resolver_that_gives_no_answer_ends_its_step_unanswered_and_the_command_goes_on() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for file in [
             "atomos.project.yaml",
             "files.atomos.yaml",

@@ -813,8 +813,8 @@ mod tests {
         clippy::too_many_lines,
         reason = "a machine laid out file by file, each kind beside what is none of it"
     )]
-    fn machine() -> tempfile::TempDir {
-        let root = tempfile::tempdir().expect("a directory");
+    fn machine() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = atomos_testkit::directory!();
         let at = root.path();
         for (file, said) in [
             ("bios_date", "04/22/2026\n"),
@@ -1244,7 +1244,7 @@ mod tests {
     /// module's table: none of a kind where its directory is not there.
     #[test]
     fn a_machine_with_nothing_but_its_kernel_has_the_system_part_alone() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let reading = Parts::of(root.path(), &processor(), sha256).expect("read");
         assert!(reading.warnings.is_empty(), "{:?}", reading.warnings);
         assert_eq!(reading.parts.lines(), "system system secure-boot absent\n");
@@ -1484,7 +1484,7 @@ mod tests {
                 Loop => std::os::unix::fs::symlink(&at, &at).expect("linked"),
             }
             // Through a link to the root: every path said under it.
-            let linked = tempfile::tempdir().expect("a directory");
+            let linked = atomos_testkit::directory!();
             std::os::unix::fs::symlink(root.path(), linked.path().join("root")).expect("linked");
             let reading = Parts::of(&linked.path().join("root"), &processor(), sha256).expect(path);
             let marked = reading
@@ -1702,9 +1702,9 @@ mod tests {
     /// `links.tsv` records them, with the directories that hold nothing else:
     /// the repository holds no link, which the compiler would follow and the
     /// rules do not read (§3).
-    fn captured(name: &str) -> tempfile::TempDir {
+    fn captured(name: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
         let machines = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/machines");
-        let copy = tempfile::tempdir().expect("a directory");
+        let copy = atomos_testkit::directory!();
         copied(&machines.join(name), copy.path());
         let links = std::fs::read_to_string(machines.join("links.tsv")).expect("the links");
         for line in links.lines().filter(|line| !line.starts_with('#')) {

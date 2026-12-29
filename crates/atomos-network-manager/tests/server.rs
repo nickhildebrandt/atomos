@@ -158,7 +158,7 @@ struct Socket {
     plan: Plan,
     model: Model,
     path: std::path::PathBuf,
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Socket {

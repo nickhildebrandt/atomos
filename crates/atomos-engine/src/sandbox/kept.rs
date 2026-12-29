@@ -416,11 +416,8 @@ mod tests {
 
         use crate::sandbox::kept::Fingerprint;
 
-        fn tree(name: &str) -> tempfile::TempDir {
-            let temporary = tempfile::Builder::new()
-                .prefix(&format!("atomos-fingerprint-{name}-"))
-                .tempdir()
-                .expect("a directory of the test's own");
+        fn tree() -> atomos_syscall_process::temporary::TemporaryDirectory {
+            let temporary = atomos_testkit::directory!();
             let at = temporary.path();
             std::fs::create_dir_all(at.join("usr/bin")).expect("a tree");
             std::fs::write(at.join("usr/bin/sh"), b"#!").expect("a file");
@@ -428,8 +425,8 @@ mod tests {
             temporary
         }
 
-        fn after(name: &str, change: impl FnOnce(&Path)) -> Option<String> {
-            let temporary = tree(name);
+        fn after(change: impl FnOnce(&Path)) -> Option<String> {
+            let temporary = tree();
             let at = temporary.path();
             let before = Fingerprint::of(at).expect("read");
             #[expect(
@@ -445,19 +442,18 @@ mod tests {
         #[test]
         fn a_tree_as_it_was_has_no_difference_and_every_change_is_one() {
             assert_eq!(
-                after("same", |at| {
+                after(|at| {
                     let _ = std::fs::read(at.join("usr/bin/sh"));
                 }),
                 None,
                 "reading changes nothing"
             );
             assert_eq!(
-                after("written", |at| std::fs::write(at.join("usr/bin/sh"), b"#?")
-                    .expect("written")),
+                after(|at| std::fs::write(at.join("usr/bin/sh"), b"#?").expect("written")),
                 Some("/usr/bin/sh was changed".to_owned())
             );
             assert_eq!(
-                after("mode", |at| {
+                after(|at| {
                     use std::os::unix::fs::PermissionsExt as _;
                     std::fs::set_permissions(
                         at.join("etc"),
@@ -468,26 +464,23 @@ mod tests {
                 Some("/etc was changed".to_owned())
             );
             assert_eq!(
-                after("gone", |at| std::fs::remove_file(at.join("etc"))
-                    .expect("removed")),
+                after(|at| std::fs::remove_file(at.join("etc")).expect("removed")),
                 Some("/etc was taken away".to_owned())
             );
             // The directory it is added to changes too, and comes first.
             assert_eq!(
-                after("added", |at| std::fs::write(at.join("usr/bin/new"), b"")
-                    .expect("added")),
+                after(|at| std::fs::write(at.join("usr/bin/new"), b"").expect("added")),
                 Some("/usr/bin was changed".to_owned())
             );
             // Added at the top, where the directory it changes is the tree's,
             // which is said last: the name is.
             assert_eq!(
-                after("added-at-the-top", |at| std::fs::write(at.join("new"), b"")
-                    .expect("added")),
+                after(|at| std::fs::write(at.join("new"), b"").expect("added")),
                 Some("/new was added".to_owned())
             );
             // Replaced by a file of the same name and size: another inode.
             assert_eq!(
-                after("replaced", |at| {
+                after(|at| {
                     std::fs::write(at.join("other"), b"y").expect("written");
                     moved(
                         Name::path(&at.join("other")),
@@ -500,7 +493,7 @@ mod tests {
             );
             // The tree itself, which no name in it says.
             assert_eq!(
-                after("root", |at| {
+                after(|at| {
                     use std::os::unix::fs::PermissionsExt as _;
                     std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700))
                         .expect("a mode");
@@ -548,11 +541,8 @@ mod tests {
 
         use crate::sandbox::kept::{directory, only, remove, within};
 
-        fn tree(name: &str) -> tempfile::TempDir {
-            let temporary = tempfile::Builder::new()
-                .prefix(&format!("atomos-kept-{name}-"))
-                .tempdir()
-                .expect("a directory of the test's own");
+        fn tree() -> atomos_syscall_process::temporary::TemporaryDirectory {
+            let temporary = atomos_testkit::directory!();
             let at = temporary.path();
             std::fs::create_dir_all(at.join("tree/usr")).expect("a tree");
             std::fs::create_dir_all(at.join("outside")).expect("a directory outside it");
@@ -568,7 +558,7 @@ mod tests {
 
         #[test]
         fn nothing_is_done_through_a_link_or_a_file_on_the_way_into_the_tree() {
-            let temporary = tree("on-the-way");
+            let temporary = tree();
             let at = temporary.path();
             let root = at.join("tree");
             std::os::unix::fs::symlink(at.join("outside"), root.join("run")).expect("a link");
@@ -598,7 +588,7 @@ mod tests {
 
         #[test]
         fn a_name_the_kernel_refuses_is_an_error_and_not_something_absent() {
-            let temporary = tree("refused");
+            let temporary = tree();
             let at = temporary.path();
             let root = at.join("tree");
             let long = too_long();
@@ -616,7 +606,7 @@ mod tests {
 
         #[test]
         fn a_directory_is_made_in_place_of_a_file_and_keeps_only_the_attributes_it_should() {
-            let temporary = tree("attributes");
+            let temporary = tree();
             let at = temporary.path();
             let made = at.join("tree/usr/share");
             std::fs::write(&made, b"a file where a directory belongs").expect("a file");

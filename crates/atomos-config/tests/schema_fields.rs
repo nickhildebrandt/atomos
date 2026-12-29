@@ -42,7 +42,6 @@ use serde::de::{self, MapAccess};
 use serde::{Deserialize, Deserializer};
 
 use common::schema::{Kind, blocks, every_path, fields, fields_with, schema, walked};
-use common::scratch;
 
 /// This crate's directory, the paths below it a reader reads.
 fn here() -> &'static Path {
@@ -165,7 +164,7 @@ fn a_field_is_mentioned_by_its_last_step_as_a_whole_word() {
 /// directory, never a pass on nothing read.
 #[test]
 fn pages_not_there_or_none_are_no_pass() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let gone = directory.path().join("schema");
     assert!(
         prose(&gone)
@@ -461,7 +460,7 @@ fn every_field_is_claimed_by_an_expectation_or_listed_as_unassertable() {
 /// whole path as a string literal's value, by hand.
 #[test]
 fn a_field_is_claimed_by_its_whole_path_in_a_literal_and_nowhere_else() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let derivation = directory.path().join("expectations");
     assert!(
         claims(&derivation)
@@ -602,7 +601,7 @@ fn every_block_serde_fills_in_is_reached_from_a_file_a_person_writes() {
 /// one plain -- each as serde's own rule for a missing field says.
 #[test]
 fn the_source_says_which_fields_serde_requires() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let source = directory.path().join("schema");
     assert!(
         blocks(std::slice::from_ref(&source))

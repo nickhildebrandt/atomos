@@ -1010,10 +1010,7 @@ mod tests {
     fn what_a_command_started_does_not_outlive_it() {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::fs::{CWD, FileType, Mode, OFlags};
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-helper-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         // A named pipe whose write end the helper holds for as long as it
         // lives: its reader, opened before any writer, hears the last one
         // go as the pipe hanging up.

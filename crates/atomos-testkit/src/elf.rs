@@ -707,8 +707,12 @@ mod tests {
     /// A tree as Debian lays one: `/lib` a link to `usr/lib`, the loader at
     /// `/lib64`, and a library whose name a program needs a link to its
     /// versioned file -- as `liblzma.so.5` is to `liblzma.so.5.8.1`.
-    fn debian_tree() -> (tempfile::TempDir, Vec<u8>, Vec<u8>) {
-        let tree = tempfile::tempdir().expect("a directory");
+    fn debian_tree() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Vec<u8>,
+        Vec<u8>,
+    ) {
+        let tree = crate::directory!();
         let root = tree.path();
         let multiarch = root.join("usr/lib/x86_64-linux-gnu");
         std::fs::create_dir_all(&multiarch).expect("made");

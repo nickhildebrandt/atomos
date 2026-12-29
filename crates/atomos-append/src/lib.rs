@@ -372,7 +372,7 @@ mod tests {
 
         #[test]
         fn records_appended_read_back_and_a_torn_one_is_cut_before_the_next() {
-            let directory = tempfile::tempdir().unwrap();
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join("log");
             std::fs::write(&path, b"").unwrap();
             let mut log = Log::open(&path).unwrap();
@@ -396,7 +396,7 @@ mod tests {
 
         #[test]
         fn a_file_that_is_not_there_is_neither_opened_nor_cut() {
-            let directory = tempfile::tempdir().unwrap();
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join("absent");
             assert!(Log::open(&path).is_err());
             assert!(truncate(&path, 0).is_err());
@@ -404,7 +404,7 @@ mod tests {
 
         #[test]
         fn an_append_the_file_refuses_says_so() {
-            let directory = tempfile::tempdir().unwrap();
+            let directory = atomos_testkit::directory!();
             let path = directory.path().join("log");
             std::fs::write(&path, b"").unwrap();
             // Opened to read alone: the write fails, as a full disk fails one.

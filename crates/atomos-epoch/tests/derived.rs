@@ -119,11 +119,8 @@ fn resolve(root: &Path, rows: &str) {
 }
 
 /// The workspace in a directory of the test's own.
-fn workspace() -> tempfile::TempDir {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-epoch-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     for (path, text) in FILES {
         let path = directory.path().join(path);
         std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
@@ -732,10 +729,7 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
     // Technique: example-based; oracle: the Reference's module tree --
     // `x.rs` and `x/` are the module `x`, `lib.rs` the root, an inline
     // module of the root a module of its own.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-epoch-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let place = directory.path();
     for (path, text) in [
         (

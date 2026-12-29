@@ -148,7 +148,7 @@ fn gw_taken(directory: &std::path::Path, taking: &Taking) -> (Report, Vec<Taken>
 
 #[test]
 fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (report, taken) = gw_taken(directory.path(), &Taking::Live);
     let feeds: Vec<&str> = report.feeds.iter().map(|kept| kept.feed.as_str()).collect();
     assert_eq!(
@@ -249,7 +249,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
 
 #[test]
 fn a_finding_carries_what_every_feed_says_of_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let report = of_gw(directory.path(), &Taking::Live);
     let image = &report.images[0];
     let regression = &image.vulnerabilities[1];
@@ -363,7 +363,7 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
     // the programs built from it (M4.117). Technique: the fixtures' image,
     // whose two programs are built from cggmp21 0.3.0. Oracle: RustSec's
     // and GitHub's records of RUSTSEC-2024-0393, read by hand.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let report = of_gw(directory.path(), &Taking::Live);
     let image = &report.images[0];
     let advised = named(&image.vulnerabilities, "RUSTSEC-2024-0393");
@@ -415,7 +415,7 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
 /// the scan of an image without a finding to no verdict, each feed said.
 #[test]
 fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let frozen_since = SystemTime::UNIX_EPOCH + Duration::from_secs(1_728_057_204);
     let published = Published::feeds_at(&fixtures(), frozen_since);
     let keeper = keeper(directory.path(), &published);
@@ -520,7 +520,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     // no feed covers still none (decision 0075). Technique: two bills of
     // crates alone, one with a crate of another registry. Oracle: OSV's
     // fixtures name neither crate.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let crate_of = |purl: &str| {
         format!(
             "{{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"components\": [{{\"type\": \"application\", \
@@ -782,7 +782,7 @@ fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
     // resolved and not older, open; `unimportant` and `0` are no finding's
     // to mend). Oracle: the tracker's own fixture, read as JSON here, and
     // the pinned dpkg's `--compare-versions`.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let report = of_gw(directory.path(), &Taking::Live);
     let image = &report.images[0];
     let sources = debian_sources(&fixture("gw.cdx.json"));

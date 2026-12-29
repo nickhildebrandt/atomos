@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn the_decisions_are_digested_pinned_and_read_back() {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = atomos_testkit::directory!();
         std::fs::create_dir_all(workspace.path().join("docs/decisions")).expect("made");
         std::fs::write(workspace.path().join("docs/decisions/0001-a.md"), "abc").expect("written");
         let claims = [claim("a", &["M1.1"], &["0001-a", "0002-gone"])];

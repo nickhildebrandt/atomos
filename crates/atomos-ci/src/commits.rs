@@ -751,8 +751,8 @@ mod tests {
     }
 
     /// A repository of the test's own, on develop.
-    fn repository() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         atomos_testkit::repository::made(directory.path(), &[]);
         git(
             directory.path(),
@@ -877,7 +877,7 @@ mod tests {
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(said.lines[0].starts_with("  FAIL  MESSAGE: drops fr from "));
         // A message out of form, by an absolute path: its file's name.
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let file = elsewhere.path().join("COMMIT_EDITMSG");
         std::fs::write(&file, "Added a thing\n").expect("written");
         let said = judged(root, &[file.to_string_lossy().into_owned()], None);

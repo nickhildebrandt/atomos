@@ -797,9 +797,9 @@ mod tests {
     #[test]
     fn a_workspace_and_its_move_build_the_same() {
         let (output, _kept) = Output::kept(false);
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         written(root.path(), WORKSPACE);
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = atomos_testkit::directory!();
         let into = scratch.path().join("after");
         let both = Steps {
             structure: true,
@@ -826,7 +826,7 @@ mod tests {
     #[test]
     fn what_cannot_be_mapped_or_built_fails_the_comparison() {
         let (output, _kept) = Output::kept(false);
-        let undeclared = tempfile::tempdir().expect("a directory");
+        let undeclared = atomos_testkit::directory!();
         written(
             undeclared.path(),
             &[("Cargo.toml", "[workspace]\nmembers = []\n")],
@@ -837,14 +837,14 @@ mod tests {
             &[],
             &output
         ));
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         written(root.path(), WORKSPACE);
-        let nothing = tempfile::tempdir().expect("a directory");
+        let nothing = atomos_testkit::directory!();
         assert!(!compared(root.path(), nothing.path(), &[], &output));
         // Cargo fails in a checkout whose manifest it cannot read, with no
         // target named, which leaves every test unlisted: said as its
         // failure, not as tests gone.
-        let unreadable = tempfile::tempdir().expect("a directory");
+        let unreadable = atomos_testkit::directory!();
         written(unreadable.path(), &[("Cargo.toml", "[workspace\n")]);
         let listed = listing(unreadable.path());
         assert!(
@@ -855,7 +855,7 @@ mod tests {
             ),
             "{listed:?}"
         );
-        let missing = tempfile::tempdir().expect("a directory");
+        let missing = atomos_testkit::directory!();
         assert!(!compared(
             &missing.path().join("gone"),
             root.path(),
@@ -872,7 +872,7 @@ mod tests {
     /// program S changed is said.
     #[test]
     fn programs_made_or_lost_fail_and_programs_changed_are_said() {
-        let directories = tempfile::tempdir().expect("a directory");
+        let directories = atomos_testkit::directory!();
         let programs = |directory: &str, files: &[(&str, &[u8])]| {
             let path = directories.path().join(directory);
             std::fs::create_dir_all(&path).expect("made");
@@ -1127,7 +1127,7 @@ mod tests {
                 "crates/a/my file.rs".to_owned()
             ])
         );
-        let directories = tempfile::tempdir().expect("a directory");
+        let directories = atomos_testkit::directory!();
         let release = directories.path().join("release");
         std::fs::create_dir_all(&release).expect("made");
         atomos_testkit::executable::write(release.join("listed"), b"p", 0o755);
@@ -1242,7 +1242,7 @@ mod tests {
     /// stops the comparison, naming it.
     #[test]
     fn a_build_s_programs_are_kept_before_the_next_replaces_them() {
-        let directories = tempfile::tempdir().expect("a directory");
+        let directories = atomos_testkit::directory!();
         let release = directories.path().join("release");
         std::fs::create_dir_all(&release).expect("made");
         atomos_testkit::executable::write(release.join("program"), b"p", 0o755);
@@ -1280,7 +1280,7 @@ mod tests {
             flagged(Path::new("/dev/null"), &[]),
             Err(Unanswered::Written(..))
         ));
-        let checkout = tempfile::tempdir().expect("a directory");
+        let checkout = atomos_testkit::directory!();
         let configuration =
             flagged(checkout.path(), &["-a".to_owned(), "-b".to_owned()]).expect("written");
         let arguments = checkout.path().join("target/restructure-flags.txt");

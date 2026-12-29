@@ -104,8 +104,6 @@ atomos-testkit = { workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }
-# The directories the tests write into (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

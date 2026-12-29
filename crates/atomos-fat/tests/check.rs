@@ -711,7 +711,7 @@ fn where_fat32_s_mirroring_is_off_the_table_in_use_alone_is_read_and_checked() {
     );
     // The editor reads the table in use and writes it alone.
     image.boot(40, 0x81);
-    let mut file = tempfile::tempfile_in(env!("CARGO_TARGET_TMPDIR")).expect("a file");
+    let mut file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
     std::io::Write::write_all(&mut file, &image.bytes).expect("written");
     let geometry = *image.reader().geometry();
     let first = |file: &std::fs::File| {
@@ -1041,14 +1041,18 @@ fn every_class_has_a_name() {
     }
 }
 
-/// `image` in a file of its own, for a tool that reads one.
-fn in_a_file(image: &[u8]) -> tempfile::NamedTempFile {
-    let mut file = tempfile::Builder::new()
-        .prefix("atomos-fat-check-")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a writable file");
-    std::io::Write::write_all(&mut file, image).expect("written");
-    file
+/// `image` in a file of its own, for a tool that reads one: the test's
+/// directory, which holds it, and the file's path.
+fn in_a_file(
+    image: &[u8],
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
+    let file = directory.path().join("volume.img");
+    std::fs::write(&file, image).expect("written");
+    (directory, file)
 }
 
 /// What the pinned mtools program `program` says of the volume at `path`,
@@ -1103,9 +1107,9 @@ fn mtools_reads_fat12_and_fat16_trees_and_the_volumes_either_side_of_each_kind_s
         let image = Image::sized(kind, sectors);
         let clusters = image.reader().geometry().clusters;
         let case = format!("{kind:?} of {clusters} clusters");
-        let file = in_a_file(&image.bytes);
+        let (_directory, file) = in_a_file(&image.bytes);
         let information =
-            String::from_utf8_lossy(&mtools_output("minfo", file.path(), &[])).into_owned();
+            String::from_utf8_lossy(&mtools_output("minfo", file.as_path(), &[])).into_owned();
         assert!(information.contains(kind.word()), "{case}: {information}");
         for (directory, names) in [
             ("::/", &["README   TXT", "EFI", "EMPTY", "docs"][..]),
@@ -1116,7 +1120,7 @@ fn mtools_reads_fat12_and_fat16_trees_and_the_volumes_either_side_of_each_kind_s
             ("::/docs", &["Notes.txt"][..]),
         ] {
             let listing =
-                String::from_utf8_lossy(&mtools_output("mdir", file.path(), &[directory]))
+                String::from_utf8_lossy(&mtools_output("mdir", file.as_path(), &[directory]))
                     .into_owned();
             for name in names {
                 assert!(
@@ -1127,7 +1131,7 @@ fn mtools_reads_fat12_and_fat16_trees_and_the_volumes_either_side_of_each_kind_s
         }
         for (index, (path, length)) in TREE.iter().enumerate() {
             assert_eq!(
-                mtools_output("mtype", file.path(), &[&format!("::/{path}")]),
+                mtools_output("mtype", file.as_path(), &[&format!("::/{path}")]),
                 contents(index, *length),
                 "{case}: {path}"
             );
@@ -1139,10 +1143,10 @@ fn mtools_reads_fat12_and_fat16_trees_and_the_volumes_either_side_of_each_kind_s
 /// of `image`: whether it found it clean. Its crash is no verdict: the
 /// oracle is unavailable, which fails the test rather than pass it.
 fn fsck_fat_finds_clean(image: &[u8], case: &str) -> bool {
-    let file = in_a_file(image);
+    let (_directory, file) = in_a_file(image);
     let checked = atomos_testkit::run::pinned("/usr/sbin/fsck.fat")
         .arg("-n")
-        .arg(file.path())
+        .arg(file.as_path())
         .output()
         .expect("unshare runs");
     let said = format!(

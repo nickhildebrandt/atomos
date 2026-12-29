@@ -187,7 +187,7 @@ mod tests {
     /// A directory of the test's own, shallow (§5d rule 31): the code
     /// under test watches the way to a socket by the socket's path, which
     /// it is given, and the test binds the socket by that path.
-    fn directory() -> tempfile::TempDir {
+    fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
         atomos_testkit::shallow::directory("listening").expect("a directory of the test's own")
     }
 

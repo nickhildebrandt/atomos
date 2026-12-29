@@ -52,7 +52,7 @@ mod tests {
     /// guessing; oracle: the path and the kind of error).
     #[test]
     fn a_lock_file_that_cannot_be_made_is_said_with_its_path() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("file");
         std::fs::write(&file, b"").expect("written");
         let directory = file.join("below");

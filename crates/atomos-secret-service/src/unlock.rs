@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn the_key_is_made_once_the_person_s_alone_and_read_ever_after() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let made = kept(dir.path()).expect("made");
         let file = dir.path().join(FILE);
         let permissions = std::fs::metadata(&file)
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn starts_at_once_make_one_key_whole_and_take_it_all() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let keys: Vec<Vec<u8>> = std::thread::scope(|scope| {
             let starts: Vec<_> = (0..8)
                 .map(|_| scope.spawn(|| kept(dir.path()).expect("a key")))
@@ -227,7 +227,7 @@ mod tests {
     fn a_power_cut_at_any_step_leaves_no_key_or_a_whole_one() {
         for unnamed_refused in [false, true] {
             for step in Step::ALL {
-                let dir = tempfile::tempdir().expect("a directory");
+                let dir = atomos_testkit::directory!();
                 let staging = unnamed_refused.then(injected::unnamed_files_refused);
                 let crash = injected::crash_before(step);
                 let first = kept(dir.path());
@@ -273,7 +273,7 @@ mod tests {
     #[test]
     fn a_start_that_links_second_takes_the_first_start_s_key() {
         use std::os::unix::fs::MetadataExt as _;
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let file = dir.path().join(FILE);
         // The first start: no key there, so it makes and links its own,
         // and the person's store is sealed under it.
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn a_key_that_appeared_meanwhile_is_taken_and_never_replaced() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         // A name that opens as no file and links as one: where another
         // start's key appeared, the link refuses, and that key is read.
         let file = dir.path().join(FILE);
@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_key_is_refused_and_never_replaced() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let file = dir.path().join(FILE);
         for length in [0, 31, 33, 100] {
             std::fs::write(&file, vec![7; length]).expect("written");
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_key_others_may_reach_is_refused_and_never_replaced() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         let file = dir.path().join(FILE);
         for mode in [0o640, 0o604, 0o620] {
             std::fs::write(&file, [7; 32]).expect("written");
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_key_that_cannot_be_read_or_made_says_where() {
-        let dir = tempfile::tempdir().expect("a directory");
+        let dir = atomos_testkit::directory!();
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
         let said = kept(dir.path()).expect_err("unread").to_string();
         assert!(said.ends_with("/key could not be read"), "{said}");

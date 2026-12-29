@@ -2105,10 +2105,10 @@ mod end {
             assert_eq!(server.join().expect("the server"), RECORD);
             return;
         }
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-openssl-configuration-")
-            .tempdir()
-            .expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let configuration = directory.path().join("openssl.cnf");
         std::fs::write(&configuration, IGNORING).expect("the configuration written");
         let run = atomos_testkit::run::command(

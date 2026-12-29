@@ -257,9 +257,6 @@ proptest = { workspace = true }
 # The engine's source read by a parser independent of the epochs' lexer:
 # the oracle every derived epoch is held to (§7, decision 0159).
 syn = { features = ["full", "parsing", "visit"], workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 # What a sandbox's programs say heard as the display hears it: each line
 # logged as its bytes (archreview R26-9).
 tracing-subscriber = { features = ["registry", "std"], workspace = true }

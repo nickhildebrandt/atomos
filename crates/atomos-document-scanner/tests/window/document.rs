@@ -36,7 +36,7 @@ use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
     act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
+    fresh_settings, idle, opened, registered, respond, said, scanned, text, until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -135,7 +135,7 @@ const JPEG: [u8; 3] = [0xff, 0xd8, 0xff];
 fn pdf() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue, Shade::Green], false);
-    let directory = scratch("pdf-");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("letter.pdf");
     window
         .settings()
@@ -172,7 +172,7 @@ fn saved_over() {
     use std::os::unix::fs::PermissionsExt as _;
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    let directory = scratch("saved-over-");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("letter.pdf");
     saved_at(&window, &path);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
@@ -201,7 +201,7 @@ fn toasted(window: &Window) -> bool {
 /// document stays changed, and its draft is kept, holding the change.
 fn changed_while_saving() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-saving-");
+    let root = atomos_testkit::directory!();
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
@@ -211,7 +211,7 @@ fn changed_while_saving() {
     drafted_until("the draft holds the page", &directory, || {
         draft_pages(&directory) == 1
     });
-    let saved = scratch("saving-");
+    let saved = atomos_testkit::directory!();
     let path = saved.path().join("letter.pdf");
     window.save_to(&path);
     WidgetExt::activate_action(&window, "win.rotate-right", None)
@@ -237,7 +237,7 @@ fn changed_while_saving() {
 fn pngs() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue, Shade::Green, Shade::Red], false);
-    let directory = scratch("png-");
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("pages.png");
     saved_at(&window, &path);
     for index in 0..3 {
@@ -253,7 +253,7 @@ fn pngs() {
 fn jpeg_saved() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Red], false);
-    let directory = scratch("jpeg-");
+    let directory = atomos_testkit::directory!();
     let rough = directory.path().join("rough.jpg");
     let fine = directory.path().join("fine.jpeg");
     window
@@ -284,7 +284,7 @@ fn jpeg_saved() {
 fn unnamed_format() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Green], false);
-    let directory = scratch("plain-");
+    let directory = atomos_testkit::directory!();
     window
         .settings()
         .set_string(keys::SAVE_FORMAT, "image/png")
@@ -301,7 +301,7 @@ fn unnamed_format() {
 fn failed() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    let directory = scratch("failed-");
+    let directory = atomos_testkit::directory!();
     window.save_to(&directory.path().join("missing/letter.pdf"));
     assert_eq!(
         alert(&window),
@@ -325,7 +325,7 @@ fn failed() {
 fn empty() {
     let service = ScanService::serving(Script::one_scanner());
     let window = opened(&service);
-    let directory = scratch("empty-");
+    let directory = atomos_testkit::directory!();
     window.save_to(&directory.path().join("nothing.png"));
     assert_eq!(
         alert(&window),
@@ -343,7 +343,7 @@ fn save_dialog() {
     let documents = documents();
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    let directory = scratch("dialog-");
+    let directory = atomos_testkit::directory!();
     act(&window, "win.save", None);
     let offered = chooser_answered(gtk::ResponseType::Cancel, None, None);
     assert_eq!(
@@ -434,7 +434,7 @@ fn replace_pages() {
         .settings()
         .set_string(keys::SAVE_FORMAT, "image/png")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let directory = scratch("replace-");
+    let directory = atomos_testkit::directory!();
     let chosen = directory.path().join("pages.png");
     let first = export::indexed(&chosen, 0, 2);
     let second = export::indexed(&chosen, 1, 2);
@@ -478,7 +478,7 @@ fn replace_pages() {
 fn replace_extended() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Red], false);
-    let directory = scratch("extended-");
+    let directory = atomos_testkit::directory!();
     let taken = directory.path().join("letter.pdf");
     std::fs::write(&taken, b"kept").unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.save", None);
@@ -508,7 +508,7 @@ fn replace_extended() {
 fn new_unchanged() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    let directory = scratch("new-");
+    let directory = atomos_testkit::directory!();
     saved_at(&window, &directory.path().join("kept.pdf"));
     act(&window, "win.new-document", None);
     assert!(window.visible_dialog().is_none());
@@ -538,7 +538,7 @@ fn new_unchanged() {
 fn new_changed() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Green], false);
-    let directory = scratch("new-changed-");
+    let directory = atomos_testkit::directory!();
     act(&window, "win.new-document", None);
     let dialog = dialog_of::<adw::AlertDialog>(&window);
     assert_eq!(
@@ -581,7 +581,7 @@ fn closing() {
     respond(&window, &text(messages::QUIT_WITHOUT_SAVING.message()));
     until("the window closes", || !window.is_visible());
     let window = with_pages(&service, &[Shade::Blue], false);
-    let directory = scratch("closing-");
+    let directory = atomos_testkit::directory!();
     window.close();
     respond(&window, &text(messages::SAVE.message()));
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()), None);
@@ -614,7 +614,7 @@ fn inhibited() {
         services.held() == [held.clone()]
     });
     assert_eq!(services.inhibited(), std::slice::from_ref(&held));
-    let directory = scratch("inhibited-");
+    let directory = atomos_testkit::directory!();
     saved_at(&window, &directory.path().join("letter.pdf"));
     until("the session lets it go", || services.held().is_empty());
     act(&window, "win.rotate-right", None);
@@ -659,7 +659,7 @@ fn draft_pages(directory: &Path) -> usize {
 /// document saved, the draft is gone.
 fn drafted() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-");
+    let root = atomos_testkit::directory!();
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
     let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
@@ -691,7 +691,7 @@ fn drafted() {
     drafted_until("the draft holds the third page", &directory, || {
         draft_pages(&directory) == 3
     });
-    let saved = scratch("draft-saved-");
+    let saved = atomos_testkit::directory!();
     saved_at(&window, &saved.path().join("letter.pdf"));
     window.destroy();
     again.finish();
@@ -703,7 +703,7 @@ fn drafted() {
 /// empty, and the draft is left as it is until the document changes.
 fn draft_unreadable() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-unreadable-");
+    let root = atomos_testkit::directory!();
     std::fs::write(root.path().join(draft::INDEX), b"no draft at all\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().to_owned());
@@ -726,7 +726,7 @@ fn draft_unreadable() {
 /// and saved all the same.
 fn draft_unwritable() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-unwritable-");
+    let root = atomos_testkit::directory!();
     let blocking = root.path().join("file");
     std::fs::write(&blocking, b"not a directory\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -749,7 +749,7 @@ fn draft_unwritable() {
 /// the document, and the draft keeps them.
 fn changed_while_restoring() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-restoring-");
+    let root = atomos_testkit::directory!();
     let directory = root.path().join("draft");
     let first = Scanning::at(service.socket()).drafting_in(directory.clone());
     let window = Window::new(&registered(), &fresh_settings(), first.clone());
@@ -777,7 +777,7 @@ fn changed_while_restoring() {
 /// A draft whose worker has ended answers nothing: the window opens empty.
 fn draft_ended() {
     let service = ScanService::serving(Script::one_scanner());
-    let root = scratch("draft-ended-");
+    let root = atomos_testkit::directory!();
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().join("draft"));
     scanning.finish();
     let window = Window::new(&registered(), &fresh_settings(), scanning);

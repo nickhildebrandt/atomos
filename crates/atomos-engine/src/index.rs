@@ -1336,10 +1336,7 @@ mod tests {
         );
         // Its table kept, it is read from there all the same, and there is
         // no download to mark used under a hash that is none.
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-index-unhashed-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let kept = Cache::at(directory.path()).expect("a cache");
         let unhashed = Index {
             xz_sha256: "no-sha256".to_owned(),
@@ -1395,10 +1392,7 @@ mod tests {
             unread.is_err_and(|error| error.to_string().starts_with("http://x/dists/trixie/main/"))
         );
         // Kept in the store by its hash: read from there, nothing fetched.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-index-kept-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let root = temporary.path();
         let cache = Cache::at(root).expect("a cache");
         let index = index_of(&named, 10);

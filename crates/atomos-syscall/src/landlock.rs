@@ -266,7 +266,10 @@ mod tests {
     /// not handle. Oracle: landlock(7), "path beneath" rules.
     #[test]
     fn a_thread_confined_to_one_hierarchy_writes_beneath_it_alone() {
-        let place = tempfile::tempdir().expect("a directory");
+        let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let granted = place.path().join("granted");
         let beside = place.path().join("beside");
         std::fs::create_dir_all(granted.join("deeper")).expect("made");
@@ -319,7 +322,10 @@ mod tests {
             scoped: Scope::empty(),
         })
         .expect("made");
-        let place = tempfile::tempdir().expect("a directory");
+        let place = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let directory = std::fs::File::open(place.path()).expect("opened");
         assert_eq!(
             landlock_add_path_beneath(&ruleset, AccessFs::from_bits_retain(1 << 40), &directory),

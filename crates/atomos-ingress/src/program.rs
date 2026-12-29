@@ -1071,7 +1071,7 @@ mod tests {
 
     #[test]
     fn a_load_takes_away_what_was_pinned_and_pins_the_program() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["load"], &context, &mut kernel);
@@ -1085,7 +1085,7 @@ mod tests {
 
     #[test]
     fn a_load_that_fails_says_so_and_fails_its_unit() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for refusing in ["unload", "load"] {
             let mut kernel = Stand {
@@ -1110,7 +1110,7 @@ mod tests {
 
     #[test]
     fn an_unload_takes_every_pin_away() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand {
             links: BTreeMap::from([(3, 3)]),
@@ -1129,7 +1129,7 @@ mod tests {
 
     #[test]
     fn a_network_and_its_vlan_share_their_port_s_link() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["attach", "1:lan=early,storm"], &context, &mut kernel);
@@ -1180,7 +1180,7 @@ mod tests {
 
     #[test]
     fn a_network_made_again_on_another_port_leaves_the_old_one() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The VLAN was on the port 9, which went with its card; the link
         // pinned for it runs nowhere.
@@ -1205,7 +1205,7 @@ mod tests {
 
     #[test]
     fn a_port_whose_link_runs_nowhere_is_linked_anew() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The card went and came back at the same index: the pin is the
         // gone card's link. Its driver runs no program: the kernel's.
@@ -1227,7 +1227,7 @@ mod tests {
 
     #[test]
     fn a_network_on_a_bond_and_its_vlan_are_judged_on_the_bond_s_cards() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // The bond's own network: on the card it holds, and on the one its
         // binding names that it holds not yet -- never on the bond, where a
@@ -1285,7 +1285,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-219. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_card_that_appears_is_judged_for_every_network_on_its_bond() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // eth2, at 6, not the bond's yet: both networks entered for it, each
         // under its VLAN, and the program linked on it -- whatever else of
@@ -1343,7 +1343,7 @@ mod tests {
         // no card by the socket and ends with a status of its own, on which
         // systemd starts the unit again; eth1's unit, run then, still finds
         // eth1 and not the card that has its address.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let eth1 = context.interfaces.join("eth1").join("bonding_slave");
         std::fs::create_dir(&eth1).expect("held by the bond");
@@ -1394,7 +1394,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-219. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_card_s_unit_that_stops_takes_what_it_judged_with_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // eth2 there, its unit stopped: its networks' entries for it go, and
         // its link with them; another network's entry for the card, and so
@@ -1462,7 +1462,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_network_s_start_leaves_an_entry_only_where_a_card_s_unit_owns_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // eth3, at 10, inside a bond's taking with eth1's address.
         being_taken(&context, "eth3", 10, "52:54:00:00:00:01");
@@ -1515,7 +1515,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_network_s_stop_leaves_an_entry_only_where_a_card_s_unit_owns_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         std::os::unix::fs::symlink("../bond", context.interfaces.join("eth1").join("master"))
             .expect("eth1's bond");
@@ -1653,7 +1653,7 @@ mod tests {
     #[test]
     fn a_network_s_start_and_stop_leave_a_card_s_entries_at_every_step_of_its_bond_s_taking() {
         for (step, laid) in pictures() {
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             let context = machine(root.path());
             // eth1 the bond's whole, as the kernel leaves a card it holds.
             let eth1 = context.interfaces.join("eth1");
@@ -1697,7 +1697,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-222. Technique: syntax. Oracle: specification.
     #[test]
     fn a_network_s_unit_is_told_carded_alone_and_once_beside_its_attachment() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let bonded = "3:bond+52:54:00:00:00:02=early";
         for words in [
@@ -1732,7 +1732,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-221. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_card_s_run_the_kernel_refuses_is_said_once_stated_and_done() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let stated = context.cards.join("bond-2");
         for refusing in ["entries", "remove", "enter", "linked", "link", "unlink"] {
@@ -1826,7 +1826,7 @@ mod tests {
     /// Verifies: REQ-FIREWALL-219. Technique: syntax. Oracle: specification.
     #[test]
     fn a_card_asked_wrongly_is_said_and_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let refused = |words: &[&str]| {
             let mut kernel = Stand::default();
@@ -1883,7 +1883,7 @@ mod tests {
 
     #[test]
     fn a_network_not_protected_says_why_and_fails_its_unit() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // Each says the network's interface and why, with the cause under
         // it: the cause's own words, as its error says them.
@@ -1955,7 +1955,7 @@ mod tests {
 
     #[test]
     fn a_detach_that_fails_says_what_stays() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for refusing in ["entries", "remove", "linked", "unlink"] {
             let mut kernel = Stand {
@@ -1987,7 +1987,7 @@ mod tests {
 
     #[test]
     fn what_is_asked_wrongly_is_said_and_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for words in [
             &[][..],

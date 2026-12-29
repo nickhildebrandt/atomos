@@ -26,7 +26,7 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::proptest;
 
-use common::{Workspace, copied};
+use common::copied;
 
 /// `atomos doc show -p <project>` with `arguments`: whether it succeeded,
 /// what it answered and what it said.
@@ -141,18 +141,18 @@ fn the_same_project_gives_the_same_model_to_the_byte() {
 /// one input.
 #[test]
 fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
-    let (name, path) = example_projects().into_iter().next().expect("an example");
-    let at = Workspace::new(&format!("doc-title-{name}"));
-    copied(&path, &at);
-    let file = at.join(atomos_config::project::FILE);
+    let (_, path) = example_projects().into_iter().next().expect("an example");
+    let at = atomos_testkit::directory!();
+    copied(&path, at.path());
+    let file = at.path().join(atomos_config::project::FILE);
     let written = std::fs::read_to_string(&file).expect("the project");
-    let before = atomos_doc_model::read(&model(&at, &[])).expect("the model");
+    let before = atomos_doc_model::read(&model(at.path(), &[])).expect("the model");
     let title = written
         .lines()
         .find(|line| line.starts_with("title: "))
         .expect("the project writes its title");
     std::fs::write(&file, written.replace(title, "title: Another title")).expect("written");
-    let after = atomos_doc_model::read(&model(&at, &[])).expect("the model");
+    let after = atomos_doc_model::read(&model(at.path(), &[])).expect("the model");
     assert_ne!(
         before.design_digest().expect("a digest"),
         after.design_digest().expect("a digest")
@@ -241,9 +241,9 @@ fn a_part_whose_source_is_absent_is_not_in_the_model_and_nothing_names_its_absen
         !text.contains("software_inventory"),
         "{name}: the model names the part"
     );
-    let at = Workspace::new("doc-bill");
+    let at = atomos_testkit::directory!();
     let machine = "gw01";
-    let bill = bill(&at, machine);
+    let bill = bill(at.path(), machine);
     let with = model(&path, &["--bill", bill.to_str().expect("UTF-8")]);
     assert_eq!(violations(&with), Vec::<String>::new());
     let value: atomos_json::Value = atomos_json::from_slice(&with).expect("JSON");
@@ -273,12 +273,12 @@ fn a_bill_of_no_machine_of_the_project_or_a_second_bill_of_one_is_refused() {
         .into_iter()
         .find(|(name, _)| name == "office")
         .expect("the office example");
-    let at = Workspace::new("doc-foreign-bill");
-    let foreign = bill(&at, "elsewhere");
+    let at = atomos_testkit::directory!();
+    let foreign = bill(at.path(), "elsewhere");
     let (succeeded, answered, said) = shown(&path, &["--bill", foreign.to_str().expect("UTF-8")]);
     assert!(!succeeded && answered.is_empty(), "{said}");
     assert!(said.contains("no machine of the project"), "{said}");
-    let own = bill(&at, "gw01");
+    let own = bill(at.path(), "gw01");
     let twice = own.to_str().expect("UTF-8");
     let (succeeded, _, said) = shown(&path, &["--bill", twice, "--bill", twice]);
     assert!(!succeeded, "{said}");
@@ -294,13 +294,13 @@ fn a_file_that_is_no_bill_or_a_bill_of_no_image_is_refused() {
         .into_iter()
         .find(|(name, _)| name == "office")
         .expect("the office example");
-    let at = Workspace::new("doc-no-bill");
-    let other = at.join("other.json");
+    let at = atomos_testkit::directory!();
+    let other = at.path().join("other.json");
     std::fs::write(&other, b"{}").expect("the file");
     let (succeeded, answered, said) = shown(&path, &["--bill", other.to_str().expect("UTF-8")]);
     assert!(!succeeded && answered.is_empty(), "{said}");
     assert!(said.contains("other.json: no bill of materials"), "{said}");
-    let bill = bill(&at, "gw01");
+    let bill = bill(at.path(), "gw01");
     let mut value: atomos_json::Value =
         atomos_json::from_slice(&std::fs::read(&bill).expect("the bill")).expect("JSON");
     let removed = value["metadata"]
@@ -360,11 +360,11 @@ fn an_administrator_s_name_and_mail_are_nowhere_in_the_model() {
         .into_iter()
         .find(|(name, _)| name == "office")
         .expect("the office example");
-    let at = Workspace::new("doc-administrator");
-    let project = at.join("office");
+    let at = atomos_testkit::directory!();
+    let project = at.path().join("office");
     copied(&path, &project);
     common::administrator::admitted_at(
-        &common::administrator_key(&at),
+        &common::administrator_key(at.path()),
         project.as_os_str(),
         common::PHRASE,
     );
@@ -410,16 +410,16 @@ proptest! {
             .into_iter()
             .find(|(name, _)| name == "office")
             .expect("the office example");
-        let at = Workspace::new("doc-canary");
-        copied(&path, &at);
-        let project = at.join(atomos_config::project::FILE);
+        let at = atomos_testkit::directory!();
+        copied(&path, at.path());
+        let project = at.path().join(atomos_config::project::FILE);
         let written = std::fs::read_to_string(&project).expect("the project");
         std::fs::write(
             &project,
             written.replacen("description: The Berlin office", &format!("description: {canary}"), 1),
         )
         .expect("written");
-        let machine = at.join("gw01.atomos.yaml");
+        let machine = at.path().join("gw01.atomos.yaml");
         let written = std::fs::read_to_string(&machine).expect("the machine");
         let accounts = "users:\n  - name: nick\n";
         let because = "    because: the office has no machine that holds backups yet;";
@@ -435,7 +435,7 @@ proptest! {
                 .replacen(because, &format!("    because: {canary} says the office has no machine that holds backups yet;"), 1),
         )
         .expect("written");
-        let model = String::from_utf8(model(&at, &[])).expect("UTF-8");
+        let model = String::from_utf8(model(at.path(), &[])).expect("UTF-8");
         proptest::prop_assert!(!model.contains(&canary), "{}", canary);
         proptest::prop_assert!(model.contains("account-1"));
     }

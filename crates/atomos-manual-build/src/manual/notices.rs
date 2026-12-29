@@ -166,7 +166,7 @@ mod tests {
     fn every_file_mdbook_builds_into_a_book_set_up_as_the_manual_is_named_on_its_page() {
         // A book of mdBook's, its fonts left out as the manual's theme does;
         // every file built held to the manual's own page.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("src")).expect("made");
         std::fs::create_dir_all(root.join("theme/fonts")).expect("made");
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn atomos_s_are_its_pages_the_sheets_book_toml_adds_and_an_empty_theme_file() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         for (path, content) in [
             ("src/index.md", "# Home\n"),

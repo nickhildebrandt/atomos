@@ -1924,10 +1924,7 @@ mod tests {
 
     #[test]
     fn the_scripts_are_written_executable_and_written_over() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-scripts-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path().join("probe");
         for _ in 0..2 {
             scripts(&directory).expect("written");
@@ -1945,10 +1942,7 @@ mod tests {
 
     #[test]
     fn scripts_that_cannot_be_written_say_where() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-scripts-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path().join("probe");
         std::fs::create_dir_all(directory.join("bound")).expect("a directory in the way");
         let why = scripts(&directory).expect_err("not written");
@@ -2451,7 +2445,7 @@ exec sleep 600
         held: atomos_testkit::run::Kept,
         /// Where the prober's scripts are written, and what Kea says before
         /// its log is open.
-        scratch: tempfile::TempDir,
+        scratch: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Lab {
@@ -2459,10 +2453,7 @@ exec sleep 600
         fn started() -> Self {
             use std::io::BufRead as _;
 
-            let scratch = tempfile::Builder::new()
-                .prefix("atomos-forgotten-leases-")
-                .tempdir()
-                .expect("a directory of the test's own");
+            let scratch = atomos_testkit::directory!();
             let written = scratch.path().join("run");
             std::fs::create_dir(&written).expect("a directory for the scripts");
             for (name, script) in [("bound", super::BOUND), ("handed.sh", super::HANDED_TO)] {

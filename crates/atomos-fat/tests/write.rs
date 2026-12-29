@@ -9,7 +9,6 @@
 //! some firmware mounts and others do not, and that is not a fault worth finding
 //! on a machine.
 
-use std::io::Write as _;
 use std::path::Path;
 
 use atomos_fat::boot::Sector as Size;
@@ -30,22 +29,28 @@ const WHOLE: u32 = u32::MAX;
 /// An image on disk, for the tools that read one, removed when it goes out of
 /// scope — including when an assertion fails, because a volume is 768 MiB and
 /// a test that leaves one behind per failure fills a disk.
-struct Written(tempfile::NamedTempFile);
+struct Written {
+    /// The test's directory the image lies in.
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
+    /// The image.
+    path: std::path::PathBuf,
+}
 
 impl std::ops::Deref for Written {
     type Target = Path;
     fn deref(&self) -> &Path {
-        self.0.path()
+        &self.path
     }
 }
 
 fn image_file(name: &str, image: &[u8]) -> Written {
-    let mut file = tempfile::Builder::new()
-        .prefix(&format!("atomos-fat-{name}-"))
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a writable file");
-    file.write_all(image).expect("written");
-    Written(file)
+    let directory = atomos_testkit::directory!();
+    let path = directory.path().join(format!("atomos-fat-{name}.img"));
+    std::fs::write(&path, image).expect("written");
+    Written {
+        _directory: directory,
+        path,
+    }
 }
 
 /// The pinned mtools program `arguments[0]`, asked with the rest: what it

@@ -58,10 +58,7 @@ mod tests {
     /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn an_account_is_locked_where_no_password_opens_its_entry() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-testd-shadow-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let shadow = temporary.path().join("shadow");
         std::fs::write(
             &shadow,

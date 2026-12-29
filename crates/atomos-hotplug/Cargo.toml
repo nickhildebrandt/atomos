@@ -46,9 +46,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # The latch held to any order of logind's signals (§7).
 proptest = { workspace = true }
-# A test's directory, a machine's sysfs laid in it, removed when the test
-# ends (§5d rule 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

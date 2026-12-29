@@ -1087,6 +1087,7 @@ pub(crate) mod tests {
     use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
+    use atomos_syscall_process::temporary::TemporaryDirectory;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1325,14 +1326,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A directory of the test's own, gone when the test is.
-    pub(crate) fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-cryptography-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// OpenSSL's own client to `port`, `keeping` its session in `session`
     /// (`-sess_out` keeps the one it is given, `-sess_in` offers the one
     /// kept): whether the connection was resumed, as it says (`Reused` or
@@ -1434,7 +1427,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_server_whose_root_is_trusted_is_answered_and_any_other_refused() {
-        let temporary = directory("trusted");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at, &[]);
@@ -1478,7 +1472,8 @@ pub(crate) mod tests {
     /// `protocol_version`.
     #[test]
     fn a_server_that_speaks_nothing_newer_than_tls_1_2_is_refused_but_by_its_exception() {
-        let temporary = directory("old");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let root = at.join("root.crt");
@@ -1543,7 +1538,8 @@ pub(crate) mod tests {
             assert!(!why.to_string().contains("project's file"), "{why}");
             return;
         }
-        let temporary = directory("building");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let rsa = rsa_certificate(at, "registry.test");
@@ -1591,7 +1587,8 @@ pub(crate) mod tests {
     /// feeds. Oracle: `s_server -www`'s page, and the refusal's words.
     #[test]
     fn a_server_atomos_approves_is_asked_as_approved_for_its_need_alone() {
-        let temporary = directory("approved");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "github.com");
         let server = Server::start(at, &["-groups", "X25519"]);
@@ -1628,7 +1625,8 @@ pub(crate) mod tests {
     /// offered and what the two shared.
     #[test]
     fn a_foreign_server_agrees_a_post_quantum_exchange_or_only_what_its_exception_allows() {
-        let temporary = directory("groups");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let root = at.join("root.crt");
@@ -1910,7 +1908,8 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&client)
         );
-        let temporary = directory("said");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let client = Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the root"))
@@ -1962,7 +1961,8 @@ pub(crate) mod tests {
         // One root in the file, one root held: nothing of where OpenSSL was
         // built to look -- Debian's `/usr/lib/ssl/cert.pem` holds the whole
         // bundle -- beside it.
-        let temporary = directory("only");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let mut store = rooted(temporary.path());
         let client =
             Client::trusting(|| Ok(store.clone()), &super::Exceptions::none()).expect("a client");
@@ -1979,7 +1979,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_store_that_yields_no_root_is_refused_naming_it() {
-        let temporary = directory("yields");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         let refused = |contents: &str| {
             std::fs::write(at.join("roots.pem"), contents).expect("a file");
@@ -2164,13 +2165,15 @@ pub(crate) mod tests {
             );
             return;
         }
-        let temporary = directory("hashed-alone");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let roots = at.join("roots");
         hashed_directory(&roots, &[&at.join("root.crt")]);
         let server = Server::start(at, &[]);
-        let elsewhere = directory("hashed-alone-elsewhere");
+        let elsewhere = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         certificates(elsewhere.path(), "registry.test");
         let other = Server::start(elsewhere.path(), &[]);
         let port = server.port().to_string();
@@ -2196,7 +2199,8 @@ pub(crate) mod tests {
     /// Oracle: OpenSSL's lookup of a hashed directory.
     #[test]
     fn a_directory_without_a_hashed_root_is_refused_naming_it() {
-        let temporary = directory("unhashed");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let root = std::fs::read(at.join("root.crt")).expect("the root");
@@ -2250,7 +2254,8 @@ pub(crate) mod tests {
             assert!(answered(None, "registry.test", port).is_ok());
             return;
         }
-        let temporary = directory("variable");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at, &[]);
@@ -2284,12 +2289,14 @@ pub(crate) mod tests {
             );
             return;
         }
-        let temporary = directory("only");
+        let temporary = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at, &[]);
         let port = server.port().to_string();
-        let elsewhere = directory("only-elsewhere");
+        let elsewhere = TemporaryDirectory::for_test(option_env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         certificates(elsewhere.path(), "registry.test");
         let root = at.join("root.crt");
         let other = elsewhere.path().join("root.crt");

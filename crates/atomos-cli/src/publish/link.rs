@@ -121,7 +121,7 @@ mod tests {
     /// Verifies: REQ-UPDATE-219. Technique: boundary. Oracle: specification.
     #[test]
     fn a_part_is_handed_from_where_the_machine_asks_and_never_past_its_end() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let store = Store::at(
             directory.path().join("published"),
             std::time::Duration::ZERO,

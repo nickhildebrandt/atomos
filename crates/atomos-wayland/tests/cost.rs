@@ -115,7 +115,7 @@ fn in_the_child() -> bool {
 /// clients make in the child, its start and end included, by `strace -f
 /// -c`'s summary.
 fn traced(test: &str, name: &str, connected: usize, turns: u32) -> BTreeMap<String, u64> {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let summary = directory.path().join("summary");
     let this = std::env::current_exe().expect("this test");
     let counted = format!("trace={}", CALLS.join(","));

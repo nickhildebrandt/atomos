@@ -134,7 +134,7 @@ struct Place {
     /// The test's own directory: the dataset's key and its mount point on
     /// a machine with ZFS, the place itself elsewhere. Removed after the
     /// dataset is destroyed.
-    _own: tempfile::TempDir,
+    _own: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Place {
@@ -144,10 +144,7 @@ impl Place {
     /// own, whether the machine has ZFS or not -- the variable alone says
     /// where a load may write, and a test never picks a pool itself.
     fn made(encrypted: bool, properties: &[(&str, &str)]) -> Self {
-        let own = tempfile::Builder::new()
-            .prefix("atomos-openzfs-defects-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let own = atomos_testkit::directory!();
         let Some(parent) = std::env::var_os(BELOW) else {
             return Self {
                 dataset: None,

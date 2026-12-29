@@ -8,7 +8,6 @@ use atomos_config::expectations::{
     Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, Origin, UDF_SIGNATURES,
     UDISKS_PACKAGE, Why, blocklist, graphics_device_rules, udisks_declared, udisks_mount_options,
 };
-use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
 use super::common::projects::alone;
@@ -311,25 +310,25 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     );
 
     let router = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: private
-                vlan: 130
-                range: 192.168.10.0/24
-              - name: wan
-                internet: exposed
-        "},
-        indoc! {"
-            vault:
-              unlock: passphrase
-            networks:
-              - network: private
-                role: provider
-              - network: wan
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    vlan: 130\n",
+            "    range: 192.168.10.0/24\n",
+            "  - name: wan\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: wan\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
     );
     let claim = router
         .iter()
@@ -620,10 +619,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command's answer");
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-cmdline-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("cmdline");
     let image = format!(
         "atomos.upper_size=50% {} roothash=00 systemd.gpt_auto=0\n",
@@ -695,10 +691,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command's answer");
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-snakeoil-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let asked = || {
         let out = atomos_testkit::run::pinned(&argv[0])
@@ -851,10 +844,7 @@ fn pids_against(units: &[(&str, &str, &str, &str, &str)]) -> (bool, String) {
     let Check::CommandSucceeds { argv } = root_in_its_own_pids().check else {
         panic!("a script");
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-own-pids-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let written = at.join("units");
     std::fs::create_dir(&written).expect("made");
@@ -1078,10 +1068,7 @@ fn script_against(
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-script-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     for (name, text) in fakes {
         atomos_testkit::executable::write(temporary.path().join(name), text, 0o755);
     }
@@ -1201,10 +1188,7 @@ fn processes_saying(
 #[test]
 fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_row() {
     let id = "hardening:apparmor/every_process_profiled";
-    let groups = tempfile::Builder::new()
-        .prefix("atomos-groups-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory for the control groups");
+    let groups = atomos_testkit::directory!();
     let groups = groups.path();
     let fakes = processes_saying(
         groups,

@@ -33,7 +33,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::Utc;
 use proptest::prelude::*;
 
-use common::{Node, created, member_name, opened, scratch, tar_at, tree};
+use common::{Node, created, member_name, opened, tar_at, tree};
 
 /// The names the archives of duplicates draw from: two at the top, two in
 /// one folder.
@@ -154,7 +154,7 @@ proptest! {
         names in proptest::collection::btree_set("[a-d]{1,3}(/[a-d]{1,3}){0,2}", 1..6),
         zip in any::<bool>(),
     ) {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let source = root.path().join("in");
         let mut written = BTreeSet::new();
         for name in &names {
@@ -218,7 +218,7 @@ proptest! {
             1..10,
         ),
     ) {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let path = root.path().join("appended.tar");
         let headers: Vec<_> = members
             .iter()
@@ -273,7 +273,7 @@ proptest! {
         // The destination and the folder beside it, both in a folder of
         // their own in the root: the climb of two from the destination's
         // top lands in the root, which the oracle sees too.
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         let within = root.path().join("within");
         let outside = within.join("outside");
         let out = within.join("out");

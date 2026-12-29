@@ -4,7 +4,6 @@
 //! and recursive copies.
 
 use atomos_config::error::Error;
-use indoc::indoc;
 
 use super::expect_unreadable;
 use crate::common::projects::alone;
@@ -526,12 +525,12 @@ fn an_absolute_source_without_a_mode_is_refused() {
 fn a_recursive_copy_must_answer_the_dot_file_question() {
     // No default, because both answers are wrong often enough: leaving them
     // out drops an .htaccess silently, taking them along ships a .git.
-    let source = indoc! {"
-        files:
-          - from: ./site
-            to: /srv/site
-            recursive: true
-    "};
+    let source = concat!(
+        "files:\n",
+        "  - from: ./site\n",
+        "    to: /srv/site\n",
+        "    recursive: true\n",
+    );
     let Error::Invalid(invalid) = alone(source).expect_err("no answer given") else {
         panic!("expected a validation error");
     };
@@ -544,12 +543,12 @@ fn a_recursive_copy_must_answer_the_dot_file_question() {
 fn answering_the_dot_file_question_without_recursing_is_refused() {
     // One file is one file; there is nothing for the answer to decide, and a
     // field that does nothing reads as though it does.
-    let source = indoc! {"
-        files:
-          - from: ./motd
-            to: /etc/motd
-            dot_files: true
-    "};
+    let source = concat!(
+        "files:\n",
+        "  - from: ./motd\n",
+        "    to: /etc/motd\n",
+        "    dot_files: true\n",
+    );
     let Error::Invalid(invalid) = alone(source).expect_err("nothing to decide") else {
         panic!("expected a validation error");
     };

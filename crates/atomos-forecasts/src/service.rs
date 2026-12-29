@@ -936,7 +936,7 @@ mod tests {
 
     #[test]
     fn a_304_with_nothing_held_is_no_forecast_waits_its_lifetime_and_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = Said::default();
         let service = service(directory.path(), nowhere(), &said);
         assert!(format!("{service:?}").starts_with("Service { cache: Cache"));
@@ -973,7 +973,7 @@ mod tests {
 
     #[test]
     fn a_cache_that_cannot_be_swept_is_said_and_the_service_serves_on() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = Said::default();
         let gone = directory.path().join("gone");
         let unswept = service(&gone, nowhere(), &said);
@@ -1087,7 +1087,7 @@ mod tests {
 
     #[test]
     fn the_hour_s_list_of_cells_asked_is_bounded_and_past_it_too_many() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = Said::default();
         let service = service(directory.path(), nowhere(), &said);
         // Two users, each asked for thirty cells: the hour's list full.
@@ -1144,7 +1144,7 @@ mod tests {
 
     #[test]
     fn waits_past_the_bound_lose_the_soonest_over() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = Said::default();
         let cache = Cache::new(
             directory.path().to_owned(),
@@ -1199,7 +1199,7 @@ mod tests {
                 ..Document::default()
             },
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let said = Said::default();
         let url = published.url(path);
         let fetcher = Fetcher::new(

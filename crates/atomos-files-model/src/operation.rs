@@ -1816,11 +1816,15 @@ mod tests {
 
     /// A folder of the test's own holding a file of each name in `names`,
     /// its content its name, and the folder open.
-    fn folder_of(names: &[&str]) -> (tempfile::TempDir, OwnedFd) {
+    fn folder_of(
+        names: &[&str],
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        OwnedFd,
+    ) {
         // The system's temporary folder: cargo sets CARGO_TARGET_TMPDIR for
         // integration tests only, and these trees hold a few bytes.
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let folder = atomos_testkit::directory!();
         for name in names {
             std::fs::write(folder.path().join(name), name)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

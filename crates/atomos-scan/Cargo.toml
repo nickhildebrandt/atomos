@@ -85,9 +85,6 @@ atomos-archive = { workspace = true }
 atomos-testkit = { workspace = true }
 # Property tests of the readers (§7: every parser boundary).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [build-dependencies]
 # The reduced form's epoch, worked out from the source that makes it (§13,

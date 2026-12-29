@@ -84,11 +84,11 @@ fn namespaces() -> Result<(), String> {
 }
 
 /// A directory of the test's own, and in it a directory to mount on.
-fn mount_point() -> (tempfile::TempDir, std::path::PathBuf) {
-    let directory = tempfile::Builder::new()
-        .prefix("mounts-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+fn mount_point() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::path::PathBuf,
+) {
+    let directory = atomos_testkit::directory!();
     let point = directory.path().join("point");
     std::fs::create_dir(&point).expect("made");
     (directory, point)

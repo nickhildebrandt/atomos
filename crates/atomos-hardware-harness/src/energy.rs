@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn the_package_s_counter_is_read_with_its_range() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path(PACKAGE)).expect("laid out");
         machine

@@ -34,9 +34,6 @@ atomos-json = { workspace = true }
 # directory (§5d rule 31) and the programs it runs.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # The fuzz targets' way in (`Connection::greeted_on`), a connection greeted

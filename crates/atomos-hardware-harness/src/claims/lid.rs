@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn closing_the_lid_sleeps_the_machine_and_it_wakes_at_its_alarm() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked(
             &machine,
@@ -797,7 +797,7 @@ mod tests {
                 ),
             ),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = holding(directory.path(), "/dev/input/event23");
             let world = World::new(
                 &machine,
@@ -838,7 +838,7 @@ mod tests {
             );
         }
         // A recorder that could not begin leaves the resume unsplit, said.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let world = World::new(
             &machine,
@@ -913,7 +913,7 @@ mod tests {
 
     #[test]
     fn the_closing_is_split_into_its_phases_beside_the_resume() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         // The image's own slice of the people's sessions.
         std::fs::create_dir_all(machine.path("/usr/lib/systemd/system")).expect("laid out");
@@ -982,7 +982,7 @@ mod tests {
 
     #[test]
     fn a_slow_closing_s_own_part_is_measured_and_said_and_judged_by_no_bound_yet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked_tracing(&machine, 0, |world| {
             let mut tracing = Tracing::of(&world.sleeps, (false, false));
@@ -1016,7 +1016,7 @@ mod tests {
     fn a_closing_the_kernel_or_the_recorder_did_not_record_is_said_unsplit() {
         // A machine for each ask: the kernel's count of sleeps stays where
         // a sleep left it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = |name: &str| holding(&directory.path().join(name), "/dev/input/event23");
         let record = asked_tracing(&machine("1"), 0, |world| {
             let mut tracing = Tracing::of(&world.sleeps, (false, false));
@@ -1055,7 +1055,7 @@ mod tests {
     fn a_slow_closing_keeps_its_trace_for_root_alone_or_says_why_it_could_not() {
         // A machine for each ask: the kernel's count of sleeps stays where
         // a sleep left it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = |name: &str| holding(&directory.path().join(name), "/dev/input/event23");
         // No directory of the harness's own: the trace cannot be kept.
         let record = asked_tracing(&machine("4"), 1, |world| {
@@ -1113,7 +1113,7 @@ mod tests {
 
     #[test]
     fn a_sleep_counted_only_after_the_harness_runs_again_is_placed_by_the_clock() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let mut world = World::new(
             &machine,
@@ -1141,7 +1141,7 @@ mod tests {
 
     #[test]
     fn logind_that_sleeps_only_after_its_holdoff_still_has_an_alarm_to_wake_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         // The world's logind asserts that it never sleeps after the alarm.
         let record = asked(
@@ -1167,7 +1167,7 @@ mod tests {
 
     #[test]
     fn an_alarm_nearer_than_the_holdoff_when_the_lid_is_to_close_closes_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let mut world = World::new(
             &machine,
@@ -1193,7 +1193,7 @@ mod tests {
 
     #[test]
     fn a_slow_resume_fails_the_claim() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked(
             &machine,
@@ -1216,7 +1216,7 @@ mod tests {
 
     #[test]
     fn a_lid_logind_never_holds_or_never_acts_on_fails_and_clears_the_alarm() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event9");
         let record = asked(&machine, Logind::Ignores, (false, false), Some("input42"));
         assert_eq!(record.verdict, Verdict::Failed);
@@ -1224,7 +1224,7 @@ mod tests {
             record.evidence.last().map(String::as_str),
             Some("logind did not open the lid's /dev/input/event23 within 30s")
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked(&machine, Logind::Ignores, (false, false), Some("input42"));
         assert_eq!(record.verdict, Verdict::Failed);
@@ -1240,7 +1240,7 @@ mod tests {
 
     #[test]
     fn a_lid_that_cannot_be_made_named_closed_or_opened_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked(&machine, Logind::Ignores, (false, false), None);
         assert_eq!(record.verdict, Verdict::Failed);
@@ -1256,7 +1256,7 @@ mod tests {
             "{:?}",
             record.evidence
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let record = asked(
             &machine,
@@ -1319,7 +1319,7 @@ mod tests {
                 Ok(self.0.borrow_mut().take().expect("once"))
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         let world = Rc::new(RefCell::new(World::new(
             &machine,
@@ -1353,7 +1353,7 @@ mod tests {
 
     #[test]
     fn the_claim_without_uinput_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let record = super::run(&Machine::under(directory.path()), &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
         assert!(
@@ -1365,7 +1365,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_its_counts_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         std::fs::remove_file(machine.path("/sys/power/suspend_stats/fail")).expect("removed");
         let record = asked(&machine, Logind::Ignores, (false, false), Some("input42"));
@@ -1380,7 +1380,7 @@ mod tests {
 
     #[test]
     fn a_compositor_lost_in_the_sleep_fails_the_claim() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = holding(directory.path(), "/dev/input/event23");
         std::fs::create_dir_all(machine.path("/proc/2999")).expect("laid out");
         std::os::unix::fs::symlink(crate::session::COMPOSITOR, machine.path("/proc/2999/exe"))

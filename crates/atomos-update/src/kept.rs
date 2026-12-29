@@ -495,7 +495,7 @@ mod tests {
     /// Technique: partition -- each reading, and a refusal.
     #[test]
     fn an_anchor_left_reads_back_as_it_was() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for reading in [Reading::Undefined, Reading::Begun(7), Reading::Counted(9)] {
             left_anchor(directory.path(), &Ok(reading)).expect("left");
             let text = std::fs::read_to_string(directory.path().join(ANCHOR_READING)).ok();
@@ -547,7 +547,7 @@ mod tests {
     /// partition -- every reason there is no record.
     #[test]
     fn each_reason_the_record_holds_no_day_is_left_under_its_own_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for (lost, file) in [
             (Lost::Absent, ABSENT),
             (Lost::Empty, UNWRITTEN),

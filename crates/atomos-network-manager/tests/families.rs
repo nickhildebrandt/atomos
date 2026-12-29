@@ -478,7 +478,7 @@ fn announcements_are_read_and_an_overrun_said() {
             );
             batch
         });
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("batch");
         std::fs::write(&path, batch).expect("the batch");
         ip(&["-batch", path.to_str().expect("a path")]);

@@ -567,9 +567,7 @@ fn a_transcript_runs_where_its_reader_is_after_atomos_init() {
     // The reader's project after `atomos init`: an administrator, the
     // vault, the keys -- which the listing does not show, and what the
     // program says depends on.
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let home = directory.path().join("home");
     std::fs::create_dir(&home).expect("a home");
     let project = prepared("get-started/first-image", directory.path(), &home);
@@ -601,9 +599,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     // The tutorial's project is what `atomos init` writes in a directory of
     // its name, apart from the administrator it lists, which is each reader's
     // own: the listing goes stale the moment init writes another file.
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let project = directory.path().join("first-image");
     std::fs::create_dir(&project).expect("the project's directory");
     let arguments = [
@@ -649,9 +645,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
 #[test]
 #[should_panic(expected = "is a link, and a listing holds files alone")]
 fn a_listing_that_holds_a_link_is_refused() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let listing = directory.path().join("listing");
     std::fs::create_dir(&listing).expect("made");
     std::os::unix::fs::symlink("/", listing.join("root")).expect("linked");

@@ -32,9 +32,6 @@ atomos-testkit = { workspace = true }
 # Any text read without a panic, and a record read back as itself (§7); the
 # afl target is fuzz/targets/read_time_status.rs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

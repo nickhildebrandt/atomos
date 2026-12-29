@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
-use indoc::indoc;
 
 use super::common::claims::claims_on;
 use super::common::projects::on;
@@ -24,40 +23,40 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
     // reaches the world too. A device whose key is written has no file of
     // its own to join with, and nothing is claimed of it here.
     let mut config = with_its_tunnel(
-        indoc! {"
-            domain: office.example.com
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                range: 10.99.0.0/24
-                wireguard:
-                  peers:
-                    - name: sensor-hall
-                      address: 10.99.0.2
-                      key: generate
-                    - name: roaming
-                      address: 10.99.0.3
-                      key: generate
-                      tunnel: full
-                    - name: camera
-                      address: 10.99.0.4
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            firewall:
-              routes:
-                - from: vpn
-                  to: uplink
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: office.example.com\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: sensor-hall\n",
+            "          address: 10.99.0.2\n",
+            "          key: generate\n",
+            "        - name: roaming\n",
+            "          address: 10.99.0.3\n",
+            "          key: generate\n",
+            "          tunnel: full\n",
+            "        - name: camera\n",
+            "          address: 10.99.0.4\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "firewall:\n",
+            "  routes:\n",
+            "    - from: vpn\n",
+            "      to: uplink\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     // The key the build made, as the build puts it beside `generate`.
     config.wireguard[0].peers.value[0].made =
@@ -118,30 +117,30 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
     // Beside a wire, the machine and its one peer fill a /30: no address
     // is left that nobody holds, and so nothing is asked of one.
     let claims = claims_on(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                vlan: 10
-                range: 10.99.0.0/30
-                wireguard:
-                  peers:
-                    - name: phone
-                      address: 10.99.0.2
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    vlan: 10\n",
+            "    range: 10.99.0.0/30\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: phone\n",
+            "          address: 10.99.0.2\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let ids: BTreeSet<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
     assert!(ids.contains("wireguard:answered_for/vpn/phone"), "{ids:?}");
@@ -155,36 +154,36 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
 fn wireguard_under_a_vault_a_tpm_opens_is_built_as_under_any_other() {
     // An installation whose vault its TPM opens at boot (decision 0258):
     // the keyring gives the interface its key as under any other way.
-    let blocks = indoc! {"
-        domain: home.arpa
-        networks:
-          - name: uplink
-            internet: exposed
-          - name: vpn
-            range: 10.99.0.0/24
-            wireguard:
-              peers:
-                - name: sensor-hall
-                  address: 10.99.0.2
-                  key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-          - name: lan
-            vlan: 10
-            range: 192.168.10.0/24
-            dhcp: 192.168.10.100-192.168.10.200
-    "};
-    let source = indoc! {"
-        target: installation
-        networks:
-          - network: uplink
-          - network: vpn
-            role: provider
-          - network: lan
-            role: provider
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: tpm
-    "};
+    let blocks = concat!(
+        "domain: home.arpa\n",
+        "networks:\n",
+        "  - name: uplink\n",
+        "    internet: exposed\n",
+        "  - name: vpn\n",
+        "    range: 10.99.0.0/24\n",
+        "    wireguard:\n",
+        "      peers:\n",
+        "        - name: sensor-hall\n",
+        "          address: 10.99.0.2\n",
+        "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        "  - name: lan\n",
+        "    vlan: 10\n",
+        "    range: 192.168.10.0/24\n",
+        "    dhcp: 192.168.10.100-192.168.10.200\n",
+    );
+    let source = concat!(
+        "target: installation\n",
+        "networks:\n",
+        "  - network: uplink\n",
+        "  - network: vpn\n",
+        "    role: provider\n",
+        "  - network: lan\n",
+        "    role: provider\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: tpm\n",
+    );
     let claims = claims_on(blocks, source);
     let named = |id: &str| claims.iter().any(|claim| claim.id == id);
     // Its own claims, and those about the network it makes, as every other
@@ -211,33 +210,33 @@ fn wireguard_under_a_vault_a_tpm_opens_is_built_as_under_any_other() {
 #[test]
 fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     let config = with_its_tunnel(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                range: 10.99.0.0/24
-                wireguard:
-                  port: 51821
-                  peers:
-                    - name: sensor-hall
-                      address: 10.99.0.2
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            users:
-              - name: nick
-                service: false
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      port: 51821\n",
+            "      peers:\n",
+            "        - name: sensor-hall\n",
+            "          address: 10.99.0.2\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let claims = derive(&config);
     assert_eq!(
@@ -320,16 +319,16 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         )
     };
-    let source = indoc! {"
-        networks:
-          - network: uplink
-          - network: vpn
-            role: provider
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
+    let source = concat!(
+        "networks:\n",
+        "  - network: uplink\n",
+        "  - network: vpn\n",
+        "    role: provider\n",
+        "dns:\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "vault:\n",
+        "  unlock: passphrase\n",
+    );
     let claims = derive(&with_its_tunnel(&blocks("10.99.0.0/24", ""), source));
     let claim = claims
         .iter()
@@ -403,43 +402,43 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
     // fail to listen at all rather than listen where nobody looks, and the
     // office's would be the tunnel the break took down.
     let config = with_its_tunnel(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                range: 10.99.0.0/24
-                wireguard:
-                  port: 51820
-                  peers:
-                    - name: sensor-hall
-                      address: 10.99.0.2
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-              - name: office
-                range: 10.98.0.0/24
-                wireguard:
-                  port: 51821
-                  peers:
-                    - name: laptop
-                      address: 10.98.0.2
-                      key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-              - network: office
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            users:
-              - name: nick
-                service: false
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      port: 51820\n",
+            "      peers:\n",
+            "        - name: sensor-hall\n",
+            "          address: 10.99.0.2\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "  - name: office\n",
+            "    range: 10.98.0.0/24\n",
+            "    wireguard:\n",
+            "      port: 51821\n",
+            "      peers:\n",
+            "        - name: laptop\n",
+            "          address: 10.98.0.2\n",
+            "          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "  - network: office\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let claims = derive(&config);
     let listens = claims
@@ -462,35 +461,35 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
     // Not the machine's, not a peer's, and not one the pool hands out: the
     // lowest left.
     let config = with_its_tunnel(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: office
-                vlan: 10
-                range: 192.168.10.0/24
-                dhcp: 192.168.10.5-192.168.10.200
-                wireguard:
-                  peers:
-                    - name: branch-office
-                      address: 192.168.10.2
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: office
-                role: provider
-                address: 192.168.10.1
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            users:
-              - name: nick
-                service: false
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: office\n",
+            "    vlan: 10\n",
+            "    range: 192.168.10.0/24\n",
+            "    dhcp: 192.168.10.5-192.168.10.200\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: branch-office\n",
+            "          address: 192.168.10.2\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: office\n",
+            "    role: provider\n",
+            "    address: 192.168.10.1\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let claims = derive(&config);
     let Check::AnswersFor {
@@ -505,33 +504,33 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
 #[test]
 fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     let config = with_its_tunnel(
-        indoc! {"
-            domain: home.arpa
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: headquarters
-                vlan: 10
-                range: 192.168.10.0/24
-                wireguard:
-                  peers:
-                    - name: branch-office
-                      address: 192.168.10.201
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: headquarters
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            users:
-              - name: nick
-                service: false
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: headquarters\n",
+            "    vlan: 10\n",
+            "    range: 192.168.10.0/24\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: branch-office\n",
+            "          address: 192.168.10.201\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: headquarters\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: nick\n",
+            "    service: false\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let claims = derive(&config);
     // Every question is the tunnel's, beside the wire, of the name the
@@ -614,29 +613,29 @@ fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
     // its peers reached over the network the internet reaches into -- so the
     // reflector's discovery toward one is judged (decision 0284).
     let claims = claims_on(
-        indoc! {"
-            domain: office.example.com
-            networks:
-              - name: uplink
-                internet: exposed
-              - name: vpn
-                range: 10.99.0.0/24
-                wireguard:
-                  peers:
-                    - name: camera
-                      address: 10.99.0.4
-                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-        "},
-        indoc! {"
-            networks:
-              - network: uplink
-              - network: vpn
-                role: provider
-            dns:
-              upstream: [9.9.9.9, 149.112.112.112]
-            vault:
-              unlock: passphrase
-        "},
+        concat!(
+            "domain: office.example.com\n",
+            "networks:\n",
+            "  - name: uplink\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      peers:\n",
+            "        - name: camera\n",
+            "          address: 10.99.0.4\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: uplink\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
     );
     let Check::WiresEncrypted(declared) =
         check_of(&claims, atomos_config::expectations::traffic::CLAIM)

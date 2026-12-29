@@ -13,7 +13,7 @@ use atomos_microphones::choice::Unavailable;
 
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, closed, drawn_and_named,
-    fresh_settings, opened, opened_with, part, places, provider, said, scratch, streaming, until,
+    fresh_settings, opened, opened_with, part, places, provider, said, streaming, until,
 };
 
 /// The tests of this module.
@@ -53,7 +53,7 @@ pub(crate) fn devices_tests() -> Vec<Test> {
 /// camera is found shows without it, and the code read is forgotten, so
 /// that nothing copies or opens what a camera gone read.
 fn code_gone_with_its_camera() {
-    let root = scratch("code-gone-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     settings
         .set_string(keys::CAPTURE_MODE, "qr-detection")
@@ -83,7 +83,7 @@ fn code_gone_with_its_camera() {
 /// A camera whose source is not `pipewiresrc` -- it takes no
 /// `client-name` -- streams all the same.
 fn foreign() {
-    let root = scratch("foreign-");
+    let root = atomos_testkit::directory!();
     let camera = Plugged {
         sends: Sends::Foreign,
         ..Plugged::camera("foreign", "Foreign Camera")
@@ -97,7 +97,7 @@ fn foreign() {
 /// No camera, then one plugged in, a second beside it, the shown one
 /// unplugged and the last one too.
 fn plugged() {
-    let root = scratch("plugged-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[]);
     until("no camera is listed", || window.state() == State::Absent);
     let switch: gtk::Button = part(&window, "switch_button");
@@ -127,7 +127,7 @@ fn plugged() {
 /// The switch shows the cameras in the model's order, front first, and
 /// the settings keep the one shown.
 fn switched() {
-    let root = scratch("switched-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = opened_with(
         places(root.path()),
@@ -157,7 +157,7 @@ fn switched() {
 /// mirrored, and at the bottom right the button that opens the menu of the
 /// cameras in place of the switch two cameras have, as a person sees them.
 fn menu_drawn() {
-    let root = scratch("menu-drawn-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT, BACK, USB]);
     assert_eq!(window.current().as_deref(), Some(FRONT.name));
     let menu: gtk::MenuButton = part(&window, "camera_button");
@@ -171,7 +171,7 @@ fn menu_drawn() {
 /// The back camera, mounted a quarter turn, switched to: shown upright and
 /// not mirrored, as a person sees it.
 fn turned_drawn() {
-    let root = scratch("turned-drawn-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT, BACK]);
     act(&window, "win.switch-camera", None);
     streaming(&window);
@@ -184,7 +184,7 @@ fn turned_drawn() {
 
 /// The camera last shown is shown again, not the front one.
 fn last() {
-    let root = scratch("last-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     settings
         .set_string(keys::LAST_CAMERA, USB.name)

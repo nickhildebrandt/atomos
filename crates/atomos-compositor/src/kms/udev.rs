@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_battery_s_events_never_wake_the_compositor_and_a_card_s_wake_it_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = SocketAddrUnix::new(directory.path().join("udev")).expect("short");
         let reader = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
         net::bind(&reader, &path).expect("bound");
@@ -298,7 +298,7 @@ mod tests {
             &mut Vec::new()
         ));
         // A descriptor that is no socket ends the reading, nothing said.
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         assert!(!hot_plugged(
             &file,
             (226, 0),

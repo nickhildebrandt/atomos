@@ -18,9 +18,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until;
 use atomos_desktop_testkit::{conformance, layout, picture};
 
-use super::{
-    descendants, dialog, dismissed, golden, made, opened, pictured, registered, said, scratch,
-};
+use super::{descendants, dialog, dismissed, golden, made, opened, pictured, registered, said};
 
 /// The tests of this module.
 pub(crate) fn interaction_tests() -> Vec<Test> {
@@ -79,7 +77,7 @@ fn conforms() {
     let window = super::window();
     assert_eq!(checked(&window), Vec::<String>::new());
     window.destroy();
-    let root = scratch("conforms-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -119,7 +117,7 @@ fn narrowest() {
     narrowest_of(&window, "empty");
     widest_of(&window, "empty");
     window.destroy();
-    let root = scratch("narrowest-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -169,7 +167,7 @@ fn widest_of(window: &Window, topic: &str) {
 /// operations indicator, so that the window is laid out alike on a slow
 /// machine; the indicator's own mode is the conformance's.
 fn every_language() {
-    let root = scratch("languages-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let archive = || {
         let window = pictured();
@@ -200,7 +198,7 @@ fn every_language() {
 /// which no line break can part, wider than the window; the test kit's
 /// own test holds that a toast too wide is said.
 fn any_toast() {
-    let root = scratch("toast-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);

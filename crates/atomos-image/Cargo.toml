@@ -61,13 +61,13 @@ atomos-pools-model = { workspace = true }
 # setxattr(2), as setfattr and getfattr do: the attributes the reference
 # squashfs is made of and both trees are unpacked with.
 atomos-syscall = { workspace = true }
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

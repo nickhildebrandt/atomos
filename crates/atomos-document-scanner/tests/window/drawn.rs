@@ -32,7 +32,7 @@ use super::service::{
 };
 use super::{
     act, alert, chooser_answered, dialog_of, dismissed, drained, golden, idle, opened, registered,
-    respond, said, scratch, select, text,
+    respond, said, select, text,
 };
 
 /// The tests of this module.
@@ -205,7 +205,7 @@ fn replace_question() {
         .settings()
         .set_string(settings::keys::SAVE_FORMAT, "image/png")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let directory = scratch("replace-drawn-");
+    let directory = atomos_testkit::directory!();
     let chosen = directory.path().join("letter.png");
     let first = export::indexed(&chosen, 0, 2);
     assert_eq!(first, directory.path().join("letter-1.png"));

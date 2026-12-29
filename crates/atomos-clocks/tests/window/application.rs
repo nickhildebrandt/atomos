@@ -224,7 +224,7 @@ fn version() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_settings() {
-    let empty = crate::scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = program(&[], Some(empty.path()));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");

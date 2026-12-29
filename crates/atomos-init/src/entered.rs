@@ -380,11 +380,8 @@ mod tests {
     }
 
     /// A directory of the test's own.
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-init-entered-")
-            .tempdir()
-            .expect("a directory of the test's own")
+    fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        atomos_testkit::directory!()
     }
 
     /// A console: a pseudo-terminal, its controlling side as a file the

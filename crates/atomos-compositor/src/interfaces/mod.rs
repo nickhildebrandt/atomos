@@ -1102,7 +1102,7 @@ mod tests {
     fn a_bus_that_never_answers_is_given_up_when_the_opening_s_bound_ends() {
         // A stand-in bus: the kernel accepts the connection into its queue,
         // and nothing ever reads or answers it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("bus");
         let _silent = UnixListener::bind(&path).expect("bound");
         let within = Duration::from_millis(200);

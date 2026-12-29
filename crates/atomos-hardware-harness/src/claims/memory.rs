@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn the_session_rests_its_five_minutes_and_every_process_is_accounted_but_the_harness() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         let mut pace = Resting {
             machine: machine.clone(),
@@ -840,7 +840,7 @@ mod tests {
 
     #[test]
     fn the_apps_that_ran_in_a_login_are_said_by_their_units() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         let manager = "/user.slice/user-1000.slice/user@1000.service/app.slice";
         for (pid, unit) in [
@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn a_name_or_group_that_is_not_utf_8_takes_no_process_out_of_the_sum() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         laid(
             &machine,
@@ -983,7 +983,7 @@ mod tests {
 
     #[test]
     fn a_session_that_rested_its_seconds_already_is_read_at_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         machine
             .write("/proc/uptime", "1000.00 50.00\n")
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn a_compositor_that_ends_while_the_session_rests_leaves_the_claim_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         let mut pace = Ending {
             machine: machine.clone(),
@@ -1060,7 +1060,7 @@ mod tests {
 
     #[test]
     fn what_the_machine_does_not_say_is_said_unread_and_never_counted_as_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = a_machine(directory.path());
         std::fs::remove_file(machine.path(HUGE_PAGES)).expect("removed");
         machine
@@ -1227,7 +1227,7 @@ mod tests {
 
     #[test]
     fn a_machine_with_no_session_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc")).expect("laid out");
         let mut pace = Resting {

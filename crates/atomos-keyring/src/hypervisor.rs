@@ -54,11 +54,8 @@ mod tests {
 
     use super::{Missing, NAME, passphrase};
 
-    fn holding(name: &str, value: Option<&[u8]>) -> tempfile::TempDir {
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-keyring-cred-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn holding(value: Option<&[u8]>) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let temporary = atomos_testkit::directory!();
         let path = temporary.path();
         if let Some(value) = value {
             fs::write(path.join(NAME), value).expect("the credential");
@@ -75,7 +72,7 @@ mod tests {
             ("two", b"correct horse\n\n", "correct horse\n"),
             ("inner", b"correct\nhorse", "correct\nhorse"),
         ] {
-            let temporary = holding(name, Some(written));
+            let temporary = holding(Some(written));
             let directory = temporary.path();
             let read = passphrase(Some(directory)).expect("read");
             assert_eq!(read.expose_secret(), expected, "{name}");
@@ -85,7 +82,7 @@ mod tests {
     #[test]
     fn a_missing_credential_says_how_to_pass_one() {
         assert!(matches!(passphrase(None), Err(Missing::NoDirectory)));
-        let temporary = holding("missing", None);
+        let temporary = holding(None);
         let directory = temporary.path();
         let error = passphrase(Some(directory)).expect_err("missing");
         assert!(matches!(error, Missing::NotPassed));
@@ -100,7 +97,7 @@ mod tests {
 
     #[test]
     fn a_credential_that_is_not_text_is_unreadable() {
-        let temporary = holding("binary", Some(b"\xff\xfe"));
+        let temporary = holding(Some(b"\xff\xfe"));
         let directory = temporary.path();
         assert!(matches!(
             passphrase(Some(directory)),
@@ -112,7 +109,7 @@ mod tests {
     fn a_credential_there_but_not_readable_is_unreadable_and_not_missing() {
         // A directory where the file is: there, so not to be passed again,
         // and no passphrase to read.
-        let temporary = holding("directory", None);
+        let temporary = holding(None);
         let directory = temporary.path();
         fs::create_dir(directory.join(NAME)).expect("a directory in its place");
         let error = passphrase(Some(directory)).expect_err("a directory");

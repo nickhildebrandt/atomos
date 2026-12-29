@@ -490,7 +490,7 @@ fn a_channel_hands_over_at_most_its_bound_at_one_dispatch() {
 #[test]
 fn a_descriptor_epoll_cannot_watch_is_refused_and_not_inserted() {
     let event_loop = EventLoop::<()>::new().expect("a loop");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let file = std::fs::File::create(directory.path().join("file")).expect("a file");
     let refused = event_loop
         .handle()

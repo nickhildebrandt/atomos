@@ -125,7 +125,7 @@ fn the_program_links_the_c_library_s_own_parts_journald_s_decompressors_and_open
 #[test]
 fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_was_not_there() {
     // A machine with no camera at all: the claim fails, and says why.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let out = Run::new(PROGRAM)
         .args(["camera", "--root"])
         .args([directory.path()])
@@ -148,7 +148,7 @@ fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_w
 fn a_capture_asked_of_a_laid_out_machine_answers_its_record() {
     // A machine with no display: the capture has nothing to record, and
     // says so; no archive is written.
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let out = Run::new(PROGRAM)
         .args(["capture", "display", "--root"])
         .args([directory.path()])

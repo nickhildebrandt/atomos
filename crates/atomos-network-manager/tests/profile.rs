@@ -502,7 +502,7 @@ fn a_tunnel_s_address_in_a_network_the_plan_declares_is_refused() {
 
 #[test]
 fn a_profile_is_kept_whole_and_readable_by_the_reconciler_alone() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let profiles = Profiles::new(directory.path());
     assert!(profiles.list().unwrap().is_empty());
     profiles.save(&wireguard()).unwrap();
@@ -548,7 +548,7 @@ fn a_profile_is_kept_whole_and_readable_by_the_reconciler_alone() {
 
 #[test]
 fn a_listing_says_a_broken_file_and_passes_over_what_is_no_profile() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let profiles = Profiles::new(directory.path());
     profiles.save(&wired()).unwrap();
     std::fs::write(directory.path().join("1000-00.json"), "{").unwrap();
@@ -575,7 +575,7 @@ fn a_listing_says_a_broken_file_and_passes_over_what_is_no_profile() {
 
 #[test]
 fn the_directory_is_bounded_and_its_failures_named() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let profiles = Profiles::new(directory.path());
     for n in 0..MOST_PROFILES {
         let mut each = wired();

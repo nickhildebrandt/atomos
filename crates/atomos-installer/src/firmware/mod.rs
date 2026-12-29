@@ -78,7 +78,7 @@ mod tests {
         // machine and efivarfs holds its variables (decision 0102).
         // Technique: partition -- no directory, a directory of another
         // filesystem, efivarfs mounted. Oracle: the mount table's type.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("efivars");
         assert_eq!(Firmware::found(&at, &[]), Firmware::Absent);
         std::fs::create_dir(&at).expect("made");
@@ -111,7 +111,7 @@ mod tests {
         // Technique: partition -- the kernel's table naming efivarfs there,
         // no table. Oracle: mountinfo's fields (proc_pid_mountinfo(5)) and
         // the mounts crate's words.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path().join("efivars");
         std::fs::create_dir(&at).expect("made");
         let table = directory.path().join("mountinfo");

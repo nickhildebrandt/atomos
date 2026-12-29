@@ -296,7 +296,10 @@ mod tests {
                 .any(|line| line == format!("mnt_id:\t{}", asked.stx_mnt_id)),
             "{said}"
         );
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let inner = super::statx(CWD, directory.path(), AtFlags::empty(), StatxFlags::MNT_ID)
             .expect("asked");
         assert_eq!(
@@ -308,7 +311,10 @@ mod tests {
 
     #[test]
     fn a_file_s_birth_is_answered_where_its_file_system_keeps_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"").expect("made");
         let asked = super::statx(
@@ -350,7 +356,10 @@ mod tests {
     fn statx_without_syncing_answers_as_stat_does_and_an_anonymous_inode_has_no_type() {
         // AT_STATX_DONT_SYNC answers from the kernel's own copy; for a
         // local file that is the file's status, as stat(2) says it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"bytes").expect("written");
         let file = super::super::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
@@ -384,7 +393,10 @@ mod tests {
 
     #[test]
     fn statx_answers_as_stat_by_name_and_by_descriptor() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"twelve bytes").expect("written");
         let by_name = super::statx(CWD, &path, AtFlags::empty(), StatxFlags::TYPE).expect("asked");
@@ -461,7 +473,10 @@ mod tests {
         // new files beside them. A regular file's access time moves with
         // such a read between them (measurement 0096). Its three times set
         // apart, a field read from another's place is told.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("pipe");
         super::super::mknodat(CWD, &path, FileType::Fifo, Mode::from_raw_mode(0o600), 0)
             .expect("made");
@@ -542,7 +557,10 @@ mod tests {
     /// own, whose size is the length of the target's name.
     #[test]
     fn a_link_followed_answers_its_target_s_status_and_one_not_followed_its_own() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("file");
         std::fs::write(&path, b"Hello, File!\n").expect("written");
         let link = directory.path().join("link");
@@ -563,7 +581,10 @@ mod tests {
     #[test]
     fn statx_refuses_the_reserved_bit_of_its_mask() {
         assert_eq!(linux_raw_sys::general::STATX__RESERVED, 0x8000_0000);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let reserved = StatxFlags::from_bits_retain(linux_raw_sys::general::STATX__RESERVED);
         assert_eq!(
             super::statx(CWD, directory.path(), AtFlags::empty(), reserved),
@@ -573,7 +594,10 @@ mod tests {
 
     #[test]
     fn a_link_is_asked_about_itself_where_it_is_not_followed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let link = directory.path().join("link");
         std::os::unix::fs::symlink("nothing", &link).expect("linked");
         let status = super::statat(CWD, &link, AtFlags::SYMLINK_NOFOLLOW).expect("the link");
@@ -588,7 +612,10 @@ mod tests {
         assert_eq!(proc.f_type, libc::PROC_SUPER_MAGIC);
         let opened = super::super::open("/proc", OFlags::RDONLY, Mode::empty()).expect("opened");
         assert_eq!(super::fstatfs(&opened).expect("asked"), proc);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let room = super::statvfs(directory.path()).expect("asked");
         assert!(
             room.f_frsize > 0 && room.f_blocks >= room.f_bfree && room.f_bfree >= room.f_bavail

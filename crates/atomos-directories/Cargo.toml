@@ -27,9 +27,6 @@ atomos-testkit = { workspace = true }
 # Environments and user-dirs.dirs files drawn from every class the
 # specification and the format name (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

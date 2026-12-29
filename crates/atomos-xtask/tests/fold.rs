@@ -97,16 +97,14 @@ const DRIVERS: [(&str, &str); 4] = [
 
 /// A repository of a test's own, and cargo's script beside it.
 struct Repository {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Repository {
     /// A repository whose first commit holds `files` and the table of
     /// merges.
     fn new(files: &[(&str, &str)]) -> Self {
-        let directory = tempfile::Builder::new()
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let fixture = Self { directory };
         std::fs::create_dir_all(fixture.root()).expect("made");
         atomos_testkit::executable::write(fixture.cargo(), CARGO, 0o755);
@@ -1307,9 +1305,7 @@ fn a_path_is_a_file_s_name_and_a_file_both_sides_added_has_no_base() {
 
 #[test]
 fn outside_a_repository_neither_task_starts() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let inside = directory.path().join("inside");
     std::fs::create_dir_all(&inside).expect("made");
     for arguments in [

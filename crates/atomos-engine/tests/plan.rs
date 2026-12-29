@@ -317,7 +317,7 @@ impl Legacy for AskingsCounted {
 /// and the answers ask nobody again.
 #[test]
 fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
-    let workspace = common::directory("asked-once");
+    let workspace = atomos_testkit::directory!();
     std::fs::write(workspace.path().join("motd"), "hello\n").expect("a file to read");
     let sources = atomos_modulekit::sources::Sources::new(workspace.path());
     let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));

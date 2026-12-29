@@ -19,7 +19,7 @@ use atomos_files_model::conflict::Appendix;
 use atomos_files_model::operation::{self, Bounds};
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
-use common::tree::{scratch, sure};
+use common::tree::sure;
 
 /// How many files: three times the limit, each item once opened.
 const FILES: usize = 3000;
@@ -40,7 +40,7 @@ fn many_files_are_copied_and_moved_within_a_session_s_descriptors() {
             maximum: limit.maximum,
         },
     ));
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let from = root.path().join("from");
     sure(std::fs::create_dir(&from));
     let sources: Vec<PathBuf> = (0..FILES)

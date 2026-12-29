@@ -31,9 +31,7 @@ use atomos_files_model::undo::{
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
-use common::tree::{
-    Node, Shot, laid, lay_out, said, scratch, small_tree, snapshot, sure, tops, writable,
-};
+use common::tree::{Node, Shot, laid, lay_out, said, small_tree, snapshot, sure, tops, writable};
 
 /// The time of every redone trash.
 fn now() -> DateTime {
@@ -128,7 +126,7 @@ fn closed(path: &Path) {
 
 #[test]
 fn a_copy_is_undone_by_deleting_its_copies_and_redone_by_copying_again() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -177,7 +175,7 @@ fn a_copy_is_undone_by_deleting_its_copies_and_redone_by_copying_again() {
 fn a_move_undone_where_something_is_left_at_its_place_keeps_both() {
     // A move across file systems leaves what changed while it ran at the
     // source: the folder's name there is taken when the move is undone.
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -216,7 +214,7 @@ fn a_move_undone_where_something_is_left_at_its_place_keeps_both() {
 
 #[test]
 fn a_move_is_undone_back_to_each_file_s_own_folder_under_its_own_name() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -268,7 +266,7 @@ fn a_move_is_undone_back_to_each_file_s_own_folder_under_its_own_name() {
 
 #[test]
 fn a_move_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -329,7 +327,7 @@ fn a_move_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
 
 #[test]
 fn a_copy_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -373,7 +371,7 @@ fn a_copy_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
 #[test]
 fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_rest() {
     for moving in [false, true] {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         // A copy gives its copies their names a batch of 256 at a time: the
         // first batch is placed before the last fails; a move places each
         // as it goes.
@@ -451,7 +449,7 @@ fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_r
 
 #[test]
 fn a_rename_is_undone_and_redone() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(root.path(), &[("a", Node::File(b"a".to_vec(), 0o644))]);
     let trash = Trash::home(&root.path().join("data"));
     let to = sure(operation::rename(&root.path().join("a"), "b"));
@@ -495,7 +493,7 @@ fn a_rename_is_undone_and_redone() {
 
 #[test]
 fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -574,7 +572,7 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
 
 #[test]
 fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let made = sure(operation::create_folder(root.path(), "New Folder"));
     let record = Record::CreatedFolder(made.clone());
@@ -604,7 +602,7 @@ fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
 
 #[test]
 fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let made = sure(operation::create_folder(root.path(), "New Folder"));
     let record = Record::CreatedFolder(made.clone());
@@ -648,7 +646,7 @@ fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
 
 #[test]
 fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -744,7 +742,7 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
 
 #[test]
 fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -883,7 +881,7 @@ fn a_cancelled_undo_or_redo_keeps_what_remains_where_it_was_and_what_it_did_oppo
 
 #[test]
 fn a_failed_undo_drops_what_it_did_not_reach_and_leaves_the_older_reachable() {
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     lay_out(
         root.path(),
         &[
@@ -1063,7 +1061,7 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_copy_or_move_undone_then_redone_is_as_it_was(tree in small_tree(false), moving in any::<bool>()) {
-        let root = scratch();
+        let root = atomos_testkit::directory!();
         laid(root.path(), &tree, &[]);
         let trash = Trash::home(&root.path().join("data"));
         let tops = tops(root.path(), &tree);
@@ -1118,7 +1116,7 @@ fn a_restore_is_undone_in_one_step_and_redone_by_the_same_swap() {
     // brings the file that was there back from the trash and takes the
     // version's copy away -- to the trash, never deleted for good; the
     // redo swaps them again.
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let record = restored_version(root.path(), &trash);
     let place = root.path().join("home/report.txt");
@@ -1146,7 +1144,7 @@ fn a_restore_s_undo_stopped_between_its_halves_leaves_both_files() {
     // is done and it stays to be undone; stopped between the halves -- the
     // file's entry no longer the trash's to give back --, both files are
     // in the trash, never neither; stopped at the first, both as they were.
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let record = restored_version(root.path(), &trash);
     let place = root.path().join("home/report.txt");
@@ -1174,7 +1172,7 @@ fn a_restore_s_undo_stopped_between_its_halves_leaves_both_files() {
         ]
     );
     // The place no longer the trash's to take: nothing moves.
-    let root = scratch();
+    let root = atomos_testkit::directory!();
     let trash = Trash::home(&root.path().join("data"));
     let record = restored_version(root.path(), &trash);
     closed(&root.path().join("home"));

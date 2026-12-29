@@ -786,7 +786,7 @@ fn a_window_tagged_or_named_after_it_showed_is_kept_as_that_from_then() {
 
 #[test]
 fn the_layouts_are_written_to_the_state_directory_and_read_at_the_next_start() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut world = world_with_a_seat();
     world.session.keep_layouts_in(directory.path());
     let window = window_opened(&mut world, "org.example.Notes", None, None);
@@ -1011,7 +1011,7 @@ fn a_window_given_back_on_the_home_display_keeps_its_own_until_the_person_moves_
 fn a_window_that_changes_at_every_frame_is_written_at_most_once_an_interval() {
     // Measured: how many records a client that tags its window anew at
     // every exchange costs, against the bound of one an interval.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut world = world_with_a_seat();
     // Every record is written after this: the bound counts from here.
     let started = std::time::Instant::now();

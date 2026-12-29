@@ -365,15 +365,18 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000;
 
-    fn fresh() -> (tempfile::TempDir, Throttle) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn fresh() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Throttle,
+    ) {
+        let directory = atomos_testkit::directory!();
         let (throttle, unread) = Throttle::open(&directory.path().join("attempts"), NOW);
         assert!(unread.is_none());
         (directory, throttle)
     }
 
     /// The file as written, which is the daemon's alone to read.
-    fn file(directory: &tempfile::TempDir) -> String {
+    fn file(directory: &atomos_syscall_process::temporary::TemporaryDirectory) -> String {
         use std::os::unix::fs::PermissionsExt as _;
         let path = directory.path().join("attempts");
         let mode = std::fs::metadata(&path)
@@ -486,7 +489,7 @@ mod tests {
         assert_eq!(throttle.failures("ada"), 2);
         throttle.succeeded("ada").expect("written");
         assert_eq!(throttle.failures("ada"), 0);
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("attempts");
         std::fs::write(&path, "unreadable\n").expect("the file");
         let (mut held, _) = Throttle::open(&path, NOW);
@@ -521,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_read_holds_every_account_for_an_hour() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("attempts");
         std::fs::write(&path, "ada 1\n").expect("the file");
         let (mut throttle, unread) = Throttle::open(&path, NOW);
@@ -554,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_failure_that_cannot_be_written_is_said_and_nothing_is_counted() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("gone").join("attempts");
         let (mut throttle, _) = Throttle::open(&missing, NOW);
         let unkept = throttle.begin("ada", NOW).expect_err("no directory");

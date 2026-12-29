@@ -474,8 +474,12 @@ mod tests {
     }
 
     /// A sysroot laid from [`made`], in a directory of its own.
-    fn laid() -> (tempfile::TempDir, std::path::PathBuf, Pin) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn laid() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        std::path::PathBuf,
+        Pin,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("sysroot");
         let made = made();
         let pin = pinned(&made);

@@ -31,6 +31,9 @@ atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's directory, named by its test and removed when it ends, also
+# after a panic (§5d rule 31, D-20261227-1953).
+atomos-syscall-process = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.
@@ -41,10 +44,6 @@ hex = { workspace = true }
 # The reader held to any input and to every truncation of a file, and what
 # an entry says and what a line is let say, held for every input (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket the notification tests are told on, and a journal file
-# cut short after it was opened.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

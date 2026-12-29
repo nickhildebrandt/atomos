@@ -392,10 +392,7 @@ kernel/drivers/net/mii.ko.xz:
     /// path and its cause, one of another form by its reader.
     #[test]
     fn a_table_that_cannot_be_read_is_said_never_read_as_empty() {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-tables-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let families = Families::read(directory.path()).expect("no tables: none matches");
         assert_eq!(
             families.matched("usb:v046DpC31Cd6400dc00dsc00dp00ic03isc01ip01in00"),

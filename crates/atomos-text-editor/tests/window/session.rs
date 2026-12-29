@@ -118,7 +118,7 @@ fn draft_restored() {
 
 /// A closed file is listed by the open popover; forgetting it removes it.
 fn recents() {
-    let scratch = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scratch = atomos_testkit::directory!();
     let window = window();
     let (_, file) = opened(&window, scratch.path(), "recent.txt", b"recent\n");
     let listed = || {

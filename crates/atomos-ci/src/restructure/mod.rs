@@ -751,7 +751,7 @@ pub(crate) mod tests {
     #[test]
     fn the_move_is_planned_and_written_where_it_may_be() {
         let (output, _kept) = Output::kept(false);
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         written(root.path(), WORKSPACE);
         // A climb naming nothing, said by the plan and written root-relative.
         written(
@@ -771,7 +771,7 @@ pub(crate) mod tests {
         ] {
             assert!(carried_out(&Command::Plan(alone), root.path(), &output).is_ok());
         }
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = atomos_testkit::directory!();
         let into = scratch.path().join("after");
         let apply = Command::Apply(BOTH, Some(into.clone()));
         assert!(carried_out(&apply, &root.path().join("crates"), &output).expect("written"));
@@ -839,12 +839,12 @@ pub(crate) mod tests {
     #[test]
     fn the_move_refuses_what_it_cannot_make_exact() {
         let (output, _kept) = Output::kept(false);
-        let nowhere = tempfile::tempdir().expect("a directory");
+        let nowhere = atomos_testkit::directory!();
         assert!(matches!(
             carried_out(&Command::Plan(BOTH), nowhere.path(), &output),
             Err(Error::Workspace(_))
         ));
-        let unmapped = tempfile::tempdir().expect("a directory");
+        let unmapped = atomos_testkit::directory!();
         written(
             unmapped.path(),
             &[("Cargo.toml", "[workspace]\nmembers = []\n")],
@@ -857,7 +857,7 @@ pub(crate) mod tests {
             ),
             Err(Error::Map(_))
         ));
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         written(root.path(), WORKSPACE);
         // A program beside its crate's library keeps its tests. The library
         // names `src/twig/mod.rs` before T makes it, for the leaf `twig.rs`
@@ -897,7 +897,7 @@ pub(crate) mod tests {
             std::fs::read_to_string(&outside).expect("read"),
             "crates/atomos-alpha\n"
         );
-        let broken = tempfile::tempdir().expect("a directory");
+        let broken = atomos_testkit::directory!();
         written(broken.path(), WORKSPACE);
         written(
             broken.path(),
@@ -925,9 +925,9 @@ pub(crate) mod tests {
     #[test]
     fn a_file_outside_is_rewritten_by_the_move_s_maps() {
         let (output, _kept) = Output::kept(false);
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         written(root.path(), WORKSPACE);
-        let outside = tempfile::tempdir().expect("a directory");
+        let outside = atomos_testkit::directory!();
         let brief = outside.path().join("brief.md");
         let kept = outside.path().join("kept.md");
         std::fs::write(

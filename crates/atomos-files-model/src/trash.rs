@@ -927,8 +927,8 @@ mod tests {
     fn an_information_file_that_cannot_be_written_says_why() {
         // The system's temporary folder: cargo sets CARGO_TARGET_TMPDIR for
         // integration tests only, and this file stays empty.
-        let file =
-            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let file = atomos_syscall_process::temporary::unnamed_file()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let path = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file));
         let read_only = std::fs::File::open(path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

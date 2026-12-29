@@ -193,7 +193,7 @@ mod tests {
     /// Verifies: REQ-TIME-38, REQ-TIME-73. Technique: scenario, state-transition. Oracle: specification.
     #[test]
     fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Recording::default();
         let ((first, last, rounds), changes, _) =
@@ -246,7 +246,7 @@ mod tests {
     /// then on is the estimate's, under 10 microseconds -- no offset left
     /// to slew is counted in it.
     fn set_whole_and_then_marked(behind: i64) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let cell = Arc::new(Mutex::new(behind));
         let mut journal = Recording::default();
         let ((), changes, _) = steering(directory.path(), (&cell, EPOCH), || {
@@ -345,7 +345,7 @@ mod tests {
     /// for it, and nothing reads it again on a timer.
     #[test]
     fn a_hypervisor_s_clock_the_kernel_holds_none_of_is_said_not_there_at_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&[], true, directory.path());
         let mut hypervisor = Prepared(VecDeque::from([
             Err(Unread::Unregistered),
@@ -413,7 +413,7 @@ mod tests {
     /// the waiters not told that nothing can set it.
     #[test]
     fn a_hypervisor_s_clock_missed_beside_a_server_leaves_the_clock_to_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], true, directory.path());
         let mut journal = Recording::default();
         synchroniser.hypervisor(
@@ -442,7 +442,7 @@ mod tests {
     /// joins as a source.
     #[test]
     fn the_servers_are_asked_and_measured_while_the_hypervisor_s_clock_is_awaited() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], true, directory.path());
         let mut journal = Recording::default();
@@ -502,7 +502,7 @@ mod tests {
     /// source kept for its return.
     #[test]
     fn a_hypervisor_s_clock_taken_away_is_said_awaited_anew_and_read_once_it_is_back() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], true, directory.path());
         let reading = |second: i64| {
             Ok(Reading {
@@ -559,7 +559,7 @@ mod tests {
     /// longest -- and the round after reads it.
     #[test]
     fn a_round_waits_on_udev_s_naming_of_the_hypervisor_s_clock_and_the_next_reads_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (dev, clocks) = (directory.path().join("dev"), directory.path().join("ptp"));
         std::fs::create_dir(&dev).expect("made");
         std::fs::create_dir_all(clocks.join("ptp0")).expect("made");
@@ -600,7 +600,7 @@ mod tests {
     /// unnamed, awaits it on, and says the wait no second time.
     #[test]
     fn a_round_woken_by_another_name_says_the_wait_for_the_hypervisor_s_clock_no_second_time() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (dev, clocks) = (directory.path().join("dev"), directory.path().join("ptp"));
         std::fs::create_dir(&dev).expect("made");
         std::fs::create_dir_all(clocks.join("ptp0")).expect("made");
@@ -646,7 +646,7 @@ mod tests {
     /// restart past every mend's bound).
     #[test]
     fn a_round_that_misses_the_hypervisor_s_clock_tells_the_waiters_before_it_waits() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let unsettable = directory
             .path()
             .join(atomos_time_record::waiting::UNSETTABLE);
@@ -671,7 +671,7 @@ mod tests {
     /// and withdrawn once a clock is read after all.
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let unsettable = directory
             .path()
             .join(atomos_time_record::waiting::UNSETTABLE);

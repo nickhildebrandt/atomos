@@ -80,9 +80,6 @@ atomos-test-harness = { workspace = true }
 atomos-testkit = { workspace = true }
 # Property tests over supplies, machines and the policy's sequences (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the sysfs tree, the socket and the kept profile.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

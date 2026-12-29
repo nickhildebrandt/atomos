@@ -193,7 +193,7 @@ pub(crate) const QUICK: Patience = Patience {
 pub(crate) struct Served {
     pub(crate) service: Arc<Service>,
     pub(crate) journal: Journal,
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// What a browse finds, as the test changes it.
     pub(crate) instances: Arc<Mutex<Vec<Instance>>>,
 }
@@ -227,9 +227,7 @@ impl Served {
         rights: &str,
         patience: Patience,
     ) -> Self {
-        let directory = tempfile::Builder::new()
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join("printers"), printers).expect("the printers");
         std::fs::write(directory.path().join("rights"), rights).expect("the rights");
         let spool = directory.path().join("jobs");

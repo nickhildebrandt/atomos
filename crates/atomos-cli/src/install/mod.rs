@@ -715,7 +715,7 @@ mod tests {
         // the build where nobody is there to answer. Technique: partition
         // -- every disk a named file, one serial not named, one named a
         // device of characters. Oracle: the file's kind.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("disk.raw");
         std::fs::write(&file, b"a disk").expect("written");
         let settings = atomos_settings::Settings::read(
@@ -743,7 +743,7 @@ mod tests {
         // made its own; one that cannot be made is said (§6). Technique:
         // example, the cache under a file. Oracle: what is said.
         use atomos_installer::installation::FrontEnd as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("a file");
         std::fs::write(&file, b"").expect("written");
         let cache = file.join("cache");
@@ -783,7 +783,7 @@ mod tests {
         // its version keeps as a build's image is. Technique: equivalence
         // partitions -- disks named by any ending, a record that is not
         // there. Oracle: the files beside them, and the refusal's words.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let record = at.join("gw.manifest.json");
         std::fs::write(&record, "{\"packages\": []}").expect("written");
@@ -857,7 +857,7 @@ mod tests {
 
     #[test]
     fn an_image_is_no_machine_to_install_and_is_said_so_before_anything_is_built() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::write(
             at.join(atomos_config::project::FILE),
@@ -953,7 +953,7 @@ mod tests {
     #[test]
     fn an_installation_beside_another_system_is_refused_before_its_build_where_its_disk_is_not_there()
      {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         std::fs::write(
             at.join(atomos_config::project::FILE),
@@ -1017,7 +1017,7 @@ mod tests {
     fn a_finished_build_is_installed_as_it_was_built_and_nothing_is_built() {
         // Root's way: built beforehand by its owner, installed by --image,
         // onto a disk of its own and beside another system.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         for (file, text) in FINISHED {
             std::fs::write(at.join(file), text).expect("written");
@@ -1217,7 +1217,7 @@ mod tests {
         // of the admission's partition -- leaves the first as it was,
         // byte for byte, and the refusal names the second disk and its
         // pool; the second mended, both are written and read back.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let (gw, uki) = a_pool_of_two(at);
         let a_disk = |path: &std::path::Path| {
@@ -1369,7 +1369,7 @@ mod tests {
 
     #[test]
     fn a_selection_that_is_not_this_machine_s_is_said_not_detected_with_what_to_check() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let settings = wired();
         // A bond's sockets each, then a socket of its own, each once.

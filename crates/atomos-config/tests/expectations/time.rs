@@ -292,10 +292,7 @@ fn with_the_time_service(
     process: &str,
     virtualisation: &str,
 ) -> (bool, String) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-time-claims-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let program = at.join("atomos-time");
     let printed = at.join("status.said");
@@ -706,10 +703,7 @@ fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anythi
 /// active throughout; each `sleep` a second passed, counted. Whether it
 /// ended well, what it said, and how many seconds it waited.
 fn mended_after(waited: &str, (reached, queued, ran): (u32, u32, u32)) -> (bool, String, u32) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-time-mend-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let seconds = at.join("seconds");
     std::fs::write(&seconds, "0").expect("written");

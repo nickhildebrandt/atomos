@@ -421,10 +421,7 @@ fn lines_are_echoed_over_tls_by_the_policy_s_handshake() {
 fn openssl_s_client_agrees_the_protocol_and_the_policy_s_tls_with_the_reactor() {
     let acceptor =
         Acceptor::self_certified("reactor.test", &[b"h2", b"http/1.1"]).expect("an acceptor");
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-reactor-oracle-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("root.pem");
     std::fs::write(&root, acceptor.certificate()).expect("the root written");
     let mut config = config(2);

@@ -37,8 +37,11 @@ fn own_pidfd() -> OwnedFd {
 }
 
 /// A directory of processes that says process `pid`'s group file is `text`.
-fn processes(pid: u32, text: &str) -> tempfile::TempDir {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+fn processes(pid: u32, text: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     std::fs::create_dir(directory.path().join(pid.to_string())).expect("the process's");
     std::fs::write(directory.path().join(pid.to_string()).join("cgroup"), text).expect("written");
     directory
@@ -101,7 +104,10 @@ fn a_process_that_ended_is_not_placed_though_its_file_says_where() {
     ));
     // Its file gone, as it goes once it is waited for between the
     // descriptor's number read and the file read: gone, not unreadable.
-    let emptied = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let emptied = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     assert!(matches!(
         placed(&pidfd, 1000, emptied.path()),
         Err(Refusal::Gone)

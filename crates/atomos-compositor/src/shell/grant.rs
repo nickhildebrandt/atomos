@@ -433,8 +433,7 @@ mod tests {
         uid: u32,
         served: Served,
     ) -> (Option<Access>, Option<atomos_journal::Said>) {
-        let processes =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let processes = atomos_testkit::directory!();
         let pid = std::process::id().to_string();
         if let Some(group) = group {
             let own = processes.path().join(&pid);

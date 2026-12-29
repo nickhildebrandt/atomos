@@ -39,7 +39,7 @@ fn main() -> ExitCode {
 /// stop asked, nothing failed; the first process of a PID namespace of its
 /// own, it would otherwise wait for `SIGKILL`.
 fn a_stop_signal_ends_the_service_in_order_and_is_said() {
-    let root = common::directory();
+    let root = atomos_testkit::directory!();
     common::intel_laptop(&root.path().join("sys"));
     // The socket systemd's socket unit hands the service, bound by its
     // path, which an address holds only 107 bytes of (§5d rule 31).

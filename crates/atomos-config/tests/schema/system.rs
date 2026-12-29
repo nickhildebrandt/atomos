@@ -79,10 +79,7 @@ fn a_description_quoted_for_machine_info_reads_back_as_it_was_written() {
     // function both take: its readers -- a shell that sources it among
     // them -- take back what was written, the four characters a shell
     // would act on included.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-machine-info-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path().join("machine-info");
     for written in [
         "Ben's \"lab\" box, $5 a `month` \\o/",

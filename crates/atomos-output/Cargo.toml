@@ -53,9 +53,6 @@ tracing-subscriber = { features = ["registry", "std"], workspace = true }
 atomos-testkit = { workspace = true }
 # Every word of a wrapped line comes back whole, whatever the width.
 proptest = { workspace = true }
-# A timeline's file, in a directory removed when the test ends (§5d rule
-# 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

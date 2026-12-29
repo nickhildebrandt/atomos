@@ -28,10 +28,14 @@ const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 /// A directory of the test's own holding a copy of `examples/` and a home
 /// of the reader's own beside it, and what each of the `commands` of a
 /// transcript shown at `at` did there that is not what it shows.
-fn ran_in_a_copy(at: &str, commands: &[Shown]) -> (tempfile::TempDir, Vec<String>) {
-    let own = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+fn ran_in_a_copy(
+    at: &str,
+    commands: &[Shown],
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Vec<String>,
+) {
+    let own = atomos_testkit::directory!();
     let home = own.path().join("home");
     std::fs::create_dir(&home).expect("a home of the reader's own");
     copied(Path::new(EXAMPLES), &own.path().join("examples"));

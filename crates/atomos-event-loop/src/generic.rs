@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn what_the_kernel_refuses_is_said_with_the_call() {
         let mut poll = Poll::new().expect("a poll");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = std::fs::File::create(directory.path().join("file")).expect("a file");
         // epoll watches no regular file.
         let mut source = Readable::new(file);

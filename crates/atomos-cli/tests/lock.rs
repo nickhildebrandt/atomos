@@ -19,18 +19,19 @@ use std::path::Path;
 use atomos_engine::lock::Lock;
 use atomos_testkit::timeout::Timeout;
 
-use common::Workspace;
-
 /// A project of `machines`, each a machine file saying `machine`.
-fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
-    let at = Workspace::new(&format!("lock-{name}"));
+fn project_saying(
+    machines: &[&str],
+    machine: &str,
+) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let at = atomos_testkit::directory!();
     let listed = machines
         .iter()
         .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
         .collect::<Vec<_>>()
         .concat();
     std::fs::write(
-        at.join("atomos.project.yaml"),
+        at.path().join("atomos.project.yaml"),
         format!(
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n\
              {listed}"
@@ -38,12 +39,12 @@ fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
     )
     .expect("a project");
     for each in machines {
-        std::fs::write(at.join(format!("{each}.atomos.yaml")), machine).expect("a machine");
+        std::fs::write(at.path().join(format!("{each}.atomos.yaml")), machine).expect("a machine");
     }
     // Their choices written, where the machines read at all: a test of one
     // that does not reads it as written.
     if atomos_config::project::image("machine.atomos.yaml", machine).is_ok() {
-        atomos_config::recommended::write(&at).expect("its choices written");
+        atomos_config::recommended::write(at.path()).expect("its choices written");
     }
     at
 }
@@ -79,9 +80,9 @@ fn the_stand_ins_of_the_whole_table_lie_in_a_directory_of_a_bounded_name() {
     let named = common::stand_ins_named(&every);
     assert_eq!(named.len(), "programs-".len() + 16, "{named}");
     assert_ne!(named, common::stand_ins_named(&every[1..]));
-    let at = Workspace::new("lock-stand-ins");
-    let laid = common::stand_ins(&at, &every);
-    assert_eq!(Path::new(&laid), at.join(&named));
+    let at = atomos_testkit::directory!();
+    let laid = common::stand_ins(at.path(), &every);
+    assert_eq!(Path::new(&laid), at.path().join(&named));
     for name in &every {
         assert!(Path::new(&laid).join(name).is_file(), "{name} in {laid}");
     }
@@ -89,13 +90,9 @@ fn the_stand_ins_of_the_whole_table_lie_in_a_directory_of_a_bounded_name() {
 
 #[test]
 fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_read() {
-    let at = project_saying(
-        "none",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
+    let at = project_saying(&["gw"], "users:\n  - name: nick\n    service: false\n");
     let (code, said) = exited_and_said(
-        &at,
+        at.path(),
         &["build", "gw.atomos.yaml", "--locked", "--cache", "cache"],
     );
     assert_eq!(code, Some(1), "{said}");
@@ -105,10 +102,13 @@ fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_re
         "{said}"
     );
     assert!(!said.contains("Read configuration"), "{said}");
-    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
+    assert!(
+        !at.path().join("cache").exists(),
+        "nothing was opened: {said}"
+    );
     // And a record's inputs are the record's: the two are one too many.
     let (code, said) = exited_and_said(
-        &at,
+        at.path(),
         &["build", "--locked", "--from-record", "gw.manifest.json"],
     );
     assert_eq!(code, Some(2), "{said}");
@@ -117,24 +117,20 @@ fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_re
 
 #[test]
 fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
-    let at = project_saying(
-        "unread",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
-    std::fs::write(at.join("atomos.project.lock"), "package vim\n").expect("written");
-    let (code, said) = exited_and_said(&at, &["build", "gw.atomos.yaml", "--cache", "cache"]);
+    let at = project_saying(&["gw"], "users:\n  - name: nick\n    service: false\n");
+    std::fs::write(at.path().join("atomos.project.lock"), "package vim\n").expect("written");
+    let (code, said) = exited_and_said(at.path(), &["build", "gw.atomos.yaml", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("reading the lock list "), "{said}");
     assert!(said.contains("line 1"), "{said}");
-    let (code, said) = exited_and_said(&at, &["lock", "update", "--cache", "cache"]);
+    let (code, said) = exited_and_said(at.path(), &["lock", "update", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains("reading the lock list ") && said.contains("move it away"),
         "{said}"
     );
     assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
+        std::fs::read_to_string(at.path().join("atomos.project.lock")).expect("there"),
         "package vim\n",
         "left as it was"
     );
@@ -143,26 +139,22 @@ fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
 #[test]
 fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
     // No project here.
-    let nowhere = Workspace::new("lock-nowhere");
-    let (code, said) = exited_and_said(&nowhere, &["lock", "update", "--cache", "cache"]);
+    let nowhere = atomos_testkit::directory!();
+    let (code, said) = exited_and_said(nowhere.path(), &["lock", "update", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
-    assert!(!nowhere.join("atomos.project.lock").exists());
+    assert!(!nowhere.path().join("atomos.project.lock").exists());
     // Machines that do not read: the first one's build stops it, and no
     // lock list is written.
-    let at = project_saying("unbuilt", &["gw", "nas"], "users: 3\n");
-    let (code, said) = exited_and_said(&at, &["lock", "update", "--cache", "cache"]);
+    let at = project_saying(&["gw", "nas"], "users: 3\n");
+    let (code, said) = exited_and_said(at.path(), &["lock", "update", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("gw.atomos.yaml"), "{said}");
-    assert!(!at.join("atomos.project.lock").exists(), "{said}");
+    assert!(!at.path().join("atomos.project.lock").exists(), "{said}");
     // One machine whose build stops at its init, before it fetches
     // anything: no lock list either.
-    let alone = project_saying(
-        "alone",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
+    let alone = project_saying(&["gw"], "users:\n  - name: nick\n    service: false\n");
     let programs = common::stand_ins(
-        &alone,
+        alone.path(),
         &[
             "atomos-time",
             "atomos-setup",
@@ -171,7 +163,7 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         ],
     );
     let (code, said) = exited_and_said(
-        &alone,
+        alone.path(),
         &[
             "lock",
             "update",
@@ -186,19 +178,15 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         common::says_whole(&said, &format!("atomos-init is not in {programs}")),
         "{said}"
     );
-    assert!(!alone.join("atomos.project.lock").exists(), "{said}");
+    assert!(!alone.path().join("atomos.project.lock").exists(), "{said}");
 }
 
 #[test]
 fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothing() {
-    let at = project_saying(
-        "held",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
-    common::signing_keys(&at.join("atomos.project.keys/gw"));
+    let at = project_saying(&["gw"], "users:\n  - name: nick\n    service: false\n");
+    common::signing_keys(&at.path().join("atomos.project.keys/gw"));
     let programs = common::stand_ins(
-        &at,
+        at.path(),
         &[
             "atomos-init",
             "atomos-time",
@@ -208,9 +196,13 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
         ],
     );
     // A lock list of nothing: no state of the archive.
-    std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
+    std::fs::write(
+        at.path().join("atomos.project.lock"),
+        Lock::default().text(),
+    )
+    .expect("written");
     let (code, said) = exited_and_said(
-        &at,
+        at.path(),
         &[
             "build",
             "gw.atomos.yaml",
@@ -231,10 +223,10 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
     );
     // Held to it, the build writes nothing back, and places nothing.
     assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
+        std::fs::read_to_string(at.path().join("atomos.project.lock")).expect("there"),
         Lock::default().text()
     );
-    assert!(!at.join("gw.efi").exists(), "{said}");
+    assert!(!at.path().join("gw.efi").exists(), "{said}");
 }
 
 #[test]
@@ -242,18 +234,14 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     // Every build signs (Q-405): a key and a certificate that are not each
     // other's would sign what no firmware believes, so the build stops,
     // naming where they are, and writes nothing.
-    let at = project_saying(
-        "mismatched",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
-    let keys = at.join("atomos.project.keys/gw");
+    let at = project_saying(&["gw"], "users:\n  - name: nick\n    service: false\n");
+    let keys = at.path().join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     let (_, another) =
         atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");
     let programs = common::stand_ins(
-        &at,
+        at.path(),
         &[
             "atomos-init",
             "atomos-time",
@@ -263,7 +251,7 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         ],
     );
     let (code, said) = exited_and_said(
-        &at,
+        at.path(),
         &[
             "build",
             "gw.atomos.yaml",
@@ -281,5 +269,5 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         ),
         "{said}"
     );
-    assert!(!at.join("gw.efi").exists(), "{said}");
+    assert!(!at.path().join("gw.efi").exists(), "{said}");
 }

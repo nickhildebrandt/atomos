@@ -30,7 +30,7 @@ use atomos_files_model::listing::{Entry, Kind};
 use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
-use super::{browser_of, drained, part, said, scratch, window_at};
+use super::{browser_of, drained, part, said, window_at};
 
 /// The tests of this module.
 pub(crate) fn grid_tests() -> Vec<Test> {
@@ -198,8 +198,13 @@ fn held_to_upstream(grid: &gtk::GridView, items: usize, at: &str) {
 
 /// A folder of `count` folders, named `Folder 000` and on, in the grid of
 /// a window with its sidebar, as a person first meets it.
-fn grid_of(count: usize) -> (tempfile::TempDir, Window) {
-    let folder = scratch("grid");
+fn grid_of(
+    count: usize,
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    Window,
+) {
+    let folder = atomos_testkit::directory!();
     for index in 0..count {
         std::fs::create_dir(folder.path().join(format!("Folder {index:03}")))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -293,7 +298,7 @@ fn cell_at_every_icon_size() {
     let name = "A name long enough to need more than the three lines a cell \
                 gives it, even at the largest of the icon sizes, whose cell is \
                 the widest of them all, and so cut short in its middle.txt";
-    let folder = scratch("cell");
+    let folder = atomos_testkit::directory!();
     let path = folder.path().join(name);
     std::fs::write(&path, "x").unwrap_or_else(|error| panic!("{}", said(&error)));
     let entry = Entry {
@@ -430,7 +435,7 @@ fn cell_of_an_icon_sized_alone() {
 fn resized_pixel_by_pixel() {
     const COUNT: usize = 10_000;
     const FOCUSED: u32 = 5_000;
-    let folder = scratch("tenthousand");
+    let folder = atomos_testkit::directory!();
     for index in 0..COUNT {
         std::fs::write(folder.path().join(format!("file {index:05}.txt")), "")
             .unwrap_or_else(|error| panic!("{}", said(&error)));

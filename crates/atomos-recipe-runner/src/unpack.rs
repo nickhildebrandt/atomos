@@ -496,12 +496,12 @@ mod tests {
             expanded_bytes: 100,
             ..Limits::default()
         };
-        let within = tempfile::tempdir().unwrap();
+        let within = atomos_testkit::directory!();
         let release = release_of(&[("a", 60), ("b", 40)]);
         unpack_within("small.tar.gz", release.as_slice(), within.path(), limits).unwrap();
         assert_eq!(std::fs::read(within.path().join("b")).unwrap().len(), 40);
 
-        let past = tempfile::tempdir().unwrap();
+        let past = atomos_testkit::directory!();
         let release = release_of(&[("a", 60), ("b", 41)]);
         let refused =
             unpack_within("bomb.tar.gz", release.as_slice(), past.path(), limits).unwrap_err();
@@ -518,7 +518,7 @@ mod tests {
             "the member past the bound is not laid"
         );
 
-        let one = tempfile::tempdir().unwrap();
+        let one = atomos_testkit::directory!();
         let release = release_of(&[("a", 101)]);
         let refused =
             unpack_within("one.tar.gz", release.as_slice(), one.path(), limits).unwrap_err();

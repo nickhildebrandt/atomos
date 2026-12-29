@@ -91,7 +91,7 @@ fn short_of(found: &atomos_engine::host::Found) -> Vec<String> {
 mod tests {
     #[test]
     fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let there = temporary.path().join("qemu");
         std::fs::write(&there, b"").expect("written");
         let gone = temporary.path().join("swtpm");

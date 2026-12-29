@@ -16,7 +16,7 @@ use atomos_http_agent::policy::EXCHANGE_RATES;
 use atomos_testkit::published::{Document, Published};
 use jiff::civil::date;
 
-use common::{Said, at, directory, fetched, of_day, unsaid};
+use common::{Said, at, fetched, of_day, unsaid};
 
 /// The path the publisher publishes the document at, the ECB's.
 const PATH: &str = "/stats/eurofxref/eurofxref-daily.xml";
@@ -52,7 +52,7 @@ fn publishing(body: Vec<u8>) -> Published {
 /// are older than the newest published, and what it answered kept.
 #[test]
 fn the_ecb_is_asked_only_once_a_newer_day_s_rates_are_published() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     let published = publishing(fetched());
     let fetcher = fetcher(&published);
@@ -116,7 +116,7 @@ fn the_ecb_is_asked_only_once_a_newer_day_s_rates_are_published() {
 /// nothing of the machine or a person, and no redirect followed.
 #[test]
 fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     let published = publishing(fetched());
     renew(
@@ -193,7 +193,7 @@ fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
 /// document of the day held is not kept again.
 #[test]
 fn a_document_of_the_day_held_or_an_earlier_one_is_not_kept() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     cache.keep(&of_day("2026-12-23")).expect("kept");
     let modified = std::fs::metadata(cache.path())
@@ -238,7 +238,7 @@ fn a_document_of_the_day_held_or_an_earlier_one_is_not_kept() {
 /// and rates held of one are not the newest.
 #[test]
 fn no_rates_of_a_day_after_frankfurt_s_are_kept_or_taken_for_the_newest() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     cache.keep(&of_day("2026-12-23")).expect("kept");
     let published = publishing(of_day("2026-12-25"));
@@ -295,7 +295,7 @@ fn no_rates_of_a_day_after_frankfurt_s_are_kept_or_taken_for_the_newest() {
 /// rates held stay, and the failure is its own.
 #[test]
 fn each_failed_fetch_keeps_the_rates_held() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     cache.keep(&of_day("2026-12-23")).expect("kept");
     let now = at("2026-12-24T16:00:00Z");
@@ -386,7 +386,7 @@ fn each_failed_fetch_keeps_the_rates_held() {
 /// document takes its place.
 #[test]
 fn a_held_document_that_does_not_read_is_said_and_replaced() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     std::fs::write(cache.path(), b"<html/>").expect("written");
     let published = publishing(fetched());
@@ -415,7 +415,7 @@ fn a_held_document_that_does_not_read_is_said_and_replaced() {
 /// said -- and the next run says only its own outcome.
 #[test]
 fn a_held_document_that_does_not_read_is_said_once_and_set_aside() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     std::fs::write(cache.path(), b"<html/>").expect("written");
     let published = publishing(Vec::new());
@@ -452,7 +452,7 @@ fn a_held_document_that_does_not_read_is_said_once_and_set_aside() {
 /// Oracle: specification, the lines decision 0369 gives each.
 #[test]
 fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let held = directory.path().to_owned();
     let published = publishing(of_day("2026-12-23"));
     let run = |now: &str| {
@@ -553,7 +553,7 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
 /// fetcher's own faults alone.
 #[test]
 fn the_fetcher_fails_only_for_its_own_fault() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let held = directory.path().to_owned();
     let published = publishing(fetched());
     let run = |cache: Option<std::path::PathBuf>| {

@@ -235,10 +235,7 @@ fn systemd_reads_each_line_as_the_reader_does() {
     // Oracle: the pinned systemd in test mode, which loads units as any
     // user and starts nothing, printing each unit's description and its
     // load state.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-unit-file-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let directory = temporary.path();
     let measured = measured();
     let mut wanted = Vec::new();

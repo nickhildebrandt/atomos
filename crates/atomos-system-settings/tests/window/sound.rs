@@ -26,9 +26,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::daemon::{Daemon, MICROPHONE, SPEAKERS};
 use super::pages::{SHORT, fed};
-use super::{
-    act, descendants, drained, drawn_and_named, nowhere, scratch, texts, until, window_on,
-};
+use super::{act, descendants, drained, drawn_and_named, nowhere, texts, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn sound_tests() -> Vec<Test> {
@@ -82,7 +80,10 @@ pub(crate) fn sound_tests() -> Vec<Test> {
 }
 
 /// Sources whose sound server is `daemon`'s.
-fn served_by(directory: &tempfile::TempDir, daemon: &Daemon) -> Sources {
+fn served_by(
+    directory: &atomos_syscall_process::temporary::TemporaryDirectory,
+    daemon: &Daemon,
+) -> Sources {
     let mut sources = nowhere(directory.path());
     sources.sound = daemon.socket();
     sources
@@ -99,7 +100,7 @@ fn row(window: &Window, group: &str, key: &str) -> Option<Kind> {
 /// volumes, the monitor no input.
 fn devices() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     until("the devices are shown", || {
@@ -146,7 +147,7 @@ fn devices() {
 /// A device that comes is listed, and gone once it goes.
 fn coming_and_going() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(served_by(&directory, &daemon));
     fed(&window, Panel::Sound);
     let listed = |window: &Window| match row(window, "output", "device") {
@@ -175,7 +176,7 @@ fn coming_and_going() {
 /// is said in a toast and warned of in the journal.
 fn changed() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     until("the devices are shown", || {
@@ -250,7 +251,7 @@ fn changed() {
 /// A server without devices: each direction says it has none.
 fn without_devices() {
     let daemon = Daemon::without_devices();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     until("the page says there are no devices", || {
@@ -270,7 +271,7 @@ fn without_devices() {
 fn server_absent() {
     let mut daemon = Daemon::started();
     daemon.stop();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     assert!(
@@ -341,7 +342,10 @@ type Answer = fn(u32, u32) -> Vec<Vec<u8>>;
 )]
 fn scripted(
     answer: fn(u32, u32) -> Vec<Vec<u8>>,
-) -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
+) -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::thread::JoinHandle<()>,
+) {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let listener = UnixListener::bind(place.path().join("native"))
@@ -380,10 +384,14 @@ fn scripted(
 
 /// The Sound page of a window whose sound server is the one at `place`.
 fn page_of(
-    place: &tempfile::TempDir,
+    place: &atomos_syscall_process::temporary::TemporaryDirectory,
     answer: std::time::Duration,
-) -> (Window, Page, tempfile::TempDir) {
-    let directory = scratch("sources-");
+) -> (
+    Window,
+    Page,
+    atomos_syscall_process::temporary::TemporaryDirectory,
+) {
+    let directory = atomos_testkit::directory!();
     let mut sources = nowhere(directory.path());
     sources.sound = place.path().join("native");
     sources.answer = answer;
@@ -469,7 +477,10 @@ fn server_breaking() {
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn resetting() -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
+fn resetting() -> (
+    atomos_syscall_process::temporary::TemporaryDirectory,
+    std::thread::JoinHandle<()>,
+) {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let listener = UnixListener::bind(place.path().join("native"))
@@ -569,7 +580,7 @@ fn server_falling_silent() {
 /// within the deadline.
 fn server_halted() {
     let daemon = Daemon::started();
-    let directory = scratch("sources-");
+    let directory = atomos_testkit::directory!();
     let mut sources = served_by(&directory, &daemon);
     // Room for the state's first reading on a loaded machine, and a
     // deadline the halted server passes well within the tests' bound.

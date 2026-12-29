@@ -392,7 +392,7 @@ mod tests {
     /// Verifies: REQ-TIME-41, REQ-TIME-164. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_marker_made_after_the_watch_wakes_the_waiter_once() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("atomos-time");
         std::fs::create_dir(&directory).expect("made");
         let mut watched = Watched::of(&directory).expect("watched");
@@ -408,7 +408,7 @@ mod tests {
     fn a_directory_made_after_the_watch_and_made_again_is_watched_as_it_comes() {
         // The time service not started yet, then started, stopped -- its
         // runtime directory taken away -- and started again.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("atomos-time");
         let mut watched = Watched::of(&directory).expect("watched");
         for _ in 0..2 {
@@ -425,7 +425,7 @@ mod tests {
     /// Verifies: REQ-TIME-42. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_word_that_nothing_can_set_the_clock_is_read_and_withdrawn() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("atomos-time");
         std::fs::create_dir(&directory).expect("made");
         let mut watched = Watched::of(&directory).expect("watched");
@@ -448,7 +448,7 @@ mod tests {
         // the shared temporary directory -- and the kernel's expiry, due
         // at once but run on its own interrupt, is waited for within a
         // bound, not taken by chance.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("atomos-time");
         std::fs::create_dir(&directory).expect("made");
         let mut watched = Watched::expiring(
@@ -474,7 +474,7 @@ mod tests {
         // clock set) and an empty one's (`EAGAIN`) alike with no count:
         // neither is a failure, and the waiter is armed again. A test
         // cannot set the clock; a timer far off has nothing to read.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut watched = Watched::of(&root.path().join("atomos-time")).expect("watched");
         assert_eq!(watched.rearmed(), Ok(()));
         // Armed again for the far future: it wakes nobody.
@@ -484,7 +484,7 @@ mod tests {
     /// Verifies: REQ-TIME-200. Technique: fault-injection. Oracle: specification.
     #[test]
     fn nothing_is_watched_where_the_runtime_directory_s_parent_is_not() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         assert_eq!(
             Watched::of(&root.path().join("missing").join("atomos-time")).err(),
             Some(Errno::NOENT)

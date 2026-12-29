@@ -1890,7 +1890,7 @@ mod tests {
             claims_of(2, &[false, true], &[1, 0]),
         );
         let one = |claims: &str| {
-            let run = tempfile::tempdir().expect("a run");
+            let run = atomos_testkit::directory!();
             let disks = Disks {
                 claims: claims.to_owned(),
                 one: Some(run.path().to_owned()),
@@ -1904,7 +1904,7 @@ mod tests {
         assert!(matches!(again.get("tests:t0"), Some(Answer::Failed(_))));
         assert_eq!(again.get("tests:t1"), Some(&Answer::Held));
         let own = |claims: &str| {
-            let run = tempfile::tempdir().expect("a run");
+            let run = atomos_testkit::directory!();
             let disks = Disks {
                 claims: claims.to_owned(),
                 ..Disks::default()
@@ -1920,7 +1920,7 @@ mod tests {
     /// as the record reads it (M3.149).
     #[test]
     fn a_world_that_could_not_be_taken_fails_its_test_and_the_next_is_taken() {
-        let run = tempfile::tempdir().expect("a run");
+        let run = atomos_testkit::directory!();
         let disks = Disks {
             claims: claims_of(2, &[], &[0, 1]),
             failing: Some("t0"),
@@ -1950,7 +1950,7 @@ mod tests {
     /// outcomes (the manual's "How a machine is tested").
     #[test]
     fn a_test_that_held_is_broken_by_its_last_check_in_its_world_unless_left_unbroken() {
-        let run = tempfile::tempdir().expect("a run");
+        let run = atomos_testkit::directory!();
         let disks = Disks {
             claims: claims_of(2, &[], &[0, 1]),
             unbroken: BTreeMap::from([("tests:t1".to_owned(), "tests:t1".to_owned())]),
@@ -1979,7 +1979,7 @@ mod tests {
     /// daemon's lines (docs/boot/testd.md).
     #[test]
     fn a_world_restarts_disturbs_and_settles_its_machines_on_their_lines() {
-        let run = tempfile::tempdir().expect("a run");
+        let run = atomos_testkit::directory!();
         let disks = Disks {
             claims: "tests:w\t3\to\tsteps\tact\tact\tact\tcheck\n\
                      tests:w/1\t3\to\trestart\tw.service\n\
@@ -2018,7 +2018,7 @@ mod tests {
             order in Just((0_usize..6).collect::<Vec<_>>()).prop_shuffle(),
         ) {
             let taken = |order: &[usize]| {
-                let run = tempfile::tempdir().expect("a run");
+                let run = atomos_testkit::directory!();
                 let disks = Disks {
                     claims: claims_of(count, &before, order),
                     ..Disks::default()

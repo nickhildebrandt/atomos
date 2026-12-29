@@ -494,7 +494,7 @@ fn started() {
 /// and the journal is told once, naming the place; handed her own
 /// directory, the settings are hers, and nothing is said.
 fn started_on_the_defaults_where_her_settings_are_not_hers() {
-    let directory = tempfile::tempdir().expect("a test's directory");
+    let directory = atomos_testkit::directory!();
     let link = directory.path().join("dconf");
     std::os::unix::fs::symlink(directory.path(), &link).expect("a link");
     let own = atomos_syscall::process::geteuid();

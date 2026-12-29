@@ -286,7 +286,7 @@ const FETCHED: u64 = 64 << 20;
 /// Where the parts are kept across runs: under the target directory, beside
 /// the downloads the other acceptance tests share.
 fn kept_in() -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("debian-parts")
+    atomos_testkit::kept_directory!("debian-parts")
 }
 
 impl Parts {
@@ -559,10 +559,7 @@ fn a_part_kept_for_one_list_of_files_is_not_kept_for_another() {
     // was taken as kept when the guests came to load nine, of the same
     // package, and the five more were never there. A part is the package
     // and the list: a longer list of the same package is fetched again.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-parts-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let listed = |names: &[&str]| -> Vec<(String, String)> {
         names
             .iter()

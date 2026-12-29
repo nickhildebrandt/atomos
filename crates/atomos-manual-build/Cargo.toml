@@ -170,9 +170,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # Every front matter, page and terminology the reader is given, arbitrary.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # Laying the sysroot for real, which needs Debian's archive and GitHub. Off

@@ -112,7 +112,6 @@ dependencies = [
  "gio-unix",
  "glib",
  "proptest",
- "tempfile",
 ]
 
 [[package]]
@@ -122,7 +121,6 @@ dependencies = [
  "atomos-checksum",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -133,10 +131,10 @@ dependencies = [
  "atomos-archive-read",
  "atomos-checksum",
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "flate2",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -185,7 +183,6 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -204,7 +201,6 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -219,7 +215,6 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -243,7 +238,6 @@ dependencies = [
  "bzip2",
  "flate2",
  "proptest",
- "tempfile",
  "zstd",
 ]
 
@@ -253,9 +247,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -295,7 +289,6 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -317,7 +310,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
 ]
 
 [[package]]
@@ -335,7 +327,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -386,7 +377,6 @@ dependencies = [
  "bitflags",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -411,7 +401,6 @@ dependencies = [
  "atomos-text-location",
  "atomos-xml",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -430,7 +419,6 @@ dependencies = [
  "atomos-tree-digest",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -457,7 +445,6 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "sourceview5",
- "tempfile",
  "thiserror",
 ]
 
@@ -474,7 +461,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-version",
- "tempfile",
 ]
 
 [[package]]
@@ -492,7 +478,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -524,7 +509,6 @@ dependencies = [
  "gstreamer-video",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -548,10 +532,10 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-json",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-tsv",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -562,9 +546,9 @@ dependencies = [
  "atomos-cargo",
  "atomos-error",
  "atomos-json",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
  "toml",
 ]
@@ -583,7 +567,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
- "ciborium",
  "hex",
  "proptest",
  "thiserror",
@@ -650,7 +633,6 @@ dependencies = [
  "jobserver",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
  "toml",
 ]
@@ -751,7 +733,6 @@ dependencies = [
  "proptest",
  "pulldown-cmark",
  "serde",
- "tempfile",
  "toml",
 ]
 
@@ -801,7 +782,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -834,7 +814,6 @@ dependencies = [
  "glib",
  "gstreamer",
  "jiff",
- "tempfile",
  "thiserror",
 ]
 
@@ -884,7 +863,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -930,7 +908,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -978,7 +955,6 @@ dependencies = [
  "libadwaita",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
  "wayland-client",
  "xcursor",
@@ -1056,13 +1032,11 @@ dependencies = [
  "atomos-yaml-edit",
  "atomos-zfs-model",
  "hex",
- "indoc",
  "jiff",
  "proc-macro2",
  "proptest",
  "serde",
  "syn 3.0.10",
- "tempfile",
  "thiserror",
 ]
 
@@ -1078,7 +1052,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1119,7 +1092,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1146,7 +1118,6 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
  "vte4",
 ]
@@ -1169,7 +1140,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1199,7 +1169,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
  "tss-esapi",
 ]
@@ -1268,7 +1237,6 @@ dependencies = [
  "bitflags",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1317,7 +1285,6 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1335,13 +1302,13 @@ dependencies = [
  "atomos-palette",
  "atomos-peer",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
  "libadwaita",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1354,7 +1321,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1370,11 +1336,11 @@ dependencies = [
  "atomos-serving",
  "atomos-signer",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-tpm",
  "atomos-version",
  "hex",
- "tempfile",
  "thiserror",
 ]
 
@@ -1437,7 +1403,6 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1494,7 +1459,6 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "png",
- "tempfile",
  "thiserror",
 ]
 
@@ -1537,7 +1501,6 @@ dependencies = [
  "netlink-packet-core",
  "netlink-packet-route",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1651,7 +1614,6 @@ dependencies = [
  "proptest",
  "serde",
  "syn 3.0.10",
- "tempfile",
  "thiserror",
  "tracing",
  "tracing-subscriber",
@@ -1667,9 +1629,9 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1717,10 +1679,10 @@ dependencies = [
  "atomos-json",
  "atomos-monotonic",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-vault",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1736,7 +1698,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1745,7 +1706,7 @@ name = "atomos-example-operation"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
- "tempfile",
+ "atomos-testkit",
  "thiserror",
 ]
 
@@ -1768,7 +1729,6 @@ dependencies = [
  "atomos-xml",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1777,9 +1737,9 @@ name = "atomos-fat"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1813,7 +1773,6 @@ dependencies = [
  "jiff",
  "netlink-packet-core",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1845,7 +1804,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -1867,7 +1825,6 @@ dependencies = [
  "atomos-uri",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -1888,7 +1845,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "png",
- "tempfile",
  "zune-jpeg",
 ]
 
@@ -1930,7 +1886,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -1967,7 +1922,6 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2052,7 +2006,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -2096,7 +2049,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -2133,7 +2085,6 @@ dependencies = [
  "memchr",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -2152,7 +2103,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2162,7 +2112,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
- "httparse",
  "memchr",
  "proptest",
  "thiserror",
@@ -2201,7 +2150,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-uri",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2230,11 +2178,11 @@ dependencies = [
  "atomos-init",
  "atomos-pools-model",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-update-interface",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
  "zstd",
 ]
@@ -2253,10 +2201,10 @@ dependencies = [
  "atomos-picture",
  "atomos-png",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-testkit",
  "flate2",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2274,7 +2222,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2287,7 +2234,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2310,7 +2256,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2335,7 +2280,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2365,7 +2309,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -2399,7 +2342,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2492,10 +2434,10 @@ dependencies = [
  "atomos-error",
  "atomos-programs",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2596,7 +2538,6 @@ dependencies = [
  "atomos-yaml",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -2652,7 +2593,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2679,7 +2619,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2709,7 +2648,6 @@ dependencies = [
  "atomos-version",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -2741,7 +2679,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2795,7 +2732,6 @@ dependencies = [
  "mdbook-preprocessor",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -2843,10 +2779,10 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2908,7 +2844,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-unit-file",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -2994,7 +2929,6 @@ dependencies = [
  "liblzma",
  "proptest",
  "syn 3.0.10",
- "tempfile",
  "thiserror",
  "tracing",
 ]
@@ -3112,7 +3046,6 @@ dependencies = [
  "netlink-packet-route",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -3147,7 +3080,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3179,7 +3111,6 @@ dependencies = [
  "hex",
  "liblzma",
  "proptest",
- "tempfile",
  "thiserror",
  "zstd",
 ]
@@ -3197,7 +3128,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3217,7 +3147,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3268,7 +3197,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
  "tracing",
 ]
@@ -3298,12 +3226,12 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "hex",
  "libc",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3331,7 +3259,6 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
  "tracing",
  "tracing-subscriber",
@@ -3375,11 +3302,11 @@ name = "atomos-pam"
 version = "0.1.0"
 dependencies = [
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "libc",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3394,7 +3321,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
  "unicode-normalization",
 ]
@@ -3406,6 +3332,7 @@ dependencies = [
  "atomos-budget",
  "atomos-error",
  "atomos-pdf-syntax",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "brotli-decompressor",
@@ -3413,7 +3340,6 @@ dependencies = [
  "kurbo",
  "proptest",
  "skrifa",
- "tempfile",
  "thiserror",
 ]
 
@@ -3453,7 +3379,6 @@ dependencies = [
  "hex",
  "png",
  "proptest",
- "tempfile",
  "thiserror",
  "unicode-normalization",
 ]
@@ -3485,7 +3410,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3523,7 +3447,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3549,7 +3472,6 @@ dependencies = [
  "moxcms",
  "png",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3564,7 +3486,6 @@ dependencies = [
  "atomos-testkit",
  "bitflags",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3613,7 +3534,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -3638,9 +3558,9 @@ dependencies = [
  "atomos-error",
  "atomos-pgwire",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3675,7 +3595,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-zfs-model",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3707,7 +3626,6 @@ dependencies = [
  "atomos-version",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3732,7 +3650,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3767,7 +3684,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3778,7 +3694,6 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3800,6 +3715,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-error",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
 ]
@@ -3822,8 +3738,8 @@ dependencies = [
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
- "tempfile",
 ]
 
 [[package]]
@@ -3853,11 +3769,11 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3903,7 +3819,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3922,7 +3837,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3947,7 +3861,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -3964,9 +3877,9 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-recipe",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4000,7 +3913,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -4017,7 +3929,6 @@ dependencies = [
  "atomos-vault",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4043,7 +3954,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4152,6 +4062,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-yaml",
  "hex",
@@ -4160,7 +4071,6 @@ dependencies = [
  "quote",
  "serde",
  "syn 3.0.10",
- "tempfile",
  "thiserror",
 ]
 
@@ -4192,7 +4102,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -4225,7 +4134,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4243,10 +4151,10 @@ dependencies = [
  "atomos-namespace",
  "atomos-peer",
  "atomos-scand",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4280,7 +4188,6 @@ dependencies = [
  "atomos-version",
  "memchr",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4303,7 +4210,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -4319,7 +4225,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4331,7 +4236,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
  "zeroize",
 ]
@@ -4364,7 +4268,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4399,7 +4302,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4418,7 +4320,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4472,7 +4373,6 @@ dependencies = [
  "atomos-wayland-protocols",
  "atomos-wayland-server",
  "proptest",
- "tempfile",
  "thiserror",
  "wayland-client",
 ]
@@ -4494,7 +4394,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4531,7 +4430,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "tempfile",
  "thiserror",
  "wayland-client",
 ]
@@ -4551,7 +4449,6 @@ dependencies = [
  "gio-unix",
  "glib",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4607,7 +4504,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -4667,7 +4563,6 @@ dependencies = [
  "libc",
  "linux-raw-sys",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4675,12 +4570,12 @@ dependencies = [
 name = "atomos-syscall-process"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-testkit",
  "bitflags",
  "libc",
  "linux-raw-sys",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4696,7 +4591,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4708,7 +4602,6 @@ dependencies = [
  "atomos-output",
  "atomos-sysroot",
  "atomos-testkit",
- "tempfile",
 ]
 
 [[package]]
@@ -4724,7 +4617,6 @@ dependencies = [
  "glib-unix",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4745,7 +4637,6 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
- "tempfile",
 ]
 
 [[package]]
@@ -4762,7 +4653,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4796,7 +4686,6 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -4862,6 +4751,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-error",
  "atomos-output",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "proptest",
@@ -4884,11 +4774,11 @@ dependencies = [
  "atomos-modulekit",
  "atomos-program-manifest",
  "atomos-settings",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4907,7 +4797,6 @@ dependencies = [
  "atomos-tpm-model",
  "atomos-vault",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -4986,7 +4875,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5050,7 +4938,6 @@ dependencies = [
  "netlink-packet-core",
  "netlink-packet-route",
  "proptest",
- "tempfile",
  "thiserror",
  "tracing",
 ]
@@ -5079,7 +4966,6 @@ dependencies = [
  "jiff",
  "libadwaita",
  "sourceview5",
- "tempfile",
  "thiserror",
 ]
 
@@ -5094,7 +4980,6 @@ dependencies = [
  "atomos-uri",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -5110,7 +4995,6 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5140,7 +5024,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -5156,7 +5039,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5191,7 +5073,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -5221,7 +5102,6 @@ dependencies = [
  "atomos-journal",
  "atomos-testkit",
  "atomos-version",
- "tempfile",
 ]
 
 [[package]]
@@ -5264,9 +5144,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-dns",
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5278,7 +5158,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-location",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5316,7 +5195,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5347,7 +5225,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5364,7 +5241,6 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -5377,11 +5253,11 @@ dependencies = [
  "atomos-namespace",
  "atomos-recovery",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "jiff",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5417,7 +5293,6 @@ dependencies = [
  "atomos-version",
  "atomos-wake-interface",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5449,7 +5324,6 @@ dependencies = [
  "atomos-wayland-server",
  "hex",
  "proptest",
- "tempfile",
  "thiserror",
  "wayland-client",
  "xkbcommon",
@@ -5462,7 +5336,6 @@ dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
  "atomos-wayland-server",
- "tempfile",
  "thiserror",
  "wayland-backend",
  "wayland-client",
@@ -5474,6 +5347,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-xml",
@@ -5485,7 +5359,6 @@ dependencies = [
  "quote",
  "serde",
  "syn 3.0.10",
- "tempfile",
  "thiserror",
 ]
 
@@ -5498,7 +5371,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
  "wayland-backend",
 ]
@@ -5519,6 +5391,7 @@ dependencies = [
  "atomos-places",
  "atomos-shell-interface",
  "atomos-shell-model",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-weather-model",
@@ -5527,7 +5400,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -5580,7 +5452,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "jobserver",
- "tempfile",
 ]
 
 [[package]]
@@ -5615,7 +5486,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "tempfile",
  "thiserror",
 ]
 
@@ -5626,10 +5496,10 @@ dependencies = [
  "atomos-error",
  "atomos-pools-model",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-sysroot",
  "atomos-testkit",
  "atomos-zfs-model",
- "tempfile",
  "thiserror",
 ]
 
@@ -5830,33 +5700,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ciborium"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42e69ffd6f0917f5c029256a24d0161db17cea3997d185db0d35926308770f0e"
-dependencies = [
- "ciborium-io",
- "ciborium-ll",
- "serde",
-]
-
-[[package]]
-name = "ciborium-io"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05afea1e0a06c9be33d539b876f1ce3692f4afea2cb41f740e7743225ed1c757"
-
-[[package]]
-name = "ciborium-ll"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57663b653d948a338bfb3eeba9bb2fd5fcfaecb9e199e87e1eda4d9e8b240fd9"
-dependencies = [
- "ciborium-io",
- "half",
-]
-
-[[package]]
 name = "clap"
 version = "4.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5962,12 +5805,6 @@ checksum = "01a7799fd6b852db0e61728dde9a204c423b44d689dbd432522543614b490e78"
 dependencies = [
  "cfg-if",
 ]
-
-[[package]]
-name = "crunchy"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-common"
@@ -6899,17 +6736,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "half"
-version = "2.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
-dependencies = [
- "cfg-if",
- "crunchy",
- "zerocopy",
-]
-
-[[package]]
 name = "handlebars"
 version = "6.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6979,12 +6805,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "httparse"
-version = "1.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
-
-[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7017,15 +6837,6 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
-]
-
-[[package]]
-name = "indoc"
-version = "2.0.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79cf5c93f93228cf8efb3ba362535fb11199ac548a09ce117c9b1adc3030d706"
-dependencies = [
- "rustversion",
 ]
 
 [[package]]
@@ -7996,12 +7807,6 @@ dependencies = [
  "linux-raw-sys",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "rustversion"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "scopeguard"

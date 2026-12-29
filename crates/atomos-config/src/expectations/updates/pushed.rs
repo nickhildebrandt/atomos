@@ -640,7 +640,7 @@ mod tests {
     /// by the image's `bash`, Debian's pinned (decision 0077); `systemctl`
     /// and `getent` are the test's own stand-ins, first on its `PATH`.
     fn stick_asked(loaded: &str, account: bool) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         atomos_testkit::executable::write(
             at.join("systemctl"),
@@ -851,7 +851,7 @@ mod tests {
     /// The claim is run by the image's `bash`, and the stand-ins by its
     /// `sh` and `grep`, Debian's pinned (decision 0077).
     fn units_asked(loaded: &[&str]) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let known = at.join("loaded");
         std::fs::write(&known, loaded.join("\n") + "\n").expect("written");
@@ -1077,7 +1077,7 @@ mod tests {
         // the clock set where it can be, unset where it cannot, and a
         // refused reading never taken for either.
         let asked = |settable: bool, status: u8| {
-            let at = tempfile::tempdir().expect("a directory of the test's own");
+            let at = atomos_testkit::directory!();
             let program = at.path().join("atomos-time");
             atomos_testkit::executable::write(
                 &program,
@@ -1130,7 +1130,7 @@ mod tests {
         // said, as the writer would hear it; a clock set asks the writer as
         // before.
         let asked = |status: u8| {
-            let at = tempfile::tempdir().expect("a directory of the test's own");
+            let at = atomos_testkit::directory!();
             let program = at.path().join("atomos-time");
             atomos_testkit::executable::write(
                 &program,
@@ -1330,7 +1330,7 @@ mod tests {
     /// the image's `bash`, Debian's pinned (decision 0077); `stat` is the
     /// test's own stand-in, first on its `PATH`.
     fn reached_asked(said: &str) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         atomos_testkit::executable::write(
             at.join("stat"),
@@ -1374,7 +1374,7 @@ echo '{said}'
         start: u32,
         ended: u8,
     ) -> (Option<i32>, String, String, bool) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let at = directory.path();
         let asked = at.join("asked");
         atomos_testkit::executable::write(
@@ -1630,7 +1630,7 @@ echo '{said}'
         // Under the system's temporary directory, which namespaces see
         // whole, and each socket bound through its descriptor: a socket's
         // address holds 107 bytes.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::create_dir(directory.path().join("atomos-update")).expect("made");
         let run = std::fs::File::open(directory.path()).expect("the directory");
         let at = |name: &str| {

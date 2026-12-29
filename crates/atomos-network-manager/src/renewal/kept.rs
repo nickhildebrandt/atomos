@@ -380,7 +380,7 @@ mod tests {
     /// across a restart: written whole, renamed, the service's alone.
     #[test]
     fn a_line_s_state_is_stored_and_loaded_and_none_where_none_was() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let network = InterfaceName::try_from("uplink".to_owned()).expect("a name");
         assert!(
             load(directory.path(), &network)

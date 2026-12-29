@@ -280,7 +280,7 @@ mod tests {
     /// Verifies: REQ-TIME-165, REQ-TIME-202. Technique: partition. Oracle: relation.
     #[test]
     fn a_time_saved_reads_back_to_the_nanosecond() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("clock");
         // No file: no time saved, and no error.
         assert_eq!(read(&path).expect("nothing to read"), None);
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn the_file_is_everyone_s_to_read_whatever_mode_it_was_made_with() {
         // Made under the service's UMask=0077, or by another hand: 0600.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("clock");
         std::fs::write(&path, "").expect("made");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("0600");
@@ -327,7 +327,7 @@ mod tests {
     /// Verifies: REQ-TIME-71. Technique: boundary. Oracle: specification.
     #[test]
     fn a_time_outside_the_image_s_dates_is_not_saved() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("clock");
         let bounds = Bounds::of_the_image(EPOCH);
         let horizon = EPOCH + IMAGE_LIFETIME;
@@ -368,7 +368,7 @@ mod tests {
     /// Verifies: REQ-TIME-201. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn what_cannot_be_read_or_written_is_said_by_what_it_is() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A directory, and a link to a file, are no file of the time's.
         let error = read(directory.path()).expect_err("a directory");
         assert!(
@@ -453,7 +453,7 @@ mod tests {
     /// Verifies: REQ-TIME-71. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn the_time_is_saved_while_synchronised_every_minute_and_as_it_stops() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
         let mut journal = Recording::default();
@@ -494,7 +494,7 @@ mod tests {
         // The time saved every minute while synchronised (decision 0207),
         // however long a steady clock's round may wait.
         // Boundary values on a model clock, decided by the wait.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut saver = Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
         let longest = crate::synchronise::LAST_RETRY;
         let start = Instant::now();
@@ -520,7 +520,7 @@ mod tests {
     /// Verifies: REQ-TIME-204. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_time_that_cannot_be_saved_is_said_once_until_it_is_saved_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("missing").join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
         let mut journal = Recording::default();

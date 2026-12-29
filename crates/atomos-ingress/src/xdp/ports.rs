@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn an_interface_is_on_the_port_it_is_linked_to() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         interface(directory.path(), "private", "3\n", "3\n");
         interface(directory.path(), "voice", "7\n", "3\n");
         assert_eq!(port(directory.path(), "voice"), Some(3));
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn a_bond_is_the_interface_of_its_index_that_bonds() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         interface(directory.path(), "private", "4\n", "4\n");
         interface(directory.path(), "lan", "3\n", "3\n");
         std::fs::create_dir(directory.path().join("private").join("bonding")).expect("a bond");
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn every_card_is_each_interface_with_a_device_whether_a_bond_holds_it_is_taking_it_or_none_does()
      {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let net = root.path().join("net");
         // eth1 held, its own address kept; eth2 in no bond; eth3 inside the
         // taking, the bond's address given it -- eth1's -- and none of its
@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_bond_s_cards_are_those_it_holds_and_those_its_binding_names() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let net = root.path().join("net");
         // eth1 held by the bond, which gave it its own address; eth2 not
         // yet held; eth3 another card; trunk the bond, with eth1's address.

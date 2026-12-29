@@ -738,7 +738,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_lock_held_past_its_wait_is_tried_again_every_poll_and_said_at_the_wait_s_end() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let lock = temporary.path().join("lock");
         let clock = Moved::new();
         let held = super::locked(&lock, "doing it", Duration::ZERO, &clock).expect("taken");
@@ -768,15 +768,12 @@ pub(crate) mod tests {
     /// directory, which is gone again afterwards.
     struct Directory {
         path: std::path::PathBuf,
-        _temporary: tempfile::TempDir,
+        _temporary: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Directory {
-        fn new(name: &str) -> Self {
-            let temporary = tempfile::Builder::new()
-                .prefix(&format!("atomos-keys-{name}-"))
-                .tempdir()
-                .expect("a directory of the test's own");
+        fn new() -> Self {
+            let temporary = atomos_testkit::directory!();
             Self {
                 path: temporary.path().join("keys"),
                 _temporary: temporary,
@@ -804,7 +801,7 @@ pub(crate) mod tests {
     #[test]
     fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = Directory::new("unwritable");
+        let directory = Directory::new();
         std::fs::create_dir_all(&directory.path).expect("made");
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
@@ -817,11 +814,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_is_made_ready_only_for_material_and_left_as_it_was() {
-        let none = Directory::new("not-needed");
+        let none = Directory::new();
         ready(&none.path, &[]).expect("nothing wanted");
         assert!(!none.path.exists(), "no material, no directory");
 
-        let some = Directory::new("needed");
+        let some = Directory::new();
         ready(&some.path, &wanted()).expect("ready");
         assert_eq!(mode(&some.path), 0o700);
         assert_eq!(
@@ -839,7 +836,7 @@ pub(crate) mod tests {
         // every installed machine at its next start -- but says how one is
         // made; asked for one where one is, it is refused.
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = Directory::new("pcr-policy");
+        let directory = Directory::new();
         let said = format!(
             "{:#}",
             super::pcr_policy_key(&directory.path).expect_err("none there")
@@ -878,7 +875,7 @@ pub(crate) mod tests {
         assert!(!super::pcr_policy_key_made(&directory.path).expect("kept"));
         assert_eq!(std::fs::read_to_string(&path).expect("kept"), kept);
         // Another machine's is another key.
-        let other = Directory::new("pcr-policy-other");
+        let other = Directory::new();
         assert!(super::pcr_policy_key_made(&other.path).expect("made"));
         assert_ne!(
             print(&super::pcr_policy_key(&other.path).expect("read")),
@@ -915,7 +912,7 @@ pub(crate) mod tests {
         // Written beside its place and linked into it: what is there is the
         // whole file, nothing of the writing is left beside it, and a name
         // that cannot be had leaves nothing either.
-        let directory = Directory::new("whole");
+        let directory = Directory::new();
         assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
         assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
         super::replace_file(&directory.path, "replaced", "first\n", 0o644).expect("replaced");
@@ -972,7 +969,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_first_build_finds_nothing_and_says_so_without_complaining() {
-        let directory = Directory::new("first");
+        let directory = Directory::new();
         assert!(
             given(&directory.path, &wanted())
                 .expect("an absent directory is not an error")
@@ -982,7 +979,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_was_written_is_what_comes_back() {
-        let directory = Directory::new("roundtrip");
+        let directory = Directory::new();
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         let written = keep(&directory.path, &material).expect("it is written");
         assert_eq!(written.len(), 2, "the private half and the public one");
@@ -994,7 +991,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_private_key_is_readable_by_its_owner_and_nobody_else() {
-        let directory = Directory::new("modes");
+        let directory = Directory::new();
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
 
@@ -1012,7 +1009,7 @@ pub(crate) mod tests {
         // The property everything else here exists for. The operator has the
         // only copy; a build that replaced it would end the machine's life as
         // something anybody can log into.
-        let directory = Directory::new("never-overwritten");
+        let directory = Directory::new();
         let first = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &first).expect("it is written");
         let on_disk = std::fs::read(directory.path.join("ssh-nick")).expect("it is there");
@@ -1044,7 +1041,7 @@ pub(crate) mod tests {
         // A dangling link read as "nothing there" made a fresh key the
         // writer then could not write; one that points somewhere would have
         // made the build trust whatever it points at.
-        let directory = Directory::new("link");
+        let directory = Directory::new();
         std::fs::create_dir_all(&directory.path).expect("made");
         std::os::unix::fs::symlink("/nonexistent/key", directory.path.join("ssh-nick"))
             .expect("a link");
@@ -1058,7 +1055,7 @@ pub(crate) mod tests {
     #[test]
     fn a_key_or_directory_others_can_touch_is_not_trusted() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = Directory::new("open");
+        let directory = Directory::new();
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
 
@@ -1089,7 +1086,7 @@ pub(crate) mod tests {
         // writable by that group, which is the builder alone; any other group
         // is other people.
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = Directory::new("group");
+        let directory = Directory::new();
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
@@ -1126,7 +1123,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_public_half_without_its_private_half_stops_the_build_before_it_starts() {
-        let directory = Directory::new("orphan");
+        let directory = Directory::new();
         std::fs::create_dir_all(&directory.path).expect("made");
         std::fs::write(
             directory.path.join("ssh-nick.pub"),
@@ -1144,7 +1141,7 @@ pub(crate) mod tests {
     fn a_configuration_that_needs_no_material_leaves_no_directory() {
         // Most machines. An empty directory beside every configuration would be
         // a thing to explain, and there is nothing to keep in it.
-        let directory = Directory::new("none");
+        let directory = Directory::new();
         let nothing = Material::produced(&[], &super::Given::new()).expect("nothing to make");
         assert_eq!(
             keep(&directory.path, &nothing).expect("nothing to write"),
@@ -1164,7 +1161,7 @@ pub(crate) mod tests {
     fn the_secure_boot_key_is_both_halves_always_and_the_builder_s_alone() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = Directory::new("secure-boot");
+        let directory = Directory::new();
         private_dir(&directory);
         let (key, certificate) = (
             directory.path.join("secure-boot-db.key"),
@@ -1239,7 +1236,7 @@ pub(crate) mod tests {
         // link where the key goes, or take it away again.
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = Directory::new("open");
+        let directory = Directory::new();
         std::fs::create_dir_all(&directory.path).expect("made");
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("open to all");
@@ -1274,7 +1271,7 @@ pub(crate) mod tests {
     fn a_key_that_is_no_file_or_cannot_be_opened_is_refused_saying_which() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = Directory::new("unopened");
+        let directory = Directory::new();
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::create_dir(&key).expect("a directory where the key goes");
@@ -1306,7 +1303,7 @@ pub(crate) mod tests {
     fn a_key_that_is_no_text_is_refused_without_its_bytes() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory = Directory::new("binary");
+        let directory = Directory::new();
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
@@ -1326,7 +1323,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_that_cannot_be_made_synced_or_locked_in_is_said() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let file = temporary.path().join("file");
         std::fs::write(&file, "").expect("written");
         let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());

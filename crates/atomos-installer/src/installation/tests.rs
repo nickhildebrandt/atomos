@@ -146,7 +146,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     // requirements a build records, what the configuration asks closed
     // over the boot image (`atomos_hardware::asked`), and what the hardware
     // crate judges.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("machine");
     let output = atomos_output::Output::new(false);
     let built = uki("roothash=00");
@@ -247,7 +247,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     // that does not read, none reported. Oracle: the rule
     // `processor-vulnerable` (the kernel's ABI, sysfs-devices-system-cpu)
     // and what the hold refuses.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("machine");
     let output = atomos_output::Output::new(false);
     let built = uki("roothash=00");
@@ -336,7 +336,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     // refused with 8 GiB and no NVMe disk, with 16 GiB and its NVMe disk
     // lent over a fabric, and with an NVMe disk of 255 GB; carried with 16
     // GiB and 256 GB on PCI Express.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let root = directory.path().join("machine");
     let output = atomos_output::Output::new(false);
     let built = uki("roothash=00");
@@ -461,7 +461,7 @@ impl FrontEnd for Counting {
 /// would be, udev's link by its serial not made yet -- its mount table, and
 /// its image.
 struct Desk {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     root: PathBuf,
     mounts: PathBuf,
     built: Vec<u8>,
@@ -475,7 +475,7 @@ const DESK: &str = "pools:\n  - pool: data\n    disks: [LATE-1]\n";
 
 impl Desk {
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("root");
         std::fs::create_dir_all(root.join("dev")).expect("made");
         std::fs::File::create(root.join("dev/sdb"))
@@ -828,7 +828,7 @@ fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> S
 /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition. Oracle: reference (systemd 257.13's source, each rule's lines as atomos-hardware's serial.rs cites them).
 #[test]
 fn a_disk_named_by_no_serial_udev_spells_is_refused_with_each_rule_s_spelling() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let single = crate::declared::tests::declared("gw", Vec::new());
     // A disk named by what udev spells no serial as: a kernel's name the
     // hardware record shows in brackets for a disk with no serial, and a
@@ -873,7 +873,7 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     // one, a socket of tagged networks none of them a session -- and the
     // mount table unread, said as the boot entries' reason. Oracle:
     // `atomos_settings`' own rules and positions.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let refused =
         |declared: &Declared, text: &str| refused_before_a_disk(directory.path(), declared, text);
     let single = crate::declared::tests::declared("gw", Vec::new());

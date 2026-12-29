@@ -971,7 +971,8 @@ fn the_lldp_socket_s_filter_is_a_program_the_kernel_takes() {
 )]
 fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
     use atomos_network_manager::hosting::{Host as _, Machine};
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("network").expect("a directory of the test's own");
     let socket = directory.path().join("engine");
     let mut machine = Machine {
         socket: socket.clone(),

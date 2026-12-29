@@ -229,7 +229,7 @@ mod tests {
     /// current answer names the match.
     #[test]
     fn a_stale_query_is_answered_without_a_search_and_the_current_one_is_searched() {
-        let home = tempfile::tempdir().expect("a home");
+        let home = atomos_testkit::directory!();
         std::fs::write(home.path().join("report.odt"), b"").expect("written");
         let opened =
             std::os::fd::OwnedFd::from(std::fs::File::open(home.path()).expect("the home"));

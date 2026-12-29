@@ -1883,7 +1883,7 @@ fn a_client_whose_dispatches_a_thrashing_machine_took_is_served_on() {
     // of it the kernel's work for the machine -- the desktop's QEMU test
     // saw 286 ms for a dispatch of two small requests. Neither the
     // deadline nor the window ends it.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (machine, stalling) = Stalling::new(directory.path(), 100);
     let mut served = Served::on(
         Hostile {
@@ -1917,7 +1917,7 @@ fn a_flood_on_a_loaded_machine_is_ended_once_its_own_time_used_the_budget() {
     // Half of each costly request's processor time the machine's, and a
     // socket full of them: the dispatch is cut once the last quarter of the
     // budget was the client's own, the machine's half left out.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (machine, stalling) = Stalling::new(directory.path(), 50);
     let mut served = Served::on(
         Hostile {
@@ -1968,7 +1968,7 @@ fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window
     // Bursts of 150 ms on the clock, half of it the machine's: the window
     // ends the client once what it used as its own within it reached the
     // last quarter of the budget.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (machine, stalling) = Stalling::new(directory.path(), 50);
     let mut served = Served::on(
         Hostile {
@@ -2018,7 +2018,7 @@ fn a_client_that_makes_objects_on_a_machine_that_takes_all_its_time_is_ended_by_
     // reclaims, all of its time the machine's. Written without a pause, it
     // keeps the compositor far past the budget, and the budget never ends
     // it -- the objects' bound does.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (machine, stalling) = Stalling::new(directory.path(), 100);
     let mut served = Served::on(
         Hostile {
@@ -2083,7 +2083,7 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     // holds the thread for inside one -- here a whole dispatch's budget,
     // halfway through the first of the two -- is no client's: on the
     // kernel's clock it ended the client by the deadline of one dispatch.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (machine, stalling) = Stalling::new(directory.path(), 0);
     let requests = 1500;
     let mut served = Served::charged(
@@ -2139,7 +2139,7 @@ fn a_machine_that_takes_nothing_is_said_once_however_long_the_compositor_works()
     // inside the dispatch of the client whose requests keep the compositor
     // busy, and is charged to that client: of a machine that takes
     // nothing, nothing but what it said at its start.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (_machine, stalling) = Stalling::new(directory.path(), 0);
     let mut hostile = Hostile {
         stalling: Some(stalling),

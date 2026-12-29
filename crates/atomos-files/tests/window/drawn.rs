@@ -23,7 +23,7 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, browser_of, compared, dialog, dismissed, drained, fixture, golden, image, launched,
-    names, registered, said, scratch, unoccupied, until, window_at,
+    names, registered, said, unoccupied, until, window_at,
 };
 
 /// The tests of this module.
@@ -420,7 +420,7 @@ fn every_language() {
         window
     };
     let (grid, list) = (|| shown(View::Grid), || shown(View::List));
-    let empty = scratch("languages-");
+    let empty = atomos_testkit::directory!();
     let nothing = || {
         let window = window_at(Location::Folder(empty.path().to_path_buf()), |_| ());
         drained();
@@ -704,7 +704,7 @@ fn documentation_wrapped() {
             Vec::<String>::new()
         );
     }
-    let scratch = scratch("wide-");
+    let scratch = atomos_testkit::directory!();
     std::fs::write(
         scratch.path().join("wide.rs"),
         format!("/// {}\n// {}\n", "x".repeat(80), "y".repeat(90)),
@@ -741,7 +741,7 @@ fn command_line() {
     for option in ["--version", "[URI…]"] {
         assert!(help.contains(option), "{option} in {help}");
     }
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let unset = run(&[], Some(empty.path()));
     assert_eq!(unset.status.code(), Some(1), "{unset:?}");
     assert!(

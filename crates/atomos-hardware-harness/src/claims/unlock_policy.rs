@@ -1423,14 +1423,14 @@ mod tests {
         // SHA-256 value (invalid), PCRs and no TPM (unmet), PCRs and a TPM
         // device that answers nothing (invalid).
         let settings = Settings::default();
-        let empty = tempfile::tempdir().expect("a directory");
+        let empty = atomos_testkit::directory!();
         let record = run(&Machine::under(empty.path()), &settings);
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
-        let garbled = tempfile::tempdir().expect("a directory");
+        let garbled = atomos_testkit::directory!();
         let record = run(&machine_with(garbled.path(), "no value\n"), &settings);
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(said(&record, &["holds no SHA-256 value"]), "{record:?}");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = machine_with(directory.path(), &format!("{}\n", "0B".repeat(32)));
         let record = run(&machine, &settings);
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");

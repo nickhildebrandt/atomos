@@ -1054,7 +1054,7 @@ mod tests {
     /// two steps of one machine, not two lists of machines.
     #[test]
     fn two_machines_with_settings_of_their_own_are_each_built_once_and_tested_by_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let project = directory.path().join("project");
         std::fs::create_dir(&project).expect("made");
         std::fs::write(
@@ -1188,10 +1188,7 @@ mod tests {
         // no image, no record and no key is written, and the transcript's
         // refusal of `--output`.
         use clap::Parser as _;
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-recipes-only-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let project = directory.path().join("project");
         std::fs::create_dir(&project).expect("made");
         std::fs::write(
@@ -1287,10 +1284,7 @@ mod tests {
         // derived or built. Oracle: specification -- the refusal's sentence,
         // and the project's directory as it was.
         use clap::Parser as _;
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-test-one-of-several-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let project = directory.path().join("project");
         std::fs::create_dir(&project).expect("made");
         std::fs::write(

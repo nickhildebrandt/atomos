@@ -23,7 +23,6 @@ use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
 use atomos_time_record::{BootMoment, Source, State, Status};
 
-use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
 
 /// The one entry `journal` holds, of the message named `name` at
@@ -60,7 +59,7 @@ fn context(directory: &std::path::Path) -> Context {
 /// Verifies: REQ-TIME-37, REQ-TIME-176. Technique: partition. Oracle: specification.
 #[test]
 fn a_written_configuration_is_checked_as_the_service_reads_it() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let configuration = Configuration {
         servers: vec![
@@ -112,7 +111,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
 /// Verifies: REQ-TIME-176, REQ-TIME-183. Technique: fault-injection, partition. Oracle: specification.
 #[test]
 fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let mut journal = Recording::default();
     assert_eq!(
@@ -134,7 +133,7 @@ fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
 #[test]
 fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     // Without the list no operator can be told, and the check says so.
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     std::fs::write(&context.configuration, "epoch: 1\n").expect("written");
     let missing = directory.path().join("missing.dat");
@@ -159,7 +158,7 @@ fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
 /// Verifies: REQ-TIME-249. Technique: partition. Oracle: specification.
 #[test]
 fn the_status_is_printed_whole_or_its_absence_said() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let (mut out, mut journal) = (Vec::new(), Recording::default());
     assert_eq!(
@@ -218,7 +217,7 @@ impl std::io::Write for Full {
 /// Verifies: REQ-TIME-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_status_that_cannot_be_printed_fails() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     std::fs::write(&context.status, Status::default().written()).expect("written");
     assert_eq!(
@@ -258,7 +257,7 @@ fn asked_trusted(
     record: Option<&str>,
     reading: Result<BootMoment, Errno>,
 ) -> (ExitCode, String, String) {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     if let Some(record) = record {
         std::fs::write(&context.status, record).expect("written");
@@ -382,7 +381,7 @@ fn the_trusted_time_is_told_in_seconds_and_a_jump_or_none_said_with_its_own_exit
 
 #[test]
 fn a_trusted_time_that_cannot_be_told_is_no_trusted_time() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     std::fs::write(&context.status, kept_since(NANOSECONDS).written()).expect("written");
     let mut journal = Vec::new();
@@ -480,7 +479,7 @@ fn asked(client: &OwnedFd, request: &[u8]) -> Option<Reply> {
 /// Verifies: REQ-TIME-26, REQ-TIME-29, REQ-TIME-160, REQ-TIME-82. Technique: partition, scenario. Oracle: specification.
 #[test]
 fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
     let mut steerer = Steerer::new(
@@ -564,7 +563,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
 /// Verifies: REQ-TIME-26. Technique: partition. Oracle: specification.
 #[test]
 fn the_steerer_closes_a_stranger_s_connection_unanswered() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
     let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(0));
@@ -646,7 +645,7 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
         (3, Place::Link, true, Outcome::NoneTaken),
         (4, Place::File, true, Outcome::NoneTaken),
     ] {
-        let directory = workspace();
+        let directory = atomos_testkit::directory!();
         let mut context = context(directory.path());
         let configuration = Configuration {
             servers: Vec::new(),
@@ -709,7 +708,7 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
 /// Verifies: REQ-TIME-190. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_owner_of_a_socket_that_is_not_there_cannot_be_named() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let error = program::owner(&directory.path().join("absent")).expect_err("absent");
     assert!(
         error.to_string().contains("could not be read"),
@@ -724,7 +723,7 @@ fn a_link_or_a_file_in_the_socket_s_place_names_no_owner() {
     // The directory is the synchronising account's: what it puts in the
     // socket's place -- a link to another's socket, or a file -- is never
     // taken for the socket, so it names whom the steerer answers no more.
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let (_listener, _opened) = listening(directory.path());
     let socket = directory.path().join("steer");
     let linked = directory.path().join("linked");
@@ -763,7 +762,7 @@ fn the_machine_s_places_are_those_its_units_name() {
 /// Verifies: REQ-TIME-26, REQ-TIME-27, REQ-TIME-190. Technique: fault-injection, scenario. Oracle: specification.
 #[test]
 fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
-    let directory = workspace();
+    let directory = atomos_testkit::directory!();
     let context = context(directory.path());
     let model = || Model {
         wall: 1_800_000_000 * NANOSECONDS,

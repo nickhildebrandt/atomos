@@ -454,7 +454,10 @@ mod tests {
 
     #[test]
     fn a_file_to_hand_over_is_a_regular_one_no_longer_than_the_helper_reads() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = directory.path().join("picture");
         std::fs::write(&path, b"four").expect("written");
         let mut file = opened(&path, 4).expect("opened");

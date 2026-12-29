@@ -535,7 +535,7 @@ mod tests {
         (watch, told): (&mut Asked, &mut Told),
         rounds: u64,
     ) -> (u8, Recording) {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         leased(root.path());
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
         let served = super::asked(&words).expect("asked rightly");
@@ -552,7 +552,7 @@ mod tests {
 
     #[test]
     fn each_network_s_clients_are_read_from_its_kea_s_files() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         leased(root.path());
         let voice = "10.30.0.7,02:00:00:00:00:02,,43200,5000,169738240,0,0,,0,,0";
         std::fs::write(
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(watch.longest, [Some(Duration::from_secs(30)); 2]);
         assert_eq!(told.states(), ["READY=1", "WATCHDOG=1", "WATCHDOG=1"]);
         // No lease to wait for: the watchdog's half alone.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let served = [read("1:lan=dhcp@192.168.10.0").expect("an attachment")];
         let mut watch = Asked::default();
         run(
@@ -708,7 +708,7 @@ mod tests {
             ),
         ] {
             let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-            let root = tempfile::tempdir().expect("a directory");
+            let root = atomos_testkit::directory!();
             let mut journal = Recording::default();
             let code = serve(
                 &words,
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn the_machine_s_rounds_are_woken_by_kea_s_directory() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         leased(root.path());
         let words = ["1:lan=dhcp@192.168.10.0".to_owned()];
         let mut journal = Vec::new();
@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn the_watch_is_back_once_kea_writes_or_its_time_has_passed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut watch = Inotify::on(directory.path()).expect("watched");
         // Nothing written: back once its time has passed.
         watch.wait(Some(Duration::ZERO)).expect("back");
@@ -779,7 +779,7 @@ mod tests {
 
     #[test]
     fn a_directory_not_there_yet_is_watched_for_from_above_until_it_is_made() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let kea = directory.path().join("kea");
         let mut watch = Inotify::on(&kea).expect("watched from above");
         watch.wait(Some(Duration::ZERO)).expect("back");

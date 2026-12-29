@@ -667,7 +667,7 @@ mod tests {
     /// their own, each writing `<program> <arguments>` as a line of one log
     /// before it does what its script says.
     struct Standing {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         zpool: String,
         systemctl: String,
         journalctl: String,
@@ -683,7 +683,7 @@ mod tests {
             systemctl: &str,
             (journal_synced, warned): (u8, &str),
         ) -> Self {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let log = directory.path().join("asked").display().to_string();
             let program = |name: &str, script: &str| -> String {
                 let path = directory.path().join(name);
@@ -1157,7 +1157,7 @@ mod tests {
     /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
     #[test]
     fn a_place_found_full_is_written_down_and_its_watch_asked_and_one_not_full_is_not() {
-        let temporary = tempfile::tempfile().expect("a file");
+        let temporary = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         for (met, asked) in [(Ok(5), true), (Err("not full".to_owned()), false)] {
             let mut done = false;
             met_full(&temporary, &met, &mut || done = true);
@@ -1175,7 +1175,7 @@ mod tests {
         assert_eq!(pools(with_zfs(&zpool, "zfs")), ["data", "more"]);
         let (_refusing, zpool) = counting("zpool", "echo 'no pools' >&2; exit 1");
         assert_eq!(pools(with_zfs(&zpool, "zfs")), Vec::<String>::new());
-        let gone = tempfile::tempdir().expect("a directory");
+        let gone = atomos_testkit::directory!();
         let zpool = gone.path().join("zpool").display().to_string();
         assert_eq!(pools(with_zfs(&zpool, "zfs")), Vec::<String>::new());
     }
@@ -1229,7 +1229,7 @@ mod tests {
         // watched.
         let (_refusing, zfs) = counting("zfs", "echo 'permission denied' >&2; exit 1");
         let standing = Standing::new((0, 0), &failing_first(1), (0, WARNED));
-        let gone = tempfile::tempdir().expect("a directory");
+        let gone = atomos_testkit::directory!();
         let at = |name: &str| gone.path().join(name).display().to_string();
         let places = [
             Place {
@@ -1327,7 +1327,7 @@ mod tests {
     #[test]
     fn what_zfs_frees_at_once_is_read_from_its_module_s_parameter() {
         // Partitions of the parameter: a count; not there; not a count.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let parameter = directory.path().join("zfs_delete_blocks");
         std::fs::write(&parameter, "20480\n").expect("written");
         let parameter = parameter.display().to_string();
@@ -1389,10 +1389,7 @@ mod tests {
     #[test]
     fn a_place_that_is_already_filled_is_said() {
         // Its file there already: another fill of it, which is not this one.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-full-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
         let mut full = false;
@@ -1403,7 +1400,7 @@ mod tests {
 
     #[test]
     fn a_filled_file_is_removed_whether_it_was_full_or_not_and_said_where_zfs_frees_it_later() {
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         // `file` made and opened with `bytes` in it, then emptied as the
         // fill `met` says: what it answered, and whether the file is gone.
         let removed_after = |bytes: &[u8], met: Result<u64, String>, at_once: Option<u64>| {

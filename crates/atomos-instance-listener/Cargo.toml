@@ -43,9 +43,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What the program is linked against, and how long a test waits.
 atomos-testkit = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the issuer's socket a test stands in for.
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

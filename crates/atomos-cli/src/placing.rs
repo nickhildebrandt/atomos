@@ -351,10 +351,7 @@ mod tests {
 
     #[test]
     fn a_directory_where_a_file_goes_is_refused_before_anything_is_built() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-placing-dir-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         std::fs::create_dir_all(directory.join("gw.loader.efi")).expect("made");
         let several = config("target: vm\n");
@@ -373,10 +370,7 @@ mod tests {
         // one derives none (roadmap M11.8). Technique: partition -- a file
         // there, none there, a directory there. Oracle: the files there
         // after, and what is said.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-placing-away-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let earlier = directory.join("gw.derived.settings.yaml");
         std::fs::write(&earlier, "hostname: gw\n").expect("written");
@@ -424,10 +418,7 @@ mod tests {
             assert!(why.contains(instead), "for {output}: {why}");
         }
         // A name that starts with a dot is a name somebody chose.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-placing-dot-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         assert!(
             Named::new(Some(&temporary.path().join(".gw")), &one)
                 .can_go(&one)
@@ -437,10 +428,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_is_not_there_is_refused_before_anything_is_built() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-placing-parent-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let one = config("");
         let missing = directory.join("out");
@@ -469,10 +457,7 @@ mod tests {
 
     #[test]
     fn nothing_is_in_place_until_everything_is_and_nothing_is_left_when_it_fails() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-placing-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let image = directory.join("gw.efi");
         std::fs::write(&image, b"the last image that worked").expect("written");
@@ -538,10 +523,7 @@ mod tests {
 
         use atomos_engine::outputs::Outputs as _;
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-opening-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let gateway = config("");
         let named = Named::new(Some(&directory.join("gw")), &gateway);
@@ -570,10 +552,7 @@ mod tests {
     /// away is said.
     #[test]
     fn what_a_killed_build_left_of_a_file_goes_when_the_next_begins_it() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-leftover-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let image = directory.join("gw.efi");
         let left = directory.join(format!("{}0123456789abcdef", super::staging(&image)));
@@ -612,10 +591,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_begun_says_why() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-unbegun-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let directory = temporary.path();
         let mut placing = Placing::default();
         // In a directory that is not there.

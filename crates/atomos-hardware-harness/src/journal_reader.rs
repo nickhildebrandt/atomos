@@ -359,7 +359,7 @@ mod tests {
     /// state-transition. Oracle: journald's own file.
     #[test]
     fn each_read_hands_over_what_was_written_since_and_a_written_entry_is_found_at_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let written = atomos_testkit::journal_files::ARCHIVED;
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
@@ -398,7 +398,7 @@ mod tests {
     /// received after the first.
     #[test]
     fn listened_to_from_a_moment_the_journal_hands_over_only_what_came_after() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let archived = atomos_testkit::journal_files::ARCHIVED;
         let active = atomos_testkit::journal_files::ACTIVE;
         let (boot, _) = first_of(archived);
@@ -439,7 +439,7 @@ mod tests {
     /// journald's own file.
     #[test]
     fn an_entry_written_while_the_reader_waits_wakes_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let written = atomos_testkit::journal_files::ARCHIVED;
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
@@ -466,7 +466,7 @@ mod tests {
     /// keeps no journal is said so.
     #[test]
     fn a_directory_gone_is_said_unread_and_a_machine_without_a_journal_so() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (machine, journal) = laid_out(directory.path(), "fab35aa1-059f-4d78-8b8d-5abf2eddb9bc");
         let mut journals = Journals::of(&machine).expect("a journal");
         std::fs::remove_dir(&journal).expect("removed");

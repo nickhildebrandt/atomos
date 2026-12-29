@@ -136,7 +136,10 @@ mod tests {
     fn a_live_process_is_placed_as_its_control_group_file_says() {
         // The test's own process, read under a root of the test's own: a
         // system service's own group.
-        let processes = tempfile::tempdir().expect("a directory");
+        let processes = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let directory = processes.path().join(std::process::id().to_string());
         std::fs::create_dir(&directory).expect("the process's directory");
         std::fs::write(
@@ -172,7 +175,10 @@ mod tests {
     /// refusal.
     #[test]
     fn a_group_that_does_not_read_refuses_with_what_atomos_peer_said() {
-        let processes = tempfile::tempdir().expect("a directory");
+        let processes = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let refused = judged(&own(true), processes.path());
         assert!(
             matches!(&refused, Err(Unidentified::Refused(said)) if said.contains("could not be read")),

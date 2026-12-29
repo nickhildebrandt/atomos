@@ -6,45 +6,44 @@
 //! the build says.
 
 use atomos_config::expectations::{Breaker, Check, Level};
-use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 use super::inside;
 
 /// A project whose network `lan` hands out addresses, and runs DNS threat
 /// protection, as a provider does by default.
-const LEASED: &str = indoc! {"
-    domain: home.arpa
-    networks:
-      - name: lan
-        range: 192.168.10.0/24
-        vlan: 10
-        dhcp: 192.168.10.100-192.168.10.200
-      - name: wan
-        internet: exposed
-"};
+const LEASED: &str = concat!(
+    "domain: home.arpa\n",
+    "networks:\n",
+    "  - name: lan\n",
+    "    range: 192.168.10.0/24\n",
+    "    vlan: 10\n",
+    "    dhcp: 192.168.10.100-192.168.10.200\n",
+    "  - name: wan\n",
+    "    internet: exposed\n",
+);
 
 /// The router of [`LEASED`]: it serves `lan` and goes out by `wan`.
-const ROUTER: &str = indoc! {"
-    vault:
-      unlock: passphrase
-    networks:
-      - network: lan
-        role: provider
-      - network: wan
-    dns:
-      upstream: [9.9.9.9, 149.112.112.112]
-"};
+const ROUTER: &str = concat!(
+    "vault:\n",
+    "  unlock: passphrase\n",
+    "networks:\n",
+    "  - network: lan\n",
+    "    role: provider\n",
+    "  - network: wan\n",
+    "dns:\n",
+    "  upstream: [9.9.9.9, 149.112.112.112]\n",
+);
 
 /// A pool for [`ROUTER`], with a dataset of its own.
-const POOL: &str = indoc! {"
-    pools:
-      - name: data
-        disks: 2
-        datasets:
-          - name: srv
-            path: /srv
-"};
+const POOL: &str = concat!(
+    "pools:\n",
+    "  - name: data\n",
+    "    disks: 2\n",
+    "    datasets:\n",
+    "      - name: srv\n",
+    "        path: /srv\n",
+);
 
 /// Requirement: STD-STRUCT-27 -- every machine claims that its start wrote
 /// beside `/var` only the paths the state model declares and the places

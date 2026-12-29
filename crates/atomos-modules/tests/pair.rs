@@ -25,7 +25,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::Step;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out};
 
 /// Both members' configurations and images.
 fn members() -> [(Config, Rootfs); 2] {
@@ -517,7 +517,7 @@ fn two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary
     // are answered by the standby, the first with the address it had.
     let members = members();
     let [a, b] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-pair-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     failover_credentials(at, None);
     let script = format!(
@@ -582,7 +582,7 @@ fn a_pair_whose_channel_is_cut_is_served_by_its_primary_alone() {
     // standby never takes over.
     let members = members();
     let [a, _] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-split-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     failover_credentials(at, None);
     let port = atomos_config::project::FAILOVER_PORT;
@@ -649,7 +649,7 @@ fn a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_bu
     // of -- is let ask what the failover asks, and nothing else.
     let members = members();
     let [a, _] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-stranger-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     failover_credentials(at, Some("gw-b"));
     let port = atomos_config::project::FAILOVER_PORT;
@@ -762,7 +762,7 @@ fn a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_t
     // out beside it.
     let members = members();
     let [a, _] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-uncertified-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     no_credentials(at);
     let script = format!(
@@ -836,7 +836,7 @@ fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {
     // with no connection the ceiling refused.
     let members = members();
     let [primary, _] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-ceiling-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     failover_credentials(at, None);
     let port = atomos_config::project::FAILOVER_PORT;
@@ -945,7 +945,7 @@ fn a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets(
     // address of its own.
     let members = members();
     let [a, b] = own_on_lan(&members);
-    let temporary = scratch("atomos-kea-apart-");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     failover_credentials(at, None);
     let port = atomos_config::project::FAILOVER_PORT;

@@ -155,7 +155,7 @@ fn deprecated(fields: &[(&str, &str)]) -> (String, Server<impl Origin>) {
 
 #[test]
 fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once_a_day() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let service_of = |base: &str| {
         Service::new(
@@ -229,7 +229,7 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
 
 #[test]
 fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let (said, clock) = (Said::default(), Moved::new());
     let (base, server) = answering(answer(
         200,

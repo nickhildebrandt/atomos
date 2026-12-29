@@ -149,7 +149,7 @@ mod tests {
     /// own, not started) and the tree with and without the configuration.
     #[test]
     fn every_line_vale_says_is_a_finding_and_nothing_to_read_is_no_pass() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let (lines, outcome) = styled(root, "vale", running());
         assert!(
@@ -229,7 +229,7 @@ mod tests {
     /// and says so as a cancellation, never a pass or a finding.
     #[test]
     fn vale_is_ended_once_the_job_is_asked_to_end() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("manual/src")).expect("made");
         std::fs::write(root.join(CONFIGURATION), "").expect("written");

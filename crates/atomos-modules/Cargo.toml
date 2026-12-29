@@ -366,9 +366,6 @@ proptest = { workspace = true }
 # ids with: the module contract's reverse check, exact where a text search
 # misses ids in helpers and macros (decision 0007).
 syn = { features = ["full", "parsing", "visit"], workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }

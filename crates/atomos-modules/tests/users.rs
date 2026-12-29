@@ -256,10 +256,7 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
         ),
         &Nothing,
     );
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-accounts-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     std::fs::create_dir_all(root.join("etc")).expect("a directory");
     let file = |name: &str| {

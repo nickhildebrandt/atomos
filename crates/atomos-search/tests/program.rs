@@ -65,7 +65,7 @@ fn it_says_its_version_and_answers_anything_else_with_how_it_is_run() {
 /// and the reason at the error priority.
 #[test]
 fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let file = home.path().join("file");
     fs::write(&file, b"").expect("written");
     let bus = Bus::start("search-program-refusals");
@@ -161,7 +161,7 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
 /// home is followed and what was walked.
 #[test]
 fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     fs::write(home.path().join("report.odt"), b"").expect("written");
     let kept = home.path().join(".cache/atomos/search/names");
     fs::create_dir_all(kept.parent().expect("a directory")).expect("made");
@@ -307,7 +307,7 @@ fn served_until_the_end(home: &Path, bus: &Bus) -> (Option<i32>, String) {
 /// directory in its place. Oracle: the lines said, and the end 0.
 #[test]
 fn the_index_kept_before_is_read_and_a_place_that_holds_none_is_said() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     fs::write(home.path().join("report.odt"), b"").expect("written");
     let kept = home.path().join(".cache/atomos/search/names");
     fs::create_dir_all(kept.parent().expect("a directory")).expect("made");

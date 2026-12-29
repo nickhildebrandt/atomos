@@ -81,10 +81,12 @@ fn main() -> ExitCode {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> ExitCode {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-example-units-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    // The test said as running on this thread, so that its directory
+    // is named by it (`temporary::RunningTest`, rule 31).
+    let _running = atomos_syscall_process::temporary::RunningTest::said(
+        "every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept",
+    );
+    let temporary = atomos_testkit::directory!();
     let machines = common::example_machines();
     assert!(
         machines.len() >= 9,

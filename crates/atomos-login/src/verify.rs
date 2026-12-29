@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn a_prompt_one_password_cannot_answer_is_given_up() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("socket");
         // A visible prompt first; then a second secret one.
         for (replies, cancelled_after) in [
@@ -434,7 +434,7 @@ mod tests {
     )]
     fn a_reply_cut_off_before_its_nul_is_unavailable() {
         use std::io::{BufRead as _, Write as _};
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
         let daemon = std::thread::spawn(move || {

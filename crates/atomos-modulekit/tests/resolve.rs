@@ -28,7 +28,7 @@ use proptest::sample::{Index, select};
 /// A tree, laid in a directory of its own as the image lays it.
 struct Laid {
     /// The directory, removed when the test ends.
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// Its path, as the kernel names it.
     root: PathBuf,
     /// Its descriptor, the root of every walk.
@@ -39,10 +39,7 @@ impl Laid {
     /// `entries` laid: each directory, file and symbolic link as it is, and
     /// each hard link as another name for its file.
     fn of(entries: &BTreeMap<String, Entry>) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-modulekit-resolve-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory");
+        let directory = atomos_testkit::directory!();
         let root = std::fs::canonicalize(directory.path()).expect("its path");
         let mut names = Vec::new();
         for (key, entry) in entries {

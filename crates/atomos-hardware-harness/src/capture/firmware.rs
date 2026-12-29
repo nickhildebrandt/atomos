@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_firmware_is_captured_by_name_version_and_digest_never_by_its_bytes() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for path in [
             "/sys/class/dmi/id",
@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn a_kernel_log_that_cannot_be_read_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let captured = captured(&machine);
         assert!(

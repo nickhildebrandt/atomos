@@ -20,7 +20,7 @@ use atomos_json::{Map, Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 
-use common::{Said, at, directory, fetched, unsaid};
+use common::{Said, at, fetched, unsaid};
 
 /// How long a test lets a quiet caller be.
 const SHORT: Duration = Duration::from_millis(50);
@@ -60,7 +60,7 @@ fn asked(cache: &Cache, now: &str, calls: &[(&str, Value)]) -> (Replies, Result<
 /// Oracle: specification, the interface's description.
 #[test]
 fn a_caller_is_answered_the_rates_held_with_their_day_or_none_held() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     let rates = ("de.ts13.atomos.ExchangeRates.Rates", json!({}));
     let (replies, ended) = asked(&cache, "2026-12-25T12:00:00Z", std::slice::from_ref(&rates));
@@ -110,7 +110,7 @@ fn a_caller_is_answered_the_rates_held_with_their_day_or_none_held() {
 /// specification's service interface and errors.
 #[test]
 fn the_service_interface_is_answered_and_every_other_call_refused() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     let (replies, ended) = asked(
         &cache,
@@ -163,7 +163,7 @@ fn the_service_interface_is_answered_and_every_other_call_refused() {
 /// specification, the connection ends at each, its patience bounded.
 #[test]
 fn a_caller_that_breaks_the_protocol_or_says_nothing_is_ended() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().to_owned());
     cache.keep(&fetched()).expect("kept");
     let ended = |sent: &[u8], patience: Duration| {
@@ -267,7 +267,7 @@ fn a_caller_that_breaks_the_protocol_or_says_nothing_is_ended() {
 /// none naming a caller, a caller's fault said at Debug with status 0.
 #[test]
 fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let held = directory.path().to_owned();
     let run = |sent: &[u8], cache: Option<std::path::PathBuf>| {
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
@@ -394,7 +394,7 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn systemd_s_varlinkctl_speaks_with_the_answerer() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let cache = Cache::new(directory.path().join("cache"));
     std::fs::create_dir(cache.directory()).expect("the cache's directory");
     let socket = directory.path().join("socket");
@@ -454,7 +454,7 @@ fn systemd_s_varlinkctl_speaks_with_the_answerer() {
 /// at Debug with status 0, the service's own at Error with status 1.
 #[test]
 fn a_caller_that_hung_up_ends_well_and_a_descriptor_that_is_no_socket_fails() {
-    let directory = directory();
+    let directory = atomos_testkit::directory!();
     let held = directory.path();
     let call = b"{\"method\":\"de.ts13.atomos.ExchangeRates.Rates\"}\0";
     // A caller that asked and hung up before its answer, as the kernel

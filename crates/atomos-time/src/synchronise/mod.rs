@@ -1782,7 +1782,7 @@ mod tests {
         // certificates judged by a clock that is set (decision 0207): a
         // session agreed before the clock was set is judged again, however
         // its certificate was taken. The third is asked on.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (_responder, address) = responder();
         let mut journal = Recording::default();
         let mut synchroniser = synchroniser(
@@ -1855,7 +1855,7 @@ mod tests {
             Validity::Lapsed { window: WIDE },
             Validity::Within { window: WIDE },
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let (_responder, address) = responder();
             let mut journal = Recording::default();
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
@@ -1883,7 +1883,7 @@ mod tests {
             IpAddr::from(Ipv4Addr::LOCALHOST),
             IpAddr::from(Ipv6Addr::LOCALHOST),
         ] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
             let address = responder.local_addr().expect("its address");
             let mut journal = Recording::default();
@@ -1920,7 +1920,7 @@ mod tests {
     /// Verifies: REQ-TIME-229, REQ-TIME-36, REQ-TIME-19. Technique: scenario. Oracle: specification.
     #[test]
     fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
         let mut journal = Recording::default();
@@ -2019,7 +2019,7 @@ mod tests {
     /// timer gives the session up.
     #[test]
     fn a_session_s_first_request_unanswered_is_said_at_its_second() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut journal = Recording::default();
         let mut synchroniser = synchroniser(
@@ -2074,7 +2074,7 @@ mod tests {
     /// Verifies: REQ-TIME-248. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let (agreed, _, _) = agreed(8);
@@ -2106,7 +2106,7 @@ mod tests {
     /// Verifies: REQ-TIME-167, REQ-TIME-193. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let mut journal = Recording::default();
@@ -2195,7 +2195,7 @@ mod tests {
     /// Verifies: REQ-TIME-167, REQ-TIME-35, REQ-TIME-45, REQ-TIME-159. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn key_exchanges_that_fail_are_asked_again_later_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut synchroniser = synchroniser(
             &["unresolvable.example", "127.0.0.1"],
             false,
@@ -2281,7 +2281,7 @@ mod tests {
     /// started over; the kernel's announcements written as it writes them.
     #[test]
     fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (mut synchroniser, announcing, _) = failed_once(directory.path());
         let Standing::Waiting(before) = synchroniser.servers[0].standing else {
             unreachable!("waiting after its failure");
@@ -2399,7 +2399,7 @@ mod tests {
     /// route waits as before.
     #[test]
     fn a_key_exchange_begun_before_a_route_was_made_is_asked_again_without_its_wait() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (mut synchroniser, _announcing, _) = failed_once(directory.path());
         // Begun at the very moment of the route: before it, as a route
         // and an exchange begun in the same instant are taken.
@@ -2457,7 +2457,7 @@ mod tests {
     /// the server's wait is unchanged.
     #[test]
     fn routes_that_cannot_be_read_are_let_go_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (mut synchroniser, _announcing, _) = failed_once(directory.path());
         let (pipe, writer) = std::io::pipe().expect("a pipe");
         drop(writer);
@@ -2484,7 +2484,7 @@ mod tests {
     /// rather than wait out a server's doubled waits unsaid.
     #[test]
     fn the_program_ends_where_no_route_can_be_waited_for() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");
@@ -2514,7 +2514,7 @@ mod tests {
     fn the_resolvers_are_read_again_each_time_they_are_asked_for() {
         // A machine that joins another network asks its resolvers: the file
         // is read when a name is to be asked, never once for good.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("resolv.conf");
         let resolvers = super::Resolvers::of(path.clone());
         assert_eq!(format!("{resolvers:?}"), "Resolvers { .. }");
@@ -2534,7 +2534,7 @@ mod tests {
     /// Verifies: REQ-TIME-247. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(
             &context.configuration,
@@ -2562,7 +2562,7 @@ mod tests {
     /// Verifies: REQ-TIME-37, REQ-TIME-188. Technique: scenario, fault-injection. Oracle: specification.
     #[test]
     fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         let mut journal = Recording::default();
         let mut hypervisor = Prepared(VecDeque::new());
@@ -2664,7 +2664,7 @@ mod tests {
         // tier, on a network the internet is not on (2026-12-23). The
         // input: a boundary -- no source at all, and no round. Judged by
         // the record read back, unsynchronised and of no source.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");

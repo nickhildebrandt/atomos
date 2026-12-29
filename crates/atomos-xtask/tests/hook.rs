@@ -85,9 +85,9 @@ fn the_hook_commits_a_tree_whose_product_crates_do_not_build() {
     let root = Path::new(WORKSPACE)
         .parent()
         .expect("the workspace's directory");
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let tree: PathBuf = directory.path().join("tree");
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("hook-breaker");
+    let target = atomos_testkit::kept_directory!("hook-breaker");
     // The tree the index holds, as a commit would hold it.
     let prefix = format!("{}/", tree.display());
     ran(

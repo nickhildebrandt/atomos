@@ -262,10 +262,7 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
     // (UDA 2.0 section 1.3.2); the answers to the asker alone; and the
     // other client, which isolation keeps from the asker's own multicast,
     // hearing neither what was asked nor what was answered.
-    let work = tempfile::Builder::new()
-        .prefix("reflect-within-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let work = atomos_testkit::directory!();
     let told = told_by_the_script(work.path());
     the_control_is_heard(&told);
     let lines = |who: &str| words_of(&told, who);

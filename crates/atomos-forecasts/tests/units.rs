@@ -115,10 +115,7 @@ fn the_timer_starts_the_service_each_hour_within_a_person_s_day() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_socket_the_service_and_the_timer() {
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-forecasts-units-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let socket = directory.path().join("atomos-forecasts.socket");
     let service = directory.path().join("atomos-forecasts.service");
     let timer = directory.path().join("atomos-forecasts.timer");

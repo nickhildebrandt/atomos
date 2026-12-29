@@ -39,8 +39,7 @@ done
 
 #[test]
 fn an_orphan_that_ends_while_the_driver_runs_is_reaped_at_once() {
-    let directory =
-        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     // One look each 20 ms, for as long as an answer takes at most.
     let looks = Timeout::Answer.duration().as_millis() / 20;
     let driver = Program::new("/bin/sh")

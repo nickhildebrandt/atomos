@@ -2140,7 +2140,7 @@ pub(crate) fn differ_where(one: &Picture, other: &Picture) -> Option<([usize; 4]
 /// the directory the run's captures are kept in, to be looked at whatever
 /// its reference says. Its file.
 pub(crate) fn kept_picture(what: &str, picture: &Picture) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
+    let directory = atomos_testkit::kept_directory!("qemu-capture");
     let file = directory.join(format!("{what}.ppm"));
     std::fs::create_dir_all(&directory)
         .and_then(|()| std::fs::write(&file, picture.ppm()))

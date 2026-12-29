@@ -628,10 +628,7 @@ fn a_system_larger_than_its_slot_is_refused_naming_both_sizes() {
 #[test]
 #[ignore = "an oracle: needs the pinned partx and mtools, and qemu-img, and the mechanism stage runs it"]
 fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-disk-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let (qcow2, raw) = (at.join("vm.qcow2"), at.join("vm.raw"));
 
@@ -900,10 +897,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     // Q-130: an installed machine's disk carries its machine ID and the copy
     // of its settings on its ESP, beside the UKI -- read by mtools, the ID by
     // the name atomos-init reads it by, in whichever case, as FAT names are.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-beside-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let uki: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
     let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
@@ -1430,10 +1424,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
         .collect();
     let written = verity::write(&image, [7; 32]).expect("held");
     let extents = laid_in(Size::Bytes4096, &image, &written);
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-disk-4096-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let directory = atomos_testkit::directory!();
     let raw = directory.path().join("disk.raw");
     let file = std::fs::File::create(&raw).expect("a file");
     let end = extents

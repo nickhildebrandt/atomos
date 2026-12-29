@@ -464,8 +464,13 @@ mod tests {
     /// A machine whose compositor 2999 holds the card twice -- one client,
     /// 4: logind's open and the renderer's descriptor of it -- and an input
     /// device.
-    fn machine(render_ns: u64) -> (tempfile::TempDir, Machine) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn machine(
+        render_ns: u64,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        Machine,
+    ) {
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for place in ["/proc/2999/fd", "/proc/2999/fdinfo"] {
             std::fs::create_dir_all(machine.path(place)).expect("laid out");
@@ -614,7 +619,7 @@ mod tests {
 
     #[test]
     fn a_session_nobody_runs_or_a_pointer_not_attached_says_why() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let empty = Machine::under(directory.path());
         let unmet = run(&empty, &Settings::default());
         assert_eq!(unmet.verdict, Verdict::Unmet);

@@ -675,7 +675,10 @@ fn borrowed<'a>(files: &'a [(&'static str, Vec<u8>)]) -> Vec<(&'static str, &'a 
 // documentation of sysfs-bus-usb, and the LiDE 400's own files.
 #[test]
 fn the_devices_attached_are_listed_by_port_as_sysfs_says_them() {
-    let sysfs = tempfile::tempdir().expect("a sysfs");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     plugged(sysfs.path(), "1-1", &borrowed(&lide_400_files()));
     // A root hub, and the LiDE 400's interfaces, are no devices of a port.
     plugged(sysfs.path(), "usb1", &[("busnum", b"1\n".as_slice())]);
@@ -729,7 +732,10 @@ fn the_devices_attached_are_listed_by_port_as_sysfs_says_them() {
 #[test]
 fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
     let broken = |name: &'static str, bytes: Option<&'static [u8]>| {
-        let sysfs = tempfile::tempdir().expect("a sysfs");
+        let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+            "CARGO_TARGET_TMPDIR"
+        ))
+        .expect("a directory of the test's own");
         let mut files = lide_400_files();
         files.retain(|(file, _)| *file != name);
         if let Some(bytes) = bytes {
@@ -764,7 +770,10 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
         ["3-2: its descriptors do not read: the bytes do not begin with a device descriptor"]
     );
     // A file that cannot be opened as one: a directory in its place.
-    let sysfs = tempfile::tempdir().expect("a sysfs");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     plugged(sysfs.path(), "3-2", &borrowed(&lide_400_files()));
     let product = sysfs.path().join("bus/usb/devices/3-2/product");
     std::fs::remove_file(&product).expect("removed");
@@ -782,7 +791,10 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
         "{unread:?}"
     );
     // A file that cannot be opened at all: a link that loops.
-    let sysfs = tempfile::tempdir().expect("a sysfs");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     plugged(sysfs.path(), "3-2", &borrowed(&lide_400_files()));
     let manufacturer = sysfs.path().join("bus/usb/devices/3-2/manufacturer");
     std::fs::remove_file(&manufacturer).expect("removed");
@@ -801,7 +813,10 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
     );
     // A device whose configuration sysfs does not say -- no file at all --
     // is listed unconfigured.
-    let sysfs = tempfile::tempdir().expect("a sysfs");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let mut files = lide_400_files();
     files.retain(|(file, _)| *file != "bConfigurationValue");
     plugged(sysfs.path(), "3-3", &borrowed(&files));
@@ -818,7 +833,10 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
 // read as far as the bound holds them.
 #[test]
 fn each_file_is_read_up_to_its_bound() {
-    let sysfs = tempfile::tempdir().expect("a sysfs");
+    let sysfs = atomos_syscall_process::temporary::TemporaryDirectory::for_test(option_env!(
+        "CARGO_TARGET_TMPDIR"
+    ))
+    .expect("a directory of the test's own");
     let mut files = lide_400_files();
     let long = vec![b'x'; 2000];
     files.push(("serial", long));

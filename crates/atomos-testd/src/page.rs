@@ -308,10 +308,7 @@ mod tests {
         // strict client reaches without an exception (D-20261227-1555-8),
         // from the file of pages the prober wrote. Technique: one request
         // of the served page; oracle: its answer.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-pages-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         std::fs::write(at.join(PAGES), status().line()).expect("written");
         let authority = certified(at, "status.example.net");
@@ -327,10 +324,7 @@ mod tests {
 
     #[test]
     fn the_world_s_pages_are_bound_as_their_arguments_and_their_file_say() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-pages-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         let directory = at.display().to_string();
         let pages = at.join(PAGES);

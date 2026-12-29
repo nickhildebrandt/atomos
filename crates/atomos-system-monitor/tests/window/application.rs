@@ -16,7 +16,7 @@ use atomos_system_monitor::application::{self, PROGRAM};
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window;
 
-use super::{drained, fixture, golden, registered, said, scratch, scripted, until};
+use super::{drained, fixture, golden, registered, said, scripted, until};
 
 /// The test that runs before any other gives the application its
 /// settings, as a launch does.
@@ -328,7 +328,7 @@ fn version() {
 
 /// The program without its schema says so and fails, before any window.
 fn without_settings() {
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let output = program(&[], Some(empty.path()));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
@@ -363,6 +363,6 @@ fn refused_translations() {
 /// The machine's own root reads; a root without `/proc` reads as none.
 fn machine() {
     assert!(application::machine(Path::new("/")).is_some());
-    let empty = scratch("root-");
+    let empty = atomos_testkit::directory!();
     assert!(application::machine(empty.path()).is_none());
 }

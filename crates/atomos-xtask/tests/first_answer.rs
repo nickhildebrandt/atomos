@@ -158,7 +158,7 @@ fn crate_manifest(name: &str, uses: &[&str]) -> String {
 /// The fixture's repository, its first commit the base every answer is
 /// given.
 struct FourCrates {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     base: String,
 }
 
@@ -166,7 +166,7 @@ impl FourCrates {
     /// The four crates, their workspace and lock, and the lists the first
     /// answer reads -- `ci/affected.py` the repository's own -- committed.
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let mut fixture = Self {
             directory,
             base: String::new(),
@@ -583,7 +583,7 @@ fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its
 fn a_signal_while_the_tests_run_ends_the_answer_with_its_number() {
     let fixture = FourCrates::new();
     fixture.write("crates/leaf/src/lib.rs", WAITING);
-    let aside = tempfile::tempdir().expect("a directory of the test's own");
+    let aside = atomos_testkit::directory!();
     let waiting = aside.path().join("waiting");
     atomos_testkit::told::pipe(&waiting);
     let said = aside.path().join("said");

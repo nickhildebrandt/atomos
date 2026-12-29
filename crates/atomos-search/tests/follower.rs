@@ -85,7 +85,7 @@ fn kept_paths(kept: &Path) -> Vec<String> {
 /// the source and the lines said.
 #[test]
 fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let (say, heard) = heard();
 
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
@@ -152,10 +152,10 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
 /// file kept.
 #[test]
 fn a_home_followed_by_nothing_is_walked_and_kept_once() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     fs::write(home.path().join("notes.txt"), b"").expect("made");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("atomos/search/names");
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
@@ -202,14 +202,14 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
 /// "kept" line said, and the file holding the change, before the end.
 #[test]
 fn a_change_is_kept_once_it_is_due() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let group = OwnGroup::new().expect("a group of the test's own");
     let index = RwLock::new(Index::new(
         Home::with_own_marks(opened(home.path()), group.group()),
         Names::new(),
         1,
     ));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
@@ -241,14 +241,14 @@ fn a_change_is_kept_once_it_is_due() {
 /// end.
 #[test]
 fn changes_lost_are_said_and_the_home_walked_again() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let group = OwnGroup::new().expect("a group of the test's own");
     let index = RwLock::new(Index::new(
         Home::with_own_marks(opened(home.path()), group.group()),
         Names::new(),
         2,
     ));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
@@ -291,7 +291,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
 /// "group" that is no group. Oracle: the warning said.
 #[test]
 fn a_directory_the_kernel_refuses_to_mark_is_said() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     fs::create_dir(home.path().join("inner")).expect("made");
     let nothing = Arc::new(OwnedFd::from(
         fs::File::open("/dev/null").expect("/dev/null"),
@@ -301,7 +301,7 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
         Names::new(),
         1,
     ));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
@@ -339,9 +339,9 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
 /// said.
 #[test]
 fn a_relayed_feed_is_asked_at_once_after_the_walk() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
@@ -396,9 +396,9 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
 /// the cache a file. Oracle: the error and the warning said.
 #[test]
 fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     fs::write(cache.path().join("file"), b"").expect("made");
     let kept = cache.path().join("file/names");
     let stop = serving::stop().expect("a stop");
@@ -432,14 +432,14 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
 /// first.
 #[test]
 fn a_directory_that_cannot_be_listed_is_said_with_why() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let locked = [home.path().join("a-locked"), home.path().join("b-locked")];
     for directory in &locked {
         fs::create_dir(directory).expect("made");
         fs::set_permissions(directory, fs::Permissions::from_mode(0o000)).expect("locked");
     }
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let stop = serving::stop().expect("a stop");
     let (say, heard) = heard();
     serving::stopped(&stop).expect("stopped");
@@ -492,14 +492,14 @@ fn met(catching_up: &CatchingUp) -> u64 {
 /// again with nothing changed, it is met all the same.
 #[test]
 fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let group = OwnGroup::new().expect("a group of the test's own");
     let index = RwLock::new(Index::new(
         Home::with_own_marks(opened(home.path()), group.group()),
         Names::new(),
         1,
     ));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
@@ -558,7 +558,7 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
 /// from a group of the test's own that marks the same home.
 #[test]
 fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let mut group = OwnGroup::new().expect("a group of the test's own");
     let mut marking = Index::new(
         Home::with_own_marks(opened(home.path()), group.group()),
@@ -570,7 +570,7 @@ fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
     let change = group.waiting().expect("the change read");
     assert!(!change.is_empty(), "the change is read");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
@@ -627,10 +627,10 @@ fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
 /// what the walk found.
 #[test]
 fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     fs::write(home.path().join("walked.txt"), b"").expect("made");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
@@ -664,9 +664,9 @@ fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
 /// at the one the ask makes.
 #[test]
 fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
-    let home = tempfile::tempdir().expect("a home");
+    let home = atomos_testkit::directory!();
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
-    let cache = tempfile::tempdir().expect("a cache");
+    let cache = atomos_testkit::directory!();
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");

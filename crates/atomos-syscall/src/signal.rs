@@ -256,7 +256,10 @@ mod tests {
 
     #[test]
     fn a_descriptor_that_is_no_signalfd_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let written = std::fs::File::create(directory.path().join("empty")).expect("a file");
         // One not open for reading is the kernel's refusal.
         assert_eq!(super::signalfd_read(&written), Err(Errno::BADF));

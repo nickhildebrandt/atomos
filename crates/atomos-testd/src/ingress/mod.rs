@@ -1291,11 +1291,10 @@ mod tests {
     /// A directory of the cards' directories `held`, each by its socket's
     /// name and with the refusal it states, if any, as the cards' units
     /// keep them.
-    fn cards(held: &[(&str, Option<&str>)]) -> tempfile::TempDir {
-        let cards = tempfile::Builder::new()
-            .prefix("atomos-testd-cards-")
-            .tempdir()
-            .expect("a directory of the test's own");
+    fn cards(
+        held: &[(&str, Option<&str>)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let cards = atomos_testkit::directory!();
         for (socket, stated) in held {
             let card = cards.path().join(socket);
             std::fs::create_dir(&card).expect("a card's directory");

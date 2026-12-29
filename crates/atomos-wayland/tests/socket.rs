@@ -51,8 +51,7 @@ fn in_its_own_process(test: &str) -> bool {
     if std::env::var_os(ITS_OWN).is_some() {
         return true;
     }
-    let directory =
-        tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a runtime directory");
+    let directory = atomos_testkit::directory!();
     let mut command =
         atomos_testkit::run::command(std::env::current_exe().expect("this test binary"));
     command

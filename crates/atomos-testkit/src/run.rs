@@ -1964,7 +1964,7 @@ mod tests {
 
     #[test]
     fn arguments_environment_and_directory_are_the_programs() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let said = ran(Run::new("/bin/sh")
             .args([
                 "-c",
@@ -2011,7 +2011,7 @@ mod tests {
 
     #[test]
     fn a_program_that_is_not_there_is_not_started() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let absent = directory.path().join("absent");
         let error = Run::new(&absent)
             .args(["an argument"])
@@ -2034,7 +2034,7 @@ mod tests {
         // group's processes as its first deed and finds its own ID there:
         // it was placed before it ran, so that whatever it starts is born
         // in the group.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let builds = directory.path().to_path_buf();
         std::fs::write(builds.join("cgroup.procs"), "").expect("its processes");
         let run = Run::placed("/bin/sh", Some(builds.clone()))
@@ -2638,7 +2638,7 @@ mod tests {
         // Led into a process group of its own by `setsid`, which then runs
         // the shell in its own place; the shell writes down what it started
         // and waits for what never comes.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let written = directory.path().join("pid");
         let mut child = crate::run::command("/usr/bin/setsid")
             .args(["/bin/sh", "-c", "sleep 3600 & echo $! > \"$0\"; wait"])

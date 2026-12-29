@@ -295,7 +295,7 @@ mod tests {
     fn the_attributes_are_refused_at_their_own_step_where_they_cannot_be_set() {
         use super::super::Step;
         use super::{attributes_kept, located, memory_keeps_attributes};
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let absent = directory.path().join("absent");
         let error = attributes_kept(&absent).expect_err("refused");
         assert_eq!(located(&error), (Step::Attributes, Some(2)));

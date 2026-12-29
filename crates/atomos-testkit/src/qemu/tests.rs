@@ -99,7 +99,7 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // to its end, reset, powered off and asked again. Oracle: the
     // record's phases (crate::evidence) in the order the machine went
     // through them, and QMP's commands for its buttons.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let workspace = temporary.path().join("workspace");
     std::fs::create_dir(&workspace).expect("made");
     let record = temporary.path().join("record");
@@ -196,7 +196,7 @@ fn a_record_that_cannot_be_kept_fails_a_passed_test_and_is_said_beside_a_failed_
     // file stands in the place of. Oracle: §6a, nothing silent -- a
     // passed test fails for it, its workspace kept as a failed test's
     // is; a failed test fails for its own reason.
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
     let record = under.path().join("record");
     let begun = |at: &Path| {
         crate::evidence::begin_in("qemu::unkept", at, &record, crate::evidence::Bounds::KEPT)
@@ -235,7 +235,7 @@ fn a_record_that_cannot_be_kept_fails_a_passed_test_and_is_said_beside_a_failed_
 /// at on; one with, read by it, its own line kept beside it.
 #[test]
 fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_left_over() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let at = deeper_than_an_address(temporary.path());
     let machine = atomos_qemu::machine::Machine {
         ports: vec![asked(&at)],
@@ -316,14 +316,14 @@ fn a_machine_qemu_cannot_be_told_is_not_prepared() {
 #[test]
 #[should_panic(expected = "the machine's directory: ")]
 fn a_machine_whose_directory_is_not_there_is_not_prepared() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let _ = prepared(&described(&temporary.path().join("missing")));
 }
 
 #[test]
 #[should_panic(expected = "could not be asked")]
 fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let broker = temporary.path().join("no-broker");
     let _ = prepared_in(&described(temporary.path()), |variable| {
         Some(match variable {
@@ -360,7 +360,7 @@ fn one_answer_broker(
 /// machine reserves the whole memory it is given and QEMU's own beside it.
 #[test]
 fn a_machine_reserves_all_it_is_given_and_its_qemu_s_own() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let socket = temporary.path().join("broker");
     let broker = one_answer_broker(&socket, "granted\n");
     let described = described(temporary.path());
@@ -389,7 +389,7 @@ fn a_machine_reserves_all_it_is_given_and_its_qemu_s_own() {
                            refused"
 )]
 fn a_machine_its_run_refuses_is_named_and_not_started() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let socket = temporary.path().join("broker");
     let _broker = one_answer_broker(&socket, "refused it never fits\n");
     let _ = prepared_in(&described(temporary.path()), |variable| {
@@ -403,7 +403,7 @@ fn a_machine_its_run_refuses_is_named_and_not_started() {
 #[test]
 #[should_panic(expected = "and a socket's address holds 107")]
 fn a_machine_whose_socket_has_no_address_is_not_prepared() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     // A name QEMU could be told, but which the directory's descriptor
     // leaves no address.
     let _ = prepared(&atomos_qemu::machine::Machine {
@@ -414,7 +414,7 @@ fn a_machine_whose_socket_has_no_address_is_not_prepared() {
 
 #[test]
 fn a_directory_deeper_than_an_address_is_made_below_wherever_it_is_asked_for() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let deep = deeper_than_an_address(temporary.path());
     assert!(deep.is_dir());
     assert!(deep.starts_with(temporary.path()));
@@ -515,7 +515,7 @@ fn kernel_started(found: &str) -> String {
 #[test]
 #[should_panic(expected = "AppArmor refused, on the serial line:")]
 fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
-    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let workspace = crate::directory!();
     let said = format!(
         "{}[   12.000001] audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
          operation=\"open\" profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" pid=812 \
@@ -677,7 +677,7 @@ fn a_machine_s_buttons_and_cables_are_told_to_its_qmp_as_qemu_takes_them() {
 
 #[test]
 fn the_recent_pictures_are_kept_among_the_machine_s_files_with_what_moved() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let machine = ended_before_its_line(temporary.path(), "");
     // Six pictures, each seen twice: the pixel `step` modulo four lit.
     let lit = |step: usize| crate::screen::Picture {
@@ -727,7 +727,7 @@ fn the_recent_pictures_are_kept_among_the_machine_s_files_with_what_moved() {
 
 #[test]
 fn a_recent_picture_that_cannot_be_written_is_said_in_its_place() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let mut machine = ended_before_its_line(temporary.path(), "");
     // The machine's files in a directory that is not there: no picture
     // can be written beside its screen's.
@@ -759,7 +759,7 @@ fn a_recent_picture_that_cannot_be_written_is_said_in_its_place() {
 
 #[test]
 fn a_serial_line_is_connected_once_it_listens_and_is_none_once_qemu_has_ended() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     // Under a directory deeper than an address: reached at its address.
     let deep = deeper_than_an_address(temporary.path());
     let socket = deep.join("serial.sock");
@@ -784,7 +784,7 @@ fn a_serial_line_is_connected_once_it_listens_and_is_none_once_qemu_has_ended() 
 /// running to ended. Oracle: the answer, after at least one more ask.
 #[test]
 fn a_serial_line_not_yet_listened_on_is_asked_again_while_its_qemu_runs() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let socket = temporary.path().join("serial.sock");
     let line = (socket.clone(), socket);
     let mut briefly = crate::run::command("sleep")
@@ -863,7 +863,7 @@ fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> T) -> String {
 #[test]
 fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
     let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
-    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let workspace = crate::directory!();
     let machine = ended_before_its_line(workspace.path(), "booting\n");
     std::fs::write(
         workspace.path().join("serial.log"),
@@ -886,7 +886,7 @@ fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
         "the console, as it was torn"
     );
 
-    let cut = tempfile::tempdir().expect("a directory of the test's own");
+    let cut = crate::directory!();
     let machine = ended_before_its_line(cut.path(), &summary[..40]);
     let red = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.said()))
         .expect_err("a record cut");
@@ -911,7 +911,7 @@ fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
     reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
 )]
 fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let said = "could not set up host forwarding rule\nhalf a line";
     let machine = ended_before_its_line(temporary.path(), said);
     assert!(crate::listening::ended(machine.pid()));
@@ -935,7 +935,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
         "could not set up host forwarding rule\n"
     );
     drop(machine);
-    let halted = tempfile::tempdir().expect("a directory of the test's own");
+    let halted = crate::directory!();
     let machine = running_having_said(halted.path(), "booting\nreboot: System halted\n");
     assert_eq!(
         machine
@@ -944,7 +944,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
         Err(super::Cut::Halted)
     );
     drop(machine);
-    let silent = tempfile::tempdir().expect("a directory of the test's own");
+    let silent = crate::directory!();
     let machine = running_having_said(silent.path(), "booting\nhalf a li");
     assert_eq!(
         machine.try_waiting_for(Duration::ZERO, summary),
@@ -963,7 +963,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
     drop(machine);
     // A line systemd colours, escape sequences inside its words, is
     // found by its words and returned as it was said.
-    let coloured = tempfile::tempdir().expect("a directory of the test's own");
+    let coloured = crate::directory!();
     let reached = "[  OK  ] Reached target \u{1b}[0;1;39mmulti-user.target\u{1b}[0m.\n";
     let machine = running_having_said(coloured.path(), reached);
     assert_eq!(
@@ -982,7 +982,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
     // And one the serial line carries in two writes, the escape
     // sequence and the word cut between them: the first look sees half
     // a line and adds the rest, the next finds the words.
-    let split = tempfile::tempdir().expect("a directory of the test's own");
+    let split = crate::directory!();
     let (first, rest) = reached.split_at(reached.find("multi-us").expect("the word") + 8);
     let machine = running_having_said(split.path(), first);
     let looks = std::cell::Cell::new(0);
@@ -1012,7 +1012,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_lines() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let lines: String = (1..=50)
         .map(|line| ["\u{1b}[1mline ", &line.to_string(), "\u{1b}[0m\n"].concat())
         .collect();
@@ -1058,7 +1058,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
     // firmware's console is, its line padded to the screen's width: asked
     // by what it ends with, the padding left out -- and never read from
     // the harness's line, which said nothing of it.
-    let menu = tempfile::tempdir().expect("a directory of the test's own");
+    let menu = crate::directory!();
     let drawn = "BdsDxe: starting Boot0001\n   \u{1b}[1matomos Setup: box\u{1b}[0m     Reboot Into \
                  Firmware Interface                ";
     let machine = running_having_said(menu.path(), "Booting `atomos`\n");
@@ -1084,7 +1084,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
     });
     assert!(told.contains("the prompt \"Reboot Into"), "{told}");
     drop(machine);
-    let ended = tempfile::tempdir().expect("a directory of the test's own");
+    let ended = crate::directory!();
     let machine = ended_before_its_line(ended.path(), "booting\n");
     let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));
     assert!(
@@ -1100,7 +1100,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
     assert!(told.contains("before QEMU ended;"), "{told}");
     assert!(started.elapsed() < crate::timeout::Timeout::Answer.duration());
     drop(machine);
-    let halted = tempfile::tempdir().expect("a directory of the test's own");
+    let halted = crate::directory!();
     let machine = running_having_said(halted.path(), "reboot: System halted\n");
     let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));
     assert!(told.contains("before it halted;"), "{told}");
@@ -1113,7 +1113,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 /// Verifies: M0.455
 #[test]
 fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     // Every machine's kernel says what it found of Secure Boot first.
     let said: &str = &format!(
         "{}TESTD ok layers:lower_layers_serve 12 ms\nTESTD summary 1 answered\n",
@@ -1140,7 +1140,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     let (session_s, told) = watched.session();
     assert_eq!((session_s, told.said().console()), (pid, said));
 
-    let ended = tempfile::tempdir().expect("a directory of the test's own");
+    let ended = crate::directory!();
     let machine = ended_before_its_line(
         ended.path(),
         &format!(
@@ -1168,7 +1168,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     );
     // A start measured to a moment of its boot: powered off by its button,
     // its session never made.
-    let measured = tempfile::tempdir().expect("a directory of the test's own");
+    let measured = crate::directory!();
     let serving: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = ended_before_its_line(measured.path(), serving);
     let qemu = answering(&machine.qmp, 1);
@@ -1207,7 +1207,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = running_having_said(temporary.path(), said);
     let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
@@ -1263,7 +1263,7 @@ fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_r
     // said is answered (the harness's waiting, §5d rule 35). Technique:
     // boundary of the patience, on a machine whose QEMU stands in as a
     // program that runs on. Oracle: what it said, and the time waited.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let mut machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
     stopped(&mut machine.guest);
     machine.guest = crate::run::command("/usr/bin/sleep")
@@ -1287,7 +1287,7 @@ fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read
     // 0063). Technique: state transition over the readings of one boot,
     // before the kernel's verdict, after it, and after more lines.
     // Oracle: the kernel's verdict and the store's, which agree.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
     assert_eq!(machine.said().console(), "BdsDxe: starting Boot0001\n");
     let enabled = format!(
@@ -1318,7 +1318,7 @@ fn a_machine_s_kernel_that_found_secure_boot_off_on_a_firmware_that_enforces_it_
     // plain OVMF or its store as it ships -- is refused at the first
     // reading of its serial line that shows it, whatever the test
     // waits for.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let machine = ended_before_its_line(
         temporary.path(),
         "[    0.000000] Secure boot disabled\nTESTD summary 1 held 0 failed\n",
@@ -1336,7 +1336,7 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused() {
     // a machine whose kernel said nothing of Secure Boot -- told to be
     // quiet, its console elsewhere -- and whose boot went on is refused
     // at the reading that shows it, never passed unseen.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let machine = ended_before_its_line(
         temporary.path(),
         "BdsDxe: starting Boot0001\nTESTD summary 1 held 0 failed\n",
@@ -1348,7 +1348,7 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused() {
 fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_off() {
     // Decision 0102: the metamorphic pair -- the same line on a store
     // switched off holds, and the other verdict is refused there.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let disabled = kernel_started("disabled");
     let mut machine = ended_before_its_line(temporary.path(), &disabled);
     machine.secure_boot.0 = Verdict::Disabled;
@@ -1370,7 +1370,7 @@ fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_test_s_own_monitor_negotiates_on_its_machine_s_qmp_and_hears_its_events() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     // Under a directory deeper than an address: reached at its address.
     let deep = deeper_than_an_address(temporary.path());
     let mut machine = ended_before_its_line(&deep, "");
@@ -1416,13 +1416,13 @@ fn a_test_s_own_monitor_negotiates_on_its_machine_s_qmp_and_hears_its_events() {
 #[test]
 #[should_panic(expected = "QEMU opened the serial line before it ended")]
 fn a_line_typed_on_a_machine_whose_qemu_ended_first_fails_the_test() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     ended_before_its_line(temporary.path(), "").type_line("root");
 }
 
 #[test]
 fn a_socket_already_listened_on_is_waited_for_no_longer() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let socket = temporary.path().join("tpm.sock");
     let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a stand-in for swtpm");
     socket_opened("swtpm", &socket, Duration::ZERO);
@@ -1432,7 +1432,7 @@ fn a_socket_already_listened_on_is_waited_for_no_longer() {
 #[should_panic(expected = "swtpm did not open")]
 fn a_socket_only_bound_is_not_taken_for_one_listened_on() {
     // Its file there, as from swtpm's bind(2) until its listen(2).
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let socket = temporary.path().join("tpm.sock");
     let _bound = std::os::unix::net::UnixDatagram::bind(&socket).expect("bound");
     socket_opened("swtpm", &socket, Duration::ZERO);
@@ -1442,7 +1442,7 @@ fn a_socket_only_bound_is_not_taken_for_one_listened_on() {
 #[should_panic(expected = "swtpm did not open")]
 fn a_socket_that_never_opens_fails_the_test_once_its_patience_is_spent() {
     // No patience at all: asked once more after a moment, and refused.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::directory!();
     socket_opened("swtpm", &temporary.path().join("tpm.sock"), Duration::ZERO);
 }
 
@@ -1472,10 +1472,7 @@ fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
     // Decision 0063: every PC atomos runs on has a TPM, a virtual one's
     // swtpm -- which ci/host-setup.sh installs, and the mechanism and
     // coverage stages, which run this, and the effect stage require.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-tpm-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let at = temporary.path();
     // A socket left by a machine before is taken away first.
     std::fs::write(at.join("tpm.sock"), b"left behind").expect("written");
@@ -1845,10 +1842,7 @@ fn the_variable_store_s_vendors_are_the_signature_databases_vendors() {
 #[test]
 fn enrolled_firmware_starts_from_a_store_holding_the_certificate_given() {
     use atomos_qemu::variables::{IMAGE_SECURITY_DATABASE, read};
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-enrolled-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let firmware = Firmware::enrolled(b"a certificate, in DER", temporary.path());
     assert_eq!(
         firmware.variables,
@@ -1866,10 +1860,7 @@ fn a_changed_firmware_starts_from_a_store_of_its_own_and_the_enrolled_one_stays(
     use atomos_qemu::variables::{
         BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING, read,
     };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-changed-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let enrolled = Firmware::enrolled(b"a certificate, in DER", temporary.path());
     let changed = enrolled.changed(temporary.path(), "off.vars.fd", |store| {
         store
@@ -1918,10 +1909,7 @@ fn a_changed_firmware_starts_from_a_store_of_its_own_and_the_enrolled_one_stays(
 #[test]
 #[should_panic(expected = "not an OVMF variable store")]
 fn a_firmware_whose_variables_are_no_store_is_not_changed_but_said() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-no-store-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let variables = temporary.path().join("broken.vars.fd");
     std::fs::write(&variables, b"no firmware volume").expect("a writable directory");
     let broken = Firmware {
@@ -1934,10 +1922,7 @@ fn a_firmware_whose_variables_are_no_store_is_not_changed_but_said() {
 #[test]
 fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories() {
     use std::os::unix::fs::PermissionsExt as _;
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-emptied-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let base = temporary.path();
     // What a failed run keeps: its machine's SSH key, a plain file at
     // the workspace's top ...
@@ -1948,10 +1933,7 @@ fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories
     // link it is and never followed. A tree only the sandbox's ids may
     // take away is the sandbox's to take, held by
     // `a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said`.
-    let temporary_outside = tempfile::Builder::new()
-        .prefix("atomos-outside-")
-        .tempdir()
-        .expect("a directory outside");
+    let temporary_outside = crate::directory!();
     let outside = temporary_outside.path();
     std::fs::write(outside.join("theirs"), b"outside the workspace").unwrap();
     std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o500)).unwrap();
@@ -1984,10 +1966,7 @@ fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories
 #[test]
 fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said() {
     use std::os::unix::fs::PermissionsExt as _;
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-unwritable-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let parent = temporary.path().join("parent");
     let path = parent.join("workspace");
     let shut = |mode| {
@@ -2190,7 +2169,7 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
 
 #[test]
 fn a_workspace_is_named_for_the_file_that_asks_for_it() {
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
     let at = called::in_directory(under.path());
     assert_ne!(called::FILE, file!());
     assert_eq!(
@@ -2217,7 +2196,7 @@ fn a_workspace_is_named_for_the_file_that_asks_for_it() {
 #[test]
 fn the_file_beside_a_workspace_is_made_anew_never_written_through_a_link() {
     let test = "qemu::tests::the_file_beside_a_workspace_is_made_anew_never_written_through_a_link";
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
     let name = format!(
         "atomos-qemu-{}",
         named_for(super::workspaces::CHECKOUT, file!(), "atomos_testkit", test)
@@ -2259,7 +2238,7 @@ fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
     // named for it, its modules' path within its program.
     let test = "qemu::tests::a_test_s_workspace_is_named_for_it_and_held_by_it_alone";
     assert_eq!(std::thread::current().name(), Some(test));
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
 
     let at = super::workspaces::workspace_in(under.path());
     assert_eq!(
@@ -2311,7 +2290,7 @@ fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
 
 #[test]
 fn a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run() {
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
     let failed = std::panic::catch_unwind(|| {
         let at = super::workspaces::workspace_in(under.path());
         // What the failed run leaves behind. A tree only the sandbox's
@@ -2351,7 +2330,7 @@ fn a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run() {
 
 #[test]
 fn a_workspace_is_taken_on_its_test_s_own_thread_in_a_directory_alone() {
-    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let under = crate::directory!();
     // A thread the test started has no name; one named as a program's
     // first is no test's either.
     for thread in [
@@ -2413,10 +2392,7 @@ fn a_command_ends_at_the_string_terminator_as_well_as_at_a_bell() {
 
 #[test]
 fn a_byte_that_is_not_text_does_not_take_the_rest_with_it() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-heard-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::directory!();
     let path = temporary.path().join("heard");
     std::fs::write(&path, b"before \xff after\nPROBE done\n").expect("a writable directory");
     let said = heard(&path);
@@ -2540,7 +2516,7 @@ mod told {
 
     #[test]
     fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(
             temporary.path(),
             &format!("{}TESTD full old\n", super::kernel_started("enabled")),
@@ -2597,7 +2573,7 @@ mod told {
 
     #[test]
     fn one_claim_is_broken_asked_and_mended_on_the_daemon_s_line_and_answered_after_it() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(
             temporary.path(),
             &format!(
@@ -2640,7 +2616,7 @@ mod told {
 
     #[test]
     fn a_unit_s_wakes_are_asked_over_a_span_and_its_line_read() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(
             temporary.path(),
             &format!(
@@ -2674,7 +2650,7 @@ mod told {
     #[test]
     #[should_panic(expected = "no answer to \"ask\" within")]
     fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(temporary.path(), "");
         let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2753,11 +2729,11 @@ mod quitting {
     fn played(
         taken: Taken,
     ) -> (
-        tempfile::TempDir,
+        atomos_syscall_process::temporary::TemporaryDirectory,
         Machine,
         std::thread::JoinHandle<Option<ChildStdin>>,
     ) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::directory!();
         let socket = directory.path().join("qmp.sock");
         let serial = directory.path().join("serial.log");
         std::fs::write(&serial, "said\n").expect("its serial line");
@@ -2864,7 +2840,7 @@ mod answers {
     /// the daemon heard and the answer it gave.
     #[test]
     fn a_claim_asked_alone_is_told_by_its_id_and_answered_after_the_line() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(
             temporary.path(),
             &format!(
@@ -2903,7 +2879,7 @@ mod answers {
     /// lines the daemon heard and what it said of each.
     #[test]
     fn a_claim_broken_and_mended_is_told_by_its_id_and_each_said_after_its_line() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let mut machine = super::ended_before_its_line(
             temporary.path(),
             &format!("{}TESTD mended a:b\n", super::kernel_started("enabled")),

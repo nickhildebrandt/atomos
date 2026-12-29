@@ -285,8 +285,8 @@ fn close_on_exec(number: i32) -> Result<bool, String> {
 /// Two files of the test's, each a fresh one, handed at 3 and 4.
 fn two_files() -> Result<(std::fs::File, std::fs::File), Failed> {
     Ok((
-        tempfile::tempfile().map_err(|error| said(&error))?,
-        tempfile::tempfile().map_err(|error| said(&error))?,
+        atomos_syscall_process::temporary::unnamed_file().map_err(|error| said(&error))?,
+        atomos_syscall_process::temporary::unnamed_file().map_err(|error| said(&error))?,
     ))
 }
 
@@ -427,7 +427,7 @@ fn count_beyond_refused() -> Result<(), String> {
 fn own_refused() -> Result<(), String> {
     // The process's own file, close-on-exec as the standard library makes
     // every one, at the number systemd's count names.
-    let own = tempfile::tempfile().map_err(|error| said(&error))?;
+    let own = atomos_syscall_process::temporary::unnamed_file().map_err(|error| said(&error))?;
     check(own.as_raw_fd() == 3, || {
         format!("made at {}", own.as_raw_fd())
     })?;

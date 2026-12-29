@@ -94,7 +94,7 @@ context.objects = [
 /// The daemon; it ends with this.
 pub(crate) struct Daemon {
     /// Its runtime directory: its sockets, its configuration, its log.
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The directory, held open, which its sockets are reached through.
     opened: File,
     /// The daemon.

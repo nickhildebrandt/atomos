@@ -34,7 +34,8 @@
 //! ```
 //! use atomos_syscall::fs::{self, Mode, OFlags};
 //!
-//! let directory = tempfile::tempdir()?;
+//! let directory =
+//!     atomos_syscall_process::temporary::TemporaryDirectory::for_test(None)?;
 //! let file = fs::open(
 //!     directory.path().join("file"),
 //!     OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,

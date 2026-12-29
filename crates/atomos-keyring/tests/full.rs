@@ -11,9 +11,12 @@
 //! more than one thread is refused a user namespace (`unshare(2)`), and
 //! libtest's harness starts its threads before any test runs: so this
 //! target is `harness = false`, its `main` enters the namespaces on the one
-//! thread there is, mounts the pool, gives every capability up, and hands
-//! the tests to the one harness, atomos-test-harness (M3.224). Listing the
-//! tests (`--list`) enters nothing.
+//! thread there is, mounts the pool, gives every capability up but the one
+//! it unmounts the pool with at the end -- held permitted, never in force
+//! while a test runs -- and hands the tests to the one harness,
+//! atomos-test-harness (M3.224); the pool unmounted, the test's directory
+//! goes with the test (§5d rule 31). Listing the tests (`--list`) enters
+//! nothing.
 
 mod holding;
 
@@ -42,10 +45,7 @@ fn main() -> ExitCode {
         Ok(arguments) => arguments,
         Err(status) => return status,
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-keyring-full-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let pool = directory.path().to_owned();
     let mounted = if arguments.lists() {
         Ok(())
@@ -62,13 +62,23 @@ fn main() -> ExitCode {
     )];
     let conclusion = atomos_test_harness::run(&arguments, Threads::Asked, trials);
     // The pool gone before its directory is: a mount point is not removed.
-    let _ = atomos_syscall::mount::unmount(directory.path(), UnmountFlags::DETACH);
+    // A pool that cannot be unmounted leaves the directory, and its drop
+    // fails the run saying so.
+    if !arguments.lists() {
+        let _ = atomos_syscall::thread::set_capabilities(CapabilitySets {
+            effective: CapabilitySet::SYS_ADMIN,
+            permitted: CapabilitySet::SYS_ADMIN,
+            inheritable: CapabilitySet::empty(),
+        })
+        .and_then(|()| atomos_syscall::mount::unmount(directory.path(), UnmountFlags::DETACH));
+    }
     conclusion.exit_code()
 }
 
 /// The calling process, which has no other thread yet, given a user and a
 /// mount namespace of its own, a pool of [`POOL`] mounted at `pool`, and
-/// then no capability: what failed where it did not.
+/// then no capability in force -- `CAP_SYS_ADMIN` kept permitted alone, for
+/// the pool's unmount once the tests ran: what failed where it did not.
 fn mounted(pool: &Path) -> Result<(), String> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),
@@ -94,7 +104,7 @@ fn mounted(pool: &Path) -> Result<(), String> {
     let none = CapabilitySet::empty();
     atomos_syscall::thread::set_capabilities(CapabilitySets {
         effective: none,
-        permitted: none,
+        permitted: CapabilitySet::SYS_ADMIN,
         inheritable: none,
     })
     .map_err(failed("its capabilities given up"))

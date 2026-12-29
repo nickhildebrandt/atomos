@@ -34,7 +34,7 @@ const BOOT: [u8; 16] = [0x5a; 16];
 /// A machine in its moment and a signer for it, the test's process in the
 /// unit `processes` names.
 struct Fixture {
-    _directory: tempfile::TempDir,
+    _directory: atomos_syscall_process::temporary::TemporaryDirectory,
     _tpm: Option<Emulator>,
     _refusing: Option<std::os::fd::OwnedFd>,
     socket: PathBuf,
@@ -105,7 +105,7 @@ impl Fixture {
     /// The signer serving `machine` for `admissions` on a socket in
     /// `directory`, the test's process in the admitted unit.
     fn serving(
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         tpm: Option<Emulator>,
         refusing: Option<std::os::fd::OwnedFd>,
         admissions: Admissions,

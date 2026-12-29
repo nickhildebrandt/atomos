@@ -1263,8 +1263,14 @@ pub(crate) mod tests {
 
     /// A program at `name` in a directory of its own that counts its runs in
     /// `runs` beside it and, on its `n`th, does what `script` says for `$n`.
-    pub(crate) fn counting(name: &str, script: &str) -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory");
+    pub(crate) fn counting(
+        name: &str,
+        script: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let program = directory.path().join(name);
         atomos_testkit::executable::write(
             &program,
@@ -1279,7 +1285,9 @@ pub(crate) mod tests {
     }
 
     /// How often the program of [`counting`] in `directory` ran.
-    pub(crate) fn runs(directory: &tempfile::TempDir) -> String {
+    pub(crate) fn runs(
+        directory: &atomos_syscall_process::temporary::TemporaryDirectory,
+    ) -> String {
         std::fs::read_to_string(directory.path().join("runs"))
             .expect("it ran")
             .trim()
@@ -1357,7 +1365,14 @@ pub(crate) mod tests {
     /// stored yet, `stored` what it has; `--sync` stores what is pending,
     /// as journald does before it answers, and a read prints what is
     /// stored. `sync` is what `--sync` does instead where it is given.
-    fn journald(stored: &str, pending: &str, sync: Option<&str>) -> (tempfile::TempDir, String) {
+    fn journald(
+        stored: &str,
+        pending: &str,
+        sync: Option<&str>,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
         let (directory, journalctl) = counting(
             "journalctl",
             &format!(
@@ -1645,7 +1660,14 @@ pub(crate) mod tests {
     /// it, and answers as journald would: `--sync` as `sync` says, a read
     /// of the transports from a process with `unattributed`, and any other
     /// read with `unit`.
-    fn journal_of(unit: &str, unattributed: &str, sync: &str) -> (tempfile::TempDir, String) {
+    fn journal_of(
+        unit: &str,
+        unattributed: &str,
+        sync: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
         counting(
             "journalctl",
             &format!(
@@ -1661,7 +1683,7 @@ pub(crate) mod tests {
 
     /// The words of each call the `journalctl` of [`journal_of`] in
     /// `directory` was asked, in order.
-    fn calls(directory: &tempfile::TempDir) -> Vec<String> {
+    fn calls(directory: &atomos_syscall_process::temporary::TemporaryDirectory) -> Vec<String> {
         std::fs::read_to_string(directory.path().join("calls"))
             .expect("it was asked")
             .lines()
@@ -2244,7 +2266,7 @@ pub(crate) mod tests {
             super::about_by(asking(&journalctl), "http", &fields, super::Since::Boot),
             None
         );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let missing = directory.path().join("journalctl");
         let missing = missing.to_str().expect("a path in UTF-8");
         for kind in ["journal", "journal-not"] {
@@ -2268,7 +2290,7 @@ pub(crate) mod tests {
     /// `--sync`): a marked read that did not sync first would not find it.
     #[test]
     fn a_step_s_journal_after_an_act_reads_the_unit_s_lines_since_the_mark_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let stored = directory.path().join("stored");
         let (_directory, journalctl) = counting(
             "journalctl",
@@ -2567,7 +2589,7 @@ pub(crate) mod tests {
             return;
         }
         let program = std::env::current_exe().expect("this test's program");
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let scratch = atomos_testkit::directory!();
         let answers = scratch.path().join("answers");
         let reader = format!("{READER}={}", answers.display());
         let mut journald = atomos_testkit::held_journald::Held::started(&[

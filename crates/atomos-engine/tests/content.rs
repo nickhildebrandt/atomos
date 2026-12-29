@@ -490,7 +490,7 @@ fn both(
     Result<Walked, Refused>,
 ) {
     let file = gzipped(tar);
-    let place = common::directory("laid");
+    let place = atomos_testkit::directory!();
     let into = place.path().join("into");
     let laid = unpack("release.tar.gz", file.as_slice(), &into).map(|()| {
         let mut walked = Walked::default();

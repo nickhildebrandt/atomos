@@ -43,7 +43,7 @@
 //! use atomos_recipe::plan::Step;
 //! use atomos_recipe_runner::{Ended, Order, Program, carry_out};
 //!
-//! let root = tempfile::tempdir()?;
+//! let root = atomos_testkit::directory!();
 //! let make = vec!["make".to_owned(), "install".to_owned()];
 //! let steps = [Step::Run {
 //!     directory: "/build".to_owned(),

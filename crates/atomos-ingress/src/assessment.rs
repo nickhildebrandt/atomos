@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_network_there_is_protected_where_the_kernel_runs_the_program_for_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let tables = tables_of(&mut protecting());
         for (written, port) in [
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_network_there_and_unprotected_is_the_version_s_fault_saying_why() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let lan = read("1:lan=early").expect("an attachment");
         let why = |tables: &Tables, context: &Context, attachment| match assessed(
@@ -599,7 +599,7 @@ mod tests {
 
     #[test]
     fn a_network_not_there_is_the_hardware_s_fault_unless_its_socket_is_there() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let tables = tables_of(&mut protecting());
         // The VLAN on eth9's socket, which is there: NetworkManager did not
@@ -637,7 +637,7 @@ mod tests {
     /// failed boot.
     #[test]
     fn a_card_of_a_bond_that_is_not_here_is_said_once_as_the_hardware_s_fault() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         // `guests`, a VLAN on the bond, at 8: judged on the bond's card.
         let guests = context.interfaces.join("guests");
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn the_assessment_fails_for_the_version_s_faults_alone_and_says_each() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let (code, journal) = ran(
             &[
@@ -783,7 +783,7 @@ mod tests {
 
     #[test]
     fn a_network_kea_serves_is_served_where_its_kea_holds_a_socket_on_its_interface() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
         // Kea's on voice's interface, another's on lan's.
@@ -836,7 +836,7 @@ mod tests {
 
     #[test]
     fn a_kea_is_waited_for_within_the_patience() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
         sockets(&context, &[]);
@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn an_assessment_asked_wrongly_is_refused() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let context = machine(root.path());
         for words in [&[][..], &["lan"], &["1:lan=early", "1:voice=early"]] {
             let (code, journal) = ran(words, &context, &mut protecting());

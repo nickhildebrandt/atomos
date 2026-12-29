@@ -93,7 +93,7 @@ pub(crate) struct World {
     /// The test's connection.
     pub(crate) client: Connection,
     /// Where the service reads the kernel's files.
-    pub(crate) kernel: tempfile::TempDir,
+    pub(crate) kernel: atomos_syscall_process::temporary::TemporaryDirectory,
     /// What the service said.
     pub(crate) said: Said,
     /// The bus, last to go.
@@ -126,7 +126,7 @@ impl World {
     /// The world `making` says.
     pub(crate) fn new(name: &str, mut making: Making) -> Self {
         let bus = Bus::start(name);
-        let kernel = tempfile::TempDir::new().expect("a directory");
+        let kernel = atomos_testkit::directory!();
         // The test's process, in the unit chosen of the person's manager,
         // or in a session's scope, outside it.
         let group = match making.caller {

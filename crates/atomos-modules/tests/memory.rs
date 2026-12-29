@@ -267,7 +267,7 @@ fn what_the_slices_keep_is_what_the_build_reckons_the_workload_s_declared_need_a
     {
         let sandbox = Watching::default();
         let (image, _) = build_in_order(source, &sandbox);
-        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let root = atomos_testkit::directory!();
         for (path, _) in image.under(atomos_config::layers::UNITS) {
             let path = path.trim_start_matches('/');
             let Some(contents) = image.read(&format!("/{path}")) else {

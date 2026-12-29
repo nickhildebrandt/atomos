@@ -720,7 +720,7 @@ fn objdump_and_the_pe_reader_agree_on_debian_s_stub_a_uki_and_its_signature() {
         .expect("signable")
         .signed(b"a SignedData, in the real thing")
         .expect("fits");
-    let place = common::place("objdump");
+    let place = atomos_testkit::directory!();
     for (name, bytes) in [
         ("stub.efi", &stub),
         ("uki.efi", &made),

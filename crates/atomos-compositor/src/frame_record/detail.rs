@@ -337,7 +337,7 @@ pub(super) mod tests {
     /// Oracle: the files written.
     #[test]
     fn the_clocks_are_read_as_cpufreq_and_i915_say_them_and_none_where_nothing_does() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let write = |path: &str, text: &str| {
             let path = root.path().join(path);
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");

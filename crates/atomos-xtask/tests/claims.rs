@@ -44,7 +44,7 @@ fn claims(arguments: &[&str]) -> Said {
 // record fails.
 #[test]
 fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kept_none() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\tkind=file-equals\t\
                 asked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
     let record = |run: &str, claims: Option<&str>, transcript: &str| {

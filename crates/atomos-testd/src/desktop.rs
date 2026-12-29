@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn the_first_list_s_installed_default_wins() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         program(root, "/usr/bin/chromium");
         program(root, "/usr/bin/other");
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn an_entry_that_cannot_run_is_passed_over() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         put(
             root,
@@ -587,7 +587,7 @@ mod tests {
 
     #[test]
     fn without_a_default_the_added_ones_come_first_and_removed_ones_not_at_all() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         program(root, "/usr/bin/a");
         program(root, "/usr/bin/b");
@@ -657,7 +657,7 @@ mod tests {
 
     #[test]
     fn the_answer_names_what_the_type_opens_in_whichever_it_is() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         let dirs = standard();
         for entry in ["chromium.desktop", ANY] {
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn a_page_of_the_manual_is_whole_with_what_it_loads_and_its_search_index() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let root = root.path();
         let page = "/usr/share/doc/atomos/html/desktop/calculator.html";
         assert_eq!(
@@ -843,7 +843,7 @@ mod tests {
     /// (a directory with no font gives no script a face).
     #[test]
     fn the_machine_s_fonts_are_read_beneath_their_directory() {
-        let empty = tempfile::tempdir().expect("a directory");
+        let empty = atomos_testkit::directory!();
         let directory = empty.path().to_str().expect("a path in UTF-8");
         let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
             panic!("an empty directory draws nothing");

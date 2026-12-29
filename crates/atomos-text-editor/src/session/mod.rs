@@ -1447,11 +1447,6 @@ mod tests {
         session
     }
 
-    /// A scratch directory of the test's own.
-    fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
     /// Writes `contents` to the file `name` of `directory`, which is made
     /// first.
     fn written(directory: &Path, name: &str, contents: &[u8]) {
@@ -1520,7 +1515,7 @@ mod tests {
     /// shutdown write was asked writes nothing over it.
     #[test]
     fn a_write_waits_for_the_one_running() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let file = scratch.path().join(model::FILE_NAME);
         let context = glib::MainContext::new();
         context
@@ -1579,7 +1574,7 @@ mod tests {
     /// draft and the history, which may then be cleared.
     #[test]
     fn the_session_file_decides_the_windows_restored_and_the_drafts_kept() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let drafts = scratch.path().join(model::DRAFTS_DIRECTORY);
         for name in [PAGE_DRAFT, OTHER_DRAFT, LISTED_DRAFT, UNUSED_DRAFT, "stray"] {
             written(&drafts, name, b"text\n");
@@ -1660,7 +1655,7 @@ mod tests {
     /// kept and offered in the open popover, untitled.
     #[test]
     fn a_refused_session_file_is_set_aside_and_its_drafts_offered() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let drafts = scratch.path().join(model::DRAFTS_DIRECTORY);
         written(&drafts, LISTED_DRAFT, b"orphan\n");
         written(&drafts, "stray", b"stray\n");
@@ -1698,7 +1693,7 @@ mod tests {
     /// window, lists nothing and queues no write.
     #[test]
     fn a_session_not_kept_reads_restores_and_writes_nothing() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let mut state = State {
             windows: vec![kept_window(true, &[PAGE_DRAFT])],
             ..State::default()
@@ -1733,7 +1728,7 @@ mod tests {
     /// writes the session as ended again.
     #[test]
     fn the_last_window_closed_ends_the_session_and_a_new_one_resumes_it() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         on_default_context(|| {
             let session = kept_session(scratch.path(), true);
             assert_eq!(restored(&session), Vec::<model::Window>::new());
@@ -1768,7 +1763,7 @@ mod tests {
     /// is followed no more.
     #[test]
     fn a_window_s_documents_refill_the_popover_and_one_leaving_is_written() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         on_default_context(|| {
             let session = kept_session(scratch.path(), true);
             assert_eq!(restored(&session), Vec::<model::Window>::new());
@@ -1812,7 +1807,7 @@ mod tests {
     /// is none of them.
     #[test]
     fn the_history_s_languages_are_offered_the_most_used_first() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let mut state = State {
             shutdown: true,
             ..State::default()
@@ -1845,7 +1840,7 @@ mod tests {
     /// and writes nothing.
     #[test]
     fn a_session_reads_the_settings_it_is_given_and_alone_quits_nothing() {
-        let scratch = scratch();
+        let scratch = atomos_testkit::directory!();
         let given = settings();
         let unjoined = Session::new(&given, scratch.path());
         assert_eq!(unjoined.settings(), given);

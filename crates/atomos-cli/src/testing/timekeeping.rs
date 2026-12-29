@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn the_port_is_connected_to_once_its_qemu_listens() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let opened = atomos_qemu::directory::Directory::open(directory.path()).expect("opened");
@@ -205,7 +205,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn the_world_keeps_the_host_s_time_until_the_machine_runs_and_its_own_after() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let port = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&port).expect("bound");
         let monitor = directory.path().join("image.qmp.sock");
@@ -284,7 +284,7 @@ mod tests {
             "{why}"
         );
         // A hypervisor's socket outside the run's directory: why, answered.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let port = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&port).expect("bound");
         super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())
@@ -317,7 +317,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_port_that_says_what_is_no_text_is_given_up_on_and_why_written_beside_it() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let port = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&port).expect("bound");
         super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())

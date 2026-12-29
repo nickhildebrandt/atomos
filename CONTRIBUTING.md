@@ -3639,8 +3639,9 @@ inherited from the workspace, each by the crate it is:
   client's machine is the one atomos-http-agent drives; and it reads the
   `multipart/form-data` body a web guard and every server read, over a
   stream and strictly, so that an inspection and the application behind it
-  read one body alike. Its tests hold it to `httparse`, the reader hyper
-  reads by, which no crate links.
+  read one body alike. Its tests hold it to llhttp's published suite of
+  HTTP/1.1 messages and to the recorded answers of `httparse`, the reader
+  hyper reads by, which no crate links or builds.
 - `atomos-uri` depends on nothing of this project; of the libraries, on
   `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
   program that reads a URI reference -- the one client's `Location`, the
@@ -5858,9 +5859,29 @@ again to write it (`atomos_syscall_process::file::openat2`,
     sources -- and is not read. `ci/test-bodies.tsv` names a pair that
     stands, each row a debt with the roadmap row that ends the pair: the
     work that makes the two one, or that deletes one of them.
-31. **A test's directory is a `tempfile::TempDir`**, made under
-    `CARGO_TARGET_TMPDIR` in an integration test. No test writes its own drop
-    guard. A socket the test binds there is bound through the directory's
+31. **A test's directory is the kit's** (D-20261227-1953, [decision
+    0052](docs/decisions/0052-tempfile.md) as amended): an
+    `atomos_syscall_process::temporary::TemporaryDirectory` of the test's
+    own, named by the test -- by its thread's name, or by the name its
+    harness says (`temporary::RunningTest`) for a test run on the process's
+    own thread -- made by `atomos_testkit::directory!()` in the
+    test's place -- under the test crate's `CARGO_TARGET_TMPDIR` in an
+    integration test, in the system's temporary directory in a unit test,
+    where Cargo sets none -- or by `atomos_testkit::directory::within` in a
+    directory the test has already. It is removed with what it holds when
+    it is dropped, also while the test's panic unwinds, and what of it
+    cannot be removed fails the test. A crate the kit depends on makes it
+    by `TemporaryDirectory::for_test` itself (rule 30); a file the test
+    needs no name of is `atomos_syscall_process::temporary::unnamed_file`.
+    No test writes its own drop guard, nor a helper of its own around the
+    kit's. What a crate's tests keep on purpose across tests and runs -- a
+    download, a cache, a program linked once for a test process -- lies in
+    the one directory `atomos_testkit::kept_directory!(name)` makes, at
+    0700, under the same place, and no test names a directory under
+    `CARGO_TARGET_TMPDIR` by hand. A directory that must lie outside the
+    checkout -- a tool refuses one inside a Git repository, a `TMPDIR`
+    handed on -- is `atomos_testkit::directory::system()`, in the system's
+    temporary directory, and a comment says why. A socket the test binds there is bound through the directory's
     descriptor, `/proc/self/fd/N`. Where another program binds a socket by
     its path, the code under test binds or connects to one at a path it is
     given, or a path the test reads back whole would be cut, the directory
@@ -5869,11 +5890,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     reaches by its path -- and a comment says why ([decision
     0052](docs/decisions/0052-tempfile.md)). A target of window tests whose
     app puts files in the person's trash through GIO makes its tests'
-    directories under the harness's home, `glib::home_dir()`, instead: GIO
+    directories under the harness's home, by
+    `atomos_testkit::directory::within(glib::home_dir())`, instead: GIO
     takes the home trash only for a file on the home's file system, and for
     one under `target/tmp` the trash of that mount, or none, as the machine
     and its user decide. A test of a deletion where no trash is kept makes
-    its directory under `/dev/shm`, a mount GIO counts as the system's own,
+    its directory under `/dev/shm` (`atomos_testkit::directory::shared_memory`),
+    a mount GIO counts as the system's own,
     and asserts GIO's answer there, `NOT_SUPPORTED`, first. A test that
     needs a second file system for atomos's own judgement -- a move across
     file systems, a file refused for lying on another than the trash --
@@ -6788,9 +6811,11 @@ answer the fixed cases of the script it replaced. Whether a repetition is
 one, and that no macro is a language of its own, review holds.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
-everywhere -- a unit test makes its directory with `tempfile` too, and code
-outside the tests that needs the system's temporary directory says why in an
-`expect` -- and for `File::lock`, `lock_shared`, `try_lock`,
+everywhere but `atomos_syscall_process::temporary`, the one way to it
+(`TemporaryDirectory::system_place`, refused in turn everywhere but the
+test kit's `directory` module) -- a unit test makes its directory with the
+kit too, and a program that needs a directory there makes it by
+`TemporaryDirectory::new` -- and for `File::lock`, `lock_shared`, `try_lock`,
 `try_lock_shared` and `unlock` everywhere but `atomos_syscall_process::locked::Locked`,
 which lets a lock go by name on drop (rule 42); in `lint`,
 `atomos-conformance`'s rule of §5d rules 20 and 29 fails a test function
@@ -7162,9 +7187,10 @@ it ran left behind -- is taken by its descriptor while it lives
     0018](docs/measurements/0018-a-walk-per-write.md) found, for nothing a
     fetch again does not give back. A program's temporary directory is
     `atomos_syscall_process::temporary::TemporaryDirectory`, its owner's
-    alone and removed with what it holds; a test's stays a
-    `tempfile::TempDir` (rule 31), and `tempfile` is in no program an
-    image ships ([decision 0052](docs/decisions/0052-tempfile.md)). The
+    alone and removed with what it holds; a test's is the same type, the
+    kit's (rule 31), and no member depends on `tempfile`
+    ([decision 0052](docs/decisions/0052-tempfile.md), amended by
+    D-20261227-1953). The
     module is `atomos-syscall-process`'s, beneath `atomos-syscall`, so
     that the CI's driver, which builds while `atomos-syscall` does not
     ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)), replaces
@@ -7180,10 +7206,10 @@ it ran left behind -- is taken by its descriptor while it lives
 
 **Enforcement of rule 52:** the owner table's rows (`ci/owners.tsv`,
 rule 17 of §7a) refuse, by `disallowed-methods` in `clippy.toml`,
-`std::fs::rename`, the C library's `rename`, `renameat` and `renameat2`,
-and `tempfile`'s `persist` and `persist_noclobber` in every crate: no crate
-calls them but the module's one call of `renameat2(2)`, in
-`atomos-syscall-process`'s `raw` module, under its `expect`. A name is
+`std::fs::rename`, the C library's `rename`, `renameat` and `renameat2`
+in every crate: no crate calls them but the module's one call of
+`renameat2(2)`, in `atomos-syscall-process`'s `raw` module, under its
+`expect`. A name is
 given a file by a link the same way: `std::fs::hard_link`, the C
 library's `link` and `linkat`, and the two `linkat`s of the workspace
 (`atomos_syscall_process::file::linkat`, `atomos_syscall::fs::linkat`) are
@@ -7201,12 +7227,10 @@ before a step of its thread's next commit, and for the staging of a file
 system without unnamed files, then asks the writer's next start what it
 reads; the feature is a development dependency's, in no program: the
 manifest names it `testing-only`, and C-CRYPTO-3 holds every build root
-but the tests' to leave it off. The `deps`
-stage's graph job holds the second half over the resolved graph
-(REQ-DEP-11): `tempfile` is a development dependency, or a dependency of
-the test kits, the CI's driver and the manual's build alone, which no
-shipped program reaches. The replacement's own tests inject a crash
-before each of its steps and hold the target to its old or its new
+but the tests' to leave it off. `tempfile`, whose `persist` syncs
+nothing, is a dependency of no member: cargo-deny's bans refuse it to
+every crate but the mdBook driver the manual's build takes it through
+(D-20261227-1953). The replacement's own tests inject a crash before each of its steps and hold the target to its old or its new
 content, whole; hold a batch to one `syncfs` before its first name; and
 take each fallback through a file system that refuses
 `RENAME_NOREPLACE`, on tmpfs and on the disk's, with a name taken
@@ -7635,9 +7659,8 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | OpenPGP's radix-64 wrapping | `armour` | `armor` |
 | The module of `atomos test` | `testing`: `test` is Rust's own test crate and attribute, and a module of that name reads as tests | `test` |
 | An American spelling, a name another API fixes (`Serialize`) | as that API spells it, on `ci/foreign-words.tsv` | a spelling of our own |
-| A test's scratch directory | `TempDir` | `Workspace`, `Scratch` |
 | A file given new content whole, synced before it is named | `replace`, `Replacement` (`atomos_syscall_process::replacement`) | `write_atomic`, `persist`, `save_atomically` |
-| A program's own directory for a while | `TemporaryDirectory` | `TempDir` (a test's), `scratch` |
+| A directory of its own for a while, a program's or a test's | `TemporaryDirectory` (`atomos_syscall_process::temporary`; a test's by `atomos_testkit::directory!`) | `TempDir`, `Workspace`, `Scratch`, `scratch` |
 | The kernel command line | `cmdline` (the kernel's word) | `command_line` |
 | The module of the operator's `tests:` block | `operator_tests` | `tests` |
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |
@@ -8289,7 +8312,7 @@ asking is mandatory:
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over the daemon's own TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
-| CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | ciborium, a development dependency of the crate alone, reading every serialisation of generated values, bytes broken from them, and every input of one and two bytes and a spread of three, as the same value -- or refusing what the crate refuses as not well-formed -- each difference named in the test |
+| CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | Python's cbor2 (Debian's `python3-cbor2` 5.6.5), its answers recorded as fixtures with their origin beside the test: every input of one and two bytes and a spread of three, serialisations of values generated from RFC 8949 and IEEE 754 alone, and bytes broken from them, read as the same value stopping at the same byte -- or refused where the crate refuses them as not well-formed -- each difference named in the test |
 | A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 | A tar or ZIP archive atomos's own writers write, and those its readers read ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)) | GNU `tar` and libarchive's `bsdtar` extract and list what the tar writer writes -- in pax and in ustar, long names and links, owners and times past octal -- to the tree it was made from; Info-ZIP's `unzip -t` and `7z t` check every CRC-32 of what the ZIP writer writes, and `unzip`, `7z` and `bsdtar` extract it to its tree; what the pinned `zip` writes today is read back; and every format GNU tar, bsdtar, zip and 7-Zip write, as fixtures the crate's generators make again byte for byte; Debian's, pinned (decision 0077) |

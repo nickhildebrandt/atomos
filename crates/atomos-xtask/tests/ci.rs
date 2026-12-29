@@ -204,7 +204,7 @@ fn register(day: &str) -> String {
 /// A repository of a test's own, its history and its build directory
 /// beside it, in a directory removed when the test ends.
 struct Fixture {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 /// The table of budgets of a fixture, its one row stage 1's bound of
@@ -241,7 +241,7 @@ impl Fixture {
     /// character database and width table the lint stage's rule of \u{a7}6b
     /// reads.
     fn new(tools: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory::system();
         let fixture = Self { directory };
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
@@ -1749,7 +1749,7 @@ fn a_file_withhold_cannot_read_is_said_by_its_path_and_ends_in_one() {
     // Technique: error guessing (the runner's log gone before it is kept).
     // Oracle: the path in the driver's line, and status 1.
     let fixture = Fixture::new(TOOLS);
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let missing = directory.path().join("missing.log");
     let said = fixture.xtask(
         &[
@@ -1958,7 +1958,9 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
 
 #[test]
 fn outside_a_repository_nothing_is_planned() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    // In the system's temporary directory: `CARGO_TARGET_TMPDIR` lies inside
+    // the checkout's repository.
+    let directory = atomos_testkit::directory::system();
     for arguments in [
         &["ci", "clippy"][..],
         &["ci", "--plan"],
@@ -2576,7 +2578,7 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
         ("t[]", 900.0),
         ("t[v1]x", 900.0),
     ];
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let history = directory.path().join("acceptance.tsv");
     std::fs::write(
         &history,

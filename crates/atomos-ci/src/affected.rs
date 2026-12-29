@@ -144,8 +144,8 @@ mod tests {
 
     /// A repository whose helper is `helper`, a stand-in of Python's, with
     /// a first commit and then a file changed and a file not tracked yet.
-    fn repository(helper: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository(helper: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(root.join(super::HELPER), helper).expect("written");

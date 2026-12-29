@@ -1036,7 +1036,7 @@ mod tests {
         let absent = glib::Error::new(gio::IOErrorEnum::NotFound, "no cache yet");
         assert!(matches!(cached(Err::<&[u8], _>(absent), ORIGIN), Ok(None)));
         // As GIO reads it: a file where the caches' directory belongs.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let directory = root.path().join("cache");
         std::fs::write(&directory, b"a file where the caches go").expect("the file");
         let loaded = gio::File::for_path(directory.join("Kept.ogg.waveform"))
@@ -1094,7 +1094,7 @@ mod tests {
     /// the test above).
     #[test]
     fn a_directory_in_the_place_of_a_cache_is_said_as_gio_reads_it() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let cache = root.path().join("Kept.ogg.waveform");
         std::fs::create_dir(&cache).expect("the directory in the cache's place");
         let loaded = gio::File::for_path(&cache)
@@ -1113,7 +1113,7 @@ mod tests {
 
     #[test]
     fn a_file_seen_leaving_while_the_directory_is_listed_is_not_listed_after() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let list = RecordingList::new(
             Places::new(root.path().join("recordings"), root.path().join("cache")),
             std::rc::Rc::default(),
@@ -1163,7 +1163,7 @@ mod tests {
 
     #[test]
     fn a_recording_whose_deletion_is_pending_is_listed_by_neither_a_listing_nor_a_move_in() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let deletions = std::rc::Rc::new(std::cell::RefCell::new(Deletions::new()));
         let list = RecordingList::new(
             Places::new(root.path().join("recordings"), root.path().join("cache")),
@@ -1226,7 +1226,7 @@ mod tests {
     /// the recording has, and gone with its deletion.
     #[test]
     fn a_cache_is_written_moved_and_deleted_in_the_order_asked() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let list = RecordingList::new(
             Places::new(root.path().join("recordings"), root.path().join("cache")),
             std::rc::Rc::default(),

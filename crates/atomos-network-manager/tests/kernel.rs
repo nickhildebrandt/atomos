@@ -1119,7 +1119,7 @@ fn announcements_are_heard_and_an_overrun_is_one() {
             );
             batch
         });
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("batch");
         std::fs::write(&path, batch).expect("the batch");
         ip(&["-batch", path.to_str().expect("a path")]);
@@ -1814,7 +1814,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
     // none, one whose uevent is not there (gone between the dump and the
     // reading); and a link of a kind of its own whose uevent says `wlan`.
     // The oracle is the kernel's uevent format, `KEY=value` lines.
-    let devices = tempfile::tempdir().expect("a directory");
+    let devices = atomos_testkit::directory!();
     let uevent = |name: &str, text: &str| {
         std::fs::create_dir(devices.path().join(name)).expect("the device");
         std::fs::write(devices.path().join(name).join("uevent"), text).expect("its uevent");

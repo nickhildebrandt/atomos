@@ -28,7 +28,7 @@ fn asked_of_atomos(arguments: &[&str]) -> Output {
     common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
-            concat!(env!("CARGO_TARGET_TMPDIR"), "/dns-administrator/id_atomos"),
+            atomos_testkit::kept_directory!("dns-administrator").join("id_atomos"),
         )
         .args(arguments)
         .timeout(Timeout::Start)
@@ -82,8 +82,8 @@ fn a_machine_that_asks_no_resolver_upstream_refuses_nothing_as_a_threat() {
 
 /// The office copied into a directory of the test's own, its project's
 /// file ending in `project`.
-fn office_with(project: &str) -> tempfile::TempDir {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+fn office_with(project: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+    let directory = atomos_testkit::directory!();
     for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
         std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file)).expect("copied");
     }
@@ -119,7 +119,7 @@ fn line_of(file: &Path, wanted: &str) -> usize {
 }
 
 /// The office's router, in the copy of the office in `directory`.
-fn router_in(directory: &tempfile::TempDir) -> String {
+fn router_in(directory: &atomos_syscall_process::temporary::TemporaryDirectory) -> String {
     directory
         .path()
         .join("gw01.atomos.yaml")

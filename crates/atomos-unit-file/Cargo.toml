@@ -28,9 +28,6 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # Unit files drawn from every class of line systemd.syntax(7) names (§7).
 proptest = { workspace = true }
-# The oracle's directory of units, removed when the test ends (§5d rule 31,
-# decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

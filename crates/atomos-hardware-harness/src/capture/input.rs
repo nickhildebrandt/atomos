@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_touchpad_is_captured_by_what_it_is_its_serial_and_its_id_withheld() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for path in [
             "/sys/class/input/input12/id",
@@ -287,7 +287,7 @@ mod tests {
 
     #[test]
     fn each_absolute_axis_is_read_from_the_event_node_into_its_table() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/input/input12/event7")).expect("laid out");
         std::fs::create_dir_all(machine.path("/sys/class/input/input12/capabilities"))
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_input_devices_is_unmet() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(&Machine::under(directory.path()));
         assert_eq!(
             captured.unmet.as_deref(),

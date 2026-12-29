@@ -364,8 +364,8 @@ pub(crate) mod tests {
     type Answers = Box<dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync>;
 
     /// A workspace of the test's own, with the fixtures' directory.
-    pub(crate) fn workspace() -> tempfile::TempDir {
-        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    pub(crate) fn workspace() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let workspace = atomos_testkit::directory!();
         std::fs::create_dir_all(workspace.path().join(FIXTURES)).expect("made");
         workspace
     }
@@ -526,7 +526,7 @@ pub(crate) mod tests {
                 .of(&archive)
                 .expect("an MD5"),
         );
-        let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+        let nowhere = atomos_testkit::directory!();
         let error = refresh(
             nowhere.path(),
             &serving(archive.clone(), digest.clone()),

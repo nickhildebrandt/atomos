@@ -160,17 +160,14 @@ mod tests {
         (status, String::from_utf8(journal).expect("text"))
     }
 
-    /// A directory of the test's own, shallow: a socket's address holds
-    /// 108 bytes (§5d rule 31).
-    fn scratch() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("atomos-feeds-reload")
-            .expect("a directory of the test's own")
-    }
+    // Each test's directory is a shallow one: a socket's address holds
+    // 108 bytes (§5d rule 31).
 
     /// Verifies: REQ-UNBOUND-5. Technique: scenario. Oracle: specification.
     #[test]
     fn each_zone_is_told_in_the_unit_s_order_with_the_versions_last() {
-        let directory = scratch();
+        let directory = atomos_testkit::shallow::directory("atomos-feeds-reload")
+            .expect("a directory of the test's own");
         let (socket, serving) = resolver(
             directory.path(),
             &[
@@ -208,7 +205,8 @@ mod tests {
     /// Verifies: REQ-UNBOUND-5. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_zone_the_resolver_does_not_read_fails_the_run_and_the_rest_are_read() {
-        let directory = scratch();
+        let directory = atomos_testkit::shallow::directory("atomos-feeds-reload")
+            .expect("a directory of the test's own");
         let (socket, serving) = resolver(
             directory.path(),
             &[
@@ -233,7 +231,8 @@ mod tests {
     /// Verifies: REQ-UNBOUND-5. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_resolver_that_cannot_be_reached_fails_the_run_saying_so() {
-        let directory = scratch();
+        let directory = atomos_testkit::shallow::directory("atomos-feeds-reload")
+            .expect("a directory of the test's own");
         let control = directory.path().join("control");
         let (status, said) = reloading(
             &[crate::zone::VERSIONS],
@@ -254,7 +253,8 @@ mod tests {
     /// Verifies: REQ-UNBOUND-5. Technique: partition. Oracle: specification.
     #[test]
     fn a_reload_of_no_zone_or_of_no_name_is_refused_before_anything_is_told() {
-        let directory = scratch();
+        let directory = atomos_testkit::shallow::directory("atomos-feeds-reload")
+            .expect("a directory of the test's own");
         let context = context(directory.path(), directory.path().join("control"));
         for zones in [&[][..], &["a..b"], &["feodo.threats.atomos.ts13.de", "a\\"]] {
             let (status, said) = reloading(zones, &context);

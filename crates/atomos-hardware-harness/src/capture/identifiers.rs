@@ -875,7 +875,7 @@ mod tests {
     fn a_directory_that_is_there_and_cannot_be_listed_is_said_unread() {
         // A link to itself: the kernel refuses to list it (ELOOP), for
         // root as for anyone; a class that is not there is none.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class")).expect("laid out");
         std::os::unix::fs::symlink("input", machine.path("/sys/class/input")).expect("linked");
@@ -955,7 +955,7 @@ mod tests {
 
     #[test]
     fn a_disk_is_known_by_every_place_that_names_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut page = vec![0x00, 0x80, 0x00, 0x0c];
         page.extend(b"WD-WX12A3456");
         let machine = laid_out(
@@ -1023,7 +1023,7 @@ mod tests {
 
     #[test]
     fn a_tpm_that_does_not_answer_or_a_key_file_that_does_not_read_is_said_unread() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1039,7 +1039,7 @@ mod tests {
         assert_eq!(unread[0].why, "the TPM's answer ends before its header");
         assert_eq!(unread[1].source, STORAGE_ROOT_KEY);
         // A TPM 1.2 is asked nothing.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"1\n")],
@@ -1064,7 +1064,7 @@ mod tests {
 
     #[test]
     fn the_tpm_s_endorsement_key_is_gathered_as_the_chip_makes_it() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"2\n")],
@@ -1099,7 +1099,7 @@ mod tests {
 
     #[test]
     fn a_bluetooth_adapter_whose_address_debugfs_does_not_say_is_said_unread() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1126,7 +1126,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_there_and_cannot_be_read_is_said_unread() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/dmi/id/product_serial/inner", b"")],
@@ -1139,7 +1139,7 @@ mod tests {
 
     #[test]
     fn people_are_known_by_name_and_real_name_and_system_users_are_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1203,7 +1203,7 @@ mod tests {
 
     #[test]
     fn devices_and_addresses_are_known_by_what_identifies_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let mut edid = vec![0_u8; 128];
         edid[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
         edid[12..16].copy_from_slice(&0x1234_5678_u32.to_le_bytes());
@@ -1418,10 +1418,7 @@ mod tests {
         let bus = Bus::start("capture");
         // A root whose path holds a comma: an address that does not escape
         // it names another socket.
-        let directory = tempfile::Builder::new()
-            .prefix("a,root")
-            .tempdir()
-            .expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/net/wlan0/wireless/x", b"")],
@@ -1488,7 +1485,7 @@ mod tests {
         // No program holds the name: the bus answers for it.
         assert_eq!(asked(Answer::Nobody, 0), super::Gathered::default());
         // A wireless interface and no bus at all.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/net/wlan0/wireless/x", b"")],

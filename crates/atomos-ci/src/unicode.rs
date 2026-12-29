@@ -335,7 +335,7 @@ mod tests {
     /// against were computed apart, and the table is the generator's).
     #[test]
     fn the_files_fetched_are_taken_in_as_held_their_digests_recorded() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (root, fetched) = (
             directory.path().join("tree"),
             directory.path().join("fetched"),
@@ -387,7 +387,7 @@ mod tests {
     /// specification (refused before anything is written).
     #[test]
     fn a_file_that_is_not_the_published_one_is_refused_and_nothing_written() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (root, fetched) = (
             directory.path().join("tree"),
             directory.path().join("fetched"),
@@ -435,7 +435,7 @@ mod tests {
     /// Oracle: specification (each refused, named).
     #[test]
     fn a_step_that_cannot_read_or_write_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let (root, fetched) = (
             directory.path().join("tree"),
             directory.path().join("fetched"),

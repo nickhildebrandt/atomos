@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn the_compositor_is_found_by_its_program_and_nothing_else_is() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         for (pid, program) in [
             ("2999", COMPOSITOR),

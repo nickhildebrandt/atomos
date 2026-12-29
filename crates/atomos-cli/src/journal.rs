@@ -83,14 +83,6 @@ mod tests {
     use super::{INCOMPLETE, command, in_memory, machine};
     use crate::command_line::arguments::{JournalVerifyArguments, Journals};
 
-    /// A directory of the test's own.
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-cli-journal-")
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
     /// A project of two machines in `at`, `keeper` with its journal in
     /// memory and `files` with it on a pool: their files.
     fn project(at: &Path) -> [PathBuf; 2] {
@@ -121,7 +113,7 @@ mod tests {
 
     #[test]
     fn a_journal_is_one_machine_s_of_a_project_and_answered_with_no_verdict() {
-        let at = directory();
+        let at = atomos_testkit::directory!();
         let [keeper, files] = project(at.path());
         let run = |config: &Path| {
             command(

@@ -898,7 +898,7 @@ mod tests {
         // ends with a failing status is refused, naming the command as it
         // was asked and its errors, trimmed -- `cat` of a file that is not
         // there, which says so on its standard error.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join("here"), "a\n").expect("written");
         let read = |name: &str| {
             answered(
@@ -930,7 +930,7 @@ mod tests {
     #[test]
     fn a_build_s_artefacts_are_listed_with_their_sha_256_or_the_one_unread_named() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let out = directory.path();
         std::fs::write(out.join("b.deb"), "abc").expect("written");
         std::fs::write(out.join("a.txt"), "").expect("written");
@@ -959,7 +959,7 @@ mod tests {
         // the committed bytes ("a\n"). The working tree is then changed in
         // both files, uncommitted, and nothing of it may be read: the lane
         // reads the repository, whose tree need not hold the commit.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["--initial-branch=main"]);
         let manifest = |version: &str| {
@@ -1007,7 +1007,7 @@ mod tests {
         // builds of other commits, one fewer than kept, the refused build
         // kept beside them with its evidence, the tree of a kept one
         // without its target directory, and the rest as they were.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let builds = directory.path();
         let commit = |n: usize| format!("{n:040x}");
         let epoch = std::time::SystemTime::UNIX_EPOCH;
@@ -1096,7 +1096,7 @@ mod tests {
     fn a_builder_is_named_by_its_host_name_or_unnamed() {
         // Partition: a host name as the kernel writes it, one that is no
         // host name, and a file that cannot be read.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let file = directory.path().join("hostname");
         std::fs::write(&file, "Atomos-Build4\n").expect("written");
         assert_eq!(host(&file), "atomos-build4");

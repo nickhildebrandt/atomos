@@ -15,7 +15,6 @@ use atomos_ecosystem::Admitted;
 use atomos_engine::ecosystem::{self, Error};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
-use tempfile::TempDir;
 
 /// The fixtures: a project built with npm, and the registry's files its
 /// lock pins, as the registry serves them.
@@ -126,7 +125,7 @@ fn pinned_by(place: &str, integrity: &str) -> Vec<u8> {
 /// nothing and lays the same bytes.
 #[test]
 fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_their_hash() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let cache = Cache::at(workspace.path().join("cache")).expect("a usable cache");
     let files = registry();
     let served = Registry::of(files.clone());
@@ -189,7 +188,7 @@ fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_t
 /// supply is refused naming the entry, and nothing is laid.
 #[test]
 fn a_package_that_is_not_the_file_pinned_or_not_had_is_refused_and_nothing_laid() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let mut files = registry();
     let swapped = "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz";
     files.insert(swapped.to_owned(), b"another file".to_vec());
@@ -246,7 +245,7 @@ fn a_package_that_is_not_the_file_pinned_or_not_had_is_refused_and_nothing_laid(
 /// before anything is fetched.
 #[test]
 fn a_refused_or_unread_lock_fetches_nothing() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let lock = String::from_utf8(parity_lock()).expect("UTF-8").replace(
         "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz",
         "git+https://github.com/example/is-odd.git#0123456789",
@@ -286,7 +285,7 @@ fn a_refused_or_unread_lock_fetches_nothing() {
 /// algorithm of the hash it is looked up by.
 #[test]
 fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_it_is_pinned_by() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let files = registry();
     let seven_at = "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz";
     let seven = &files[seven_at];
@@ -360,7 +359,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
 /// supply is whole or not at all, and never laid over what is there.
 #[test]
 fn a_supply_that_cannot_be_laid_lays_nothing_and_never_over_what_is_there() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let served = Registry::of(registry());
     let file = workspace.path().join("a-file");
     std::fs::write(&file, b"a file").expect("a file");
@@ -405,7 +404,7 @@ fn a_supply_that_cannot_be_laid_lays_nothing_and_never_over_what_is_there() {
 /// and the supply goes on.
 #[test]
 fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left_is_replaced() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let cache = Cache::at(workspace.path().join("cache")).expect("a store");
     let blobs = workspace.path().join("cache/blobs");
     std::fs::create_dir_all(&blobs).expect("its place");
@@ -464,7 +463,7 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
 #[test]
 fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let into = workspace.path().join("laid");
     let files = registry();
     let read_only = |url: &str, _largest: u64| {
@@ -519,7 +518,7 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
 #[test]
 fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let holder = workspace.path().join("holder");
     std::fs::create_dir(&holder).expect("a directory");
     let into = holder.join("laid");
@@ -581,7 +580,7 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
 /// scripts off): one note, naming each package once by its name.
 #[test]
 fn packages_with_install_scripts_are_named_once_in_one_note_and_their_scripts_stay_off() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let mut lock: atomos_json::Value =
         atomos_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
     for place in [
@@ -646,7 +645,7 @@ fn npm_runs_offline_from_its_cache_with_every_install_script_off() {
 #[test]
 #[ignore = "an oracle: needs the pinned npm and Node.js, and unshare, and the mechanism stage runs it"]
 fn npm_builds_a_real_project_without_a_network_from_what_atomos_laid() {
-    let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
+    let workspace = atomos_testkit::directory!();
     let cache = workspace.path().join("npm");
     let served = Registry::of(registry());
     ecosystem::npm(

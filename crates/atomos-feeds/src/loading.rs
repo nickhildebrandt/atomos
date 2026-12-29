@@ -782,7 +782,7 @@ mod tests {
     /// A state directory, the settings in it, the image's floor, where the
     /// transaction and the metrics go, and what the settling forgot.
     struct Loading {
-        directory: tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
         forgotten: Rc<RefCell<Vec<Vec<Network>>>>,
         forgets: bool,
     }
@@ -842,7 +842,7 @@ mod tests {
 
     impl Loading {
         fn new(settings: &str) -> Self {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             for made in ["state", "run", "floor"] {
                 std::fs::create_dir(directory.path().join(made)).expect("made");
             }

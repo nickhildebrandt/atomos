@@ -22,15 +22,6 @@ use atomos_calculator_model::workspace::worksheet::{
 };
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 use proptest::prelude::*;
-use tempfile::TempDir;
-
-/// A directory of the test's own under the target directory.
-fn scratch() -> TempDir {
-    tempfile::Builder::new()
-        .prefix("worksheet-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
 
 /// A file in a directory that does not yet exist.
 fn nested_file(directory: &Path) -> PathBuf {
@@ -213,7 +204,7 @@ fn windows_and_their_tabs_are_read_back_in_order() {
 
 #[test]
 fn a_file_is_written_atomically_into_a_private_directory() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = nested_file(directory.path());
     worksheet::write_windows(&path, &one_window(Worksheet::default()))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -241,7 +232,7 @@ fn a_file_is_written_atomically_into_a_private_directory() {
 
 #[test]
 fn windows_larger_than_a_file_even_without_calculations_are_not_written() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("windows");
     worksheet::write_windows(&path, &one_window(Worksheet::default()))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -261,7 +252,7 @@ fn windows_larger_than_a_file_even_without_calculations_are_not_written() {
 
 #[test]
 fn windows_as_large_as_a_file_are_written_whole() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("windows");
     let largest = usize::try_from(LARGEST_FILE).unwrap_or(usize::MAX);
     let with_answer = |answer: String| {
@@ -288,7 +279,7 @@ fn windows_as_large_as_a_file_are_written_whole() {
 fn windows_larger_than_a_file_are_written_without_their_oldest_calculations() {
     // Five calculations of a quarter of the file each, and a variable at
     // the highest precision: the newest three fit, and the variable stays.
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("windows");
     let quarter = usize::try_from(LARGEST_FILE / 4).unwrap_or(usize::MAX);
     let mut variables = Variables::new();
@@ -331,7 +322,7 @@ fn windows_larger_than_a_file_are_written_without_their_oldest_calculations() {
 
 #[test]
 fn a_new_file_that_cannot_be_made_leaves_the_file_as_it_was() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let folder = directory.path().join("kept");
     let path = folder.join("windows");
     worksheet::write_windows(&path, &one_window(Worksheet::default()))
@@ -370,7 +361,7 @@ fn window_of_tabs(selected: usize, tabs: usize) -> KeptWindow {
 fn windows_a_file_cannot_say_are_not_written() {
     // Written, each would make a file the next start refuses and sets
     // aside whole, with every tab in it.
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("windows");
     let kept = vec![window_of_tabs(0, 1)];
     worksheet::write_windows(&path, &kept)
@@ -435,7 +426,7 @@ proptest! {
             .iter()
             .map(|&(selected, tabs)| window_of_tabs(selected, tabs))
             .collect();
-        let directory = scratch();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("windows");
         match worksheet::write_windows(&path, &windows) {
             Ok(()) => {
@@ -498,7 +489,7 @@ fn letters(number: usize) -> String {
 
 #[test]
 fn a_missing_file_keeps_no_window() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let windows = worksheet::read_windows(&directory.path().join("none"));
     assert!(windows.is_ok_and(|windows| windows.is_empty()));
 }
@@ -658,7 +649,7 @@ fn windows_and_sheets_out_of_their_place_are_refused_by_their_line() {
 
 #[test]
 fn a_file_that_cannot_be_read_or_written_is_reported() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let blocked = directory.path().join("blocked");
     fs::write(&blocked, "a file where a directory belongs")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -694,7 +685,7 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
 
 #[test]
 fn a_file_beyond_the_bound_is_refused() {
-    let directory = scratch();
+    let directory = atomos_testkit::directory!();
     let path = directory.path().join("windows");
     let largest = usize::try_from(LARGEST_FILE).unwrap_or(usize::MAX);
     let entry = with_entries("function\tf\t10\tx\tx\t");

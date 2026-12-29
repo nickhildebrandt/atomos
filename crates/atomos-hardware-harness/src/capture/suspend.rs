@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn each_cycle_s_timeline_and_counters_are_kept_and_the_first_is_compared() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = sleeper(directory.path());
         let captured = measured(
             &machine,
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn a_log_that_cannot_be_read_and_switches_that_are_not_there_are_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = sleeper(directory.path());
         std::fs::remove_file(machine.path(SWITCHES[1])).expect("removed");
         // The second switch, a directory: written, it refuses.
@@ -532,7 +532,7 @@ mod tests {
     fn a_cycle_that_never_slept_keeps_nothing_and_the_next_keeps_its_number() {
         // A cycle that failed before its sleep -- its counts unread, its
         // alarm not armed -- is woken all the same, and keeps nothing.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = sleeper(directory.path());
         let mut traced = Traced::new(Logged {
             resumes: vec![100],
@@ -609,7 +609,7 @@ mod tests {
                 })
             }
         }
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = sleeper(directory.path());
         let captured = measured(&machine, &settings(1), &mut clock(&machine), Taking);
         assert!(
@@ -622,7 +622,7 @@ mod tests {
             "/sys/power/pm_debug_messages reads \"\" after it was put back to 0"
         );
         // A machine without s2idle: the claim is unmet, and so the capture.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = sleeper(directory.path());
         machine.write(MEM_SLEEP, "[deep]\n").expect("written");
         let captured = measured(&machine, &settings(1), &mut clock(&machine), Taking);

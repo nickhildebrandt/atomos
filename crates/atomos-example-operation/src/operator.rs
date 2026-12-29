@@ -577,7 +577,7 @@ mod tests {
         // build's own refusal. Oracle: the operator's rule -- each refusal
         // answered by the write keyed to it, once, an entry drawn where the
         // vault lacks it -- the files as written, and the answers as made.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut planted = planted(
             root.path(),
             &[
@@ -635,7 +635,7 @@ mod tests {
         // not take. Oracle: the operator's rule -- the write keyed to the
         // refusal made, and no probe left behind, whether the build made
         // one or not.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut planted = planted(root.path(), &[], SOCKET);
         planted.caches = false;
         let made = run(&mut planted, &OPERATION, false).expect("operated");
@@ -653,7 +653,7 @@ mod tests {
         // round's refusals in -- the data's, and its reverse. Oracle: the
         // operator's rule -- a round's writes in the data's order, then its
         // entries in the data's -- which is the order a README shows them.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut made = Vec::new();
         for (name, round) in [
             ("a", format!("{CHOICE}{OWNER}{UPLINK}{DYNDNS}")),
@@ -681,7 +681,7 @@ mod tests {
         // data does not name, validation refused with nothing said, and an
         // entry that cannot be drawn. Oracle: the operator's rule: nothing
         // beyond the data, nothing twice; nothing silent.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let unlisted = "error[choice-not-written]: ./router.atomos.yaml: it is not written\n";
         let other = "error: ./gw.atomos.yaml: the vault holds no entry called \"other\"\n";
         for (name, rounds, expected) in [
@@ -720,7 +720,7 @@ mod tests {
         // Oracle: the operator's rule -- operated strictly, the data holds
         // no write or entry its `atomos` does not ask for; else it is
         // operated as far as the data reaches.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut planted_a = planted(&root.path().join("a"), &[], "it would fetch\n");
         assert_eq!(
             run(&mut planted_a, &OPERATION, false).expect("lenient"),
@@ -754,7 +754,7 @@ mod tests {
         // file that is not there, and one that cannot be written. Oracle:
         // `Change::Replaced`'s rule -- the one place the file says it -- and
         // nothing silent.
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let mut planted_a = planted(&root.path().join("a"), &[OWNER], "");
         std::fs::write(
             root.path().join("a/atomos.project.yaml"),

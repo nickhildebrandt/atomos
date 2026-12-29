@@ -808,7 +808,7 @@ mod tests {
     /// What opening the libraries says, beside a module that says
     /// `module` -- none: no module -- and libraries that say `userland`.
     fn opened_beside(module: Option<&str>, userland: &str) -> Result<(), String> {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let version = at.path().join("version");
         if let Some(module) = module {
             std::fs::write(&version, module).expect("written");
@@ -1078,7 +1078,7 @@ mod tests {
             pool: String,
             /// The directory of its files and mounts, removed after the pool is
             /// exported.
-            directory: tempfile::TempDir,
+            directory: atomos_syscall_process::temporary::TemporaryDirectory,
             /// Its mounts, newest last.
             mounts: Vec<PathBuf>,
             /// Whether its pool was exported already, which its drop then leaves.
@@ -1098,7 +1098,7 @@ mod tests {
                 spare: Option<&str>,
             ) -> Self {
                 let pool = format!("{name}{}", std::process::id());
-                let directory = tempfile::tempdir().expect("the lab's directory");
+                let directory = atomos_testkit::directory!();
                 let made = |file: &str| {
                     let path = directory.path().join(file);
                     File::create(&path)

@@ -960,7 +960,7 @@ mod tests {
 
     #[test]
     fn roots_that_cannot_be_locked_are_neither_taken_away_nor_seen_again() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         std::fs::write(directory.path().join(super::DIRECTORY), b"in the way").expect("written");
         let roots = super::Roots::of(directory.path());
         let dead = directory
@@ -979,7 +979,7 @@ mod tests {
 
     #[test]
     fn a_root_changed_since_it_was_read_is_not_written_again_as_seen() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let roots = super::Roots::of(directory.path());
         let record = directory.path().join("gw.manifest.json");
         std::fs::write(&record, b"a record").expect("written");
@@ -1006,7 +1006,7 @@ mod tests {
 
     #[test]
     fn a_file_is_the_same_while_it_holds_the_same_bytes() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("gw.manifest.json");
         std::fs::write(&path, b"a record").expect("written");
         let identity = Identity::of(&path).expect("a file");

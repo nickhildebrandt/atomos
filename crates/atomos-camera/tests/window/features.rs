@@ -53,8 +53,7 @@ use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, bounds, closed, drained,
     drawn_and_named, files, fresh_settings, opened, opened_with, part, pictured, places,
-    pressed_at, provider, reached, recorded_for, running, said, scratch, streaming, toasted, turn,
-    until,
+    pressed_at, provider, reached, recorded_for, running, said, streaming, toasted, turn, until,
 };
 
 /// The tests of the encoder the machine records a video with: the first
@@ -237,7 +236,7 @@ fn set_boolean(settings: &gio::Settings, key: &str, value: bool) {
 /// Three seconds of countdown: its seconds shown over the viewfinder, the
 /// shutter a cancel, the mode and the switch held; then the picture.
 fn countdown() {
-    let root = scratch("countdown-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::COUNTDOWN, "three-seconds");
     let window = shown_with(root.path(), &[FRONT, BACK], &settings);
@@ -308,7 +307,7 @@ fn countdown() {
 /// The shutter pressed again during a countdown cancels it: back to the
 /// viewfinder, and nothing taken after the time.
 fn cancelled() {
-    let root = scratch("cancelled-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::COUNTDOWN, "three-seconds");
     set(&settings, keys::CAPTURE_MODE, "video");
@@ -328,7 +327,7 @@ fn cancelled() {
 
 /// A picture in PNG: a new `.png` of the camera's mode, the frame as sent.
 fn png() {
-    let root = scratch("png-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::PICTURE_FORMAT, "png");
     let window = shown_with(root.path(), &[FRONT], &settings);
@@ -355,7 +354,7 @@ fn recorded(window: &Window, directory: &Path) -> std::path::PathBuf {
 
 /// The sound turned off: a video of its picture alone.
 fn silent_video() {
-    let root = scratch("silent-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set_boolean(&settings, keys::RECORD_SOUND, false);
     let window = shown_with(root.path(), &[FRONT], &settings);
@@ -412,7 +411,7 @@ pub(crate) fn expected() -> (String, Vec<String>, Chosen) {
 /// processor's rows are taken out with VA-API's post-processor, so that a
 /// machine with a VA driver chooses as one without.
 fn encoder_by_machine() {
-    let root = scratch("encoder-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     // VA-API's post-processor out of the registry, which every graphics
@@ -501,7 +500,7 @@ fn discovered_kind(path: &Path) -> (String, Vec<String>) {
 /// A machine without any encoder of the table records no video: the
 /// person is told, the journal says it as an error, and no file is left.
 fn no_encoder() {
-    let root = scratch("no-encoder-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let registry = gstreamer::Registry::get();
@@ -570,7 +569,7 @@ fn started_with(root: &Path, encoders: &[Row]) -> Window {
 /// to the next of the machine's: the video is recorded whole by it, in its
 /// container, and the camera shows on.
 fn next_encoder() {
-    let root = scratch("next-encoder-");
+    let root = atomos_testkit::directory!();
     let window = started_with(root.path(), &[UNNEGOTIATED, LIBVPX]);
     assert_eq!(window.state(), State::Recording);
     // The next encoder's video begun -- its file made as the first gives
@@ -612,7 +611,7 @@ fn next_encoder() {
 /// machine's left: the person is told, no file is left, and the camera
 /// shows on.
 fn no_next_encoder() {
-    let root = scratch("no-next-encoder-");
+    let root = atomos_testkit::directory!();
     let window = started_with(root.path(), &[UNNEGOTIATED]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
@@ -635,7 +634,7 @@ fn no_next_encoder() {
 /// branch cannot be built: the person is told, no file is left, and the
 /// camera shows on.
 fn unbuilt_next_encoder() {
-    let root = scratch("unbuilt-next-encoder-");
+    let root = atomos_testkit::directory!();
     let unbuilt = Row {
         encoder: VideoEncoder {
             element: "atomosnosuchencoder",
@@ -675,7 +674,7 @@ fn unbuilt_next_encoder() {
 /// The shutter's sound reaches the speaker where the setting is on, and
 /// nothing does where it is off.
 fn shutter_sound() {
-    let root = scratch("sound-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let before = provider::sounded();
@@ -692,7 +691,7 @@ fn shutter_sound() {
     closed(&window);
     // A speaker that cannot be made: the picture is taken all the same,
     // in silence.
-    let root = scratch("speechless-");
+    let root = atomos_testkit::directory!();
     let window = opened_with(
         places(root.path()),
         &[FRONT],
@@ -719,7 +718,7 @@ fn speechless() -> Result<gstreamer::Element, glib::BoolError> {
 /// mirror turned off shows a front camera as it sees, at once and for a
 /// camera plugged in after it was turned off while none showed.
 fn guidelines_and_mirror() {
-    let root = scratch("view-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let guidelines: gtk::DrawingArea = part(&window, "guidelines");
@@ -813,7 +812,7 @@ fn thirds_drawn(window: &Window, guidelines: &gtk::DrawingArea, viewfinder: &gtk
 /// Viewer; a video's for the Video Player; where no app opens it, the
 /// person is told, and the journal says it as an error.
 fn gallery() {
-    let root = scratch("gallery-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let button: gtk::Button = part(&window, "gallery_button");
     assert!(!button.is_visible());
@@ -849,7 +848,7 @@ fn gallery() {
 /// gallery's from the window's start, shown by its kind's icon; a file of
 /// another kind is none.
 fn gallery_at_start() {
-    let root = scratch("newest-");
+    let root = atomos_testkit::directory!();
     let write = |path: &Path, seconds: u64| {
         std::fs::create_dir_all(path.parent().unwrap_or(path))
             .and_then(|()| std::fs::write(path, b"capture"))
@@ -900,7 +899,7 @@ fn gallery_at_start() {
 /// round button is ready for the next, the bottom bar as high as before --
 /// the camera's frame of 640 by 480, far larger than the button.
 fn last_capture_shown() {
-    let root = scratch("taken-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(window.mode(), Mode::Picture);
     let toolbar: adw::ToolbarView = part(&window, "toolbar");
@@ -944,7 +943,7 @@ fn last_capture_shown() {
 /// camera's stream before its first frame -- has no thumbnail to draw:
 /// the last capture shows its kind's icon, at the button's size.
 fn unsized_frame() {
-    let root = scratch("unsized-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     part::<gtk::Picture>(&window, "viewfinder")
         .set_paintable(Some(&gtk::gdk::Paintable::new_empty(0, 0)));
@@ -962,7 +961,7 @@ fn unsized_frame() {
 /// bottom of the window says it could not be opened, and the journal has
 /// why, an error.
 fn unopened_said() {
-    let root = scratch("unopened-");
+    let root = atomos_testkit::directory!();
     assert_eq!(default_app("image/jpeg"), None);
     let window = opened(places(root.path()), &[FRONT]);
     let taken = super::capture::photographed(&window, &root.path().join("Pictures"));
@@ -982,7 +981,7 @@ fn unopened_said() {
 /// The camera shows a QR code of a link: in the code mode it is read, its
 /// sheet opened with Open Link, and Copy puts the link on the clipboard.
 fn link_code() {
-    let root = scratch("link-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let camera = Plugged {
         sends: Sends::Link,
@@ -1031,7 +1030,7 @@ fn link_code() {
 /// The camera shows a QR code of text: offered to copy, never to open; and
 /// the shutter takes nothing in the code mode.
 fn text_code() {
-    let root = scratch("text-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::CAPTURE_MODE, "qr-detection");
     let camera = Plugged {
@@ -1063,7 +1062,7 @@ fn text_code() {
 /// its text, with the buttons that copy it and open the link, over the
 /// bottom bar and its mode buttons, which a press there no longer reaches.
 fn code_shown() {
-    let root = scratch("code-drawn-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::CAPTURE_MODE, "qr-detection");
     let camera = Plugged {
@@ -1141,7 +1140,7 @@ fn sheet_part(sheet: &adw::BottomSheet, pressed: gtk::Widget) -> gtk::Widget {
 /// -- the viewfinder's inhibition -- and also its end and sleep off while
 /// a video records; each is let go as its reason ends.
 fn inhibited() {
-    let root = scratch("inhibited-");
+    let root = atomos_testkit::directory!();
     let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
     services.forget();
     let inhibition = |reason: Reason, why| session::Inhibition {
@@ -1174,7 +1173,7 @@ fn inhibited() {
 /// Three cameras: the menu lists them by name, and one chosen from it is
 /// shown; two cameras have the switch instead.
 fn camera_menu() {
-    let root = scratch("menu-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT, BACK, USB]);
     assert!(part::<gtk::MenuButton>(&window, "camera_button").is_visible());
     assert!(!part::<gtk::Button>(&window, "switch_button").is_visible());
@@ -1213,7 +1212,7 @@ fn camera_menu() {
 /// to it at its fastest rate, the camera opening again; "Automatic" lets
 /// it go.
 fn preferred_mode() {
-    let root = scratch("mode-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
@@ -1310,7 +1309,7 @@ fn preferred_mode() {
 /// monitor of an output -- and keep the one chosen by its name; the video
 /// formats are the machine's; the picture format is kept by its nick.
 fn preferred_devices() {
-    let root = scratch("devices-");
+    let root = atomos_testkit::directory!();
     provider::connect(&[
         ("mic.usb", "USB Microphone", false),
         ("speakers.monitor", "Monitor of Speakers", true),
@@ -1450,7 +1449,7 @@ fn choice_labels(row: &ChoiceRow) -> Vec<String> {
 /// explained by its sentence and its size; a choice is written to the
 /// settings by its word, and every size follows it.
 fn preferred_encoding() {
-    let root = scratch("encoding-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
@@ -1540,7 +1539,7 @@ fn preferred_encoding() {
 /// smallest step, records VP9 at the smallest step's bit rate -- smaller
 /// than at the best step.
 fn chosen_encoding() {
-    let root = scratch("chosen-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set_boolean(&settings, keys::RECORD_SOUND, false);
     set(&settings, keys::VIDEO_FORMAT, "vp9");
@@ -1613,7 +1612,7 @@ fn struck(window: &Window, key: &str) -> bool {
 /// to by the keyboard, and to a dialog; neither is taken where the shutter
 /// takes nothing, as in the code mode.
 fn shutter_keys() {
-    let root = scratch("keys-");
+    let root = atomos_testkit::directory!();
     let pictures = root.path().join("Pictures");
     let window = opened(places(root.path()), &[FRONT]);
     assert!(struck(&window, "space"));
@@ -1649,7 +1648,7 @@ fn shutter_keys() {
 /// camera stops there, and a start asked of it after its stop -- as one
 /// queued before the stop and run after it would be -- leaves it stopped.
 fn stopped_before_started() {
-    let root = scratch("stopped-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     let pipeline = window
         .pipeline()
@@ -1724,7 +1723,7 @@ fn opened_in_apps() {
     const VIEWER: &str = "de.ts13.atomos.Viewer";
     const BROWSER: &str = "de.ts13.atomos.Browser";
     let apps = [(VIEWER, "image/jpeg"), (BROWSER, "x-scheme-handler/https")];
-    let root = scratch("apps-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let camera = Plugged {
         sends: Sends::Link,
@@ -1776,7 +1775,7 @@ fn opened_in_apps() {
 /// and the code mode chosen without a camera reads no code.
 fn unread_codes() {
     use gstreamer::prelude::{ElementExt as _, GstBinExt as _, GstObjectExt, PadExt as _};
-    let root = scratch("unread-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::CAPTURE_MODE, "qr-detection");
     let window = shown_with(root.path(), &[FRONT], &settings);
@@ -1936,7 +1935,7 @@ fn said_once_a_stream(sink: &gstreamer::Element, pad: &gstreamer::Pad) {
 /// leaving the code mode forgets both.
 fn parted_code() {
     use gstreamer::prelude::ElementExt as _;
-    let root = scratch("parted-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::CAPTURE_MODE, "qr-detection");
     let window = shown_with(root.path(), &[FRONT], &settings);
@@ -1998,7 +1997,7 @@ fn parted_code() {
 /// window, and over no other; a window without a camera has no camera's
 /// rows; a format row with nothing selected writes nothing.
 fn preferences_presented() {
-    let root = scratch("presented-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     let window = opened_with(
         places(root.path()),
@@ -2033,7 +2032,7 @@ fn preferences_presented() {
 /// resolution and frame rate, each automatic and the rate out of reach
 /// until a resolution is chosen, as a person sees them.
 fn preferences_drawn() {
-    let root = scratch("preferences-drawn-");
+    let root = atomos_testkit::directory!();
     let window = opened(places(root.path()), &[FRONT]);
     act(&window, "app.preferences", None);
     let preferences = window
@@ -2065,7 +2064,7 @@ fn preferences_drawn() {
 /// A mode chosen while a video records leaves the camera in its mode until
 /// it next opens: the recording is not cut.
 fn mode_while_recording() {
-    let root = scratch("recording-mode-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::CAPTURE_MODE, "video");
     let window = shown_with(root.path(), &[FRONT], &settings);
@@ -2102,7 +2101,7 @@ fn mode_while_recording() {
 /// so in a toast, by the description it was chosen by -- not a failed
 /// video.
 fn microphone_fallback() {
-    let root = scratch("fallback-");
+    let root = atomos_testkit::directory!();
     provider::connect(&[("mic.usb", "USB Microphone", false)]);
     let settings = fresh_settings();
     settings
@@ -2171,7 +2170,7 @@ fn released(window: &Window, key: gtk::gdk::Key) {
 /// go and pressed again, it cancels and stops. A window no longer active
 /// hears no release: its keys held are forgotten.
 fn held_keys() {
-    let root = scratch("held-");
+    let root = atomos_testkit::directory!();
     let settings = fresh_settings();
     set(&settings, keys::COUNTDOWN, "three-seconds");
     let window = shown_with(root.path(), &[FRONT], &settings);

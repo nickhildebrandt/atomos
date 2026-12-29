@@ -536,8 +536,11 @@ mod tests {
 
     /// Callers allowed [`ASKING`], whose files say this process runs in it,
     /// and the directory they are in.
-    fn callers() -> (Callers, tempfile::TempDir) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn callers() -> (
+        Callers,
+        atomos_syscall_process::temporary::TemporaryDirectory,
+    ) {
+        let directory = atomos_testkit::directory!();
         let uid = own_uid();
         let written = written(
             directory.path(),
@@ -580,9 +583,8 @@ mod tests {
         // in a directory of its own, so that the process is in that unit
         // alone.
         let uid = own_uid();
-        let directories: Vec<tempfile::TempDir> = (0..3)
-            .map(|_| tempfile::tempdir().expect("a directory"))
-            .collect();
+        let directories: Vec<atomos_syscall_process::temporary::TemporaryDirectory> =
+            (0..3).map(|_| atomos_testkit::directory!()).collect();
         let place = |at: usize, unit: &UserUnit<'_>| {
             let written = written(
                 directories[at].path(),

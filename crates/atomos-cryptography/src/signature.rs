@@ -1637,7 +1637,10 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
     fn the_key_of_a_seed_is_the_one_openssl_s_commands_derive() {
-        let directory = crate::tls::tests::directory("signature-seed");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let seed = "02".repeat(32);
         let derived = |digest: &str, label: &str, length: &str| {
@@ -1721,7 +1724,10 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
     fn openssl_s_commands_verify_each_half_over_the_representative() {
-        let directory = crate::tls::tests::directory("signature-halves");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let signing = key(2);
         let written = signing.public().to_bytes();
@@ -1796,7 +1802,10 @@ mod tests {
         // base64 decodes the block, and its ASN.1 parser finds a sequence of
         // the algorithm's identifier, 1.3.6.1.5.5.7.6.49, its parameters
         // absent, and a BIT STRING of the key.
-        let directory = crate::tls::tests::directory("signature-pem");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let at = directory.path();
         let public = key(2).public();
         std::fs::write(at.join("key.pem"), public.to_pem().expect("written")).expect("written");

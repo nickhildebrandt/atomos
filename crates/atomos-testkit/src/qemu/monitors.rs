@@ -202,12 +202,9 @@ pub(super) mod tests {
     use crate::qemu::tests::{ended_at_once, ended_before_its_line};
     use crate::timeout::Timeout;
 
-    /// A directory of the test's own for the monitors' bus and QMP: a
-    /// shallow one (§5d rule 31), as the bus, the stand-in of QEMU and the
-    /// harness's QMP client each reach a socket there by its path.
-    fn shallow() -> tempfile::TempDir {
-        crate::shallow::directory("monitors").expect("a directory of the test's own")
-    }
+    // Each test's directory for the monitors' bus and QMP is a shallow
+    // one (§5d rule 31), as the bus, the stand-in of QEMU and the
+    // harness's QMP client each reach a socket there by its path.
 
     /// A monitor whose density asks for a scale of 1.5 at a desk.
     pub(in crate::qemu) const DENSE: Monitor = Monitor {
@@ -306,7 +303,8 @@ pub(super) mod tests {
         // state transition (held, told, running) against a stand-in of
         // QEMU's interface. Oracle: QEMU 10.0.13's `SetUIInfo(qqiiuu)` on
         // `/org/qemu/Display1/Console_<head>`, introspected on a build VM.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let bus = MonitorBus::serving(&directory.path().join("display.bus"));
         let (told, standing_in) =
             qemu(&Address::of_socket(&directory.path().join("display.bus")).to_string());
@@ -352,7 +350,8 @@ pub(super) mod tests {
         // Requirement: `Start::Held` holds a machine with monitors too:
         // they are told, and nothing lets it run. Technique: partition
         // (held against running). Oracle: no QMP connection is made.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let bus = MonitorBus::serving(&directory.path().join("display.bus"));
         let (told, standing_in) =
             qemu(&Address::of_socket(&directory.path().join("display.bus")).to_string());
@@ -383,7 +382,8 @@ pub(super) mod tests {
         // and nothing is told or let run -- it was never held for them.
         // Technique: partition (no monitors). Oracle: no QMP to let it run
         // is there, and asking it would fail.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let mut machine = ended_before_its_line(directory.path(), "");
         machine.given_its_monitors(&described(directory.path()));
         assert!(machine.monitors.is_none());
@@ -396,7 +396,8 @@ pub(super) mod tests {
         // over. Technique: state transition (a stranger's signal, then
         // QEMU's name owned). Oracle: the wait ends once QEMU owns its
         // name, and the stranger's signal was read before.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let socket = directory.path().join("display.bus");
         let address = Address::of_socket(&socket).to_string();
         let mut bus = MonitorBus::serving(&socket);
@@ -420,7 +421,8 @@ pub(super) mod tests {
         // Requirement: a QEMU that ended is said so, not taken for a slow
         // one. Technique: state transition (ended, never joined). Oracle:
         // the panic's message.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         let mut qemu = ended_at_once();
         let _ = qemu.wait();
@@ -433,7 +435,8 @@ pub(super) mod tests {
         // Requirement: a wait for QEMU is bounded. Technique: boundary
         // (no patience, nothing on the bus, a QEMU that runs: this test's
         // own process). Oracle: the panic's message names the patience.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         bus.joined(std::process::id(), Duration::ZERO);
     }
@@ -445,7 +448,8 @@ pub(super) mod tests {
         // it is told. Technique: error guessing (no QEMU on the bus).
         // Oracle: the bus refuses a call to a name nobody owns, and the
         // panic names the head.
-        let directory = shallow();
+        let directory =
+            crate::shallow::directory("monitors").expect("a directory of the test's own");
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         bus.told(3, &DENSE);
     }

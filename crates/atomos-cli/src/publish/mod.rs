@@ -1084,7 +1084,7 @@ mod tests {
     /// A test's directory, with the project of `gw`, which runs its plane,
     /// its one administrator `nick` of `key`, and the db key under `keys`.
     struct Project {
-        _directory: tempfile::TempDir,
+        _directory: atomos_syscall_process::temporary::TemporaryDirectory,
         at: PathBuf,
         key: PrivateKey,
         administrators: Vec<Administrator>,
@@ -1098,10 +1098,7 @@ mod tests {
 
         /// [`Project::new`], nick's key good from `created` to `expires`.
         fn with_days(created: Day, expires: Day) -> Self {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-publish-")
-                .tempdir()
-                .expect("a directory");
+            let directory = atomos_testkit::directory!();
             let at = directory.path().to_path_buf();
             let key = PrivateKey::generate().expect("a key");
             let record = Administrator {
@@ -2048,7 +2045,7 @@ mod tests {
         std::fs::write(&file, listed + &entry(&record, &project.key, "rollout"))
             .expect("carl appointed");
         let rollout = Project {
-            _directory: tempfile::tempdir().expect("a directory"),
+            _directory: atomos_testkit::directory!(),
             at: project.at.clone(),
             key: carl,
             administrators: project.administrators.clone(),

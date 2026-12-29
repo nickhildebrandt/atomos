@@ -130,7 +130,7 @@ pub(crate) fn exposure(
     programs: &[&str],
     ceiling: u32,
 ) -> (bool, String, String) {
-    let temporary = scratch("atomos-exposure-");
+    let temporary = atomos_testkit::directory!();
     let root = temporary.path();
     laid_out(image, &["etc/systemd/system/"], root);
     for program in programs {
@@ -171,14 +171,6 @@ pub(crate) fn laid_over_then_script() -> String {
     )
 }
 
-/// A test's own directory, in the target directory.
-pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// What `behaviour.sh` prints asked `what` of `ruleset`, loaded where the
 /// router is, whose namespace runs under the kernel settings `image`
 /// applies at its start ([`super::files::settings`]), with `environment`
@@ -190,17 +182,15 @@ pub(crate) fn behaviour(
     what: &str,
     environment: &[(&str, &str)],
 ) -> String {
-    let written = |contents: String| {
-        let temporary = tempfile::Builder::new()
-            .suffix(".conf")
-            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a file of the test's own");
-        std::fs::write(temporary.path(), contents).expect("a writable temporary directory");
-        temporary
+    let directory = atomos_testkit::directory!();
+    let written = |name: &str, contents: String| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, contents).expect("a writable directory of the test's own");
+        path
     };
     let (ruleset, settings) = (
-        written(ruleset.to_owned()),
-        written(super::files::settings(image)),
+        written("ruleset.conf", ruleset.to_owned()),
+        written("settings.conf", super::files::settings(image)),
     );
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -218,9 +208,9 @@ pub(crate) fn behaviour(
         ])
         .arg(laid_over_then_script())
         .arg(script)
-        .arg(ruleset.path())
+        .arg(&ruleset)
         .arg(what)
-        .arg(settings.path())
+        .arg(&settings)
         .envs(environment.iter().copied())
         .output()
         .expect("timeout, unshare and sh are installed");

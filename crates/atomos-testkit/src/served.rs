@@ -279,10 +279,7 @@ mod tests {
     /// (`ECONNREFUSED`), at the address its root names.
     #[test]
     fn a_directory_served_and_gone_is_refused_at_its_address() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         std::fs::write(temporary.path().join("file"), b"here").expect("a file");
         let mut served = Served::start(temporary.path());
         assert!(asked(&served, "GET /file HTTP/1.1\r\nHost: localhost\r\n\r\n").ends_with(b"here"));
@@ -299,10 +296,7 @@ mod tests {
 
     #[test]
     fn each_file_is_served_whole_under_its_path_and_nothing_else_is() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let directory = temporary.path();
         std::fs::create_dir_all(directory.join("inner")).expect("a directory");
         std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
@@ -388,10 +382,7 @@ mod tests {
     /// patience answers what was fetched already, or nothing.
     #[test]
     fn a_wait_for_a_fetch_is_woken_by_the_fetch_it_waits_for_and_by_no_other() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         for name in ["ready", "other", "answered"] {
             std::fs::write(temporary.path().join(name), b"").expect("the file");
         }
@@ -453,10 +444,7 @@ mod tests {
     /// rate: 60,000 bytes at 100,000 a second take 0.6 s at the least.
     #[test]
     fn a_paced_directory_sends_each_body_whole_at_its_rate() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         let bytes: Vec<u8> = (0..60_000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(temporary.path().join("data.bin"), &bytes).expect("the bytes");
         let served = Served::paced(temporary.path(), 100_000);
@@ -481,10 +469,7 @@ mod tests {
         // descriptors once more: each failure waited out, twice as long as
         // the one before, a run begun again after the connection between --
         // and the connection answered, the file fetched whole.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary = crate::directory!();
         std::fs::write(temporary.path().join("page.html"), b"MZ").expect("the page");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let mut guest =

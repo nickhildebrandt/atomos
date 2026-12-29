@@ -31,7 +31,7 @@ use atomos_sound_recorder::window::Window;
 
 use super::{
     MICROPHONE, Plugged, act, asked, drained, drawn_and_named, fresh_settings, golden, names,
-    no_source, part, places, provider, registered, said, scratch, silence, toasted, until, window,
+    no_source, part, places, provider, registered, said, silence, toasted, until, window,
     window_with,
 };
 
@@ -131,7 +131,7 @@ pub(crate) fn finished(window: &Window) {
 /// and stopped, the recording is the list's first, its name being edited;
 /// typed and confirmed, the file is renamed, its extension kept.
 fn paused_kept_named() {
-    let root = scratch("recorded-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     // The window's pages, found while no row has a stack of the name.
@@ -222,7 +222,7 @@ fn paused_kept_named() {
 /// The window's pages are the kit's crossfade: the first recording leaves
 /// the empty page for the recorder's, and, kept, for the list.
 fn first_crossfaded() {
-    let root = scratch("first-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     let stack = part::<adw::ViewStack>(&window, "main_stack");
@@ -256,7 +256,7 @@ pub(crate) fn undo_clicked(window: &Window, words: &str) {
 /// and a toast's Undo lists it; deleted again, its file goes when the
 /// toast does.
 fn cancelled() {
-    let root = scratch("cancelled-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     started(&window);
@@ -286,7 +286,7 @@ fn cancelled() {
 /// leaves it. A listing still reading the folder of a window just opened
 /// listed it again, after it was kept (measurement 0163).
 fn cancelled_unread() {
-    let root = scratch("unread-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     super::made(&places, "Older", 5, super::DAY);
     let window = Window::new(&registered(), &fresh_settings(), &places, super::TONE);
@@ -312,7 +312,7 @@ fn cancelled_unread() {
 /// file.
 fn as_chosen() {
     const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
-    let root = scratch("chosen-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window_with(&places, &[HEADSET, MICROPHONE]);
     until("the microphones are found", || {
@@ -356,7 +356,7 @@ fn without_a_microphone() {
         ..Plugged::microphone("alsa_output.speakers.monitor", "Monitor of Speakers", "2")
     };
     const NO_MICROPHONE: &str = "No microphone is connected";
-    let root = scratch("unavailable-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window_with(&places, &[MONITOR]);
     until("the microphones are read", || window.microphones().listed());
@@ -403,7 +403,7 @@ fn without_a_microphone() {
 
 /// A recording that cannot start is said, and the recorder is idle.
 fn failed() {
-    let root = scratch("failed-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = Window::new(
         &registered(),
@@ -430,7 +430,7 @@ fn failed() {
 /// A window closed while it records stops the recording, keeps it, and
 /// closes once it is finished.
 fn closed_while_recording() {
-    let root = scratch("closing-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     started(&window);
@@ -452,7 +452,7 @@ fn closed_while_recording() {
 /// The recorder's page as a screen reader meets it: its tree, without the
 /// clock, which moves, and no control unnamed.
 fn recorder_tree() {
-    let root = scratch("tree-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     started(&window);
@@ -515,7 +515,7 @@ fn held_tone(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 /// waveform, its time and the buttons that pause, stop and delete it, as a
 /// person sees them.
 fn recording_drawn() {
-    let root = scratch("recording-drawn-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     HOLDING.store(true, Ordering::SeqCst);
     HELD.store(false, Ordering::SeqCst);
@@ -554,7 +554,7 @@ fn recording_drawn() {
 /// and the machine's sleep off for the Sound Recorder, through the kit's
 /// inhibitor; it loses the inhibitor as the recording is kept.
 fn inhibited_while_recording() {
-    let root = scratch("inhibited-");
+    let root = atomos_testkit::directory::within(glib::home_dir());
     let places = places(root.path());
     let window = window(&places);
     let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

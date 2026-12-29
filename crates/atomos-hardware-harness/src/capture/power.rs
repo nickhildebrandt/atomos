@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_power_files_are_captured_and_a_battery_s_serial_never() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let captured = captured(&laptop(directory.path()));
         let names: Vec<&str> = captured.archive.members().map(|(name, _)| name).collect();
         assert_eq!(

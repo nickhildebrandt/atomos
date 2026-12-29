@@ -283,12 +283,8 @@ mod tests {
 
     use super::{CHUNK, Call, Connection, Error, LIMIT, PERMISSION_DENIED, Reply, call, framer};
 
-    /// A directory for a test's socket: a shallow one, as the code under
-    /// test connects to it by its path (§5d rule 31).
-    fn shallow() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("settings")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
+    // Each test's directory for its socket is a shallow one, as the code under
+    // test connects to it by its path (§5d rule 31).
 
     /// A service that answers the one call it is sent with `bytes`, and
     /// then ends the connection; and what a call to it ends in.
@@ -297,7 +293,8 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn answered(bytes: Vec<u8>) -> Result<Reply, Error> {
-        let directory = shallow();
+        let directory = atomos_testkit::shallow::directory("settings")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -332,7 +329,8 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_call_on_a_connection_the_service_closed_is_the_socket_s_failure() {
-        let directory = shallow();
+        let directory = atomos_testkit::shallow::directory("settings")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -448,7 +446,6 @@ mod tests {
 
         use atomos_testkit::timeout::Timeout;
 
-        use super::shallow;
         use crate::varlink::{Call, Error, Flow, Reply, follow};
 
         /// A reply after which more follow.
@@ -588,7 +585,8 @@ mod tests {
             reason = "a test's own server accepts its own client (decision 0381)"
         )]
         fn a_call_waits_in_the_socket_s_queue_until_its_service_accepts_it() {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let path = directory.path().join("socket");
             let listener = listening(&path);
             listener
@@ -660,7 +658,8 @@ mod tests {
         /// its call).
         #[test]
         fn a_stream_ended_after_a_reply_is_called_again_until_its_socket_is_gone() {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let path = directory.path().join("socket");
             let listener = listening(&path);
             let socket = path.clone();
@@ -694,7 +693,8 @@ mod tests {
         /// (no socket at the path, no connection).
         #[test]
         fn a_socket_that_is_not_there_is_said_once_and_the_follow_ends() {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let (handed, each) = recorded(|_| Flow::Continue);
             followed_to_its_end(directory.path().join("socket"), each);
             assert_eq!(*handed.borrow(), ["socket"]);
@@ -714,7 +714,8 @@ mod tests {
             reason = "a test's own server accepts its own client (decision 0381)"
         )]
         fn a_stream_ended_before_any_reply_is_called_once_more_and_a_second_ends_the_follow() {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let path = directory.path().join("socket");
             let listener = listening(&path);
             let service = std::thread::spawn(move || {
@@ -747,7 +748,8 @@ mod tests {
             reply: &'static [u8],
             after: impl Fn(usize) -> Flow + 'static,
         ) -> Vec<String> {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let path = directory.path().join("socket");
             let listener = listening(&path);
             let (done, finished) = std::sync::mpsc::channel::<()>();
@@ -797,7 +799,8 @@ mod tests {
             reason = "a test's own server accepts its own client (decision 0381)"
         )]
         fn a_stream_s_final_reply_is_called_once_more_and_a_second_ends_the_follow() {
-            let directory = shallow();
+            let directory = atomos_testkit::shallow::directory("settings")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let path = directory.path().join("socket");
             let listener = listening(&path);
             let (done, finished) = std::sync::mpsc::channel::<()>();

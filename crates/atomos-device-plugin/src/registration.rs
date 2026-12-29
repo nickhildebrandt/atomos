@@ -222,7 +222,7 @@ mod tests {
     /// Oracle: specification, lstat(2): a socket's file and its identity.
     #[test]
     fn the_directory_is_looked_at_as_it_is() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path();
         assert_eq!(
             look(path).expect("looked"),

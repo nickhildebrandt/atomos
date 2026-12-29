@@ -34,7 +34,7 @@ fn serving() -> String {
 /// The program started headless in a runtime directory of its own.
 pub(crate) struct Started {
     pub(crate) child: Killed,
-    pub(crate) runtime: tempfile::TempDir,
+    pub(crate) runtime: atomos_syscall_process::temporary::TemporaryDirectory,
     /// The socket's name, as its serving line says it.
     pub(crate) name: String,
     /// Its serving line.

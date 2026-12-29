@@ -141,7 +141,7 @@ mod tests {
 
     /// The table holding `rows`, read for the release before `base`.
     fn listed(rows: &str, base: Option<&str>) -> Result<Vec<(String, Bounded)>, Error> {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::directory!();
         let path = root.path().join("budgets.tsv");
         std::fs::write(
             &path,

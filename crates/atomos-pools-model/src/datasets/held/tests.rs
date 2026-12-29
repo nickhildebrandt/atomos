@@ -189,7 +189,7 @@ proptest! {
 /// fails as before.
 #[test]
 fn the_facts_laid_are_each_held_one_and_nothing_else() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let directory = at.path();
     for stale in ["data+back", "data+made-now", "data+absent"] {
         std::fs::write(directory.join(stale), "lost\n").expect("written");
@@ -243,7 +243,7 @@ fn the_facts_laid_are_each_held_one_and_nothing_else() {
 /// start, and fail.
 #[test]
 fn a_fact_not_laid_is_said_and_fails_the_act() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let gone = at.path().join("gone");
     let mut told = Told::default();
     laid(&gone, (&named(&["data/srv"]), &[Given::Lost]), &mut told);
@@ -285,7 +285,7 @@ fn a_fact_not_laid_is_said_and_fails_the_act() {
 /// directory; and what is no fact refused, each cause said, in order.
 #[test]
 fn the_facts_of_a_pool_are_read_in_order_and_what_is_none_refused() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let directory = at.path();
     // No directory: the import that makes it never ran, never a pool that
     // lost nothing.
@@ -363,7 +363,7 @@ fn the_facts_of_a_pool_are_read_in_order_and_what_is_none_refused() {
 /// of the directory not read, beside the facts read, never passed over.
 #[test]
 fn an_entry_the_directory_does_not_list_is_a_fact_not_read() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let directory = at.path();
     std::fs::write(directory.join("data+srv"), "lost\n").expect("written");
     let entries = [
@@ -391,7 +391,7 @@ fn an_entry_the_directory_does_not_list_is_a_fact_not_read() {
 /// its act said, it passes over; and it fails nothing.
 #[test]
 fn a_dataset_lost_is_said_as_the_catalogue_s_message_with_its_pool_and_name() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let names = named(&["data/srv", "data/srv/db"]);
     let given = [Given::Lost, Given::Below("data/srv".to_owned())];
     laid(at.path(), (&names, &given), &mut Told::default());
@@ -432,7 +432,7 @@ fn a_dataset_lost_is_said_as_the_catalogue_s_message_with_its_pool_and_name() {
 /// fail the unit, so that an administrator sees what kept the alarm away.
 #[test]
 fn a_pool_that_lost_nothing_is_said_so_and_unread_facts_fail_the_unit() {
-    let at = tempfile::tempdir().expect("a directory");
+    let at = atomos_testkit::directory!();
     let mut told = Told::default();
     said(at.path(), "data", &mut told);
     assert_eq!(

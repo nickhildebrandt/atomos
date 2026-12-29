@@ -141,9 +141,8 @@ fn program_path() -> PathBuf {
 
 /// This program linked under `name`, in the target directory.
 fn linked_as(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("linked-{}", std::process::id()))
-        .join(name);
+    let path =
+        atomos_testkit::kept_directory!(&format!("linked-{}", std::process::id())).join(name);
     if !path.exists() {
         let program = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
         if let Some(folder) = path.parent() {
@@ -298,15 +297,6 @@ fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> 
         panic!("no {identifier}");
     };
     found
-}
-
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
-fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Runs the main context until a toast of the window says `words`, an
@@ -675,7 +665,7 @@ fn pictured() -> Window {
 
 /// A window showing an archive: the folders first, in the sidebar too.
 fn opened_archive() {
-    let root = scratch("drawn-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -773,7 +763,7 @@ fn walked(window: &Window, what: &str) {
 fn keyboard_walk() {
     let window = pictured();
     walked(&window, "empty");
-    let root = scratch("walked-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.zip");
     opened(&window, &path);
     walked(&window, "archive");
@@ -830,7 +820,7 @@ fn german() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     application::PROGRAM.translate_from(compiled.path());
-    let root = scratch("german-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -858,7 +848,7 @@ fn dialogs_drawn() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let root = scratch("dialogs-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let application = registered();
     let folder = Path::new("/srv/archives");
@@ -931,7 +921,7 @@ fn drawn(window: &Window, topic: &str, picture: &str) {
 
 /// The window with an archive, drawn in a style, compared with its golden.
 fn drawn_in(topic: &str) {
-    let root = scratch("styled-");
+    let root = atomos_testkit::directory!();
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
@@ -1103,7 +1093,7 @@ fn documentation_wrapped() {
             Vec::<String>::new()
         );
     }
-    let scratch = scratch("wide-");
+    let scratch = atomos_testkit::directory!();
     std::fs::write(
         scratch.path().join("wide.rs"),
         format!("/// {}\n// {}\n", "x".repeat(80), "y".repeat(90)),
@@ -1194,7 +1184,7 @@ fn command_line() {
     ] {
         assert!(help.contains(option), "{option} in {help}");
     }
-    let empty = scratch("schemas-");
+    let empty = atomos_testkit::directory!();
     let unset = run(&[], Some(empty.path()));
     assert_eq!(unset.status.code(), Some(1), "{unset:?}");
     assert!(

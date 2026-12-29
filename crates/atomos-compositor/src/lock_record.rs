@@ -474,7 +474,8 @@ mod tests {
         // count, a count of none (`notify::inherited`'s own partition) --
         // or descriptors none of which is the record: a first start, and
         // nothing said.
-        let other = OwnedFd::from(tempfile::tempfile().expect("a file"));
+        let other =
+            OwnedFd::from(atomos_syscall_process::temporary::unnamed_file().expect("a file"));
         for inherited in [Vec::new(), vec![("other".to_owned(), other)]] {
             let names: Vec<String> = inherited.iter().map(|(name, _)| name.clone()).collect();
             let handed = super::handed(Ok(inherited), FromExec::Dumpable).expect("a first start");
@@ -485,9 +486,9 @@ mod tests {
 
     #[test]
     fn the_record_among_those_handed_is_read_and_kept() {
-        let record = tempfile::tempfile().expect("a file");
+        let record = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         std::os::unix::fs::FileExt::write_all_at(&record, &[LOCKED], 0).expect("written");
-        let other = tempfile::tempfile().expect("a file");
+        let other = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         let handed = super::handed(
             Ok(vec![
                 ("other".to_owned(), OwnedFd::from(other)),
@@ -561,7 +562,7 @@ mod tests {
 
     #[test]
     fn a_record_read_back_is_kept_to_be_written() {
-        let file = tempfile::tempfile().expect("a file");
+        let file = atomos_syscall_process::temporary::unnamed_file().expect("a file");
         std::os::unix::fs::FileExt::write_all_at(&file, &[UNLOCKED], 0).expect("written");
         let handed = Handed::read(file);
         assert_eq!(handed.start(), Start::Unlocked);

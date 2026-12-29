@@ -143,7 +143,7 @@ mod tests {
     /// Oracle: specification, systemd v257.13's `systemctl show`.
     #[test]
     fn the_early_bound_is_read_as_systemd_and_the_kernel_say_it_or_why_not() {
-        let groups = tempfile::tempdir().expect("a directory");
+        let groups = atomos_testkit::directory!();
         bounded(groups.path(), "9441");
         let line = said(&manager(HELD), groups.path());
         assert_eq!(

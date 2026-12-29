@@ -1516,7 +1516,7 @@ mod tests {
             credentialed(None),
             Err(Error::Credential(atomos_secret::credential::Error::Ungiven))
         ));
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let refused = credentialed(Some(directory.path()))
             .map(drop)
             .expect_err("none");
@@ -1547,7 +1547,7 @@ mod tests {
     /// Verifies: REQ-TIME-57, REQ-TIME-208, REQ-TIME-56. Technique: boundary, state-transition. Oracle: specification.
     #[test]
     fn the_record_is_read_again_only_after_a_second_and_where_it_changed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("status");
         let (journal, said) = journal();
         let mut recorded = Recorded::new(&path);

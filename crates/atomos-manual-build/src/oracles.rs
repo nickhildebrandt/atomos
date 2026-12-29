@@ -655,14 +655,9 @@ pub(crate) mod tests {
             .ok_or_else(|| refused(url))
     }
 
-    /// A directory of the test's own, removed when the test ends.
-    pub(crate) fn directory() -> tempfile::TempDir {
-        tempfile::tempdir().expect("a directory of the test's own")
-    }
-
     /// A workspace whose list of packages says `list`.
-    pub(crate) fn workspace(list: &str) -> tempfile::TempDir {
-        let workspace = directory();
+    pub(crate) fn workspace(list: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let workspace = atomos_testkit::directory!();
         let listed = workspace.path().join(PACKAGES);
         std::fs::create_dir_all(listed.parent().expect("its directory")).expect("made");
         std::fs::write(listed, list).expect("written");
@@ -671,7 +666,7 @@ pub(crate) mod tests {
 
     /// The lock list of `greeting`, pinned from the test archive into a
     /// workspace of its own: the workspace, and the list.
-    fn pinned() -> (tempfile::TempDir, Lock) {
+    fn pinned() -> (atomos_syscall_process::temporary::TemporaryDirectory, Lock) {
         let workspace = workspace("greeting\n");
         let lock = pin(
             workspace.path(),
@@ -753,7 +748,7 @@ pub(crate) mod tests {
     #[test]
     fn nothing_is_pinned_that_is_not_had_as_it_is_named() {
         // No list.
-        let empty = directory();
+        let empty = atomos_testkit::directory!();
         let Err(Error::File { doing, path, .. }) = pin(
             empty.path(),
             &registry(true),
@@ -851,7 +846,7 @@ pub(crate) mod tests {
     #[test]
     fn the_packages_are_laid_out_once_under_the_digest_of_their_list() {
         let (workspace, lock) = pinned();
-        let into = directory();
+        let into = atomos_testkit::directory!();
         // A list laid out before, which this one replaces.
         let earlier = into.path().join("an-earlier-list");
         std::fs::create_dir_all(earlier.join("usr")).expect("made");
@@ -938,7 +933,7 @@ pub(crate) mod tests {
     fn a_tree_whose_removal_stops_part_of_the_way_is_never_answered_as_laid_out() {
         let (workspace, _) = pinned();
         let listed = workspace.path().join(LOCK);
-        let into = directory();
+        let into = atomos_testkit::directory!();
         let entries = || {
             let mut names: Vec<String> = std::fs::read_dir(into.path())
                 .expect("read")
@@ -1018,7 +1013,7 @@ pub(crate) mod tests {
     #[test]
     fn a_package_the_archive_has_no_more_is_had_from_its_import_at_snapshot_debian_org() {
         let (workspace, lock) = pinned();
-        let into = directory();
+        let into = atomos_testkit::directory!();
         let listed = std::sync::Mutex::new(0);
         // The archive as it is now has moved on: none of the packages.
         let moved = |url: &str, most: u64| {
@@ -1050,7 +1045,7 @@ pub(crate) mod tests {
 
         // Nor at snapshot.debian.org: the archive's answer and its, each said
         // -- for a directory nothing is laid out in yet.
-        let into = directory();
+        let into = atomos_testkit::directory!();
         let gone = |url: &str, _: u64| Err(refused(url));
         let Err(Error::Package { why, .. }) = lay(
             &workspace.path().join(LOCK),
@@ -1083,7 +1078,7 @@ pub(crate) mod tests {
     #[test]
     fn a_package_is_held_to_the_size_and_digest_its_list_pins() {
         let (_workspace, lock) = pinned();
-        let into = directory();
+        let into = atomos_testkit::directory!();
         let altered = |change: &dyn Fn(&mut Pinned)| {
             let mut packages = lock.packages().to_vec();
             change(&mut packages[0]);
@@ -1139,7 +1134,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_list_that_is_not_there_or_does_not_read_lays_nothing_out() {
-        let into = directory();
+        let into = atomos_testkit::directory!();
         let missing = into.path().join("missing.lock");
         assert!(matches!(
             lay(&missing, into.path(), (&archive, &Mirrors::network())),
@@ -1309,7 +1304,7 @@ pub(crate) mod tests {
             ),
         ]);
         let tree = Rootfs::seeded(entries).expect("a tree");
-        let directory = directory();
+        let directory = atomos_testkit::directory!();
         let root = directory.path().join("root");
         written(&tree, &root).expect("written");
         let mode = |path: &str| {

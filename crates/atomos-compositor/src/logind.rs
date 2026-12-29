@@ -980,38 +980,37 @@ mod tests {
 
     use super::{DeviceNumber, Error};
 
-    /// A sysfs of the test's own: `class/<class>/<name>` with its `uevent`
-    /// and `dev`, and the character devices linked by their numbers.
-    struct Sysfs(tempfile::TempDir);
+    /// A sysfs of the test's own, in a directory of the test's: `class`,
+    /// which [`device`] fills, and `dev/char`, which [`character`] fills.
+    fn made_sysfs() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let sysfs = atomos_testkit::directory!();
+        std::fs::create_dir_all(sysfs.path().join("class")).expect("class");
+        std::fs::create_dir_all(sysfs.path().join("dev/char")).expect("dev/char");
+        sysfs
+    }
 
-    impl Sysfs {
-        fn new() -> Self {
-            let sysfs = Self(tempfile::tempdir().expect("a directory"));
-            std::fs::create_dir_all(sysfs.0.path().join("class")).expect("class");
-            std::fs::create_dir_all(sysfs.0.path().join("dev/char")).expect("dev/char");
-            sysfs
-        }
+    /// The device `class/<class>/<name>` of the sysfs at `sysfs`, with its
+    /// `uevent` naming `devname` and its `dev`, `dev`.
+    fn device(sysfs: &Path, class: &str, name: &str, devname: &str, dev: &str) {
+        let device = sysfs.join("class").join(class).join(name);
+        std::fs::create_dir_all(&device).expect("the device");
+        std::fs::write(
+            device.join("uevent"),
+            format!("MAJOR=1\nDEVNAME={devname}\nDEVMODE=0660\n"),
+        )
+        .expect("uevent");
+        std::fs::write(device.join("dev"), dev).expect("dev");
+    }
 
-        fn device(&self, class: &str, name: &str, devname: &str, dev: &str) -> &Self {
-            let device = self.0.path().join("class").join(class).join(name);
-            std::fs::create_dir_all(&device).expect("the device");
-            std::fs::write(
-                device.join("uevent"),
-                format!("MAJOR=1\nDEVNAME={devname}\nDEVMODE=0660\n"),
-            )
-            .expect("uevent");
-            std::fs::write(device.join("dev"), dev).expect("dev");
-            self
-        }
+    /// The character device of the numbers `numbers` linked in the sysfs
+    /// at `sysfs`.
+    fn character(sysfs: &Path, numbers: &str) {
+        std::fs::write(sysfs.join("dev/char").join(numbers), "").expect("linked");
+    }
 
-        fn character(&self, numbers: &str) -> &Self {
-            std::fs::write(self.0.path().join("dev/char").join(numbers), "").expect("linked");
-            self
-        }
-
-        fn of(&self, path: &str) -> Result<DeviceNumber, Error> {
-            DeviceNumber::of_in(self.0.path(), Path::new(path))
-        }
+    /// The device numbers of `path`, as the sysfs at `sysfs` says them.
+    fn number_of(sysfs: &Path, path: &str) -> Result<DeviceNumber, Error> {
+        DeviceNumber::of_in(sysfs, Path::new(path))
     }
 
     fn said(error: &Error) -> String {
@@ -1020,21 +1019,20 @@ mod tests {
 
     #[test]
     fn a_device_s_numbers_are_the_kernel_s_for_its_name_with_no_node_needed() {
-        let sysfs = Sysfs::new();
-        sysfs
-            .device("input", "event3", "input/event3", "13:67\n")
-            .device("drm", "card0", "dri/card0", "226:0\n")
-            .character("13:67")
-            .character("226:0");
+        let sysfs = made_sysfs();
+        device(sysfs.path(), "input", "event3", "input/event3", "13:67\n");
+        device(sysfs.path(), "drm", "card0", "dri/card0", "226:0\n");
+        character(sysfs.path(), "13:67");
+        character(sysfs.path(), "226:0");
         assert_eq!(
-            sysfs.of("/dev/input/event3").expect("found"),
+            number_of(sysfs.path(), "/dev/input/event3").expect("found"),
             DeviceNumber {
                 major: 13,
                 minor: 67
             }
         );
         assert_eq!(
-            sysfs.of("/dev/dri/card0").expect("found"),
+            number_of(sysfs.path(), "/dev/dri/card0").expect("found"),
             DeviceNumber {
                 major: 226,
                 minor: 0
@@ -1044,15 +1042,14 @@ mod tests {
 
     #[test]
     fn a_device_of_the_same_name_elsewhere_is_not_the_one_asked_for() {
-        let sysfs = Sysfs::new();
+        let sysfs = made_sysfs();
         // `card0` of another class, whose node is not /dev/dri/card0.
-        sysfs
-            .device("aaa", "card0", "snd/card0", "116:1")
-            .device("drm", "card0", "dri/card0", "226:0")
-            .character("116:1")
-            .character("226:0");
+        device(sysfs.path(), "aaa", "card0", "snd/card0", "116:1");
+        device(sysfs.path(), "drm", "card0", "dri/card0", "226:0");
+        character(sysfs.path(), "116:1");
+        character(sysfs.path(), "226:0");
         assert_eq!(
-            sysfs.of("/dev/dri/card0").expect("found"),
+            number_of(sysfs.path(), "/dev/dri/card0").expect("found"),
             DeviceNumber {
                 major: 226,
                 minor: 0
@@ -1062,10 +1059,10 @@ mod tests {
 
     #[test]
     fn a_path_outside_dev_or_a_block_device_is_no_character_device() {
-        let sysfs = Sysfs::new();
-        sysfs.device("block", "loop0", "loop0", "7:0\n");
+        let sysfs = made_sysfs();
+        device(sysfs.path(), "block", "loop0", "loop0", "7:0\n");
         for path in ["/tmp/event3", "/dev", "/dev/loop0"] {
-            let refused = sysfs.of(path).expect_err(path);
+            let refused = number_of(sysfs.path(), path).expect_err(path);
             assert!(matches!(refused, Error::NotADevice { .. }), "{refused:?}");
             assert_eq!(said(&refused), format!("{path} is no character device"));
         }
@@ -1073,18 +1070,18 @@ mod tests {
 
     #[test]
     fn a_name_the_kernel_does_not_know_is_said_unread() {
-        let sysfs = Sysfs::new();
-        let refused = sysfs.of("/dev/input/event9").expect_err("no such device");
+        let sysfs = made_sysfs();
+        let refused = number_of(sysfs.path(), "/dev/input/event9").expect_err("no such device");
         assert_eq!(
             said(&refused),
             "the device /dev/input/event9 could not be read: no device of the kernel's has \
              this name"
         );
         // A device without its numbers.
-        let device = sysfs.0.path().join("class/input/event4");
+        let device = sysfs.path().join("class/input/event4");
         std::fs::create_dir_all(&device).expect("the device");
         std::fs::write(device.join("uevent"), "DEVNAME=input/event4\n").expect("uevent");
-        let refused = sysfs.of("/dev/input/event4").expect_err("no dev");
+        let refused = number_of(sysfs.path(), "/dev/input/event4").expect_err("no dev");
         assert!(
             matches!(&refused, Error::Device { path, source }
                 if path == "/dev/input/event4"
@@ -1113,9 +1110,9 @@ mod tests {
             "13:67\n\n",
             "",
         ] {
-            let sysfs = Sysfs::new();
-            sysfs.device("input", "event3", "input/event3", garbled);
-            let refused = sysfs.of("/dev/input/event3").expect_err(garbled);
+            let sysfs = made_sysfs();
+            device(sysfs.path(), "input", "event3", "input/event3", garbled);
+            let refused = number_of(sysfs.path(), "/dev/input/event3").expect_err(garbled);
             assert!(
                 matches!(&refused, Error::Device { source, .. }
                     if source.kind() == std::io::ErrorKind::InvalidData

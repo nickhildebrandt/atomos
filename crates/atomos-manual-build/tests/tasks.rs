@@ -20,9 +20,7 @@ const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 /// [`first_tutorial_s_validate_transcripts`] holds them to.
 #[test]
 fn the_manual_is_built_where_asked_and_shows_its_transcripts_as_the_terminal_showed_them() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
         .args(["manual", "build", "--into", "html"])
@@ -105,9 +103,7 @@ const DRAWING: &str = "<svg width=\"62pt\" height=\"44pt\" viewBox=\"0.00 0.00 6
 
 #[test]
 fn the_manual_is_built_into_a_target_directory_without_a_tag() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
         .args(["manual", "build"])
@@ -127,9 +123,7 @@ fn the_manual_is_built_into_a_target_directory_without_a_tag() {
 
 #[test]
 fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let program = laid_out(directory.path());
     let mine = directory.path().join("mine");
     std::fs::create_dir(&mine).expect("made");
@@ -249,9 +243,7 @@ const GREETING: &str = concat!(
 
 #[test]
 fn the_oracles_are_laid_out_from_the_machine_s_mirror_and_the_path_said() {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let pool = directory.path().join("pool");
     std::fs::create_dir(&pool).expect("made");
     let deb = std::fs::read(GREETING).expect("the test archive's package");
@@ -324,7 +316,7 @@ fn the_oracles_are_laid_out_from_the_machine_s_mirror_and_the_path_said() {
 fn a_release_of_rust_is_refused_by_the_task_unless_its_project_signed_it() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust");
     let signature = fixtures.join("channel-rust-1.100.1.toml.asc");
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let changed = directory.path().join("channel-rust-1.100.1.toml");
     let mut bytes = std::fs::read(fixtures.join("channel-rust-1.100.1.toml")).expect("the fixture");
     let at = bytes.len() / 2;
@@ -385,9 +377,7 @@ fn a_laid_sysroot_is_left_as_it_is_and_a_stale_one_needs_a_store_to_be_laid() {
     // (laid by the CI's driver), with no variable saying where a store is;
     // then with an empty sysroot of the test's own, and none named. Oracle:
     // the exit status and what is said.
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let said = |ran: &std::process::Output| String::from_utf8_lossy(&ran.stderr).into_owned();
     let laying = || {
         Run::new(PROGRAM)

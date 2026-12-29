@@ -590,7 +590,7 @@ mod tests {
     }
 
     /// A test's directory of its own.
-    fn directory() -> tempfile::TempDir {
+    fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
         atomos_testkit::shallow::directory("tpm-vault").expect("a directory of its own")
     }
 

@@ -19,7 +19,7 @@ use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::CALCULATOR_SESSION_NOT_READ;
 
-use super::{drained, fresh_settings, keyed, on, registered, said, scratch, toasted, until};
+use super::{drained, fresh_settings, keyed, on, registered, said, toasted, until};
 
 /// A window of the application kept in `session`, presented.
 fn kept_window(session: &Session) -> Window {
@@ -49,7 +49,7 @@ fn permitted(directory: &Path, mode: u32) {
 /// changes settle, and opened again from the file, the selected tab
 /// selected.
 pub(crate) fn written_and_reopened() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     let session = Session::kept_in(file.clone());
     let window = kept_window(&session);
@@ -97,7 +97,7 @@ pub(crate) fn written_and_reopened() {
 /// quitting returns. A window opened after is kept again, and one opened
 /// anew takes the newest state, not the file's.
 pub(crate) fn closed_windows() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     let session = Session::kept_in(file.clone());
     let first = kept_window(&session);
@@ -135,7 +135,7 @@ pub(crate) fn closed_windows() {
 /// Ctrl+W on the only tab of the last window closes the window as its
 /// close button does: the tab stays in the session.
 pub(crate) fn closed_by_its_tab() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     let session = Session::kept_in(file.clone());
     let window = kept_window(&session);
@@ -154,7 +154,7 @@ pub(crate) fn closed_by_its_tab() {
 /// window and the journal say so, and the session is written anew; a
 /// session kept nowhere restores nothing.
 pub(crate) fn set_aside() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     std::fs::write(&file, "not a session\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let session = Session::kept_in(file.clone());
@@ -194,7 +194,7 @@ pub(crate) fn set_aside() {
 /// A file that can neither be read nor set aside, every name it may be
 /// set aside under taken, is never written over, and the window says so.
 pub(crate) fn refused() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     std::fs::write(&file, "nor this\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let taken = std::iter::once("windows.unreadable".to_owned())
@@ -219,7 +219,7 @@ pub(crate) fn refused() {
 /// A write that fails is said in a toast and in the journal, and the next
 /// change written once it can be.
 pub(crate) fn unsaved() {
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     permitted(directory.path(), 0o500);
     let session = Session::kept_in(file.clone());
@@ -263,7 +263,7 @@ pub(crate) fn launched() {
     assert_eq!(shown.sheets().len(), 2);
     open.destroy();
     drained();
-    let directory = scratch("session-");
+    let directory = atomos_testkit::directory!();
     let file = directory.path().join("windows");
     let session = Session::kept_in(file.clone());
     let window = kept_window(&session);

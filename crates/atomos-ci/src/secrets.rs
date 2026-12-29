@@ -451,8 +451,11 @@ mod tests {
 
     /// A repository of the test's own with an empty list, committed on
     /// develop: the base.
-    fn repository() -> (tempfile::TempDir, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+    fn repository() -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        String,
+    ) {
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
@@ -598,7 +601,7 @@ mod tests {
     /// it in the tree and in the commit that wrote it, said once.
     #[test]
     fn at_the_history_s_start_everything_is_the_change() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
@@ -615,7 +618,7 @@ mod tests {
         let (lines, outcome, _) = scanned(root, Tier::Commit, None);
         assert_eq!(outcome, found, "{lines:?}");
         // With the list alone and nothing staged at the start: nothing.
-        let clean = tempfile::tempdir().expect("a directory of the test's own");
+        let clean = atomos_testkit::directory!();
         atomos_testkit::repository::made(clean.path(), &["-b", "develop"]);
         write(clean.path(), "ci/secrets-allowed.tsv", "# the list\n");
         git(clean.path(), &["add", "."]);
@@ -684,7 +687,7 @@ mod tests {
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("secrets: Git could not say what to read: ")),
             "{outcome:?}"
         );
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let log = elsewhere.path().join("log");
         let (outcome, read) = run(
             elsewhere.path(),
@@ -710,7 +713,7 @@ mod tests {
         let (directory, base) = repository();
         let root = directory.path();
         write(root, "notes.txt", &key(BODY));
-        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let elsewhere = atomos_testkit::directory!();
         let log = elsewhere.path().join("log");
         // The base named, as the driver names it: the change is the one file.
         let (outcome, read) = run(

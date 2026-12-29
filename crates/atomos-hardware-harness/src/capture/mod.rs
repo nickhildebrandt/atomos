@@ -629,7 +629,7 @@ mod tests {
     /// program writes it -- among other bytes in one member: the check
     /// gathered on the machine refuses the archive, naming `kind`.
     fn refused(files: &[(&str, &[u8])], planted: &[u8], kind: Kind) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), files);
         let gathered = identifiers::gathered(&machine);
         assert_eq!(gathered.unread, Vec::new());
@@ -920,7 +920,7 @@ mod tests {
 
     #[test]
     fn a_capture_that_holds_nothing_of_the_machine_is_written_for_its_owner_alone() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1010,7 +1010,7 @@ mod tests {
 
     #[test]
     fn a_member_that_holds_an_identifier_is_withheld_and_the_rest_written() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1048,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_capture_whose_every_member_holds_an_identifier_is_refused_and_leaves_no_archive() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1078,7 +1078,7 @@ mod tests {
         // The kernel names a thermal zone `acpitz`; a host named so is
         // found in that zone's file, which came from the machine and is
         // searched whole, and nowhere else.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1110,7 +1110,7 @@ mod tests {
     fn a_member_whose_name_holds_an_identifier_is_withheld_without_its_name() {
         // A Bluetooth mouse's battery is named for its address: the member
         // is withheld, its name not said, and the rest written.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1176,7 +1176,7 @@ mod tests {
 
     #[test]
     fn a_machine_named_as_a_word_of_the_harness_s_ends_before_anything_is_measured() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let program = b"\x7fELF..\0the laptop's own touchscreen\0..";
         ended_before_measuring(
             &named(directory.path(), b"Laptop", Some(program)),
@@ -1184,13 +1184,13 @@ mod tests {
         );
         // Inside a longer word of it, too: the check finds a name within a
         // word, and so the program's word would be found at the end.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         ended_before_measuring(
             &named(directory.path(), b"touch", Some(program)),
             Form::Text,
         );
         // And as a Windows program's text would hold it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         ended_before_measuring(
             &named(directory.path(), b"frames", Some(b"\0f\0r\0a\0m\0e\0s\0\0")),
             Form::Utf16,
@@ -1216,7 +1216,7 @@ mod tests {
                 measures: Vec::new(),
                 evidence: Vec::new(),
             };
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = named(directory.path(), name.as_bytes(), Some(b"\x7fELF"));
             let foreseen = super::foreseen(&machine, &[host], &record);
             assert!(
@@ -1247,7 +1247,7 @@ mod tests {
             .split([' ', ';'])
             .max_by_key(|word| word.len())
             .expect("a word");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = named(directory.path(), name.as_bytes(), None);
         let link = machine.path(PROGRAM);
         std::fs::create_dir_all(link.parent().expect("a parent")).expect("laid out");
@@ -1258,7 +1258,7 @@ mod tests {
 
     #[test]
     fn a_host_name_holding_a_word_of_the_program_is_measured() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = named(
             directory.path(),
             b"laptop-7",
@@ -1274,7 +1274,7 @@ mod tests {
         // Whether it cannot be opened or is not there at all -- a machine
         // without `/proc` -- it is said.
         for directory_there in [true, false] {
-            let directory = tempfile::tempdir().expect("a directory");
+            let directory = atomos_testkit::directory!();
             let machine = named(directory.path(), b"kq7zvx", None);
             if directory_there {
                 std::fs::create_dir_all(machine.path(PROGRAM)).expect("laid out");
@@ -1297,7 +1297,7 @@ mod tests {
 
     #[test]
     fn a_source_that_is_there_and_unread_makes_the_capture_invalid() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), &[("/etc/machine-id/inner", b"")]);
         let record = run(Topic::Power, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
@@ -1313,7 +1313,7 @@ mod tests {
 
     #[test]
     fn an_identifier_too_short_to_search_for_fails_the_capture() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), &[("/etc/hostname", b"pc\n")]);
         let record = run(Topic::Power, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Failed);
@@ -1328,7 +1328,7 @@ mod tests {
     #[test]
     fn a_topic_with_nothing_to_capture_is_unmet_and_the_frames_of_a_machine_without_a_display_too()
     {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), &[]);
         let record = run(Topic::Display, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet);
@@ -1370,7 +1370,7 @@ mod tests {
     #[test]
     fn the_kdf_topic_derives_for_real_and_says_a_machine_without_a_supply() {
         // Argon2id derived for real, 31 times a cost: some ten seconds.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), &[]);
         let record = run(Topic::Kdf, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
@@ -1393,7 +1393,7 @@ mod tests {
 
     #[test]
     fn each_topic_of_tier_two_runs_on_a_machine_and_says_what_it_lacks() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(directory.path(), &[]);
         for (topic, lacked) in [
             (Topic::Tpm, "the machine has no TPM"),
@@ -1422,7 +1422,7 @@ mod tests {
 
     #[test]
     fn an_archive_that_cannot_be_written_fails_the_capture() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         let record = run(Topic::Power, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Failed);
@@ -1438,7 +1438,7 @@ mod tests {
     fn a_record_that_would_say_an_identifier_takes_its_archive_away() {
         // A host named as a word the display's record says, and that no
         // file of the capture holds.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1462,7 +1462,7 @@ mod tests {
     fn an_unread_source_whose_path_names_a_person_is_withheld() {
         // A userdb record is named for its person; one that cannot be read
         // makes the capture invalid, and its path is not said.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = laid_out(
             directory.path(),
             &[

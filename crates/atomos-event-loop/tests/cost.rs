@@ -156,7 +156,7 @@ fn in_the_child() -> bool {
 /// The calls of [`COUNTED`] that `dispatches` dispatches of `name` make in
 /// the child, its start and end included, by `strace -f -c`'s summary.
 fn traced(test: &str, name: &str, dispatches: u32) -> BTreeMap<String, u64> {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let summary = directory.path().join("summary");
     let this = std::env::current_exe().expect("this test");
     let ran = Run::new("/usr/bin/strace")

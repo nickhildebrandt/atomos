@@ -17,7 +17,7 @@ use skrifa::MetadataProvider;
 use skrifa::raw::FontRef;
 
 use common::sfnt::{Design, collection_file, font_file};
-use common::{directory, write};
+use common::write;
 
 /// A request for `script` in a regular sans-serif style.
 fn request(script: Script) -> Request {
@@ -51,7 +51,7 @@ fn han() -> Vec<char> {
 /// script's request finds the one face of it).
 #[test]
 fn each_script_finds_the_face_made_for_it() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let alphabetic = [
         (Script::Latin, "Test Latin"),
         (Script::Greek, "Test Greek"),
@@ -86,7 +86,7 @@ fn each_script_finds_the_face_made_for_it() {
 /// the same characters).
 #[test]
 fn a_han_text_is_drawn_by_the_face_of_its_region() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let regions = [
         (Script::Japanese, "Test Sans CJK JP"),
         (Script::Korean, "Test Sans CJK KR"),
@@ -108,7 +108,7 @@ fn a_han_text_is_drawn_by_the_face_of_its_region() {
         let font = FontRef::from_index(&data, face.index).unwrap();
         assert!(font.charmap().map(script.sample()).is_some());
     }
-    let unnamed = directory();
+    let unnamed = atomos_testkit::directory!();
     let mut traditional = Design::new("Fallback A", &han());
     traditional.code_pages = 1 << 20;
     let mut japanese = Design::new("Fallback B", &han());
@@ -129,7 +129,7 @@ fn a_han_text_is_drawn_by_the_face_of_its_region() {
 fn a_style_present_is_taken_and_one_absent_is_synthesised() {
     let latin = Script::Latin.samples();
     let styles = [(400, false), (700, false), (400, true), (700, true)];
-    let all = directory();
+    let all = atomos_testkit::directory!();
     for (weight, italic) in styles {
         let design = Design::new("Test Sans", latin).styled(weight, italic);
         write(
@@ -149,7 +149,7 @@ fn a_style_present_is_taken_and_one_absent_is_synthesised() {
         assert_eq!((face.weight, face.italic), (weight, italic));
         assert!(Synthesis::for_face(&wanted, &face).is_none());
     }
-    let upright = directory();
+    let upright = atomos_testkit::directory!();
     let design = Design::new("Test Sans", latin);
     write(upright.path(), "regular.ttf", &font_file(&design));
     write(
@@ -175,7 +175,7 @@ fn a_style_present_is_taken_and_one_absent_is_synthesised() {
 /// one, the face of the font's class).
 #[test]
 fn a_face_the_document_names_is_taken_before_its_class() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     write(
         fonts.path(),
@@ -227,7 +227,7 @@ fn a_face_the_document_names_is_taken_before_its_class() {
 /// of the script: one that maps them all is taken first).
 #[test]
 fn a_face_that_maps_every_character_of_the_text_is_taken_first() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     let mut wide = latin.to_vec();
     wide.push('\u{142}');
@@ -263,7 +263,7 @@ fn a_face_that_maps_every_character_of_the_text_is_taken_first() {
 /// directory gives the same face every time).
 #[test]
 fn faces_alike_are_taken_in_the_order_of_their_paths() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     write(
         fonts.path(),
@@ -289,7 +289,7 @@ fn faces_alike_are_taken_in_the_order_of_their_paths() {
 /// font's extension is not read; with no directory there is no face).
 #[test]
 fn a_file_without_a_readable_face_is_counted_and_passed_over() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     write(
         fonts.path(),
@@ -327,8 +327,8 @@ fn a_file_without_a_readable_face_is_counted_and_passed_over() {
 /// a link out of it is never followed; one within it is).
 #[test]
 fn a_link_is_followed_only_within_the_directory() {
-    let outside = directory();
-    let fonts = directory();
+    let outside = atomos_testkit::directory!();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     let foreign = write(
         outside.path(),
@@ -359,7 +359,7 @@ fn a_link_is_followed_only_within_the_directory() {
 /// no deeper).
 #[test]
 fn a_face_deeper_than_eight_directories_is_not_read() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     write(
         fonts.path(),
@@ -381,7 +381,7 @@ fn a_face_deeper_than_eight_directories_is_not_read() {
 #[test]
 fn the_walk_reads_at_most_sixteen_thousand_three_hundred_and_eighty_four_files() {
     const MOST_FILES: usize = 16_384;
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     for place in 0..=MOST_FILES {
         std::fs::write(fonts.path().join(format!("{place:05}.ttf")), b"").unwrap();
     }
@@ -398,7 +398,7 @@ fn the_walk_reads_at_most_sixteen_thousand_three_hundred_and_eighty_four_files()
 /// lies among the candidates).
 #[test]
 fn the_choice_weighs_the_index_s_coverage_and_reads_no_file() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     let mut wide = latin.to_vec();
     wide.push('\u{142}');
@@ -437,7 +437,7 @@ fn the_choice_weighs_the_index_s_coverage_and_reads_no_file() {
 #[test]
 fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
     use std::os::unix::fs::PermissionsExt;
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let latin = Script::Latin.samples();
     write(
         fonts.path(),
@@ -456,7 +456,7 @@ fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
 /// comes before a face of another region, and after one of its own).
 #[test]
 fn a_han_face_of_no_region_comes_before_one_of_another_region() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     write(
         fonts.path(),
         "a.ttf",
@@ -482,7 +482,7 @@ fn a_han_face_of_no_region_comes_before_one_of_another_region() {
 /// machine's fonts show their directory, and their index once it is read).
 #[test]
 fn the_machine_s_fonts_show_their_directory_and_their_index_once_read() {
-    let fonts = directory();
+    let fonts = atomos_testkit::directory!();
     let system = SystemFonts::read(fonts.path());
     let unread = format!("{system:?}");
     assert!(unread.starts_with("SystemFonts {"), "{unread}");
@@ -509,7 +509,7 @@ proptest! {
         ],
         rest in proptest::collection::vec(any::<u8>(), 0..512),
     ) {
-        let fonts = directory();
+        let fonts = atomos_testkit::directory!();
         write(fonts.path(), "any.ttf", &[prefix, rest].concat());
         let system = SystemFonts::read(fonts.path());
         prop_assert!(system.faces() + system.unreadable() >= 1);

@@ -53,7 +53,7 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
 /// order, and one saying sysfs could not be read.
 #[test]
 fn a_monitor_on_another_gpu_is_said_not_shown() {
-    let drm = tempfile::tempdir().expect("a directory");
+    let drm = atomos_testkit::directory!();
     let entry = |name: &str, status: Option<&str>| {
         let made = drm.path().join(name);
         std::fs::create_dir_all(&made).expect("the entry");

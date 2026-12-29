@@ -763,7 +763,7 @@ fn the_connection_s_descriptor_is_readable_once_the_daemon_sent_something() {
 /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_that_is_no_one_name_in_the_directory_is_refused_before_a_connection() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::directory!();
     let opened = File::open(directory.path()).expect("open");
     let long = "s".repeat(120);
     for name in ["", ".", "..", "a/b", long.as_str()] {

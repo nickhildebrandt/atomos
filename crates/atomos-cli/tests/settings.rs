@@ -16,8 +16,6 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::Workspace;
-
 fn written(at: &Path, contents: &str) -> PathBuf {
     let path = at.join("machine.settings.yaml");
     std::fs::write(&path, contents).expect("a settings file");
@@ -45,8 +43,8 @@ const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
 fn it_says_what_the_file_means_rather_than_what_it_says() {
     // Somebody checking a file they wrote wants to know what it *means*; the
     // file itself is right there to read.
-    let at = Workspace::new("settings-meaning");
-    let (ok, said) = check(&written(&at, GATEWAY));
+    let at = atomos_testkit::directory!();
+    let (ok, said) = check(&written(at.path(), GATEWAY));
     assert!(ok, "{said}");
 
     assert!(said.contains("\u{2502} Hostname  gw01"), "{said}");
@@ -63,8 +61,8 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
 
 #[test]
 fn a_machine_with_nothing_bound_yet_says_so_in_words() {
-    let at = Workspace::new("settings-bare");
-    let (ok, said) = check(&written(&at, "hostname: box\n"));
+    let at = atomos_testkit::directory!();
+    let (ok, said) = check(&written(at.path(), "hostname: box\n"));
     assert!(ok, "{said}");
     assert!(said.contains("none bound yet"), "{said}");
     assert!(said.contains("no pool bound yet"), "{said}");
@@ -73,7 +71,7 @@ fn a_machine_with_nothing_bound_yet_says_so_in_words() {
 
 #[test]
 fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
-    let at = Workspace::new("settings-refused");
+    let at = atomos_testkit::directory!();
     for (contents, expected) in [
         ("hostname: GW\n", "hostname"),
         (
@@ -88,7 +86,7 @@ fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
             "one pool",
         ),
     ] {
-        let (ok, said) = check(&written(&at, contents));
+        let (ok, said) = check(&written(at.path(), contents));
         assert!(!ok, "that file should be refused: {said}");
         assert!(said.contains(expected), "{said}");
     }
@@ -96,8 +94,8 @@ fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
 
 #[test]
 fn a_file_that_is_not_there_says_which_one() {
-    let at = Workspace::new("settings-absent");
-    let (ok, said) = check(&at.join("nothing.yaml"));
+    let at = atomos_testkit::directory!();
+    let (ok, said) = check(&at.path().join("nothing.yaml"));
     assert!(!ok, "{said}");
     assert!(said.contains("nothing.yaml"), "{said}");
 }

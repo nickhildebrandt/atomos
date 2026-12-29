@@ -105,25 +105,30 @@ narrowest width in CTAP2's form too, so that in both forms an input is in
 the form exactly when writing its value in it gives back the same bytes.
 No command or response of CTAP 2.1 carries a float.
 
-**The reference.** `ciborium` 0.2.2 (Apache-2.0), the CBOR crate of the
-`enarx` project, is the reference implementation
-of the differential test §7a rule 6 asks of every implementation of an
-established format: a development dependency of `atomos-cbor` alone,
-never linked into anything shipped. Where the two read, they read the
-same value; where this crate refuses an item as not well-formed or not
-valid, ciborium refuses it too -- over every serialisation of generated
-values, bytes broken from them, and every input of one and two bytes and
-a spread of three. The differences are named in the test: this crate
-refuses indefinite lengths, keys twice, tags not admitted and nesting
-past the admission, and a simple value below 32 in two bytes, which RFC
-8949 says is not well-formed and ciborium reads as `false`, `true`,
-`null` or `undefined`; it reads simple values of no meaning of their own,
-which ciborium's data model does not hold, `undefined` as itself where
-ciborium reads `null`, tags 2 and 3 as tags where ciborium reads the
-integer, and a signalling NaN of a half or a single with its payload,
-where ciborium, widening by the processor, sets its quiet bit. Dropping
-ciborium costs the differential test; another reference -- Debian's
-`python3-cbor2` asked by an oracle test -- would take its place.
+**The reference.** The differential test §7a rule 6 asks of every
+implementation of an established format holds this crate to Python's
+`cbor2` 5.6.5 as Debian 13 packages it (`python3-cbor2`, MIT): its
+answers recorded once, with their origin, as fixtures beside the test
+(`tests/fixtures/reference/`, recorded by `make-fixtures.py` there), so
+that no foreign code is a dependency of anything, built or shipped
+(D-20261227-1953, 2026-12-28). Where the two read, they read the same
+value and stop at the same byte; where this crate refuses an item as not
+well-formed or not valid, cbor2 refuses it too -- over every input of one
+and two bytes and a spread of three, 2,048 serialisations of values
+generated from RFC 8949 and IEEE 754 alone, and 2,048 bytes broken from
+them. The differences are named in the test: this crate refuses
+indefinite lengths, keys twice, tags not admitted and nesting past the
+admission; cbor2 reads `f8 14` as simple value 20 and refuses `f8 18` to
+`f8 1f` with an error of the wrong kind, reads a stray break as a value,
+drops a half NaN's payload and quiets a single signalling NaN, merges
+keys Python counts equal, and calls a length past 2^63-1 invalid where
+the input is cut short. Until 2026-12-28 the reference was `ciborium`
+0.2.2, a development dependency of this crate; its comparison found two
+defects of ciborium's (`f8 14` to `f8 17` read as `false`, `true`, `null`
+and `undefined`, against RFC 8949 section 3.3; a signalling NaN quieted
+as it widens) and none of this crate's. cbor2's recorded answers compare
+what ciborium's data model could not hold: simple values, `undefined`,
+tags 2 and 3, and where each reader stops.
 
 ## Alternatives
 

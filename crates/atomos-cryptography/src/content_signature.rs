@@ -663,7 +663,10 @@ mod tests {
         )
         .expect("issued");
         let middle_key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let write = |name: &str, text: &str| {
             std::fs::write(directory.path().join(name), text).expect("written");
         };
@@ -1025,7 +1028,10 @@ mod tests {
     /// refuses the same certificate by its curve, never judging it.
     #[test]
     fn a_signer_s_key_beneath_the_floor_is_refused_by_name() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let run = |arguments: &[&str]| crate::key::tests::openssl(directory.path(), arguments);
         run(&[
             "genpkey",

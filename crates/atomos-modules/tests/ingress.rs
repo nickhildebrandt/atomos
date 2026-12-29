@@ -14,7 +14,6 @@ use atomos_ingress_definition::layout::OBJECT;
 use atomos_modules::ingress::VLAN_OFFLOADS;
 
 use common::files::text;
-use common::oracle::scratch;
 use common::sandboxes::Nothing;
 use common::{build_config, on};
 
@@ -275,7 +274,7 @@ fn each_card_of_a_bond_is_judged_by_a_unit_its_name_upholds_and_the_rules_only_n
 #[ignore = "an oracle: needs the pinned udevadm, and the mechanism stage runs it"]
 fn udev_reads_the_rules_that_name_a_bond_s_cards_whole() {
     let image = build_config(&bonded(), &Nothing);
-    let directory = scratch("atomos-udev-");
+    let directory = atomos_testkit::directory!();
     let name = std::path::Path::new(atomos_ingress_definition::units::RULES)
         .file_name()
         .expect("a file name");
@@ -387,7 +386,7 @@ fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
 fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
     // Two directories, so that the object depends on neither: the module
     // compiles in its sources' directory, and names the source alone.
-    let (one, two) = (scratch("atomos-xdp-one-"), scratch("atomos-xdp-two-"));
+    let (one, two) = (atomos_testkit::directory!(), atomos_testkit::directory!());
     let first = compiled(one.path());
     assert_eq!(first, compiled(two.path()), "reproducible");
     // An ELF object, little-endian 64-bit, for BPF's machine, 247.

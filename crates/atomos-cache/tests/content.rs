@@ -30,14 +30,6 @@ use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Usage;
 use atomos_tree_digest::{Body, Entry, Time, Tree};
 
-/// A directory of the test's own, removed when it ends.
-fn scratch(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-content-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// `bytes` as a Zstandard frame at `level`, made by the workspace's one
 /// encoder, as the store makes its own.
 fn frame_of(bytes: &[u8], level: i32) -> Vec<u8> {
@@ -148,8 +140,8 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
     // Technique: metamorphic -- the same tree made at two times, and laid
     // again. Oracle: the normal form (the brief): the time is the recipe's
     // epoch, the mode kept, no owner, hard links and holes kept.
-    let first = scratch("first");
-    let second = scratch("second");
+    let first = atomos_testkit::directory!();
+    let second = atomos_testkit::directory!();
     artefact(
         first.path(),
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
@@ -182,7 +174,7 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
         })
     ));
 
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let found = tree::read(first.path(), &built()).expect("read");
     let manifest = Manifest {
@@ -195,7 +187,7 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
         Some(manifest.clone())
     );
 
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     let into = laid.path().join("tree");
     contents.lay(&tree, &into).expect("laid");
     assert_eq!(
@@ -231,7 +223,7 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
 fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
     // Technique: equivalence partitions of `Times`. Oracle: the normal
     // form: sources keep their archive's times exactly (automake's rules).
-    let source = scratch("source");
+    let source = atomos_testkit::directory!();
     let when = SystemTime::UNIX_EPOCH + Duration::from_nanos(1_700_000_000_123_456_789);
     file(
         &source.path().join("configure"),
@@ -262,7 +254,7 @@ fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
             nanoseconds: 123_456_789
         })
     );
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let found = tree::read(
         source.path(),
@@ -279,7 +271,7 @@ fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
     };
     let digest = contents.keep(&manifest, &found.files).expect("kept");
     assert_eq!(contents.manifest(&digest).expect("read"), Some(manifest));
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     contents
         .lay(&found.tree, &laid.path().join("source"))
         .expect("laid");
@@ -309,7 +301,7 @@ fn a_tree_read_holds_root_s_and_the_declared_capability_alone() {
     // What the disk says beyond the normal form never widens it: the
     // test's account owns every file, one carries an attribute of its own,
     // and the part read holds neither.
-    let root = scratch("owned");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("bin/tool"),
         b"tool",
@@ -365,11 +357,11 @@ fn a_tree_read_holds_root_s_and_the_declared_capability_alone() {
 /// nothing but directories, files and links is a tree's).
 #[test]
 fn a_tree_of_a_kind_no_kept_tree_holds_is_never_laid() {
-    let cache = scratch("unlayable");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let mut pipe = Tree::new(top(Times::Epoch(EPOCH)));
     pipe.insert("pipe", Entry::new(Body::Fifo, 0o644).at(EPOCH));
-    let laid = scratch("unlayable-laid");
+    let laid = atomos_testkit::directory!();
     let into = laid.path().join("tree");
     let refused = contents.lay(&pipe, &into);
     assert!(
@@ -388,7 +380,7 @@ fn a_capability_is_carried_only_where_declared_and_on_a_file() {
     // Technique: decision table -- declared on a file, on a directory, on
     // a second name of a file. Oracle: the normal form: no extended
     // attribute but `security.capability`, where a recipe declares it.
-    let root = scratch("capability");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("usr/bin/ping"),
         b"ping",
@@ -442,7 +434,7 @@ fn a_capability_is_carried_only_where_declared_and_on_a_file() {
 fn what_no_tree_holds_is_refused_naming_it() {
     // Technique: error guessing -- a FIFO in the directory, a root that is
     // a file, a laying over something there, a content not kept.
-    let root = scratch("fifo");
+    let root = atomos_testkit::directory!();
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
         root.path().join("pipe").as_path(),
@@ -467,7 +459,7 @@ fn what_no_tree_holds_is_refused_naming_it() {
         Err(Refused::Io { .. })
     ));
 
-    let source = scratch("source");
+    let source = atomos_testkit::directory!();
     file(
         &source.path().join("d/x"),
         b"bytes",
@@ -475,7 +467,7 @@ fn what_no_tree_holds_is_refused_naming_it() {
         SystemTime::now(),
     );
     let tree = read(source.path());
-    let empty = scratch("empty");
+    let empty = atomos_testkit::directory!();
     let contents = Contents::open(empty.path(), None).expect("opened");
     let unlaid = contents.lay(&tree, &empty.path().join("tree"));
     assert!(
@@ -499,11 +491,11 @@ fn a_file_held_by_two_trees_or_fetched_twice_is_kept_once_and_a_changed_one_is_r
     // over generated ones is tests/content_properties.rs'. Oracle: "a
     // file unchanged between versions stored once"; "a source fetched
     // twice is stored once".
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let mut digests = Vec::new();
     for version in ["1.3", "1.3.1"] {
-        let root = scratch("version");
+        let root = atomos_testkit::directory!();
         file(
             &root.path().join("include/zlib.h"),
             b"unchanged header",
@@ -551,7 +543,7 @@ fn a_file_held_by_two_trees_or_fetched_twice_is_kept_once_and_a_changed_one_is_r
         Some(b"unchanged header".to_vec())
     );
 
-    let root = scratch("changed");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("x"),
         b"as it was read",
@@ -605,9 +597,9 @@ fn walkdir(root: &Path) -> Vec<PathBuf> {
 fn a_damaged_manifest_or_file_is_taken_away_and_never_served() {
     // Technique: fault injection -- a byte of each changed on the disk.
     // Oracle: Q-307, held to its digest on every read.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
-    let root = scratch("tree");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("x"),
         &[b'z'; 4096],
@@ -648,7 +640,7 @@ fn an_output_is_recorded_once_and_a_second_different_one_is_a_finding() {
     // Technique: state transition -- unseen -> recorded -> repeated, and
     // recorded -> irreproducible with the index unchanged. Oracle:
     // primitivesplan §4.3 and roadmap M15.45, each key written once.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let action = Key([1; 32]);
@@ -698,7 +690,7 @@ fn a_namespace_reads_only_what_it_may_trust_and_the_release_only_what_the_base_l
     // breaker: a release entry the base line index does not name. Oracle:
     // basebuildplan §3.4, a pull request's artefact never reaches the
     // release, nothing is promoted.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let action = Key([9; 32]);
@@ -768,7 +760,7 @@ fn a_namespace_reads_only_what_it_may_trust_and_the_release_only_what_the_base_l
 fn an_entry_that_is_no_record_of_its_key_is_neither_served_nor_written_over() {
     // Technique: error guessing -- an entry copied under another key's
     // name. Oracle: the record names its namespace and key.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let (first, second) = (Key([1; 32]), Key([2; 32]));
@@ -828,7 +820,7 @@ fn a_rerun_that_makes_the_same_bytes_reruns_nothing_after_it() {
     // tests/content_properties.rs'. Oracle:
     // primitivesplan §4.3: what follows a result is keyed on its output
     // digest; a rerun that yields the same bytes stops there.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let namespace = Namespace::Local;
@@ -908,12 +900,12 @@ fn a_collection_keeps_every_root_s_closure_and_takes_what_none_reaches() {
             retained: false,
         },
     ];
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let usage = Usage::new();
     let unnoted = Contents::open(cache.path(), None).expect("opened");
     let mut digests = Vec::new();
     for name in ["kept", "gone"] {
-        let root = scratch(name);
+        let root = atomos_testkit::directory!();
         file(
             &root.path().join(name),
             name.as_bytes(),
@@ -967,7 +959,7 @@ fn a_collection_keeps_every_root_s_closure_and_takes_what_none_reaches() {
         .manifest(&digests[0])
         .expect("read")
         .expect("reached");
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     contents
         .lay(&kept.parts[&Part::Runtime], &laid.path().join("tree"))
         .expect("its file reached too");
@@ -993,7 +985,7 @@ fn a_compressed_entry_reads_back_as_it_was_put_and_one_that_gains_nothing_is_kep
     // Technique: equivalence partitions of a payload -- compressible,
     // incompressible, itself a Zstandard frame -- and fault injection.
     // Oracle: `Store::put_compressed`'s documentation.
-    let root = scratch("store");
+    let root = atomos_testkit::directory!();
     let store = Store::open(root.path()).expect("a store");
     let kept = |key: &str| root.path().join(&key[..2]).join(&key[2..]);
     let compressible = vec![b'a'; 1 << 16];
@@ -1084,7 +1076,7 @@ fn a_compressed_entry_reads_back_as_it_was_put_and_one_that_gains_nothing_is_kep
 fn an_entry_put_once_stays_the_first_and_one_a_crash_cut_short_is_replaced() {
     // Technique: state transition. Oracle: `Store::put_once`'s
     // documentation.
-    let root = scratch("once");
+    let root = atomos_testkit::directory!();
     let store = Store::open(root.path()).expect("a store");
     assert_eq!(store.put_once("abcd", b"first").expect("kept"), None);
     assert_eq!(
@@ -1107,7 +1099,7 @@ fn a_key_whose_place_takes_no_entry_is_said_and_never_taken_for_written() {
     // folder of entries that refuses a new name. Oracle: `Store::put_once`
     // says it could not keep what it was given; it never answers as if it
     // had.
-    let root = scratch("taken");
+    let root = atomos_testkit::directory!();
     let store = Store::open(root.path()).expect("a store");
     fs::create_dir_all(root.path().join("ab/cd")).expect("a directory in the entry's place");
     let said = store
@@ -1135,7 +1127,7 @@ fn a_key_whose_place_takes_no_entry_is_said_and_never_taken_for_written() {
 fn a_file_of_nothing_but_a_hole_is_laid_a_hole_and_reads_back_as_the_same_tree() {
     // Technique: boundary values of a file's data -- none, all of it.
     // Oracle: the normal form, holes kept.
-    let root = scratch("holes");
+    let root = atomos_testkit::directory!();
     let hole = fs::File::create(root.path().join("hole")).expect("made");
     hole.set_len(1 << 20).expect("a hole of a mebibyte");
     file(
@@ -1146,7 +1138,7 @@ fn a_file_of_nothing_but_a_hole_is_laid_a_hole_and_reads_back_as_the_same_tree()
     );
     file(&root.path().join("empty"), b"", 0o644, SystemTime::now());
     let tree = read(root.path());
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let found = tree::read(root.path(), &built()).expect("read");
     contents
@@ -1157,7 +1149,7 @@ fn a_file_of_nothing_but_a_hole_is_laid_a_hole_and_reads_back_as_the_same_tree()
             &found.files,
         )
         .expect("kept");
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     contents
         .lay(&found.tree, &laid.path().join("tree"))
         .expect("laid");
@@ -1172,7 +1164,7 @@ fn a_file_gone_before_it_is_kept_is_said_and_an_artefact_not_kept_reaches_nothin
     // Technique: error guessing -- the file taken away between the tree's
     // reading and its keeping. Oracle: `Contents::keep` and
     // `Contents::reaches`.
-    let root = scratch("gone");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("x"),
         b"there when read",
@@ -1181,7 +1173,7 @@ fn a_file_gone_before_it_is_kept_is_said_and_an_artefact_not_kept_reaches_nothin
     );
     let found = tree::read(root.path(), &built()).expect("read");
     fs::remove_file(root.path().join("x")).expect("taken away");
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let usage = Usage::new();
     let contents = Contents::open(cache.path(), Some(&usage)).expect("opened");
     let manifest = Manifest {
@@ -1203,7 +1195,7 @@ fn a_file_gone_before_it_is_kept_is_said_and_an_artefact_not_kept_reaches_nothin
 fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
     // A setuid program, a setgid one and a declared capability: the tree
     // keeps each as data, and laying it gives none of them.
-    let root = scratch("powers");
+    let root = atomos_testkit::directory!();
     file(&root.path().join("su"), b"su", 0o4755, SystemTime::now());
     file(
         &root.path().join("wall"),
@@ -1229,7 +1221,7 @@ fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
             .map(|entry| (&entry.body, entry.mode)),
         Some((Body::File { .. }, 0o4755))
     ));
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
         .keep(
@@ -1239,7 +1231,7 @@ fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
             &found.files,
         )
         .expect("kept");
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     let into = laid.path().join("tree");
     contents.lay(&found.tree, &into).expect("laid");
     for (name, mode) in [("su", 0o755), ("wall", 0o755), ("ping", 0o755)] {
@@ -1269,7 +1261,7 @@ fn a_file_that_is_not_as_long_as_it_was_when_looked_at_is_refused() {
 fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
     // What the system refuses the reader is said of the path it refused:
     // the tree's own directory, then a file in it.
-    let root = scratch("unopened");
+    let root = atomos_testkit::directory!();
     let tree = root.path().join("tree");
     fs::create_dir(&tree).expect("made");
     fs::set_permissions(&tree, fs::Permissions::from_mode(0o000)).expect("closed");
@@ -1320,7 +1312,7 @@ fn a_plan_whose_action_reads_one_not_before_it_is_refused() {
 /// Verifies: REQ-BUILD-11. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_release_entry_the_base_line_does_not_vouch_for_makes_its_action_run_and_is_said() {
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let plan = Plan::new(vec![Action {
@@ -1364,7 +1356,7 @@ fn a_file_read_as_of_a_length_is_held_to_it_and_one_of_another_length_stays() {
     // and one more; and kept as it is, asked for at another length: a
     // whole entry asked for wrongly is a miss, and stays -- what asked is
     // what is wrong.
-    let root = scratch("lengths");
+    let root = atomos_testkit::directory!();
     let store = Store::open(root.path()).expect("a store");
     let bytes = vec![b'a'; 1 << 16];
     let digest = Digest::of(&bytes);
@@ -1431,7 +1423,7 @@ fn a_frame_is_inflated_only_to_exactly_what_it_holds() {
 /// Verifies: REQ-BUILD-9. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_file_of_nobody_s_under_a_key_put_once_is_said_and_left() {
-    let root = scratch("nobody");
+    let root = atomos_testkit::directory!();
     let store = Store::open(root.path()).expect("a store");
     fs::create_dir_all(root.path().join("ab")).expect("a folder of entries");
     fs::write(root.path().join("ab/cd"), b"not an entry").expect("somebody's file");
@@ -1456,7 +1448,7 @@ fn a_file_of_nobody_s_where_a_content_goes_is_kept_over_and_a_device_is_never_re
     // no keeping of it: the content is put over it. And a file to keep is
     // read no further than its length and one byte: a device that never
     // ends, where the tree had a file, is a changed file.
-    let root = scratch("tree");
+    let root = atomos_testkit::directory!();
     file(
         &root.path().join("x"),
         b"the content",
@@ -1464,7 +1456,7 @@ fn a_file_of_nobody_s_where_a_content_goes_is_kept_over_and_a_device_is_never_re
         SystemTime::now(),
     );
     let found = tree::read(root.path(), &built()).expect("read");
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     let content = Digest::of(b"the content");
     let at = cache
@@ -1503,7 +1495,7 @@ fn a_tree_read_with_a_time_or_a_capability_past_its_bounds_is_refused() {
     // What a reading brings into a tree is held to the rules every tree
     // is held to: a moment of a second's worth of nanoseconds, and a
     // capability longer than an attribute, are no tree to keep.
-    let root = scratch("bounds");
+    let root = atomos_testkit::directory!();
     file(&root.path().join("x"), b"x", 0o755, SystemTime::now());
     let none = BTreeMap::new();
     let late = tree::read(
@@ -1545,11 +1537,11 @@ fn a_file_kept_compressed_is_handed_whole_to_a_reader_of_downloads() {
     // compressed first, and the download's reader -- which knows no length
     // (the engine's `Cache::blob`) -- is handed the bytes, never a miss
     // that fetches them again.
-    let root = scratch("tree");
+    let root = atomos_testkit::directory!();
     let bytes = b"a font, a firmware file, installed as it was fetched\n".repeat(400);
     file(&root.path().join("font"), &bytes, 0o644, SystemTime::now());
     let found = tree::read(root.path(), &built()).expect("read");
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
         .keep(
@@ -1582,7 +1574,7 @@ fn a_release_entry_the_base_line_refuses_is_noted_by_no_build_and_one_taken_is()
     // A release's record refused by the base line is read unmarked, so
     // that no build that refuses it keeps it alive; one it vouches for is
     // marked and noted as it is taken.
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let action = key(&[1; 32], &[]);
     let output = Output {
         digest: Digest([2; 32]),
@@ -1635,7 +1627,7 @@ fn files_of_megabytes_are_kept_and_laid_as_they_come_and_a_damaged_one_is_taken_
     // reading: laid again as the tree they were read as, the hole a hole.
     // Then each damaged on the disk -- a frame that is no frame, a byte of
     // a plain one changed: neither laid, each taken away.
-    let root = scratch("big");
+    let root = atomos_testkit::directory!();
     let mut big = b"a library's text, over and over; ".repeat(40_000);
     big.resize(3 << 20, b'x');
     big[1 << 20..2 << 20].fill(0);
@@ -1652,7 +1644,7 @@ fn files_of_megabytes_are_kept_and_laid_as_they_come_and_a_damaged_one_is_taken_
     file(&root.path().join("noise"), &noise, 0o644, SystemTime::now());
     let tree = read(root.path());
     let found = tree::read(root.path(), &built()).expect("read");
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
         .keep(
@@ -1672,7 +1664,7 @@ fn files_of_megabytes_are_kept_and_laid_as_they_come_and_a_damaged_one_is_taken_
     };
     assert!(fs::read(kept(&big)).expect("kept").starts_with(COMPRESSED));
     assert!(fs::read(kept(&noise)).expect("kept").starts_with(MAGIC));
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     contents
         .lay(&found.tree, &laid.path().join("tree"))
         .expect("laid");
@@ -1705,10 +1697,10 @@ fn a_file_asked_for_at_another_length_is_unlaid_and_stays_and_one_cut_short_goes
     // A tree that names a kept content at a length it does not have: not
     // laid, and the whole entry stays -- what asked is wrong. The entry cut
     // within its header: not laid, and taken away.
-    let root = scratch("tree");
+    let root = atomos_testkit::directory!();
     file(&root.path().join("x"), b"seven b", 0o644, SystemTime::now());
     let found = tree::read(root.path(), &built()).expect("read");
-    let cache = scratch("cache");
+    let cache = atomos_testkit::directory!();
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
         .keep(
@@ -1725,7 +1717,7 @@ fn a_file_asked_for_at_another_length_is_unlaid_and_stays_and_one_cut_short_goes
         .join(&content.hex()[..2])
         .join(&content.hex()[2..]);
     let longer = one_file("x", content, 8);
-    let laid = scratch("laid");
+    let laid = atomos_testkit::directory!();
     let unlaid = contents.lay(&longer, &laid.path().join("longer"));
     assert!(matches!(&unlaid, Err(Refused::Unlaid { .. })), "{unlaid:?}");
     assert!(at.exists(), "a whole entry asked for wrongly stays");

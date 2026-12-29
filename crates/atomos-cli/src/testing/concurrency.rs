@@ -744,7 +744,7 @@ mod tests {
         let idle = room.processors.expect("how busy the processors are, read");
         assert!(idle <= there, "{room:?}");
         // A machine whose memory the kernel's files do not say.
-        let nothing = tempfile::tempdir().expect("a directory of the test's own");
+        let nothing = atomos_testkit::directory!();
         let unread = Room::under(nothing.path(), || ()).expect_err("no /proc/meminfo");
         assert_eq!(
             unread.to_string(),
@@ -755,7 +755,7 @@ mod tests {
     /// Verifies: REQ-TEST-852. Technique: scenario. Oracle: specification.
     #[test]
     fn the_processors_are_counted_as_they_are_idle_across_the_window() {
-        let machine = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = atomos_testkit::directory!();
         let proc = machine.path().join("proc");
         std::fs::create_dir_all(&proc).expect("made");
         std::fs::write(proc.join("meminfo"), "MemAvailable: 67108864 kB\n").expect("written");

@@ -461,10 +461,10 @@ mod tests {
     /// A directory under the workspace's build directory: a filesystem of
     /// a disk, as the system's temporary one often is not -- tmpfs, which
     /// names no alignment, on Debian since 13.
-    fn on_a_disk() -> tempfile::TempDir {
+    fn on_a_disk() -> atomos_syscall_process::temporary::TemporaryDirectory {
         let devices = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/devices");
         std::fs::create_dir_all(&devices).expect("made");
-        tempfile::tempdir_in(devices).expect("a directory of the test's own")
+        atomos_testkit::directory::within(devices)
     }
 
     fn direct(file: &File) -> bool {
@@ -555,7 +555,7 @@ mod tests {
     fn a_disk_is_read_and_written_in_whole_blocks_of_its_own_alignment() {
         // Each alignment a disk has, over a file read through the cache that
         // holds every request to it as the kernel would past the cache.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         for (offset, memory) in [(1, 1), (512, 4), (512, 512), (4096, 512), (4096, 4096)] {
             let file = a_disk(directory.path());
             let alignment = Alignment { offset, memory };
@@ -602,7 +602,7 @@ mod tests {
         // -- of 512-byte sectors on the gates' machines, of 4096 on the
         // release lane's, where the 512 of old was refused (EINVAL).
         let disk = on_a_disk();
-        let temporary = tempfile::tempdir().expect("a directory");
+        let temporary = atomos_testkit::directory!();
         for directory in [disk.path(), temporary.path()] {
             let file = a_disk(directory);
             if let Some(alignment) = past_the_cache(&file).expect("asked") {
@@ -626,7 +626,7 @@ mod tests {
 
     #[test]
     fn a_file_read_through_the_cache_is_aligned_to_nothing() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let file = a_disk(directory.path());
         let alignment = device_past_the_cache(&file, false, directory.path()).expect("as it is");
         assert_eq!(alignment, Alignment::CACHED);
@@ -658,7 +658,7 @@ mod tests {
         // A descriptor of a path alone (O_PATH): its flags are said, and
         // changing them is refused (EBADF) -- not EINVAL, a file that takes
         // no I/O past the cache.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("device");
         std::fs::write(&path, [0u8; 512]).expect("written");
         let only = atomos_syscall::fs::open(&path, OFlags::PATH, atomos_syscall::fs::Mode::empty())

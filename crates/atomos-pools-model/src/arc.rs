@@ -144,7 +144,7 @@ mod tests {
         // Requirement: decision 0054 -- the ARC's most is the share of what
         // the machine has. Technique: an oracle. Oracle: the kernel's
         // `MemTotal` in `/proc/meminfo`, read apart from `sysinfo(2)`.
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let share = at.path().join("zfs-arc-share");
         let parameter = at.path().join("zfs_arc_max");
         std::fs::write(&share, "44\n").expect("written");
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn the_most_is_written_to_the_parameter_as_a_number_alone() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let share = at.path().join("zfs-arc-share");
         let parameter = at.path().join("zfs_arc_max");
         std::fs::write(&share, "# the ARC\n44\n").expect("written");
@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn a_most_that_is_not_written_says_which_file_and_why() {
-        let at = tempfile::tempdir().expect("a directory");
+        let at = atomos_testkit::directory!();
         let share = at.path().join("zfs-arc-share");
         let parameter = at.path().join("parameters/zfs_arc_max");
         let said =

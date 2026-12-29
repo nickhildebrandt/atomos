@@ -425,7 +425,7 @@ mod tests {
     /// pin, not the working tree's, against the snapshot.
     #[test]
     fn the_job_judges_the_index_s_pin_and_says_so() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         pinned(root, "[toolchain]\nchannel = \"1.101.0\"\n");
@@ -469,7 +469,7 @@ mod tests {
     /// lands a stale one.
     #[test]
     fn a_landing_never_lowers_the_pin_nor_lands_a_stale_one() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         let commit = |message: &str| {
@@ -558,7 +558,7 @@ mod tests {
     /// repository.
     #[test]
     fn what_the_job_cannot_judge_fails_it_saying_what() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::directory!();
         let root = directory.path();
         let failure = |stable: &Result<Current, NotCurrent>| {
             judged(root, stable, DUE).1.failure().unwrap_or_default()

@@ -376,13 +376,6 @@ mod tests {
         }
     }
 
-    /// A directory of the test's own, gone when the test is.
-    fn directory(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-https-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
     fn answering() -> http::Server<impl Origin> {
         http::Server::start(
             |_: &Asked<'_>| Answer::new(200).with_body(b"ok".to_vec()),
@@ -602,7 +595,7 @@ mod tests {
     // name, no root at all). Oracle: OpenSSL's own `s_server`.
     #[test]
     fn a_server_whose_root_is_trusted_is_asked_and_any_other_refused() {
-        let temporary = directory("trusted");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at);
@@ -654,7 +647,7 @@ mod tests {
     // `s_server -alpn`.
     #[test]
     fn a_connection_over_tls_offers_http_1_1_and_is_asked_where_it_is_agreed() {
-        let temporary = directory("alpn");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let root = std::fs::read(at.join("root.crt")).expect("the root");
@@ -1116,7 +1109,7 @@ mod tests {
     /// (archreview-r91 R91-9, CVE-2026-120664).
     #[test]
     fn a_device_client_takes_a_device_by_its_own_key_whatever_it_sends_above_it() {
-        let temporary = directory("chain");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         device_chain(at);
         let chain = std::fs::read(at.join("chain.pem")).expect("the chain");
@@ -1377,7 +1370,7 @@ mod tests {
     // `s_server` behind the tunnel, and the `CONNECT` the proxy read.
     #[test]
     fn a_secure_address_is_tunnelled_and_its_tls_made_with_the_origin_by_its_name() {
-        let temporary = directory("tunnel");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at);
@@ -1802,7 +1795,7 @@ mod tests {
     // alone. Oracle: the request the server read.
     #[test]
     fn a_client_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
-        let temporary = directory("presenting");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "localhost");
         let certified = client_certificate(at);
@@ -1821,7 +1814,7 @@ mod tests {
             .expect("the client admitted");
         assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
         assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
-        let elsewhere = directory("presenting-elsewhere");
+        let elsewhere = atomos_testkit::directory!();
         certificates(elsewhere.path(), "localhost");
         let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
@@ -1849,7 +1842,7 @@ mod tests {
     /// whether a client is made, and the refusal's words.
     #[test]
     fn a_client_of_an_outside_authority_is_made_by_the_roots_it_is_handed_alone() {
-        let temporary = directory("outside");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "localhost");
         let certified = client_certificate(at);
@@ -1874,7 +1867,7 @@ mod tests {
     fn a_build_s_fetch_is_refused_with_the_place_of_the_machine_that_builds() {
         use atomos_http_agent::policy::{ARCHIVE, FEEDS, Need, PLAIN_MIRROR, REGISTRY};
 
-        let temporary = directory("building");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::started(at, &["-tls1_2"]);
@@ -1914,7 +1907,7 @@ mod tests {
 
     #[test]
     fn a_server_asking_for_a_certificate_refuses_a_client_presenting_none() {
-        let temporary = directory("unpresented");
+        let temporary = atomos_testkit::directory!();
         let at = temporary.path();
         certificates(at, "localhost");
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");

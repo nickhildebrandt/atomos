@@ -63,7 +63,7 @@ fn comes(socket: &impl std::os::fd::AsFd) -> bool {
 
 #[test]
 fn events_are_sent_only_once_asked_for_then_as_they_come_and_say_no_process() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     let group = group(place.path());
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let relaying = std::thread::spawn(move || relay(&group, &theirs, &[]));
@@ -99,7 +99,7 @@ fn events_are_sent_only_once_asked_for_then_as_they_come_and_say_no_process() {
 
 #[test]
 fn the_asks_read_with_the_call_are_answered_first() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     fs::write(place.path().join("unmarked"), b"").expect("written");
     let group = group(place.path());
     fs::write(place.path().join("made"), b"").expect("written");
@@ -151,7 +151,7 @@ fn a_relay_ends_where_its_peer_says_anything_but_an_ask_or_its_group_ends() {
 
 #[test]
 fn a_relay_that_cannot_read_its_group_or_pass_it_on_says_so() {
-    let place = tempfile::tempdir().expect("a place");
+    let place = atomos_testkit::directory!();
     // A group that is no group: a directory reads as none.
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let unread = relay(&opened(place.path()), &ours, b"?").expect_err("a directory");

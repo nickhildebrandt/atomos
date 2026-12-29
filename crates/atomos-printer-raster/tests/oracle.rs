@@ -226,7 +226,7 @@ fn held(directory: &std::path::Path, format: Format, pages: &[(Page, Vec<u8>)], 
 #[test]
 #[ignore = "an oracle: needs ippeveps, and the mechanism stage runs it"]
 fn libcups_reads_every_stream_as_the_simulator_reads_it() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     let mut seed = 0x5DEE_CE66_D1CE_4E5B;
     for format in [Format::Pwg, Format::Apple] {
         for encoding in ENCODINGS {
@@ -261,7 +261,7 @@ fn libcups_reads_every_stream_as_the_simulator_reads_it() {
 #[test]
 #[ignore = "an oracle: needs ippeveps, and the mechanism stage runs it"]
 fn libcups_reads_every_compression_case_as_the_simulator_reads_it() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::directory!();
     for case in common::cases::every() {
         for format in [Format::Pwg, Format::Apple] {
             if case.encoding.word(format).is_none() {

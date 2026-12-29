@@ -194,8 +194,13 @@ mod tests {
     /// A project directory holding the program, its documents and a tree of
     /// a file, a nested one and a dot file; and `files`, its copies, read
     /// as one machine's configuration.
-    fn project(files: &str) -> (tempfile::TempDir, atomos_config::schema::Config) {
-        let at = tempfile::tempdir().expect("a directory");
+    fn project(
+        files: &str,
+    ) -> (
+        atomos_syscall_process::temporary::TemporaryDirectory,
+        atomos_config::schema::Config,
+    ) {
+        let at = atomos_testkit::directory!();
         let write = |path: &str, contents: &[u8]| {
             let path = at.path().join(path);
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");

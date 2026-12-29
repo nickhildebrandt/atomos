@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn rows_are_appended_a_line_each_in_a_directory_made_for_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("laptop/trend.jsonl");
         append(&path, &row()).expect("appended");
         append(&path, &row()).expect("appended");

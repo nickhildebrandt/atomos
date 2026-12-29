@@ -422,8 +422,7 @@ fn the_studio_s_files_are_its_approved_copies() {
 /// of one title in one folder at the second.
 #[test]
 fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
-    let directory =
-        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::directory!();
     let write = |name: &str, text: &str| {
         std::fs::write(directory.path().join(name), text)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -436,8 +435,7 @@ fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
     write("second.json", r#"{"title": "Same", "panels": []}"#);
     write("generated.json", r#"{"title": "one", "panels": []}"#);
     // A link out of the directory, to a dashboard the check would accept.
-    let outside =
-        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let outside = atomos_testkit::directory!();
     let elsewhere = outside.path().join("elsewhere.json");
     std::fs::write(&elsewhere, r#"{"title": "Elsewhere", "panels": []}"#)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

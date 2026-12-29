@@ -56,7 +56,7 @@ const WAITS: &str = "#[test]\n#[ignore = \"a measurement\"]\nfn \
 
 /// A repository of the test's own and a cache beside it.
 struct Lists {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl Lists {
@@ -64,7 +64,7 @@ impl Lists {
     /// record pinning both lists, and the cache holding them.
     fn new(test: &str) -> Self {
         let fixture = Self {
-            directory: tempfile::tempdir().expect("a directory of the test's own"),
+            directory: atomos_testkit::directory!(),
         };
         fixture.write(
             "Cargo.toml",
@@ -452,7 +452,7 @@ fn a_job_asked_to_end_while_a_source_is_fetched_is_cancelled() {
 #[test]
 fn a_record_or_a_cache_the_job_cannot_take_fails_it() {
     let fixture = Lists::new(READS);
-    let unread = tempfile::tempdir().expect("a directory of the test's own");
+    let unread = atomos_testkit::directory!();
     let elsewhere = Setting {
         root: unread.path().to_owned(),
         ..fixture.setting(false)

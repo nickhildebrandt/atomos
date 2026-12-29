@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_file_is_copied_in_under_its_path_and_a_missing_one_is_not() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/dmi/id")).expect("laid out");
         machine

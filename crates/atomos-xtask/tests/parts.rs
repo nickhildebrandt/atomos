@@ -71,7 +71,7 @@ fn a_misused_parts_ends_in_three_and_says_what_it_takes() {
 // words.
 #[test]
 fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let times = directory.path().join("effect-times.tsv");
     std::fs::write(&times, TIMES).expect("written");
     let times = times.display().to_string();
@@ -170,7 +170,7 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
 // the verdict reads it, the tests in the order of their names.
 #[test]
 fn the_tests_a_part_ran_are_written_beside_its_division() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let division = directory.path().join("effect-legacy.division");
     let said = parts(&["ran", "t/q"], b"c\nb\n\n", Some(&division));
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
@@ -289,7 +289,7 @@ fn written_tree(root: &Path, commands: &[&[&str]]) -> String {
 // verdict's words.
 #[test]
 fn the_verdict_over_the_parts_is_one_exit_code() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let home = directory.path();
     let (root, tree) = checkout(home);
     let first = part_run(home, "first", &events(1, &tree, "passed"));
@@ -369,7 +369,7 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
 // missing; misuse. Oracle: the file's form and the median by hand.
 #[test]
 fn the_times_are_written_from_a_machine_s_history() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = atomos_testkit::directory::system();
     let history = directory.path();
     std::fs::write(
         history.join("acceptance-atomos-cli-qemu.tsv"),

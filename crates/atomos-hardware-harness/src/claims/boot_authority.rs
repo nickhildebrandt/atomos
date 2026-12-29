@@ -583,7 +583,7 @@ mod tests {
 
     /// The claim's record of a machine `laid` lays out.
     fn judged_after(laid: impl FnOnce(&Machine)) -> Record {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let machine = Machine::under(directory.path());
         laid(&machine);
         run(&machine, &Settings::default())

@@ -177,10 +177,7 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     // byte for byte. Nothing but the account named is touched.
     let config =
         common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-accounts-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let files = [
         (
@@ -265,10 +262,7 @@ fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_b
         "users:\n  - name: keeper\n    service: true\n    groups: [adm, users]\n",
     )
     .expect("accepted");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-members-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let group = "root:x:0:\nadm:x:4:ada,keeper,bob\nusers:x:100:keeper\nkeeper:x:998:\n";
     let files = [
@@ -344,10 +338,7 @@ fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_b
 fn a_disk_refusal_s_breaker_adds_the_account_to_disk_and_its_mend_takes_it_back() {
     let config =
         common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-disk-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let run = |command: &str| {
         let command = command
@@ -418,10 +409,7 @@ fn mended_on(
     mends: &str,
     (autoconnects, answers, running): (bool, bool, bool),
 ) -> (Vec<String>, bool) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-mended-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     let yes = |on: bool| if on { "yes" } else { "no" };
     for (program, body) in [
@@ -513,10 +501,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
 /// held, and what it said: one that lets the profile go as it is deleted,
 /// or, where it `lingers`, keeps one of its name.
 fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-broken-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
+    let temporary = atomos_testkit::directory!();
     let at = temporary.path();
     for (program, body) in [
         (

@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_caller_quiet_for_too_long_is_ended_after_the_quiet_time() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         let (service, read) = service(directory.path());
         let began = Instant::now();
@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn a_caller_gone_before_its_reply_is_ended_its_call_answered() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         theirs
             .write_all(
@@ -632,7 +632,7 @@ mod tests {
 
     #[test]
     fn a_caller_whose_thread_cannot_be_started_is_answered_too_many_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let (sender, heard) = mpsc::channel::<Recorded>();
         let open = Arc::new(Opened::new());
@@ -685,7 +685,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_connection_whose_process_ended_is_admitted_as_its_user_s() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // Shallow (§5d rule 31): the run connects to the socket by its path.
         let at = atomos_testkit::shallow::directory("forecasts").expect("a directory");
         let path = at.path().join("s");
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_caller_the_kernel_cannot_name_is_answered_too_many_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // A file where a socket would be: it has no peer.
         let file = std::fs::File::create(directory.path().join("file")).expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
@@ -750,7 +750,7 @@ mod tests {
 
     #[test]
     fn a_caller_past_its_user_s_bound_is_answered_too_many() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let open = Arc::new(Opened::new());
         for _ in 0..CONNECTIONS_A_USER {
             assert!(open.admitted(atomos_syscall::process::getuid().as_raw()));

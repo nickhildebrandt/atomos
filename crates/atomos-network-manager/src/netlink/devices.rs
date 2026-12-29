@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn the_switches_are_read_and_a_block_written_through_their_device() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("rfkill");
         // RFKILL_OP_ADD of a Wi-Fi radio, not blocked.
         std::fs::write(&path, event(3, 1, 0, 0)).unwrap();
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn switches_are_opened_by_the_first_write_and_a_device_that_cannot_be_is_said() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("rfkill");
         std::fs::write(&path, []).unwrap();
         assert!(families(&path).written(&wifi(false)).unwrap());
@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_country_the_kernel_does_not_take_is_waited_for_no_longer_than_its_bound() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = atomos_testkit::directory!();
         let mut families = families(&directory.path().join("none"));
         // Announcements that never come, where the kernel's are not.
         families.regulatory = Some(Socket::requests().unwrap());

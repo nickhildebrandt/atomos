@@ -671,7 +671,7 @@ pub(crate) mod tests {
     fn a_socket_or_a_device_is_opened_by_what_lies_at_its_path() {
         // Partition: a socket is connected to, a file opened for reading
         // and writing, a path where nothing lies refused.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let socket = directory.path().join("tpm");
         let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
         assert!(super::open(&socket).is_ok());

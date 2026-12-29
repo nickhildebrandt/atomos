@@ -184,7 +184,7 @@ pub(crate) fn pass() -> atomos_update::written::Pass {
 
 /// A machine in a test's directory.
 pub(crate) struct Machine {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_syscall_process::temporary::TemporaryDirectory,
     pub(crate) key: PrivateKey,
     /// The size of its disk's logical sector, which the disk is laid out in.
     pub(crate) sector: sector::Size,
@@ -980,8 +980,8 @@ impl Machine {
     /// The velocity brake's ledger copied as it is, every file of its log,
     /// into a directory of its own: what [`Machine::ledger_put_back`] puts
     /// back.
-    pub(crate) fn ledger_copied(&self) -> tempfile::TempDir {
-        let copy = tempfile::tempdir().expect("a directory");
+    pub(crate) fn ledger_copied(&self) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let copy = atomos_testkit::directory!();
         copied(&self.esp().join(atomos_update::ledger::LOG), copy.path());
         copy
     }

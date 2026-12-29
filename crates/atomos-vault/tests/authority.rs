@@ -164,24 +164,11 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
 
 // --- what OpenSSL makes of it ----------------------------------------------
 
-/// A directory of its own, gone again afterwards.
-struct Scratch(tempfile::TempDir);
-
-impl Scratch {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-authority-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a scratch directory"),
-        )
-    }
-
-    fn file(&self, name: &str, contents: &str) -> PathBuf {
-        let path = self.0.path().join(name);
-        std::fs::write(&path, contents).expect("written");
-        path
-    }
+/// The file `name` in the test's directory `at`, holding `contents`.
+fn written(at: &Path, name: &str, contents: &str) -> PathBuf {
+    let path = at.join(name);
+    std::fs::write(&path, contents).expect("written");
+    path
 }
 
 /// What `openssl` says, and whether it was content: Debian's OpenSSL, the
@@ -247,9 +234,13 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
     // servers' intermediate issued from it.
     let root = Root::read(made().entry().expect("written").expose_secret()).expect("read");
     let servers = root.servers(SystemTime::now()).expect("issued");
-    let scratch = Scratch::new("chain");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
-    let intermediate = scratch.file("servers.pem", servers.certificate());
+    let directory = atomos_testkit::directory!();
+    let root_file = written(
+        directory.path(),
+        "root.pem",
+        &root.certificate().expect("its certificate"),
+    );
+    let intermediate = written(directory.path(), "servers.pem", servers.certificate());
     let (ok, said) = openssl(&["verify", "-CAfile"], &[&root_file, &intermediate]);
     assert!(ok, "{said}");
     // P-384 and SHA-384 throughout (Q-202), each key its certificate's.
@@ -266,14 +257,14 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
             servers.key().expose_secret().to_owned(),
         ),
     ] {
-        let certificate = scratch.file(&format!("{name}.crt"), &certificate);
+        let certificate = written(directory.path(), &format!("{name}.crt"), &certificate);
         let (_, text) = openssl(&["x509", "-noout", "-text", "-in"], &[&certificate]);
         assert!(text.contains("ASN1 OID: secp384r1"), "{name}: {text}");
         assert!(
             text.contains("Signature Algorithm: ecdsa-with-SHA384"),
             "{name}: {text}"
         );
-        let key = scratch.file(&format!("{name}.key"), &key);
+        let key = written(directory.path(), &format!("{name}.key"), &key);
         let (_, of_certificate) = openssl(&["x509", "-noout", "-pubkey", "-in"], &[&certificate]);
         let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key]);
         assert_eq!(of_certificate, of_key, "{name}");
@@ -289,11 +280,15 @@ fn openssl_holds_the_servers_to_the_domain() {
     let now = SystemTime::now();
     let at = seconds(now);
     let servers = root.servers(now).expect("issued");
-    let scratch = Scratch::new("names");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
-    let by = scratch.file("servers.pem", servers.certificate());
+    let directory = atomos_testkit::directory!();
+    let root_file = written(
+        directory.path(),
+        "root.pem",
+        &root.certificate().expect("its certificate"),
+    );
+    let by = written(directory.path(), "servers.pem", servers.certificate());
     let verify = |file: &str, name: &str, address: Option<&str>| {
-        let leaf = scratch.file(file, &leaf(&servers, name, address, at));
+        let leaf = written(directory.path(), file, &leaf(&servers, name, address, at));
         openssl(
             &[
                 "verify",
@@ -511,11 +506,15 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
 fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain() {
     let root = made();
     let servers = root.servers(SystemTime::now()).expect("issued");
-    let scratch = Scratch::new("server");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let directory = atomos_testkit::directory!();
+    let root_file = written(
+        directory.path(),
+        "root.pem",
+        &root.certificate().expect("its certificate"),
+    );
     let names = ["gw.office.example.com", "gw.lan.office.example.com"];
     let server = servers.server(&names, SystemTime::now()).expect("issued");
-    let chain = scratch.file("chain.pem", server.certificate());
+    let chain = written(directory.path(), "chain.pem", server.certificate());
     let (leaf, intermediate) = server.certificate().split_at(
         server
             .certificate()
@@ -523,8 +522,8 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
             .expect("one")
             + 26,
     );
-    let leaf = scratch.file("leaf.pem", leaf);
-    let intermediate = scratch.file("intermediate.pem", intermediate);
+    let leaf = written(directory.path(), "leaf.pem", leaf);
+    let intermediate = written(directory.path(), "intermediate.pem", intermediate);
     for name in names {
         let (ok, said) = openssl(
             &[
@@ -565,7 +564,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
             .expect("one")
             + 26,
     );
-    let outside_leaf = scratch.file("outside.pem", outside_leaf);
+    let outside_leaf = written(directory.path(), "outside.pem", outside_leaf);
     let (ok, said) = openssl(
         &["verify", "-purpose", "sslserver", "-CAfile"],
         &[
@@ -585,11 +584,11 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
 #[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
     let day = 86_400;
-    let scratch = Scratch::new("lifetimes");
+    let directory = atomos_testkit::directory!();
     // `-checkend n` succeeds when the certificate is still good n seconds
     // from now.
     let good_for = |name: &str, certificate: &str, days: i64| {
-        let file = scratch.file(&format!("{name}.pem"), certificate);
+        let file = written(directory.path(), &format!("{name}.pem"), certificate);
         let check = |seconds: i64| {
             openssl(
                 &["x509", "-noout", "-checkend", &seconds.to_string(), "-in"],
@@ -686,8 +685,9 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
     let member = peers
         .peer(&["gw-a.lan.office.example.com"], SystemTime::now())
         .expect("issued");
-    let scratch = Scratch::new("pair");
-    let anchor = scratch.file(
+    let directory = atomos_testkit::directory!();
+    let anchor = written(
+        directory.path(),
         "pair.pem",
         &authority.certificate().expect("its certificate"),
     );
@@ -696,8 +696,8 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
         (chain[..end].to_owned(), chain[end..].to_owned())
     };
     let (leaf, intermediate) = split(member.certificate());
-    let leaf = scratch.file("member.pem", &leaf);
-    let intermediate = scratch.file("peers.pem", &intermediate);
+    let leaf = written(directory.path(), "member.pem", &leaf);
+    let intermediate = written(directory.path(), "peers.pem", &intermediate);
     for purpose in ["sslclient", "sslserver"] {
         let (ok, said) = openssl(
             &["verify", "-purpose", purpose, "-CAfile"],
@@ -718,8 +718,8 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
         .server(&["gw-a.lan.office.example.com"], SystemTime::now())
         .expect("issued");
     let (stranger, by) = split(server.certificate());
-    let stranger = scratch.file("stranger.pem", &stranger);
-    let by = scratch.file("servers.pem", &by);
+    let stranger = written(directory.path(), "stranger.pem", &stranger);
+    let by = written(directory.path(), "servers.pem", &by);
     let (ok, said) = openssl(
         &["verify", "-purpose", "sslclient", "-CAfile"],
         &[&anchor, Path::new("-untrusted"), &by, &stranger],
@@ -729,7 +729,11 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
         "{said}"
     );
     // Nor is a server's of the project's CA a client: it names no such use.
-    let root = scratch.file("root.pem", &project.certificate().expect("its certificate"));
+    let root = written(
+        directory.path(),
+        "root.pem",
+        &project.certificate().expect("its certificate"),
+    );
     let (ok, said) = openssl(
         &["verify", "-purpose", "sslclient", "-CAfile"],
         &[&root, Path::new("-untrusted"), &by, &stranger],
@@ -748,14 +752,22 @@ fn openssl_verifies_a_client_for_its_purpose_and_not_for_a_server_s() {
     let client = clients
         .client("gw.office.example.com", SystemTime::now())
         .expect("issued");
-    let scratch = Scratch::new("client");
-    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
-    let by = scratch.file("clients.pem", clients.certificate());
+    let directory = atomos_testkit::directory!();
+    let root_file = written(
+        directory.path(),
+        "root.pem",
+        &root.certificate().expect("its certificate"),
+    );
+    let by = written(directory.path(), "clients.pem", clients.certificate());
     let (leaf, _) = client
         .certificate()
         .split_once("-----END CERTIFICATE-----\n")
         .expect("a leaf first");
-    let leaf = scratch.file("leaf.pem", &format!("{leaf}-----END CERTIFICATE-----\n"));
+    let leaf = written(
+        directory.path(),
+        "leaf.pem",
+        &format!("{leaf}-----END CERTIFICATE-----\n"),
+    );
     let verify = |purpose: &str| {
         openssl(
             &["verify", "-purpose", purpose, "-CAfile"],
@@ -1213,7 +1225,7 @@ fn shared_cluster() -> &'static Cluster {
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
     let made = cluster();
-    let scratch = Scratch::new("cluster");
+    let directory = atomos_testkit::directory!();
     for (certificate, key) in [
         (ClusterFile::ServerCertificate, ClusterFile::ServerKey),
         (ClusterFile::ClientCertificate, ClusterFile::ClientKey),
@@ -1227,11 +1239,16 @@ fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
             ClusterFile::EtcdServerKey,
         ),
     ] {
-        let certificate_file = scratch.file(
+        let certificate_file = written(
+            directory.path(),
             &certificate.word().replace('/', "-"),
             &held(&made, certificate),
         );
-        let key_file = scratch.file(&key.word().replace('/', "-"), &held(&made, key));
+        let key_file = written(
+            directory.path(),
+            &key.word().replace('/', "-"),
+            &held(&made, key),
+        );
         let (ok, said) = openssl(
             &["verify", "-CAfile"],
             &[&certificate_file, &certificate_file],
@@ -1250,7 +1267,11 @@ fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
         let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key_file]);
         assert_eq!(of_certificate, of_key, "{}", key.word());
     }
-    let service = scratch.file("service.key", &held(&made, ClusterFile::ServiceKey));
+    let service = written(
+        directory.path(),
+        "service.key",
+        &held(&made, ClusterFile::ServiceKey),
+    );
     let (ok, text) = openssl(&["pkey", "-noout", "-text", "-in"], &[&service]);
     assert!(ok && text.contains("NIST CURVE: P-384"), "{text}");
 }

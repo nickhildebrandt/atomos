@@ -622,7 +622,7 @@ mod tests {
 
     #[test]
     fn a_record_is_written_whole_beside_itself_and_renamed_for_everyone_to_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("status");
         write(&path, &status()).expect("written");
         let text = std::fs::read_to_string(&path).expect("read");

@@ -142,10 +142,7 @@ fn the_console_claim_fails_only_where_the_framebuffer_console_draws_a_console() 
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-vtconsole-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let directory = atomos_testkit::directory!();
     let root = directory.path();
     let asked = || {
         let out = atomos_testkit::run::pinned(&argv[0])

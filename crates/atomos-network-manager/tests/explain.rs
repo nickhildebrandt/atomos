@@ -392,7 +392,7 @@ include \"/usr/share/atomos-feeds/countries.nft\"
 const HANDSHAKES: &str = "limit handshakes {\n\trate over 100/second\n}\n";
 
 /// A machine's root holding `ruleset` and the declarations it includes.
-fn root(ruleset: &str) -> tempfile::TempDir {
+fn root(ruleset: &str) -> atomos_syscall_process::temporary::TemporaryDirectory {
     // Shallow (§5d rule 31): the ruleset is read by its path under it.
     let root = atomos_testkit::shallow::directory("explain").expect("a directory");
     let place = |path: &str, text: &str| {

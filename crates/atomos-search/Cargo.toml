@@ -71,8 +71,6 @@ atomos-testkit = { workspace = true }
 # every parser boundary); the afl targets are fuzz/targets/
 # read_search_names.rs and read_result_id.rs.
 proptest = { workspace = true }
-# A test's home, removed when the test ends (§5d rule 31, decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

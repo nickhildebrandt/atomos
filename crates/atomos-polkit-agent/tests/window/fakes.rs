@@ -56,7 +56,7 @@ pub(crate) fn uid() -> u32 {
 
 /// A machine's places, in a directory of the test's own.
 pub(crate) struct World {
-    directory: tempfile::TempDir,
+    directory: atomos_syscall_process::temporary::TemporaryDirectory,
 }
 
 impl World {

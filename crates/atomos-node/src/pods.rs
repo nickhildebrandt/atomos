@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn the_subnet_is_laid_once_flannel_wrote_it_and_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let subnet = directory.path().join("subnet.env");
         let written = directory.path().join("pods/own.nft");
         // Not written in the time given: refused, said, nothing laid.
@@ -480,7 +480,7 @@ mod tests {
     fn a_subnet_never_written_is_waited_for_its_whole_time_in_a_directory_not_made_yet() {
         // Flannel's directory not there: the one above it watched for its
         // making, and the whole time waited before it is refused.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let subnet = directory.path().join("flannel/subnet.env");
         let wait = Duration::from_millis(50);
         let started = Instant::now();
@@ -520,7 +520,7 @@ mod tests {
         // for. Technique: the one answer of inotify_add_watch(2) besides
         // ENOENT a path gives whoever runs it. Oracle: inotify_add_watch(2),
         // ENOTDIR -- a component of the path prefix is not a directory.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let blocking = directory.path().join("flannel");
         std::fs::write(&blocking, "").expect("a file");
         let watched = blocking.join("run");
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_subnet_that_appears_while_it_is_waited_for_is_taken() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let subnet = directory.path().join("subnet.env");
         let late = subnet.clone();
         // Written while it is waited for, or before: taken either way, as

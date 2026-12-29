@@ -147,7 +147,7 @@ mod tests {
     /// the repository's configuration as `git config` reads it back.
     #[test]
     fn a_repository_made_here_starts_none_of_git_s_housekeeping() {
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = crate::directory!();
         let plain = scratch.path().join("plain");
         let ours = scratch.path().join("ours");
         for directory in [&plain, &ours] {
@@ -178,7 +178,7 @@ mod tests {
     /// configuration.
     #[test]
     fn a_repository_made_here_takes_git_init_s_words() {
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = crate::directory!();
         let branched = scratch.path().join("branched");
         let bare = scratch.path().join("bare");
         for directory in [&branched, &bare] {
@@ -215,7 +215,7 @@ mod tests {
             made(Path::new(&inner), &[]);
             return;
         }
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = crate::directory!();
         let outer = scratch.path().join("outer");
         let inner = scratch.path().join("inner");
         for directory in [&outer, &inner] {

@@ -54,8 +54,6 @@ atomos-test-harness = { workspace = true }
 # waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

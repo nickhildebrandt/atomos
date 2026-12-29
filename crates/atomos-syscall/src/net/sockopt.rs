@@ -1232,7 +1232,10 @@ mod tests {
     fn a_filter_drops_what_it_does_not_keep_before_the_reader_wakes() {
         use crate::net::filter::{Filter, Instruction, Size};
         use crate::net::{RecvFlags, SocketAddrUnix};
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_syscall_process::temporary::TemporaryDirectory::for_test(
+            option_env!("CARGO_TARGET_TMPDIR"),
+        )
+        .expect("a directory of the test's own");
         let path = SocketAddrUnix::new(directory.path().join("socket")).expect("short");
         let reader =
             crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");

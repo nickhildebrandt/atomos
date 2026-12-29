@@ -17,7 +17,7 @@ use atomos_json::json;
 use super::service::{PAPER_DPI, ScanService, Script, capabilities, listing, refusal, source};
 use super::{
     act, alert, closed_whole, dialog_of, dismissed, drained, enabled, first, fresh_settings, idle,
-    labels, opened, opened_with, registered, scratch, text, until,
+    labels, opened, opened_with, registered, text, until,
 };
 
 /// The tests of this module.
@@ -252,7 +252,7 @@ fn listing_refused() {
 /// Where no scan service listens, the window says it cannot connect and
 /// that the service is not running.
 fn serviceless() {
-    let directory = scratch("serviceless-");
+    let directory = atomos_testkit::directory!();
     let window = Window::new(
         &registered(),
         &fresh_settings(),

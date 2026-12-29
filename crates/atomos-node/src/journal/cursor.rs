@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_cursor_kept_replaces_the_one_before_whole_and_leaves_nothing_beside() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         let path = directory.path().join("cursor");
         let mut cursor = Cursor::default();
         cursor.set(id(7), 3);
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn a_cursor_that_cannot_be_kept_says_so_and_leaves_the_one_before() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::directory!();
         // No directory to write it in.
         let nowhere = directory.path().join("none").join("cursor");
         let error = Cursor::default().keep(&nowhere).expect_err("not kept");
