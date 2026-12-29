@@ -35,11 +35,12 @@ use super::devices::FakeDevices;
 pub(crate) use atomos_testkit::bus::Bus;
 
 /// The system bus logind is on, of the test's own: logind's name its
-/// policy's alone, as on a machine -- and calls of [`UNSERVED`] let through
-/// to the compositor, for the test that sends it one to see it let go. A
-/// system bus drops a call its policy denies where no reply is waited for,
-/// without a word to anybody: the rule names the very interface the call
-/// is made of, or the call never comes.
+/// policy's alone, and its sessions' control taken on `self` alone
+/// (`atomos_peer::session::control_policy`), as on a machine -- and calls
+/// of [`UNSERVED`] let through to the compositor, for the test that sends
+/// it one to see it let go. A system bus drops a call its policy denies
+/// where no reply is waited for, without a word to anybody: the rule names
+/// the very interface the call is made of, or the call never comes.
 pub(crate) fn system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
@@ -49,7 +50,8 @@ pub(crate) fn system_bus() -> Bus {
                 "<busconfig><policy context=\"default\">\
                  <allow send_interface=\"{}\"/></policy></busconfig>",
                 UNSERVED.word()
-            )),
+            ))
+            .policy(&atomos_peer::session::control_policy()),
     )
 }
 
@@ -68,6 +70,7 @@ pub(crate) fn flooded_system_bus() -> Bus {
         "compositor-logind",
         atomos_testkit::bus::Configuration::system()
             .owning(logind::LOGIND)
+            .policy(&atomos_peer::session::control_policy())
             .outbox_budget(8 * atomos_dbus::connection::QUEUED_BYTES),
     )
 }
@@ -117,6 +120,18 @@ pub(crate) struct Keeping {
     pub(crate) sleeping: bool,
     /// What a switch of the virtual terminal it accepts does.
     pub(crate) switches: Switch,
+    /// Where the test's process is: in the session logind keeps, or in
+    /// none, logind then keeping no session at all.
+    pub(crate) caller: Caller,
+}
+
+/// Where the test's process is to the test's logind ([`Keeping::caller`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Caller {
+    /// In the one session logind keeps: `self` is that session.
+    InTheSession,
+    /// In none: logind keeps no session, and `self` names none.
+    InNoSession,
 }
 
 /// What a switch the test's logind accepts does ([`Keeping::switches`]).
@@ -168,6 +183,7 @@ impl Default for Keeping {
             denied: &[],
             sleeping: false,
             switches: Switch::Unmade,
+            caller: Caller::InTheSession,
         }
     }
 }
@@ -185,6 +201,9 @@ impl Keeping {
         let mut state = State::of(session);
         state.sleeping = self.sleeping;
         state.denied = self.denied.iter().map(|&name| name.to_owned()).collect();
+        if self.caller == Caller::InNoSession {
+            state.sessions.clear();
+        }
         state
     }
 }
@@ -261,6 +280,16 @@ impl LogindStandIn {
     /// truth and number, as words.
     pub(crate) fn calls(&self) -> Vec<String> {
         worded(&self.logind.calls())
+    }
+
+    /// The object each call of `member` made so far was made on, in order.
+    pub(crate) fn paths_of(&self, member: &str) -> Vec<String> {
+        self.logind
+            .calls()
+            .into_iter()
+            .filter(|call| call.member == member)
+            .map(|call| call.path)
+            .collect()
     }
 
     /// Every call made of it, read where the test's logind is not at hand:
@@ -571,7 +600,7 @@ pub(crate) fn seat(bus: &Bus) -> Seat {
 /// The seat of the test's session on the logind of `bus`, its input read
 /// by `devices`.
 pub(crate) fn seat_with(bus: &Bus, devices: impl Devices + 'static) -> Seat {
-    let logind = Logind::connect_to_session(Some(bus.address()), Some(SESSION_ID)).expect("logind");
+    let logind = Logind::connect_to_session(Some(bus.address())).expect("logind");
     Seat::with_devices(logind, devices)
 }
 
@@ -579,7 +608,7 @@ pub(crate) fn seat_with(bus: &Bus, devices: impl Devices + 'static) -> Seat {
 /// through libinput: the machine's input devices are offered to it, and the
 /// test's logind refuses every one, so libinput goes on without them.
 pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
-    let logind = Logind::connect_to_session(Some(bus.address()), Some(SESSION_ID)).expect("logind");
+    let logind = Logind::connect_to_session(Some(bus.address())).expect("logind");
     Seat::new(logind).expect("the seat's devices")
 }
 
