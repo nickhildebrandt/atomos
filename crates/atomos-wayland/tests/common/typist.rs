@@ -188,6 +188,8 @@ impl RetainedHandler for Typist {
 
 impl SeatHandler for Typist {
     fn cursor_image(&mut self, _image: CursorImage) {}
+
+    fn unlocked_at(&mut self, _surface: &ServerSurface, _at: (f64, f64)) {}
 }
 
 impl XdgShellHandler for Typist {

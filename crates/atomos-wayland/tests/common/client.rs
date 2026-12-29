@@ -40,6 +40,13 @@ use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1
     self, ZwpLinuxDmabufFeedbackV1,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
+use atomos_wayland_protocols::pointer_constraints::client::zwp_confined_pointer_v1::{
+    self, ZwpConfinedPointerV1,
+};
+use atomos_wayland_protocols::pointer_constraints::client::zwp_locked_pointer_v1::{
+    self, ZwpLockedPointerV1,
+};
+use atomos_wayland_protocols::pointer_constraints::client::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1;
 use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_hold_v1::{
     self, ZwpPointerGestureHoldV1,
 };
@@ -63,6 +70,10 @@ use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_o
 };
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
     self, ZwpPrimarySelectionSourceV1,
+};
+use atomos_wayland_protocols::relative_pointer::client::zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1;
+use atomos_wayland_protocols::relative_pointer::client::zwp_relative_pointer_v1::{
+    self, ZwpRelativePointerV1,
 };
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
@@ -208,6 +219,12 @@ pub(crate) enum Event {
     Pinch(ObjectId, zwp_pointer_gesture_pinch_v1::Event),
     /// Any of `zwp_pointer_gesture_hold_v1`'s.
     Hold(ObjectId, zwp_pointer_gesture_hold_v1::Event),
+    /// `zwp_locked_pointer_v1`'s `locked` and `unlocked`.
+    Locked(ObjectId, zwp_locked_pointer_v1::Event),
+    /// `zwp_confined_pointer_v1`'s `confined` and `unconfined`.
+    Confined(ObjectId, zwp_confined_pointer_v1::Event),
+    /// `zwp_relative_pointer_v1`'s `relative_motion`.
+    Relative(ObjectId, zwp_relative_pointer_v1::Event),
     /// Any of `xdg_session_v1`'s: created, restored or replaced.
     Session(ObjectId, xdg_session_v1::Event),
     /// `xdg_toplevel_session_v1.restored`.
@@ -440,6 +457,47 @@ impl Dispatch<WlPointer, ()> for Heard {
     }
 }
 wayland_client::delegate_noop!(Heard: ZwpPointerGesturesV1);
+wayland_client::delegate_noop!(Heard: ZwpPointerConstraintsV1);
+wayland_client::delegate_noop!(Heard: ZwpRelativePointerManagerV1);
+
+impl Dispatch<ZwpLockedPointerV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpLockedPointerV1,
+        event: zwp_locked_pointer_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Locked(object.id(), event));
+    }
+}
+
+impl Dispatch<ZwpConfinedPointerV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpConfinedPointerV1,
+        event: zwp_confined_pointer_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Confined(object.id(), event));
+    }
+}
+
+impl Dispatch<ZwpRelativePointerV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpRelativePointerV1,
+        event: zwp_relative_pointer_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Relative(object.id(), event));
+    }
+}
 
 impl Dispatch<ZwpPointerGestureSwipeV1, ()> for Heard {
     fn event(

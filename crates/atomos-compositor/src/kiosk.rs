@@ -345,6 +345,8 @@ mod tests {
             time_us: 0,
             dx: 1.0,
             dy: 0.0,
+            dx_unaccelerated: 1.0,
+            dy_unaccelerated: 0.0,
         };
         assert_eq!(blanking.heard(&motion, 400), Heard::Woke);
         assert_eq!(blanking.heard(&motion, 401), Heard::Passed);

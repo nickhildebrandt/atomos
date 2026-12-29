@@ -192,6 +192,8 @@ impl SeatState {
                 enter(keyboard, surface, &inner, serial);
             }
         }
+        // A constraint holds only while its window has the keyboard.
+        super::constraints::reconsider(&mut inner);
     }
 
     /// Moves the keyboard's focus to `surface` as
