@@ -34,6 +34,13 @@
 //!   a version on trial falls back to the one before (decision 0067) -- but
 //!   for the one cause that is the machine's, its measured state changed,
 //!   where it ends with the status declared its success;
+//! - **the device vault's two units**, where a pool keeps it: one reads its
+//!   entry in its pool's record and tells the keyring what it says
+//!   ([`Root::DeviceVaultRecord`]) -- `make` where the record holds it
+//!   planned, `lost` where it holds it made --, the other is its gate
+//!   ([`Root::DeviceVault`]) -- what takes from it starts only where the
+//!   keyring holds it open, and a refusal ends the gate with the status
+//!   declared its success (D-20261225-0413-3);
 //! - **the early key's**, where the first pool is encrypted (Q-399): the
 //!   vault opened the same way before the local filesystems are mounted and
 //!   the early key derived from the unlock key that opened it, kept nowhere,
@@ -58,8 +65,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED,
-    OPENED_UNIT, Unlock,
+    DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
+    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -68,8 +75,8 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Failing, Kind, Network, Output, PASSWORD_QUESTIONS, PCR_POLICY, Patience,
-    ProgramManifest, Restart, Root, Shown, SystemCalls, User,
+    Capability, Device, Enforcement, Failing, Kind, Network, Output, PASSWORD_QUESTIONS,
+    PCR_POLICY, Patience, ProgramManifest, Restart, Root, Shown, SystemCalls, User,
 };
 
 use crate::apt::{self, Request};
@@ -151,7 +158,9 @@ impl Legacy for Keyring {
         }
         let mut steps = vec![libraries];
         // Its units, for the way the vault opens at boot.
-        let device_vault = config.device_vault_pool().is_some();
+        let device_vault = config
+            .device_vault_pool()
+            .map(|pool| pool.name.value.as_str());
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let keyboard = config.keyboard.value.as_str();
@@ -163,9 +172,19 @@ impl Legacy for Keyring {
             )
             .declared("vault", at(vault))
             .with(UNLOCK, way.word())
-            .with(DEVICE_VAULT, if device_vault { KEPT } else { NOT_KEPT }),
+            .with(
+                DEVICE_VAULT,
+                if device_vault.is_some() {
+                    KEPT
+                } else {
+                    NOT_KEPT
+                },
+            ),
             config,
         );
+        if let Some(pool) = device_vault {
+            units = units.with(DEVICE_VAULT_POOL, pool);
+        }
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
@@ -212,7 +231,20 @@ impl Legacy for Keyring {
                 });
             }
         };
-        let device_vault = step.inputs.get(DEVICE_VAULT).map(String::as_str) == Some(KEPT);
+        let device_vault = match (
+            step.inputs.get(DEVICE_VAULT).map(String::as_str),
+            step.inputs.get(DEVICE_VAULT_POOL),
+        ) {
+            (Some(KEPT), Some(pool)) => Some(pool.as_str()),
+            (Some(KEPT), None) => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: "a device vault kept on no pool, which the planner does not produce"
+                        .to_owned(),
+                });
+            }
+            _ => None,
+        };
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         let failed = systemd::Failed::declared(step)?;
         let keyboard = match (way, step.inputs.get(KEYBOARD)) {
@@ -285,6 +317,11 @@ const DEVICE_VAULT: &str = "device vault";
 /// A device vault kept, on the first pool.
 const KEPT: &str = "kept";
 
+/// The input the pool the device vault is kept on is under, where it is
+/// kept: whose record of what it was given the unit that tells the keyring
+/// reads ([`record`]).
+const DEVICE_VAULT_POOL: &str = "device vault's pool";
+
 /// No device vault.
 const NOT_KEPT: &str = "none";
 
@@ -309,19 +346,27 @@ const SERIAL_AGENT: &str = atomos_config::expectations::SERIAL_PASSWORD_AGENT;
 const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
 /// The units that run the keyring for a vault that opens `way`: the
-/// keyring's, keeping the device vault where `device_vault`; the vault's gate,
-/// failing as `failed` says a failed check does on this machine; the early
-/// key's, where the first pool -- `early` -- is encrypted; and the serial
-/// line's password agent, where a person types the passphrase -- in the
-/// layout `keyboard`, which the question names.
+/// keyring's, keeping the device vault where it is kept -- on the pool
+/// `device_vault` -- with the unit that tells the keyring what that pool's
+/// record says of it and the device vault's gate; the vault's gate, failing as
+/// `failed` says a failed check does on this machine; the early key's, where
+/// the first pool -- `early` -- is encrypted; and the serial line's password
+/// agent, where a person types the passphrase -- in the layout `keyboard`,
+/// which the question names.
 fn services(
     way: Unlock,
-    device_vault: bool,
+    device_vault: Option<&str>,
     early: Option<&str>,
     failed: systemd::Failed,
     keyboard: &str,
 ) -> Vec<Service> {
-    let mut services = vec![keyring(way, device_vault, keyboard), opened(failed)];
+    let mut services = vec![
+        keyring(way, device_vault.is_some(), keyboard),
+        opened(failed),
+    ];
+    if let Some(pool) = device_vault {
+        services.extend([record(pool), kept()]);
+    }
     services.extend(early.map(|pool| early_key(way, pool, keyboard)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
@@ -560,6 +605,140 @@ fn asking_under(way: Unlock, keyboard: &str) -> Vec<&str> {
     }
 }
 
+/// How long the unit that reads the device vault's record may take: the
+/// record read, and where it plans the device vault, a file written and
+/// flushed by the keyring, at the one start that makes it, which a slow
+/// disk never cuts short.
+const RECORD_LIMIT: &str = "1min";
+
+/// The unit that reads the device vault's entry in the record of what its
+/// pool `pool` was given and tells the keyring what it says (decision 0033
+/// as amended 2026-12-27; the coordinator's rulings of 2026-12-29):
+/// `atomos-pools vault <pool> <dataset>`, which says `make` where the
+/// record holds it planned -- the pool's creation plans it -- and records
+/// it made once the keyring made it or holds it, `lost` where the record
+/// holds it made or has no entry of it, and nothing where the record says
+/// nothing: the keyring takes silence for not known, never for a loss. The
+/// one program that reads and writes the record, so that no fact of it is
+/// laid anywhere else. After the keyring, once it is ready, and only where
+/// the vault is open, as every unit that needs it. Root's in the machine's
+/// user namespace ([`Root::DeviceVaultRecord`]), where alone ZFS answers,
+/// with the right to administer and `/dev/zfs` alone of the devices, shown
+/// the one socket of the keyring's it tells at, and refused the calls that
+/// need a capability and those that change what the kernel grants it, as
+/// the keyring's own units are: ZFS asks its one capability on the ioctls
+/// of `/dev/zfs`, which are none of them. A oneshot that stays
+/// active, started once a boot; failing, said, where the keyring does not
+/// answer or the record is not written -- nothing falls back for it.
+fn record(pool: &str) -> Service {
+    let dataset = format!(
+        "{pool}/{}",
+        atomos_config::schema::vault::DEVICE_VAULT_DATASET
+    );
+    let mut program = ProgramManifest::new(
+        RECORD_UNIT.trim_end_matches(".service"),
+        "Tell the keyring what this machine's pool records of its device vault",
+    )
+    .program(&atomos_programs::POOLS, &[VAULT_ACT, pool, &dataset]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::OnceABoot;
+    program.user = User::Root(Root::DeviceVaultRecord);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    program.network = Network::Unix;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    program.failing = Failing::Said;
+    program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.limits.time = Some(RECORD_LIMIT.to_owned());
+    // Its profile's trace is whole -- libzfs's reads of the module beside
+    // `/dev/zfs` and the keyring's one socket -- and it runs under it, never
+    // unconfined (roadmap M4.9).
+    program.apparmor = Enforcement::Enforced;
+    let mut service = Service::declared(program).in_layer(Layer::Trust).at_boot(
+        Stage::MultiUser,
+        "the device vault's entry in its pool's record is told the keyring once a start",
+    );
+    gated(&mut service);
+    service
+}
+
+/// The act of `atomos-pools` that reads the device vault's entry and tells
+/// the keyring (`atomos_pools_model::acts::Act::Vault`).
+const VAULT_ACT: &str = "vault";
+
+/// The device vault's gate (D-20261225-0413-3): `atomos-keyring kept`, once
+/// the unit that reads its pool's record had its turn ([`record`]), ends
+/// well where the keyring keeps it, and with [`DEVICE_VAULT_REFUSED`],
+/// declared its success, where it is refused -- lost, not made, not open,
+/// or not known --
+/// which the keyring says then, once, at the error level on the console and
+/// in the journal. What hands the keyring something to keep, or is given an
+/// entry of the device vault's, requires it and is conditioned on the
+/// device vault open ([`atomos_config::schema::vault::KEPT`]), by the unit
+/// module's rule and the SSH module's agent and server: none of it starts
+/// where the device vault is refused -- skipped, never failed, so that a
+/// version on trial is not taken for the cause: a device vault lost is no
+/// version's, and the version before finds it lost as well -- and
+/// everything else runs. It fails where the keyring does not answer. No
+/// device.
+fn kept() -> Service {
+    let mut program = ProgramManifest::new(
+        KEPT_UNIT.trim_end_matches(".service"),
+        "Hold back what takes from this machine's device vault until it is kept",
+    )
+    .program(&atomos_programs::KEYRING, &[KEPT_ASKED]);
+    asking(&mut program);
+    program.private_devices = true;
+    // Its profile's trace is whole -- the keyring's one socket it asks at --
+    // and it runs under it, never unconfined (roadmap M4.9).
+    program.apparmor = Enforcement::Enforced;
+    let mut service = Service::declared(program).in_layer(Layer::Trust).at_boot(
+        Stage::MultiUser,
+        "what takes from the device vault is held back at every start until it is kept",
+    );
+    gated(&mut service);
+    service.wants.push(RECORD_UNIT.to_owned());
+    service.after.push(RECORD_UNIT.to_owned());
+    service
+}
+
+/// The device vault's gate's verb (`atomos_keyring::decided::KEPT`).
+const KEPT_ASKED: &str = "kept";
+
+/// What [`kept`] holds to: a oneshot that stays active, started
+/// once a boot, ending with [`DEVICE_VAULT_REFUSED`] -- declared its
+/// success -- where the keyring refuses the device vault, root's
+/// ([`Root::DeviceVault`]) with local sockets alone, a PID namespace of its
+/// own, shown
+/// the one socket of the keyring's it asks at ([`DECIDED`]), no capability
+/// and none of the calls that need one, and the gate's time.
+fn asking(program: &mut ProgramManifest) {
+    program.kind = Kind::Standing;
+    // A refusal is the machine's state, never the version's: declared the
+    // unit's success, what needs the device vault skipped by its condition.
+    program.declared_status = Some(DEVICE_VAULT_REFUSED);
+    program.restart = Restart::OnceABoot;
+    program.user = User::Root(Root::DeviceVault);
+    program.network = Network::Unix;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    program.failing = Failing::Said;
+    program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.limits.time = Some(GATE_LIMIT.to_owned());
+}
+
+/// What [`record`] and [`kept`] are ordered by: after the keyring, which they
+/// want, and only where the vault opened -- the vault's gate required and
+/// the keyring's socket that gives secrets there -- as every unit that
+/// needs a secret of it.
+fn gated(service: &mut Service) {
+    service.wants = vec![KEYRING_UNIT.to_owned()];
+    service.requires = vec![OPENED_UNIT.to_owned()];
+    service.after = vec![KEYRING_UNIT.to_owned(), OPENED_UNIT.to_owned()];
+    service
+        .conditions
+        .push(("ConditionPathExists".to_owned(), GIVE.to_owned()));
+}
+
 /// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
 /// it opens -- `way` -- before the local filesystems are mounted, deriving
 /// the early key from the unlock key that opened it, and giving it to the
@@ -687,7 +866,7 @@ mod tests {
 
     use atomos_config::accounts::MACHINE_PIDS;
     use atomos_config::schema::Config;
-    use atomos_config::schema::vault::{OPENED_UNIT, Unlock};
+    use atomos_config::schema::vault::{KEPT_UNIT, OPENED_UNIT, RECORD_UNIT, Unlock};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::effects::{Place, Places};
     use atomos_modulekit::material::Generated;
@@ -766,7 +945,8 @@ mod tests {
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
-    /// The units `services(way, device_vault, early, failed, LAYOUT)` names, installed
+    /// The units `services(way, device_vault, early, failed, LAYOUT)` names -- the
+    /// device vault, where it is kept, on the pool `data` -- installed
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
     /// gate failing said, as on a machine no administrator signs versions
@@ -783,7 +963,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault, early, failed, LAYOUT) {
+        for service in services(way, device_vault.then_some("data"), early, failed, LAYOUT) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -829,6 +1009,17 @@ mod tests {
             .filter(|line| line.starts_with(&prefix))
             .map(str::to_owned)
             .collect()
+    }
+
+    /// That `unit` runs under its `AppArmor` profile `profile`, enforced:
+    /// named without `-`, so that systemd does not start it where the
+    /// profile is not loaded (roadmap M4.9).
+    fn runs_enforced(unit: &str, profile: &str) {
+        assert_eq!(
+            set(unit, "AppArmorProfile"),
+            [format!("AppArmorProfile={profile}")],
+            "{unit}"
+        );
     }
 
     /// What the vault's coherence rules accept, read, and then opened `way`
@@ -1166,7 +1357,9 @@ mod tests {
     /// Verifies: REQ-VAULT-257. Requirement: the keyring's unit, the vault's
     /// gate and the early unit each say a ceiling of 1.2 at most, for every
     /// way a vault opens at boot, with and without the device vault -- the bound the
-    /// vault's design holds them to, which a wall taken away would cross.
+    /// vault's design holds them to, which a wall taken away would cross --
+    /// and so does the device vault's gate, the unit that reads its record
+    /// 1.5 (D-20261225-0413-3).
     /// Technique: boundary values, the bound against each unit's derived
     /// ceiling. Oracle: REQ-VAULT-257, the ceiling as `systemd-analyze
     /// security` scores it (the unit module's oracle holds the derivation
@@ -1193,6 +1386,18 @@ mod tests {
                         "{name}, {way:?}: {ceiling:?}"
                     );
                 }
+                // The device vault's gate under the keyring's bound, and the
+                // unit that reads its record, root where ZFS answers, under
+                // 1.5 (D-20261225-0413-3).
+                if device_vault {
+                    for (name, bound) in [(KEPT_UNIT, 12), (RECORD_UNIT, 15)] {
+                        let ceiling = said(&unit(&image, name));
+                        assert!(
+                            ceiling.is_some_and(|ceiling| ceiling <= Exposure(bound)),
+                            "{name}, {way:?}: {ceiling:?}"
+                        );
+                    }
+                }
             }
         }
     }
@@ -1213,6 +1418,200 @@ mod tests {
             ceiling.is_some_and(|ceiling| ceiling <= Exposure(16)),
             "{agent}: {ceiling:?}"
         );
+    }
+
+    /// What each of the device vault's two units holds to, `wanted` beside
+    /// it: a oneshot once a boot, only where the vault opened, root's in the
+    /// narrow case `Root::DeviceVault` -- no device, its own users and PIDs,
+    /// no capability, no bus, no machine's processes (decision 0327 as
+    /// amended 2026-12-27: a narrowing, held here so that nobody widens it
+    /// unseen) --, the keyring's one socket it asks at its one path of
+    /// `/run`, a refusal declared its success, and nothing that falls back;
+    /// under its `AppArmor` profile `profile`, enforced, which its loader
+    /// loads before it starts (roadmap M4.9).
+    fn asks_the_keyring_as_its_narrow_case(unit: &str, profile: &str, wanted: &[&str]) {
+        let decided = atomos_config::schema::vault::DECIDED;
+        for wanted in wanted.iter().chain(&[
+            "Type=oneshot",
+            "RemainAfterExit=yes",
+            "Restart=no",
+            "StartLimitBurst=1",
+            "WantedBy=multi-user.target",
+            "User=root",
+            "PrivateDevices=yes",
+            "PrivateUsers=yes",
+            "PrivatePIDs=yes",
+            "CapabilityBoundingSet=",
+            "PrivateNetwork=yes",
+            "RestrictAddressFamilies=AF_UNIX",
+            "SystemCallFilter=~@privileged",
+            "SystemCallFilter=~@resources",
+            // A refusal, the machine's state, declared success.
+            "SuccessExitStatus=69",
+        ]) {
+            assert!(holds(unit, wanted), "{wanted:?} in:\n{unit}");
+        }
+        // Only where the vault opened, after the keyring, and once its
+        // profile is loaded.
+        assert_eq!(
+            set(unit, "Requires"),
+            [
+                format!("Requires={OPENED_UNIT}"),
+                format!("Requires=atomos-profile@{profile}.service"),
+            ],
+            "{unit}"
+        );
+        runs_enforced(unit, profile);
+        // Neither reads ZFS, nor asks anything of the manager.
+        assert!(set(unit, "ExecCondition").is_empty(), "{unit}");
+        assert!(set(unit, "DeviceAllow").is_empty(), "{unit}");
+        assert!(set(unit, "AmbientCapabilities").is_empty(), "{unit}");
+        assert!(!unit.contains("\nX-AtomosManagerByBus="), "{unit}");
+        assert!(!unit.contains("\nX-AtomosMachinePIDs="), "{unit}");
+        assert!(!holds(unit, "BindReadOnlyPaths=-/run/dbus"), "{unit}");
+        // The keyring's one socket they ask at, of its `/run`.
+        assert!(
+            holds(unit, &format!("BindReadOnlyPaths=-{decided}")),
+            "{unit}"
+        );
+        assert!(
+            !set(unit, "BindReadOnlyPaths")
+                .iter()
+                .chain(&set(unit, "BindPaths"))
+                .any(|line| line.contains("/run/atomos-keyring/") && !line.ends_with(decided)),
+            "{unit}"
+        );
+        // Nothing falls back: a lost device vault is no version's.
+        assert!(set(unit, "OnFailure").is_empty(), "{unit}");
+        assert!(set(unit, "FailureAction").is_empty(), "{unit}");
+    }
+
+    /// Verifies: D-20261225-0413-3, REQ-VAULT-342, REQ-VAULT-343,
+    /// REQ-VAULT-345. Requirement: the device vault's entry in its pool's
+    /// record is read by one unit of the pools' program, which tells the
+    /// keyring over its one socket, and a second unit, the gate, stands for
+    /// it being kept, which what takes from it requires; both only where the
+    /// vault opened, the gate after the other, and neither where the machine
+    /// keeps no device vault. Technique: decision table over the device
+    /// vault kept or not, for each way a vault opens. Oracle:
+    /// systemd.service(5) -- `Type=oneshot` with `RemainAfterExit=` stays
+    /// active -- systemd.unit(5) (`Requires=`, `Wants=`, `After=`) and the
+    /// coordinator's rulings of 2026-12-29: one program reads and writes the
+    /// record, no fact of it is laid in `/run`, the gate stays as narrow as
+    /// vaultkept made it, and the record's unit is shown the keyring's one
+    /// socket alone.
+    #[test]
+    fn a_device_vault_s_record_is_told_by_one_unit_and_kept_by_another() {
+        let give = atomos_config::schema::vault::GIVE;
+        let decided = atomos_config::schema::vault::DECIDED;
+        for way in AT_BOOT {
+            let image = installed(way, true, None);
+            let record = unit(&image, RECORD_UNIT);
+            let kept = unit(&image, KEPT_UNIT);
+            asks_the_keyring_as_its_narrow_case(
+                &kept,
+                "atomos-device-vault-kept",
+                &[
+                    "ExecStart=/usr/lib/atomos/atomos-keyring kept",
+                    "TimeoutStartSec=10s",
+                ],
+            );
+            // The record's unit: the pools' program, root in the machine's
+            // user namespace where ZFS answers, the right to administer and
+            // /dev/zfs alone, local sockets, the keyring's one socket of its
+            // `/run`, its own processes, and nothing that falls back.
+            for wanted in [
+                "ExecStart=/usr/lib/atomos/atomos-pools vault data data/atomos-keyring",
+                "TimeoutStartSec=1min",
+                "Type=oneshot",
+                "RemainAfterExit=yes",
+                "User=root",
+                "CapabilityBoundingSet=CAP_SYS_ADMIN",
+                "DeviceAllow=/dev/zfs rw",
+                "RestrictAddressFamilies=AF_UNIX",
+                "WantedBy=multi-user.target",
+            ] {
+                assert!(holds(&record, wanted), "{wanted:?} in:\n{record}");
+            }
+            assert!(!holds(&record, "PrivateUsers=yes"), "{record}");
+            assert!(!record.contains("\nX-AtomosMachinePIDs="), "{record}");
+            assert!(!record.contains("\nX-AtomosManagerByBus="), "{record}");
+            assert!(
+                holds(&record, &format!("BindReadOnlyPaths=-{decided}")),
+                "{record}"
+            );
+            assert!(
+                !set(&record, "BindReadOnlyPaths")
+                    .iter()
+                    .chain(&set(&record, "BindPaths"))
+                    .any(|line| line.contains("/run/atomos-keyring/") && !line.ends_with(decided)),
+                "{record}"
+            );
+            assert!(set(&record, "OnFailure").is_empty(), "{record}");
+            runs_enforced(&record, "atomos-device-vault-record");
+            // No fact of the record anywhere: both are conditioned on the
+            // vault open alone, and on their profiles loaded.
+            for (written, profile) in [
+                (&record, "atomos-device-vault-record"),
+                (&kept, "atomos-device-vault-kept"),
+            ] {
+                assert_eq!(
+                    set(written, "ConditionPathExists"),
+                    [format!("ConditionPathExists={give}")],
+                    "{written}"
+                );
+                assert_eq!(
+                    set(written, "Requires"),
+                    [
+                        format!("Requires={OPENED_UNIT}"),
+                        format!("Requires=atomos-profile@{profile}.service"),
+                    ],
+                    "{written}"
+                );
+            }
+            // The record's unit tells first, after the keyring; the gate
+            // after it, which it wants -- and finds the device vault not
+            // known where it never told.
+            assert_eq!(
+                set(&record, "After"),
+                [
+                    format!("After=atomos-keyring.service {OPENED_UNIT}"),
+                    "After=atomos-profile@atomos-device-vault-record.service".to_owned(),
+                ],
+                "{record}"
+            );
+            assert_eq!(
+                set(&kept, "After"),
+                [
+                    format!("After=atomos-keyring.service {OPENED_UNIT} {RECORD_UNIT}"),
+                    "After=atomos-profile@atomos-device-vault-kept.service".to_owned(),
+                ],
+                "{kept}"
+            );
+            assert_eq!(
+                set(&kept, "Wants"),
+                [format!("Wants=atomos-keyring.service {RECORD_UNIT}")],
+                "{kept}"
+            );
+            // What the units that need the device vault are conditioned on,
+            // its marks' directory, is in the keyring's runtime directory,
+            // which systemd removes as the keyring ends: no stale one lets
+            // the SSH server start.
+            let keyring = unit(&image, "atomos-keyring.service");
+            assert!(
+                holds(&keyring, "RuntimeDirectory=atomos-keyring")
+                    && set(&keyring, "RuntimeDirectoryPreserve").is_empty()
+                    && atomos_config::schema::vault::KEPT.starts_with("/run/atomos-keyring/"),
+                "{keyring}"
+            );
+            // No device vault: neither unit.
+            let none = installed(way, false, None);
+            for file in [RECORD_UNIT, KEPT_UNIT] {
+                assert!(!none.exists(&format!("{UNITS}/{file}")), "{way:?}: {file}");
+            }
+        }
+        // The keyring's socket is the one the pools' program tells at.
+        assert_eq!(decided, atomos_pools_model::datasets::things::SOCKET);
     }
 
     /// Requirement: Q-399 as amended 2026-12-23 -- the early key is derived

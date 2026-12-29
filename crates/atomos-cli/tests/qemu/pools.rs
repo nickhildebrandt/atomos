@@ -30,6 +30,7 @@ use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, setup_credential,
     signing_keys, started_from,
 };
+use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
@@ -272,12 +273,27 @@ fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_ne
 fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // Roadmap M0.358 and Q-370: a start that creates the pool but cannot
     // keep its GUID -- the record on the ESP unwritable -- lets the pool go
-    // and fails, said at the error level; the creation asked under a name a
-    // person took for a pool of their own is refused by ZFS for it, and on a
-    // disk saying a physical block of none is refused naming the file; and
-    // the next start, the record writable again, keeps the pool made before as
-    // this machine's, never creating it again, and every claim holds.
+    // and fails, said at the error level, its device vault refused as not
+    // open and the SSH server held; the next start, the record writable
+    // again, keeps the pool made before as this machine's, never creating it
+    // again, makes the device vault the creation planned, and every claim
+    // holds; on it, the creation asked under a name a person took for a pool
+    // of their own is refused by ZFS for it, and on a disk saying a physical
+    // block of none is refused naming the file.
     keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(&workspace());
+}
+
+#[test]
+fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
+    // Roadmap M19.69, the owner's D-20261225-0413-3: the device vault made
+    // once, as its pool's record plans it at the pool's creation; a start
+    // cut after the making and before the record makes nothing and records
+    // it made; its file removed, the next start makes none, says it lost at
+    // the error level, holds the SSH server and runs the rest; put back,
+    // the host key is the one before. At every start its two units run
+    // under their AppArmor profiles, enforced, and nothing is refused
+    // (roadmap M4.9).
+    never_makes_anew_a_device_vault_it_lost(&workspace());
 }
 
 #[test]

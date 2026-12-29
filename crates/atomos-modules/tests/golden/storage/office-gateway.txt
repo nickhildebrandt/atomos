@@ -514,7 +514,7 @@ Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none compatibility=openzfs-2.4
+ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none compatibility=openzfs-2.4 system/atomos-keyring#vault
 Restart=no
 X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it once its act may end
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -1317,6 +1317,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

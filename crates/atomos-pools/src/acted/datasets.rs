@@ -17,7 +17,7 @@ use atomos_zfs::Zfs;
 use atomos_zfs_model::encryption::Encryption;
 
 /// A pool's record and datasets, through ZFS's libraries.
-struct Pooled<'a> {
+pub(super) struct Pooled<'a> {
     /// The libraries.
     zfs: &'a Zfs,
     /// The pool.
@@ -25,6 +25,18 @@ struct Pooled<'a> {
     /// The encryption and the key a dataset is made with, its own
     /// encryption root, where the act holds one.
     key: Option<(Encryption, &'a [u8])>,
+}
+
+impl<'a> Pooled<'a> {
+    /// The pool `pool`'s record and datasets, through `zfs`, making none
+    /// with a key.
+    pub(super) fn of(zfs: &'a Zfs, pool: &'a str) -> Self {
+        Self {
+            zfs,
+            pool,
+            key: None,
+        }
+    }
 }
 
 impl Store for Pooled<'_> {

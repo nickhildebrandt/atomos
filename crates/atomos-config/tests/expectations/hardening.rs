@@ -1815,7 +1815,8 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
                      systemctl stop atomos-zfs-arc.service"
                 .to_owned(),
             mends: "systemctl restart atomos-profile@atomos-zfs-arc.service && systemctl \
-                    restart atomos-zfs-arc.service"
+                    reset-failed atomos-zfs-arc.service && systemctl restart \
+                    atomos-zfs-arc.service"
                 .to_owned(),
         }
     );
@@ -1873,6 +1874,57 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
             && !claim.id.starts_with("hardening:apparmor/loaded_before/")
             && claim.id != PARSER_RUN_BY_LOADERS_ALONE
     ),);
+}
+
+/// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
+/// pool whose key the vault keeps, beside the ARC's unit. Oracle:
+/// specification (the coordinator's rulings of 2026-12-29).
+///
+/// Where the pool keeps the device vault, its two units are enforced as
+/// well as the ARC's, each claimed with its loader; neither is debt, as no
+/// enforced unit is ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader`]).
+#[test]
+fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
+    use atomos_config::expectations::{UnitHolding, enforced_on, holding};
+    let pooled = indoc! {"
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: srv
+                path: /srv
+    "};
+    // An encrypted pool, whose key the vault keeps: a vault opened for
+    // nothing is refused.
+    let kept = format!(
+        "vault:\n  unlock: passphrase\n{}",
+        pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
+    );
+    let config =
+        alone(&kept).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        enforced_on(&config),
+        [
+            "atomos-device-vault-kept.service",
+            "atomos-device-vault-record.service",
+            "atomos-zfs-arc.service",
+        ]
+    );
+    let expectations = claims(&kept);
+    for profile in ["atomos-device-vault-kept", "atomos-device-vault-record"] {
+        claim(
+            &expectations,
+            &format!("hardening:apparmor/enforced/{profile}"),
+        );
+        claim(
+            &expectations,
+            &format!("hardening:apparmor/loaded_before/{profile}.service"),
+        );
+        assert_eq!(
+            holding(&config, &format!("atomos-profile@{profile}.service")),
+            UnitHolding::Claimed
+        );
+    }
 }
 
 /// The parser run by the loaders alone (the coordinator's ruling of
