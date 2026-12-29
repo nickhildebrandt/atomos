@@ -373,10 +373,13 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
  "atomos-programs",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -956,6 +959,7 @@ dependencies = [
  "atomos-json",
  "atomos-kiosk-options",
  "atomos-monitor",
+ "atomos-monotonic",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -1265,6 +1269,7 @@ name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-event-loop",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1737,7 +1742,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-append",
  "atomos-error",
+ "atomos-monotonic",
  "atomos-mounts",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -2053,6 +2060,7 @@ dependencies = [
  "atomos-json",
  "atomos-login",
  "atomos-login-client",
+ "atomos-monotonic",
  "atomos-password-policy",
  "atomos-shell-model",
  "atomos-syscall",
@@ -3029,6 +3037,12 @@ dependencies = [
 [[package]]
 name = "atomos-monotonic"
 version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+]
 
 [[package]]
 name = "atomos-motion"
@@ -3108,6 +3122,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-network-plan",
@@ -3915,7 +3930,11 @@ name = "atomos-reactor"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-event-loop",
+ "atomos-journal",
+ "atomos-monotonic",
+ "atomos-peer",
  "atomos-serving",
  "atomos-statistics",
  "atomos-syscall",
@@ -5364,6 +5383,7 @@ name = "atomos-usb"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -5461,6 +5481,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-motion",
  "atomos-serving",
  "atomos-syscall",

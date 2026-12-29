@@ -27,12 +27,12 @@ use atomos_compositor::input::layout::Layout;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session};
 use atomos_compositor::shell::HandedRole;
-use atomos_compositor::time::Monotonic;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until_telling;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
 use atomos_json::json;
+use atomos_monotonic::Monotonic;
 use atomos_testkit::timeout::Timeout;
 use gtk::gdk;
 
