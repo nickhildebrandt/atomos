@@ -18,10 +18,19 @@
 //! The document is collected by [`collect`]'s collectors, each a function
 //! from its source to its part; a part whose source is absent -- no bill
 //! named -- is not in the model, and nothing in it names the absence.
+//!
+//! Each machine is bound before anything is said of it, by the one binding
+//! `atomos validate`, `atomos protection show` and a build given no
+//! `--keys` or settings file make ([`crate::claiming::bound`]), making
+//! nothing: so its claims (chapter 30) and its protection matrix (chapter
+//! 10) are what its image carries, never what it would carry unbound. The
+//! machines are read together, once, as the project assembles them; a
+//! finding held until acknowledged is reported (chapter 25), not refused.
 
 mod collect;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context as _, Error};
 use atomos_output::Output;
@@ -47,17 +56,15 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
     ));
     let read = route.add("Read the project and every machine of it");
     let assembled = route.add("Assemble each machine");
+    let binding = route.add("Bind each machine as a build given no --keys binds it");
     let billed = route.add("Read each bill of materials");
     let collected = route.add("Collect each part of the document");
     route.plan();
     let project = route.run(read, || crate::reading::resolution(&file))?;
     let machines = route.run(assembled, || project.machines())?;
+    let machines = route.run(binding, || bound(&project, machines))?;
     let bills = route.run(billed, || read_bills(bills))?;
     let document = route.run(collected, || {
-        let machines: Vec<(String, atomos_config::schema::Config)> = machines
-            .iter()
-            .map(|machine| (machine.name.clone(), machine.config.clone()))
-            .collect();
         collect::document(&collect::Sources {
             project: project.project(),
             machines: &machines,
@@ -66,6 +73,32 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
     })?;
     atomos_output::answer(&document.canonical().context("writing the model")?);
     Ok(())
+}
+
+/// Each of `machines`, `project`'s assembled in its order, bound by
+/// [`crate::claiming::bound`] from the keys beside the project, with
+/// nothing made, and what it claims.
+fn bound(
+    project: &Arc<crate::reading::Resolution>,
+    machines: &[crate::reading::Machine],
+) -> Result<Vec<(collect::Assembled, crate::claiming::Claimed)>, Error> {
+    let mut out = Vec::new();
+    for (place, machine) in project.places().into_iter().zip(machines) {
+        let display = place.file().display().to_string();
+        let mut read = collect::Assembled {
+            name: machine.name.clone(),
+            config: machine.config.clone(),
+            lagging: Vec::new(),
+        };
+        let (claimed, ()) = crate::claiming::bound(
+            &display,
+            &mut read,
+            &crate::claiming::Binding::beside(&place, None),
+            |_| Ok(()),
+        )?;
+        out.push((read, claimed));
+    }
+    Ok(out)
 }
 
 /// Every bill named, each read whole with the file it came from.
