@@ -397,14 +397,14 @@ pub(crate) fn app_started(
         app.name
     );
     let trace = as_root(port, root, &trace_read());
-    let launch_us = launched(&trace, LAUNCHER, pid).unwrap_or_else(|| {
+    let launch_us = launched(&trace, LAUNCHER, (pid, app.path)).unwrap_or_else(|| {
         panic!(
             "{}'s launch, from {LAUNCHER}'s execve to process {pid}'s, is not in the trace:\n{}",
             app.name,
             tail(&trace)
         )
     });
-    if let Some(phases) = phases(&trace, pid, at) {
+    if let Some(phases) = phases(&trace, (pid, app.path), at) {
         println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
     }
     let host = Contention::now().processors.map(|pressure| pressure.ten);

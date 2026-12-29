@@ -66,7 +66,7 @@ const GTK_WINDOW: &str = "/usr/bin/zenity, --text-info, --filename=/etc/os-relea
 
 /// Where the harness's program is put on the machine: a memory file system,
 /// emptied at every boot, as `cargo xtask hardware` puts it on the laptop.
-const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
+pub(crate) const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
 
 /// The longest a GTK program is waited for to make its gesture objects,
 /// in seconds: its start on a loaded build machine.
@@ -147,7 +147,7 @@ pub(crate) const ENTERED: &str = "wl_pointer#[0-9]*\\.enter(";
 /// built by the effect stage as the programs it runs, and for measuring in
 /// a measured run -- put on the machine reached through `port` by root's
 /// `root` key.
-fn the_harness_put_on(port: u16, root: &Path) {
+pub(crate) fn the_harness_put_on(port: u16, root: &Path) {
     let built = atomos_testkit::measured::program("atomos-hardware-harness");
     let program = std::fs::read(&built).unwrap_or_else(|error| {
         panic!(
