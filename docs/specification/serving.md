@@ -5,11 +5,11 @@ than one thing waits on (`atomos-event-loop`, decision 0149), and of the
 serving loop on it of the socket services that serve on it
 (`atomos-serving`, decision 0136 point 2: one thread, one wait), each once,
 with a stable identifier that is never reused (decision 0259: the test
-strategy's specification, a page per area). A test names the requirement it
-verifies in the first line of its doc comment, as
-`Verifies: REQ-SERVING-<n>`. A loop that stalls or spins stops every
-connection of its service, visibly: the requirements are major. The caps
-are what keeps one user's connections from every other's.
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-SERVING-<n>`. A loop that stalls or spins stops every connection of its
+service, visibly: the requirements are major. The caps are what keeps one
+user's connections from every other's.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

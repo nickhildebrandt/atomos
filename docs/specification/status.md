@@ -4,9 +4,9 @@ The requirements of the status model -- `atomos-status`, and the verdicts
 and categories `atomos-catalogue`'s `status` module holds beneath it,
 [decision 0302](../decisions/0302-what-a-machine-says-of-itself.md) --
 each once, with a stable identifier that is never reused (decision 0259:
-the test strategy's specification, a page per area). A test names the
-requirement it verifies in its trace line, as `Verifies: REQ-STATUS-<n>`.
-A status that says "All well." where something is wrong or unknown is a
+the test strategy's specification, a page per area). Each row is written
+as [the specification's README](README.md) says; this page's ids are
+`REQ-STATUS-<n>`. A status that says "All well." where something is wrong or unknown is a
 false assurance a person acts on, so the requirements on the verdict,
 the judgement and the tiers are major, and none is cosmetic.
 

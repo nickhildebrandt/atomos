@@ -3,11 +3,9 @@
 ENV is a person's development environments: a Debian stable userland laid
 by atomos's bootstrapper and run as it is, entered as root by the id map,
 beside a system nobody changes in place ([decision
-0298](../decisions/0298-development-environments.md)). Each requirement is
-written once, with a stable identifier that is never reused (decision 0259:
-the test strategy's specification, a page per area), and a test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-ENV-<n>`.
+0298](../decisions/0298-development-environments.md)). Each row is written
+as [the specification's README](README.md) says; this page's ids are
+`REQ-ENV-<n>`.
 
 The requirements belong to one of the environments' two components
 (0298, section 2), which their carriers' rows name:

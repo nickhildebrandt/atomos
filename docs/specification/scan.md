@@ -2,13 +2,8 @@
 
 This area holds the vulnerability scan and the feeds atomos reads from the internet: `atomos scan` (`atomos-scan`, its command in `atomos-cli`), which judges an image by its CycloneDX bill of materials against Debian's security tracker, OSV's archives of Debian and of `crates.io`, NVD, CISA's catalogue of known exploited vulnerabilities and FIRST's EPSS, with its fetching, content-dated freshness, CVSS scoring, findings, verdict and reproducible report; the one software-advisory step that is to absorb it (M4.82) with its hand lists and levels; the base's advisory feed of the exit from Debian (M24.10); the Management Plane's vulnerability verdict; and `atomos-feeds`, the one fetcher of the resolver's, the firewall's and the IDS's lists and of a project's TAXII collection. Its levels are major and minor, none critical: by decision 0259 as amended 2026-12-23 the scan is test tooling whose wrong verdict is major, and `atomos-feeds` keeps its last good version and fails open, while every reader of input from outside the machine (feeds, archives, bills, CVSS vectors, STIX) is at least major. Minor rows are the report's order and wording, the finding model's form and fetch economies.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-SCAN-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-SCAN-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

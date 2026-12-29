@@ -1,17 +1,17 @@
 # Specification: the settings a program is handed
 
-The requirements of the one line form the build hands a program its
-settings in -- a line for each, its name, a space, its value --
-`atomos-setting-lines` and every service's settings read and written
-through it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)),
+The requirements of the one line form the build hands a program its settings
+in -- a line for each, its name, a space, its value --
+`atomos-setting-lines` and every service's settings read and written through
+it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)),
 each once, with a stable identifier that is never reused (decision 0259).
-A test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-SETTINGLINES-<n>`. The velocity brake's limits
-are read in this form, and a limit misread raises the brake's threshold
-unseen: the form's reading is critical; that a setting said many times
-comes in the file's order, which no limit depends on, is major, and so is
-each service's type, the brake's limits held critical by their own
-requirements (REQ-UPDATE-94, REQ-UPDATE-105).
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-SETTINGLINES-<n>`. The velocity brake's limits are read
+in this form, and a limit misread raises the brake's threshold unseen: the
+form's reading is critical; that a setting said many times comes in the
+file's order, which no limit depends on, is major, and so is each service's
+type, the brake's limits held critical by their own requirements
+(REQ-UPDATE-94, REQ-UPDATE-105).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -1,14 +1,14 @@
 # Specification: the sound graph's clock
 
 The requirements of the sound stack's clock as the media module sets it
-(roadmap M22.86; D-20261224-0540, the owner's "the sound stack rock
-solid" and less battery; [measurement
+(roadmap M22.86; D-20261224-0540, the owner's "the sound stack rock solid"
+and less battery; [measurement
 0447](../measurements/0447-the-sound-graph-s-clock-and-silence.md)): the
 rate PipeWire's graph runs at, the quantum a client is given, and the
-silence that wakes nothing. A test names the requirement it verifies in
-the first line of its doc comment, as `Verifies: REQ-SOUND-<n>`. A fault
-here is heard, or costs battery, and is recovered by the next stream, so
-every requirement here is major (decision 0259, section 6).
+silence that wakes nothing. Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-SOUND-<n>`. A fault here
+is heard, or costs battery, and is recovered by the next stream, so every
+requirement here is major (decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

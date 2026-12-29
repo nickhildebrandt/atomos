@@ -61,7 +61,7 @@ that cannot be trusted -- and a dash for one there was nothing to judge
 of, such as a claim about what is not built yet. Every outcome but held
 and failed says its word after the claim, `not asked` or `held while
 broken`, and why. Each word means one thing wherever atomos says it, and
-none is a word of `atomos status`'s verdicts: the command-line standard
+none is a word of the verdicts of a machine's status: the command-line standard
 lists them all, with what each means.
 
 At the end, a command gives its **summary**: what it found or made, laid

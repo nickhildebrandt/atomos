@@ -1,20 +1,19 @@
 # Specification: the namespace of atomos's names
 
-The requirements of the one namespace every name atomos coins is built
-from -- the owner's Q-417, [decision
+The requirements of the one namespace every name atomos coins is built from
+-- the owner's Q-417, [decision
 0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md)
--- each once, with a stable identifier that is never reused (decision
-0259). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-NAMESPACE-<n>`. A name outside the
-namespace is a defect of interoperability and of the project's identity,
-not of security: its integrity level is major. Every name atomos coins in
-its code is built from it -- a D-Bus interface's and error's, a bus name, an
-object's and a resource's path, an application's identifier and its
-settings schema's, a host and a zone below the domain, the website's URI --
-and every data file a crate ships that names one is held to it (roadmap
-M0.49, the block coinednames). The register of every kind of name, the API
-standard's problem and event types and the persisted names are M0.49's
-still.
+-- each once, with a stable identifier that is never reused (decision 0259).
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-NAMESPACE-<n>`. A name outside the namespace is a defect
+of interoperability and of the project's identity, not of security: its
+integrity level is major. Every name atomos coins in its code is built from
+it -- a D-Bus interface's and error's, a bus name, an object's and a
+resource's path, an application's identifier and its settings schema's, a
+host and a zone below the domain, the website's URI -- and every data file a
+crate ships that names one is held to it (roadmap M0.49, the block
+coinednames). The register of every kind of name, the API standard's problem
+and event types and the persisted names are M0.49's still.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

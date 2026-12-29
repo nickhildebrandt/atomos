@@ -1,16 +1,15 @@
 # Specification: compliance
 
 The requirements of atomos's one compliance data set -- `atomos-compliance`
-(decision 0088; roadmap M4.8, M14.30 and M17.30) and the one reader of
-OSCAL it pins the Grundschutz++ catalogue by, `atomos-oscal` -- each once,
-with a stable identifier that is never reused (decision 0259: the test
-strategy's specification, a page per area). A test names the requirement it
-verifies in the first line of its doc comment, as
-`Verifies: REQ-COMPLIANCE-<n>`. An operator takes the data set's rows into
-a Statement of Applicability and an audit: a row that maps a requirement
-twice, names a requirement the framework does not have, or cites evidence
-that does not exist misleads them, visibly to an auditor and recoverably,
-so the data set is major.
+(decision 0088; roadmap M4.8, M14.30 and M17.30) and the one reader of OSCAL
+it pins the Grundschutz++ catalogue by, `atomos-oscal` -- each once, with a
+stable identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-COMPLIANCE-<n>`. An
+operator takes the data set's rows into a Statement of Applicability and an
+audit: a row that maps a requirement twice, names a requirement the
+framework does not have, or cites evidence that does not exist misleads
+them, visibly to an auditor and recoverably, so the data set is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

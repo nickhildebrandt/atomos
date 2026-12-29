@@ -1,16 +1,17 @@
 # Specification: QUIC
 
 The requirements of atomos's QUIC transport -- `atomos-quic`, adopted from
-quinn-proto (decision [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md)),
-whose packet protection and handshake are the QUIC provider of
+quinn-proto (decision
+[0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md)), whose
+packet protection and handshake are the QUIC provider of
 `atomos-cryptography` and whose first user is the link attestation between
 two atomos devices (D-20261224-1337) -- each once, with a stable identifier
 that is never reused (decision 0259: the test strategy's specification, a
-page per area). A test names the requirement it verifies in the first line
-of its doc comment, as `Verifies: REQ-QUIC-<n>`. Every byte the transport
-reads comes from a peer anywhere on the network, before any proof of who it
-is, so the readers, the pre-filter and the packet protection are critical;
-what decides only how fast bytes arrive is major.
+page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-QUIC-<n>`. Every byte the
+transport reads comes from a peer anywhere on the network, before any proof
+of who it is, so the readers, the pre-filter and the packet protection are
+critical; what decides only how fast bytes arrive is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

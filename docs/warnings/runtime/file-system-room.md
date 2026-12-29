@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `file-system-room` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `storage.state`, a finding for each file system, by where it is mounted |
+| Item of the machine's status | `storage.state`, a finding for each file system, by where it is mounted |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::file_system_room`, on the machine |
 | Inputs | node_filesystem_avail_bytes; node_filesystem_size_bytes |

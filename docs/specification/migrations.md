@@ -4,18 +4,18 @@ The requirements of the migration artefact -- what a module declares of the
 state it keeps, the step rules of its components, the rules over every
 declaration of a build, the update of a foreign image, a build's generation
 vector, the planner of a rollout, and the contract a rollout's reconciler
-keeps and the simulation that judges it -- each once, with
-a stable identifier that is never reused (decision 0259; CONTRIBUTING §7a).
-The code is `atomos_modulekit::migration`, the table of upstream components
+keeps and the simulation that judges it -- each once, with a stable
+identifier that is never reused (decision 0259; CONTRIBUTING §7a). The code
+is `atomos_modulekit::migration`, the table of upstream components
 `atomos_modules::generations`, a build's generation vector
-`atomos_modulekit::migration::vector`, the planner `atomos_migrate::planner`,
-the contract of a rollout's reconciler `atomos_migrate::contract` and its
-simulation the crate
+`atomos_modulekit::migration::vector`, the planner
+`atomos_migrate::planner`, the contract of a rollout's reconciler
+`atomos_migrate::contract` and its simulation the crate
 `atomos-migrate-simulator`; the pages that explain them are
 [Migrations](../build/migrations.md) and [The simulation of a
-rollout](../build/migration-simulation.md). A test names the requirement it
-verifies in the first line of its doc comment, as
-`Verifies: REQ-MIGRATIONS-<n>`.
+rollout](../build/migration-simulation.md). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-MIGRATIONS-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

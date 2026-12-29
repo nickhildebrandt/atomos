@@ -96,8 +96,14 @@ plain HTTP, and the keys are what make that harmless.
 
 ## Checking a release
 
+<!-- The one text of the checks: the download page and the manual's page
+"Verify a release" are made from this section (REQ-RELEASE-118), and a
+release's INSTALL.txt is to be, once its writer is in the repository
+(roadmap M0.345). -->
+
 With OpenSSL 3.5 or newer (Debian 13 has it), in a directory holding the
-release's files and the two `.pem` files:
+release's files and the release key's two public halves,
+`release-key-ed25519.pem` and `release-key-mldsa87.pem`:
 
 1. Check that the public halves are the release key's:
 
@@ -106,7 +112,8 @@ release's files and the two `.pem` files:
    openssl pkey -pubin -in release-key-mldsa87.pem -outform DER | sha256sum
    ```
 
-   They must print the two fingerprints above, in that order.
+   They must print the release key's two fingerprints, the Ed25519 half's
+   first.
 
 2. Check both signatures of the list of sums and of `CHECKS.txt`:
 
@@ -122,13 +129,21 @@ release's files and the two `.pem` files:
    Each must say `Signature Verified Successfully`. If any does not, or any
    signature is missing, it is not a release: do not use it.
 
-3. Check every file against the list: `sha256sum -c SHA256SUMS`, every line
-   `OK`; and each `provenance.<host>.json` against the SHA-256 that
-   `CHECKS.txt` names for it (`sha256sum provenance.*.json`).
+3. Check every file against the list of sums, and each
+   `provenance.<host>.json` against the SHA-256 that `CHECKS.txt` names for
+   it:
+
+   ```sh
+   sha256sum -c SHA256SUMS
+   sha256sum provenance.*.json
+   ```
+
+   Every line of the first must end in `OK`, and each sum of the second must
+   be the one `CHECKS.txt` names.
 
 Each release's `INSTALL.txt` shows these commands and the installation,
 every one marked with `$ `; the release step runs exactly those lines on a
-new Debian 13 machine before it publishes anything (below).
+new Debian 13 machine before it publishes anything.
 
 ## What is checked before a release is published
 
