@@ -58,6 +58,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 | `src/autosave-manager.vala` (`AutosaveManager`), the data half | `draft` | the draft's record, written and read under bounds |
 | the headings of `src/scanner.vala`, `src/simple-scan.vala`, `src/app-window.vala` | `advice` | every failure as upstream's heading and the port's sentence saying what to do (R22.23) |
 | every `_()` of the above | `text` | the messages, untranslated, and their listing |
+| `src/simple-scan.vala`'s `GOptionEntry` table | `command_line` | the program's tree: `--help` and `--version`, nothing of upstream's other options |
 
 ### 2.2 The program, `atomos-document-scanner`
 
@@ -317,10 +318,29 @@ script (section 9).
 unique, as upstream's, and a second start presents the first window. The
 settings are opened before the window, so that a missing schema is said on
 standard error and the program ends with a failure. Upstream's `--debug`
-(`-d`), `--fix-pdf FILENAME…` and its `DEVICE…` argument are not taken: the
-journal is the log; `--fix-pdf` repairs PDF files of upstream's older
-versions, which the port never wrote; and the scan service, not the command
-line, names the scanners.
+(`-d`), `--fix-pdf FILENAME…` and its `DEVICE…` argument are not taken:
+the journal is the log; `--fix-pdf` repairs PDF files of upstream's older
+versions, which the port never wrote; and the scan service, not the
+command line, names the scanners.
+
+The tree is declared in the model, `atomos-document-scanner-model`'s
+`command_line` (`COMMAND_LINE`, D-20261223-0659-4), and is what the
+program will read its words by, as GNU's `getopt_long` reads them and
+before the toolkit sees any, once the own application library takes the
+hand-over to the first instance (uiapplication1); until then GLib reads
+the command line as above. The tree says `atomos-document-scanner
+[OPTION]...`: no option of the Document Scanner's own and no operand, so
+that every launch it takes is an activation, which shows the window;
+upstream's `--debug`, `--fix-pdf` and device operand are refused in GNU's
+words. `--help` is written from the tree, in English as every atomos
+command line's help (CLI-074); `--version` prints
+`atomos-document-scanner` and the version and exits 0; a word the tree
+does not take is refused on standard error in GNU's words, with status 2.
+Its unit tests read each word through it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken.
 
 ## 7. Tests
 

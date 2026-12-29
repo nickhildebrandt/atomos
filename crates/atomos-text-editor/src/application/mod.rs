@@ -59,6 +59,7 @@ pub static PROGRAM: Program = Program {
     close: "win.close-page-or-window",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_text_editor_model::command_line::COMMAND_LINE,
 };
 
 /// GNOME Text Editor 51.0's developers, designers and documenters, as its

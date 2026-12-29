@@ -53,6 +53,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_document_scanner_model::command_line::COMMAND_LINE,
 };
 
 /// Runs the Document Scanner with the process's arguments, and returns its
