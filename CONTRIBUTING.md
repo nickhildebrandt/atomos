@@ -8724,6 +8724,15 @@ Two rules govern them, and the second is the one that gets forgotten:
   and lines a later row of the roadmap is to cover, which its entry names,
   `open:` and the row (the central search's feed, whose mark of a whole file
   system only the image's root may make, M22.55).
+  A file is on one of these lists, but for a row of the machines' list
+  that names its lines, `lines: <a>-<b>,<c>` after its figure, which is 0
+  (Q-708, the coordinator's of 2026-12-29): it excuses those lines alone
+  below the release tier, the change's among them, and has each run by its
+  machines in it, one not run failing by its number; it stands beside its
+  file's row of the gaps, which then counts the lines outside it and falls
+  by the named lines in the same change -- a gap that still allows them is
+  refused, as is a named line the host's tests reach; a row of the whole
+  file and every exception stand alone.
   Where they are judged ([decision
   0358](docs/decisions/0358-what-stops-a-landing.md), the owner's of
   2026-12-25): a landing, stage 2, judges the lines its change adds or

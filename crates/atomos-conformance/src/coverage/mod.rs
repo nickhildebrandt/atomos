@@ -228,6 +228,12 @@ pub struct Machine {
     pub lines: u64,
     /// Whether its machines reach it by their timing: `varies:`.
     pub varies: bool,
+    /// The lines it names, where its `lines:` column narrows it to them
+    /// (Q-708, the coordinator's of 2026-12-29): those alone excused where
+    /// no machine runs, each to be run where the machines do, and its
+    /// file's other lines its gap's or held to 100 %; `None` for a row of
+    /// the whole file.
+    pub named: Option<BTreeSet<usize>>,
 }
 
 /// The three lists and the core, read.
@@ -302,11 +308,38 @@ impl Lists {
             }
         }
         for row in listed(tree, MACHINES, &mut wrong) {
-            let machine = Machine {
-                lines: row.figure.as_ref().map_or(0, |(_, lines)| *lines),
-                varies: row.keyed.iter().any(|keyed| keyed.starts_with("varies:")),
-            };
-            once(&mut lists.machines, MACHINES, &row, machine, &mut wrong);
+            let lines = row.figure.as_ref().map_or(0, |(_, lines)| *lines);
+            let named = row
+                .keyed
+                .iter()
+                .find_map(|keyed| keyed.strip_prefix("lines: "))
+                .map(|said| {
+                    numbers(said).ok_or_else(|| {
+                        format!(
+                            "{MACHINES}:{}: the row of {} names its lines wrongly: write \
+                             `lines: <a>-<b>,<c>`, each from one, a range rising",
+                            row.line, row.first
+                        )
+                    })
+                })
+                .transpose();
+            match named {
+                // A row of named lines leaves none of them to its machines.
+                Ok(Some(_)) if lines != 0 => wrong.push(format!(
+                    "{MACHINES}:{}: the row of {} names its lines and allows {lines} of them \
+                     short: a row of named lines has each run by its machines, its figure 0",
+                    row.line, row.first
+                )),
+                Ok(named) => {
+                    let machine = Machine {
+                        lines,
+                        varies: row.keyed.iter().any(|keyed| keyed.starts_with("varies:")),
+                        named,
+                    };
+                    once(&mut lists.machines, MACHINES, &row, machine, &mut wrong);
+                }
+                Err(said) => wrong.push(said),
+            }
         }
         lists.core = listed(tree, CORE, &mut wrong)
             .into_iter()
@@ -405,8 +438,9 @@ pub fn ranges(numbers: &BTreeSet<usize>) -> String {
 }
 
 /// The gaps' list as written from a measurement: its header, then a row
-/// for each file of `uncovered` short of a line and on neither other list
-/// nor in the core, keeping what `lists`' row of it said of its timing,
+/// for each file of `uncovered` short of a line, on no other list but a
+/// row of the machines' list that names its lines -- whose file `uncovered`
+/// counts short by the lines outside them -- nor in the core, keeping what `lists`' row of it said of its timing,
 /// its row and its grant -- and, for a file that varies, the larger of the
 /// lines measured and the lines its row allowed.
 #[must_use]
@@ -430,7 +464,10 @@ pub fn written_gaps(uncovered: &BTreeMap<String, u64>, lists: &Lists) -> String 
     for (path, lines) in uncovered {
         if *lines == 0
             || lists.exceptions.contains_key(path)
-            || lists.machines.contains_key(path)
+            || lists
+                .machines
+                .get(path)
+                .is_some_and(|machine| machine.named.is_none())
             || lists.core.contains(path)
         {
             continue;
