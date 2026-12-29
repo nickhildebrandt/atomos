@@ -185,6 +185,10 @@ atomos-ruleset = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }
+# A single virtual machine's settings, derived as the project is assembled
+# by the settings file's own crate, which the build binds the image by and
+# writes beside it (roadmap M11.8).
+atomos-settings = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

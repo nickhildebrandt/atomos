@@ -180,9 +180,10 @@ new image replaces the system, never the machine's bindings. An installer
 medium carries each machine's settings file, given to `atomos installer
 write --settings <machine>=<file>`, and atomos Setup installs the machine
 onto the disks that file names. A machine whose
-wiring is known before it is built -- a virtual machine, a test's machine --
-can have its settings written by hand and given to `atomos build
---settings`. `atomos validate --settings` reads such a file and refuses one
+wiring is known before it is built -- a test's machine -- can have its
+settings written by hand and given to `atomos build --settings`; a single
+virtual machine's are derived by its build, a card for each wired network
+its file binds to no socket, and written beside its image. `atomos validate --settings` reads such a file and refuses one
 that contradicts itself. It says what the file means rather than repeating what
 it says: the host name, each bond with its mode and its sockets, each
 network with the socket it is on, and each pool with its disks and whether
