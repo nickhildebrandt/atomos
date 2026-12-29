@@ -130,6 +130,9 @@ atomos-terminal-text = { workspace = true }
 # key and its value, by the one reader and writer of the workspace's
 # tables (decision 0200, roadmap M0.296).
 atomos-tsv = { workspace = true }
+# The site's address read by the one reader of URI references (RFC 3986):
+# its host, which the servers' files name, and its path, the site's root.
+atomos-uri = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }

@@ -30,6 +30,9 @@ version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 # The model held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
 atomos-json = { workspace = true }
+# A pinned file's address read by the one reader of URI references (RFC
+# 3986): an `https` URI of a host.
+atomos-uri = { workspace = true }
 # The pins, YAML as every file of the project is (decision 0070), read by
 # the project's reader (decision 0126).
 atomos-yaml = { workspace = true }

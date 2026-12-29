@@ -119,6 +119,28 @@ fn only_a_file_s_url_names_a_path() {
 }
 
 #[test]
+fn a_file_url_is_read_as_rfc_8089_reads_it() {
+    // Technique: equivalence partitioning over what RFC 8089 reads that
+    // the splitter before atomos-uri did not: `localhost`, which the URL
+    // standard makes the empty host, a URL without an authority and a
+    // scheme in capitals; another host as an IPv6 literal, read as one
+    // and refused as no host of this machine; a query and a fragment,
+    // which a path holds escaped; and a path that is no UTF-8. Oracle: RFC
+    // 8089 section 2 and Node.js's `fileURLToPath`.
+    for url in ["file://localhost/a.js", "file:/a.js", "FILE:///a.js"] {
+        assert_eq!(v8::path(url).as_deref(), Some("/a.js"), "{url}");
+    }
+    assert_eq!(v8::path("file://[::1]/a.js"), None, "another host");
+    assert_eq!(v8::path("file:///a.mjs?v=1"), None, "a query");
+    assert_eq!(v8::path("file:///a.js#x"), None, "a fragment");
+    assert_eq!(
+        v8::path("file:///a%3Fb%23c.js").as_deref(),
+        Some("/a?b#c.js")
+    );
+    assert_eq!(v8::path("file:///a%FF.js"), None, "no UTF-8");
+}
+
+#[test]
 fn offsets_count_utf_16_code_units_as_a_javascript_string_does() {
     // Technique: boundary values over characters of one, two and four
     // bytes of UTF-8 -- one and two UTF-16 code units -- before a range.

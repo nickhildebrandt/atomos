@@ -93,6 +93,11 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
         "https:///nic/update",
         "https://dyndns.example.net:0/nic/update",
         "dyndns.example.net",
+        // An IPv6 literal, read as one host, is no host a project names
+        // (Q-570); without its brackets, no host at all.
+        "https://[2001:db8::1]/nic/update",
+        "https://[2001:db8::1]:8443/nic/update",
+        "https://2001:db8::1/nic/update",
     ] {
         let refused = expect_invalid_on(
             UPLINK,
@@ -139,6 +144,11 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_853() {
         ("ns1.example.net:0", false),
         ("ns1.example.net:dns", false),
         ("https://ns1.example.net", false),
+        // An IPv6 literal is an address, read as one, never a name and a
+        // port split at its colons.
+        ("'[2001:db8::53]'", false),
+        ("'[2001:db8::53]:8853'", false),
+        ("'2001:db8::53'", false),
     ] {
         let body = dyndns(&RFC2136.replace("ns1.example.net\n", &format!("{server}\n")));
         if fine {
@@ -201,6 +211,17 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
         Some(("192.0.2.53".to_owned(), 8853))
     );
     assert_eq!(primary_at("ns1.example.net:0"), None);
+    // An IPv6 literal is read as one host, its colons no port's.
+    assert_eq!(
+        url_at("https://[2001:db8::1]:8443/nic/update"),
+        at("2001:db8::1", 8443, "/nic/update")
+    );
+    assert_eq!(url_at("https://2001:db8::1/nic/update"), None);
+    assert_eq!(
+        primary_at("[2001:db8::53]:8853"),
+        Some(("2001:db8::53".to_owned(), 8853))
+    );
+    assert_eq!(primary_at("2001:db8::53"), None);
 }
 
 #[test]

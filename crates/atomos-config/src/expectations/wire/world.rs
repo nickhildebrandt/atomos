@@ -162,23 +162,24 @@ impl Fed {
     /// one envelope of the world's list; the world asks no credentials.
     #[must_use]
     pub fn page(&self, key: &str) -> String {
+        // The collection's reader holds its URL to an `https` URI with a
+        // host, so its objects' page reads as one too: a collection that
+        // reads is served at that page's port and target, and none else.
         if let Some(collection) = self
             .collection
             .as_deref()
             .and_then(|url| atomos_feeds::collection::read(url).ok())
+            && let Some(page) = crate::schema::address::Page::read(&collection.objects(None))
         {
-            let objects = collection.objects(None);
-            let rest = objects.strip_prefix("https://").unwrap_or(&objects);
-            let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-            let port = authority.rsplit_once(':').map_or("443", |(_, port)| port);
+            let (port, path) = (page.site.port.to_string(), page.target);
             let mut out = String::new();
             line(
                 &mut out,
                 &[
                     "page",
                     collection.host(),
-                    port,
-                    path,
+                    &port,
+                    &path,
                     "200",
                     &super::super::world::listed(self.feed),
                 ],
@@ -889,8 +890,8 @@ fn pages_asked(out: &mut String, config: &Config) {
                 out,
                 Kind::Page,
                 &[
-                    host,
-                    port,
+                    &host,
+                    &port.to_string(),
                     &path,
                     &test.status_or_default().to_string(),
                     contains.map_or("", |text| text.value.as_str()),

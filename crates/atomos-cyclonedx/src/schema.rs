@@ -15,7 +15,7 @@ use std::fmt;
 
 use atomos_json::{Map, Number, Value};
 
-use crate::format::Format;
+use crate::format::{Format, Judged};
 use crate::pattern::{Pattern, Places};
 
 /// A JSON type, as `type` names it.
@@ -200,6 +200,27 @@ impl fmt::Display for Violation {
     }
 }
 
+/// A string a format did not judge: one whose host or port only
+/// atomos-uri's reader refuses, taken as text (the coordinator,
+/// 2026-12-29; `crate::format`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unjudged {
+    /// Where in the document, as a JSON pointer (RFC 6901).
+    pub instance: String,
+    /// What was not judged, and why, said for a person.
+    pub said: String,
+}
+
+/// A document checked: every violation, and every string a format took
+/// as text without judging it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// Every way the document breaks the schema.
+    pub violations: Vec<Violation>,
+    /// Every string not judged, once each, in the order of their places.
+    pub unjudged: Vec<Unjudged>,
+}
+
 /// The fewest steps a check may take, whatever the document's size. A
 /// step is a node of the schema visited, a comparison of two values
 /// (`enum`, `const`, and `uniqueItems`, whose items are compared after
@@ -254,14 +275,32 @@ impl Schema {
     /// [`Exhausted`] where the check takes more steps than the document's
     /// [`budget`].
     pub fn violations(&self, document: &Value) -> Result<Vec<Violation>, Exhausted> {
+        self.checked(document).map(|checked| checked.violations)
+    }
+
+    /// `document` checked: every way it breaks the schema, as
+    /// [`Schema::violations`] finds them, and every string a format took
+    /// as text without judging it.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] where the check takes more steps than the document's
+    /// [`budget`].
+    pub fn checked(&self, document: &Value) -> Result<Checked, Exhausted> {
         let steps = budget(document);
         let mut walk = Walk::new(self, steps);
-        let mut found = Vec::new();
-        walk.check(0, document, &mut String::new(), &mut found);
+        let mut violations = Vec::new();
+        walk.check(0, document, &mut String::new(), &mut violations);
         if walk.budget.spent {
             return Err(Exhausted { steps });
         }
-        Ok(found)
+        let mut unjudged = walk.unjudged;
+        unjudged.sort();
+        unjudged.dedup();
+        Ok(Checked {
+            violations,
+            unjudged,
+        })
     }
 }
 
@@ -316,6 +355,8 @@ struct Walk<'s> {
     /// combination (`anyOf`, `oneOf`, `not`, `if`), which asks only
     /// whether a schema holds.
     first: bool,
+    /// Every string a format did not judge, inside a combination too.
+    unjudged: Vec<Unjudged>,
 }
 
 impl<'s> Walk<'s> {
@@ -326,15 +367,16 @@ impl<'s> Walk<'s> {
             budget: Budget::with(steps),
             places: Places::new(),
             first: false,
+            unjudged: Vec::new(),
         }
     }
 
-    /// Whether `value` holds to node `node`: the walk stops at the first
-    /// violation, and says none.
-    fn holds(&mut self, node: usize, value: &Value) -> bool {
+    /// Whether `value`, at `instance`, holds to node `node`: the walk stops
+    /// at the first violation, and says none.
+    fn holds(&mut self, node: usize, value: &Value, instance: &str) -> bool {
         let outer = std::mem::replace(&mut self.first, true);
         let mut found = Vec::new();
-        self.check(node, value, &mut String::new(), &mut found);
+        self.check(node, value, &mut instance.to_owned(), &mut found);
         self.first = outer;
         found.is_empty()
     }
@@ -384,6 +426,8 @@ impl<'s> Walk<'s> {
                     let work = Work {
                         budget: &mut self.budget,
                         places: &mut self.places,
+                        unjudged: &mut self.unjudged,
+                        instance,
                     };
                     asserted(assertion, value, work, &mut violated);
                 }
@@ -416,7 +460,10 @@ impl<'s> Walk<'s> {
                     next.extend(targets.iter().map(|target| (*target, Step::Here)));
                 }
                 Check::AnyOf(targets) => {
-                    if !targets.iter().any(|target| self.holds(*target, value)) {
+                    if !targets
+                        .iter()
+                        .any(|target| self.holds(*target, value, instance))
+                    {
                         violated(
                             "anyOf",
                             format_args!(
@@ -430,7 +477,7 @@ impl<'s> Walk<'s> {
                 Check::OneOf(targets) => {
                     let holding = targets
                         .iter()
-                        .filter(|target| self.holds(**target, value))
+                        .filter(|target| self.holds(**target, value, instance))
                         .count();
                     if holding != 1 {
                         violated(
@@ -444,7 +491,7 @@ impl<'s> Walk<'s> {
                     }
                 }
                 Check::Not(target) => {
-                    if self.holds(*target, value) {
+                    if self.holds(*target, value, instance) {
                         violated(
                             "not",
                             format_args!("{} holds to a schema it must not", kind(value)),
@@ -456,7 +503,7 @@ impl<'s> Walk<'s> {
                     then,
                     otherwise,
                 } => {
-                    let branch = if self.holds(*condition, value) {
+                    let branch = if self.holds(*condition, value, instance) {
                         then
                     } else {
                         otherwise
@@ -504,6 +551,10 @@ struct Work<'w> {
     budget: &'w mut Budget,
     /// The pattern machine's places.
     places: &'w mut Places,
+    /// The strings a format did not judge.
+    unjudged: &'w mut Vec<Unjudged>,
+    /// Where the value is.
+    instance: &'w str,
 }
 
 /// Adds to `violated` each way `value` breaks `assertion`, its work taken
@@ -519,7 +570,12 @@ fn asserted(
     work: Work<'_>,
     violated: &mut dyn FnMut(&'static str, fmt::Arguments<'_>),
 ) {
-    let Work { budget, places } = work;
+    let Work {
+        budget,
+        places,
+        unjudged,
+        instance,
+    } = work;
     // A string's whole length, paid before it is read.
     let string = |budget: &mut Budget| match value {
         Value::String(text) => budget.take(count(text.len())).then_some(text),
@@ -620,10 +676,21 @@ fn asserted(
             }
         }
         Assertion::Format(format) => {
-            if let Some(text) = string(budget)
-                && !format.holds(text)
-            {
-                violated("format", format_args!("{value} is no {}", format.word()));
+            if let Some(text) = string(budget) {
+                match format.judged(text) {
+                    Judged::Holds => {}
+                    Judged::Fails => {
+                        violated("format", format_args!("{value} is no {}", format.word()));
+                    }
+                    Judged::Unjudged(why) => unjudged.push(Unjudged {
+                        instance: instance.to_owned(),
+                        said: format!(
+                            "{value} is taken as a {} and not judged: {}",
+                            format.word(),
+                            atomos_error::said(&why)
+                        ),
+                    }),
+                }
             }
         }
     }
@@ -919,7 +986,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let document = json!(vec![1; 1000]);
         let mut walk = Walk::new(&read, BUDGET);
-        assert!(!walk.holds(0, &document));
+        assert!(!walk.holds(0, &document, ""));
         let taken = BUDGET - walk.budget.left;
         assert!(taken < 5, "{taken} steps to the first violation");
         assert!(!walk.first, "the walk says every violation again after");

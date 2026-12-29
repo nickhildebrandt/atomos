@@ -1678,8 +1678,9 @@ mod tests {
     }
 
     // Requirement: a proxy that cannot be reached is named, its failure
-    // said, and asking again is not pointless; one whose name is no
-    // address is said as such; one out of time is the step's time.
+    // said, and asking again is not pointless; one out of time is the
+    // step's time. One whose name is no address is refused when it is
+    // read (proxy.rs).
     // Technique: partition of the ways a proxy is not reached. Oracle: the
     // failure said.
     #[test]
@@ -1728,12 +1729,6 @@ mod tests {
         named(refused, &proxy, "Connection refused");
         let late = asked(Box::new(Late), "http://proxy.test:3128");
         assert!(matches!(late, Failure::Late(Step::Resolve)), "{late:?}");
-        let unaddressed = asked(Box::new(Loopback), "http://proxy{test:3128");
-        let said = atomos_error::said(&unaddressed);
-        assert!(
-            said.contains("the proxy http://proxy{test:3128 is no address"),
-            "{said}"
-        );
     }
 
     // Requirement: a proxy's answer is read by the one reader of heads

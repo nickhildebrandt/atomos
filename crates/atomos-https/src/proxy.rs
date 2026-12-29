@@ -52,13 +52,14 @@
 //! goes around the proxy unless it is listed, where Go's spares both always.
 
 use std::fmt;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use atomos_http::{Limits, RequestLine, Response};
 use atomos_http_agent::{Failure, Forward};
 use atomos_ip_address::Prefix;
 use atomos_secret::Buffer;
+use atomos_uri::{Authority, Component, Fault, Host, Reference};
 
 /// A proxy: where it is, who it takes a request from, and what is not
 /// asked through it.
@@ -165,57 +166,43 @@ impl Exempt {
             return network(address, prefix)
                 .ok_or_else(|| Unreadable::Network { entry: written() });
         }
-        if let Some(inside) = lowered.strip_prefix('[') {
-            // An IPv6 address in brackets, with a port after it or not.
-            let (address, after) = inside
-                .split_once(']')
-                .ok_or_else(|| Unreadable::Bracketed { entry: written() })?;
-            let address: Ipv6Addr = address
-                .parse()
-                .map_err(|_| Unreadable::Bracketed { entry: written() })?;
-            let port = match after {
-                "" => None,
-                after => {
-                    let port = after
-                        .strip_prefix(':')
-                        .ok_or_else(|| Unreadable::Bracketed { entry: written() })?;
-                    Some(port_of(port).ok_or_else(|| Unreadable::Port { entry: written() })?)
-                }
-            };
-            return Ok(Self::Address {
-                address: IpAddr::V6(address),
-                port,
-            });
-        }
-        // An IPv6 address alone is all colons; a name or an IPv4 address
-        // has one before its port.
+        // An IPv6 address alone, which no_proxy's form takes without its
+        // brackets; any other entry is an authority, read by atomos-uri's
+        // one reader, a name with `.` or `*.` before it or not.
         if let Ok(address) = lowered.parse() {
             return Ok(Self::Address {
                 address,
                 port: None,
             });
         }
-        let (host, port) = match lowered.rsplit_once(':') {
-            Some((host, port)) => (
-                host,
-                Some(port_of(port).ok_or_else(|| Unreadable::Port { entry: written() })?),
-            ),
-            None => (lowered.as_str(), None),
-        };
-        if let Ok(address) = host.parse() {
-            return Ok(Self::Address { address, port });
-        }
-        let name = host
+        let authority = lowered
             .strip_prefix("*.")
-            .or_else(|| host.strip_prefix('.'))
-            .unwrap_or(host);
-        if !named(name) {
-            return Err(Unreadable::Name { entry: written() });
+            .or_else(|| lowered.strip_prefix('.'))
+            .unwrap_or(&lowered);
+        let read = Authority::read(authority).map_err(|error| match error.component() {
+            Component::Port => Unreadable::Port { entry: written() },
+            _ if authority.starts_with('[') => Unreadable::Bracketed { entry: written() },
+            _ => Unreadable::Name { entry: written() },
+        })?;
+        let port = match read.port() {
+            Some(0) => return Err(Unreadable::Port { entry: written() }),
+            port => port,
+        };
+        match (read.userinfo(), read.host()) {
+            (None, Some(Host::Name(name))) => Ok(Self::Name {
+                name: name.to_string(),
+                port,
+            }),
+            (None, Some(Host::V4(address))) => Ok(Self::Address {
+                address: IpAddr::V4(*address),
+                port,
+            }),
+            (None, Some(Host::V6(address))) => Ok(Self::Address {
+                address: IpAddr::V6(*address),
+                port,
+            }),
+            _ => Err(Unreadable::Name { entry: written() }),
         }
-        Ok(Self::Name {
-            name: name.to_owned(),
-            port,
-        })
     }
 
     /// Whether it spares `host` -- `address`, where the host is one -- on
@@ -239,18 +226,6 @@ impl Exempt {
     }
 }
 
-/// Whether `name` is a host's name: labels between dots, none empty, each
-/// of letters, digits, `-` and `_` -- the last, which DNS allows and
-/// RFC 952 does not, is a name an internal zone often has.
-fn named(name: &str) -> bool {
-    name.split('.').all(|label| {
-        !label.is_empty()
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    })
-}
-
 /// The number `text` writes in decimal digits and nothing else; none for
 /// any other text -- a sign included, which Rust's own reading takes.
 fn decimal(text: &str) -> Option<u64> {
@@ -258,13 +233,6 @@ fn decimal(text: &str) -> Option<u64> {
         return None;
     }
     text.parse().ok()
-}
-
-/// The port `text` names: a number from 1 to 65535, in digits alone.
-fn port_of(text: &str) -> Option<u16> {
-    decimal(text)
-        .and_then(|port| u16::try_from(port).ok())
-        .filter(|port| *port > 0)
 }
 
 /// The network `address/prefix` names in CIDR form: an address, and no
@@ -276,16 +244,22 @@ fn network(address: &str, prefix: &str) -> Option<Exempt> {
 }
 
 /// Why a proxy's address does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
-    /// Not `http://host:port`.
+    /// Not `http://host:port`: empty, white space or a control character
+    /// in it, no host, empty credentials, or a path after `http:` without
+    /// an authority.
     #[error("not `http://[user:password@]host[:port]`")]
     Form,
+    /// Its authority does not read by atomos-uri's one reader of an
+    /// address: a host, a port or credentials outside RFC 3986's grammar.
+    #[error("not `http://[user:password@]host[:port]`")]
+    Address(#[source] atomos_uri::Error),
     /// A scheme other than `http`: a proxy asked over TLS is one atomos
     /// does not speak.
     #[error("a proxy is asked over plain HTTP, `http://`; another scheme is not spoken")]
     Scheme,
-    /// A port that is no port.
+    /// Port 0, which no proxy listens on.
     #[error("a port that is not a number from 1 to 65535")]
     Port,
 }
@@ -332,6 +306,32 @@ pub enum Unreadable {
     },
 }
 
+/// The refusal of the proxy `text`, atomos-uri's `error` its cause. A text
+/// that names credentials -- an `@` in it -- may have its password read as
+/// a port or a host where the password holds a `/`, `?`, `#` or `@`
+/// unescaped: then the refusal names no text and no byte of it (the
+/// coordinator's ruling of 2026-12-28 00:32), but for faults that hold
+/// none.
+fn refused(text: &str, error: atomos_uri::Error) -> Malformed {
+    if !matches!(
+        error.component(),
+        Component::Userinfo | Component::Host | Component::Port
+    ) {
+        Malformed::Form
+    } else if !text.contains('@')
+        || matches!(
+            error.fault,
+            Fault::Credential | Fault::Escape(_) | Fault::Unclosed | Fault::EmptyLabel
+        )
+    {
+        Malformed::Address(error)
+    } else if matches!(error.fault, Fault::Port(_)) {
+        Malformed::Port
+    } else {
+        Malformed::Form
+    }
+}
+
 /// `text` percent-decoded by atomos's one decoder (RFC 3986 section 2.1,
 /// decision 0366), in secret memory: made as long as the text at once, so
 /// that nothing is copied as it is written.
@@ -339,7 +339,7 @@ pub enum Unreadable {
 /// # Errors
 ///
 /// [`Malformed::Form`] where a `%` is not followed by two hexadecimal
-/// digits.
+/// digits, which a user information atomos-uri has read holds none of.
 fn decoded(text: &str) -> Result<Buffer, Malformed> {
     let mut bytes = Buffer::with_capacity(text.len());
     atomos_uri::percent::read_each(text.as_bytes(), |byte| bytes.push(byte))
@@ -390,48 +390,42 @@ impl Proxy {
         {
             return Err(Malformed::Form);
         }
-        let rest = match text.split_once("://") {
-            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => rest,
-            Some(_) => return Err(Malformed::Scheme),
-            None => text,
+        // `http://host:port` reads as a URI with an authority; curl's and
+        // apt's `host:port`, which names no scheme, as an authority alone --
+        // never as a reference, whose path would hold a copy of a password
+        // written wrongly. The credentials are handed back apart from
+        // either, the part of `text` they are, copied by no reader.
+        let (authority, credentials) = if text.contains("://") {
+            let (reference, credentials) =
+                Reference::read_apart(text).map_err(|error| refused(text, error))?;
+            if reference.scheme().is_some_and(|scheme| scheme != "http") {
+                return Err(Malformed::Scheme);
+            }
+            (reference.authority().cloned(), credentials)
+        } else {
+            let (authority, credentials) =
+                Authority::read_apart(text).map_err(|error| refused(text, error))?;
+            (Some(authority), credentials)
         };
-        let authority = rest.split('/').next().unwrap_or(rest);
-        let (credentials, place) = match authority.rsplit_once('@') {
-            Some((credentials, place)) if !credentials.is_empty() => {
+        let authority = authority.ok_or(Malformed::Form)?;
+        let host = authority.host().ok_or(Malformed::Form)?;
+        let port = match authority.port() {
+            Some(0) => return Err(Malformed::Port),
+            port => port.unwrap_or(80),
+        };
+        let credentials = match credentials {
+            Some("") => return Err(Malformed::Form),
+            Some(credentials) => {
                 let decoded = decoded(credentials)?;
                 let encoded = atomos_cryptography::base64::encode(decoded.expose_secret());
                 // Copied into secret memory, and the text's buffer wiped.
                 let encoded = Buffer::from(encoded.into_bytes());
-                (Some(Arc::new(encoded)), place)
+                Some(Arc::new(encoded))
             }
-            Some(_) => return Err(Malformed::Form),
-            None => (None, authority),
+            None => None,
         };
-        // An IPv6 address is written in brackets, its colons its own
-        // (RFC 3986 section 3.2.2); a port follows the bracket.
-        let (host, port) = match place.strip_prefix('[') {
-            Some(inside) => {
-                let (address, after) = inside.split_once(']').ok_or(Malformed::Form)?;
-                let host = &place[..=address.len() + 1];
-                match after {
-                    "" => (host, None),
-                    _ => (host, Some(after.strip_prefix(':').ok_or(Malformed::Form)?)),
-                }
-            }
-            None => match place.rsplit_once(':') {
-                Some((host, port)) => (host, Some(port)),
-                None => (place, None),
-            },
-        };
-        let port = match port {
-            Some(port) => port_of(port).ok_or(Malformed::Port)?,
-            None => 80,
-        };
-        if host.is_empty() {
-            return Err(Malformed::Form);
-        }
         Ok(Self {
-            host: host.to_owned(),
+            host: host.to_string(),
             port,
             credentials,
             exempt: Vec::new(),
@@ -665,12 +659,6 @@ pub enum Unforwarded {
 /// person reads it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Untunnelled {
-    /// Its address names no place to connect to.
-    #[error("the proxy {proxy} is no address")]
-    Unaddressed {
-        /// The proxy.
-        proxy: String,
-    },
     /// `407`: it asks for credentials, or refused those it was given.
     #[error(
         "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
@@ -744,14 +732,13 @@ pub enum Untunnelled {
 
 impl Untunnelled {
     /// Whether the proxy would say the same to a tunnel asked for again: a
-    /// refusal of its own -- its address no address, a status of `4xx`,
+    /// refusal of its own -- a status of `4xx`,
     /// an answer that is no HTTP -- and not a status of `5xx`, the proxy
     /// failing to reach the target, or a connection it closed.
     #[must_use]
     pub fn lasting(&self) -> bool {
         match self {
-            Self::Unaddressed { .. }
-            | Self::Unauthorised { .. }
+            Self::Unauthorised { .. }
             | Self::Statusless { .. }
             | Self::Unanswered { .. }
             | Self::Framed { .. } => true,
@@ -764,6 +751,7 @@ impl Untunnelled {
 #[cfg(test)]
 mod tests {
     use atomos_http::{Head as _, Response};
+    use atomos_uri::{Component, Fault};
     use proptest::prelude::*;
 
     use super::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
@@ -823,20 +811,68 @@ mod tests {
         for (text, why) in [
             ("", Malformed::Form),
             ("http://", Malformed::Form),
+            // A reference that does not read for a fault outside its
+            // authority: a scheme, a path.
+            ("1ttp://proxy:1", Malformed::Form),
+            ("http://proxy:1/%zz", Malformed::Form),
             ("http://@proxy:1", Malformed::Form),
             ("http://pro xy:1", Malformed::Form),
             ("https://proxy:443", Malformed::Scheme),
             ("socks5://proxy:1080", Malformed::Scheme),
             ("proxy:0", Malformed::Port),
-            ("proxy:65536", Malformed::Port),
-            ("proxy:port", Malformed::Port),
-            ("proxy:+3128", Malformed::Port),
-            ("http://[::1", Malformed::Form),
-            ("http://[::1]3128", Malformed::Form),
-            ("http://[::1]:", Malformed::Port),
         ] {
             assert_eq!(Proxy::read(text), Err(why), "{text:?}");
         }
+        // What atomos-uri's reader refuses is refused with its cause.
+        for (text, fault) in [
+            ("proxy:65536", Fault::Port("65536".to_owned())),
+            ("proxy:port", Fault::Port("port".to_owned())),
+            ("proxy:+3128", Fault::Port("+3128".to_owned())),
+            ("http://[::1", Fault::Unclosed),
+            ("http://[::1]3128", Fault::AfterLiteral(b'3')),
+            ("http://::1:3128", Fault::Unbracketed("::1:3128".to_owned())),
+            ("::1:3128", Fault::Unbracketed("::1:3128".to_owned())),
+            ("http://127.1:3128", Fault::Numeric("127.1".to_owned())),
+            ("http://proxy{test:3128", Fault::LabelByte(b'{')),
+            // A text without `://` names no scheme: `http:/proxy` is the
+            // host `http` at a port that is none.
+            ("http:/proxy", Fault::Port("/proxy".to_owned())),
+            // A byte the credentials do not take is refused, never shown.
+            ("http://us^er:pw@proxy", Fault::Credential),
+            ("us^er:pw@proxy:3128", Fault::Credential),
+        ] {
+            let Err(Malformed::Address(error)) = Proxy::read(text) else {
+                panic!("{text:?} is not refused by the reader");
+            };
+            assert_eq!(error.fault, fault, "{text:?}");
+        }
+        // A password holding a `/`, `?`, `#` or `@` unescaped is read as a
+        // port or a host: the refusal names no text of it (the
+        // coordinator's ruling of 2026-12-28 00:32).
+        let credential = |offset| {
+            Malformed::Address(atomos_uri::Error {
+                fault: Fault::Credential,
+                offset,
+            })
+        };
+        for (text, why) in [
+            ("http://user:zq9#x@proxy:3128", Malformed::Port),
+            ("http://user:zq9/x@proxy:3128", Malformed::Port),
+            ("http://user:zq9?x@proxy:3128", Malformed::Port),
+            ("user:zq9/x@proxy:3128", credential(8)),
+            ("http://zq9{x@proxy:3128", credential(10)),
+            ("http://user@zq9(x@proxy:3128", Malformed::Form),
+        ] {
+            let refused = Proxy::read(text).expect_err("refused");
+            let said = atomos_error::said(&refused);
+            assert!(!said.contains("zq9"), "{said}");
+            assert_eq!(refused, why, "{text:?}");
+        }
+        // An empty port is none (RFC 3986 section 3.2.3): HTTP's own.
+        assert_eq!(
+            Proxy::read("http://[::1]:").expect("reads").address(),
+            ("[::1]", 80)
+        );
         assert!(Malformed::Scheme.to_string().contains("plain HTTP"));
     }
 
@@ -890,7 +926,10 @@ mod tests {
             "http://user:p%+1@proxy",
             "http://user:p%%40@proxy",
         ] {
-            assert_eq!(Proxy::read(text), Err(Malformed::Form), "{text:?}");
+            let Err(Malformed::Address(error)) = Proxy::read(text) else {
+                panic!("{text:?} reads");
+            };
+            assert_eq!(error.fault, Fault::Escape(Component::Userinfo), "{text:?}");
         }
     }
 
@@ -1003,7 +1042,6 @@ mod tests {
             ("*.", "Name"),
             ("..example", "Name"),
             ("example..com", "Name"),
-            ("example.com.", "Name"),
             ("*example.com", "Name"),
             ("mirror.local:8080:", "Port"),
             ("mir ror", "Name"),
@@ -1015,6 +1053,8 @@ mod tests {
                 .expect_err("refused");
             assert_eq!(refused, refusal(why, entry.to_owned()), "{entry:?}");
         }
+        // A name's one trailing dot is dropped, as atomos-uri reads a host.
+        assert!(!sparing("example.com.").takes("example.com", 443));
         let said = Proxy::read("proxy")
             .expect("reads")
             .sparing("10.0.0.0/33")
@@ -1254,10 +1294,6 @@ mod tests {
             assert!(Response::read(head, &Proxy::ANSWER).is_err(), "{head:?}");
         }
         for said in [
-            Untunnelled::Unaddressed {
-                proxy: "http://p:1".to_owned(),
-            }
-            .to_string(),
             Untunnelled::Statusless {
                 proxy: "http://p:1".to_owned(),
                 why: atomos_http::Error::Large { most: 16 },
@@ -1282,7 +1318,6 @@ mod tests {
         let proxy = || "http://p:1".to_owned();
         let line = || "HTTP/1.1".to_owned();
         for lasting in [
-            Untunnelled::Unaddressed { proxy: proxy() },
             Untunnelled::Unauthorised {
                 proxy: proxy(),
                 line: line(),
@@ -1328,6 +1363,19 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a variable holds, it reads or is refused, and what
         /// reads has a host and a port.
+        #[test]
+        fn a_refused_proxy_never_says_its_password(
+            password in "[BCDFGJKLMNPQRSVWXZ]{4}[/?#@\\[\\]:{}%^|!$&'()*+,;=]{0,2}[BCDFGJKLMNPQRSVWXZ]{4}",
+            scheme in "(http://)?",
+            port in "(:[0-9a-z]{0,6})?",
+        ) {
+            let text = format!("{scheme}user:{password}@proxy{port}");
+            if let Err(refused) = Proxy::read(&text) {
+                let said = atomos_error::said(&refused);
+                prop_assert!(!said.contains(&password[..4]) && !said.contains(&password[password.len() - 4..]), "{said}");
+            }
+        }
+
         #[test]
         fn anything_reads_or_is_refused(text in ".{0,60}") {
             if let Ok(proxy) = Proxy::read(&text) {

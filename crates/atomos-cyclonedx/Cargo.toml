@@ -17,10 +17,13 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# A `uri` not judged, said with atomos-uri's refusal whole (§5d rule 39).
+atomos-error = { workspace = true }
 # The documents a schema and a bill are, as atomos-engine writes them.
 atomos-json = { workspace = true }
 # A reference's fragment percent-decoded by the one decoder (decision
-# 0366).
+# 0366), and a string of the `uri` format read by the one reader of URI
+# references (RFC 3986).
 atomos-uri = { workspace = true }
 # The one calendar (decision 0107): a `date` or `date-time` is a day it
 # has, with no month table here.
@@ -31,8 +34,6 @@ thiserror = { workspace = true }
 # The SHA-256 the schema's and the examples' pins are taken with (decision
 # 0074).
 atomos-cryptography = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

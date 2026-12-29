@@ -18,6 +18,9 @@ kind = "own"
 # A refusal of atomos-json said whole, every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 atomos-json = { workspace = true }
+# A script's `file` URI read by the one reader of them (RFC 8089, decision
+# 0366).
+atomos-uri = { workspace = true }
 # Cobertura's attribute values and text escaped as the one XML reader of
 # atomos reads them back.
 atomos-xml = { workspace = true }

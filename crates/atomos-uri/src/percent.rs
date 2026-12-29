@@ -154,10 +154,16 @@ fn digit(byte: u8) -> Option<u8> {
 }
 
 /// `bytes` with every byte outside `bare` written as `%` and two
-/// upper-case hexadecimal digits.
+/// upper-case hexadecimal digits: made at its length at once, so that a
+/// secret written -- a key in a query -- leaves no copy behind where the
+/// text grew.
 #[must_use]
 pub fn write(bytes: &[u8], bare: Bare) -> String {
-    let mut written = String::with_capacity(bytes.len());
+    let length = bytes
+        .iter()
+        .map(|&byte| if bare.contains(byte) { 1 } else { 3 })
+        .sum();
+    let mut written = String::with_capacity(length);
     for &byte in bytes {
         if bare.contains(byte) {
             written.push(char::from(byte));
@@ -247,6 +253,9 @@ mod tests {
             assert_eq!(write(&[byte], Bare::NONE), format!("%{byte:02X}"));
         }
         assert_eq!(write(b"a/b c", UNRESERVED.with(b"/")), "a/b%20c");
+        // Made at its length at once: never grown.
+        let written = write(b"a b&c", UNRESERVED);
+        assert_eq!((written.len(), written.capacity()), (9, 9));
     }
 
     /// Verifies: REQ-FORMAT-245. Technique: exhaustive, every byte.

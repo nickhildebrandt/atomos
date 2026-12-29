@@ -44,7 +44,7 @@ use crate::response::phrase;
 use crate::{Error, Fields, Head, Invalid, MessageLimits, Request, Response};
 
 /// Why a server refuses a request, and so answers it and closes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
     /// Its request line is longer than the limit (RFC 9112 section 3).
     #[error("the request line is longer than {most} bytes")]

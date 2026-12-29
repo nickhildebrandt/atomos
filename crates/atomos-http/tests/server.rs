@@ -1596,7 +1596,10 @@ fn hyper_s_host_and_form_rules_are_held_strictly_by_the_server() {
         (
             "H-51",
             b"GET / HTTP/1.1\r\nHost: a b\r\n\r\n".to_vec(),
-            hostless(Hostless::Malformed),
+            hostless(Hostless::Malformed(atomos_uri::Error {
+                fault: atomos_uri::Fault::LabelByte(b' '),
+                offset: 1,
+            })),
         ),
         (
             "H-51",
@@ -2025,7 +2028,13 @@ fn connect_takes_the_authority_form_with_its_port_and_nothing_else_does() {
         ("a.test", Hostless::Form),
         ("a.test:", Hostless::Form),
         ("/a.test:443", Hostless::Form),
-        ("http://a.test:443/", Hostless::Malformed),
+        (
+            "http://a.test:443/",
+            Hostless::Malformed(atomos_uri::Error {
+                fault: atomos_uri::Fault::Port("//a.test:443/".to_owned()),
+                offset: 5,
+            }),
+        ),
         ("u@a.test:443", Hostless::Userinfo),
     ] {
         let input = format!("CONNECT {target} HTTP/1.1\r\nHost: a.test\r\n\r\n");
