@@ -5,7 +5,7 @@
 //! detail ([`Session::set_debug_detail`]), its summaries kept until the loop takes them, and each recorded in the journal as an
 //! entry of the catalogue's `frames-attributed`.
 
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, Entry, FieldName};
 use atomos_journal::message::compositor::{COMPOSITOR_FRAME_ATTRIBUTION, FRAMES_ATTRIBUTED};
 use atomos_journal::{Journal, Priority};
 
@@ -19,7 +19,7 @@ impl<S: Screen> Session<S> {
     pub fn set_attributing(&mut self, on: bool) {
         self.attributed.extend(self.desktop.set_attributing(on));
         let now = if on { "on" } else { "off" };
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_FRAME_ATTRIBUTION,
             format!("the attribution of frames to whom they are for is {now}"),

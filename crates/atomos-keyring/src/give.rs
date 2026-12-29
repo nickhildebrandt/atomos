@@ -118,7 +118,7 @@ fn serve_from<S>(
         SOCKET,
         answer,
         pause,
-        |priority, message, line| journal.borrow_mut().say(priority, message, line),
+        &mut crate::Shared(journal),
     );
 }
 

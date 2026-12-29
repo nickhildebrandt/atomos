@@ -30,6 +30,9 @@ pub struct Recorded {
     /// The line of the source that said it, where its place names one: a
     /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
+    /// The file of the source that said it, beside [`Recorded::line`]: the
+    /// two the journal counts a line's share by, with its column.
+    pub file: Option<String>,
     /// Whether it is an audit record ([`Entry::audited`]), which no limit
     /// leaves out.
     pub audit: bool,
@@ -37,8 +40,8 @@ pub struct Recorded {
 
 impl From<&Entry<'_>> for Recorded {
     /// `entry`, as a recording keeps it: its priority, its message, its
-    /// text, its fields of its own, its line and whether it is an audit
-    /// record -- not its file.
+    /// text, its fields of its own, its file and line and whether it is an
+    /// audit record.
     fn from(entry: &Entry<'_>) -> Self {
         Self {
             priority: entry.priority,
@@ -50,6 +53,7 @@ impl From<&Entry<'_>> for Recorded {
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
             line: entry.place.line(),
+            file: entry.place.file().map(str::to_owned),
             audit: entry.audit,
         }
     }
@@ -153,6 +157,7 @@ mod tests {
                 text: "3".to_owned(),
                 fields: vec![("UNIT".to_owned(), "a.service".to_owned())],
                 line: Some(first),
+                file: Some(file!().to_owned()),
                 audit: false,
             }
         );
@@ -197,6 +202,7 @@ mod tests {
                 text: "5".to_owned(),
                 fields: Vec::new(),
                 line: Some(line),
+                file: Some(file!().to_owned()),
                 audit: false,
             }))
         );

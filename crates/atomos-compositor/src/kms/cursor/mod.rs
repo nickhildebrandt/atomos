@@ -65,6 +65,7 @@ pub mod plan;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
 };
@@ -765,14 +766,15 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                 )
             }
         };
-        self.said
-            .push((Priority::Info, &COMPOSITOR_POINTER_PLANES, line));
+        let said = Deferred::new(Priority::Info, &COMPOSITOR_POINTER_PLANES, line);
+        self.said.push(said);
     }
 
     /// The planes given up for the rest of the session, `what` failed
     /// with `error`, which is said the first time: the pointer is drawn
     /// into the frames, and each plane is turned off with its head's next
     /// commit, none waiting for a point before the latch.
+    #[track_caller]
     pub(super) fn give_up_cursor(&mut self, what: &str, error: &dyn std::error::Error) {
         for running in &mut self.heads {
             if let Some(cursor) = &mut running.cursor {
@@ -782,7 +784,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         if std::mem::replace(&mut self.pointer.given_up, true) {
             return;
         }
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_POINTER_PLANES_GIVEN_UP,
             format!(
@@ -794,6 +796,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
 
     /// [`Kms::give_up_cursor`], with `cursor`, carried out of its head
     /// for a commit, given up too.
+    #[track_caller]
     fn give_up_carried(
         &mut self,
         cursor: &mut Plane<C>,
@@ -1297,7 +1300,7 @@ mod tests {
     fn said(kms: &Screen) -> Vec<(Priority, &'static str, String)> {
         kms.said
             .iter()
-            .map(|(priority, message, text)| (*priority, message.name, text.clone()))
+            .map(|line| (line.priority, line.identity.name, line.text.clone()))
             .collect()
     }
 

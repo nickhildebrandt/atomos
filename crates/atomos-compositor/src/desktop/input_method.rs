@@ -82,6 +82,7 @@
 //!   takes the keyboard or the layout changes.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_INPUT_METHOD_BACK, COMPOSITOR_INPUT_METHOD_LATE,
     COMPOSITOR_INPUT_METHOD_PASSED_OVER, COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
@@ -491,7 +492,7 @@ impl Desktop {
         }
         self.input_method_watch.standing = Standing::Answering;
         self.input_method_watch.missed = 0;
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_INPUT_METHOD_BACK,
             format!(
@@ -587,7 +588,7 @@ impl Desktop {
         let bound_ms = INPUT_METHOD_ANSWER_BOUND_US / 1000;
         if self.input_method_watch.missed >= INPUT_METHOD_MISSES_PASSED_OVER {
             self.input_method_watch.standing = Standing::PassedOver;
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_INPUT_METHOD_PASSED_OVER,
                 format!(
@@ -595,7 +596,7 @@ impl Desktop {
                 ),
             ));
         } else if first_of_run {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_INPUT_METHOD_LATE,
                 format!(
@@ -738,7 +739,7 @@ impl VirtualKeyboardHandler for Desktop {
     }
 
     fn keymap_refused(&mut self) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
             "a virtual keyboard named a keymap that is not the seat's, and types nothing"

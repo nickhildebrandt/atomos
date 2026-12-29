@@ -27,6 +27,29 @@ messages! {
         finding: None,
     };
 
+    /// A line of a program's source said its share of the interval, and
+    /// what it says until the interval ends is left out and counted:
+    /// [`crate::limit`]. Said once an interval, at the first entry left out,
+    /// so that the journal holds that the line is being left out even where
+    /// the program ends before its count is said.
+    SHARE_REACHED = Message {
+        id: 0x3b6b_3984_c5b7_b94b_e430_bea9_057a_9e6a,
+        name: "share-reached",
+        subject: "A line of the program's source said its share",
+        explanation: "One line of the program's source said as many entries \
+                      within the interval as the journal takes from it. What it \
+                      says until the interval ends is left out and counted; the \
+                      entry names the line and how long the interval still \
+                      runs, and the count follows as entries-left-out once the \
+                      interval is over or the program ends in order. A program \
+                      that is killed before then says no count. Every other \
+                      line of the program goes on being heard.",
+        remedy: "Read the entries of the same program just before this one: the \
+                 first of the run says what failed. Mend that cause; the entries \
+                 stop by themselves.",
+        finding: None,
+    };
+
     /// A serving loop could not accept a connection, at the first, second,
     /// fourth failure in a row and on: `atomos_serving::accepting`.
     CONNECTION_NOT_ACCEPTED = Message {

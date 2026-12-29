@@ -18,6 +18,7 @@
 //! where it comes back.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_BAR_LATE;
 use atomos_wayland_server::ObjectId;
 
@@ -64,7 +65,7 @@ impl Desktop {
         if self.bar.awaited_until.is_none_or(|until| until > now_us) {
             return false;
         }
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_BAR_LATE,
             format!(

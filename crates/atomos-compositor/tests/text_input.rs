@@ -43,6 +43,7 @@ use common::input_method::{
     Answering, CATCH_UP, Deactivated, J, JAPANESE, Running, Told, started_answering,
 };
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat_with, system_bus};
+use common::said::Parts as _;
 use common::world::{Guest, World, id};
 
 /// The longest a test waits for the input method's thread.
@@ -813,6 +814,7 @@ fn watchdog_warnings(typing: &mut Typing) -> Vec<String> {
         .world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, _, _)| *priority == Priority::Warning)
         .map(|(_, _, line)| line)
@@ -1013,7 +1015,7 @@ fn an_input_method_that_misses_three_keys_in_a_row_is_passed_over_until_a_field_
     typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
     typing.told.clear();
     typing.activated();
-    let said = typing.world.session.take_said();
+    let said = typing.world.session.take_said().parts();
     assert!(
         said.iter()
             .any(|(priority, _, line)| *priority == Priority::Info
@@ -1407,7 +1409,7 @@ fn an_input_method_passed_over_takes_keys_again_where_it_answers_late() {
         && start.elapsed() < PATIENCE
     {
         typing.settle();
-        said.extend(typing.world.session.take_said());
+        said.extend(typing.world.session.take_said().parts());
     }
     assert!(
         said.iter()
@@ -1449,7 +1451,7 @@ fn an_input_method_passed_over_takes_keys_again_where_it_takes_the_keyboard_anew
         && start.elapsed() < PATIENCE
     {
         typing.settle();
-        said.extend(typing.world.session.take_said());
+        said.extend(typing.world.session.take_said().parts());
     }
     assert!(
         said.iter()
@@ -1559,6 +1561,7 @@ fn a_press_the_input_method_holds_where_its_field_goes_is_typed_nowhere() {
             .world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(priority, _, _)| *priority == Priority::Warning)
     );
@@ -1606,6 +1609,7 @@ fn a_key_the_input_method_typed_back_and_hangs_on_goes_up_for_the_field_at_its_b
             .world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(priority, _, _)| *priority == Priority::Warning)
     );
@@ -1724,7 +1728,7 @@ fn no_key_s_text_stands_in_the_desktop_s_debug_or_in_what_the_session_says() {
     for text in ["q", "a", "e", "\u{e6}"] {
         assert!(!holds_text(&shown, text), "{text:?} in the desktop's Debug");
     }
-    for (priority, _, line) in typing.world.session.take_said() {
+    for (priority, _, line) in typing.world.session.take_said().parts() {
         for text in ["q", "a", "e", "\u{e6}"] {
             assert!(
                 !holds_text(&line, text),

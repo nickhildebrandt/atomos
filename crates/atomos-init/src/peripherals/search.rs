@@ -23,6 +23,7 @@ use atomos_journal::Priority;
 use super::bus::{Bus, Interface};
 use super::drivers::{Families, Family};
 use super::{Facts, HUB, MASS_STORAGE, Origin, State, Verdict, decide};
+use crate::Logged;
 
 /// The search for the system, and what it admitted that could carry a
 /// disk: storage, and a hub another driver would also take -- the kernel
@@ -52,7 +53,7 @@ impl Search {
     /// Every device the kernel holds configured and every hub, storage and
     /// input interface of one admitted; nothing where the kernel holds
     /// nothing. What is to be said of it, each line with its priority.
-    pub fn admit(&mut self) -> Vec<(Priority, String)> {
+    pub fn admit(&mut self) -> Vec<Logged> {
         if !self.bus.holding() {
             return Vec::new();
         }
@@ -68,7 +69,7 @@ impl Search {
                 Ok(()) => "every USB device is admitted".to_owned(),
                 Err(error) => format!("opening every gate failed as well: {}", said(&error)),
             };
-            return vec![(
+            return vec![Logged::new(
                 Priority::Critical,
                 format!(
                     "a USB controller's interfaces could not be held, so no USB device can be \
@@ -103,7 +104,7 @@ impl Search {
                 match self.bus.admit(&interface) {
                     Ok(()) if !disk => {}
                     Ok(()) => {
-                        said.push((
+                        said.push(Logged::new(
                             Priority::Info,
                             format!(
                                 "the USB interface {} is admitted to look for the system on",
@@ -112,7 +113,7 @@ impl Search {
                         ));
                         self.admitted.push(interface);
                     }
-                    Err(error) => said.push((
+                    Err(error) => said.push(Logged::new(
                         Priority::Warning,
                         format!(
                             "the USB interface {} could not be admitted: {}",
@@ -129,14 +130,14 @@ impl Search {
     /// Every storage interface admitted for the search withdrawn but the one
     /// that carries `system`, the device of the partition the system was
     /// found on. What is to be said of it.
-    pub fn withdraw_all_but(&mut self, system: &Path) -> Vec<(Priority, String)> {
+    pub fn withdraw_all_but(&mut self, system: &Path) -> Vec<Logged> {
         let name = system.file_name().unwrap_or_default();
         let link = self.sys.join("class/block").join(name);
         let place = match std::fs::read_link(&link) {
             Ok(place) => place.to_string_lossy().into_owned(),
             Err(error) => {
                 self.admitted.clear();
-                return vec![(
+                return vec![Logged::new(
                     Priority::Warning,
                     format!(
                         "the disk of the system cannot be told among the USB storage admitted to \
@@ -151,7 +152,7 @@ impl Search {
             .drain(..)
             .filter(|interface| !carries(interface, &place))
             .map(|interface| match interface.withdraw() {
-                Ok(()) => (
+                Ok(()) => Logged::new(
                     Priority::Notice,
                     format!(
                         "the USB interface {} holds no system and waits without a driver, as \
@@ -159,7 +160,7 @@ impl Search {
                         interface.name()
                     ),
                 ),
-                Err(error) => (
+                Err(error) => Logged::new(
                     Priority::Warning,
                     format!(
                         "the USB interface {} holds no system and could not be held again: {}",
@@ -302,19 +303,21 @@ mod tests {
         let mut search = a_search(sys.path());
         let said = search.admit();
         assert_eq!(
-            said,
+            said.iter()
+                .map(|line| (line.priority, line.text.as_str()))
+                .collect::<Vec<_>>(),
             [
                 (
                     Priority::Info,
-                    "the USB interface 1-1:1.0 is admitted to look for the system on".to_owned()
+                    "the USB interface 1-1:1.0 is admitted to look for the system on"
                 ),
                 (
                     Priority::Info,
-                    "the USB interface 1-2:1.0 is admitted to look for the system on".to_owned()
+                    "the USB interface 1-2:1.0 is admitted to look for the system on"
                 ),
                 (
                     Priority::Info,
-                    "the USB interface 1-6:1.0 is admitted to look for the system on".to_owned()
+                    "the USB interface 1-6:1.0 is admitted to look for the system on"
                 ),
             ]
         );
@@ -329,7 +332,9 @@ mod tests {
         assert_eq!(search.admit(), []);
         let said = search.withdraw_all_but(Path::new("/dev/sda3"));
         assert_eq!(
-            said,
+            said.into_iter()
+                .map(|line| (line.priority, line.text))
+                .collect::<Vec<_>>(),
             ["1-2:1.0", "1-6:1.0"].map(|name| (
                 Priority::Notice,
                 format!(
@@ -396,9 +401,9 @@ mod tests {
             .expect("write-only");
         let said = a_search(sys.path()).admit();
         assert_eq!(said.len(), 1);
-        assert_eq!(said[0].0, Priority::Critical);
+        assert_eq!(said[0].priority, Priority::Critical);
         assert!(
-            said[0].1.contains("every USB device is admitted"),
+            said[0].text.contains("every USB device is admitted"),
             "{said:?}"
         );
         assert_eq!(switch(sys.path(), "1-5:1.0"), "1");
@@ -412,16 +417,16 @@ mod tests {
         let mut search = a_search(sys.path());
         let said = search.admit();
         assert_eq!(said.len(), 1);
-        assert_eq!(said[0].0, Priority::Critical);
+        assert_eq!(said[0].priority, Priority::Critical);
         assert!(
             said[0]
-                .1
+                .text
                 .starts_with("a USB controller's interfaces could not be held")
         );
         // The controller's own switch is gone, so opening it fails as well;
         // every other gate is opened all the same.
         assert!(
-            said[0].1.contains("opening every gate failed as well"),
+            said[0].text.contains("opening every gate failed as well"),
             "{said:?}"
         );
         assert_eq!(switch(sys.path(), "1-3:1.0"), "1");
@@ -451,8 +456,7 @@ mod tests {
         let mut search = a_search(sys.path());
         let said = search.admit();
         assert!(
-            said.iter()
-                .all(|(priority, _)| *priority == Priority::Warning),
+            said.iter().all(|line| line.priority == Priority::Warning),
             "{said:?}"
         );
         assert_eq!(said.len(), 5);
@@ -467,14 +471,14 @@ mod tests {
         std::fs::create_dir(&switch).expect("a directory");
         let said = search.withdraw_all_but(Path::new("/dev/sda3"));
         assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
+        assert_eq!(said[0].priority, Priority::Warning);
         assert!(
-            said[0].1.starts_with(
+            said[0].text.starts_with(
                 "the USB interface 1-2:1.0 holds no system and could not be held again"
             ),
             "{said:?}"
         );
-        assert_eq!(said[1].0, Priority::Notice);
+        assert_eq!(said[1].priority, Priority::Notice);
     }
 
     /// Verifies: REQ-PERIPHERAL-15. Technique: fault-injection. Oracle: specification.
@@ -488,8 +492,8 @@ mod tests {
         search.admit();
         let said = search.withdraw_all_but(Path::new("/dev/sdb1"));
         assert_eq!(said.len(), 1);
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(said[0].1.ends_with("none is held again"), "{said:?}");
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(said[0].text.ends_with("none is held again"), "{said:?}");
         assert_eq!(switch(sys.path(), "1-1:1.0"), "1");
         assert_eq!(switch(sys.path(), "1-2:1.0"), "1");
         assert_eq!(search.withdraw_all_but(Path::new("/dev/sda3")), []);
@@ -515,10 +519,12 @@ mod tests {
         assert_eq!(switch(sys.path(), "1-2:1.0"), "0");
         assert_eq!(switch(sys.path(), "1-3:1.0"), "1");
         assert_eq!(
-            said,
+            said.iter()
+                .map(|line| (line.priority, line.text.as_str()))
+                .collect::<Vec<_>>(),
             [(
                 Priority::Info,
-                "the USB interface 1-6:1.0 is admitted to look for the system on".to_owned()
+                "the USB interface 1-6:1.0 is admitted to look for the system on"
             )]
         );
     }

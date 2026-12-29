@@ -41,12 +41,12 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_event_loop::{EventLoop, Stop, TimeoutAction, Timer};
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::{Deferred, Entry};
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
     KEYRING_PASSPHRASE_REFUSED,
 };
-use atomos_journal::{Journal, Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::{EarlyKey, UnlockKey, Vault};
@@ -243,7 +243,7 @@ pub fn serve(
                     }
                     // Closed with nothing written: nothing given, never
                     // somebody else's.
-                    Err(why) => held.saying.push(Saying::Said((
+                    Err(why) => held.saying.push(Saying::Said(Deferred::new(
                         Priority::Warning,
                         &KEYRING_EARLY_REFUSED,
                         format!("nothing was given: {}", atomos_error::said(&why)),
@@ -289,7 +289,7 @@ enum Saying {
     /// What was given, an audit record.
     Given(String),
     /// Any other line.
-    Said(Said),
+    Said(Deferred),
 }
 
 impl Held {
@@ -299,7 +299,7 @@ impl Held {
             match saying {
                 Saying::Given(said) => journal
                     .record(&Entry::new(Priority::Info, &KEYRING_EARLY_GIVEN, &said).audited()),
-                Saying::Said((priority, message, line)) => journal.say(priority, message, line),
+                Saying::Said(line) => journal.record(&line.entry()),
             }
         }
     }
@@ -321,7 +321,7 @@ fn passed(stop: Stop) -> impl FnMut(Instant, &mut Held) -> TimeoutAction {
             } else {
                 HELD_FOR_THE_KEYRING
             };
-            held.saying.push(Saying::Said((
+            held.saying.push(Saying::Said(Deferred::new(
                 Priority::Warning,
                 &KEYRING_EARLY_NOT_ASKED_FOR,
                 format!(

@@ -62,6 +62,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::{ENGINE_ENDED, ENGINE_SERVES_AGAIN};
 use atomos_netlink::route::Observed;
 use atomos_network_plan::InterfaceName;
@@ -309,8 +310,8 @@ pub struct Heard {
     /// The facts its engines told, and those their ends took away.
     pub facts: Vec<Fact>,
     /// What the journal is to hear, each line with its priority and
-    /// message.
-    pub said: Vec<atomos_journal::Said>,
+    /// message, from the place that made it.
+    pub said: Vec<Deferred>,
 }
 
 /// The engines of a machine's links.
@@ -439,7 +440,7 @@ impl Engines {
                     Ok(()) => {
                         if serving.answered && hosted.said {
                             hosted.said = false;
-                            heard.said.push((
+                            heard.said.push(Deferred::new(
                                 Priority::Notice,
                                 &ENGINE_SERVES_AGAIN,
                                 format!("the engine of {link} serves again"),
@@ -548,7 +549,7 @@ fn ended(link: &InterfaceName, hosted: &mut Hosted, now: Instant, end: &End, hea
     }
     if !hosted.said {
         hosted.said = true;
-        heard.said.push((
+        heard.said.push(Deferred::new(
             Priority::Warning,
             &ENGINE_ENDED,
             format!(

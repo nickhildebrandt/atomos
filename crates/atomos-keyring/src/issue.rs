@@ -22,13 +22,14 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::SystemTime;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_WRITE_UNFINISHED, KEYRING_INTERMEDIATE_ISSUED,
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_PAIR_CERTIFICATE_NONE, KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
-use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
@@ -179,28 +180,29 @@ pub fn issued(
 /// CA's, where it does not issue, given to nobody while each pair member's
 /// certificate is issued all the same -- and kept in `kept` once it is, or,
 /// where it is not, the one kept the last time given in its place. What
-/// there is to say, each line for the journal with its priority and its
-/// message: critical where a member is given a kept certificate or none.
+/// there is to say, each line for the journal with its priority, its
+/// message and the place that made it: critical where a member is given a
+/// kept certificate or none.
 pub fn issued_or_kept(
     table: &Table,
     vault: &Vault,
     kept: &mut Kept,
     now: SystemTime,
     periods: Periods,
-) -> (Issued, Vec<Said>) {
+) -> (Issued, Vec<Deferred>) {
     let lasts = periods.lasts();
     let mut issued = Issued::default();
     let mut said = Vec::new();
     match rooted(table, vault, now, lasts, &mut issued) {
-        Err(error) => said.push((
+        Err(error) => said.push(Deferred::new(
             Priority::Error,
             &KEYRING_INTERMEDIATE_NOT_ISSUED,
             atomos_error::said(&error),
         )),
-        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
+        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push(Deferred::new(
             Priority::Info,
             &KEYRING_INTERMEDIATE_ISSUED,
-            "issued the internal CA's servers' intermediate for this boot".to_owned(),
+            "issued the internal CA's servers' intermediate for this boot",
         )),
         Ok(()) => {}
     }
@@ -213,13 +215,13 @@ pub fn issued_or_kept(
                         &format!("{unit}'s certificate for its router pair was issued"),
                         &failure,
                     );
-                    said.push((Priority::Warning, message, line));
+                    said.push(Deferred::new(Priority::Warning, message, line));
                 }
             }
             Err(error) => {
                 let why = atomos_error::said(&error);
                 let (message, line) = given_kept(&peer, unit, kept, &mut issued, &why);
-                said.push((Priority::Critical, message, line));
+                said.push(Deferred::new(Priority::Critical, message, line));
             }
         }
     }

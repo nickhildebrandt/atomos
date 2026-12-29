@@ -21,7 +21,7 @@ use std::sync::{Arc, RwLock};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER};
 use atomos_dbus::value::Value;
-use atomos_journal::Priority;
+use atomos_journal::{Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
@@ -573,16 +573,8 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
     let kept_in = tempfile::tempdir().expect("a cache");
     let kept = kept_in.path().join("atomos/search/names");
     let stop = serving::stop().expect("a stop");
-    let (said, heard) = mpsc::channel::<(Priority, String)>();
-    let said = std::sync::Mutex::new(said);
-    let say = move |priority: Priority,
-                    message: &'static atomos_journal::message::Message,
-                    text: &str| {
-        let _ = said
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .send((priority, format!("[{}] {text}", message.name)));
-    };
+    let (said, heard) = mpsc::channel::<Recorded>();
+    let mut journal = Sending(said);
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(
@@ -592,12 +584,17 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
                 &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
-        let (_, walked) = heard
+        let walked = heard
             .recv_timeout(Timeout::Answer.duration())
             .expect("the walk said");
+        let walked = format!(
+            "[{}] {}",
+            walked.message.map_or("", |message| message.name),
+            walked.text
+        );
         assert!(
             walked.starts_with("[search-home-walked] walked: 3 names"),
             "{walked}"
@@ -675,7 +672,7 @@ fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
         serving::stop().expect("a stop"),
     );
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let say = |_: Priority, _: &'static atomos_journal::message::Message, _: &str| {};
+    let mut journal = Recording::default();
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(
@@ -685,7 +682,7 @@ fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
         let serving = scope.spawn(|| {

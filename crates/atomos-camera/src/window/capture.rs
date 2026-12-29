@@ -466,7 +466,9 @@ impl Window {
             .map_err(Unreserved::Places)
     }
 
-    /// A capture that failed: said to the journal and to the person.
+    /// A capture that failed: said to the journal, from the line that calls
+    /// it, and to the person.
+    #[track_caller]
     pub(super) fn capture_failed(&self, message: atomos_gettext::Message, why: &str) {
         atomos_journal::say(
             Priority::Error,

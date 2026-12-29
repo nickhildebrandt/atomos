@@ -49,7 +49,7 @@ use std::fmt::Debug;
 use std::io;
 use std::os::fd::OwnedFd;
 
-use atomos_journal::Said;
+use atomos_journal::entry::Deferred;
 use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate};
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
@@ -227,7 +227,7 @@ pub trait Devices: Debug {
 
     /// The lines said since the last call, taken: the devices found, and
     /// those that could not be opened.
-    fn take_said(&mut self) -> Vec<Said>;
+    fn take_said(&mut self) -> Vec<Deferred>;
 }
 
 /// What a key does while the switcher chooses.

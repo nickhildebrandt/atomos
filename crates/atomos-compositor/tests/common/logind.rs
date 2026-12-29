@@ -19,7 +19,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::Value;
-use atomos_journal::Said;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message as JournalMessage;
 use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Call, Record};
@@ -571,7 +571,7 @@ pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
 }
 
 /// What `session` said once it read what logind said.
-pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
+pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Deferred> {
     let started = Instant::now();
     loop {
         session
@@ -594,7 +594,7 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
 pub(crate) fn said_by_logind_until<S: Screen>(
     session: &mut Session<S>,
     wanted: &JournalMessage,
-) -> Vec<Said> {
+) -> Vec<Deferred> {
     let started = Instant::now();
     let mut said = Vec::new();
     loop {
@@ -602,10 +602,7 @@ pub(crate) fn said_by_logind_until<S: Screen>(
             .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
         said.extend(session.take_said());
-        if said
-            .iter()
-            .any(|(_, message, _)| message.name == wanted.name)
-        {
+        if said.iter().any(|line| line.identity.name == wanted.name) {
             return said;
         }
         assert!(

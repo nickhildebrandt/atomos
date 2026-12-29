@@ -678,7 +678,7 @@ mod tests {
     /// A [`Context`]'s wait for the clock where no step may wait for it: the
     /// quorum's steps hold their verdict to the cluster's answers alone, and
     /// a wait asked fails the test.
-    fn never_waited(within: Duration) -> (atomos_journal::Priority, String) {
+    fn never_waited(within: Duration) -> atomos_journal::entry::Deferred {
         panic!("the clock waited for, {within:?}, where no step of the quorum needs it")
     }
 

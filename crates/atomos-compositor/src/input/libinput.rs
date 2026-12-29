@@ -41,8 +41,9 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_REFUSED;
-use atomos_journal::{Priority, Said};
 use atomos_wayland::seat::{AxisFrame, AxisValue, Gesture, GestureUpdate};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use input::event::gesture::{
@@ -218,8 +219,8 @@ pub const fn ended(time_us: i64, cancelled: bool) -> Event {
 /// The entry said of the device at `path`, which logind did not open for
 /// the session: libinput goes on without it.
 #[must_use]
-pub fn refused(path: &Path, error: &logind::Error) -> Said {
-    (
+pub fn refused(path: &Path, error: &logind::Error) -> Deferred {
+    Deferred::new(
         Priority::Warning,
         &COMPOSITOR_INPUT_DEVICE_REFUSED,
         format!(
@@ -243,7 +244,7 @@ pub fn lights(leds: Leds) -> Led {
 /// The devices of the seat, read through libinput.
 pub struct Context {
     libinput: Libinput,
-    said: Vec<Said>,
+    said: Vec<Deferred>,
     keyboards: Vec<input::Device>,
     leds: Leds,
 }
@@ -330,7 +331,7 @@ impl AsFd for Context {
 }
 
 impl Source for Context {
-    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Deferred>) -> Result<(), Error> {
         let dispatched = self.libinput.dispatch().map_err(Error::Read);
         while let Some(event) = self.libinput.next() {
             match event {
@@ -519,7 +520,8 @@ mod tests {
         let error = logind::Error::NotADevice {
             path: String::from("/dev/input/event7"),
         };
-        let (priority, message, line) = refused(Path::new("/dev/input/event7"), &error);
+        let said = refused(Path::new("/dev/input/event7"), &error);
+        let (priority, message, line) = said.parts();
         assert_eq!(
             (priority, message.name),
             (Priority::Warning, COMPOSITOR_INPUT_DEVICE_REFUSED.name)

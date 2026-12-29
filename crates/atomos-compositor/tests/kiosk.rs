@@ -38,6 +38,7 @@ use common::clock::Stepped;
 use common::desktop::{held as record, server_id};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
+use common::said::Parts as _;
 use common::world::{
     FULLSCREEN, HEIGHT, Told, WIDTH, Window, World, heard, id, keys, last_configure,
     pressed_together, states_of, stepped_headless,
@@ -660,6 +661,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
         !world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_FIRST_FRAME.name),
     );
@@ -676,6 +678,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
     let started = Instant::now();
     while !session
         .take_said()
+        .parts()
         .iter()
         .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_PROGRAM_LEFT.name)
     {
@@ -838,6 +841,7 @@ fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
     let _second = connected(&mut session);
     let said: Vec<(&str, String)> = session
         .take_said()
+        .parts()
         .into_iter()
         .map(|(_, message, line)| (message.name, line))
         .collect();

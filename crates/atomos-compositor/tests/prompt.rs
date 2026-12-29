@@ -57,6 +57,7 @@ use wayland_client::protocol::wl_seat;
 use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
 use common::desktop::active;
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
+use common::said::Parts as _;
 use common::world::{Guest, Window, World, drawn, heard_by, id, near, surface_location};
 
 /// The session's name, as logind would name it.
@@ -439,6 +440,7 @@ fn a_connection_without_a_live_question_of_this_session_is_refused() {
     let said: Vec<String> = world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, message, _)| {
             *priority == Priority::Warning && message.name == COMPOSITOR_QUESTION_REFUSED.name
@@ -481,7 +483,7 @@ fn an_ended_question_and_a_daemon_gone_end_its_connection_and_its_windows() {
     let mut daemon = Daemon::attended(&mut world);
     // The end of a question never opened here ends nothing.
     daemon.end(&mut world, "q0");
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     let stream = daemon.open(&mut world, "q1");
     let (mut dialog, _window) = question(&mut world, stream);
     daemon.end(&mut world, "q1");
@@ -501,6 +503,7 @@ fn an_ended_question_and_a_daemon_gone_end_its_connection_and_its_windows() {
         world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(
                 |(_, message, line)| message.name == COMPOSITOR_QUESTIONS_GIVEN_UP.name
@@ -535,7 +538,7 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
         event_loop
             .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
             .expect("a turn");
-        let said = world.session.take_said();
+        let said = world.session.take_said().parts();
         if !said.is_empty() {
             break said;
         }
@@ -559,7 +562,7 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
         .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
         .expect("a turn");
     assert!(world.session.questions_descriptor().is_none());
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         said[0].1.name, COMPOSITOR_QUESTIONS_GIVEN_UP.name,
@@ -589,7 +592,7 @@ fn a_daemon_that_reads_nothing_more_is_given_up_at_the_first_word() {
         .expect("shut for reading");
     world.session.attend_questions(theirs, SESSION);
     assert!(world.session.questions_descriptor().is_none());
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert_eq!(
@@ -604,7 +607,7 @@ fn a_daemon_that_reads_nothing_more_is_given_up_at_the_first_word() {
     );
     // Nothing more is read of it.
     world.session.read_questions();
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 /// Verifies: R18.6. Technique: state-transition. Oracle: specification.
@@ -1147,7 +1150,7 @@ fn leaving_the_front_ends_every_question_and_is_told() {
     assert_eq!(text(&call, "cookie"), "q2");
     assert_closed(&refused);
     assert!(
-        world.session.take_said().contains(&(
+        world.session.take_said().parts().contains(&(
             Priority::Warning,
             &COMPOSITOR_QUESTION_REFUSED,
             "refused a connection of the question q2: the session is not in front of its seat"
@@ -1217,6 +1220,7 @@ fn the_switch_to_a_terminal_is_the_one_key_of_the_compositor_s_a_question_leaves
         world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(
                 |(_, message, line)| message.name == COMPOSITOR_SWITCH_NOT_MADE.name

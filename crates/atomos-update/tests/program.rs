@@ -11,6 +11,7 @@ mod common;
 use std::ffi::OsString;
 
 use atomos_image::disk;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::update;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
@@ -611,7 +612,7 @@ thread_local! {
 /// A wait for the clock that its keeper ends having set it: noted in
 /// [`WAITS`], which [`clocks_as_waited`] then reads; said as a wait that
 /// ended so is.
-fn waited_set(within: std::time::Duration) -> (atomos_journal::Priority, String) {
+fn waited_set(within: std::time::Duration) -> Deferred {
     WAITS.with(|waits| {
         let mut waits = waits.borrow_mut();
         waits.0.push(within);
@@ -622,7 +623,7 @@ fn waited_set(within: std::time::Duration) -> (atomos_journal::Priority, String)
 
 /// A wait for the clock that runs out with it not set: noted in [`WAITS`],
 /// said as a wait that ran out is.
-fn waited_unset(within: std::time::Duration) -> (atomos_journal::Priority, String) {
+fn waited_unset(within: std::time::Duration) -> Deferred {
     WAITS.with(|waits| waits.borrow_mut().0.push(within));
     atomos_update::program::waited_said(&Ok(Waited::Elapsed { within }))
 }
@@ -671,7 +672,7 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
     let patience = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-    let waiting = |waited: fn(std::time::Duration) -> (atomos_journal::Priority, String)| Context {
+    let waiting = |waited: fn(std::time::Duration) -> Deferred| Context {
         wait_for_the_clock: waited,
         clocks: clocks_as_waited,
         ..context.clone()
@@ -741,13 +742,13 @@ fn the_machine_s_wait_for_the_clock_answers_as_the_kernel_says_the_clock_stands(
     use atomos_journal::Priority;
     let (unsynchronised, maximum_error) = atomos_time_record::waiting::synchronisation()
         .expect("the kernel says how the clock stands");
-    let (priority, said) = atomos_update::program::wait_for_the_clock(std::time::Duration::ZERO);
+    let said = atomos_update::program::wait_for_the_clock(std::time::Duration::ZERO);
     let expected = if atomos_syscall::time::synchronised(unsynchronised, maximum_error) {
         Priority::Info
     } else {
         Priority::Warning
     };
-    assert_eq!(priority, expected, "{said}");
+    assert_eq!(said.priority, expected, "{}", said.text);
 }
 
 #[test]
@@ -763,8 +764,15 @@ fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
     let ended = |waited: Waited| (waited, waited.to_string());
     let (synchronised, said) = ended(Waited::Synchronised { maximum_error: 3 });
     assert_eq!(
-        atomos_update::program::waited_said(&Ok(synchronised)),
-        (Priority::Info, said)
+        atomos_update::program::waited_said(&Ok(synchronised)).parts(),
+        (Priority::Info, &update::CLOCK_WAITED, said.as_str())
+    );
+    // Made at the place that asks, the wait's own line in the journal.
+    assert_eq!(
+        atomos_update::program::waited_said(&Ok(synchronised))
+            .location
+            .file(),
+        file!()
     );
     for waited in [
         Waited::Unsettable,
@@ -774,18 +782,19 @@ fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
     ] {
         let (waited, said) = ended(waited);
         assert_eq!(
-            atomos_update::program::waited_said(&Ok(waited)),
-            (Priority::Warning, said)
+            atomos_update::program::waited_said(&Ok(waited)).parts(),
+            (Priority::Warning, &update::CLOCK_WAITED, said.as_str())
         );
     }
     assert_eq!(
         atomos_update::program::waited_said(&Err(Error::Unwatched(
             atomos_syscall_process::Errno::NOENT
-        ))),
+        )))
+        .parts(),
         (
             Priority::Error,
+            &update::CLOCK_WAITED,
             "the clock's changes could not be watched: No such file or directory (os error 2)"
-                .to_owned()
         )
     );
 }

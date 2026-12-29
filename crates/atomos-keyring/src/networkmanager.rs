@@ -68,7 +68,7 @@ use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{PEER, UNKNOWN_METHOD};
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::{Deferred, Entry};
 use atomos_journal::message::keyring::{
     KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_AGENT_TAKEN,
     KEYRING_AGENT_WAITS_FOR_BUS, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_HELD, KEYRING_DIAL_LET,
@@ -421,39 +421,36 @@ pub fn agent(
         },
         journal,
     );
-    let (priority, message, status, line) = ending(ended);
+    let (status, line) = ending(ended);
     systemd.tell(&format!("STATUS={open}; {status}"));
-    journal.say(priority, message, line);
+    journal.record(&line.entry());
 }
 
-/// What the agent says of its end `ended`: at which priority, as which
-/// message, as the unit's status, and as its line. The bus that closed the
-/// connection between two whole messages ended it in order, said at notice;
-/// anything else is a fault, said at error with what answers NetworkManager
-/// again.
-fn ending(
-    ended: Error,
-) -> (
-    Priority,
-    &'static atomos_journal::message::Message,
-    String,
-    String,
-) {
+/// What the agent says of its end `ended`: the unit's status, and its line
+/// -- at which priority, as which message, made here, each end at a line of
+/// its own. The bus that closed the connection between two whole messages
+/// ended it in order, said at notice; anything else is a fault, said at
+/// error with what answers NetworkManager again.
+fn ending(ended: Error) -> (String, Deferred) {
     if matches!(ended, Error::Closed) {
         let status = "the bus ended its connection, and NetworkManager is no longer answered";
-        return (
+        let line = Deferred::new(
             Priority::Notice,
             &KEYRING_AGENT_BUS_ENDED,
-            status.to_owned(),
             format!("{status} until the keyring starts anew"),
         );
+        return (status.to_owned(), line);
     }
     let unanswered = atomos_error::said(&Unanswered(ended));
-    let line = format!(
-        "{unanswered}; the keyring does not ask the bus again, and a restart of the machine \
-         (`systemctl reboot`) answers NetworkManager again"
+    let line = Deferred::new(
+        Priority::Error,
+        &KEYRING_AGENT_ENDED,
+        format!(
+            "{unanswered}; the keyring does not ask the bus again, and a restart of the machine \
+             (`systemctl reboot`) answers NetworkManager again"
+        ),
     );
-    (Priority::Error, &KEYRING_AGENT_ENDED, unanswered, line)
+    (unanswered, line)
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
@@ -732,7 +729,8 @@ mod tests {
     fn a_bus_that_ended_in_order_is_said_at_notice_and_every_other_end_at_error() {
         // Between two whole messages: an end in order, whether the bus
         // stopped first or died, which systemd says of `dbus.service`.
-        let (priority, message, status, line) = ending(Error::Closed);
+        let (status, said) = ending(Error::Closed);
+        let (priority, message, line) = said.parts();
         assert_eq!(priority, Priority::Notice);
         assert_eq!(message, &KEYRING_AGENT_BUS_ENDED);
         assert_eq!(
@@ -743,7 +741,8 @@ mod tests {
         // Within a message, or the socket's own failure: the agent's fault.
         for ended in [Error::Cut, Error::Socket(Errno::IO)] {
             let said = ended.to_string();
-            let (priority, message, status, line) = ending(ended);
+            let (status, line) = ending(ended);
+            let (priority, message, line) = line.parts();
             assert_eq!(priority, Priority::Error, "{said}");
             assert_eq!(message, &KEYRING_AGENT_ENDED, "{said}");
             assert!(

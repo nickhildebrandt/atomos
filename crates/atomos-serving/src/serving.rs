@@ -9,8 +9,9 @@ use std::io;
 use std::os::unix::net::{UnixListener, UnixStream};
 
 use atomos_event_loop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::journal::{CONNECTION_CLOSED_AS_IT_CAME, HOLDING_AGAIN};
-use atomos_journal::{Priority, Said};
 use atomos_peer::User;
 
 use crate::accepting::{Accepted, Accepting};
@@ -34,8 +35,9 @@ pub enum Served {
     Connection(Connection),
     /// A line to say: a run of failures to accept or of connections over a
     /// cap, at its first and each doubling, or its end; or the socket's end,
-    /// shut for reading, after which it is out of the loop.
-    Said(Said),
+    /// shut for reading, after which it is out of the loop -- each made
+    /// where it was met, its place its own share of the journal.
+    Said(Deferred),
 }
 
 /// A service's listening socket, accepted from with the one backoff and
@@ -143,7 +145,7 @@ impl Holding {
             Ok(place) => {
                 let closed = std::mem::take(&mut self.closed);
                 if closed > 0 {
-                    callback(Served::Said((
+                    callback(Served::Said(Deferred::new(
                         Priority::Info,
                         &HOLDING_AGAIN,
                         format!(
@@ -157,7 +159,7 @@ impl Holding {
             Err(why) => {
                 self.closed = self.closed.saturating_add(1);
                 if self.closed.is_power_of_two() {
-                    callback(Served::Said((
+                    callback(Served::Said(Deferred::new(
                         Priority::Warning,
                         &CONNECTION_CLOSED_AS_IT_CAME,
                         format!(

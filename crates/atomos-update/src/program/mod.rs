@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cryptography::tpm::Device;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, Entry, FieldName};
 use atomos_journal::message::{Message, update};
 use atomos_journal::{Journal, Priority, Process, say};
 use atomos_ledger::anchor::{self, Asked};
@@ -97,7 +97,7 @@ pub struct Context {
     /// how the wait ended as the check says it ([`waited_said`]):
     /// [`wait_for_the_clock`] on a machine. The clock is read anew after it
     /// ([`Context::clocks`]), never taken from it.
-    pub wait_for_the_clock: fn(Duration) -> (Priority, String),
+    pub wait_for_the_clock: fn(Duration) -> Deferred,
     /// The TPM the units that reach one ask: the kernel's resource manager
     /// on a machine, a test's own emulator in a test.
     pub tpm: Device,
@@ -683,8 +683,8 @@ fn trial_decided(machine: &Machine, by_a_failure: bool) -> Result<Option<&'stati
         stayed(machine, &esp);
     }
     let (lines, decision) = decided(trial, passed);
-    for (priority, message, line) in lines {
-        say(priority, message, line);
+    for line in lines {
+        atomos_journal::record(&line.entry());
     }
     decision
 }
@@ -702,12 +702,10 @@ const EXHAUSTED: &str = "the version that runs is on trial, its boot did not com
                          failed -- a person decides";
 
 /// What [`decided`] comes to: each line at its priority with its message
-/// of the catalogue, in the order said, then the reason to start the
-/// machine again, none, or the status the unit fails with.
-type Decided = (
-    Vec<(Priority, &'static Message, String)>,
-    Result<Option<&'static str>, u8>,
-);
+/// of the catalogue, in the order said, each from the place that made it,
+/// then the reason to start the machine again, none, or the status the
+/// unit fails with.
+type Decided = (Vec<Deferred>, Result<Option<&'static str>, u8>);
 
 /// What the trial says and decides of `trial` -- the boot's state as read,
 /// or why it was not -- where the check of the minimum left its pass or not
@@ -719,7 +717,7 @@ fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) 
     use atomos_init::esp::trial::Trial;
     let mut lines = Vec::new();
     if let (Ok(Trial::Restarted | Trial::Exhausted), Some(late)) = (&trial, passed_late(passed)) {
-        lines.push((
+        lines.push(Deferred::new(
             Priority::Warning,
             &update::TRIAL_EARLY_DONE,
             late.to_owned(),
@@ -727,7 +725,7 @@ fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) 
     }
     let decision = match trial {
         Ok(Trial::Restarted) => {
-            lines.push((
+            lines.push(Deferred::new(
                 Priority::Warning,
                 &update::TRIAL_FALL_BACK,
                 RESTARTED.to_owned(),
@@ -736,7 +734,7 @@ fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) 
         }
         Ok(Trial::Uncounted | Trial::Good | Trial::Bad | Trial::Renamed) => Ok(None),
         Ok(Trial::Exhausted) => {
-            lines.push((
+            lines.push(Deferred::new(
                 Priority::Critical,
                 &update::TRIAL_NO_TRY_LEFT,
                 EXHAUSTED.to_owned(),
@@ -744,7 +742,7 @@ fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) 
             Err(1)
         }
         Err(why) => {
-            lines.push((
+            lines.push(Deferred::new(
                 Priority::Error,
                 &update::TRIAL_UNDECIDED,
                 format!("{why}, so the machine is not started again"),
@@ -777,8 +775,8 @@ fn stayed(machine: &Machine, esp: &crate::esp::Esp) {
     let Ok(spent) = esp.out_of_tries() else {
         return;
     };
-    if let Some((priority, line)) = stayed_said(machine.version().ok().as_deref(), &spent) {
-        say(priority, &update::TRIAL_STAYED, line);
+    if let Some(line) = stayed_said(machine.version().ok().as_deref(), &spent) {
+        atomos_journal::record(&line.entry());
     }
 }
 
@@ -790,11 +788,12 @@ fn stayed(machine: &Machine, esp: &crate::esp::Esp) {
 /// as like as not -- at the highest priority, the versions named and what
 /// a person can do, and nothing repaired (decision 0067, amended
 /// 2026-12-27); nothing where `spent` is empty.
-fn stayed_said(running: Option<&str>, spent: &[String]) -> Option<(Priority, String)> {
+fn stayed_said(running: Option<&str>, spent: &[String]) -> Option<Deferred> {
     let newest = spent.last()?;
     let running = running.unwrap_or("the version, whose image says none,");
-    Some((
+    Some(Deferred::new(
         Priority::Critical,
+        &update::TRIAL_STAYED,
         format!(
             "{running} runs, its boot counted by nothing, and a check of the boot failed, while \
              {} ran out of its tries here: no version on the ESP completes a boot on this \
@@ -820,8 +819,8 @@ fn stayed_said(running: Option<&str>, spent: &[String]) -> Option<(Priority, Str
 /// and nobody told would be no minimum.
 fn marked_good(machine: &Machine) -> u8 {
     let (status, said) = marked_good_read(machine);
-    if let Some((priority, line)) = said {
-        say(priority, &update::MARKED_GOOD_UNKNOWN, line);
+    if let Some(line) = said {
+        atomos_journal::record(&line.entry());
     }
     status
 }
@@ -830,7 +829,7 @@ fn marked_good(machine: &Machine) -> u8 {
 /// says it, and the file this boot was counted in, read and judged
 /// ([`marked_good_judged`]): what [`marked_good`] ends with and says, and
 /// what [`floor_outstanding`] asks without saying it.
-fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
+fn marked_good_read(machine: &Machine) -> (u8, Option<Deferred>) {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
     marked_good_judged(
         machine
@@ -855,7 +854,7 @@ fn marked_good_judged(
         ),
         String,
     >,
-) -> (u8, Option<(Priority, String)>) {
+) -> (u8, Option<Deferred>) {
     use atomos_init::esp::trial::Trial;
     let why = match read {
         Ok((Trial::Good | Trial::Uncounted, _)) => return (0, None),
@@ -869,8 +868,9 @@ fn marked_good_judged(
     };
     (
         255,
-        Some((
+        Some(Deferred::new(
             Priority::Alert,
+            &update::MARKED_GOOD_UNKNOWN,
             format!(
                 "{why}: whether the version that runs is marked good is not known, so \
                  {NOT_RAISED}"
@@ -1429,9 +1429,9 @@ fn day_of_the_wall(clocks: &Clocks) -> Day {
 /// [`Context::wait_for_the_clock`] on a machine: the one wait for the clock
 /// ([`atomos_time_record::waiting::on_the_machine`]), which `atomos-time
 /// wait` waits by too, `within` at most, answering how it ended as the
-/// program says its lines ([`waited_said`]).
+/// program says its lines ([`waited_said`]), made here.
 #[must_use]
-pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
+pub fn wait_for_the_clock(within: Duration) -> Deferred {
     waited_said(&atomos_time_record::waiting::on_the_machine(within))
 }
 
@@ -1440,15 +1440,18 @@ pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
 /// ([`atomos_time_record::waiting::Waited::warning`]): a warning where the
 /// clock is not synchronised, information where it is, and an error, every
 /// cause said, where the wait failed -- the clock then taken as not set.
+/// Made where this is called from: the wait's line is its caller's.
 #[must_use]
+#[track_caller]
 pub fn waited_said(
     waited: &Result<atomos_time_record::waiting::Waited, atomos_time_record::waiting::Error>,
-) -> (Priority, String) {
-    match waited {
+) -> Deferred {
+    let (priority, text) = match waited {
         Ok(waited) if waited.warning() => (Priority::Warning, waited.to_string()),
         Ok(waited) => (Priority::Info, waited.to_string()),
         Err(error) => (Priority::Error, atomos_error::said(error)),
-    }
+    };
+    Deferred::new(priority, &update::CLOCK_WAITED, text)
 }
 
 /// Whether something can set the machine's clock, as the word `clock` a
@@ -1586,8 +1589,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str, pass: Pass) -> 
     let mut verdict = judged(clock_by(context, day_of_the_wall));
     if settable && matches!(verdict, Err(crate::floor::Error::Unsynchronised { .. })) {
         let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-        let (priority, said) = (context.wait_for_the_clock)(patience);
-        say(priority, &update::CLOCK_WAITED, said);
+        atomos_journal::record(&(context.wait_for_the_clock)(patience).entry());
         verdict = judged(clock_by(context, day_of_the_wall));
     }
     match verdict {
@@ -1851,28 +1853,26 @@ fn floor_record(machine: &Machine, context: &Context) -> u8 {
 /// still runs and start the next (roadmap M9.100): a minimum raised for a
 /// version on trial would never come down, and hold the version before it
 /// out for good.
-fn unmarked(read: (u8, Option<(Priority, String)>), unwritten: &str) -> Option<u8> {
-    let (priority, message, line) = unmarked_said(read, unwritten)?;
-    say(priority, message, line);
+fn unmarked(read: (u8, Option<Deferred>), unwritten: &str) -> Option<u8> {
+    let line = unmarked_said(read, unwritten)?;
+    atomos_journal::record(&line.entry());
     Some(1)
 }
 
 /// What [`unmarked`] says, at which priority and by which message: none
 /// where `read` says the version that runs is marked good.
-fn unmarked_said(
-    read: (u8, Option<(Priority, String)>),
-    unwritten: &str,
-) -> Option<(Priority, &'static Message, String)> {
+fn unmarked_said(read: (u8, Option<Deferred>), unwritten: &str) -> Option<Deferred> {
     match read {
         (0, _) => None,
         // The condition's own alert, naming what this step did not write.
-        (_, Some((priority, said))) => Some((
-            priority,
+        (_, Some(said)) => Some(Deferred::new(
+            said.priority,
             &update::MARKED_GOOD_UNKNOWN,
-            said.strip_suffix(NOT_RAISED)
-                .map_or_else(|| said.clone(), |why| format!("{why}{unwritten}")),
+            said.text
+                .strip_suffix(NOT_RAISED)
+                .map_or_else(|| said.text.clone(), |why| format!("{why}{unwritten}")),
         )),
-        (_, None) => Some((
+        (_, None) => Some(Deferred::new(
             Priority::Error,
             &update::RAISE_UNMARKED,
             format!(

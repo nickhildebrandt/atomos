@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_event_loop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
-use atomos_journal::Said;
+use atomos_journal::entry::Deferred;
 use atomos_serving::accepting::{self, Accepting};
 use atomos_syscall::net::sockopt::socket_peerpidfd;
 use atomos_wayland_server::{ListeningSocket, Unheld};
@@ -48,8 +48,9 @@ pub enum Accepted {
         process: Option<OwnedFd>,
     },
     /// Connections are accepted again after a run of failures: the line
-    /// that says so, with its message of the journal's catalogue.
-    Resumed(Said),
+    /// that says so, with its message of the journal's catalogue, made
+    /// where the socket accepted.
+    Resumed(Deferred),
     /// A connection could not be accepted; the socket waits `pause` before
     /// it asks again, and `said` is the line to say, where this failure is
     /// one of those a run of them says.
@@ -57,12 +58,12 @@ pub enum Accepted {
         /// How long the socket waits.
         pause: Duration,
         /// The line, with its message of the journal's catalogue, where
-        /// there is one.
-        said: Option<Said>,
+        /// there is one, made where the socket failed to accept.
+        said: Option<Deferred>,
     },
     /// The socket was shut for reading, and left the loop: the line that
     /// says so.
-    Shut(Said),
+    Shut(Deferred),
 }
 
 impl From<accepting::Accepted<UnixStream>> for Accepted {

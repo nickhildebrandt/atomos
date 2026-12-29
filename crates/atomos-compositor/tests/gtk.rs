@@ -34,6 +34,7 @@ use gtk::prelude::{
 
 use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
+use common::said::Parts as _;
 use common::world::at_scale;
 
 /// Set in the client process.
@@ -2144,6 +2145,7 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
     let said: Vec<String> = hand
         .session
         .take_said()
+        .parts()
         .into_iter()
         .map(|(_, _, line)| line)
         .collect();

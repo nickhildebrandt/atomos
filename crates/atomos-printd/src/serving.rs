@@ -239,15 +239,15 @@ pub fn serve(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, message, line)) = backoff.accepted(socket) {
-                    service.journal(|journal| journal.say(priority, message, line));
+                if let Some(line) = backoff.accepted(socket) {
+                    service.journal(|journal| journal.record(&line.entry()));
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(socket, &error);
-                if let Some((priority, message, line)) = line {
-                    service.journal(|journal| journal.say(priority, message, line));
+                if let Some(line) = line {
+                    service.journal(|journal| journal.record(&line.entry()));
                 }
                 #[expect(
                     clippy::disallowed_methods,

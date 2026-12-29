@@ -10,9 +10,11 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
+use atomos_camera::window::said_state;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal;
 
 use super::{
     Answers, FRONT, Plugged, Sends, TESTED, asked_turn, closed, drawn_and_named, fresh_settings,
@@ -159,6 +161,28 @@ fn unserved() {
     let root = scratch("unserved-");
     let window = super::opened_unserved(places(root.path()), &[FRONT]);
     assert_eq!(window.page(), "unserved");
+    // The failure and the state it led to, each said from a line of its
+    // own, each its own share of the journal (decision 0256 §3, amended
+    // 2026-12-28): never both from the line that handled the answer.
+    let said = journal::recorded();
+    let place = |sought: &str, text: Option<&str>| {
+        said.entries
+            .iter()
+            .find(|entry| {
+                entry.message.is_some_and(|message| message.name == sought)
+                    && text.is_none_or(|text| entry.text == text)
+            })
+            .map_or_else(
+                || panic!("not said: {said:?}"),
+                |entry| (entry.file.clone(), entry.line),
+            )
+    };
+    let failed = place("camera-portal-absent", None);
+    let state = place(
+        "camera-window-state",
+        Some(said_state(State::Unserved).as_str()),
+    );
+    assert_ne!(failed, state, "{said:?}");
     // No capture runs, and a camera may come: the modes may be chosen.
     assert!(!part::<gtk::Button>(&window, "shutter").is_sensitive());
     assert!(part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());

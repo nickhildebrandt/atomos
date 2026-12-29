@@ -41,7 +41,8 @@ atomos-error = { workspace = true }
 # the timer a refused connection pauses it for (decision 0149).
 atomos-event-loop = { workspace = true }
 # A refused connection's line and its priority, with the message of the
-# journal's catalogue it is an instance of (`atomos_journal::Said`).
+# journal's catalogue it is an instance of and the place that made it
+# (`atomos_journal::entry::Deferred`).
 atomos-journal = { workspace = true }
 # The desktop's motions an app's layer runs, numbered by the protocol
 # (atomos_motion_v1, decision 0257's table).

@@ -9,7 +9,7 @@ use std::fmt::Debug;
 use atomos_display_scale::Scale;
 use atomos_event_loop::LoopHandle;
 use atomos_graphics::Renderer;
-use atomos_journal::Said;
+use atomos_journal::entry::Deferred;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 
@@ -252,7 +252,7 @@ pub trait Screen: Debug {
     }
 
     /// The lines the screen said since the last call, taken.
-    fn take_said(&mut self) -> Vec<Said> {
+    fn take_said(&mut self) -> Vec<Deferred> {
         Vec::new()
     }
 

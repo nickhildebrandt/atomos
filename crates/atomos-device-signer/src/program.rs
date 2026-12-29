@@ -53,9 +53,7 @@ pub fn run(
         }
     };
     let signer = Signer::new(listener, admissions, PathBuf::from("/proc"), machine);
-    match signer.serve(idle, &mut |served| {
-        journal.say(served.priority, served.message, served.line);
-    }) {
+    match signer.serve(idle, journal) {
         Ok(()) => 0,
         Err(error) => {
             journal.say(

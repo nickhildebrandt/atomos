@@ -106,7 +106,6 @@ use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUILT_TO_ABORT, COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING,
     COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CONSOLE_SWITCHES_FILTERED,
@@ -284,6 +283,17 @@ enum Error {
 }
 
 fn main() -> ExitCode {
+    let status = ended();
+    // What the journal left out of a loud line in the interval that runs is
+    // said before the process is gone (decision 0256 §3, amended
+    // 2026-12-28): train U's session ended inside its interval and lost the
+    // count.
+    atomos_journal::flush();
+    status
+}
+
+/// The program, run to its end: its status, every step of the end said.
+fn ended() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
@@ -340,8 +350,7 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
-    let (priority, message, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
-    say(priority, message, line);
+    record(&drawing::let_go(found, watch, Path::new(drawing::CARD)).entry());
     ExitCode::SUCCESS
 }
 
@@ -350,19 +359,11 @@ fn drawn_as_found(path: &Path) -> ExitCode {
 /// build -- the compositor catches it and ends that client alone
 /// (`atomos_wayland::clients`); built to abort, as the workspace's
 /// `release` profile is, the process ends with every client.
-const ISOLATION: (Priority, &Message, &str) = if cfg!(panic = "unwind") {
-    (
-        Priority::Info,
-        &COMPOSITOR_CLIENT_FAILURES_CONTAINED,
-        "a failure in one client's request ends that client alone: built to unwind",
-    )
+const ISOLATION: &str = if cfg!(panic = "unwind") {
+    "a failure in one client's request ends that client alone: built to unwind"
 } else {
-    (
-        Priority::Warning,
-        &COMPOSITOR_BUILT_TO_ABORT,
-        "a failure in one client's request ends the compositor: built to abort, not with the \
-         release-compositor profile",
-    )
+    "a failure in one client's request ends the compositor: built to abort, not with the \
+     release-compositor profile"
 };
 
 /// Runs the compositor as it was asked, to its end.
@@ -389,8 +390,17 @@ fn run() -> Result<(), Error> {
             console::REFUSED,
         );
     }
-    let (priority, message, line) = ISOLATION;
-    say(priority, message, line);
+    // Each build's word from a line of its own: a build that aborts is
+    // warned of.
+    if cfg!(panic = "unwind") {
+        say(
+            Priority::Info,
+            &COMPOSITOR_CLIENT_FAILURES_CONTAINED,
+            ISOLATION,
+        );
+    } else {
+        say(Priority::Warning, &COMPOSITOR_BUILT_TO_ABORT, ISOLATION);
+    }
     // Undumpable before the lock's record is made, whatever the program's
     // mode: no other process of the person's opens it anew through this
     // process's `/proc/<pid>/fd`, or changes its mode there, nor reads this
@@ -417,8 +427,8 @@ fn run() -> Result<(), Error> {
     )?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.
-    if let Some((priority, message, line)) = handed.said() {
-        say(priority, message, line);
+    if let Some(line) = handed.said() {
+        record(&line.entry());
     }
     let profile = asked.profile;
     // Before the screen is taken: a desktop's lock's record kept, or the
@@ -470,9 +480,9 @@ fn run() -> Result<(), Error> {
                 drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
             let told = std::env::var(drawing::MESA_VARIABLE).ok();
             if matches!(serving.profile, Profile::Desktop)
-                && let Some((priority, message, line)) = drawing.differs_from(told.as_deref())
+                && let Some(line) = drawing.differs_from(told.as_deref())
             {
-                say(priority, message, line);
+                atomos_journal::record(&line.entry());
             }
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
@@ -495,8 +505,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
         capabilities::of_devices(Path::new(capabilities::DEVICES)),
         ComposeTable::for_locale(Path::new(composition::LOCALE_DATA), &locale),
     )?;
-    for (priority, message, line) in said {
-        say(priority, message, line);
+    for line in said {
+        record(&line.entry());
     }
     Ok(keyboard)
 }
@@ -589,8 +599,7 @@ fn serve<S: session::Screen + 'static>(
     if let Some(directory) = &state {
         keep_layouts(&mut session, directory);
     }
-    let (priority, message, line) = session.serve_dmabuf();
-    say(priority, message, line);
+    record(&session.serve_dmabuf().entry());
     // The screen is taken through the handover frame (decision 0269), which
     // waits for the shell or the greeter -- each started by its unit once
     // the compositor serves, and the frame's deadline holding where none
@@ -609,19 +618,7 @@ fn serve<S: session::Screen + 'static>(
     // stop the compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, signals)?;
     let listening = session::listen(&event_loop.handle(), socket)?;
-    let bus = handed_bus(
-        locations.bus.clone(),
-        atomos_syscall::process::geteuid(),
-        session_target.as_deref(),
-    )
-    .unwrap_or_else(|not_hers| {
-        say(
-            Priority::Error,
-            &COMPOSITOR_BUS_NOT_HERS,
-            atomos_error::said(&not_hers),
-        );
-        None
-    });
+    let bus = hers(locations.bus.clone(), session_target.as_deref());
     serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
     let machine = session.machine();
     let steal = machine.steal_from().map(|path| path.display().to_string());
@@ -642,12 +639,16 @@ fn serve<S: session::Screen + 'static>(
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&mut session, (address, target), start.clone(), record);
+        starting::begin(
+            &mut session,
+            (address, target),
+            start.clone(),
+            atomos_journal::Process,
+        );
     }
     session::serve(
         &mut session,
         &mut event_loop,
-        record,
         &mut atomos_journal::Process,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
@@ -661,7 +662,6 @@ fn serve<S: session::Screen + 'static>(
         &mut event_loop,
         listening,
         (bus.as_deref(), &start),
-        record,
         &mut atomos_journal::Process,
     )?;
     Ok(())
@@ -669,7 +669,9 @@ fn serve<S: session::Screen + 'static>(
 
 /// Says that the compositor serves, `serving` its words, with its socket,
 /// where it has one, and each monitor of `outputs` -- its name and its size
-/// -- in fields of their own, which a reader picks the entry by.
+/// -- in fields of their own, which a reader picks the entry by; from the
+/// line that calls it.
+#[track_caller]
 fn say_serving(serving: &str, socket: Option<&str>, outputs: &[(String, String)]) {
     let fields: Vec<(FieldName, &str)> = socket
         .map(|name| (SOCKET, name))
@@ -710,8 +712,8 @@ fn keep_layouts<S: session::Screen + 'static>(session: &mut Session<S>, director
 /// where the record says the session was left locked; says what was read
 /// of the record, and how the session starts.
 fn keep_lock<S: session::Screen + 'static>(session: &mut Session<S>, mut record: Record) {
-    for (priority, message, line) in record.take_said() {
-        say(priority, message, line);
+    for line in record.take_said() {
+        atomos_journal::record(&line.entry());
     }
     let start = record.start();
     let (priority, message) = if start.is_locked() {
@@ -774,7 +776,9 @@ const NO_INTERFACE_FOR_A_GREETER: &str =
     "the privileged interfaces are not served: a greeter's compositor answers its greeter alone";
 
 /// Tells systemd `state`, where `NOTIFY_SOCKET` names where; says that it
-/// could not be told the compositor is `what`, where it could not.
+/// could not be told the compositor is `what`, where it could not, from the
+/// line that calls it.
+#[track_caller]
 fn told(state: &str, what: &str) {
     let socket = std::env::var("NOTIFY_SOCKET").ok();
     if let Err(error) = atomos_journal::notify::notify(socket.as_deref(), state) {
@@ -786,6 +790,23 @@ fn told(state: &str, what: &str) {
                 atomos_error::said(&error)
             ),
         );
+    }
+}
+
+/// The bus `address` names for the session's `target`, where it is the
+/// person's own ([`handed_bus`]); one that is not is said, and no bus
+/// served.
+fn hers(address: Option<String>, target: Option<&str>) -> Option<String> {
+    match handed_bus(address, atomos_syscall::process::geteuid(), target) {
+        Ok(bus) => bus,
+        Err(not_hers) => {
+            say(
+                Priority::Error,
+                &COMPOSITOR_BUS_NOT_HERS,
+                atomos_error::said(&not_hers),
+            );
+            None
+        }
     }
 }
 
@@ -877,7 +898,7 @@ fn serve_interfaces<S: session::Screen + 'static>(
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), record)?;
+    interfaces::start(handle, address, Callers::machine(), atomos_journal::Process)?;
     Ok(())
 }
 

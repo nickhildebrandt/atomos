@@ -262,6 +262,8 @@ impl Window {
     /// the system, said once as a warning with its cause, and shown on a
     /// page of its own; the portal that comes on the bus is asked -- by a
     /// window still open: one closed while the bus was asked awaits none.
+    /// Each of its two lines is said from its own place, so it carries no
+    /// `#[track_caller]`, which would make one place of both.
     fn unserved(&self, connection: &gio::DBusConnection, error: &portal::Error) {
         atomos_journal::say(
             error.priority(),
@@ -298,7 +300,8 @@ impl Window {
     }
 
     /// The portal could not be asked: said, and the failure's page shown,
-    /// its sentence the missing bus's where there is none to ask it on.
+    /// its sentence the missing bus's where there is none to ask it on;
+    /// its two lines each from its own place, as [`Self::unserved`]'s.
     fn unreachable(&self, error: &portal::Error) {
         atomos_journal::say(
             error.priority(),
@@ -608,6 +611,7 @@ impl Window {
     /// it is played again, decoded by the processor, and the journal is
     /// told. The callers pass the decoder's failures alone; a camera that
     /// fails elsewhere is the camera's failure.
+    #[track_caller]
     fn decoded_again(&self, error: &dyn std::error::Error) -> bool {
         let imp = self.imp();
         let listed = self
@@ -723,7 +727,8 @@ impl Window {
     }
 
     /// Applies `event` to the state, says the state it comes to in the
-    /// journal, and shows the state.
+    /// journal, from the line that calls it, and shows the state.
+    #[track_caller]
     fn happen(&self, event: Event) {
         let imp = self.imp();
         let before = self.state();

@@ -87,7 +87,10 @@ impl std::fmt::Debug for Handlers {
 
 /// Where the greeter says what happened, each entry a message of its
 /// catalogue's (`atomos_journal::message::greeter`): the process's journal
-/// on a machine, a test's `atomos_journal::Recording` in a test.
+/// on a machine, a test's `atomos_journal::Recording` in a test -- one
+/// journal the greeter, the window and the power menu's handlers share,
+/// each saying through it from its own line, so that each line keeps its
+/// place and its share of the journal's limit (decision 0256).
 pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
 
 /// The window's action group's name.

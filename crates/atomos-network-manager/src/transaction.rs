@@ -67,6 +67,7 @@ use std::time::{Duration, Instant};
 
 use atomos_ip_address::Prefix;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::{
     CHECKPOINT_CONFIRMED, CHECKPOINT_ROLLED_BACK, FIREWALL_UNACKNOWLEDGED,
 };
@@ -278,11 +279,12 @@ pub struct Advanced {
     /// The pass made, where one was.
     pub pass: Option<Pass>,
     /// What the journal is to hear of the firewall's writer, each line with
-    /// its priority and message: a warning.
-    pub said: Vec<atomos_journal::Said>,
+    /// its priority and message, from the place that made it: a warning.
+    pub said: Vec<Deferred>,
     /// What the journal is to hear of persons' profiles, each line with its
-    /// priority and message: what they came to, a notice.
-    pub told: Vec<atomos_journal::Said>,
+    /// priority and message, from the place that made it: what they came
+    /// to, a notice.
+    pub told: Vec<Deferred>,
     /// The writes of the profiles' directory the advance asks for, in
     /// order.
     pub stored: Vec<Stored>,
@@ -336,7 +338,7 @@ pub struct Transactions {
     /// The writes of the profiles' directory still to be handed on.
     stored: Vec<Stored>,
     /// What the journal is still to hear of persons' profiles.
-    told: Vec<atomos_journal::Said>,
+    told: Vec<Deferred>,
     /// What a restart keeps of the profiles, as last handed on.
     retained: layer::Retained,
 }
@@ -588,7 +590,7 @@ impl Transactions {
         let checkpoint = self.open_checkpoint(number, Some(uid))?;
         self.stored
             .extend(stored(&checkpoint.before, &self.admitted.profiles));
-        self.told.push((
+        self.told.push(Deferred::new(
             Priority::Notice,
             &CHECKPOINT_CONFIRMED,
             format!("the checkpoint {number} is confirmed, and what changed under it is kept"),
@@ -609,7 +611,7 @@ impl Transactions {
         if let Some(open) = &mut self.open {
             open.changes.clear();
         }
-        self.told.push((
+        self.told.push(Deferred::new(
             Priority::Notice,
             &CHECKPOINT_ROLLED_BACK,
             format!("the checkpoint {number} is rolled back: {why}"),
@@ -1417,7 +1419,7 @@ impl Transactions {
             if acknowledged >= Some(barrier.generation) {
                 self.barrier = None;
             } else if now >= barrier.deadline {
-                advanced.said.push((
+                advanced.said.push(Deferred::new(
                     Priority::Warning,
                     &FIREWALL_UNACKNOWLEDGED,
                     format!(

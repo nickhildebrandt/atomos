@@ -25,8 +25,9 @@
 //! primary plane's framebuffer ([`flip`]).
 
 use atomos_display_scale::Scale;
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN;
-use atomos_journal::{Priority, Said};
 use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
 
@@ -693,7 +694,7 @@ pub fn describe(
 /// said again into `said` where what it says changed, so that what a
 /// person's monitor is shown at is said whenever it changes.
 pub fn kept(
-    said: &mut Vec<Said>,
+    said: &mut Vec<Deferred>,
     was: &crate::session::Head,
     connector: &Connector,
     described: impl FnOnce(u64) -> crate::session::Head,
@@ -701,7 +702,11 @@ pub fn kept(
     let now = described(was.serial);
     let line = introduction(&now, connector.built_in);
     if line != introduction(was, connector.built_in) {
-        said.push((Priority::Info, &COMPOSITOR_MONITOR_SHOWN, line));
+        said.push(Deferred::new(
+            Priority::Info,
+            &COMPOSITOR_MONITOR_SHOWN,
+            line,
+        ));
     }
     now
 }
@@ -729,6 +734,7 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 mod tests {
     use atomos_display_scale::Scale;
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_monitor::Candidate;
     use atomos_monitor::edid::Edid;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
@@ -1498,14 +1504,15 @@ mod tests {
             describe(monitor, &rescaled, (3840, 2160), &timing, serial)
         });
         assert_eq!(now.serial, was.serial);
+        let introduced = introduction(&now, false);
         assert_eq!(
-            said,
+            said.iter().map(Deferred::parts).collect::<Vec<_>>(),
             [(
                 Priority::Info,
                 &super::COMPOSITOR_MONITOR_SHOWN,
-                introduction(&now, false)
+                introduced.as_str()
             )]
         );
-        assert!(said[0].2.ends_with(", scale 1"), "{}", said[0].2);
+        assert!(said[0].text.ends_with(", scale 1"), "{}", said[0].text);
     }
 }

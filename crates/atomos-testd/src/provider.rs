@@ -300,7 +300,7 @@ impl Https {
                 });
             },
             std::thread::sleep,
-            |priority, _, line| crate::say(priority, line),
+            &mut atomos_journal::Process,
         );
     }
 }
@@ -483,7 +483,7 @@ fn conversing(
             });
         },
         pause,
-        |priority, _, line| crate::say(priority, line),
+        &mut atomos_journal::Process,
     );
 }
 

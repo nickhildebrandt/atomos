@@ -86,6 +86,7 @@
 use std::fmt;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
 };
@@ -333,10 +334,10 @@ impl Desktop {
             // The areas it told as it first laid out are the slots'.
             self.lay_out_overview();
         } else if !self.management.overview.shown && self.is_attributing() {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Debug,
                 &COMPOSITOR_OVERVIEW_READY,
-                "the overview's component is held ready: its first picture drawn unseen".to_owned(),
+                "the overview's component is held ready: its first picture drawn unseen",
             ));
         }
     }
@@ -585,7 +586,7 @@ impl Desktop {
     fn opened(&mut self, opening: Opening) {
         self.start_passage(true);
         let said = match opening {
-            Opening::Late => Some((
+            Opening::Late => Some(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_OVERVIEW_LATE,
                 format!(
@@ -595,12 +596,12 @@ impl Desktop {
                 ),
             )),
             _ if !self.is_attributing() => None,
-            Opening::Ready => Some((
+            Opening::Ready => Some(Deferred::new(
                 Priority::Debug,
                 &COMPOSITOR_OVERVIEW_OPENED,
-                "the overview opened with its component's picture ready".to_owned(),
+                "the overview opened with its component's picture ready",
             )),
-            Opening::Awaited(waited_us, typed) => Some((
+            Opening::Awaited(waited_us, typed) => Some(Deferred::new(
                 Priority::Debug,
                 &COMPOSITOR_OVERVIEW_OPENED,
                 format!(
@@ -613,10 +614,10 @@ impl Desktop {
                     }
                 ),
             )),
-            Opening::Unconnected => Some((
+            Opening::Unconnected => Some(Deferred::new(
                 Priority::Debug,
                 &COMPOSITOR_OVERVIEW_OPENED,
-                "the overview opened with no component connected".to_owned(),
+                "the overview opened with no component connected",
             )),
         };
         if let Some(said) = said {

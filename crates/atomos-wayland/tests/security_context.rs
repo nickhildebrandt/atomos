@@ -18,8 +18,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, PostAction};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::journal::SOCKET_SHUT;
-use atomos_journal::{Priority, Said};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::quota;
@@ -303,7 +304,7 @@ fn a_client_may_hold_only_so_many_contexts() {
 struct Kept {
     accepted: Vec<(UnixStream, SandboxIdentity)>,
     refused: usize,
-    shut: Vec<Said>,
+    shut: Vec<Deferred>,
     /// Clients another holder of the socket took first.
     stolen: usize,
 }
@@ -463,11 +464,16 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
     assert!(accepting.kept.accepted.is_empty());
     assert_eq!(accepting.kept.refused, 0);
     assert_eq!(
-        accepting.kept.shut,
+        accepting
+            .kept
+            .shut
+            .iter()
+            .map(Deferred::parts)
+            .collect::<Vec<_>>(),
         [(
             Priority::Warning,
             &SOCKET_SHUT,
-            "the sandbox's socket of app=\"de.ts13.atomos.TextEditor\": the socket was shut for reading, and accepts no connection any more".to_owned()
+            "the sandbox's socket of app=\"de.ts13.atomos.TextEditor\": the socket was shut for reading, and accepts no connection any more"
         )]
     );
 }

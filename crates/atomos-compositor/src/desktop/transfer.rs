@@ -50,6 +50,7 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
 };
@@ -135,7 +136,7 @@ impl DataDeviceHandler for Desktop {
             .implicit
             .as_ref()
             .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_DRAG_REFUSED,
             format!(
@@ -154,7 +155,7 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_started(&mut self) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_DRAG_STARTED,
             "a drag began".to_owned(),
@@ -168,7 +169,7 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_ended(&mut self) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_DRAG_ENDED,
             "a drag ended: its source went".to_owned(),
@@ -189,7 +190,7 @@ impl Desktop {
             Dropped::Nowhere => "cancelled, let go over no window",
             Dropped::Refused => "cancelled, its target took no type or no action",
         };
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_DRAG_ENDED,
             format!("a drag was {how}"),

@@ -15,8 +15,9 @@ use std::rc::Rc;
 
 use atomos_compositor::input::keyboard::Leds;
 use atomos_compositor::input::{Devices, Error, Event};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::INPUT_DEVICE_TAKEN;
-use atomos_journal::{Priority, Said};
 
 /// One entry of the queue.
 #[derive(Debug, Clone, Copy)]
@@ -43,7 +44,7 @@ pub(crate) struct Played {
     /// position on, in order.
     pub(crate) spans: Vec<(u32, u32)>,
     /// Lines to say.
-    pub(crate) said: Vec<Said>,
+    pub(crate) said: Vec<Deferred>,
     /// Whether taking them again fails.
     pub(crate) refuses_resume: bool,
     /// Whether reading them fails.
@@ -93,7 +94,7 @@ impl Devices for FakeDevices {
             match queued {
                 Queued::Found(name) => {
                     played.calls.push(format!("set {name}"));
-                    played.said.push((
+                    played.said.push(Deferred::new(
                         Priority::Info,
                         &INPUT_DEVICE_TAKEN,
                         format!("the input device {name} is found"),
@@ -142,7 +143,7 @@ impl Devices for FakeDevices {
         self.descriptor.as_fd().try_clone_to_owned()
     }
 
-    fn take_said(&mut self) -> Vec<Said> {
+    fn take_said(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.played.borrow_mut().said)
     }
 }

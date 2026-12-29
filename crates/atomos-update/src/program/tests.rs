@@ -9,7 +9,8 @@ use atomos_brake::class::Class;
 use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
 use atomos_brake::ledger::Cause;
 use atomos_brake::limits::{Scope, Window};
-use atomos_journal::message::{Message, update};
+use atomos_journal::entry::Deferred;
+use atomos_journal::message::update;
 use atomos_journal::{Priority, Recording};
 
 use super::{
@@ -371,6 +372,9 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         directory: "/EFI/Linux".to_owned(),
         name: "atomos_2+2-1.efi".to_owned(),
     };
+    let parts = |(status, said): (u8, Option<Deferred>)| {
+        (status, said.map(|line| (line.priority, line.text)))
+    };
     for (trial, status) in [
         (Trial::Good, 0),
         (Trial::Uncounted, 0),
@@ -379,14 +383,14 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         (Trial::Bad, 1),
     ] {
         assert_eq!(
-            marked_good_judged(Ok((trial, Some(counted.clone())))),
+            parts(marked_good_judged(Ok((trial, Some(counted.clone()))))),
             (status, None)
         );
     }
     let unknown = " whether the version that runs is marked good is not known, so the \
                    minimum is not raised";
     assert_eq!(
-        marked_good_judged(Ok((Trial::Renamed, Some(counted)))),
+        parts(marked_good_judged(Ok((Trial::Renamed, Some(counted))))),
         (
             255,
             Some((
@@ -400,7 +404,7 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         )
     );
     assert_eq!(
-        marked_good_judged(Err("reading the variable".to_owned())),
+        parts(marked_good_judged(Err("reading the variable".to_owned()))),
         (
             255,
             Some((Priority::Alert, format!("reading the variable:{unknown}")))
@@ -438,17 +442,18 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
         let said = unmarked_said(read.clone(), unwritten);
         // It goes on exactly where the condition would.
         assert_eq!(said.is_none(), read.0 == 0, "{trial:?}");
-        let Some((priority, message, line)) = said else {
+        let Some(said) = said else {
             assert!(matches!(trial, Trial::Good | Trial::Uncounted), "{trial:?}");
             continue;
         };
+        let (priority, message, line) = said.parts();
         if matches!(trial, Trial::Renamed) {
             // The condition's own alert, naming what this step did not
             // write.
-            let (condition, said) = read.1.clone().expect("the condition's alert");
-            assert_eq!(priority, condition);
+            let condition = read.1.clone().expect("the condition's alert");
+            assert_eq!(priority, condition.priority);
             assert_eq!(message.name, update::MARKED_GOOD_UNKNOWN.name);
-            assert_eq!(line, said.replace(NOT_RAISED, unwritten));
+            assert_eq!(line, condition.text.replace(NOT_RAISED, unwritten));
         } else {
             assert_eq!(priority, Priority::Error, "{trial:?}");
             assert_eq!(message.name, update::RAISE_UNMARKED.name);
@@ -463,9 +468,8 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
     // The assessment not read: its own alert said, naming what this
     // step did not write, nothing written.
     let unread = marked_good_judged(Err("reading the variable".to_owned()));
-    let line = |said: Option<(Priority, &Message, String)>| {
-        said.map(|(priority, message, line)| (priority, message.name, line))
-    };
+    let line =
+        |said: Option<Deferred>| said.map(|line| (line.priority, line.identity.name, line.text));
     assert_eq!(
         line(unmarked_said(unread.clone(), unwritten)),
         Some((
@@ -479,13 +483,10 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
     );
     assert_eq!(
         line(unmarked_said(unread.clone(), NOT_RAISED)).map(|(priority, _, line)| (priority, line)),
-        unread.1.clone(),
+        unread.1.clone().map(|said| (said.priority, said.text)),
         "unread, the raise's"
     );
-    assert_eq!(
-        unread.1.map(|(priority, _)| priority),
-        Some(Priority::Alert)
-    );
+    assert_eq!(unread.1.map(|said| said.priority), Some(Priority::Alert));
 }
 
 /// Requirement: roadmap M9.101 -- a boot on trial that did not complete
@@ -502,7 +503,7 @@ fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
         (
             lines
                 .into_iter()
-                .map(|(priority, message, line)| (priority, message.name, line))
+                .map(|line| (line.priority, line.identity.name, line.text))
                 .collect::<Vec<_>>(),
             decision,
         )
@@ -581,13 +582,14 @@ proptest::proptest! {
         status in proptest::num::u8::ANY,
         line in proptest::option::of("[a-z ]{0,20}"),
     ) {
-        let said = line.map(|line| (Priority::Alert, line));
+        let said =
+            line.map(|line| Deferred::new(Priority::Alert, &update::MARKED_GOOD_UNKNOWN, line));
         let stopped = unmarked_said((status, said.clone()), "the minimum is not raised")
-            .map(|(priority, _, line)| (priority, line));
+            .map(|line| (line.priority, line.text));
         proptest::prop_assert_eq!(stopped.is_none(), status == 0);
         if status != 0 {
             if let Some(said) = said {
-                proptest::prop_assert_eq!(stopped, Some(said));
+                proptest::prop_assert_eq!(stopped, Some((said.priority, said.text)));
             } else {
                 let refused = stopped
                     .is_some_and(|(_, line)| line.contains("so the minimum is not raised"));
@@ -813,8 +815,10 @@ fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_
     // Decision 0067, amended 2026-12-27: the versions named, and what a
     // person can do; nothing where no version's UKI is out of tries.
     let spent = ["20261227t0800z".to_owned(), "20261228t0800z".to_owned()];
-    let (priority, said) = stayed_said(Some("20261226t0800z"), &spent).expect("said");
+    let stayed = stayed_said(Some("20261226t0800z"), &spent).expect("said");
+    let (priority, message, said) = stayed.parts();
     assert_eq!(priority, Priority::Critical);
+    assert_eq!(message.name, update::TRIAL_STAYED.name);
     assert_eq!(
         said,
         "20261226t0800z runs, its boot counted by nothing, and a check of the boot failed, \
@@ -827,7 +831,7 @@ fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_
     );
     assert_eq!(stayed_said(Some("20261226t0800z"), &[]), None);
     // An image that says no version: said all the same.
-    let (_, unversioned) = stayed_said(None, &spent).expect("said");
+    let unversioned = stayed_said(None, &spent).expect("said").text;
     assert!(
         unversioned
             .starts_with("the version, whose image says none, runs, its boot counted by nothing"),

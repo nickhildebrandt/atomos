@@ -63,13 +63,13 @@ use atomos_dbus::value::Value;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken};
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, Entry, FieldName};
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
     SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SERVING,
 };
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Journal, Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_serving::{Caps, Place, Served, Serving};
@@ -264,7 +264,9 @@ impl Places {
 /// What an answer says, said to the journal before the answer is sent: a
 /// change that could not be kept as an error, and every secret handed out
 /// or kept as an audit record (decision 0256 §3), at info, said whole
-/// however often a client asks, never left out for its number.
+/// however often a client asks, never left out for its number -- each from
+/// the line that calls it.
+#[track_caller]
 fn said_of(outcome: &Outcome, journal: &mut dyn Journal) {
     if let Some(failed) = &outcome.failed {
         journal.say(Priority::Error, &SECRET_SERVICE_CHANGE_UNDONE, failed);
@@ -348,7 +350,7 @@ struct Provider {
     bus_ready: bool,
     accepted: Vec<atomos_serving::Connection>,
     ready: BTreeSet<u64>,
-    said: Vec<Said>,
+    said: Vec<Deferred>,
     /// The sources of the peers let go, which the loop is to remove.
     left: Vec<RegistrationToken>,
     /// Why the provider cannot go on, once something said so.
@@ -520,8 +522,8 @@ impl Provider {
         if std::mem::take(&mut self.bus_ready) {
             self.heard_on_the_bus(journal)?;
         }
-        for (priority, message, line) in std::mem::take(&mut self.said) {
-            journal.say(priority, message, line);
+        for line in std::mem::take(&mut self.said) {
+            journal.record(&line.entry());
         }
         for connection in std::mem::take(&mut self.accepted) {
             self.accept(connection, journal, handle)?;

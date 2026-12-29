@@ -6,8 +6,9 @@
 
 use std::collections::VecDeque;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_OUTPUT_NOT_TOLD;
-use atomos_journal::{Priority, Said};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland_protocols::{InteriorNul, WireString};
@@ -34,7 +35,7 @@ pub(super) fn screen_space(heads: &[Driven]) -> Rectangle<Logical> {
 /// which no Wayland string carries. The screens' texts are a connector's
 /// name and an EDID's printable ASCII, so none holds one; the line says it
 /// where a screen ever gives one.
-pub(super) fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<Said>) {
+pub(super) fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<Deferred>) {
     let mut left = 0_i32;
     let mut driven = Vec::new();
     let mut outputs = Vec::new();
@@ -92,7 +93,7 @@ pub(super) fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<Said>) 
                 },
                 state,
             )),
-            Err(refused) => untold.push((
+            Err(refused) => untold.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_OUTPUT_NOT_TOLD,
                 format!(

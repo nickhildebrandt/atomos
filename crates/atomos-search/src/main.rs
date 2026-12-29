@@ -30,11 +30,10 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
-use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING, SEARCH_STARTED_WRONGLY,
 };
-use atomos_journal::{Journal, Priority, Stream};
+use atomos_journal::{Priority, Process, say};
 use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
@@ -61,16 +60,10 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text`, an instance of the catalogue's `message`, to the journal at
-/// `priority`, on standard error as text, which journald reads: the one
-/// place the program writes a line (§5d rule 27).
-#[track_caller]
-fn say(priority: Priority, message: &'static Message, text: &str) {
-    let journal: &mut dyn Journal = &mut Stream;
-    journal.say(priority, message, text);
-}
-
 fn main() -> ExitCode {
+    // Its lines stay on standard error, which journald reads, as text, each
+    // held to its line's share of the journal (decision 0256).
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
@@ -85,7 +78,7 @@ fn main() -> ExitCode {
             say(
                 Priority::Error,
                 &SEARCH_NOT_SERVING,
-                &atomos_error::said(&error),
+                atomos_error::said(&error),
             );
             ExitCode::FAILURE
         }
@@ -167,7 +160,7 @@ fn served() -> Result<(), Error> {
         source,
     })?;
     let asked = client::requested(Path::new(atomos_search_feed_interface::SOCKET), &opened);
-    let (home, source) = follower::followed(opened, asked, OwnGroup::new, &say);
+    let (home, source) = follower::followed(opened, asked, OwnGroup::new, &mut Process);
     let kept = home_path.join(KEPT);
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -178,7 +171,7 @@ fn served() -> Result<(), Error> {
     say(
         Priority::Info,
         &SEARCH_SERVING,
-        &format!(
+        format!(
             "serving {} for {}",
             atomos_search::interface::NAME,
             home_path.display()
@@ -200,7 +193,7 @@ fn served() -> Result<(), Error> {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut Process,
             );
             // Where it cannot be told, the bus's end ends the service.
             let _ = serving::stopped(&ended);
@@ -233,7 +226,7 @@ fn kept_names(kept: &Path) -> Names {
     say(
         Priority::Notice,
         &SEARCH_KEPT_INDEX_UNREAD,
-        &format!(
+        format!(
             "the index kept at {} is not read, and the home is walked before it answers: {refused}",
             kept.display()
         ),

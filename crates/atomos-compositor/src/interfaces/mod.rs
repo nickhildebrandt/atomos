@@ -67,13 +67,13 @@ use atomos_dbus::specified::{
 };
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, FieldName};
 use atomos_journal::message::compositor::{
     CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
     COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
     COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
 };
-use atomos_journal::{Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::ReverseDomainName;
 use atomos_systemd_client::Answer;
 use atomos_systemd_client::unit::Unit;
@@ -287,17 +287,19 @@ pub struct Interfaces {
     said: Vec<Noted>,
 }
 
-/// An entry the interfaces said, held until their turn says it: [`Said`]
-/// and its fields of its own, each a name and its value.
-pub type Noted = (Said, Vec<(FieldName, String)>);
+/// An entry the interfaces said, held until their turn says it: the line,
+/// from the place that made it ([`Deferred`]), and its fields of its own,
+/// each a name and its value.
+pub type Noted = (Deferred, Vec<(FieldName, String)>);
 
-/// Says `noted` through `record`, with its fields.
-fn record_noted(record: &mut impl FnMut(&Entry<'_>), ((priority, message, line), fields): &Noted) {
+/// Says `noted` to `journal`, with its fields, from the place that made
+/// it.
+fn record_noted(journal: &mut dyn Journal, (line, fields): &Noted) {
     let fields: Vec<(FieldName, &str)> = fields
         .iter()
         .map(|(name, value)| (name.clone(), value.as_str()))
         .collect();
-    record(&Entry::new(*priority, message, line).with(&fields));
+    journal.record(&line.entry().with(&fields));
 }
 
 impl Interfaces {
@@ -426,7 +428,7 @@ impl Interfaces {
         let answer = match handed {
             Ok((answer, width, height)) => {
                 self.said.push((
-                    (
+                    Deferred::new(
                         Priority::Info,
                         &COMPOSITOR_SCREENSHOT_TAKEN,
                         format!(
@@ -444,7 +446,7 @@ impl Interfaces {
             Err(unanswered) => {
                 let why = atomos_error::said(&unanswered);
                 self.said.push((
-                    (
+                    Deferred::new(
                         Priority::Notice,
                         &COMPOSITOR_SCREENSHOT_NOT_TAKEN,
                         format!(
@@ -566,7 +568,7 @@ impl Interfaces {
         let sender = sender_of(&call);
         if let Some(why) = busy(&self.judging, &sender) {
             self.said.push((
-                (
+                Deferred::new(
                     Priority::Notice,
                     &COMPOSITOR_CALL_REFUSED,
                     format!("refused a call of {sender}: {why}"),
@@ -714,7 +716,9 @@ impl Interfaces {
 
     /// Answers `call`, judged in `judged_in`, `AccessDenied` for `why` --
     /// its words and its word -- and says so with the judgment's time, the
-    /// caller and the word in fields of their own.
+    /// caller and the word in fields of their own, from the line that calls
+    /// it.
+    #[track_caller]
     fn refuse(
         &mut self,
         call: &Message,
@@ -722,7 +726,7 @@ impl Interfaces {
         judged_in: Duration,
     ) -> Result<(), Error> {
         self.said.push((
-            (
+            Deferred::new(
                 Priority::Notice,
                 &COMPOSITOR_CALL_REFUSED,
                 format!(
@@ -756,17 +760,17 @@ impl AsFd for Interfaces {
 
 /// Opens the interfaces on the bus at `address`, answering `callers`, on a
 /// thread of their own, and serves them in the loop of `handle` once they
-/// are open ([`register`]); every entry said through `record`. Where they
+/// are open ([`register`]); every entry said to `journal`. Where they
 /// cannot be opened, that is said, and the compositor runs without them.
 ///
 /// # Errors
 ///
 /// When the thread cannot be started or the loop refuses its channel.
-pub fn start<S: Screen + 'static>(
+pub fn start<S: Screen + 'static, J: Journal + Clone + 'static>(
     handle: &LoopHandle<Session<S>>,
     address: String,
     callers: Callers,
-    mut record: impl FnMut(&Entry<'_>) + Clone + 'static,
+    mut journal: J,
 ) -> Result<(), session::Error> {
     // The thread sends what it opened, once, into a channel of one; its
     // sender dropped with it, the channel says it closed and its source
@@ -775,7 +779,7 @@ pub fn start<S: Screen + 'static>(
     let loop_handle = handle.clone();
     handle.insert_source(opened, move |received, _: &mut Session<S>| {
         if let Received::Value(opened) = received {
-            served_as_opened(opened, &loop_handle, &mut record);
+            served_as_opened(opened, &loop_handle, &mut journal);
         }
     })?;
     std::thread::Builder::new()
@@ -788,33 +792,34 @@ pub fn start<S: Screen + 'static>(
     Ok(())
 }
 
-/// Serves in the loop of `handle` what the thread `opened`, and says
-/// whether it is served through `record`.
-fn served_as_opened<S: Screen + 'static>(
+/// Serves in the loop of `handle` what the thread `opened`, and says to
+/// `journal` whether it is served.
+fn served_as_opened<S: Screen + 'static, J: Journal + Clone + 'static>(
     opened: Result<Interfaces, Error>,
     handle: &LoopHandle<Session<S>>,
-    record: &mut (impl FnMut(&Entry<'_>) + Clone + 'static),
+    journal: &mut J,
 ) {
     let served = match opened {
         Ok(interfaces) => {
-            register(handle, interfaces, record.clone()).map_err(Unserved::Registered)
+            register(handle, interfaces, journal.clone()).map_err(Unserved::Registered)
         }
         Err(error) => Err(Unserved::Unopened(error)),
     };
+    let journal: &mut dyn Journal = journal;
     match served {
-        Ok(()) => record(&Entry::new(
+        Ok(()) => journal.say(
             Priority::Info,
             &COMPOSITOR_INTERFACES_SERVED,
-            &format!("the privileged interfaces are served as {NAME} on the session's bus"),
-        )),
-        Err(unserved) => record(&Entry::new(
+            format!("the privileged interfaces are served as {NAME} on the session's bus"),
+        ),
+        Err(unserved) => journal.say(
             Priority::Warning,
             &COMPOSITOR_INTERFACES_NOT_SERVED,
-            &format!(
+            format!(
                 "the privileged interfaces are not served: {}",
                 atomos_error::said(&unserved)
             ),
-        )),
+        ),
     }
 }
 
@@ -822,13 +827,13 @@ fn served_as_opened<S: Screen + 'static>(
 /// when its socket says so, or when a turn left messages read and waiting,
 /// the calls judged run on the session, each capture answered at the turn
 /// its pixels' read back brings -- the session pings the interfaces then
-/// -- and every entry said through `record`.
+/// -- and every entry said to `journal`.
 /// A bus that fails ends the interfaces, not the compositor: it is said,
 /// the connection closed, and both sources leave the loop -- the socket's
 /// at once, the ping's at the next turn, its last [`Ping`] dropped, or,
 /// where a capture is still read back, once the session dropped the
 /// capture's (its picture dropped as it is delivered, nobody taking it) --
-/// and with them everything of the interfaces, `record` too. No source holds the
+/// and with them everything of the interfaces, `journal` too. No source holds the
 /// loop's handle, so that nothing of the interfaces outlives them.
 ///
 /// The interfaces are handed to the turn only once both sources are in the
@@ -843,13 +848,13 @@ fn served_as_opened<S: Screen + 'static>(
 pub fn register<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     interfaces: Interfaces,
-    record: impl FnMut(&Entry<'_>) + 'static,
+    journal: impl Journal + 'static,
 ) -> Result<(), session::Error> {
     let socket = interfaces.as_fd().try_clone_to_owned()?;
     let (again, waiting) = make_ping()?;
     let turn = Rc::new(RefCell::new(Turn {
         serving: None,
-        record,
+        journal,
     }));
     let by_ping = Rc::clone(&turn);
     handle.insert_source(waiting, move |(), session: &mut Session<S>| {
@@ -877,14 +882,14 @@ pub fn register<S: Screen + 'static>(
 
 /// What a turn of the loop serves: while they last, the interfaces and
 /// the ping that brings the next turn where messages wait read -- whose
-/// source removes itself once it is dropped with them -- and where their
-/// lines are said.
-struct Turn<F> {
+/// source removes itself once it is dropped with them -- and the journal
+/// their lines are said to.
+struct Turn<J> {
     serving: Option<(Interfaces, Ping)>,
-    record: F,
+    journal: J,
 }
 
-impl<F: FnMut(&Entry<'_>)> Turn<F> {
+impl<J: Journal> Turn<J> {
     /// Serves the interfaces on `session` at `now_us`: whether their
     /// sources go on.
     fn served<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> PostAction {
@@ -893,7 +898,7 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
         };
         let served = interfaces.serve(session, now_us);
         for noted in interfaces.take_said() {
-            record_noted(&mut self.record, &noted);
+            record_noted(&mut self.journal, &noted);
         }
         match served {
             Ok(()) => {
@@ -909,14 +914,15 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
                 // which holds a copy, hears the end too.
                 drop(again);
                 interfaces.end();
-                (self.record)(&Entry::new(
+                let journal: &mut dyn Journal = &mut self.journal;
+                journal.say(
                     Priority::Error,
                     &COMPOSITOR_INTERFACES_STOPPED,
-                    &format!(
+                    format!(
                         "the privileged interfaces stop: {}",
                         atomos_error::said(&error)
                     ),
-                ));
+                );
                 PostAction::Remove
             }
         }

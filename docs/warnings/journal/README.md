@@ -956,6 +956,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`main-loop-did-not-answer`](#main-loop-did-not-answer) | every app of the atomos Desktop | An application's main loop did not answer for a quarter of a second or longer |
 | [`access-decision`](#access-decision) | every mediator of access | A request for access decided |
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
+| [`share-reached`](#share-reached) | every program | A line of the program's source said its share |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
 | [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
@@ -12369,6 +12370,18 @@ Nothing, where the decision was the one meant. Where a request was refused that 
 ### What it says
 
 One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
+
+### What to do
+
+Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+## share-reached
+
+**A line of the program's source said its share.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3b6b3984c5b7b94be430bea9057a9e6a`
+
+### What it says
+
+One line of the program's source said as many entries within the interval as the journal takes from it. What it says until the interval ends is left out and counted; the entry names the line and how long the interval still runs, and the count follows as entries-left-out once the interval is over or the program ends in order. A program that is killed before then says no count. Every other line of the program goes on being heard.
 
 ### What to do
 

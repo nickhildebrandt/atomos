@@ -12,6 +12,7 @@ use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::process::{ChildStderr, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::ending;
@@ -21,9 +22,10 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::PEER;
 use atomos_journal::Priority;
+use atomos_journal::limit::INTERVAL;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING, COMPOSITOR_CLIENT_DISCONNECTED,
-    COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
+    COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING, COMPOSITOR_CLIENT_CONNECTION_ENDED,
+    COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
     COMPOSITOR_CONNECTION_CLOSED_UNREAD, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DESCRIPTORS_NOT_TAKEN,
     COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_DIFFERS,
     COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION,
@@ -33,7 +35,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
 };
-use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::message::journal::{
+    ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, ENTRIES_LEFT_OUT, SHARE_REACHED,
+};
 use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
@@ -753,6 +757,104 @@ fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
         )),
         "{said}"
     );
+}
+
+/// A run of the program ended in order within an interval says the count
+/// of what its journal left out: with the frame records asked, each
+/// client's end is said at debug from one line of the source; more clients
+/// end than that line's share, and SIGTERM stops the program before the
+/// interval is over -- the share's end is said as it comes, and the count,
+/// for the line it named, as the program ends (its `main`'s
+/// `atomos_journal::flush`).
+///
+/// Verifies: REQ-OBSERVE-94, REQ-OBSERVE-388. Technique: scenario. Oracle:
+/// decision 0256 §3, amended 2026-12-28.
+#[test]
+fn a_run_ended_in_order_within_an_interval_says_what_its_journal_left_out() {
+    let mut command = atomos_testkit::run::command(PROGRAM);
+    command.arg("--frame-records");
+    let program = started_by(command, &[], &[]);
+    let socket = program.runtime.path().join(&program.name);
+    let _runtime = program.runtime;
+    let mut child = program.child;
+    let mut lines = program.lines;
+    // Its lines read as they come, so that the pipe never fills.
+    let (heard, said) = mpsc::channel::<String>();
+    let reader = std::thread::spawn(move || {
+        let mut line = String::new();
+        while lines.read_line(&mut line).is_ok_and(|read| read > 0) {
+            if heard.send(std::mem::take(&mut line)).is_err() {
+                break;
+            }
+        }
+    });
+    let share_reached = opening(Priority::Warning, &SHARE_REACHED);
+    let client_ended = opening(Priority::Debug, &COMPOSITOR_CLIENT_CONNECTION_ENDED);
+    let began = Instant::now();
+    let mut before = Vec::new();
+    let mut clients = 0_u32;
+    let reached = loop {
+        if let Some(line) = before
+            .iter()
+            .find(|line: &&String| line.starts_with(&share_reached))
+        {
+            break line.clone();
+        }
+        assert!(
+            began.elapsed() < INTERVAL,
+            "no line reached its share within an interval: {clients} client(s), {} line(s), \
+             {} of an end; the last: {:?}",
+            before.len(),
+            before
+                .iter()
+                .filter(|line| line.starts_with(&client_ended))
+                .count(),
+            before.iter().rev().take(5).collect::<Vec<_>>()
+        );
+        // A client served -- the display answers its sync -- and gone.
+        let stream = UnixStream::connect(&socket).expect("a connection");
+        let connection = wayland_client::Connection::from_socket(stream).expect("a client");
+        connection
+            .new_event_queue::<()>()
+            .roundtrip(&mut ())
+            .expect("a round trip");
+        drop(connection);
+        clients += 1;
+        before.extend(said.try_iter());
+    };
+    let pid = Pid::from_raw(i32::try_from(child.0.id()).expect("a pid")).expect("a pid");
+    kill_process(pid, Signal::TERM).expect("the signal sent");
+    assert!(
+        run::ended(&child.0, Timeout::Answer).expect("its end waited for"),
+        "the program did not stop"
+    );
+    let status = child.0.wait().expect("its status");
+    reader.join().expect("its lines read");
+    let rest: Vec<String> = said.try_iter().collect();
+    assert!(status.success(), "{rest:?}");
+    // `<4>[share-reached] FILE:LINE said the 1000 entries ...`
+    let place = text_of(&reached).split_once(" said the ").map_or_else(
+        || panic!("no place in {reached}"),
+        |(place, _)| place.to_owned(),
+    );
+    let left_out = opening(Priority::Warning, &ENTRIES_LEFT_OUT);
+    let counted = rest
+        .iter()
+        .find_map(|line| {
+            line.strip_prefix(&left_out)?
+                .split_once(&format!(" entries of {place} were left out in "))
+        })
+        .unwrap_or_else(|| panic!("no count for {place}: {rest:?}"));
+    let count: u64 = counted.0.parse().expect("a count");
+    let seconds: u64 = counted
+        .1
+        .split_once(" s, ")
+        .and_then(|(seconds, _)| seconds.parse().ok())
+        .expect("its seconds");
+    // At least the entry that reached the share, counted for the part of
+    // the interval that ran: the end's, not the interval's.
+    assert!(count >= 1, "{counted:?}");
+    assert!(seconds < INTERVAL.as_secs(), "{counted:?}");
 }
 
 #[test]

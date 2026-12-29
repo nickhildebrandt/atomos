@@ -49,6 +49,7 @@
 
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_IMAGE_NOT_DRAWN,
     COMPOSITOR_PASSAGE_JUDGED, COMPOSITOR_REVEALED_AT_THE_DEADLINE,
@@ -573,7 +574,7 @@ impl Desktop {
         self.changed = Changed::Places;
         if !awaits_a_client {
             screen.handover.reveal(duration_us);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_REVEALED_WITHOUT_WAITING,
                 String::from(
@@ -603,7 +604,7 @@ impl Desktop {
         let mut duration_us = self.animated(PASSAGE_US);
         if duration_us > 0 && !self.handover.handover.is_concealed() {
             let judged = self.handover.pace.judged(duration_us, None);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_PASSAGE_JUDGED,
                 judged.said(duration_us),
@@ -697,7 +698,7 @@ impl Desktop {
         let screen = &mut self.handover;
         if let Some(passed) = screen.handover.set_frame_time(frame, &screen.pace) {
             if let Some(basis) = passed.cut {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_PASSAGE_JUDGED,
                     Judged::AtOnce(basis).said(self.handover.handover.passage_us),
@@ -713,7 +714,7 @@ impl Desktop {
             } else {
                 (&COMPOSITOR_CONTENT_CONCEALED, "concealed")
             };
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 message,
                 format!(
@@ -742,7 +743,7 @@ impl Desktop {
         // Revealed at once away from the front: the overview's component
         // draws now (`ready`).
         self.configure_held_once_revealed();
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_REVEALED_AT_THE_DEADLINE,
             format!(
@@ -779,7 +780,7 @@ impl Desktop {
                 Ok(texture) => screen.texture = Some(texture),
                 Err(error) => {
                     screen.logo = None;
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_IMAGE_NOT_DRAWN,
                         format!(
@@ -793,7 +794,7 @@ impl Desktop {
         if self.handover.handover.is_waiting() && self.shows_a_surface() {
             let duration_us = self.animated(PASSAGE_US);
             self.handover.handover.reveal(duration_us);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_REVEALED_BY_A_CLIENT,
                 String::from("a client's surface is drawn: the screen is revealed"),

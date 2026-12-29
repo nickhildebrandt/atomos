@@ -91,6 +91,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::{
     ACCOUNTS_SHARE_UID, CARD_CAME, CARD_EVENT_UNREADABLE, CARD_MISSING, CARD_MISSING_SERVED,
     CHECKPOINT_ROLLED_BACK_AT_START, CONFLICT, CONGESTION_CONTROL_MISSING,
@@ -174,7 +175,7 @@ pub trait Waiting {
     /// What the waits since the last call found to warn of, each line
     /// with its priority and message: a message of root's on udev's group
     /// that could not be read, each refusal once.
-    fn notes(&mut self) -> Vec<atomos_journal::Said>;
+    fn notes(&mut self) -> Vec<Deferred>;
 
     /// The monotonic time now.
     fn now(&self) -> Instant;
@@ -234,7 +235,7 @@ pub fn is_card_change(heard: &Heard<'_>) -> bool {
 #[derive(Debug, Default)]
 pub struct CardEvents {
     refused: HashSet<Refusal>,
-    notes: Vec<atomos_journal::Said>,
+    notes: Vec<Deferred>,
 }
 
 impl CardEvents {
@@ -244,7 +245,7 @@ impl CardEvents {
         if let Heard::Refused(refusal) = heard
             && self.refused.insert(*refusal)
         {
-            self.notes.push((
+            self.notes.push(Deferred::new(
                 Priority::Warning,
                 &CARD_EVENT_UNREADABLE,
                 format!(
@@ -271,7 +272,7 @@ impl CardEvents {
     }
 
     /// What was noted since the last call, each line at `warning`.
-    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 }
@@ -285,7 +286,7 @@ impl Waiting for Announcements {
         Ok(announced || changed)
     }
 
-    fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    fn notes(&mut self) -> Vec<Deferred> {
         self.heard.notes()
     }
 
@@ -602,8 +603,8 @@ fn hosted(
     transactions: &mut Transactions,
     journal: &mut dyn atomos_journal::Journal,
 ) {
-    for (priority, message, words) in heard.said {
-        journal.say(priority, message, words);
+    for line in &heard.said {
+        journal.record(&line.entry());
     }
     transactions.told(heard.facts);
 }
@@ -684,8 +685,8 @@ impl Looping {
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
-        for (priority, message, words) in advanced.said.iter().chain(&advanced.told) {
-            journal.say(*priority, message, words);
+        for line in advanced.said.iter().chain(&advanced.told) {
+            journal.record(&line.entry());
         }
         // Written before a call is answered: what a person was told is
         // kept is what the directory holds.
@@ -896,8 +897,8 @@ pub fn run(
         looping.steered = !steered.facts.is_empty();
         hosted(steered, transactions, journal);
         around.server.flush();
-        for (priority, message, words) in around.server.notes() {
-            journal.say(priority, message, words);
+        for line in around.server.notes() {
+            journal.record(&line.entry());
         }
         round += 1;
         if rounds.is_some_and(|rounds| round >= rounds) {
@@ -906,8 +907,8 @@ pub fn run(
         if let Err(error) = looping.wait(transactions, around) {
             return unwaited("the kernel's announcements", &error, journal);
         }
-        for (priority, message, words) in around.waiting.notes() {
-            journal.say(priority, message, words);
+        for line in around.waiting.notes() {
+            journal.record(&line.entry());
         }
     }
 }

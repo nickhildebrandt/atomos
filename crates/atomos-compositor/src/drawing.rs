@@ -62,11 +62,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
     COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
 };
-use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::{ClockId, Timespec};
@@ -257,10 +258,10 @@ impl Software {
     /// What the compositor says of it before it draws on its card's own
     /// open, where it says something: a warning where a GPU's node failed.
     #[must_use]
-    pub fn said(&self) -> Option<Said> {
+    pub fn said(&self) -> Option<Deferred> {
         match self {
             Self::NoGpu | Self::NoRenderNode => None,
-            Self::Unopened { node, error } => Some((
+            Self::Unopened { node, error } => Some(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_RENDER_NODE_FAILED,
                 format!(
@@ -269,7 +270,7 @@ impl Software {
                     atomos_error::said(error)
                 ),
             )),
-            Self::NoDriver { node } => Some((
+            Self::NoDriver { node } => Some(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_GPU_WITHOUT_DRIVER,
                 format!(
@@ -278,7 +279,7 @@ impl Software {
                     node.display()
                 ),
             )),
-            Self::Refused { node, error } => Some((
+            Self::Refused { node, error } => Some(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_RENDER_NODE_FAILED,
                 format!(
@@ -383,25 +384,26 @@ impl Drawing {
     /// `told` -- [`MESA_VARIABLE`], as `atomos-drawing.service` set it --
     /// says where its own answer is not that one: a warning naming both.
     #[must_use]
-    pub fn differs_from(&self, told: Option<&str>) -> Option<Said> {
+    pub fn differs_from(&self, told: Option<&str>) -> Option<Deferred> {
         let software = matches!(self, Self::Software(_));
         let told_software = told.is_some();
-        (software != told_software).then(|| {
-            let (unit, own) = if software {
-                ("the GPU", "in software")
-            } else {
-                ("software", "on the GPU")
-            };
-            (
-                Priority::Warning,
-                &COMPOSITOR_DRAWING_DIFFERS,
-                format!(
-                    "atomos-drawing.service found the machine drawing with {unit}, so the \
-                     desktop shell's parts started for it, but the compositor draws {own}: the \
-                     next session starts both as the compositor found it"
-                ),
-            )
-        })
+        if software == told_software {
+            return None;
+        }
+        let (unit, own) = if software {
+            ("the GPU", "in software")
+        } else {
+            ("software", "on the GPU")
+        };
+        Some(Deferred::new(
+            Priority::Warning,
+            &COMPOSITOR_DRAWING_DIFFERS,
+            format!(
+                "atomos-drawing.service found the machine drawing with {unit}, so the desktop \
+                 shell's parts started for it, but the compositor draws {own}: the next session \
+                 starts both as the compositor found it"
+            ),
+        ))
     }
 }
 
@@ -569,13 +571,13 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 /// it; and what it says of that -- a warning where the opens could not be
 /// watched, and it let go at once.
 #[must_use]
-pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said {
+pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Deferred {
     let Found { held, .. } = found;
     let Some(held) = held else {
-        return (
+        return Deferred::new(
             Priority::Info,
             &COMPOSITOR_RENDER_NODE_RELEASED,
-            "holds no render node, as it opened none".to_owned(),
+            "holds no render node, as it opened none",
         );
     };
     let name = card
@@ -585,7 +587,7 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
     let watched = watch.and_then(|watch| until_opened(&watch, name));
     drop(held);
     match watched {
-        Ok(()) => (
+        Ok(()) => Deferred::new(
             Priority::Info,
             &COMPOSITOR_RENDER_NODE_RELEASED,
             format!(
@@ -593,7 +595,7 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
                 card.display()
             ),
         ),
-        Err(error) => (
+        Err(error) => Deferred::new(
             Priority::Warning,
             &COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
             format!(
@@ -660,6 +662,7 @@ mod tests {
 
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::compositor::{
         COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
         COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
@@ -948,7 +951,12 @@ mod tests {
     fn a_compositor_whose_answer_is_not_the_file_s_says_both() {
         let software = Drawing::Software(Software::NoRenderNode);
         assert_eq!(software.differs_from(Some("softpipe")), None);
-        let (priority, message, line) = software.differs_from(None).expect("a warning");
+        let Deferred {
+            priority,
+            identity: message,
+            text: line,
+            ..
+        } = software.differs_from(None).expect("a warning");
         assert_eq!(
             (priority, message.name),
             (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.name)
@@ -966,7 +974,11 @@ mod tests {
         )
         .drawing;
         assert_eq!(gpu.differs_from(None), None);
-        let (_, message, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
+        let Deferred {
+            identity: message,
+            text: line,
+            ..
+        } = gpu.differs_from(Some("softpipe")).expect("a warning");
         assert_eq!(message.name, COMPOSITOR_DRAWING_DIFFERS.name);
         assert!(
             line.contains("with software") && line.contains("draws on the GPU"),
@@ -1025,7 +1037,8 @@ mod tests {
         let said: Vec<_> = reasons
             .iter()
             .map(|reason| {
-                reason.said().map(|(priority, message, line)| {
+                reason.said().map(|said| {
+                    let (priority, message, line) = said.parts();
                     (priority, message.name, line.contains("/dev/dri/renderD128"))
                 })
             })
@@ -1149,7 +1162,7 @@ mod tests {
             drawing: Drawing::Software(Software::NoRenderNode),
             held: None,
         };
-        let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card);
+        let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card).parts();
         assert_eq!(
             (priority, message.name),
             (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
@@ -1160,7 +1173,12 @@ mod tests {
         };
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("the compositor's");
-        let (priority, message, line) = super::let_go(holding(), Ok(watch), &card);
+        let Deferred {
+            priority,
+            identity: message,
+            text: line,
+            ..
+        } = super::let_go(holding(), Ok(watch), &card);
         assert_eq!(
             (priority, message.name),
             (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
@@ -1168,7 +1186,12 @@ mod tests {
         // The card it waited for.
         assert!(line.contains("card0 is open"), "{line}");
         drop(kept);
-        let (priority, message, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
+        let Deferred {
+            priority,
+            identity: message,
+            text: warned,
+            ..
+        } = super::let_go(holding(), Err(Errno::NOENT), &card);
         assert_eq!(
             (priority, message.name),
             (

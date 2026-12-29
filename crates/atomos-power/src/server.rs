@@ -49,6 +49,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use atomos_error::said;
 use atomos_event_loop::RegistrationToken;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::power::{
     POWER_CALL_REFUSED, POWER_CHANGE_REFUSED, POWER_CONNECTION_ENDED, POWER_CONNECTION_UNSERVED,
 };
@@ -236,7 +237,7 @@ struct Round<'a> {
     served: Served,
     /// The holds a choice ended, by their calls.
     ended: Vec<u64>,
-    notes: &'a mut Vec<atomos_journal::Said>,
+    notes: &'a mut Vec<Deferred>,
 }
 
 /// What came on connection `id`, read, and each call it may make now
@@ -256,7 +257,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
             };
             match interface::called(&call) {
                 Ok(incoming) => dispatch(id, caller, incoming, round),
-                Err(failure) if call.oneway => round.notes.push((
+                Err(failure) if call.oneway => round.notes.push(Deferred::new(
                     Priority::Notice,
                     &POWER_CALL_REFUSED,
                     format!(
@@ -298,7 +299,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
         Request::SetProfile(_) | Request::HoldProfile { .. }
             if let Err(refusal) = caller.may_change(round.roots) =>
         {
-            round.notes.push((
+            round.notes.push(Deferred::new(
                 Priority::Info,
                 &POWER_CHANGE_REFUSED,
                 format!(
@@ -369,8 +370,8 @@ pub struct Server {
     /// The state last sent to the subscribers.
     published: Option<State>,
     /// What happened that the journal is to hear, each line with its
-    /// message.
-    notes: Vec<atomos_journal::Said>,
+    /// message, from the place that made it.
+    notes: Vec<Deferred>,
     /// The sources of the connections ended, which the loop is to remove.
     left: Vec<RegistrationToken>,
 }
@@ -399,8 +400,11 @@ impl Server {
         ) -> Result<RegistrationToken, atomos_event_loop::Error>,
     ) {
         if let Err(error) = self.admitted(held, insert) {
-            self.notes
-                .push((Priority::Error, &POWER_CONNECTION_UNSERVED, said(&error)));
+            self.notes.push(Deferred::new(
+                Priority::Error,
+                &POWER_CONNECTION_UNSERVED,
+                said(&error),
+            ));
         }
     }
 
@@ -461,8 +465,8 @@ impl Server {
     }
 
     /// What happened that the journal is to hear since the last call, each
-    /// line with its message.
-    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    /// line with its message, from the place that made it.
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -594,7 +598,7 @@ impl Server {
             // waits for it, as far as its socket takes it now.
             let _ = caller.connection.flush();
             if let Some(Some(why)) = ended.get(&id) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     &POWER_CONNECTION_ENDED,
                     format!(

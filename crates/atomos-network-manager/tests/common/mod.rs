@@ -30,6 +30,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
+use atomos_journal::message::Message;
 use atomos_journal::notify::Told;
 use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
@@ -808,7 +811,7 @@ pub(crate) struct Heard {
     /// Whether no announcement ever comes.
     pub(crate) quiet: bool,
     /// What the next wait finds to warn of.
-    pub(crate) notes: Vec<atomos_journal::Said>,
+    pub(crate) notes: Vec<Deferred>,
     /// The clock's start.
     pub(crate) started: Instant,
     /// The time passed since.
@@ -855,7 +858,7 @@ impl Waiting for Heard {
         std::mem::take(&mut self.downs)
     }
 
-    fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -1343,4 +1346,20 @@ impl Default for Around {
     fn default() -> Self {
         Self::of(EVERYTHING)
     }
+}
+
+/// A line said later, as a test compares it: its priority, the
+/// catalogue's message it is an instance of and its text -- the place of
+/// the source that made it left out, which is the journal's to count by.
+pub(crate) type Said = (Priority, &'static Message, String);
+
+/// Each of `lines` said later, in order, as a test compares it ([`Said`]).
+pub(crate) fn parts(lines: &[Deferred]) -> Vec<Said> {
+    lines
+        .iter()
+        .map(|line| {
+            let (priority, message, text) = line.parts();
+            (priority, message, text.to_owned())
+        })
+        .collect()
 }

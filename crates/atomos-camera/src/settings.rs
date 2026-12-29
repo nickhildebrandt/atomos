@@ -89,14 +89,18 @@ pub fn step(settings: &gio::Settings, kind: Of) -> Step {
     Step::chosen(&settings.string(quality_key(kind))).unwrap_or(Step::recommended(kind))
 }
 
-/// Says in the journal a setting the settings refused to write: the
-/// choice is kept until the window closes, and not after.
+/// Says in the journal, from the line that calls it, a setting the
+/// settings refused to write: the choice is kept until the window closes,
+/// and not after.
+#[track_caller]
 pub fn written(result: Result<(), glib::BoolError>) {
     unwritten(&mut atomos_journal::Process, result.err().as_ref());
 }
 
 /// Says in `journal` the settings' refusal `refused`, where they refused,
-/// as [`APP_SETTING_NOT_WRITTEN`].
+/// as [`APP_SETTING_NOT_WRITTEN`], from the line that calls it: each setting
+/// written its own share of the journal.
+#[track_caller]
 fn unwritten(journal: &mut dyn Journal, refused: Option<&glib::BoolError>) {
     if let Some(error) = refused {
         journal.say(

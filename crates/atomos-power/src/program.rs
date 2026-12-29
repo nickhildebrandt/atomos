@@ -94,6 +94,7 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_event_loop::{Generic, Interest, LoopHandle, PostAction, Readiness};
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message;
 use atomos_journal::message::power::{
     POWER_EMPTY_BATTERY_HELD, POWER_EMPTY_BATTERY_HELD_AFTER_WAKE, POWER_FAILED,
@@ -505,9 +506,9 @@ fn seconds(length: Duration) -> String {
 
 /// What the journal is told of the empty battery's `turn`, the machine
 /// read as `supply` and an empty battery held `hold`, with its message.
-fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<atomos_journal::Said> {
+fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<Deferred> {
     match turn {
-        critical::Turn::Held => Some((
+        critical::Turn::Held => Some(Deferred::new(
             Priority::Critical,
             &POWER_EMPTY_BATTERY_HELD,
             format!(
@@ -516,7 +517,7 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<atomos_j
                 seconds(hold)
             ),
         )),
-        critical::Turn::Woke => Some((
+        critical::Turn::Woke => Some(Deferred::new(
             Priority::Critical,
             &POWER_EMPTY_BATTERY_HELD_AFTER_WAKE,
             format!(
@@ -525,12 +526,12 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<atomos_j
                 seconds(hold)
             ),
         )),
-        critical::Turn::CalledOff { asked: false } => Some((
+        critical::Turn::CalledOff { asked: false } => Some(Deferred::new(
             Priority::Notice,
             &POWER_POWEROFF_CALLED_OFF,
             format!("{supply}: the power-off is called off"),
         )),
-        critical::Turn::CalledOff { asked: true } => Some((
+        critical::Turn::CalledOff { asked: true } => Some(Deferred::new(
             Priority::Notice,
             &POWER_POWEROFF_ASKED_NO_MORE,
             format!(
@@ -658,9 +659,9 @@ impl Service {
     /// it is another than the last.
     fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn atomos_journal::Journal) {
         let turn = self.critical.read(supply, now);
-        if let Some((priority, message, text)) = told(turn, supply, self.critical.hold()) {
+        if let Some(line) = told(turn, supply, self.critical.hold()) {
             self.answered = None;
-            journal.say(priority, message, text);
+            journal.record(&line.entry());
         }
         if !self.critical.due(now) {
             return;
@@ -673,8 +674,8 @@ impl Service {
             );
         }
         let asked = poweroff::power_off(&self.places.manager, self.pace.answer);
-        let (priority, message, answer) = match asked {
-            Ok(job) => (
+        let answer = match asked {
+            Ok(job) => Deferred::new(
                 Priority::Info,
                 &POWER_POWEROFF_TAKEN,
                 format!("systemd took the power-off as {job}"),
@@ -682,28 +683,23 @@ impl Service {
             // The bus hangs: no orderly power-off while it does, said at
             // once at the highest priority.
             Err(error) => {
-                let unanswered = matches!(error, poweroff::Error::Unanswered { .. });
-                let (priority, message) = if unanswered {
-                    (Priority::Emergency, &POWER_POWEROFF_UNANSWERED)
+                let text = format!(
+                    "the machine could not be powered off, and is asked again in {} while the \
+                     battery stays empty: {}",
+                    seconds(self.critical.again()),
+                    said(&error)
+                );
+                if matches!(error, poweroff::Error::Unanswered { .. }) {
+                    Deferred::new(Priority::Emergency, &POWER_POWEROFF_UNANSWERED, text)
                 } else {
-                    (Priority::Critical, &POWER_POWEROFF_REFUSED)
-                };
-                (
-                    priority,
-                    message,
-                    format!(
-                        "the machine could not be powered off, and is asked again in {} while \
-                         the battery stays empty: {}",
-                        seconds(self.critical.again()),
-                        said(&error)
-                    ),
-                )
+                    Deferred::new(Priority::Critical, &POWER_POWEROFF_REFUSED, text)
+                }
             }
         };
         self.critical.asked(moment());
-        if self.answered.as_ref() != Some(&answer) {
-            journal.say(priority, message, &answer);
-            self.answered = Some(answer);
+        if self.answered.as_ref() != Some(&answer.text) {
+            journal.record(&answer.entry());
+            self.answered = Some(answer.text);
         }
     }
 
@@ -875,11 +871,11 @@ struct Power {
     /// Whether the kernel announced a supply's change.
     announced: bool,
     /// What the socket said, each line with its message of the journal's
-    /// catalogue.
-    accepting: Vec<atomos_journal::Said>,
+    /// catalogue, from the place that made it.
+    accepting: Vec<Deferred>,
     /// What else came to say since the last round, each line with its
-    /// message.
-    said: Vec<atomos_journal::Said>,
+    /// message, from the place that made it.
+    said: Vec<Deferred>,
     /// Why the service cannot go on, once something said so.
     failed: Option<Error>,
 }
@@ -916,8 +912,8 @@ impl Power {
         let lines = (self.accepting.drain(..))
             .chain(self.said.drain(..))
             .chain(server.notes());
-        for (priority, message, line) in lines {
-            journal.say(priority, message, line);
+        for line in lines {
+            journal.record(&line.entry());
         }
         // A hold whose connection failed as its replies were sent ends,
         // and the next round decides again at once.
@@ -1078,9 +1074,8 @@ fn served(
     if let Some(platform) = &power.service.platform {
         let file = platform.file.try_clone().map_err(Error::Duplicated)?;
         let switched = Generic::with_interest(file, Interest::HANG_UP);
-        let watched = handle.insert_source(switched, woken);
-        power.said.extend(watched.err().map(|error| {
-            (
+        if let Err(error) = handle.insert_source(switched, woken) {
+            power.said.push(Deferred::new(
                 Priority::Warning,
                 &POWER_PLATFORM_UNWATCHED,
                 format!(
@@ -1088,8 +1083,8 @@ fn served(
                      wakeup alone: {}",
                     said(&error)
                 ),
-            )
-        }));
+            ));
+        }
     }
     let stop = serving.stop();
     let ended = serving.serve(power, supervisor, |power| {
@@ -1113,6 +1108,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::power::POWER_EMPTY_BATTERY_HELD_AFTER_WAKE;
     use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
 
@@ -1160,13 +1156,12 @@ mod tests {
             }),
         };
         assert_eq!(
-            told(Turn::Woke, empty, HOLD),
+            told(Turn::Woke, empty, HOLD).as_ref().map(Deferred::parts),
             Some((
                 Priority::Critical,
                 &POWER_EMPTY_BATTERY_HELD_AFTER_WAKE,
                 "on battery, the battery at 1 %: awake again, the battery still empty, and the \
                  machine is powered off in 20 s unless power is connected"
-                    .to_owned()
             ))
         );
         assert_eq!(told(Turn::None, empty, HOLD), None);

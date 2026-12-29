@@ -11,7 +11,10 @@ transport, the limit and the catalogue's shape the builder's, within it ·
 (built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12 · **Amended
 by:** D-20261224-0545-5 (the owner, 2026-12-24 05:45: old technology looked
 for everywhere, speed beside security), carried by roadmap M15.102 on
-2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build
+2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build;
+and on 2026-12-28 by the brief journalshares (roadmap M7.108): §3, a line's
+share the place that says it, `share-reached` and the count at an ordered
+end (the amendment at the end)
 
 **Amended 2026-12-25 (D-20261224-0545-5; roadmap M15.102, the block
 imagecaches), in "Stated openly" of point 2:** no start compiles the catalogue any more. The build
@@ -782,3 +785,74 @@ unconditional call, and lost its fields there.
   units that end name the stream again and `System` synchronises at its
   end, measured again then. No question to the owner is left in it.
 
+
+## Amendment (2026-12-28, block journalshares): a line's share is the place that says it, and what was left out is said as it begins and at an ordered end
+
+The brief journalshares, from train U (2026-12-27, proven by lifting the
+burst): §3's limit counts a line of the source, and the compositor sent
+every line of its session through one call -- its lines kept as a priority
+and a text until the loop said them, and the loop handed the compositor's
+`say` on as a function value -- so a debug record said for every frame
+spent the share of "stopping, as SIGTERM asked" and of every step of the
+end; the count of what was left out was lost too, since the process ended
+inside the interval. Measured here with rustc 1.101 (2026-12-28): a
+`#[track_caller]` function called through `FnMut` or `dyn FnMut` reports
+the standard library's line (`core`'s `ops/function.rs`), through a
+function pointer its own definition; a trait's `#[track_caller]` method
+called through `&mut dyn` or a generic hands the caller's place on. §3 is
+amended:
+
+1. **The share belongs to the place that says a thing, not to a helper it
+   passes through.** An entry takes its place where it is made
+   (`Entry::new`) and keeps it; a line said later is an
+   `atomos_journal::entry::Deferred`, made where the line is made and said
+   by its `entry()`, never a priority, a message and a text kept apart (the
+   tuple `atomos_journal::Said` of the amendment of 2026-12-25 is gone with
+   it, its serving loops' lines `Deferred` too); a part handed a journal
+   says through the `say` of a `&mut dyn Journal`, which hands the caller's
+   place on, never through a function value that takes a priority. A
+   helper that passes on a line its caller made carries `#[track_caller]`;
+   a function that writes a sentence of its own about its caller's values
+   is that sentence's place, and needs no attribute. The compositor's
+   special case, its debug detail said
+   from a line of its own, is gone with the cause it worked around. The
+   lint stage's rule C-HELPERS-6 (CONTRIBUTING §5d rule 27) holds the code
+   to it.
+2. **What was left out is said as it begins.** The first entry a line says
+   past its share in an interval is said in its place, at warning, as the
+   catalogue's `share-reached`: the line, and how long the interval still
+   runs -- as rsyslog says that it begins to drop a source's messages. The
+   count follows as `entries-left-out` with the next entry once the
+   interval is over, or as the program ends in order:
+   `atomos_journal::flush` says the count of every line in the interval
+   that runs, for as long as it ran.
+3. **Stated openly.** A program that is killed -- `SIGKILL`, a signal it
+   does not handle, the out-of-memory killer, a panic that aborts -- says
+   nothing more: of an interval that runs, the journal holds its
+   `share-reached` and no count. journald's own limit, 10,000 entries in
+   30 seconds a service, is counted by journald apart from this count and
+   said as its own entry. The journal does not wake by itself when an
+   interval ends: a thread of its own would be a system call no confined
+   helper's list was made for, which decision 0139's filter answers by
+   ending the helper; the count waits for the program's next entry or its
+   end. **A departure from the brief** journalshares, which asked for the
+   count "at the latest when the interval ends": `share-reached`, with the
+   time the interval still runs, marks the gap as it begins, and the next
+   entry or an ordered end delivers the count -- one path for every
+   program, no thread and no timer, as the coordinator ruled on
+   2026-12-28. The case that loses the count is a program killed within
+   its interval, and one that ends without saying another entry and
+   without its ordered end's `flush`. `flush` belongs to the one ending
+   every program goes through, which is not built: the queued brief
+   everyprogramstandard, item 4 -- the one program entry in
+   atomos-arguments, which says what is left as a stopping signal comes --
+   calls `atomos_journal::flush` as `main` returns and before it raises
+   the signal again, with its own test of a process (the coordinator,
+   2026-12-28). Until then the compositor, train U's program, calls it as
+   its `main` returns, which a test of the program ended in order within
+   an interval holds; every other program says the count at an ordered
+   end inside the interval only where it says another entry after the
+   interval. A
+   single-priority buffer of text (`Vec<String>` said at one priority) is
+   no pair the rule reads; its lines are said from the loop that says
+   them.

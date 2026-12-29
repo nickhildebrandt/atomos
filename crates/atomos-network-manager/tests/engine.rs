@@ -1241,8 +1241,9 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
     let ended = engines_heard_until(&mut engines, |heard| {
         !heard.said.is_empty() && !heard.facts.is_empty()
     });
+    let (_, message, text) = ended.said[0].parts();
     assert!(
-        *ended.said[0].1 == ENGINE_ENDED && ended.said[0].2.starts_with("the engine of a0 ended"),
+        *message == ENGINE_ENDED && text.starts_with("the engine of a0 ended"),
         "{ended:?}"
     );
     assert!(

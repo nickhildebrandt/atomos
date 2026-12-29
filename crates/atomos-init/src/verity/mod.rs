@@ -22,6 +22,8 @@ pub mod identifier;
 
 use atomos_journal::Priority;
 
+use crate::Logged;
+
 /// The size of a block of the image and of the tree, the one size atomos
 /// writes (`atomos_image::verity::BLOCK`).
 pub const BLOCK: u64 = 4096;
@@ -103,7 +105,7 @@ pub fn load_implementations(
     hash: &str,
     aliases: &atomos_kernel_modules::aliases::Aliases,
     mut load: impl FnMut(&str) -> Result<(), std::io::Error>,
-) -> (Priority, String) {
+) -> Logged {
     let absent = Some(atomos_syscall_process::Errno::NODEV.raw_os_error());
     let mut named = std::collections::BTreeSet::new();
     let (mut loaded, mut refused) = (Vec::new(), Vec::new());
@@ -125,12 +127,12 @@ pub fn load_implementations(
         format!("the implementations of {hash} in {}", loaded.join(", "))
     };
     if refused.is_empty() {
-        return (
+        return Logged::new(
             Priority::Info,
             format!("atomos-init: {loaded} loaded for dm-verity"),
         );
     }
-    (
+    Logged::new(
         Priority::Warning,
         format!(
             "atomos-init: {loaded} loaded for dm-verity, and the system is hashed by the best \
@@ -570,6 +572,7 @@ mod tests {
         Error, HASH, HEADER, Holding, Root, create, holding, identifier, implementations, load,
         load_implementations, read, resume, slots,
     };
+    use crate::Logged;
 
     /// What a build of atomos writes, for an image of 60,251 blocks: the
     /// words of `atomos_image::verity::Verity::cmdline`.
@@ -675,7 +678,11 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         // A processor with SSSE3 or better, not VIA's: `padlock_sha`
         // answers ENODEV, as its initialisation does there.
         let mut asked = Vec::new();
-        let (priority, said) = load_implementations(HASH, &debian_s_aliases(), |module| {
+        let Logged {
+            priority,
+            text: said,
+            ..
+        } = load_implementations(HASH, &debian_s_aliases(), |module| {
             asked.push(module.to_owned());
             match module {
                 "sha256_ssse3" => Ok(()),
@@ -694,11 +701,14 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     #[test]
     fn a_refusal_for_another_reason_is_a_warning_and_the_rest_are_loaded_all_the_same() {
-        let (priority, said) =
-            load_implementations(HASH, &debian_s_aliases(), |module| match module {
-                "sha256_ssse3" => Err(atomos_syscall_process::Errno::PERM.into()),
-                _ => Ok(()),
-            });
+        let Logged {
+            priority,
+            text: said,
+            ..
+        } = load_implementations(HASH, &debian_s_aliases(), |module| match module {
+            "sha256_ssse3" => Err(atomos_syscall_process::Errno::PERM.into()),
+            _ => Ok(()),
+        });
         assert_eq!(priority, atomos_journal::Priority::Warning);
         assert_eq!(
             said,
@@ -717,8 +727,11 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         // kernel's generic implementation hashes.
         let disks = atomos_kernel_modules::aliases::read("alias virtio:d00000002v* virtio_blk\n")
             .expect("modules.alias");
-        let (priority, said) =
-            load_implementations(HASH, &disks, |module| panic!("{module} implements no hash"));
+        let Logged {
+            priority,
+            text: said,
+            ..
+        } = load_implementations(HASH, &disks, |module| panic!("{module} implements no hash"));
         assert_eq!(
             (priority, said.as_str()),
             (

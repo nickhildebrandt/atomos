@@ -20,6 +20,7 @@ use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::keyring::{
     KEYRING_CREDENTIAL_GIVEN, KEYRING_CREDENTIAL_NOT_GIVEN, KEYRING_DEVICE_VAULT_MADE,
     KEYRING_DEVICE_VAULT_WRITE_UNFINISHED, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_ENTRY_NOT_KEPT,
@@ -27,7 +28,7 @@ use atomos_journal::message::keyring::{
     KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
     KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
-use atomos_journal::{Priority, Recorded, Recording, Said, Sending};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::device_vault::{self, Kept, Place};
 use atomos_keyring::early::{self, Giving};
@@ -167,7 +168,7 @@ fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
     // 04:23): as planned at a first start, and, where the machine has run
     // before, what it lost and where it is got back.
     assert_eq!(
-        said,
+        said.iter().map(Deferred::parts).collect::<Vec<_>>(),
         [(
             Priority::Warning,
             &KEYRING_DEVICE_VAULT_MADE,
@@ -178,6 +179,7 @@ fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
                  certificates -- and gets it back only by restoring that file from its backup",
                 file.display()
             )
+            .as_str()
         )]
     );
     kept.keep(&[("ssh_host_ed25519_key", &Buffer::from(&b"the host key"[..]))])
@@ -696,10 +698,10 @@ fn what_is_kept_with_its_mark_left_undone_is_answered_kept_and_said() {
         Periods::Short,
     );
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert_eq!(said[0].1, &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED);
+    assert_eq!(said[0].priority, Priority::Warning);
+    assert_eq!(said[0].identity, &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED);
     assert!(
-        said[0].2.starts_with(&format!(
+        said[0].text.starts_with(&format!(
             "atomos-kea@lan.service's certificate for its router pair was issued and kept: \
              {certificate} is kept, and its mark at "
         )),
@@ -1976,14 +1978,14 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
         said.iter()
-            .map(|&(priority, message, _)| (priority, message.name))
+            .map(|line| (line.priority, line.identity.name))
             .collect::<Vec<_>>(),
         [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.name)]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
-    let loud = |said: Vec<Said>| -> Vec<Said> {
+    let loud = |said: Vec<Deferred>| -> Vec<Deferred> {
         said.into_iter()
-            .filter(|(priority, ..)| *priority != Priority::Info)
+            .filter(|line| line.priority != Priority::Info)
             .collect()
     };
     for entry in [&certificate, &key, &anchor] {
@@ -2007,11 +2009,11 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     let said = loud(said);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Critical);
-    assert_eq!(said[0].1, &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE);
+    assert_eq!(said[0].priority, Priority::Critical);
+    assert_eq!(said[0].identity, &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE);
     // The unit and the authority it could not be issued from.
     assert!(
-        said[0].2.starts_with("atomos-kea@lan.service ") && said[0].2.contains("pair_gw"),
+        said[0].text.starts_with("atomos-kea@lan.service ") && said[0].text.contains("pair_gw"),
         "{said:?}"
     );
     assert!(second.holds_a_kept_one());
@@ -2115,9 +2117,9 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     .0;
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Error);
-    assert_eq!(said[0].1, &KEYRING_INTERMEDIATE_NOT_ISSUED);
-    assert!(said[0].2.contains(ENTRY), "{said:?}");
+    assert_eq!(said[0].priority, Priority::Error);
+    assert_eq!(said[0].identity, &KEYRING_INTERMEDIATE_NOT_ISSUED);
+    assert!(said[0].text.contains(ENTRY), "{said:?}");
     assert!(issued.get(&certificate).is_some() && issued.get(&nts).is_none());
     assert!(!issued.holds_a_kept_one());
     assert!(fresh.holds(&issue::kept_as(&certificate)));
@@ -2162,10 +2164,10 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     std::fs::remove_dir_all(&pool).expect("gone");
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert_eq!(said[0].1, &KEYRING_PAIR_CERTIFICATE_NOT_KEPT);
+    assert_eq!(said[0].priority, Priority::Warning);
+    assert_eq!(said[0].identity, &KEYRING_PAIR_CERTIFICATE_NOT_KEPT);
     assert!(
-        said[0].2.starts_with("atomos-kea@lan.service's "),
+        said[0].text.starts_with("atomos-kea@lan.service's "),
         "{said:?}"
     );
     assert!(issued.get(&certificate).is_some() && issued.watched());
@@ -2239,9 +2241,9 @@ fn a_pair_member_s_kept_set_outlives_a_write_that_fails_as_it_is_issued_anew() {
     let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     Fault::Unwritable.lifted(&file);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(said[0].priority, Priority::Warning);
     assert!(
-        said[0].2.starts_with(
+        said[0].text.starts_with(
             "atomos-kea@lan.service's certificate for its router pair was issued and could not \
              be kept"
         ),
@@ -2385,14 +2387,14 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     .expect("made")
     .0;
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, Periods::Short);
-    let critical: Vec<&Said> = said
+    let critical: Vec<&Deferred> = said
         .iter()
-        .filter(|(priority, ..)| *priority == Priority::Critical)
+        .filter(|line| line.priority == Priority::Critical)
         .collect();
     assert_eq!(critical.len(), 1, "{said:?}");
-    assert_eq!(critical[0].1, &KEYRING_PAIR_CERTIFICATE_NONE);
+    assert_eq!(critical[0].identity, &KEYRING_PAIR_CERTIFICATE_NONE);
     assert!(
-        critical[0].2.starts_with("atomos-kea@lan.service "),
+        critical[0].text.starts_with("atomos-kea@lan.service "),
         "{said:?}"
     );
     assert!(!issued.holds_a_kept_one() && issued.get(&certificate).is_none());

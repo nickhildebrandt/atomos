@@ -52,7 +52,7 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
 use atomos_ingress_definition::protected;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::ingress::{
     CARD_ABSENT, INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT,
     NETWORK_PROTECTED, NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
@@ -282,13 +282,14 @@ pub fn run<K: Kernel>(
     let mut faulted = Vec::new();
     for (attachment, found) in &found {
         let interface = &attachment.interface;
-        let (priority, message, text): (Priority, &'static Message, String) = match found {
-            Assessed::Protected(port) => (
+        // Each finding made at its own line, its own share of the journal.
+        let line = match found {
+            Assessed::Protected(port) => Deferred::new(
                 Priority::Info,
                 &NETWORK_PROTECTED,
                 format!("the ingress program protects {interface} on the port {port}"),
             ),
-            Assessed::Absent(sockets) => (
+            Assessed::Absent(sockets) => Deferred::new(
                 Priority::Critical,
                 &NETWORK_ABSENT,
                 if sockets.is_empty() {
@@ -303,7 +304,7 @@ pub fn run<K: Kernel>(
                     )
                 },
             ),
-            Assessed::Unmade(there) => (
+            Assessed::Unmade(there) => Deferred::new(
                 Priority::Error,
                 &NETWORK_UNMADE,
                 format!(
@@ -311,12 +312,12 @@ pub fn run<K: Kernel>(
                     there.join(", ")
                 ),
             ),
-            Assessed::Unprotected(why) => (
+            Assessed::Unprotected(why) => Deferred::new(
                 Priority::Error,
                 &NETWORK_UNPROTECTED,
                 format!("the ingress program does not protect {interface}, which is there: {why}"),
             ),
-            Assessed::Unserved(port) => (
+            Assessed::Unserved(port) => Deferred::new(
                 Priority::Error,
                 &NETWORK_UNSERVED,
                 format!(
@@ -326,7 +327,7 @@ pub fn run<K: Kernel>(
                 ),
             ),
         };
-        journal.say(priority, message, text);
+        journal.record(&line.entry());
         if found.faults_the_version() {
             faulted.push(interface.as_str());
         }

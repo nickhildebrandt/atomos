@@ -584,6 +584,9 @@ pub(crate) fn last_words(message: &str) {
 /// the kernel does not, the line goes to `/dev/console` -- and to standard
 /// error, which the kernel hands PID 1 as the console, where there is no
 /// `/dev` to open it in yet.
+///
+/// A line made earlier, an [`atomos_init::Logged`], is said here by its
+/// priority and text: the kernel's log keeps no place.
 pub(crate) fn say(priority: Priority, message: &str) {
     let line = message.trim();
     let logged = !line.is_empty()
@@ -1010,8 +1013,8 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
     // First the processor's own instructions for the hash, where the image
     // carries a driver for them: dm-verity keeps the driver it finds when
     // its table is loaded, and the slot is told by the same hash.
-    let (priority, said) = drivers.load_implementations(atomos_init::verity::HASH);
-    say(priority, &format!("{said}\n"));
+    let loaded = drivers.load_implementations(atomos_init::verity::HASH);
+    say(loaded.priority, &format!("{}\n", loaded.text));
     for module in atomos_init::verity::MODULES {
         drivers
             .load(module)

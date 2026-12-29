@@ -67,13 +67,14 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::names::ObjectPath;
 use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
     SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN, SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
     SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
     SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_json::{Map, Value, json};
 use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::PollFlags;
@@ -154,7 +155,7 @@ pub struct Service {
     shown: Option<Notice>,
     /// What happened that the journal is to hear: entries of the settings
     /// daemon's messages, which hosts the service.
-    notes: Vec<Said>,
+    notes: Vec<Deferred>,
 }
 
 /// One connection.
@@ -266,16 +267,16 @@ impl Service {
         let newly = locked && !self.locked;
         if locked != self.locked {
             self.notes.push(if locked {
-                (
+                Deferred::new(
                     Priority::Info,
                     &SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
-                    "the session is held as locked: nothing pairs".to_owned(),
+                    "the session is held as locked: nothing pairs",
                 )
             } else {
-                (
+                Deferred::new(
                     Priority::Info,
                     &SETTINGSD_BLUETOOTH_PAIRING_ALLOWED,
-                    "the session is held as unlocked: pairing may be asked again".to_owned(),
+                    "the session is held as unlocked: pairing may be asked again",
                 )
             });
         }
@@ -287,7 +288,7 @@ impl Service {
     }
 
     /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<Said> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -387,7 +388,7 @@ impl Service {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
-                    self.notes.push((
+                    self.notes.push(Deferred::new(
                         Priority::Error,
                         &SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN,
                         said(&error),
@@ -400,7 +401,7 @@ impl Service {
                 Ok(_) if self.callers.len() == CONNECTIONS => Rejection::Full,
                 Ok((pairs, unplaced)) => {
                     if let Some(refusal) = unplaced {
-                        self.notes.push((
+                        self.notes.push(Deferred::new(
                             Priority::Notice,
                             &SETTINGSD_BLUETOOTH_CALLER_UNPLACED,
                             format!(
@@ -422,7 +423,7 @@ impl Service {
                     continue;
                 }
             };
-            self.notes.push((
+            self.notes.push(Deferred::new(
                 Priority::Warning,
                 &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
                 format!("a connection was ended at once: {}", said(&rejection)),
@@ -463,7 +464,7 @@ impl Service {
                 _ => continue,
             };
             if let Err(error) = outcome {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     &SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
                     format!(
@@ -481,7 +482,7 @@ impl Service {
         for (id, why) in ended {
             self.callers.remove(id);
             if let Some(why) = why {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
                     format!("a connection was ended: {why}"),

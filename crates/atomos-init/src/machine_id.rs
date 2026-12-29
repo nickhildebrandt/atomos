@@ -20,6 +20,7 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_init::Logged;
 use atomos_init::arrival::{self, Waited};
 use atomos_init::esp;
 use atomos_init::peripherals::drivers::Families;
@@ -887,10 +888,12 @@ pub(crate) fn slot_holding(
     }
 }
 
-/// Each line of the search for the system said to the journal.
-fn say_each(lines: Vec<(atomos_journal::Priority, String)>) {
-    for (priority, line) in lines {
-        crate::say(priority, &format!("atomos-init: {line}\n"));
+/// Each line of the search for the system said to the journal, by its
+/// priority and text: the kernel's log keeps no place, so each line's goes
+/// unused.
+fn say_each(lines: Vec<Logged>) {
+    for line in lines {
+        crate::say(line.priority, &format!("atomos-init: {}\n", line.text));
     }
 }
 
@@ -1123,7 +1126,7 @@ impl Modules {
     /// dm-verity takes its table, and what `atomos-init` says of them:
     /// [`atomos_init::verity::load_implementations`] over these modules'
     /// aliases.
-    pub(crate) fn load_implementations(&self, hash: &str) -> (Priority, String) {
+    pub(crate) fn load_implementations(&self, hash: &str) -> Logged {
         atomos_init::verity::load_implementations(hash, self.tree.aliases(), |module| {
             self.load(module).map_err(|unloaded| unloaded.why)
         })
@@ -1170,8 +1173,8 @@ mod tests {
     use atomos_fat::medium::{Medium, Source};
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        Error, Kernel, Logged, Modules, Priority, each_forgotten, esp, made, read_or_make,
+        read_variable, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1418,7 +1421,11 @@ mod tests {
         )
         .expect("modules.alias");
         let modules = Modules::of(directory).expect("read");
-        let (priority, said) = modules.load_implementations(atomos_init::verity::HASH);
+        let Logged {
+            priority,
+            text: said,
+            ..
+        } = modules.load_implementations(atomos_init::verity::HASH);
         assert_eq!(priority, Priority::Warning);
         assert!(
             said.ends_with(&format!(

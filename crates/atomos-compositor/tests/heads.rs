@@ -56,6 +56,7 @@ use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
 use common::motion::BLACK;
+use common::said::Parts as _;
 use common::world::{Told, Window, World, background, id, last_configure, near};
 
 /// The Super key, which a window is dragged by.
@@ -1160,6 +1161,7 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
     let records: Vec<atomos_compositor_interface::frame_record::Record> = world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, message, _)| {
             *priority == Priority::Debug && message.name == COMPOSITOR_FRAME_RECORDS.name
@@ -1359,6 +1361,7 @@ fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
     assert!(
         !session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, message, _)| *message == &COMPOSITOR_MONITORS_LAID_OUT),
     );

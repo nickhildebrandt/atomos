@@ -249,7 +249,8 @@ fn a_fact_not_laid_is_said_and_fails_the_act() {
     laid(&gone, (&named(&["data/srv"]), &[Given::Lost]), &mut told);
     assert!(told.failed());
     assert_eq!(told.lines().len(), 1);
-    let (priority, message, line) = &told.lines()[0];
+    let parts = told.parts();
+    let (priority, message, line) = &parts[0];
     assert_eq!(*priority, Priority::Error);
     assert_eq!(*message, &DATASET_HOLD_NOT_LAID);
     assert!(
@@ -269,7 +270,7 @@ fn a_fact_not_laid_is_said_and_fails_the_act() {
     );
     assert!(told.failed());
     assert!(
-        told.lines()[0].2.starts_with(&format!(
+        told.lines()[0].text.starts_with(&format!(
             "the fact that data/back is held, {}/data+back, was not taken away: its mount is not \
              held (",
             at.path().display()
@@ -414,13 +415,13 @@ fn a_dataset_lost_is_said_as_the_catalogue_s_message_with_its_pool_and_name() {
     let mut told = Told::default();
     said(at.path(), "data", &mut told);
     assert_eq!(
-        (told.lines(), told.failed()),
+        (told.parts(), told.failed()),
         (
-            &[(
+            vec![(
                 Priority::Error,
                 &DATASET_MISSING,
                 crate::datasets::missing("data", "data/srv")
-            )][..],
+            )],
             false
         )
     );
@@ -436,13 +437,13 @@ fn a_pool_that_lost_nothing_is_said_so_and_unread_facts_fail_the_unit() {
     let mut told = Told::default();
     said(at.path(), "data", &mut told);
     assert_eq!(
-        (told.lines(), told.failed()),
+        (told.parts(), told.failed()),
         (
-            &[(
+            vec![(
                 Priority::Info,
                 &DATASET_NONE_LOST,
                 "the pool data lost none of the datasets it was given".to_owned()
-            )][..],
+            )],
             false
         )
     );
@@ -451,7 +452,7 @@ fn a_pool_that_lost_nothing_is_said_so_and_unread_facts_fail_the_unit() {
     said(at.path(), "data", &mut told);
     assert!(told.failed());
     assert_eq!(
-        told.lines(),
+        told.parts(),
         [(
             Priority::Error,
             &DATASET_HOLDS_NOT_READ,

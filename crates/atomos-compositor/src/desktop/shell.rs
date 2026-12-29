@@ -27,6 +27,7 @@
 //! (`docs/desktop/ports/compositor.md`).
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_NOT_TOLD;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
@@ -532,7 +533,7 @@ impl Desktop {
                     .untold_said
                     .contains(&(client.clone(), untold))
             {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_WINDOW_NOT_TOLD,
                     format!("window {window} is not told to the desktop shell: {untold}"),
@@ -793,7 +794,8 @@ mod tests {
             desktop
                 .take_said()
                 .into_iter()
-                .map(|(priority, message, text)| {
+                .map(|line| {
+                    let (priority, message, text) = line.parts();
                     let named = text.starts_with(&format!("window {window} "))
                         && text.contains(&format!(" {TOLD_WINDOWS_PER_CLIENT} windows"));
                     (priority, message.name, named)

@@ -71,9 +71,9 @@ use atomos_event_loop::{
     EventLoop, EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token,
     TokenFactory,
 };
-use atomos_journal::message::Message;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
-use atomos_journal::{Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -145,12 +145,16 @@ impl Failures {
 
     /// The failure `error` to accept on `socket`: how long to wait before
     /// accepting again, and the line to say -- where this failure is one of
-    /// a run's that are said.
-    pub fn failed(&mut self, socket: &str, error: &io::Error) -> (Duration, Option<Said>) {
+    /// a run's that are said -- made at the place that calls it, each
+    /// serving loop's its own share of the journal.
+    #[track_caller]
+    pub fn failed(&mut self, socket: &str, error: &io::Error) -> (Duration, Option<Deferred>) {
         let pause = self.backoff.failed();
-        let said = self.backoff.to_be_said().then(|| {
+        // Made here, not in a closure: a closure has a place of its own,
+        // which the attribute does not reach.
+        let said = if self.backoff.to_be_said() {
             let wanting = Errno::from_io_error(error).is_some_and(|errno| WANTING.contains(&errno));
-            (
+            Some(Deferred::new(
                 if wanting {
                     Priority::Error
                 } else {
@@ -164,42 +168,49 @@ impl Failures {
                     atomos_error::said(error),
                     pause.as_millis()
                 ),
-            )
-        });
+            ))
+        } else {
+            None
+        };
         (pause, said)
     }
 
     /// A connection accepted on `socket`: the line that says a run of
-    /// failures ended, where there was one.
-    pub fn accepted(&mut self, socket: &str) -> Option<Said> {
+    /// failures ended, where there was one, made at the place that calls it.
+    #[track_caller]
+    pub fn accepted(&mut self, socket: &str) -> Option<Deferred> {
         let failed = self.backoff.succeeded();
-        (failed > 0).then(|| {
-            (
+        if failed > 0 {
+            Some(Deferred::new(
                 Priority::Info,
                 &ACCEPTING_AGAIN,
                 format!("{socket}: accepting again, after {failed} failure(s) in a row"),
-            )
-        })
+            ))
+        } else {
+            None
+        }
     }
 }
 
 /// Each of `connections` answered by `answer`, in turn, for as long as they
 /// come: one that could not be accepted waited for by `pause`, as
-/// [`Failures`] has it, and said by `say` with the message it is an
-/// instance of.
+/// [`Failures`] has it, and said in `journal` -- from the line that calls
+/// it, so that each serving loop of a process spends a share of its own
+/// (decision 0256 §3, amended 2026-12-28), a loop that flaps never another's.
+#[track_caller]
 pub fn serve<S>(
     connections: impl IntoIterator<Item = Result<S, io::Error>>,
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &'static Message, &str),
+    journal: &mut dyn Journal,
 ) {
     let mut failures = Failures::default();
     for connection in connections {
         match connection {
             Ok(stream) => {
-                if let Some((priority, message, line)) = failures.accepted(socket) {
-                    say(priority, message, &line);
+                if let Some(line) = failures.accepted(socket) {
+                    journal.record(&line.entry());
                 }
                 answer(stream);
             }
@@ -207,8 +218,8 @@ pub fn serve<S>(
             Err(error) if gone(&error) => {}
             Err(error) => {
                 let (waited, said) = failures.failed(socket, &error);
-                if let Some((priority, message, line)) = said {
-                    say(priority, message, &line);
+                if let Some(line) = said {
+                    journal.record(&line.entry());
                 }
                 pause(waited);
             }
@@ -252,20 +263,21 @@ pub enum Accepted<S> {
     /// A connection, accepted.
     Connection(S),
     /// Connections are accepted again after a run of failures: the line
-    /// that says so.
-    Resumed(Said),
+    /// that says so, made where the socket accepted.
+    Resumed(Deferred),
     /// A connection could not be accepted; the socket waits `pause` before
     /// it asks again, and `said` is the line to say, where this failure is
     /// one of those a run of them says.
     Refused {
         /// How long the socket waits.
         pause: Duration,
-        /// The line, where there is one.
-        said: Option<Said>,
+        /// The line, where there is one, made where the socket failed to
+        /// accept.
+        said: Option<Deferred>,
     },
     /// The socket was shut for reading, and leaves the loop: the line that
     /// says so.
-    Shut(Said),
+    Shut(Deferred),
 }
 
 /// The accepting of a listening socket, paused and backed off after a
@@ -451,7 +463,7 @@ impl<L: Listener> EventSource for Accepting<L> {
                 return Ok(PostAction::Continue);
             }
             if first && matches!(result, Ok(None)) && shut(self.socket.get_ref()) {
-                callback(Accepted::Shut((
+                callback(Accepted::Shut(Deferred::new(
                     Priority::Warning,
                     &SOCKET_SHUT,
                     format!(
@@ -636,9 +648,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::EventLoop;
-    use atomos_journal::Priority;
-    use atomos_journal::message::Message;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::{Priority, Recording};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use tempfile::TempDir;
@@ -678,16 +689,33 @@ mod tests {
     #[test]
     fn a_run_is_said_at_each_doubling_and_its_end_once() {
         let mut failures = Failures::default();
-        let said: Vec<u32> = (1..=20)
-            .filter(|_| failures.failed("keep", &out_of_descriptors()).1.is_some())
-            .collect();
+        let mut said = Vec::new();
+        for _ in 1..=20 {
+            said.extend(failures.failed("keep", &out_of_descriptors()).1);
+        }
+        let failing = line!() - 2;
         // Five lines for twenty failures: the first, second, fourth, eighth
-        // and sixteenth.
+        // and sixteenth -- each from the line that asked.
         assert_eq!(said.len(), 5);
-        let (priority, message, line) = failures.accepted("keep").expect("the run's end said");
-        assert_eq!(priority, Priority::Info);
-        assert_eq!(message, &ACCEPTING_AGAIN);
-        assert_eq!(line, "keep: accepting again, after 20 failure(s) in a row");
+        assert!(
+            said.iter().all(|line| line.location.line() == failing),
+            "{said:?}"
+        );
+        let ended = failures.accepted("keep").expect("the run's end said");
+        let accepting = line!() - 1;
+        assert_eq!(
+            ended.parts(),
+            (
+                Priority::Info,
+                &ACCEPTING_AGAIN,
+                "keep: accepting again, after 20 failure(s) in a row"
+            )
+        );
+        // Said from the place that asked, not from inside the run.
+        assert_eq!(
+            (ended.location.file(), ended.location.line()),
+            (file!(), accepting)
+        );
         // Nothing to say of a connection after another.
         assert_eq!(failures.accepted("keep"), None);
     }
@@ -697,11 +725,11 @@ mod tests {
     fn wanting_a_descriptor_is_an_error_and_anything_else_a_warning() {
         let mut failures = Failures::default();
         let (_, said) = failures.failed("/run/atomos-keyring/keep", &out_of_descriptors());
-        let (priority, message, line) = said.expect("the first is said");
-        assert_eq!(priority, Priority::Error);
-        assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
+        let said = said.expect("the first is said");
+        assert_eq!(said.priority, Priority::Error);
+        assert_eq!(said.identity, &CONNECTION_NOT_ACCEPTED);
         assert_eq!(
-            line,
+            said.text,
             format!(
                 "/run/atomos-keyring/keep: a connection could not be accepted, 1 time(s) in a \
                  row: {}; asked again in 10 ms",
@@ -711,21 +739,23 @@ mod tests {
         for code in [23, 12, 105] {
             let (_, said) =
                 Failures::default().failed("keep", &std::io::Error::from_raw_os_error(code));
-            assert_eq!(said.map(|(priority, ..)| priority), Some(Priority::Error));
+            assert_eq!(said.map(|line| line.priority), Some(Priority::Error));
         }
         let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
         let (_, said) = Failures::default().failed("keep", &aborted);
-        assert_eq!(said.map(|(priority, ..)| priority), Some(Priority::Warning));
+        assert_eq!(said.map(|line| line.priority), Some(Priority::Warning));
     }
 
     /// Verifies: REQ-SERVING-2. Technique: state-transition. Oracle:
     /// specification.
     #[test]
     fn a_loop_waits_out_its_failures_says_them_and_answers_the_next() {
-        // Three failures, a connection, a failure again, a connection: each
-        // answered, each failure waited for -- the second run from the first
-        // pause again -- and said, the first run's end too.
+        // A connection, three failures, a connection, a failure again, a
+        // connection: each answered, each failure waited for -- the second
+        // run from the first pause again -- and said, the first run's end
+        // too; the first connection ends no run and says nothing.
         let connections = vec![
+            Ok(0),
             Err(out_of_descriptors()),
             Err(out_of_descriptors()),
             Err(out_of_descriptors()),
@@ -733,21 +763,27 @@ mod tests {
             Err(out_of_descriptors()),
             Ok(2),
         ];
-        let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut answered, mut paused, mut recording) =
+            (Vec::new(), Vec::new(), Recording::default());
+        let looped = line!() + 1;
         serve(
             connections,
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, message: &'static Message, line: &str| {
-                said.push((priority, message.name, line.to_owned()));
-            },
+            &mut recording,
         );
-        assert_eq!(answered, [1, 2]);
+        assert_eq!(answered, [0, 1, 2]);
         assert_eq!(paused, [10, 20, 40, 10]);
+        let said = recording.entries;
         let kinds: Vec<(Priority, &str)> = said
             .iter()
-            .map(|(priority, message, _)| (*priority, *message))
+            .map(|entry| {
+                (
+                    entry.priority,
+                    entry.message.map_or("", |message| message.name),
+                )
+            })
             .collect();
         assert_eq!(
             kinds,
@@ -761,9 +797,28 @@ mod tests {
             ]
         );
         assert!(
-            said[2].2.ends_with("after 3 failure(s) in a row"),
+            said[2].text.ends_with("after 3 failure(s) in a row"),
             "{said:?}"
         );
+        // Every line of the loop from the line that runs it: the loop's
+        // own share, whichever socket of the process flaps.
+        assert!(
+            said.iter().all(|entry| entry.line == Some(looped)),
+            "{said:?}"
+        );
+        // A second loop of the process says from its own line.
+        let mut other = Recording::default();
+        let second = line!() + 1;
+        serve(
+            vec![Err::<u8, _>(out_of_descriptors())],
+            "give",
+            drop,
+            drop,
+            &mut other,
+        );
+        assert_eq!(other.entries.len(), 1);
+        assert_eq!(other.entries[0].line, Some(second));
+        assert_ne!(second, looped);
     }
 
     /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification.
@@ -773,15 +828,15 @@ mod tests {
             .iter()
             .map(|errno| Err(io::Error::from(*errno)))
             .chain([Ok(1)]);
-        let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), 0);
+        let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Recording::default());
         serve(
             connections,
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause),
-            |_, _, _: &str| said += 1,
+            &mut said,
         );
-        assert_eq!((answered, paused, said), (vec![1], vec![], 0));
+        assert_eq!((answered, paused, said.entries.len()), (vec![1], vec![], 0));
     }
 
     /// Verifies: REQ-SERVING-2. Technique: boundary. Oracle: specification.
@@ -1008,13 +1063,15 @@ mod tests {
         let [
             Accepted::Refused {
                 pause,
-                said: Some((Priority::Error, message, line)),
+                said: Some(said),
             },
         ] = taken.as_slice()
         else {
             panic!("a refusal said: {taken:?}");
         };
-        assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+        let (priority, message, line) = said.parts();
+        assert_eq!(priority, Priority::Error);
+        assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
         assert_eq!(*pause, FIRST_PAUSE);
         assert!(
             line.starts_with("socket: a connection could not be accepted, 1 time(s) in a row: ")
@@ -1035,15 +1092,17 @@ mod tests {
         assert_eq!(polled.left(std::time::Instant::now()), None);
         assert!(ready_within(&polled, Timeout::Answer.duration()));
         let taken = polled.taken().expect("looked");
-        let [
-            Accepted::Resumed((Priority::Info, message, line)),
-            Accepted::Connection(_),
-        ] = taken.as_slice()
-        else {
+        let [Accepted::Resumed(resumed), Accepted::Connection(_)] = taken.as_slice() else {
             panic!("the connection and the run's end: {taken:?}");
         };
-        assert_eq!(*message, &ACCEPTING_AGAIN);
-        assert_eq!(line, "socket: accepting again, after 1 failure(s) in a row");
+        assert_eq!(
+            resumed.parts(),
+            (
+                Priority::Info,
+                &ACCEPTING_AGAIN,
+                "socket: accepting again, after 1 failure(s) in a row"
+            )
+        );
         drop(full);
     }
 }

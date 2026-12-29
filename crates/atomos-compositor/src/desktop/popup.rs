@@ -36,6 +36,7 @@
 //! not yet: no grab outlives the window it was asked over.
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_GRAB_REFUSED;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
@@ -264,8 +265,11 @@ impl Desktop {
                 )
             }
         };
-        self.said
-            .push((Priority::Info, &COMPOSITOR_GRAB_REFUSED, line));
+        self.said.push(Deferred::new(
+            Priority::Info,
+            &COMPOSITOR_GRAB_REFUSED,
+            line,
+        ));
     }
 
     /// Dismisses the popups over the window `root` -- shown, or granted the

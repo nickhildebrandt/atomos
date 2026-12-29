@@ -193,7 +193,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         atomos_printd::serving::SOCKET,
         &std::io::Error::from_raw_os_error(24),
     );
-    let (priority, message, text) = first.expect("the first failure said");
+    let first = first.expect("the first failure said");
+    let (priority, message, text) = first.parts();
     assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
     assert_eq!(
         seen(&|_| true),

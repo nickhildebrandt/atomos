@@ -20,10 +20,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
 use atomos_syscall_process::replacement::{Attributes, Existing, Unflushed, replace};
 use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
@@ -162,7 +163,7 @@ impl Kept {
         key: DeviceVaultKey,
         vault: &Vault,
         marks: Option<PathBuf>,
-    ) -> Result<(Self, Vec<Said>), Failure> {
+    ) -> Result<(Self, Vec<Deferred>), Failure> {
         let mut said = Vec::new();
         let device_vault = match &place {
             Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
@@ -188,7 +189,11 @@ impl Kept {
                     };
                     // Made: said before anything else can fail, so that no
                     // later failure hides it.
-                    said.push((Priority::Warning, &KEYRING_DEVICE_VAULT_MADE, made(path)));
+                    said.push(Deferred::new(
+                        Priority::Warning,
+                        &KEYRING_DEVICE_VAULT_MADE,
+                        made(path),
+                    ));
                     said_beside(written, &mut said);
                     device_vault
                 }
@@ -355,9 +360,9 @@ fn failed(path: &Path, source: std::io::Error) -> Failure {
 /// something left undone: said as a warning -- a crash may undo the file,
 /// and the next start makes it, and says so, again -- rather than failing
 /// the start that has said it made it.
-fn said_beside(written: Result<(), Failure>, said: &mut Vec<Said>) {
+fn said_beside(written: Result<(), Failure>, said: &mut Vec<Deferred>) {
     if let Err(undone) = written {
-        said.push((
+        said.push(Deferred::new(
             Priority::Warning,
             &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
             atomos_error::said(&undone),
@@ -370,6 +375,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::keyring::{
         KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
     };
@@ -404,16 +410,17 @@ mod tests {
             "the device vault at /nonexistent/atomos-keyring/vault is written, and its \
              directory could not be flushed to the disk"
         ));
-        let mut said = vec![(
+        let mut said = vec![Deferred::new(
             Priority::Warning,
             &KEYRING_DEVICE_VAULT_MADE,
-            "made".to_owned(),
+            "made",
         )];
         said_beside(Ok(()), &mut said);
         said_beside(Err(unflushed), &mut said);
         assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[1].0, Priority::Warning);
-        assert_eq!(said[1].1, &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED);
-        assert!(said[1].2.starts_with("the device vault at "), "{said:?}");
+        let (priority, message, text) = said[1].parts();
+        assert_eq!(priority, Priority::Warning);
+        assert_eq!(message, &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED);
+        assert!(text.starts_with("the device vault at "), "{said:?}");
     }
 }

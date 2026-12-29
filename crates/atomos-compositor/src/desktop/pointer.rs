@@ -31,8 +31,9 @@
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Renderer, Texture};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
-use atomos_journal::{Priority, Said};
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate};
@@ -254,7 +255,7 @@ impl Pointer {
     /// Uploads the theme's images, once, for the first frame; where the
     /// renderer refuses one, a line to say goes to `said`, and the pointer
     /// shows only what clients set from then on.
-    pub(super) fn upload_image(&mut self, renderer: &mut Renderer, said: &mut Vec<Said>) {
+    pub(super) fn upload_image(&mut self, renderer: &mut Renderer, said: &mut Vec<Deferred>) {
         if !self.textures.is_empty() {
             return;
         }
@@ -279,7 +280,7 @@ impl Pointer {
             Ok(textures) => self.textures = textures,
             Err(error) => {
                 self.theme = None;
-                said.push((
+                said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
@@ -1342,11 +1343,11 @@ mod tests {
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(
-            (said[0].0, said[0].1.name),
+            (said[0].priority, said[0].identity.name),
             (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.name)
         );
         // The picture it names.
-        assert!(said[0].2.contains("pointer's image"), "{said:?}");
+        assert!(said[0].text.contains("pointer's image"), "{said:?}");
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "tried once");
         pointer.used = true;

@@ -19,11 +19,12 @@
 
 use std::{fmt, io};
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_COMPOSE_TABLE_UNREAD, COMPOSITOR_KEYBOARD_LAYOUT,
     COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_secret::Zeroize;
 use atomos_wayland::seat::Modifiers;
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::Modifier;
@@ -418,16 +419,20 @@ impl Keyboard {
         read: Result<String, io::Error>,
         devices: Result<Vec<Keys>, io::Error>,
         compose: Result<ComposeTable, super::composition::Error>,
-    ) -> Result<(Self, Vec<Said>), Error> {
+    ) -> Result<(Self, Vec<Deferred>), Error> {
         let (layout, why) = layout::chosen(read);
         let (devices, unlisted) = match devices {
             Ok(devices) => (devices, None),
             Err(error) => (
                 Vec::new(),
-                Some(format!(
-                    "the input devices' keys could not be read from {}: {}, so the compose key is Menu",
-                    capabilities::DEVICES,
-                    atomos_error::said(&error)
+                Some(Deferred::new(
+                    Priority::Warning,
+                    &COMPOSITOR_COMPOSE_KEY_DEFAULTED,
+                    format!(
+                        "the input devices' keys could not be read from {}: {}, so the compose key is Menu",
+                        capabilities::DEVICES,
+                        atomos_error::said(&error)
+                    ),
                 )),
             ),
         };
@@ -443,25 +448,31 @@ impl Keyboard {
                 )),
             ),
         };
-        let not_used = |line| {
-            (
+        // Each warning from a place of its own, its own share of the journal.
+        let mut said: Vec<Deferred> = Vec::new();
+        if let Some(line) = why {
+            said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
                 line,
-            )
-        };
-        let mut said: Vec<Said> = why
-            .map(not_used)
-            .into_iter()
-            .chain(
-                unlisted.map(|line| (Priority::Warning, &COMPOSITOR_COMPOSE_KEY_DEFAULTED, line)),
-            )
-            .chain(fallen.map(not_used))
-            .chain(
-                uncomposed.map(|line| (Priority::Warning, &COMPOSITOR_COMPOSE_TABLE_UNREAD, line)),
-            )
-            .collect();
-        said.push((
+            ));
+        }
+        said.extend(unlisted);
+        if let Some(line) = fallen {
+            said.push(Deferred::new(
+                Priority::Warning,
+                &COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
+                line,
+            ));
+        }
+        if let Some(line) = uncomposed {
+            said.push(Deferred::new(
+                Priority::Warning,
+                &COMPOSITOR_COMPOSE_TABLE_UNREAD,
+                line,
+            ));
+        }
+        said.push(Deferred::new(
             Priority::Info,
             &COMPOSITOR_KEYBOARD_LAYOUT,
             format!("the keyboard's layout is {}", keyboard.layout),
@@ -563,11 +574,12 @@ fn keycode(code: u32) -> xkb::Keycode {
 mod tests {
     use std::path::Path;
 
+    use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::compositor::{
         COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_COMPOSE_TABLE_UNREAD,
         COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
     };
-    use atomos_journal::{Priority, Said};
     use atomos_wayland::seat::Modifiers;
     use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::Modifier;
     use xkbcommon::xkb;
@@ -603,9 +615,9 @@ mod tests {
 
     /// What was said, by message, each with whether its text holds
     /// `datum`.
-    fn named<'a>(said: &'a [Said], datum: &str) -> Vec<(Priority, &'a str, bool)> {
+    fn named<'a>(said: &'a [Deferred], datum: &str) -> Vec<(Priority, &'a str, bool)> {
         said.iter()
-            .map(|(priority, message, text)| (*priority, message.name, text.contains(datum)))
+            .map(|line| (line.priority, line.identity.name, line.text.contains(datum)))
             .collect()
     }
 
@@ -658,7 +670,8 @@ mod tests {
         );
         // The file it read, the layout it took instead, and why.
         assert!(
-            said[0].2.starts_with("/etc/default/keyboard ") && said[0].2.contains(" us on pc105: "),
+            said[0].text.starts_with("/etc/default/keyboard ")
+                && said[0].text.contains(" us on pc105: "),
             "{said:?}"
         );
     }
@@ -1026,10 +1039,10 @@ mod tests {
             ]
         );
         assert!(
-            said[0].2.starts_with(
+            said[0].text.starts_with(
                 "the compose table /atomos-nowhere/en_US.UTF-8/Compose could not be read"
             ) && said[0]
-                .2
+                .text
                 .ends_with(", so dead keys and the compose key compose nothing"),
             "{said:?}"
         );

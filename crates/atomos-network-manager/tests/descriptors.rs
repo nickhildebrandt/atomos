@@ -19,6 +19,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use atomos_journal::entry::Deferred;
 use atomos_json::json;
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::program::Waiting;
@@ -67,7 +68,7 @@ impl Waiting for Polling {
         BTreeSet::new()
     }
 
-    fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    fn notes(&mut self) -> Vec<Deferred> {
         Vec::new()
     }
 

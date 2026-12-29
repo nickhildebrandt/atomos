@@ -9,12 +9,11 @@ use atomos_compositor::desktop::{HELD_CALLBACKS, Suspension};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Screen as _, Session};
-use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_CLIENT_DISCONNECTED,
     COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
-use atomos_journal::{Journal as _, Priority};
+use atomos_journal::{Priority, Recording};
 use atomos_statistics::{Level, Sample};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::quota;
@@ -23,6 +22,7 @@ use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use common::desktop::{held, server_id};
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::world::{
     Feedback, Guest, HEIGHT, WIDTH, Window, World, background, drawn, frames, hidden, location,
     near, passed, pixel, shown_again, stepped_headless,
@@ -633,7 +633,7 @@ fn a_buffer_of_another_size_is_drawn_whole_whatever_was_damaged() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 2, "the second frame");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // The window is centred: (145, 105) to (175, 135); all of it is new.
     for (x, y) in [(145, 105), (160, 120), (174, 134)] {
@@ -871,7 +871,7 @@ fn a_buffer_of_a_surface_no_frame_shows_is_neither_read_nor_released() {
     // Shown nowhere, nobody sees it: its callback waits.
     assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert_eq!(world.told.released, 0, "kept, never read");
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // Destroyed, it goes back to its client.
     bare.destroy();
@@ -1127,7 +1127,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
         window.surface.commit();
         world.until(|told| told.done.len() == frame, "a refused frame");
     }
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     // A pool shrunk under its buffer: the read comes short, the client is
     // ended with wl_shm.invalid_fd.
@@ -1241,6 +1241,7 @@ fn the_processor_time_each_frame_s_record_costs() {
     let said: usize = world
         .session
         .take_said()
+        .parts()
         .iter()
         .map(|(_, _, line)| line.lines().count())
         .sum();
@@ -1657,19 +1658,15 @@ fn an_application_s_window_is_said_once_at_its_first_presentation() {
         .last()
         .expect("its first frame callback answered");
     // Said to the journal as its message, at its information priority, as
-    // the program says the session's entries; no debug detail is on, so
-    // nothing goes to the detail's journal.
-    let mut journal = Vec::new();
-    world.session.say_said(
-        &mut |entry: &Entry<'_>| journal.push(common::entry_named(entry)),
-        &mut std::io::sink(),
-    );
+    // the program says the session's entries.
+    let mut journal = Recording::default();
+    world.session.say_said(&mut journal);
     let said: Vec<String> = journal
+        .of(&COMPOSITOR_WINDOW_FIRST_PRESENTED)
         .into_iter()
-        .filter(|(_, message, _)| *message == COMPOSITOR_WINDOW_FIRST_PRESENTED.name)
-        .map(|(priority, _, line)| {
-            assert_eq!(priority, Priority::Info, "{line}");
-            line
+        .map(|entry| {
+            assert_eq!(entry.priority, Priority::Info, "{}", entry.text);
+            entry.text.clone()
         })
         .collect();
     let prefix = format!(
@@ -1736,11 +1733,8 @@ fn a_client_past_its_objects_is_said_disconnected_with_its_process_and_its_bound
         world.pump();
     }
     world.until(|told| told.ended, "the client disconnected");
-    let mut recording = atomos_journal::Recording::default();
-    world.session.say_said(
-        &mut |entry: &Entry<'_>| recording.record(entry),
-        &mut std::io::sink(),
-    );
+    let mut recording = Recording::default();
+    world.session.say_said(&mut recording);
     let [disconnected] = recording.of(&COMPOSITOR_CLIENT_DISCONNECTED)[..] else {
         panic!("one disconnection: {:?}", recording.entries);
     };

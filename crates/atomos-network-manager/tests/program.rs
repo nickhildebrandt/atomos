@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use atomos_ip_address::Family;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::CARD_EVENT_UNREADABLE;
 use atomos_journal::notify::Told;
 use atomos_json::{Value, json};
@@ -319,7 +320,7 @@ fn a_card_added_renamed_or_removed_is_a_reason_to_look_again() {
 
 /// The note of a message of udev's of the cards that cannot be read, for
 /// `why`: a warning.
-fn unreadable(why: &str) -> atomos_journal::Said {
+fn unreadable(why: &str) -> common::Said {
     (
         Priority::Warning,
         &CARD_EVENT_UNREADABLE,
@@ -338,7 +339,7 @@ fn each_refusal_of_a_message_of_root_s_is_noted_once_and_looked_again_for() {
     assert!(heard.heard(&udev::Heard::Refused(Refusal::Magic)));
     assert!(!heard.heard(&udev::Heard::Foreign(None)));
     assert_eq!(
-        heard.notes(),
+        common::parts(&heard.notes()),
         [
             unreadable("field 4 of an event gives a key again"),
             unreadable("an event of libudev's name carries another magic"),
@@ -353,10 +354,10 @@ fn each_refusal_of_a_message_of_root_s_is_noted_once_and_looked_again_for() {
 fn what_a_wait_found_to_warn_of_is_said_at_warning() {
     let mut fake = Fake::with_cards(&CARDS);
     let mut heard = Heard {
-        notes: vec![(
+        notes: vec![Deferred::new(
             Priority::Warning,
             &CARD_EVENT_UNREADABLE,
-            "udev said something odd".to_owned(),
+            "udev said something odd",
         )],
         ..Heard::default()
     };

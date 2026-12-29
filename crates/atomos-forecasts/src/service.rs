@@ -130,7 +130,9 @@ pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 /// answer its connections: the process's ([`atomos_journal::Process`]) on a
 /// machine, a test's elsewhere. Each entry is said by atomos-journal's one
 /// `say` (§5d rule 27) of the journal [`Journal::lock`] hands, an instance
-/// of a message of `atomos_journal::message::forecasts`.
+/// of a message of `atomos_journal::message::forecasts`, or handed as
+/// atomos-journal's [`atomos_journal::Journal`] to a part of it that says
+/// its own lines ([`atomos_serving::accepting::serve`]).
 #[derive(Clone)]
 pub struct Journal(Arc<Mutex<Box<dyn atomos_journal::Journal + Send>>>);
 
@@ -150,6 +152,16 @@ impl Journal {
     /// The journal, locked for the entry its caller says.
     pub fn lock(&self) -> MutexGuard<'_, Box<dyn atomos_journal::Journal + Send>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The service's journal handed to a part of atomos's: each entry said as
+/// one the service says, from the place the entry carries; the journal is
+/// locked for that entry alone, so that the part's caller says its own
+/// between them.
+impl atomos_journal::Journal for Journal {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        self.lock().record(entry);
     }
 }
 
@@ -777,7 +789,9 @@ impl Service {
         seconds
     }
 
-    /// No request for `seconds` after MET answered `status`, kept and said.
+    /// No request for `seconds` after MET answered `status`, kept and said
+    /// from the line that calls it.
+    #[track_caller]
     fn backed_off(&self, status: u16, seconds: i64, now: i64) {
         let _ = self.changed(now, |state| {
             state.backoff = Some(Backoff {
@@ -821,10 +835,12 @@ mod tests {
 
     use atomos_forecasts_interface::forecast::Forecast;
     use atomos_forecasts_interface::reply::Cause;
+    use atomos_journal::entry::Entry;
     use atomos_journal::message::Message;
     use atomos_journal::message::forecasts::{
         FORECASTS_CACHE_NOT_SWEPT, FORECASTS_FETCH_REFUSED, FORECASTS_NOT_FETCHED,
     };
+    use atomos_journal::message::journal::ACCEPTING_AGAIN;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
@@ -899,6 +915,42 @@ mod tests {
         assert_eq!(
             format!("{:?}", Journal::new(Recording::default())),
             "Journal"
+        );
+    }
+
+    /// The service's journal handed as atomos-journal's says an entry at
+    /// its priority, from the line that made it.
+    #[test]
+    fn an_entry_handed_on_is_said_from_its_own_line() {
+        let said = Said::default();
+        let mut journal = Journal::new(said.sending());
+        let entry = Entry::new(
+            Priority::Warning,
+            &ACCEPTING_AGAIN,
+            "its socket: accepting again",
+        );
+        atomos_journal::Journal::record(&mut journal, &entry);
+        let recording = said.recording();
+        let heard: Vec<_> = recording
+            .of(&ACCEPTING_AGAIN)
+            .into_iter()
+            .map(|heard| {
+                (
+                    heard.priority,
+                    heard.text.as_str(),
+                    heard.line,
+                    heard.file.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            heard,
+            [(
+                Priority::Warning,
+                "its socket: accepting again",
+                entry.place.line(),
+                entry.place.file(),
+            )]
         );
     }
 

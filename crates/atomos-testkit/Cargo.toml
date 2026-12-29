@@ -88,6 +88,10 @@ atomos-image = { workspace = true }
 # scan's publisher answers at the address the scan asks: the listing's one
 # reader's own (`Published::feeds`).
 atomos-intake = { workspace = true }
+# The journal a serving loop says its failures to accept in, each from the
+# place that made it (decision 0256 §3, amended 2026-12-28): the HTTP
+# server's, kept for the test to read (the http module).
+atomos-journal = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }

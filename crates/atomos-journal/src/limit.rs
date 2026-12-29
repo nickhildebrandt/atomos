@@ -1,18 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How many entries one line of a program's source may say: at most
-//! [`BURST`] within [`INTERVAL`], the rest left out and counted, and the
-//! count said once the interval is over -- with the next entry the program
-//! says, from any line, as [`ENTRIES_LEFT_OUT`](crate::message::journal::ENTRIES_LEFT_OUT)
-//! (decision 0256).
+//! [`BURST`] within [`INTERVAL`], the rest left out and counted (decision
+//! 0256). Once a line has said its share, the first entry it says beyond
+//! it is said in its place as
+//! [`SHARE_REACHED`](crate::message::journal::SHARE_REACHED): from now
+//! until the interval ends, what the line says is left out and counted. The
+//! count is said as
+//! [`ENTRIES_LEFT_OUT`](crate::message::journal::ENTRIES_LEFT_OUT) with the
+//! next entry the program says, from any line, once the interval is over,
+//! or when the program ends in order and says what its journal holds
+//! ([`crate::flush`]), whichever comes first -- where its ending calls
+//! `flush`, which only the compositor's does until every program's one
+//! ending is built (decision 0256, amended 2026-12-28).
 //!
 //! The limit is the line's, not the program's: a program caught in a loop
 //! that says the same failure a thousand times a second fills its share and
 //! no more, and every other line of the same program goes on being heard.
+//! The line is the place that says a thing, not a helper the thing passes
+//! through: its place is taken where the entry is made, by
+//! `#[track_caller]`, and travels with it ([`crate::entry`]).
 //! journald's own limit, 10,000 entries in 30 seconds a service (the
 //! journal module), is the program's whole, and drops whatever comes after
 //! it, from any line; the line's limit is a tenth of it, so that one loop
-//! never exhausts journald's on its own. An audit record -- a secret or a
+//! never exhausts journald's on its own. journald counts what it dropped
+//! itself, apart from this count, and says it as its own entry
+//! ("Suppressed N messages"). An audit record -- a secret or a
 //! credential handed out or kept, a record of who was given what -- is no
 //! line's share and passes whole ([`crate::entry::Entry::audited`]): a
 //! client that asks often must not turn what it was given into a count.
@@ -26,6 +39,16 @@
 //! is told by its head, its text up to the first `:`: such a check says
 //! its function there, so that each check has its share, and no looping
 //! one silences the others.
+//!
+//! What a program cannot say: one that is killed -- `SIGKILL`, a signal it
+//! does not handle, the out-of-memory killer, a panic that aborts -- runs
+//! nothing more, and the count of an interval still running is lost with
+//! it; the [`SHARE_REACHED`](crate::message::journal::SHARE_REACHED) entry
+//! said when the line began to be left out is all the journal holds of it.
+//! Nor does the journal wake by itself when an interval ends: a thread of
+//! its own would be a system call no confined helper's list was made for
+//! (decision 0139), which its filter answers by ending the helper; the
+//! count waits for the program's next entry or its end.
 
 use std::collections::HashMap;
 use std::panic::Location;
@@ -157,8 +180,26 @@ struct Count {
     since: Instant,
     /// How many the line said in it.
     said: u32,
-    /// How many it left out in it.
+    /// How many it left out in it and are not yet said as a count.
     left_out: u32,
+    /// Whether it was said that the line reached its share.
+    reached: bool,
+}
+
+/// What becomes of one entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// It is said: its line has not said its share.
+    Said,
+    /// Its line has said its share, and this is the first entry beyond
+    /// it in the interval: in its place it is said that the line's entries
+    /// are left out for as long as the interval still runs.
+    Reached {
+        /// How long the interval still runs.
+        remaining: Duration,
+    },
+    /// It is left out, and counted.
+    LeftOut,
 }
 
 /// What became of the lines of one program.
@@ -168,22 +209,24 @@ pub struct Limiter {
     lines: HashMap<Line, Count>,
 }
 
-/// A line's entries left out in an interval that is over.
+/// A line's entries left out, to be said as their count: of an interval
+/// that is over, or of one that runs where the program ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftOut {
     /// The line that said them.
     pub line: Line,
     /// How many.
     pub count: u32,
-    /// How long the interval they were left out in was.
+    /// How long the interval they were left out in ran: the whole of it,
+    /// or as much of it as had passed where the program ends.
     pub within: Duration,
 }
 
 impl Limiter {
-    /// Whether an entry `line` says at `now` is to be said; and, to be said
+    /// What becomes of an entry `line` says at `now`; and, to be said
     /// before it, the count of every line whose interval is over with
     /// entries left out, in the order of their places.
-    pub fn admit(&mut self, line: Line, now: Instant) -> (bool, Vec<LeftOut>) {
+    pub fn admit(&mut self, line: Line, now: Instant) -> (Verdict, Vec<LeftOut>) {
         let mut ended = Vec::new();
         self.lines.retain(|line, count| {
             if now.duration_since(count.since) < INTERVAL {
@@ -198,19 +241,46 @@ impl Limiter {
             }
             false
         });
-        ended.sort_unstable_by(|one, other| one.line.order().cmp(&other.line.order()));
+        in_order(&mut ended);
         let count = self.lines.entry(line).or_insert(Count {
             since: now,
             said: 0,
             left_out: 0,
+            reached: false,
         });
-        let admitted = count.said < BURST;
-        if admitted {
+        let verdict = if count.said < BURST {
             count.said += 1;
-        } else {
+            Verdict::Said
+        } else if count.reached {
             count.left_out += 1;
-        }
-        (admitted, ended)
+            Verdict::LeftOut
+        } else {
+            count.reached = true;
+            count.left_out += 1;
+            Verdict::Reached {
+                remaining: INTERVAL.saturating_sub(now.duration_since(count.since)),
+            }
+        };
+        (verdict, ended)
+    }
+
+    /// The count of every line with entries left out in the interval that
+    /// runs at `now`, as much of it as passed, in the order of their places:
+    /// what the program says as it ends. Each line's share stays as it is
+    /// for the rest of its interval, its count started again from none.
+    pub fn flush(&mut self, now: Instant) -> Vec<LeftOut> {
+        let mut held: Vec<LeftOut> = self
+            .lines
+            .iter_mut()
+            .filter(|(_, count)| count.left_out > 0)
+            .map(|(line, count)| LeftOut {
+                line: line.clone(),
+                count: std::mem::take(&mut count.left_out),
+                within: now.duration_since(count.since).min(INTERVAL),
+            })
+            .collect();
+        in_order(&mut held);
+        held
     }
 
     /// How many entries the line at `file` and `line` said in the interval
@@ -228,12 +298,17 @@ impl Limiter {
     }
 }
 
+/// `counts` in the order of their lines' places.
+fn in_order(counts: &mut [LeftOut]) {
+    counts.sort_unstable_by(|one, other| one.line.order().cmp(&other.line.order()));
+}
+
 #[cfg(test)]
 mod tests {
     use std::panic::Location;
     use std::time::{Duration, Instant};
 
-    use super::{BURST, INTERVAL, LONGEST_HEAD, LeftOut, Limiter, Line, head};
+    use super::{BURST, INTERVAL, LONGEST_HEAD, LeftOut, Limiter, Line, Verdict, head};
     use crate::entry::{LibraryPlace, Place};
 
     #[track_caller]
@@ -241,30 +316,45 @@ mod tests {
         Line::Source(Location::caller())
     }
 
+    /// Technique: state transition -- said, its share reached, left out,
+    /// its interval over. Oracle: decision 0256 §3, amended 2026-12-28.
     #[test]
-    fn a_line_says_its_burst_then_is_left_out_and_counted_until_its_interval_ends() {
+    fn a_line_says_its_burst_then_that_it_reached_it_then_is_counted_until_its_interval_ends() {
         let mut limiter = Limiter::default();
         let start = Instant::now();
         let looping = here();
         for _ in 0..BURST {
-            assert_eq!(limiter.admit(looping.clone(), start), (true, Vec::new()));
+            assert_eq!(
+                limiter.admit(looping.clone(), start),
+                (Verdict::Said, Vec::new())
+            );
         }
-        for _ in 0..7 {
+        // The first beyond the share says so, with how long is left.
+        assert_eq!(
+            limiter.admit(looping.clone(), start + INTERVAL / 30),
+            (
+                Verdict::Reached {
+                    remaining: INTERVAL / 30 * 29
+                },
+                Vec::new()
+            )
+        );
+        for _ in 0..6 {
             assert_eq!(
                 limiter.admit(looping.clone(), start + INTERVAL / 30),
-                (false, Vec::new())
+                (Verdict::LeftOut, Vec::new())
             );
         }
         // Another line is heard while the first is left out.
         let other = here();
         assert_eq!(
             limiter.admit(other.clone(), start + INTERVAL / 15),
-            (true, Vec::new())
+            (Verdict::Said, Vec::new())
         );
         // Once the interval is over, the next entry from any line comes after
         // the count of what was left out, and the line starts again.
-        let (admitted, ended) = limiter.admit(other.clone(), start + INTERVAL);
-        assert!(admitted);
+        let (verdict, ended) = limiter.admit(other.clone(), start + INTERVAL);
+        assert_eq!(verdict, Verdict::Said);
         assert_eq!(
             ended,
             [LeftOut {
@@ -275,7 +365,7 @@ mod tests {
         );
         assert_eq!(
             limiter.admit(looping.clone(), start + INTERVAL),
-            (true, Vec::new())
+            (Verdict::Said, Vec::new())
         );
     }
 
@@ -284,11 +374,15 @@ mod tests {
         let mut limiter = Limiter::default();
         let start = Instant::now();
         let line = here();
-        assert_eq!(limiter.admit(line.clone(), start), (true, Vec::new()));
+        assert_eq!(
+            limiter.admit(line.clone(), start),
+            (Verdict::Said, Vec::new())
+        );
         assert_eq!(
             limiter.admit(line.clone(), start + INTERVAL * 2),
-            (true, Vec::new())
+            (Verdict::Said, Vec::new())
         );
+        assert_eq!(limiter.flush(start + INTERVAL * 2), []);
     }
 
     #[test]
@@ -305,6 +399,55 @@ mod tests {
         let (_, ended) = limiter.admit(here(), start + INTERVAL);
         let lines: Vec<Line> = ended.into_iter().map(|left_out| left_out.line).collect();
         assert_eq!(lines, [first, second]);
+    }
+
+    /// An ending inside the interval: the count of every line held, for as
+    /// long as the interval ran, in the order of the places; the share stays
+    /// spent, and what comes after is counted from none (boundary: the
+    /// first entry past the share, and a flush with nothing held).
+    #[test]
+    fn a_flush_inside_the_interval_says_every_count_held_and_the_share_stays_spent() {
+        let mut limiter = Limiter::default();
+        let start = Instant::now();
+        let (first, second) = (here(), here());
+        for line in [second.clone(), first.clone()] {
+            for _ in 0..BURST + 3 {
+                let _ = limiter.admit(line.clone(), start);
+            }
+        }
+        let quiet = here();
+        let _ = limiter.admit(quiet.clone(), start);
+        let held = limiter.flush(start + INTERVAL / 3);
+        assert_eq!(
+            held,
+            [
+                LeftOut {
+                    line: first.clone(),
+                    count: 3,
+                    within: INTERVAL / 3
+                },
+                LeftOut {
+                    line: second,
+                    count: 3,
+                    within: INTERVAL / 3
+                }
+            ]
+        );
+        assert_eq!(limiter.flush(start + INTERVAL / 2), []);
+        // Still beyond its share, and not said to have reached it again.
+        assert_eq!(
+            limiter.admit(first.clone(), start + INTERVAL / 2),
+            (Verdict::LeftOut, Vec::new())
+        );
+        let (_, ended) = limiter.admit(quiet, start + INTERVAL);
+        assert_eq!(
+            ended,
+            [LeftOut {
+                line: first,
+                count: 1,
+                within: INTERVAL
+            }]
+        );
     }
 
     /// A library's lines (partition: the same file, line and function; a
@@ -337,18 +480,36 @@ mod tests {
         let measured = "Trying to measure GtkBox";
         let failed = "gtk_widget_get_parent: assertion 'GTK_IS_WIDGET (widget)' failed";
         for _ in 0..BURST {
-            assert!(limiter.admit(Line::of(&warned, measured), start).0);
+            assert_eq!(
+                limiter.admit(Line::of(&warned, measured), start).0,
+                Verdict::Said
+            );
         }
-        assert!(!limiter.admit(Line::of(&again, "another text"), start).0);
-        assert!(limiter.admit(Line::of(&beside, measured), start).0);
-        assert!(limiter.admit(here(), start).0);
+        assert_ne!(
+            limiter.admit(Line::of(&again, "another text"), start).0,
+            Verdict::Said
+        );
+        assert_eq!(
+            limiter.admit(Line::of(&beside, measured), start).0,
+            Verdict::Said
+        );
+        assert_eq!(limiter.admit(here(), start).0, Verdict::Said);
         for _ in 0..BURST {
-            assert!(limiter.admit(Line::of(&unnamed, failed), start).0);
+            assert_eq!(
+                limiter.admit(Line::of(&unnamed, failed), start).0,
+                Verdict::Said
+            );
         }
-        assert!(!limiter.admit(Line::of(&unnamed, failed), start).0);
+        assert_ne!(
+            limiter.admit(Line::of(&unnamed, failed), start).0,
+            Verdict::Said
+        );
         // Another failed check, which names no place either, has its own.
         let other = "g_object_ref: assertion 'G_IS_OBJECT (object)' failed";
-        assert!(limiter.admit(Line::of(&unnamed, other), start).0);
+        assert_eq!(
+            limiter.admit(Line::of(&unnamed, other), start).0,
+            Verdict::Said
+        );
         let (_, ended) = limiter.admit(here(), start + INTERVAL);
         assert_eq!(
             ended,
@@ -394,7 +555,10 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_entry_of_a_line_is_said_or_counted_once(
-            gaps in proptest::collection::vec(0u64..2_000, 1..600),
+            // 20 ms apart on average: past the share within an interval, and
+            // across intervals once a run is longer than one.
+            gaps in proptest::collection::vec(0u64..40, 1..3_000),
+            ends_early in proptest::bool::ANY,
         ) {
             let mut limiter = Limiter::default();
             let line = here();
@@ -402,12 +566,16 @@ mod tests {
             let (mut said, mut counted) = (0u64, 0u64);
             for gap in &gaps {
                 now += Duration::from_millis(*gap);
-                let (admitted, ended) = limiter.admit(line.clone(), now);
-                said += u64::from(admitted);
+                let (verdict, ended) = limiter.admit(line.clone(), now);
+                said += u64::from(verdict == Verdict::Said);
                 counted += ended.iter().map(|left_out| u64::from(left_out.count)).sum::<u64>();
             }
-            let (_, ended) = limiter.admit(here(), now + INTERVAL);
-            counted += ended.iter().map(|left_out| u64::from(left_out.count)).sum::<u64>();
+            let held = if ends_early {
+                limiter.flush(now)
+            } else {
+                limiter.admit(here(), now + INTERVAL).1
+            };
+            counted += held.iter().map(|left_out| u64::from(left_out.count)).sum::<u64>();
             proptest::prop_assert_eq!(said + counted, gaps.len() as u64);
         }
     }

@@ -14,6 +14,7 @@ use wayland_client::protocol::wl_data_source::WlDataSource;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use super::common::desktop::active;
+use super::common::said::Parts as _;
 use super::common::world::{Guest, Window, World, heard_by, id};
 use super::{BLUE, BTN_LEFT, BTN_RIGHT, GREEN, KEY_A, KEY_LEFTMETA, RED, Seated, seated};
 
@@ -441,6 +442,7 @@ fn a_third_client_gone(world: &mut World, holding: Holding, at: (f64, f64)) -> b
                 let began = world
                     .session
                     .take_said()
+                    .parts()
                     .iter()
                     .any(|(_, message, _)| *message == &COMPOSITOR_DRAG_STARTED);
                 (began, Some(source))
@@ -493,7 +495,7 @@ fn a_client_gone_holding_a_press_a_drag_or_a_menu_leaves_the_next_click_to_its_w
             a_third_client_gone(&mut world, holding, (140.0, 100.0)),
             "{holding:?}: the third client held nothing"
         );
-        let said = world.session.take_said();
+        let said = world.session.take_said().parts();
         assert_eq!(
             said.iter()
                 .any(|(_, message, line)| *message == &COMPOSITOR_DRAG_ENDED

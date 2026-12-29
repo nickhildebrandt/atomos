@@ -718,12 +718,11 @@ fn accepted(
             Accepted::Connection(stream) => {
                 admitted(stream, (held, next), (running, callers, accepting), journal);
             }
-            Accepted::Resumed((priority, message, line))
+            Accepted::Resumed(line)
             | Accepted::Refused {
-                said: Some((priority, message, line)),
-                ..
+                said: Some(line), ..
             }
-            | Accepted::Shut((priority, message, line)) => journal.say(priority, message, line),
+            | Accepted::Shut(line) => journal.record(&line.entry()),
             // A failure of a run's that is not said.
             Accepted::Refused { said: None, .. } => {}
         }

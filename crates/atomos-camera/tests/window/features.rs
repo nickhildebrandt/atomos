@@ -1886,7 +1886,7 @@ fn said_once_a_stream(sink: &gstreamer::Element, pad: &gstreamer::Pad) {
         None
     );
     assert_eq!(
-        again(&Unread::Code(atomos_qr::Error::Format)),
+        again(&Unread::Code(atomos_qr::Error::Format)).map(|line| (line.priority, line.text)),
         Some((
             atomos_journal::Priority::Info,
             "a QR code was found and could not be read: neither copy of the format information is readable"

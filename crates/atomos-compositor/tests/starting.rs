@@ -23,12 +23,12 @@ use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message as Call};
 use atomos_dbus::specified::{BUS, BUS_PATH};
-use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
     COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
 };
+use atomos_journal::{Journal, Priority, Recording};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
@@ -53,17 +53,44 @@ fn of(heard: &Heard) -> (Priority, &'static str, bool) {
 
 /// What the start said, once it ended.
 fn said_by_the_start(address: &str) -> Vec<Heard> {
-    let mut said = Vec::new();
+    let mut journal = Recording::default();
     starting::start(
         address,
         TARGET,
         &Interlock::new(),
         MANAGER_COMES,
-        |entry: &Entry<'_>| {
-            said.push(common::entry_named(entry));
-        },
+        &mut journal,
     );
-    said
+    heard(&journal)
+}
+
+/// The entries `journal` kept, each as [`Heard`].
+fn heard(journal: &Recording) -> Vec<Heard> {
+    journal
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.priority,
+                entry.message.map_or("", |message| message.name),
+                entry.text.clone(),
+            )
+        })
+        .collect()
+}
+
+/// The journal of a start a test runs on a thread of its own, each thread
+/// of it a copy: each entry, as [`Heard`], sent to the test's channel as it
+/// is said -- atomos-journal's `Sending`, which one thread alone holds, as a
+/// value [`starting::begin`] copies for its thread.
+#[derive(Debug, Clone)]
+struct Told(mpsc::Sender<Heard>);
+
+impl Journal for Told {
+    fn record(&mut self, entry: &Entry<'_>) {
+        // The test gone, nobody is there to tell.
+        let _sent = self.0.send(common::entry_named(entry));
+    }
 }
 
 /// The manager's next `StartUnit`, once it came.
@@ -147,9 +174,7 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
             TARGET,
             &Interlock::new(),
             MANAGER_COMES,
-            |entry: &Entry<'_>| {
-                let _sent = lines.send(common::entry_named(entry));
-            },
+            &mut Told(lines),
         );
     });
     // Nobody holds the manager's name: that it waits is said, and nothing
@@ -217,15 +242,7 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     let address = bus.address().to_owned();
     let (lines, said) = mpsc::channel();
     let start = std::thread::spawn(move || {
-        starting::start(
-            &address,
-            TARGET,
-            &Interlock::new(),
-            BOUND,
-            |entry: &Entry<'_>| {
-                let _sent = lines.send(common::entry_named(entry));
-            },
-        );
+        starting::start(&address, TARGET, &Interlock::new(), BOUND, &mut Told(lines));
     });
     let waiting_one = the_next_connection(&mut watcher);
     assert_eq!(
@@ -330,9 +347,7 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
         &mut session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
-        move |entry: &Entry<'_>| {
-            let _sent = lines.send(common::entry_named(entry));
-        },
+        Told(lines),
     );
     assert_eq!(
         asked_once_shown(&mut session, &asked)
@@ -369,9 +384,7 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
         &mut session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
-        move |entry: &Entry<'_>| {
-            let _sent = lines.send(common::entry_named(entry));
-        },
+        Told(lines),
     );
     assert_eq!(
         asked_once_shown(&mut session, &asked)
@@ -410,9 +423,7 @@ fn a_session_away_from_the_front_asks_its_start_at_once() {
         &mut session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
-        move |entry: &Entry<'_>| {
-            let _sent = lines.send(common::entry_named(entry));
-        },
+        Told(lines),
     );
     assert_eq!(
         the_start_asked(&asked).body().expect("its body"),
@@ -436,9 +447,7 @@ fn a_session_nested_in_another_s_starts_nothing_of_it_and_says_so() {
         &mut session,
         (String::from(CLOSED), TARGET.to_owned()),
         Interlock::new(),
-        move |entry: &Entry<'_>| {
-            let _sent = lines.send(common::entry_named(entry));
-        },
+        Told(lines),
     );
     assert_eq!(
         said.try_iter().collect::<Vec<_>>(),
@@ -473,18 +482,16 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
     let asked = starter(&bus, Answer::Job);
     let interlock = Interlock::new();
     interlock.clone().close();
-    let mut said = Vec::new();
+    let mut journal = Recording::default();
     starting::start(
         bus.address(),
         TARGET,
         &interlock,
         MANAGER_COMES,
-        |entry: &Entry<'_>| {
-            said.push(common::entry_named(entry));
-        },
+        &mut journal,
     );
     assert_eq!(
-        said.iter().map(of).collect::<Vec<_>>(),
+        heard(&journal).iter().map(of).collect::<Vec<_>>(),
         [(
             Priority::Info,
             COMPOSITOR_SESSION_START_ABANDONED.name,

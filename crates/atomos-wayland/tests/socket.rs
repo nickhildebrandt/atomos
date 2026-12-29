@@ -322,9 +322,9 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
             assert_eq!(said, &None);
         } else {
             {
-                let (priority, message, line) = said.as_ref().expect("the failure said");
-                assert_eq!(*priority, Priority::Error);
-                assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+                let (priority, message, line) = said.as_ref().expect("the failure said").parts();
+                assert_eq!(priority, Priority::Error);
+                assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
                 let times = number + 1;
                 assert!(
                     line.starts_with(&format!(
@@ -345,10 +345,16 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
     let failed = refusals(&seen);
     let ended = &seen[seen.len() - 2];
-    assert!(
-        matches!(ended, Accepted::Resumed((Priority::Info, message, line))
-            if *message == &ACCEPTING_AGAIN && *line == format!("atomos-0: accepting again, after {failed} failure(s) in a row")),
-        "{ended:?}"
+    let Accepted::Resumed(ended) = ended else {
+        panic!("accepting again said: {ended:?}");
+    };
+    assert_eq!(
+        ended.parts(),
+        (
+            Priority::Info,
+            &ACCEPTING_AGAIN,
+            format!("atomos-0: accepting again, after {failed} failure(s) in a row").as_str()
+        )
     );
     // And the next client is taken as any is.
     let _next = UnixStream::connect("atomos-0").expect("a client connected");
@@ -416,24 +422,32 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
     dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
     let Accepted::Refused {
         pause,
-        said: Some((Priority::Error, message, line)),
+        said: Some(said),
     } = &seen[1]
     else {
         panic!("the refusal said: {seen:?}");
     };
     assert_eq!(*pause, FIRST_PAUSE);
-    assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+    assert_eq!(said.priority, Priority::Error);
+    assert_eq!(said.identity, &CONNECTION_NOT_ACCEPTED);
     assert!(
-        line.starts_with("atomos-0: a connection could not be accepted, 1 time(s) in a row: "),
-        "{line}"
+        said.text
+            .starts_with("atomos-0: a connection could not be accepted, 1 time(s) in a row: "),
+        "{said:?}"
     );
     // Taken once a descriptor is free, the run of one said ended.
     drop(exhausted);
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
-    assert!(
-        matches!(&seen[2], Accepted::Resumed((Priority::Info, message, line))
-            if *message == &ACCEPTING_AGAIN && line == "atomos-0: accepting again, after 1 failure(s) in a row"),
-        "{seen:?}"
+    let Accepted::Resumed(resumed) = &seen[2] else {
+        panic!("accepting again said: {seen:?}");
+    };
+    assert_eq!(
+        resumed.parts(),
+        (
+            Priority::Info,
+            &ACCEPTING_AGAIN,
+            "atomos-0: accepting again, after 1 failure(s) in a row"
+        )
     );
     assert!(matches!(seen[3], Accepted::Client { .. }), "{seen:?}");
 }
@@ -629,7 +643,7 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     let Accepted::Refused { said, .. } = &seen[0] else {
         panic!("a refusal expected: {seen:?}");
     };
-    let (_, _, line) = said.as_ref().expect("the first failure said");
+    let line = &said.as_ref().expect("the first failure said").text;
     assert!(
         line.starts_with(&format!("{name}: a connection could not be accepted")),
         "{line}"
@@ -642,7 +656,7 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     let resumed = seen
         .iter()
         .find_map(|accepted| match accepted {
-            Accepted::Resumed((_, _, line)) => Some(line),
+            Accepted::Resumed(line) => Some(&line.text),
             _ => None,
         })
         .expect("accepting again said");

@@ -303,6 +303,7 @@ impl AlarmService {
 
     /// A call failed: said and kept, and where it asked for a change,
     /// told to those who say so to a person.
+    #[track_caller]
     fn failed(&self, change: bool, why: &str) {
         atomos_journal::say(Priority::Warning, &CLOCKS_ALARM_SERVICE_UNREACHED, why);
         self.inner.failure.replace(Some(why.to_owned()));

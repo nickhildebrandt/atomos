@@ -40,6 +40,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::{
     CALL_REFUSED, CONNECTION_ENDED, CONNECTION_REFUSED, CONNECTION_UNTAKEN,
 };
@@ -194,8 +195,8 @@ pub struct Server {
     /// The latest generation each uid was sent since the start.
     seen: BTreeMap<u32, u64>,
     /// What happened that the journal is to hear, each line with its
-    /// priority and message.
-    notes: Vec<atomos_journal::Said>,
+    /// priority and message, from the place that made it.
+    notes: Vec<Deferred>,
     /// The machine's root, under which the image's ruleset is read.
     root: PathBuf,
     /// The SHA-256 of the plan the service read, in hexadecimal.
@@ -470,7 +471,7 @@ struct Round<'a> {
     digest: Option<&'a str>,
     connections: Vec<support::Connection>,
     acknowledged: &'a mut Option<u64>,
-    notes: &'a mut Vec<atomos_journal::Said>,
+    notes: &'a mut Vec<Deferred>,
     asked: Vec<Asked>,
 }
 
@@ -492,7 +493,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
             match control::called(&call) {
                 Ok(incoming) => dispatch(id, caller, incoming, round),
                 Err(failure) if call.oneway => {
-                    round.notes.push((
+                    round.notes.push(Deferred::new(
                         Priority::Notice,
                         &CALL_REFUSED,
                         format!("a call of {} was refused: {}", caller.who, said(&failure)),
@@ -692,7 +693,7 @@ impl Server {
     /// What happened that the journal is to hear, since the last call: each
     /// line with its priority and message, those of the socket's accepting
     /// with atomos-serving's.
-    pub fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    pub fn notes(&mut self) -> Vec<Deferred> {
         std::mem::take(&mut self.notes)
     }
 
@@ -752,7 +753,8 @@ impl Server {
         for accepted in self.polled.taken()? {
             match accepted {
                 Accepted::Connection(stream) => self.held(stream),
-                // Noted with its message, as the server's every note is.
+                // Noted with its message, as the server's every note is,
+                // from the place that made it.
                 Accepted::Resumed(said)
                 | Accepted::Refused {
                     said: Some(said), ..
@@ -779,8 +781,11 @@ impl Server {
         let (admitted, connection) = match taken {
             Ok(taken) => taken,
             Err(error) => {
-                self.notes
-                    .push((Priority::Error, &CONNECTION_UNTAKEN, said(&error)));
+                self.notes.push(Deferred::new(
+                    Priority::Error,
+                    &CONNECTION_UNTAKEN,
+                    said(&error),
+                ));
                 return;
             }
         };
@@ -792,7 +797,7 @@ impl Server {
             .map(|caller| (caller.user.uid(), caller.listed))
             .collect();
         if let Some(most) = full(&held, (uid, listed)) {
-            self.notes.push((
+            self.notes.push(Deferred::new(
                 Priority::Warning,
                 &CONNECTION_REFUSED,
                 format!("a connection of {who} was ended at once: it holds {most} already"),
@@ -913,7 +918,7 @@ impl Server {
         self.callers = kept;
         for (id, caller) in gone {
             if let Some(Some(why)) = ended.get(&id) {
-                self.notes.push((
+                self.notes.push(Deferred::new(
                     Priority::Notice,
                     &CONNECTION_ENDED,
                     format!("the connection of {} was ended: {why}", caller.who),

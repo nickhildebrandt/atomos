@@ -111,6 +111,13 @@ impl Daemon {
     }
 }
 
+/// The account an entry of the daemon's is about: a field of the entry
+/// ([`ACCOUNT`]) and what its failures in a row are counted by, never its
+/// text -- so that a part that names the account it acts on is the place
+/// of what it says (decision 0256 §3, amended 2026-12-28).
+#[derive(Debug, Clone, Copy)]
+struct Whose<'a>(&'a str);
+
 impl std::fmt::Debug for Daemon {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -255,14 +262,7 @@ pub fn serve(listener: UnixListener, name: &str, daemon: &Arc<Daemon>) -> atomos
                 | Accepted::Shut(said)
                 | Accepted::Refused {
                     said: Some(said), ..
-                } => {
-                    let (priority, message, line) = said;
-                    serving
-                        .journal
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .say(priority, message, line);
-                }
+                } => serving.record(&said.entry()),
                 Accepted::Refused { said: None, .. } => {}
             },
         )?;
@@ -455,7 +455,7 @@ impl Connection<'_> {
             self.record(
                 (Priority::Error, &LOGIN_ATTEMPT_NOT_SETTLED),
                 &atomos_error::said(&error),
-                account,
+                Whose(account),
                 &[],
             );
         }
@@ -471,7 +471,7 @@ impl Connection<'_> {
         &self,
         (priority, message): (Priority, &'static Message),
         text: &str,
-        account: &str,
+        Whose(account): Whose<'_>,
         more: &[(FieldName, &str)],
     ) {
         let failures = self.throttle().failures(account).to_string();
@@ -553,7 +553,7 @@ impl Connection<'_> {
             self.record(
                 (Priority::Warning, &LOGIN_TRANSACTIONS_FULL),
                 &text,
-                &account,
+                Whose(&account),
                 &[],
             );
             return Reply::Error(Error::Unavailable);
@@ -571,7 +571,7 @@ impl Connection<'_> {
         self.record(
             (Priority::Notice, &LOGIN_LOCKED_OUT),
             &text,
-            account,
+            Whose(account),
             &[(WAIT, seconds.to_string().as_str())],
         );
         Reply::Error(Error::LockedOut { seconds })
@@ -603,7 +603,7 @@ impl Connection<'_> {
                 self.record(
                     (Priority::Error, &LOGIN_ATTEMPT_NOT_COUNTED),
                     &atomos_error::said(&unkept),
-                    &account,
+                    Whose(&account),
                     &[],
                 );
                 return Reply::Error(Error::Unavailable);
@@ -681,7 +681,7 @@ impl Connection<'_> {
                 self.record(
                     (Priority::Warning, &LOGIN_STEP_MISSING),
                     &text,
-                    &account,
+                    Whose(&account),
                     &[],
                 );
                 Reply::Error(Error::Unavailable)
@@ -714,7 +714,7 @@ impl Connection<'_> {
             .iter()
             .map(|status| (STATUS, status.as_str()))
             .collect();
-        self.record((Priority::Notice, message), &text, &account, &status);
+        self.record((Priority::Notice, message), &text, Whose(&account), &status);
         match outcome {
             Outcome::Authenticated => {
                 if secrets
@@ -728,7 +728,7 @@ impl Connection<'_> {
                     self.record(
                         (Priority::Warning, &LOGIN_PASSWORD_COMPROMISED),
                         &text,
-                        &account,
+                        Whose(&account),
                         &[],
                     );
                     notes.push(Note {
@@ -766,7 +766,7 @@ impl Connection<'_> {
                 self.record(
                     (Priority::Notice, &LOGIN_SESSION_STARTED),
                     &format!("the session of {account} is started"),
-                    &account,
+                    Whose(&account),
                     &[],
                 );
                 Reply::Done
@@ -779,7 +779,7 @@ impl Connection<'_> {
                 self.record(
                     (Priority::Error, &LOGIN_SESSION_NOT_STARTED),
                     &text,
-                    &account,
+                    Whose(&account),
                     &[],
                 );
                 Reply::Error(Error::SessionFailed)

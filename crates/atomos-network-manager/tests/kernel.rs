@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use atomos_ip_address::Family;
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::network_manager::CARD_EVENT_UNREADABLE;
 use atomos_journal::notify::Told;
 use atomos_json::Value;
@@ -1493,7 +1494,7 @@ impl Waiting for Plugging {
         self.announcements.wait(watched, longest)
     }
 
-    fn notes(&mut self) -> Vec<atomos_journal::Said> {
+    fn notes(&mut self) -> Vec<Deferred> {
         self.announcements.notes()
     }
 
@@ -1569,7 +1570,7 @@ fn a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_fo
                     .wait(&[], Some(Timeout::Answer.duration()))
                     .expect("waited");
                 assert!(looked, "a message that may have been a card's");
-                notes.push(announcements.notes());
+                notes.push(common::parts(&announcements.notes()));
             }
             assert_eq!(
                 notes,

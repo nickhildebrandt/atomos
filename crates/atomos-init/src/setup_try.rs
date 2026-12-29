@@ -42,6 +42,7 @@
 
 use std::path::Path;
 
+use atomos_init::Logged;
 use atomos_init::esp::{self, boot_count};
 use atomos_init::slot::{self, CountedFile};
 use atomos_journal::Priority;
@@ -110,9 +111,8 @@ pub(crate) fn give_back(root: &Path, setup: bool) {
     if !setup {
         return;
     }
-    let (priority, said) =
-        said(&counted().and_then(|variable| given_back(root, variable.as_deref())));
-    crate::say(priority, &said);
+    let line = said(&counted().and_then(|variable| given_back(root, variable.as_deref())));
+    crate::say(line.priority, &line.text);
 }
 
 /// Where atomos Setup's start -- `setup`, as the failure path reads the
@@ -133,8 +133,8 @@ pub(crate) fn kept(
     if !setup {
         return;
     }
-    if let Some((_, said)) = kept_said(&counted()) {
-        say(&said);
+    if let Some(line) = kept_said(&counted()) {
+        say(&line.text);
     }
 }
 
@@ -148,7 +148,7 @@ pub(crate) fn counted() -> Result<Option<Vec<u8>>, Error> {
 
 /// What [`kept`] says of `variable`, [`counted`]'s, and how loud: nothing
 /// for a start that counted no try.
-fn kept_said(variable: &Result<Option<Vec<u8>>, Error>) -> Option<(Priority, String)> {
+fn kept_said(variable: &Result<Option<Vec<u8>>, Error>) -> Option<Logged> {
     let said = match variable {
         Ok(variable) => format!(
             "atomos-init: atomos Setup stopped before it gave back the try systemd-boot counted \
@@ -162,21 +162,20 @@ fn kept_said(variable: &Result<Option<Vec<u8>>, Error>) -> Option<(Priority, Str
             atomos_error::said(error)
         ),
     };
-    Some((Priority::Warning, said))
+    Some(Logged::new(Priority::Warning, said))
 }
 
 /// What [`give_back`] says of `given`, and how loud: of a refusal, whether
 /// a try was counted -- one is kept only where the file was renamed by
 /// systemd-boot's start and is not renamed back.
-fn said(given: &Result<Given, Error>) -> (Priority, String) {
+fn said(given: &Result<Given, Error>) -> Logged {
     match given {
-        Ok(Given::Uncounted) => (
+        Ok(Given::Uncounted) => Logged::new(
             Priority::Info,
             "atomos-init: atomos Setup started from a UKI that counts no tries, so it gives none \
-             back\n"
-                .to_owned(),
+             back\n",
         ),
-        Ok(Given::Back { from, to }) => (
+        Ok(Given::Back { from, to }) => Logged::new(
             Priority::Info,
             format!(
                 "atomos-init: atomos Setup gave back the try systemd-boot counted for its start: \
@@ -184,7 +183,7 @@ fn said(given: &Result<Given, Error>) -> (Priority, String) {
                 esp::BOOT_IMAGES
             ),
         ),
-        Err(error @ (Error::Taken { .. } | Error::Renamed { .. })) => (
+        Err(error @ (Error::Taken { .. } | Error::Renamed { .. })) => Logged::new(
             Priority::Warning,
             format!(
                 "atomos-init: atomos Setup could not give back the try systemd-boot counted for \
@@ -192,7 +191,7 @@ fn said(given: &Result<Given, Error>) -> (Priority, String) {
                 atomos_error::said(error)
             ),
         ),
-        Err(error @ Error::Unread(_)) => (
+        Err(error @ Error::Unread(_)) => Logged::new(
             Priority::Warning,
             format!(
                 "atomos-init: atomos Setup could not tell whether systemd-boot counted its start \
@@ -200,14 +199,16 @@ fn said(given: &Result<Given, Error>) -> (Priority, String) {
                 atomos_error::said(error)
             ),
         ),
-        Err(error @ (Error::NoUki(_) | Error::NoStart { .. } | Error::Elsewhere { .. })) => (
-            Priority::Warning,
-            format!(
-                "atomos-init: atomos Setup's start counted no try of a version, so none is given \
-                 back: {}\n",
-                atomos_error::said(error)
-            ),
-        ),
+        Err(error @ (Error::NoUki(_) | Error::NoStart { .. } | Error::Elsewhere { .. })) => {
+            Logged::new(
+                Priority::Warning,
+                format!(
+                    "atomos-init: atomos Setup's start counted no try of a version, so none is \
+                     given back: {}\n",
+                    atomos_error::said(error)
+                ),
+            )
+        }
     }
 }
 
@@ -265,9 +266,15 @@ fn renamed(directory: &Path, name: &str, back: &str) -> Result<(), Error> {
 mod tests {
     use std::path::Path;
 
+    use atomos_init::Logged;
     use atomos_journal::Priority;
 
     use super::{Error, Given, given_back, kept, kept_said, renamed, said};
+
+    /// `line`'s priority and text, as a test compares them.
+    fn parts(line: &Logged) -> (Priority, &str) {
+        (line.priority, &line.text)
+    }
 
     /// `path` as efivarfs gives `LoaderBootCountPath` holding it: four
     /// bytes of attributes, then UTF-16 ended by a nought.
@@ -317,13 +324,12 @@ mod tests {
         .expect("given back");
         assert_eq!(names(root.path()), ["atomos_20261213t0000z+2-1.efi"]);
         assert_eq!(
-            said(&Ok(given)),
+            parts(&said(&Ok(given))),
             (
                 Priority::Info,
                 "atomos-init: atomos Setup gave back the try systemd-boot counted for its start: \
                  EFI/Linux/atomos_20261213t0000z+1-2.efi is atomos_20261213t0000z+2-1.efi again, \
                  the count it had before\n"
-                    .to_owned()
             )
         );
     }
@@ -335,12 +341,11 @@ mod tests {
         assert!(matches!(given, Given::Uncounted), "{given:?}");
         assert_eq!(names(root.path()), ["atomos_1.efi"]);
         assert_eq!(
-            said(&Ok(given)),
+            parts(&said(&Ok(given))),
             (
                 Priority::Info,
                 "atomos-init: atomos Setup started from a UKI that counts no tries, so it gives \
                  none back\n"
-                    .to_owned()
             )
         );
         // A variable that names no file counts nothing either.
@@ -355,12 +360,9 @@ mod tests {
         // None of these counted a try of a version: said without one
         // taken.
         let counted_none = |reason: &str| {
-            (
-                Priority::Warning,
-                format!(
-                    "atomos-init: atomos Setup's start counted no try of a version, so none is \
-                     given back: {reason}\n"
-                ),
+            format!(
+                "atomos-init: atomos Setup's start counted no try of a version, so none is given \
+                 back: {reason}\n"
             )
         };
         let root = root_holding("atomos_1+3-0.efi");
@@ -371,14 +373,21 @@ mod tests {
         assert!(matches!(refused, Err(Error::NoStart { .. })), "{refused:?}");
         assert_eq!(names(root.path()), ["atomos_1+3-0.efi"]);
         assert_eq!(
-            said(&refused),
-            counted_none("atomos_1+3-0.efi counts no start, so there is no try to give back")
+            parts(&said(&refused)),
+            (
+                Priority::Warning,
+                counted_none("atomos_1+3-0.efi counts no start, so there is no try to give back")
+                    .as_str()
+            )
         );
         let refused = given_back(root.path(), Some(&variable("\\EFI\\Linux\\a+1-2.conf")));
         assert!(matches!(refused, Err(Error::NoUki(_))), "{refused:?}");
         assert_eq!(
-            said(&refused),
-            counted_none("\"a+1-2.conf\" does not end in .efi, as a UKI's name does")
+            parts(&said(&refused)),
+            (
+                Priority::Warning,
+                counted_none("\"a+1-2.conf\" does not end in .efi, as a UKI's name does").as_str()
+            )
         );
         // A file elsewhere than the versions' UKIs -- a Type #1 entry's, or
         // a name with no directory -- is no count atomos gives back.
@@ -391,7 +400,10 @@ mod tests {
         ] {
             let refused = given_back(root.path(), Some(&variable(path)));
             let reason = format!("{file} is not in /EFI/Linux, where the versions' UKIs are");
-            assert_eq!(said(&refused), counted_none(&reason));
+            assert_eq!(
+                parts(&said(&refused)),
+                (Priority::Warning, counted_none(&reason).as_str())
+            );
             assert_eq!(
                 refused.map(|_| ()).map_err(|error| error.to_string()),
                 Err(reason)
@@ -438,20 +450,19 @@ mod tests {
             why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
         });
         assert_eq!(
-            said(&Err(unread)),
+            parts(&said(&Err(unread))),
             (
                 Priority::Warning,
                 "atomos-init: atomos Setup could not tell whether systemd-boot counted its start \
                  as a try, so none is given back, and a try counted stays counted: systemd-boot's \
                  LoaderBootCountPath could not be read: reading \
                  LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f: permission denied\n"
-                    .to_owned()
             )
         );
         let unread = Error::Unread(crate::machine_id::Error::VariablesUnmounted {
             why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
         });
-        assert!(said(&Err(unread)).1.ends_with(
+        assert!(said(&Err(unread)).text.ends_with(
             "stays counted: systemd-boot's LoaderBootCountPath could not be read: mounting the \
              EFI variables: permission denied\n"
         ));
@@ -462,14 +473,15 @@ mod tests {
         assert_eq!(
             kept_said(&Ok(Some(variable(
                 "\\EFI\\Linux\\atomos_20261213t0000z+2-1.efi"
-            )))),
+            ))))
+            .as_ref()
+            .map(|line| (line.priority, line.text.as_str())),
             Some((
                 Priority::Warning,
                 "atomos-init: atomos Setup stopped before it gave back the try systemd-boot \
                  counted for its start, so the try stays counted: \
                  /EFI/Linux/atomos_20261213t0000z+2-1.efi has one fewer than before Setup \
                  started\n"
-                    .to_owned()
             ))
         );
         // A start that counted no try keeps none, and says nothing.
@@ -479,14 +491,15 @@ mod tests {
             why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
         });
         assert_eq!(
-            kept_said(&Err(unread)),
+            kept_said(&Err(unread))
+                .as_ref()
+                .map(|line| (line.priority, line.text.as_str())),
             Some((
                 Priority::Warning,
                 "atomos-init: atomos Setup stopped before it could tell whether systemd-boot \
                  counted its start as a try, so a try counted stays counted: systemd-boot's \
                  LoaderBootCountPath could not be read: mounting the EFI variables: permission \
                  denied\n"
-                    .to_owned()
             ))
         );
     }
@@ -512,7 +525,7 @@ mod tests {
             [kept_said(&Ok(Some(variable(
                 "\\EFI\\Linux\\atomos_20261213T0000Z+2-1.efi"
             ))))
-            .map(|(_, line)| line)
+            .map(|line| line.text)
             .expect("a line")]
         );
         // A start that counted no try says nothing.
@@ -551,13 +564,12 @@ mod tests {
             b"doubled"
         );
         assert_eq!(
-            said(&refused.map(|()| Given::Uncounted)),
+            parts(&said(&refused.map(|()| Given::Uncounted))),
             (
                 Priority::Warning,
                 "atomos-init: atomos Setup could not give back the try systemd-boot counted for \
                  its start, so the version on trial has one fewer: atomos_1+2-1.efi is on the \
                  ESP beside atomos_1+1-2.efi already, so neither is renamed\n"
-                    .to_owned()
             )
         );
     }
@@ -582,7 +594,8 @@ mod tests {
             root.path(),
             Some(&variable("\\EFI\\Linux\\atomos_1+1-2.efi")),
         );
-        let (priority, said) = said(&refused);
+        let line = said(&refused);
+        let (priority, said) = parts(&line);
         assert_eq!(priority, Priority::Warning);
         assert!(
             said.starts_with(

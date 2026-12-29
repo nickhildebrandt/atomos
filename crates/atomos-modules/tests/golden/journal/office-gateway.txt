@@ -7712,6 +7712,14 @@ One line of the program's source said more entries within the interval than the 
 
 What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
 
+-- 3b6b3984c5b7b94be430bea9057a9e6a
+Subject: A line of the program's source said its share
+Defined-By: atomos
+
+One line of the program's source said as many entries within the interval as the journal takes from it. What it says until the interval ends is left out and counted; the entry names the line and how long the interval still runs, and the count follows as entries-left-out once the interval is over or the program ends in order. A program that is killed before then says no count. Every other line of the program goes on being heard.
+
+What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
 -- 16fd6dc839b944b29e0dcf109d8f44ce
 Subject: A connection could not be accepted
 Defined-By: atomos

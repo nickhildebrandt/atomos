@@ -11,10 +11,14 @@
 //! from whoever called it, and a program's `say` that is itself
 //! `#[track_caller]` hands its own caller's on, so that `CODE_FILE` and
 //! `CODE_LINE` name the line that said it, not the function every line goes
-//! through. An entry a library the program links said through its own
-//! logging -- GLib's -- is placed where the library says it
-//! was said ([`Entry::library`]), not at the program's line that hands it
-//! on.
+//! through. A function handed on as a value loses it -- a `#[track_caller]`
+//! function called through `FnMut` or a pointer names the standard
+//! library's line or its own -- so a line is handed on as what keeps its
+//! place: an [`Entry`], a [`Deferred`] line said later, or a journal whose
+//! `say` is called where the line is said. An entry a library the program
+//! links said through its own logging -- GLib's -- is placed where the
+//! library says it was said ([`Entry::library`]), not at the program's line
+//! that hands it on.
 //!
 //! The list of fields an entry is said with is the datagram's alone
 //! ([`Entry::native`]): a test reads what a program said from a
@@ -369,6 +373,56 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// A line made now and said later, with the place that made it: a part
+/// that gathers what it has to say while it works -- a session's lines
+/// between two turns of its loop, a reader's refusals -- and hands them to
+/// the one that says them. Made by [`Deferred::new`], `#[track_caller]`,
+/// so that the place is the line that made it, and said by its
+/// [`entry`](Deferred::entry), which keeps that place: a line kept as a
+/// priority, a message and a text alone would be said from the loop that
+/// says them all, one line of the source, whose share ([`crate::limit`])
+/// the loudest of them would spend for every other (decision 0256 §3,
+/// amended 2026-12-28).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deferred {
+    /// How much it matters.
+    pub priority: Priority,
+    /// The catalogue's message it is an instance of.
+    pub identity: &'static Message,
+    /// What it says.
+    pub text: String,
+    /// The line of the source that made it.
+    pub location: &'static Location<'static>,
+}
+
+impl Deferred {
+    /// `text`, an instance of the catalogue's `identity`, at `priority`,
+    /// made where this is called from.
+    #[must_use]
+    #[track_caller]
+    pub fn new(priority: Priority, identity: &'static Message, text: impl Into<String>) -> Self {
+        Self {
+            priority,
+            identity,
+            text: text.into(),
+            location: Location::caller(),
+        }
+    }
+
+    /// The entry it is said as: its priority, its message and its text,
+    /// from the place that made it.
+    #[must_use]
+    pub fn entry(&self) -> Entry<'_> {
+        Entry::new(self.priority, self.identity, &self.text).at(self.location)
+    }
+
+    /// Its priority, its message and its text, as a test compares them.
+    #[must_use]
+    pub fn parts(&self) -> (Priority, &'static Message, &str) {
+        (self.priority, self.identity, &self.text)
+    }
+}
+
 /// Appends `name` and `value` to `datagram` as the native protocol takes a
 /// field.
 fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
@@ -399,7 +453,9 @@ fn cut(value: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, FieldName, LONGEST_VALUE, LibraryPlace, Place, cut, is_field_name};
+    use super::{
+        Deferred, Entry, FieldName, LONGEST_VALUE, LibraryPlace, Place, cut, is_field_name,
+    };
     use crate::Priority;
     use crate::message::journal::ENTRIES_LEFT_OUT;
 
@@ -602,6 +658,33 @@ mod tests {
                 "UNIT",
                 "MESSAGE"
             ]
+        );
+    }
+
+    /// A line said later is said from the place that made it, not from the
+    /// place that says it (oracle: `line!()` at each; decision 0256 §3,
+    /// amended 2026-12-28), with its priority and text.
+    #[test]
+    fn a_deferred_line_is_said_from_the_place_that_made_it() {
+        let made = Deferred::new(Priority::Warning, &ENTRIES_LEFT_OUT, "the peer is away");
+        let line = line!() - 1;
+        let entry = made.entry();
+        assert_eq!(entry.place.line(), Some(line));
+        assert_eq!(entry.place.file(), Some(file!()));
+        assert_eq!(entry.priority, Priority::Warning);
+        assert_eq!(entry.message, "the peer is away");
+        assert_eq!(
+            (entry.identity, entry.fields.len(), entry.audit),
+            (Some(&ENTRIES_LEFT_OUT), 0, false)
+        );
+        assert_eq!(
+            made.parts(),
+            (Priority::Warning, &ENTRIES_LEFT_OUT, "the peer is away")
+        );
+        // The same text from another line is another line's.
+        assert_ne!(
+            made,
+            Deferred::new(Priority::Warning, &ENTRIES_LEFT_OUT, "the peer is away")
         );
     }
 

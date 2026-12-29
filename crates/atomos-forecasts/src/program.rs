@@ -334,7 +334,7 @@ pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, 
             );
         },
         std::thread::sleep,
-        |priority, message, line| journal.lock().say(priority, message, line),
+        &mut journal.clone(),
     );
 }
 

@@ -43,10 +43,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
 };
-use atomos_journal::{Priority, Said};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name, Replacement};
 
@@ -93,7 +94,7 @@ type Writer = Box<dyn FnOnce() + Send + 'static>;
 #[derive(Debug)]
 enum Told {
     /// A line to say.
-    Said(Said),
+    Said(Deferred),
     /// A record written.
     Written,
 }
@@ -106,7 +107,7 @@ pub struct Keeper {
     /// What the thread told.
     told: Receiver<Told>,
     /// The lines said, here and by the thread, not taken yet.
-    said: Vec<Said>,
+    said: Vec<Deferred>,
     /// How many records the thread wrote.
     written: u64,
     writer: Option<JoinHandle<()>>,
@@ -143,7 +144,7 @@ impl Keeper {
         let (records, writer) = match spawn(Box::new(work)) {
             Ok(writer) => (Some(records), Some(writer)),
             Err(error) => {
-                said.push((
+                said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
                     format!(
@@ -178,7 +179,7 @@ impl Keeper {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<Said> {
+    pub fn take_said(&mut self) -> Vec<Deferred> {
         self.take_told();
         std::mem::take(&mut self.said)
     }
@@ -213,13 +214,13 @@ impl Drop for Keeper {
 
 /// The record in `directory`, saying in `said` what became of one that
 /// could not be read.
-fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
+fn read(directory: &Path, said: &mut Vec<Deferred>) -> Record {
     let path = directory.join(FILE);
     let bytes = match read_bounded(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == ErrorKind::NotFound => return Record::default(),
         Err(error) => {
-            said.push((
+            said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_LAYOUTS_NOT_READ,
                 format!(
@@ -240,7 +241,7 @@ fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
                     |error| format!("and could not be set aside: {}", atomos_error::said(&error)),
                     |()| format!("and is set aside as {}", aside.display()),
                 );
-            said.push((
+            said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_LAYOUTS_NOT_READ,
                 format!(
@@ -302,7 +303,7 @@ fn write_each(
             Err((step, _)) if failed.contains(&step) => Ok(()),
             Err((step, error)) => {
                 failed.push(step);
-                teller.send(Told::Said((
+                teller.send(Told::Said(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
                     format!(
@@ -352,19 +353,20 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
         COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
     };
-    use atomos_journal::{Priority, Said};
     use atomos_testkit::timeout::Timeout;
 
     use super::{FILE, Keeper, SET_ASIDE, Step, Told};
     use crate::restoration::{Arrangement, Display, Identity, Layout, MOST_BYTES, Record};
 
     /// Whether `said` is one entry or more, each an instance of `message`.
-    fn all_of(said: &[Said], message: &Message) -> bool {
-        !said.is_empty() && said.iter().all(|(_, of, _)| of.id == message.id)
+    fn all_of(said: &[Deferred], message: &Message) -> bool {
+        !said.is_empty() && said.iter().all(|line| line.identity.id == message.id)
     }
 
     /// The keeper of `directory`, writing each record as it comes.
@@ -459,7 +461,7 @@ mod tests {
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
-        assert!(said[0].2.contains("it is no file"), "{said:?}");
+        assert!(said[0].text.contains("it is no file"), "{said:?}");
         keeper.write(record().write());
         drop(keeper);
         let (read, _) = Keeper::open(directory.path());
@@ -473,7 +475,7 @@ mod tests {
         assert_eq!(read, Record::default(), "a link is not followed");
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
-        assert!(said[0].2.contains("could not be read from"), "{said:?}");
+        assert!(said[0].text.contains("could not be read from"), "{said:?}");
         drop(keeper);
         assert_eq!(
             std::fs::read(&elsewhere).expect("left"),
@@ -495,7 +497,9 @@ mod tests {
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].2.contains("a new file could not be made beside it"),
+            said[0]
+                .text
+                .contains("a new file could not be made beside it"),
             "{said:?}"
         );
     }
@@ -555,10 +559,10 @@ mod tests {
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(said[0].2.contains("is set aside as"), "{said:?}");
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(said[0].text.contains("is set aside as"), "{said:?}");
         assert!(
-            said[0].2.contains("not a record of windows' layouts"),
+            said[0].text.contains("not a record of windows' layouts"),
             "{said:?}"
         );
         assert_eq!(
@@ -577,7 +581,7 @@ mod tests {
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert!(
-            said[0].2.contains(&format!("{} bytes", MOST_BYTES + 1)),
+            said[0].text.contains(&format!("{} bytes", MOST_BYTES + 1)),
             "read no further than one past the bound: {said:?}"
         );
     }
@@ -593,7 +597,7 @@ mod tests {
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].2.contains("could not be read from"), "{said:?}");
+        assert!(said[0].text.contains("could not be read from"), "{said:?}");
         // The first failure said; then the same failure again, once the
         // thread has written the first, said no more.
         keeper.write(record().write());
@@ -602,7 +606,7 @@ mod tests {
             .recv_timeout(Timeout::Answer.duration())
             .expect("the failure said");
         assert!(
-            matches!(&first, Told::Said((_, message, line)) if *message == &COMPOSITOR_LAYOUTS_NOT_WRITTEN
+            matches!(&first, Told::Said(Deferred { identity: message, text: line, .. }) if *message == &COMPOSITOR_LAYOUTS_NOT_WRITTEN
                 && line.contains("it could not be put in place of the last one")),
             "{first:?}"
         );
@@ -633,7 +637,9 @@ mod tests {
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].2.contains("a new file could not be made beside it"),
+            said[0]
+                .text
+                .contains("a new file could not be made beside it"),
             "{said:?}"
         );
     }
@@ -651,7 +657,7 @@ mod tests {
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert!(
-            said[0].2.contains("and could not be set aside:"),
+            said[0].text.contains("and could not be set aside:"),
             "{said:?}"
         );
         assert_eq!(
@@ -675,7 +681,10 @@ mod tests {
         let said = keeper.take_said();
         assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].2.contains("no thread could be started"), "{said:?}");
+        assert!(
+            said[0].text.contains("no thread could be started"),
+            "{said:?}"
+        );
         drop(keeper);
     }
 

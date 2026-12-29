@@ -45,6 +45,7 @@ use common::logind::{
     Keeping, LogindStandIn, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
 use common::named;
+use common::said::Parts as _;
 use common::world::{
     Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
 };
@@ -881,7 +882,7 @@ fn control_alt_delete_is_no_binding_and_reaches_the_client() {
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
     assert!(!world.session.is_stopping());
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     let heard = keyboard(&mut world);
     assert!(
         heard.contains(&"key 111 pressed".to_owned())
@@ -1515,6 +1516,7 @@ fn said_lines(world: &mut World) -> Vec<String> {
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(_, message, _)| *message == &COMPOSITOR_GRAB_REFUSED)
         .map(|(_, _, line)| line)
@@ -2057,7 +2059,7 @@ fn caps_lock_without_a_seat_locks_and_lights_no_device() {
         keyboard(&mut world).contains(&"modifiers 0 0 2 0".to_owned()),
         "Caps Lock locked"
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]
@@ -2134,6 +2136,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
         while !world
             .session
             .take_said()
+            .parts()
             .iter()
             .any(|(_, message, _)| message.name == said)
         {
@@ -2189,10 +2192,16 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
                     .read_logind(world.now_us())
                     .expect("logind read");
                 tap_at(&mut world, typed_us, KEY_A);
-                if world.session.take_said().iter().any(|(_, message, line)| {
-                    *message == &COMPOSITOR_INPUT_HELD_BACK
-                        && line.ends_with(&format!("{said} were not handed on"))
-                }) {
+                if world
+                    .session
+                    .take_said()
+                    .parts()
+                    .iter()
+                    .any(|(_, message, line)| {
+                        *message == &COMPOSITOR_INPUT_HELD_BACK
+                            && line.ends_with(&format!("{said} were not handed on"))
+                    })
+                {
                     break;
                 }
                 assert!(
@@ -2210,7 +2219,7 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
         tap_at(&mut world, typed_us, KEY_A);
         assert_eq!(keyboard(&mut world), Vec::<String>::new(), "{said}");
         assert_eq!(
-            world.session.take_said(),
+            world.session.take_said().parts(),
             [(
                 Priority::Info,
                 &COMPOSITOR_INPUT_HELD_BACK,
@@ -2254,7 +2263,7 @@ fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after
         ["key 30 pressed", "key 30 released"],
         "after the wake"
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]
@@ -2315,9 +2324,9 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         "{:?}",
         stand_in.calls()
     );
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     world.tap(KEY_F4);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
@@ -2331,7 +2340,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     // asked.
     let asked = stand_in.calls().len();
     world.tap(KEY_F2);
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
     assert_eq!(stand_in.calls().len(), asked, "{:?}", stand_in.calls());
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
@@ -2400,7 +2409,7 @@ fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
         .read_devices(world.now_us())
         .expect("no devices to read");
     assert!(world.session.is_in_front());
-    assert_eq!(world.session.take_said(), []);
+    assert_eq!(world.session.take_said().parts(), []);
 }
 
 #[test]

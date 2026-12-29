@@ -1016,8 +1016,8 @@ fn answer(
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
     // What opening the device vault had to say -- that it was made --
     // first, then what was issued.
-    for (priority, message, line) in opened.into_iter().chain(said) {
-        journal.say(priority, message, line);
+    for line in opened.into_iter().chain(said) {
+        journal.record(&line.entry());
     }
     let watching = issued.watched();
     let vault = Arc::new(vault);

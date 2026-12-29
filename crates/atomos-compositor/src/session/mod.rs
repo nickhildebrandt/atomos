@@ -75,14 +75,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Readbacks, Ticket};
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Deferred, Entry, FieldName};
 use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_HELD,
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS,
     COMPOSITOR_FIRMWARE_LOGO, COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_DROPPED,
     COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
     COMPOSITOR_FRAMES_TIMED_BY_FENCES, COMPOSITOR_HANDOVER_FRAME_LEFT,
-    COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INPUT_HELD_BACK,
+    COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN,
     COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
     COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_MONITORS_LAID_OUT,
@@ -91,7 +91,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_STOPPING, COMPOSITOR_SWITCH_LEFT_UNSAID,
     COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
-use atomos_journal::{Journal, Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients, Unserved};
@@ -450,7 +450,7 @@ pub struct Session<S> {
     /// Each output's frames, drops and their causes.
     frames: FrameRecord,
     switched: Switched,
-    said: Vec<Said>,
+    said: Vec<Deferred>,
     /// The attribution's summaries not said yet.
     attributed: Vec<Summary>,
     /// The clients disconnected for what they did since the last
@@ -585,7 +585,7 @@ impl<S: Screen> Session<S> {
     /// screen's renderer imports ([`Desktop::serve_dmabuf`]): what a
     /// compositor serving clients does before its first client comes.
     /// Returns the line that says what is served.
-    pub fn serve_dmabuf(&mut self) -> Said {
+    pub fn serve_dmabuf(&mut self) -> Deferred {
         let importer = self.screen.renderer().importer();
         self.desktop.serve_dmabuf(&self.display.handle(), importer)
     }
@@ -602,7 +602,7 @@ impl<S: Screen> Session<S> {
         self.read_devices(now_us)?;
         if !in_front {
             self.leave_front(now_us)?;
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Notice,
                 &COMPOSITOR_SESSION_AWAY,
                 String::from("the session starts away from the front"),
@@ -724,7 +724,7 @@ impl<S: Screen> Session<S> {
     /// ([`Session::may_stop`]).
     pub fn ask_to_stop(&mut self, who: &str) {
         self.stopping = true;
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_STOPPING,
             format!("stopping, as {who} asked"),
@@ -761,7 +761,7 @@ impl<S: Screen> Session<S> {
         };
         let logo = match firmware_logo::read(directory) {
             Ok(Some(logo)) => {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_FIRMWARE_LOGO,
                     format!(
@@ -772,7 +772,7 @@ impl<S: Screen> Session<S> {
                 Some(logo)
             }
             Ok(None) => {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_FIRMWARE_LOGO,
                     String::from("the firmware describes no logo: the handover frame is black"),
@@ -780,7 +780,7 @@ impl<S: Screen> Session<S> {
                 None
             }
             Err(error) => {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
@@ -826,7 +826,7 @@ impl<S: Screen> Session<S> {
         }
         let bounded = now_us.saturating_sub(asked) >= STOP_BOUND_US;
         if bounded {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_CONCEALED_LATE,
                 format!(
@@ -863,19 +863,19 @@ impl<S: Screen> Session<S> {
             return;
         }
         let said = if let Some(why) = self.kept_from_leaving() {
-            (
+            Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
                 format!("the handover frame is not left on the screen: {why}"),
             )
         } else {
             match self.screen.leave_shown() {
-                Ok(()) => (
+                Ok(()) => Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_HANDOVER_FRAME_LEFT,
-                    "the handover frame is left on the screen for its next holder".to_owned(),
+                    "the handover frame is left on the screen for its next holder",
                 ),
-                Err(error) => (
+                Err(error) => Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
                     format!(
@@ -960,37 +960,33 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the entries said since the last call: the debug detail
-    /// ([`Session::set_debug_detail`]) to `journal`, from a line of the
-    /// source of its own, and every other entry through `record` -- the
-    /// clients disconnected since, each with its process and the bound it
-    /// passed as fields of their own ([`CLIENT_PID`], [`BOUND`]), and the
-    /// windows' first presentations since ([`Session::take_presented`]).
-    /// The journal's limit is a line of the source's (decision 0256): the
-    /// detail of a busy session -- a record for every frame, a line for
-    /// every client's end -- spends its own share, never the share of the
-    /// entries a person and a test read, such as being asked to stop and
-    /// each step of the end. And it records each answer a client owed for
-    /// a quarter second or longer since as its entry of the catalogue
-    /// ([`Desktop::take_overdue`]).
-    pub fn say_said(&mut self, record: &mut impl FnMut(&Entry<'_>), journal: &mut dyn Journal) {
-        for (priority, message, line) in self.take_said() {
-            if priority == Priority::Debug {
-                journal.record(&Entry::new(priority, message, &line));
-            } else {
-                record(&Entry::new(priority, message, &line));
-            }
+    /// Says to `journal` the entries said since the last call: each line
+    /// the session kept from the line of the source that made it
+    /// ([`Deferred`]), the clients disconnected since, each with its
+    /// process and the bound it passed as fields of their own
+    /// ([`CLIENT_PID`], [`BOUND`]), and the windows' first presentations
+    /// since ([`Session::take_presented`]). The journal's limit is a line of
+    /// the source's (decision 0256): the debug detail of a busy session
+    /// ([`Session::set_debug_detail`]) -- a record for every frame, a line
+    /// for every client's end -- spends the shares of its own lines, never
+    /// the share of the entries a person and a test read, such as being
+    /// asked to stop and each step of the end. And it records each answer a
+    /// client owed for a quarter second or longer since as its entry of the
+    /// catalogue ([`Desktop::take_overdue`]).
+    pub fn say_said(&mut self, journal: &mut dyn Journal) {
+        for line in self.take_said() {
+            journal.record(&line.entry());
         }
         for dropped in std::mem::take(&mut self.dropped) {
             let line = dropped.to_string();
             let pid = dropped.pid().map(|pid| pid.to_string());
-            record(
+            journal.record(
                 &Entry::new(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED, &line)
                     .with(&disconnection(&dropped, pid.as_deref())),
             );
         }
         for line in self.take_presented() {
-            record(&Entry::new(
+            journal.record(&Entry::new(
                 Priority::Info,
                 &COMPOSITOR_WINDOW_FIRST_PRESENTED,
                 &line,
@@ -1002,15 +998,11 @@ impl<S: Screen> Session<S> {
     }
 
     /// The entries said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<Said> {
+    pub fn take_said(&mut self) -> Vec<Deferred> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
-        said.extend(
-            self.gate
-                .take_said()
-                .map(|held_back| (Priority::Info, &COMPOSITOR_INPUT_HELD_BACK, held_back)),
-        );
+        said.extend(self.gate.take_said());
         if let Some(keeper) = &mut self.keeper {
             said.append(&mut keeper.take_said());
         }
@@ -1146,7 +1138,7 @@ impl<S: Screen> Session<S> {
             // line names it (`atomos_wayland::naming`).
             let socket = source.name().to_owned();
             if let Err(error) = listen(source) {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_SANDBOX_SOCKET_LOST,
                     format!(
@@ -1209,7 +1201,7 @@ impl<S: Screen> Session<S> {
     /// (`atomos_wayland::clients::connections`).
     fn client_refused(&mut self, error: &Unserved) {
         if error.is_said() {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_CLIENT_NOT_SERVED,
                 format!(
@@ -1225,7 +1217,7 @@ impl<S: Screen> Session<S> {
     /// them: each turn asks.
     pub fn say_refusals_overdue(&mut self, now: Instant) {
         if let Some(unsaid) = self.clients.refusals_overdue(now) {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_CLIENT_NOT_SERVED,
                 format!("clients could not be served: {unsaid}"),
@@ -1240,7 +1232,7 @@ impl<S: Screen> Session<S> {
         self.kiosk_client_left();
         if self.kiosk_client.is_some() {
             drop(stream);
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_KIOSK_CLIENT_REFUSED,
                 "refused a second client of the kiosk, while one is connected".to_owned(),
@@ -1271,10 +1263,10 @@ impl<S: Screen> Session<S> {
                     since_us: connected_us,
                     shown: false,
                 });
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_KIOSK_PROGRAM_CONNECTED,
-                    "the kiosk's program connected".to_owned(),
+                    "the kiosk's program connected",
                 ));
             }
             Err(error) => self.client_refused(&error),
@@ -1289,7 +1281,7 @@ impl<S: Screen> Session<S> {
             .take_if(|connected| connected.access.is_disconnected())
             .is_some()
         {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_KIOSK_PROGRAM_LEFT,
                 "the kiosk's program left; waiting for it to connect again".to_owned(),
@@ -1316,8 +1308,11 @@ impl<S: Screen> Session<S> {
             .dispatch(&mut self.display, &mut self.desktop)?;
         self.dropped.extend(self.clients.take_dropped());
         for held in self.clients.take_held() {
-            self.said
-                .push((Priority::Notice, &COMPOSITOR_CLIENT_HELD, held.to_string()));
+            self.said.push(Deferred::new(
+                Priority::Notice,
+                &COMPOSITOR_CLIENT_HELD,
+                held.to_string(),
+            ));
         }
         let ended = self.clients.take_ended();
         let pictures_gone = self.desktop.take_pictures_gone();
@@ -1593,7 +1588,7 @@ impl<S: Screen> Session<S> {
                 match change {
                     Change::Active(true) if !self.in_front => {
                         self.come_to_front(now_us)?;
-                        self.said.push((
+                        self.said.push(Deferred::new(
                             Priority::Notice,
                             &COMPOSITOR_SESSION_IN_FRONT,
                             String::from("the session is in front again"),
@@ -1601,10 +1596,10 @@ impl<S: Screen> Session<S> {
                     }
                     Change::Active(false) if self.in_front => {
                         self.leave_front(now_us)?;
-                        self.said.push((
+                        self.said.push(Deferred::new(
                             Priority::Notice,
                             &COMPOSITOR_SESSION_AWAY,
-                            String::from("the session left the front"),
+                            "the session left the front",
                         ));
                     }
                     Change::Paused {
@@ -1652,7 +1647,7 @@ impl<S: Screen> Session<S> {
         match request {
             Request::SwitchToTerminal(terminal) => {
                 let Some(seat) = &self.seat else {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Info,
                         &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
@@ -1685,7 +1680,7 @@ impl<S: Screen> Session<S> {
                             unanswered: 0,
                         });
                     }
-                    Err(error) => self.said.push((
+                    Err(error) => self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
@@ -1722,7 +1717,7 @@ impl<S: Screen> Session<S> {
             Ok(changed) => changed,
             Err(error) if error.unanswered() => {
                 if unanswered == 0 {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_LOGIND_UNANSWERED,
                         format!(
@@ -1744,14 +1739,15 @@ impl<S: Screen> Session<S> {
             Err(error) => return Err(error.into()),
         };
         if unanswered > 0 {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Notice,
                 &COMPOSITOR_LOGIND_ANSWERED_AGAIN,
                 format!("logind answered again, after {unanswered} ask(s) it left unanswered"),
             ));
         }
-        let (message, said) = if logind.borrow().is_active() {
-            (
+        let said = if logind.borrow().is_active() {
+            Deferred::new(
+                Priority::Warning,
                 &COMPOSITOR_SWITCH_NOT_DONE,
                 format!(
                     "logind accepted a switch of the virtual terminal, and {waited_ms} ms later \
@@ -1759,7 +1755,8 @@ impl<S: Screen> Session<S> {
                 ),
             )
         } else {
-            (
+            Deferred::new(
+                Priority::Warning,
                 &COMPOSITOR_SWITCH_LEFT_UNSAID,
                 format!(
                     "logind accepted a switch of the virtual terminal and had not said within \
@@ -1768,7 +1765,7 @@ impl<S: Screen> Session<S> {
                 ),
             )
         };
-        self.said.push((Priority::Warning, message, said));
+        self.said.push(said);
         // What logind's answer changed is followed as its word is; where it
         // changed nothing, the session is in front, and only the screen let
         // go for the switch is to be drawn again.
@@ -1878,8 +1875,9 @@ impl<S: Screen> Session<S> {
         (0..self.heads.len()).any(|index| self.screen.is_busy(index))
     }
 
-    /// Every monitor turned on again at `now_us`, `said` said of it: drawn
-    /// whole from the next frames.
+    /// Every monitor turned on again at `now_us`, `said` said of it from the
+    /// line that calls it: drawn whole from the next frames.
+    #[track_caller]
     fn unblank(&mut self, now_us: i64, said: &str) {
         self.screen.unblank();
         self.follow_showing(now_us);
@@ -1887,7 +1885,7 @@ impl<S: Screen> Session<S> {
         self.desktop.redraw();
         self.want_frames(now_us);
         self.said
-            .push((Priority::Info, &COMPOSITOR_SCREEN_ON, said.to_owned()));
+            .push(Deferred::new(Priority::Info, &COMPOSITOR_SCREEN_ON, said));
     }
 
     /// Every monitor turned off at `now_us`, once their time without input
@@ -1909,7 +1907,7 @@ impl<S: Screen> Session<S> {
             Ok(()) => {
                 blanking.blank();
                 self.follow_showing(now_us);
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Info,
                     &COMPOSITOR_SCREEN_OFF,
                     format!("the screen is off: {seconds} s without input"),
@@ -1918,7 +1916,7 @@ impl<S: Screen> Session<S> {
             Err(error) => {
                 // Tried again after another such time.
                 blanking.show(now_us);
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_SCREEN_NOT_OFF,
                     format!(
@@ -2060,8 +2058,11 @@ impl<S: Screen> Session<S> {
         self.desktop.send_pings(now_us);
         self.frames.advance(now_us);
         if let Some(lines) = self.frames.take_lines(false) {
-            self.said
-                .push((Priority::Debug, &COMPOSITOR_FRAME_RECORDS, lines));
+            self.said.push(Deferred::new(
+                Priority::Debug,
+                &COMPOSITOR_FRAME_RECORDS,
+                lines,
+            ));
         }
         self.flush();
         Ok(())
@@ -2180,7 +2181,7 @@ impl<S: Screen> Session<S> {
                 if let Some(fault) = &fault
                     && head.drawing != DrawingSaid::Fault
                 {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_FRAME_FAULT,
                         format!("a frame of {} {fault}", head.name),
@@ -2210,7 +2211,7 @@ impl<S: Screen> Session<S> {
                     && now_us - waiting.committed_us >= FLIP_OVERDUE_US
                 {
                     waiting.overdue_said = true;
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_FLIP_OVERDUE,
                         format!(
@@ -2232,9 +2233,11 @@ impl<S: Screen> Session<S> {
         self.screen.read_hot_plugs()
     }
 
-    /// Says that `what` failed, with `error` whole, and goes on.
+    /// Says that `what` failed, with `error` whole, from the line that
+    /// calls it, and goes on.
+    #[track_caller]
     pub fn say_failure(&mut self, what: &str, error: &Error) {
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_SCREEN_FAILURE,
             format!("{what}: {}", atomos_error::said(error)),
@@ -2303,7 +2306,7 @@ impl<S: Screen> Session<S> {
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
         let names: Vec<String> = self.desktop.output_names();
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_MONITORS_LAID_OUT,
             format!("the monitors are {}", names.join(", ")),
@@ -2570,7 +2573,7 @@ impl<S: Screen> Session<S> {
             Check::Off => return,
             Check::Same => false,
             Check::Differs { pixels, within } => {
-                self.said.push((
+                self.said.push(Deferred::new(
                     Priority::Error,
                     &COMPOSITOR_DAMAGE_DIFFERS,
                     format!(
@@ -2725,7 +2728,7 @@ impl<S: Screen> Session<S> {
             mode_set: false,
             first_shown: Vec::new(),
         });
-        self.said.push((
+        self.said.push(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_FRAME_DROPPED,
             String::from("a frame was dropped: the screen is another session's now"),
@@ -2755,7 +2758,7 @@ impl<S: Screen> Session<S> {
     fn present(&mut self, index: usize, waiting: Waiting, now_us: i64) {
         let at_us = waiting.at_us.unwrap_or(now_us);
         if let Some(connected_us) = waiting.first_frame {
-            self.said.push((
+            self.said.push(Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_KIOSK_FIRST_FRAME,
                 format!(
@@ -2907,9 +2910,9 @@ fn drawn(waiting: &mut Waiting, flip: Flip, statistics: &mut Statistics) -> Opti
 /// of their buffers, or, where those cannot be read, their commits alone,
 /// which leaves a GPU's drawing out of the frame clock's estimate, a
 /// fallback said rather than kept silent.
-fn timing_said(name: &str, drawing: Drawing) -> Said {
+fn timing_said(name: &str, drawing: Drawing) -> Deferred {
     if drawing == Drawing::Unknown {
-        (
+        Deferred::new(
             Priority::Warning,
             &COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
             format!(
@@ -2918,7 +2921,7 @@ fn timing_said(name: &str, drawing: Drawing) -> Said {
             ),
         )
     } else {
-        (
+        Deferred::new(
             Priority::Notice,
             &COMPOSITOR_FRAMES_TIMED_BY_FENCES,
             format!("the frames of {name} are timed by the fences of their buffers"),

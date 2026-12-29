@@ -30,11 +30,11 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_event_loop::EventLoop;
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::keyring::{
     KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT, KEYRING_REFUSING_ENDED,
 };
-use atomos_journal::{Journal, Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_secret::Buffer;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::Vault;
@@ -117,7 +117,7 @@ pub fn refuse(listener: UnixListener, why: String, journal: &mut dyn Journal) {
 #[derive(Debug, Default)]
 struct Refusing {
     shut: bool,
-    said: Vec<Said>,
+    said: Vec<Deferred>,
 }
 
 /// [`refuse`]'s loop: until the socket is shut, or the loop fails.
@@ -152,8 +152,8 @@ fn refusing(
     let mut refusing = Refusing::default();
     while !refusing.shut {
         let dispatched = event_loop.dispatch(None, &mut refusing);
-        for (priority, message, line) in refusing.said.drain(..) {
-            journal.say(priority, message, line);
+        for line in refusing.said.drain(..) {
+            journal.record(&line.entry());
         }
         dispatched?;
     }
@@ -187,7 +187,7 @@ fn serve_from<S>(
         SOCKET,
         answer,
         pause,
-        |priority, message, line| journal.borrow_mut().say(priority, message, line),
+        &mut crate::Shared(journal),
     );
 }
 
@@ -195,8 +195,8 @@ fn serve_from<S>(
 /// `journal`.
 fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper, journal: &mut dyn Journal) {
     let answer = match keep(stream, keeper) {
-        Ok((priority, said)) => {
-            journal.record(&Entry::new(priority, &KEYRING_ENTRY_KEPT, &said).audited());
+        Ok(said) => {
+            journal.record(&said.entry().audited());
             "kept\n".to_owned()
         }
         Err(error) => {
@@ -295,14 +295,11 @@ pub struct Refused {
     pub why: String,
 }
 
-/// Keeps what the unit on the other end of `stream` hands over, and says
-/// so, with the priority to say it at: the process that asked judged first
-/// -- the system unit it runs in, by its pidfd
+/// Keeps what the unit on the other end of `stream` hands over, and the
+/// line that says so, made where it was kept: the process that asked judged
+/// first -- the system unit it runs in, by its pidfd
 /// ([`atomos_peer::Caller::system_unit`]) --, then answered.
-fn keep(
-    stream: &mut Uninterrupted<UnixStream>,
-    keeper: &Keeper,
-) -> Result<(Priority, String), Error> {
+fn keep(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) -> Result<Deferred, Error> {
     let judged = atomos_peer::Caller::of(stream.get_ref())?.system_unit(&keeper.processes)?;
     kept(stream, keeper, &judged)
 }
@@ -312,7 +309,7 @@ fn kept(
     stream: &mut Uninterrupted<UnixStream>,
     keeper: &Keeper,
     judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
-) -> Result<(Priority, String), Error> {
+) -> Result<Deferred, Error> {
     let unit = judged
         .verdict()
         .as_ref()
@@ -357,11 +354,16 @@ fn kept(
         return Err(Error::KeptAlready { entry });
     }
     match kept.keep(&[(&entry, &Buffer::from(secret))]) {
-        Ok(()) => Ok((Priority::Info, format!("{entry} was kept for {unit}"))),
+        Ok(()) => Ok(Deferred::new(
+            Priority::Info,
+            &KEYRING_ENTRY_KEPT,
+            format!("{entry} was kept for {unit}"),
+        )),
         // Kept, written and held: the unit is answered so, and what was
         // left undone is said.
-        Err(failure) if failure.is_kept() => Ok((
+        Err(failure) if failure.is_kept() => Ok(Deferred::new(
             Priority::Warning,
+            &KEYRING_ENTRY_KEPT,
             format!(
                 "{entry} was kept for {unit}: {}",
                 atomos_error::said(&failure)

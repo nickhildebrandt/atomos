@@ -37,12 +37,13 @@
 pub mod import;
 pub mod upkeep;
 
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message;
 use atomos_journal::message::pools::{
     DATASET_MISSING, POOL_ACT_FAILED, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER,
     POOL_NOT_ANSWERED,
 };
-use atomos_journal::{Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_zfs_model::encryption::Encryption;
 
 /// An act a unit asks for.
@@ -210,12 +211,12 @@ impl Act {
 /// and none is lost where the act is killed.
 #[derive(Default)]
 pub struct Told {
-    /// The lines, in order.
-    lines: Vec<Said>,
+    /// The lines, in order, each with the place that made it.
+    lines: Vec<Deferred>,
     /// Whether it failed: the unit fails with it.
     failed: bool,
     /// The journal each line is said in as it is said.
-    heard: Option<Box<dyn atomos_journal::Journal>>,
+    heard: Option<Box<dyn Journal>>,
 }
 
 impl std::fmt::Debug for Told {
@@ -227,7 +228,7 @@ impl std::fmt::Debug for Told {
                 &self
                     .lines
                     .iter()
-                    .map(|(priority, message, line)| (priority, message.name, line))
+                    .map(|line| (line.priority, line.identity.name, &line.text))
                     .collect::<Vec<_>>(),
             )
             .field("failed", &self.failed)
@@ -241,22 +242,19 @@ impl Told {
     /// said, through atomos-journal's one facade (decision 0256): at its
     /// priority, as its message.
     #[must_use]
-    pub fn to(heard: Box<dyn atomos_journal::Journal>) -> Self {
+    pub fn to(heard: Box<dyn Journal>) -> Self {
         Self {
             heard: Some(heard),
             ..Self::default()
         }
     }
 
-    /// `line`, an instance of `message`, said at `priority`. A line the
-    /// journal cannot take is still kept: the act goes on, as its unit's
-    /// does where the journal is away.
+    /// `line`, an instance of `message`, said at `priority` from the line
+    /// that calls it. A line the journal cannot take is still kept: the act
+    /// goes on, as its unit's does where the journal is away.
     #[track_caller]
     pub fn say(&mut self, priority: Priority, message: &'static Message, line: String) {
-        if let Some(heard) = &mut self.heard {
-            heard.say(priority, message, &line);
-        }
-        self.lines.push((priority, message, line));
+        self.keep(Deferred::new(priority, message, line));
     }
 
     /// The dataset `name` of the pool `pool`, recorded as made or found, said not
@@ -269,26 +267,47 @@ impl Told {
     /// it.
     #[track_caller]
     pub fn missing(&mut self, pool: &str, name: &str) {
-        let line = crate::datasets::missing(pool, name);
-        if let Some(heard) = &mut self.heard {
-            heard.say(Priority::Error, &DATASET_MISSING, &line);
-        }
-        self.lines.push((Priority::Error, &DATASET_MISSING, line));
+        self.keep(Deferred::new(
+            Priority::Error,
+            &DATASET_MISSING,
+            crate::datasets::missing(pool, name),
+        ));
     }
 
-    /// What `other` said, each line said here in its order, and its
-    /// failure taken: what the model decided, said where this act says.
+    /// `line` said in the journal [`Told::to`] names, where it names one,
+    /// from the place that made it, and kept.
+    fn keep(&mut self, line: Deferred) {
+        if let Some(heard) = &mut self.heard {
+            heard.record(&line.entry());
+        }
+        self.lines.push(line);
+    }
+
+    /// What `other` said, each line said here in its order, from the place
+    /// that made it, and its failure taken: what the model decided, said
+    /// where this act says.
     pub fn heard_from(&mut self, other: Self) {
-        for (priority, message, line) in other.lines {
-            self.say(priority, message, line);
+        for line in other.lines {
+            self.keep(line);
         }
         self.failed |= other.failed;
     }
 
-    /// The lines said, in order, each at its priority as its message.
+    /// The lines said, in order, each at its priority as its message, with
+    /// the place that made it.
     #[must_use]
-    pub fn lines(&self) -> &[Said] {
+    pub fn lines(&self) -> &[Deferred] {
         &self.lines
+    }
+
+    /// Each line said, its priority, its message and its text, as a test
+    /// compares them.
+    #[cfg(test)]
+    pub(crate) fn parts(&self) -> Vec<(Priority, &'static Message, String)> {
+        self.lines
+            .iter()
+            .map(|line| (line.priority, line.identity, line.text.clone()))
+            .collect()
     }
 
     /// Whether the act failed: its unit fails with it.
@@ -337,7 +356,7 @@ impl Told {
 #[must_use]
 pub fn told(
     answered: Result<String, crate::Unanswered>,
-    journal: &mut dyn atomos_journal::Journal,
+    journal: &mut dyn Journal,
 ) -> (String, i32) {
     match answered {
         Ok(line) => (format!("{line}\n"), 0),
@@ -355,6 +374,7 @@ pub fn told(
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::pools::{
         POOL_ACT_FAILED, POOL_CREATING, POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY,
         POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_SCRUBBED,
@@ -686,12 +706,8 @@ mod tests {
             "a disk is away".to_owned(),
         );
         assert_eq!(
-            told.lines(),
-            [(
-                Priority::Warning,
-                &POOL_DISK_NOT_WRITABLE,
-                "a disk is away".to_owned()
-            )]
+            told.lines().iter().map(Deferred::parts).collect::<Vec<_>>(),
+            [(Priority::Warning, &POOL_DISK_NOT_WRITABLE, "a disk is away")]
         );
         assert!(!told.failed());
         assert_eq!(
@@ -722,12 +738,12 @@ mod tests {
         });
         told.act_failed("no".to_owned());
         assert_eq!(
-            told.lines(),
+            told.lines().iter().map(Deferred::parts).collect::<Vec<_>>(),
             [
-                (Priority::Warning, &POOL_MEMBER_PASSED_OVER, "a".to_owned()),
-                (Priority::Warning, &POOL_MEMBER_PASSED_OVER, "b".to_owned()),
-                (Priority::Notice, &POOL_MEMBER_EXTERNAL, "c".to_owned()),
-                (Priority::Error, &POOL_ACT_FAILED, "no".to_owned()),
+                (Priority::Warning, &POOL_MEMBER_PASSED_OVER, "a"),
+                (Priority::Warning, &POOL_MEMBER_PASSED_OVER, "b"),
+                (Priority::Notice, &POOL_MEMBER_EXTERNAL, "c"),
+                (Priority::Error, &POOL_ACT_FAILED, "no"),
             ]
         );
         assert!(told.failed());

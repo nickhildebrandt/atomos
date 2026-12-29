@@ -120,6 +120,7 @@ pub fn entry(record: &Record) -> Vec<u8> {
 
 /// The entry that says the step `message` as it happens.
 #[must_use]
+#[track_caller]
 pub fn step_entry(message: &str) -> Vec<u8> {
     Entry::new(Priority::Info, &HARDWARE_STEP, message).native(IDENTIFIER)
 }
@@ -130,6 +131,7 @@ pub fn step_entry(message: &str) -> Vec<u8> {
 ///
 /// Where the socket cannot be reached, or the journal refused the
 /// datagram.
+#[track_caller]
 pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
     let sender = UnixDatagram::unbound()?;
     sender.send_to(&step_entry(message), socket).map(drop)
@@ -312,8 +314,10 @@ mod tests {
         assert_eq!(&received[..length], entry(&record()).as_slice());
         let missing = directory.path().join("none");
         assert!(say(&missing, &record()).is_err());
-        // A step: its own message, its sentence, said as information.
+        // A step: its own message, its sentence, said as information, from
+        // the line that called for it (decision 0256 §3, amended 2026-12-28).
         note(&socket, "recording").expect("said");
+        let noted = line!() - 1;
         let length = journal.recv(&mut received).expect("received");
         let written = fields(&received[..length]);
         let value = |name: &str| {
@@ -338,7 +342,16 @@ mod tests {
             value("SYSLOG_IDENTIFIER").as_deref(),
             Some("atomos-hardware-harness")
         );
-        assert_eq!(&received[..length], step_entry("recording").as_slice());
+        assert_eq!(value("CODE_LINE"), Some(noted.to_string()));
+        let placeless = |entry: &[u8]| {
+            let mut entry = fields(entry);
+            entry.retain(|(name, _)| name != "CODE_LINE");
+            entry
+        };
+        assert_eq!(
+            placeless(&received[..length]),
+            placeless(&step_entry("recording"))
+        );
         assert!(note(&missing, "recording").is_err());
     }
 }

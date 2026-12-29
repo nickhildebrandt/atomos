@@ -30,6 +30,7 @@ use atomos_syscall_process::Errno;
 
 use common::clock::{START_US, Stepped};
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::screen::headless_on;
 
 /// A screen whose frames a slow GPU draws: each frame drawn is committed
@@ -536,6 +537,7 @@ fn a_frame_s_wait_for_its_flip_is_counted_from_its_commit() {
 fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<(&'static str, String)> {
     session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(said, _, _)| *said == priority)
         .map(|(_, message, line)| (message.name, line))

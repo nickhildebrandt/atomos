@@ -22,6 +22,11 @@
 
 #![forbid(unsafe_code)]
 
+use std::cell::RefCell;
+
+use atomos_journal::Journal;
+use atomos_journal::entry::Entry;
+
 /// Where the image carries the vault: the file beside the configuration, as
 /// it was written, every entry sealed.
 pub const VAULT: &str = "/usr/lib/atomos/vault";
@@ -61,3 +66,16 @@ pub mod secrets;
 pub mod state;
 pub mod watch;
 pub mod wrapped;
+
+/// A journal the parts of one serving loop say in by turns -- the loop what
+/// it could not accept, each answer what it gave or refused: borrowed for
+/// one entry at a time, never across another part's, so that each says from
+/// its own line through the one journal it was handed (decision 0256 §3,
+/// amended 2026-12-28).
+pub(crate) struct Shared<'shared, 'journal>(pub(crate) &'shared RefCell<&'journal mut dyn Journal>);
+
+impl Journal for Shared<'_, '_> {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.0.borrow_mut().record(entry);
+    }
+}

@@ -146,15 +146,15 @@ fn started(pool: &mut Pool, named: &[String]) -> (Vec<Given>, Vec<(Priority, Str
 /// What `told` said, each line at its priority, its message's name
 /// checked against the line's kind: what is held as `dataset-held`.
 fn said(told: &Told) -> Vec<(Priority, String)> {
-    told.lines()
-        .iter()
+    told.parts()
+        .into_iter()
         .map(|(priority, message, line)| {
             assert_eq!(
                 line.contains("its mount is held; the pool's unit that says what it lost says it"),
                 message.name == "dataset-held",
                 "{line}"
             );
-            (*priority, line.clone())
+            (priority, line)
         })
         .collect()
 }

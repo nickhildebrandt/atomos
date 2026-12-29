@@ -24,6 +24,10 @@
 
 use std::collections::HashSet;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
+use atomos_journal::message::compositor::COMPOSITOR_INPUT_HELD_BACK;
+
 use super::Event;
 use super::queue::Held;
 
@@ -99,15 +103,21 @@ impl Gate {
 
     /// The line said of what was held back since the last, where anything
     /// was.
-    pub fn take_said(&mut self) -> Option<String> {
+    pub fn take_said(&mut self) -> Option<Deferred> {
         let held_back = std::mem::take(&mut self.held_back);
         let (_, change) = self.since?;
-        (held_back > 0).then(|| {
-            format!(
-                "{held_back} input event(s) made before {} were not handed on",
-                change.said()
-            )
-        })
+        if held_back > 0 {
+            Some(Deferred::new(
+                Priority::Info,
+                &COMPOSITOR_INPUT_HELD_BACK,
+                format!(
+                    "{held_back} input event(s) made before {} were not handed on",
+                    change.said()
+                ),
+            ))
+        } else {
+            None
+        }
     }
 }
 
@@ -127,6 +137,9 @@ const fn time_us(event: &Event) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
+    use atomos_journal::message::compositor::COMPOSITOR_INPUT_HELD_BACK;
     use atomos_wayland::seat::AxisFrame;
 
     use super::{Change, Event, Gate};
@@ -190,8 +203,12 @@ mod tests {
         assert!(gate.admits(&key(100, 31, true)));
         assert!(gate.admits(&key(108, 31, false)));
         assert_eq!(
-            gate.take_said().as_deref(),
-            Some("7 input event(s) made before the session locked were not handed on")
+            gate.take_said().as_ref().map(Deferred::parts),
+            Some((
+                Priority::Info,
+                &COMPOSITOR_INPUT_HELD_BACK,
+                "7 input event(s) made before the session locked were not handed on"
+            ))
         );
         assert_eq!(gate.take_said(), None);
     }
@@ -236,8 +253,12 @@ mod tests {
             assert!(gate.admits(&event), "{event:?}");
         }
         assert_eq!(
-            gate.take_said().as_deref(),
-            Some("3 input event(s) made before the session locked were not handed on")
+            gate.take_said().as_ref().map(Deferred::parts),
+            Some((
+                Priority::Info,
+                &COMPOSITOR_INPUT_HELD_BACK,
+                "3 input event(s) made before the session locked were not handed on"
+            ))
         );
     }
 
@@ -251,11 +272,13 @@ mod tests {
         assert!(!gate.admits(&key(199, 30, true)));
         assert!(gate.admits(&key(200, 31, true)));
         assert_eq!(
-            gate.take_said().as_deref(),
-            Some(
+            gate.take_said().as_ref().map(Deferred::parts),
+            Some((
+                Priority::Info,
+                &COMPOSITOR_INPUT_HELD_BACK,
                 "1 input event(s) made before the session came back to the front were not \
                  handed on"
-            )
+            ))
         );
         for (at_us, (change, said)) in (300..).zip([
             (Change::Left, "the session left the front"),
@@ -266,9 +289,12 @@ mod tests {
             gate.mark(at_us, change);
             assert!(!gate.admits(&key(250, 32, true)));
             assert_eq!(
-                gate.take_said(),
-                Some(format!(
-                    "1 input event(s) made before {said} were not handed on"
+                gate.take_said()
+                    .map(|line| (line.priority, line.identity, line.text)),
+                Some((
+                    Priority::Info,
+                    &COMPOSITOR_INPUT_HELD_BACK,
+                    format!("1 input event(s) made before {said} were not handed on")
                 ))
             );
         }

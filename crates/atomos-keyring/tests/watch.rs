@@ -17,12 +17,13 @@ use atomos_cryptography::password::Cost;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING,
     KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
@@ -48,9 +49,9 @@ fn systemd_s_bus(topic: &str) -> Bus {
 /// What the watch said, each entry by its priority and its message's
 /// name (decision 0256): what a reader of the journal selects it by. The
 /// data an entry names -- a unit, a date -- is read from its text.
-fn heard(said: &[Said]) -> Vec<(Priority, &'static str)> {
+fn heard(said: &[Deferred]) -> Vec<(Priority, &'static str)> {
     said.iter()
-        .map(|(priority, message, _)| (*priority, message.name))
+        .map(|line| (line.priority, line.identity.name))
         .collect()
 }
 
@@ -205,7 +206,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         ],
         "{said:?}"
     );
-    assert!(said[1].2.contains("signer.service"), "{said:?}");
+    assert!(said[1].text.contains("signer.service"), "{said:?}");
     let (second, second_key) = given(&issued);
     assert_ne!(second_key, first_key, "a new key");
     assert!(
@@ -243,7 +244,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         [(Priority::Notice, KEYRING_UNIT_RESTARTED.name)],
         "{said:?}"
     );
-    assert!(said[0].2.contains("signer.service"), "{said:?}");
+    assert!(said[0].text.contains("signer.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
@@ -301,7 +302,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
             [(Priority::Critical, message.name)],
             "day {day}: {said:?}"
         );
-        let text = &said[0].2;
+        let text = &said[0].text;
         assert!(text.contains(&written(ends)), "{said:?}");
         if let Some(left) = left {
             assert!(text.contains(&format!("{left} days")), "{said:?}");
@@ -440,7 +441,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
         "{said:?}"
     );
-    assert!(said[0].2.contains(&written(first.begins)), "{said:?}");
+    assert!(said[0].text.contains(&written(first.begins)), "{said:?}");
     assert_eq!(issued.read().expect("read").validity(), Some(first));
 
     // Set back three hours, the clock finds it beginning in two: issued
@@ -454,8 +455,8 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         ],
         "{said:?}"
     );
-    assert!(said[0].2.contains(&written(first.begins)), "{said:?}");
-    assert!(said[1].2.contains("signer.service"), "{said:?}");
+    assert!(said[0].text.contains(&written(first.begins)), "{said:?}");
+    assert!(said[1].text.contains("signer.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
@@ -499,7 +500,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
         [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
         "{said:?}"
     );
-    assert!(said[0].2.contains(&written(ends)), "{said:?}");
+    assert!(said[0].text.contains(&written(ends)), "{said:?}");
     // The one there is is given on, unchanged.
     let (still, still_key) = given(&issued);
     assert_eq!(still.der().expect("der"), first.der().expect("der"));
@@ -611,7 +612,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         ],
         "{said:?}"
     );
-    assert!(said[1].2.contains("atomos-kea@lan.service"), "{said:?}");
+    assert!(said[1].text.contains("atomos-kea@lan.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("atomos-kea@lan.service".to_owned(), "replace".to_owned())
@@ -695,7 +696,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         ],
         "{said:?}"
     );
-    assert!(said[2].2.contains("atomos-kea@lan.service"), "{said:?}");
+    assert!(said[2].text.contains("atomos-kea@lan.service"), "{said:?}");
     let again = issued.read().expect("read");
     assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
 }

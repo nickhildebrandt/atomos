@@ -39,12 +39,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_CHANGES_LOST, SEARCH_DIRECTORIES_UNMARKED, SEARCH_FEED_GRANTED, SEARCH_FEED_NOT_GRANTED,
     SEARCH_HOME_UNFOLLOWED, SEARCH_HOME_WALKED, SEARCH_INDEX_KEPT, SEARCH_INDEX_NOT_KEPT,
 };
+use atomos_journal::{Journal, Priority};
 use atomos_search_feed_interface::client::{Feed, Granted};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -175,19 +174,19 @@ impl Changes for Source {
 /// service's answer: the feed, where it granted it -- the home a home
 /// dataset -- with the datasets beneath the home it marks; otherwise a
 /// group of the person's own, made by `own`; none where neither can be
-/// had, the home then walked at the start alone. Each said.
+/// had, the home then walked at the start alone. Each said in `journal`.
 pub fn followed(
     home: OwnedFd,
     asked: Result<Granted, atomos_search_feed_interface::Error>,
     own: impl FnOnce() -> Result<OwnGroup, Errno>,
-    say: Say<'_>,
+    journal: &mut dyn Journal,
 ) -> (Home, Option<Source>) {
     let refused = match asked {
         Ok(granted) => {
-            say(
+            journal.say(
                 Priority::Info,
                 &SEARCH_FEED_GRANTED,
-                &format!(
+                format!(
                     "the feed was granted, for the home and {} datasets beneath it",
                     granted.datasets.len()
                 ),
@@ -199,10 +198,10 @@ pub fn followed(
         }
         Err(refused) => refused,
     };
-    say(
+    journal.say(
         Priority::Notice,
         &SEARCH_FEED_NOT_GRANTED,
-        &format!(
+        format!(
             "the home is followed by the service's own marks, the feed not granted: {}",
             atomos_error::said(&refused)
         ),
@@ -213,10 +212,10 @@ pub fn followed(
             Some(Source::Own(group)),
         ),
         Err(errno) => {
-            say(
+            journal.say(
                 Priority::Warning,
                 &SEARCH_HOME_UNFOLLOWED,
-                &format!(
+                format!(
                     "the home is walked at the start alone, no group of the service's own made: \
                      {}",
                     atomos_error::said(&errno)
@@ -238,17 +237,14 @@ pub enum Error {
     Waited(#[source] Errno),
 }
 
-/// What the follower says, how loud and as which message of the catalogue:
-/// to the journal, as the program says every line.
-pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str) + Sync);
-
 /// The index `index` walked whole, then followed by `source` -- where
 /// there is one -- and kept at `kept`, `kept_after` after the first change
 /// since it was last written ([`KEPT_AFTER`]), until `stop` is readable:
 /// the file written once more, with the changes that wait then, where
 /// anything changed since. Each ask of `catching_up` is met once the walk
 /// is done and every change that waited after the ask is taken in; a home
-/// with no source is caught up with by its walk.
+/// with no source is caught up with by its walk. What it does is said in
+/// `journal`.
 ///
 /// # Errors
 ///
@@ -261,11 +257,11 @@ pub fn follow(
     catching_up: &CatchingUp,
     kept: &Path,
     kept_after: Duration,
-    say: Say<'_>,
+    journal: &mut dyn Journal,
 ) -> Result<(), Error> {
-    walked_whole(index, say, "walked");
-    keep(index, kept, say);
-    let mut unmarked = said_unmarked(index, 0, say);
+    walked_whole(index, journal, "walked");
+    keep(index, kept, journal);
+    let mut unmarked = said_unmarked(index, 0, journal);
     let mut changed_since: Option<Instant> = None;
     // The feed passes nothing on before it is first asked (decision 0205
     // point 6): what changed during the walk is asked for at once, and
@@ -293,11 +289,12 @@ pub fn follow(
                 break Ok(());
             }
             Readable::Due => {
-                keep(index, kept, say);
+                keep(index, kept, journal);
                 changed_since = None;
             }
             Readable::Changes(source) => {
-                if let Err(error) = taken_in(index, source, &mut unmarked, &mut changed_since, say)
+                if let Err(error) =
+                    taken_in(index, source, &mut unmarked, &mut changed_since, journal)
                 {
                     break Err(error);
                 }
@@ -312,7 +309,7 @@ pub fn follow(
                 let asks = catching_up.asks();
                 if let Some(source) = source
                     && let Err(error) =
-                        taken_in(index, source, &mut unmarked, &mut changed_since, say)
+                        taken_in(index, source, &mut unmarked, &mut changed_since, journal)
                 {
                     break Err(error);
                 }
@@ -321,7 +318,7 @@ pub fn follow(
         }
     };
     if changed_since.is_some() {
-        keep(index, kept, say);
+        keep(index, kept, journal);
     }
     ended
 }
@@ -334,7 +331,7 @@ fn taken_in(
     source: &mut Source,
     unmarked: &mut usize,
     changed_since: &mut Option<Instant>,
-    say: Say<'_>,
+    journal: &mut dyn Journal,
 ) -> Result<(), Error> {
     let followed = index
         .write()
@@ -342,12 +339,12 @@ fn taken_in(
         .follow(source)
         .map_err(Error::Followed)?;
     if followed.lost {
-        say(
+        journal.say(
             Priority::Notice,
             &SEARCH_CHANGES_LOST,
             "the kernel's queue of changes overflowed: the home is walked again",
         );
-        walked_whole(index, say, "walked again");
+        walked_whole(index, journal, "walked again");
         *unmarked = 0;
     }
     // An answer of nothing -- the first ask's, where nothing changed
@@ -355,7 +352,7 @@ fn taken_in(
     if followed.events > 0 {
         changed_since.get_or_insert_with(Instant::now);
     }
-    *unmarked = said_unmarked(index, *unmarked, say);
+    *unmarked = said_unmarked(index, *unmarked, journal);
     Ok(())
 }
 
@@ -404,8 +401,9 @@ fn waited<'a>(
 }
 
 /// The home walked whole beside the index, which then holds it; said as
-/// `done`.
-fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
+/// `done` in `journal`, from the line that calls it.
+#[track_caller]
+fn walked_whole(index: &RwLock<Index>, journal: &mut dyn Journal, done: &str) {
     let started = Instant::now();
     let (names, walked) = index
         .read()
@@ -420,10 +418,10 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
             let place = if path.is_empty() { "the home" } else { &path };
             format!(" ({place} first: {})", atomos_error::said(errno))
         });
-    say(
+    journal.say(
         Priority::Info,
         &SEARCH_HOME_WALKED,
-        &format!(
+        format!(
             "{done}: {held} names, {} directories listed, {} held closed, {} not listed{first}, \
              in {} ms",
             walked.listed,
@@ -438,19 +436,21 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
         .replace(names, walked);
 }
 
-/// The directories the kernel refused to mark, said where there are more
-/// than `before`: how many there are now.
-fn said_unmarked(index: &RwLock<Index>, before: usize, say: Say<'_>) -> usize {
+/// The directories the kernel refused to mark, said in `journal` where
+/// there are more than `before`, from the line that calls it: how many
+/// there are now.
+#[track_caller]
+fn said_unmarked(index: &RwLock<Index>, before: usize, journal: &mut dyn Journal) -> usize {
     let now = index
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .home()
         .unmarked();
     if now > before {
-        say(
+        journal.say(
             Priority::Warning,
             &SEARCH_DIRECTORIES_UNMARKED,
-            &format!(
+            format!(
                 "{now} directories could not be marked -- the kernel's limit of marks a person \
                  holds -- so changes in them are found at the next session's walk"
             ),
@@ -460,8 +460,8 @@ fn said_unmarked(index: &RwLock<Index>, before: usize, say: Say<'_>) -> usize {
 }
 
 /// The index written to `kept`, its directory made the person's alone
-/// where it is not there; what failed said.
-fn keep(index: &RwLock<Index>, kept: &Path, say: Say<'_>) {
+/// where it is not there; said in `journal`: kept, or what failed.
+fn keep(index: &RwLock<Index>, kept: &Path, journal: &mut dyn Journal) {
     let directory = kept.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     let written = std::fs::DirBuilder::new()
         .recursive(true)
@@ -474,15 +474,15 @@ fn keep(index: &RwLock<Index>, kept: &Path, say: Say<'_>) {
             )
         });
     match written {
-        Ok(()) => say(
+        Ok(()) => journal.say(
             Priority::Info,
             &SEARCH_INDEX_KEPT,
-            &format!("kept the index at {}", kept.display()),
+            format!("kept the index at {}", kept.display()),
         ),
-        Err(error) => say(
+        Err(error) => journal.say(
             Priority::Warning,
             &SEARCH_INDEX_NOT_KEPT,
-            &format!(
+            format!(
                 "the index could not be kept at {}: {}",
                 kept.display(),
                 atomos_error::said(&error)

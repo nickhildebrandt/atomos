@@ -17,11 +17,11 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use atomos_journal::Priority;
-use atomos_journal::message::Message;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal, Priority};
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Changes as _, Index, OwnGroup};
@@ -37,21 +37,44 @@ use atomos_testkit::timeout::Timeout;
 
 use common::opened;
 
-/// What was said, as the follower says it, heard by the test.
-type Said = Box<dyn Fn(Priority, &'static Message, &str) + Sync>;
+/// A journal the test hears: each entry the follower says sent to the
+/// test, its priority and its line as the program's stream holds it, its
+/// message's name before its text.
+struct Heard(mpsc::Sender<(Priority, String)>);
 
-/// A way to say that the test hears: each line as the program's stream
-/// holds it, its message's name before its text.
-fn heard() -> (Said, Receiver<(Priority, String)>) {
-    let (said, heard) = mpsc::channel::<(Priority, String)>();
-    let said = Mutex::new(said);
-    let say = move |priority: Priority, message: &'static Message, text: &str| {
-        let _ = said
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .send((priority, format!("[{}] {text}", message.name)));
-    };
-    (Box::new(say), heard)
+impl Journal for Heard {
+    fn record(&mut self, entry: &Entry<'_>) {
+        let name = entry.identity.map_or("", |message| message.name);
+        // The test gone, nobody is there to tell.
+        let _ = self
+            .0
+            .send((entry.priority, format!("[{name}] {}", entry.message)));
+    }
+}
+
+/// A journal the follower says its lines in, and where the test hears
+/// them.
+fn heard() -> (Heard, Receiver<(Priority, String)>) {
+    let (said, heard) = mpsc::channel();
+    (Heard(said), heard)
+}
+
+/// A journal the test hears that holds the follower each time it says it
+/// kept the index, until the test's word to go on.
+struct Holding {
+    /// Where the test hears each line.
+    heard: Heard,
+    /// The test's words to go on; none once the test's sender is gone.
+    held: Receiver<()>,
+}
+
+impl Journal for Holding {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.heard.record(entry);
+        if entry.message.starts_with("kept the index") {
+            let _ = self.held.recv();
+        }
+    }
 }
 
 /// The next line said that begins with `start`, the lines before it passed
@@ -86,7 +109,7 @@ fn kept_paths(kept: &Path) -> Vec<String> {
 #[test]
 fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
     let home = tempfile::tempdir().expect("a home");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
 
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let granted = Granted {
@@ -97,7 +120,7 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
         opened(home.path()),
         Ok(granted),
         || unreachable!("no own group asked for where the feed was granted"),
-        &say,
+        &mut journal,
     );
     assert!(matches!(source, Some(Source::Relayed(_))), "{source:?}");
     assert_eq!(
@@ -113,7 +136,7 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
         opened(home.path()),
         Err(FeedError::Refused(Refusal::NoDirectory)),
         OwnGroup::new,
-        &say,
+        &mut journal,
     );
     assert!(matches!(source, Some(Source::Own(_))), "{source:?}");
     assert_eq!(followed_home.unmarked(), 0);
@@ -131,7 +154,7 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
         opened(home.path()),
         Err(FeedError::Refused(Refusal::NoDirectory)),
         || Err(Errno::MFILE),
-        &say,
+        &mut journal,
     );
     assert!(source.is_none(), "{source:?}");
     assert_eq!(heard.try_recv().expect("said").0, Priority::Notice);
@@ -158,7 +181,7 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
     let cache = tempfile::tempdir().expect("a cache");
     let kept = cache.path().join("atomos/search/names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     serving::stopped(&stop).expect("stopped");
     follower::follow(
         &index,
@@ -167,7 +190,7 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
         &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
-        &say,
+        &mut journal,
     )
     .expect("ended as asked");
     let lines: Vec<(Priority, String)> = heard.try_iter().collect();
@@ -212,7 +235,7 @@ fn a_change_is_kept_once_it_is_due() {
     let cache = tempfile::tempdir().expect("a cache");
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(
@@ -222,7 +245,7 @@ fn a_change_is_kept_once_it_is_due() {
                 &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 Duration::ZERO,
-                &say,
+                &mut journal,
             )
         });
         next_starting(&heard, "[search-index-kept] kept the index");
@@ -251,7 +274,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
     let cache = tempfile::tempdir().expect("a cache");
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(
@@ -261,7 +284,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
                 &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
         next_starting(&heard, "[search-index-kept] kept the index");
@@ -304,7 +327,7 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
     let cache = tempfile::tempdir().expect("a cache");
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     serving::stopped(&stop).expect("stopped");
     follower::follow(
         &index,
@@ -313,7 +336,7 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
         &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
-        &say,
+        &mut journal,
     )
     .expect("ended as asked");
     let (priority, text) = next_starting(
@@ -344,7 +367,7 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
     let cache = tempfile::tempdir().expect("a cache");
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
@@ -355,7 +378,7 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
                 &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 Duration::ZERO,
-                &say,
+                &mut journal,
             )
         });
         let theirs = theirs;
@@ -402,7 +425,7 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
     fs::write(cache.path().join("file"), b"").expect("made");
     let kept = cache.path().join("file/names");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     drop(theirs);
     let ended = follower::follow(
@@ -412,7 +435,7 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
         &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
-        &say,
+        &mut journal,
     )
     .expect_err("the feed's service gone");
     assert!(matches!(ended, follower::Error::Followed(_)), "{ended:?}");
@@ -441,7 +464,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
     let cache = tempfile::tempdir().expect("a cache");
     let stop = serving::stop().expect("a stop");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     serving::stopped(&stop).expect("stopped");
     follower::follow(
         &index,
@@ -450,7 +473,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
         &CatchingUp::new().expect("the descriptors of catching up"),
         &cache.path().join("names"),
         follower::KEPT_AFTER,
-        &say,
+        &mut journal,
     )
     .expect("ended as asked");
     for directory in &locked {
@@ -507,13 +530,7 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
     // Each time it says it kept the index, the follower waits for the
     // test's word to go on; none once the test's sender is gone.
     let (going_on, held) = mpsc::channel::<()>();
-    let held = Mutex::new(held);
-    let say = move |priority: Priority, message: &'static Message, text: &str| {
-        said(priority, message, text);
-        if text.starts_with("kept the index") {
-            let _ = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
-        }
-    };
+    let mut journal = Holding { heard: said, held };
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(
@@ -523,7 +540,7 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
                 &catching_up,
                 &kept,
                 Duration::ZERO,
-                &say,
+                &mut journal,
             )
         });
         // Kept after the walk; then, kept at once after a change, it is
@@ -574,7 +591,7 @@ fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let asked = AtomicUsize::new(0);
     std::thread::scope(|scope| {
@@ -586,7 +603,7 @@ fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
         // The service: each `?` answered until the follower is gone.
@@ -634,7 +651,7 @@ fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let (say, _heard) = heard();
+    let (mut journal, _heard) = heard();
     assert_eq!(catching_up.met(), 0, "nothing met before anything is asked");
     assert_eq!(catching_up.ask(), 1);
     std::thread::scope(|scope| {
@@ -646,7 +663,7 @@ fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
         assert_eq!(met(&catching_up), 1);
@@ -670,7 +687,7 @@ fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
     let kept = cache.path().join("names");
     let stop = serving::stop().expect("a stop");
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let (say, heard) = heard();
+    let (mut journal, heard) = heard();
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let bound = Timespec {
         tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).unwrap_or(i64::MAX),
@@ -694,7 +711,7 @@ fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
                 &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
-                &say,
+                &mut journal,
             )
         });
         next_starting(&heard, "[search-index-kept] kept the index");

@@ -62,7 +62,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::{Deferred, Entry};
 use atomos_journal::message::update::{
     UPDATE_NETWORK_ABSENT, UPDATE_NETWORK_COMING_UP, UPDATE_NETWORK_FAULTED,
     UPDATE_NETWORK_UNREACHED, UPDATE_NETWORK_UP, UPDATE_NETWORKS_CHECK_FAILED,
@@ -676,20 +676,17 @@ pub fn failing(faulted: &[&str]) -> String {
     )
 }
 
-/// What is said of `network`, found `found`, and at which priority.
-fn said(
-    network: &str,
-    found: &Found,
-    patience: Duration,
-) -> (Priority, &'static atomos_journal::message::Message, String) {
+/// What is said of `network`, found `found`, and at which priority: each
+/// finding a line of its own, its own share of the journal.
+fn said(network: &str, found: &Found, patience: Duration) -> Deferred {
     let within = patience.as_secs();
     match found {
-        Found::Activated => (
+        Found::Activated => Deferred::new(
             Priority::Info,
             &UPDATE_NETWORK_UP,
             format!("NetworkManager brought up {network}'s profile on its card"),
         ),
-        Found::Activating(state) => (
+        Found::Activating(state) => Deferred::new(
             Priority::Info,
             &UPDATE_NETWORK_COMING_UP,
             format!(
@@ -698,7 +695,7 @@ fn said(
                  the network, no fault of this version's"
             ),
         ),
-        Found::Unloaded(why) => (
+        Found::Unloaded(why) => Deferred::new(
             Priority::Error,
             &UPDATE_NETWORK_FAULTED,
             format!(
@@ -706,7 +703,7 @@ fn said(
                  version or its configuration"
             ),
         ),
-        Found::Absent => (
+        Found::Absent => Deferred::new(
             Priority::Critical,
             &UPDATE_NETWORK_ABSENT,
             format!(
@@ -716,7 +713,7 @@ fn said(
                 absent(network)
             ),
         ),
-        Found::Misconfigured(configuration) => (
+        Found::Misconfigured(configuration) => Deferred::new(
             Priority::Error,
             &UPDATE_NETWORK_FAULTED,
             format!(
@@ -726,7 +723,7 @@ fn said(
                 *configuration as u32
             ),
         ),
-        Found::Idle => (
+        Found::Idle => Deferred::new(
             Priority::Error,
             &UPDATE_NETWORK_FAULTED,
             format!(
@@ -736,7 +733,7 @@ fn said(
                  configuration"
             ),
         ),
-        Found::Unmanaged => (
+        Found::Unmanaged => Deferred::new(
             Priority::Error,
             &UPDATE_NETWORK_FAULTED,
             format!(
@@ -744,7 +741,7 @@ fn said(
                  configuration"
             ),
         ),
-        Found::Unlinked => (
+        Found::Unlinked => Deferred::new(
             Priority::Warning,
             &UPDATE_NETWORK_UNREACHED,
             format!(
@@ -752,7 +749,7 @@ fn said(
                  point of it in range: no fault of this version's"
             ),
         ),
-        Found::Unanswered(reason) => (
+        Found::Unanswered(reason) => Deferred::new(
             Priority::Warning,
             &UPDATE_NETWORK_UNREACHED,
             format!(
@@ -764,6 +761,7 @@ fn said(
 }
 
 /// Says `text` to `journal` at `priority`, an entry of `message`.
+#[track_caller]
 fn say(
     journal: &mut dyn Journal,
     priority: Priority,
@@ -809,8 +807,7 @@ pub fn held(words: &str, address: &str, patience: Duration, journal: &mut dyn Jo
     };
     let mut faulted = Vec::new();
     for (network, found) in networks.iter().zip(&found) {
-        let (priority, message, text) = said(&network.name, found, patience);
-        say(journal, priority, message, &text);
+        journal.record(&said(&network.name, found, patience).entry());
         if found.faults_the_version() {
             faulted.push(network.name.as_str());
         }

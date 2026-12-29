@@ -319,15 +319,15 @@ pub fn serve<D: Discovery + 'static>(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, _, line)) = backoff.accepted(SOCKET) {
-                    service.say(priority, line);
+                if let Some(line) = backoff.accepted(SOCKET) {
+                    service.say(line.priority, line.text);
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(SOCKET, &error);
-                if let Some((priority, _, line)) = line {
-                    service.say(priority, line);
+                if let Some(line) = line {
+                    service.say(line.priority, line.text);
                 }
                 #[expect(
                     clippy::disallowed_methods,

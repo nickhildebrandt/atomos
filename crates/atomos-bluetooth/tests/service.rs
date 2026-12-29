@@ -19,13 +19,14 @@ use atomos_bluetooth::service::{
     Askers, CALLS, CONNECTIONS, DESCRIPTION, INTERFACE, SETTINGS, Service,
 };
 use atomos_dbus::value::Value as DbusValue;
+use atomos_journal::Priority;
+use atomos_journal::message::Message;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
     SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN, SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
     SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
     SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_json::{Map, Value, json};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::geteuid;
@@ -40,6 +41,10 @@ use atomos_varlink::message::{Call, Reply};
 use common::bluez::{FAR_AWAY, HCI0, HEADSET, Mock, PATIENCE, Pairing, add};
 use common::bus::{Bus, started};
 use common::values::path;
+
+/// One line the service noted for the journal: its priority, its message
+/// and its text.
+type Said = (Priority, &'static Message, String);
 
 /// The longest message a test's client reads.
 const LIMIT: usize = 1 << 22;
@@ -221,14 +226,24 @@ impl Hosted {
         }
     }
 
+    /// What the service noted for the journal since it was last asked,
+    /// each line as its priority, its message and its text.
+    fn notes(&mut self) -> Vec<Said> {
+        self.service
+            .notes()
+            .into_iter()
+            .map(|line| (line.priority, line.identity, line.text))
+            .collect()
+    }
+
     /// The session held as `locked`, or not, as the settings daemon says
     /// it, and what the service noted of it alone.
     fn locked(&mut self, locked: bool) -> Vec<Said> {
-        self.service.notes();
+        self.notes();
         self.service
             .lock(locked, &mut self.bluetooth)
             .unwrap_or_else(|error| panic!("locked: {}", atomos_error::said(&error)));
-        self.service.notes()
+        self.notes()
     }
 
     /// The connections the service holds, after rounds enough for one
@@ -697,7 +712,7 @@ fn a_search_lasts_as_long_as_its_call_and_while_the_adapter_is_on() {
     assert_eq!(started(&hosted), 3);
     // A search BlueZ refuses to start is said, and asked again as the
     // adapter is switched off and on.
-    hosted.service.notes();
+    hosted.notes();
     hosted
         .mock()
         .control("Refuse", vec![DbusValue::from("Discovery")]);
@@ -713,7 +728,7 @@ fn a_search_lasts_as_long_as_its_call_and_while_the_adapter_is_on() {
         });
     }
     assert_eq!(started(&hosted), 4);
-    let notes = hosted.service.notes();
+    let notes = hosted.notes();
     assert!(
         notes.iter().any(
             |(_, message, note)| *message == &SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED
@@ -1016,7 +1031,7 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
     stranger.turn();
     assert_eq!(stranger.service.watched().len(), 1);
     assert_eq!(
-        stranger.service.notes(),
+        stranger.notes(),
         [(
             Priority::Warning,
             &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
@@ -1031,7 +1046,7 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
     hosted.turn();
     assert_eq!(hosted.service.watched().len(), CONNECTIONS + 1);
     assert_eq!(
-        hosted.service.notes(),
+        hosted.notes(),
         [(
             Priority::Warning,
             &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
@@ -1040,7 +1055,7 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
     );
     drop(clients);
     hosted.held(0);
-    assert_eq!(hosted.service.notes(), []);
+    assert_eq!(hosted.notes(), []);
 }
 
 #[test]
@@ -1061,7 +1076,7 @@ fn an_app_other_than_settings_and_a_unit_bearing_an_app_s_name_are_not_served() 
         let _client = hosted.client();
         hosted.turn();
         assert_eq!(hosted.service.watched().len(), 1, "{group}");
-        let notes = hosted.service.notes();
+        let notes = hosted.notes();
         assert!(
             matches!(notes.as_slice(), [(Priority::Warning, message, note)]
                 if *message == &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED
@@ -1127,7 +1142,7 @@ fn only_settings_pairs_invites_or_answers_and_another_program_of_the_person_does
                 || call == "org.bluez.AgentManager1.RegisterAgent"),
             "{calls:?}"
         );
-        let notes = hosted.service.notes();
+        let notes = hosted.notes();
         assert_eq!(
             notes
                 .iter()
@@ -1229,7 +1244,7 @@ fn a_connection_that_sends_what_is_no_call_is_ended_and_said() {
     // Taken, read and ended.
     hosted.turn();
     hosted.held(0);
-    let mut notes = hosted.service.notes();
+    let mut notes = hosted.notes();
     notes.sort_by(|one, other| one.2.cmp(&other.2));
     assert_eq!(
         notes,
@@ -1260,7 +1275,7 @@ fn a_connection_whose_socket_takes_nothing_more_is_ended_and_said() {
     hosted.turn();
     hosted.held(0);
     assert_eq!(
-        hosted.service.notes(),
+        hosted.notes(),
         [(
             Priority::Notice,
             &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
@@ -1386,7 +1401,7 @@ fn a_connection_that_cannot_be_taken_is_said() {
         .expect("a round");
     setrlimit(Resource::Nofile, before).expect("restored");
     assert_eq!(
-        hosted.service.notes(),
+        hosted.notes(),
         [(
             Priority::Error,
             &SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN,

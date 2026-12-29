@@ -310,7 +310,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     assert!(layer.autoconnect(&cards).is_empty(), "no carrier, no join");
     cards.insert(name("enx0"), wired_card(true));
     assert_eq!(
-        layer.autoconnect(&cards),
+        common::parts(&layer.autoconnect(&cards)),
         [(
             Priority::Notice,
             &PROFILE_JOINED_BY_ITSELF,
@@ -336,7 +336,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     assert!(!layer.made(&wired_dock("enx1").key()));
     // The card gone: left, and the profile made for it with it; a kept
     // one stays kept.
-    let gone = layer.autoconnect(&BTreeMap::new());
+    let gone = common::parts(&layer.autoconnect(&BTreeMap::new()));
     assert_eq!(
         gone,
         [
@@ -365,7 +365,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
         }),
     );
     assert_eq!(
-        layer.autoconnect(&cards),
+        common::parts(&layer.autoconnect(&cards)),
         [(
             Priority::Notice,
             &PROFILE_JOINED_BY_ITSELF,

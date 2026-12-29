@@ -34,6 +34,7 @@ use atomos_bluetooth::client::Bluetooth;
 use atomos_bluetooth::service::{Askers, SETTINGS, Service};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BLUETOOTH_NOT_SERVED, SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN,
     SETTINGSD_BLUETOOTH_ROUND_FAILED, SETTINGSD_BLUETOOTH_SERVED,
@@ -172,10 +173,13 @@ impl Hosted {
         self.said(journal);
     }
 
-    /// What the service has to say, said.
+    /// What the service has to say, said, each from the place that made
+    /// it: each spends its own share of the journal's limit (decision 0256
+    /// §3, amended 2026-12-28).
     fn said(&mut self, journal: &mut dyn atomos_journal::Journal) {
-        for (priority, message, note) in self.service.notes() {
-            journal.say(priority, message, format_args!("Bluetooth: {note}"));
+        for note in self.service.notes() {
+            let text = format!("Bluetooth: {}", note.text);
+            journal.record(&Entry::new(note.priority, note.identity, &text).at(note.location));
         }
     }
 }

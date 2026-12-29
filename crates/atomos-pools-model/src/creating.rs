@@ -511,7 +511,7 @@ mod tests {
             napping(std::time::Duration::from_millis(20), &busy);
         }
         assert_eq!(
-            told.lines(),
+            told.parts(),
             [(
                 atomos_journal::Priority::Debug,
                 &atomos_journal::message::pools::POOL_ASKED_AGAIN,

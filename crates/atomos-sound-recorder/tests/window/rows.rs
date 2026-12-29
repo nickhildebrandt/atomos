@@ -11,6 +11,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_sound_recorder::application;
@@ -613,5 +614,16 @@ fn exported() {
         destination.path().join("missing/Lecture.ogg"),
     ))));
     toasted(&window, "could not be exported");
+    // Said from the row that asked, not from the window's one boundary:
+    // each failure its own share of the journal (decision 0256 §3,
+    // amended 2026-12-28).
+    let failure = journal::awaited(Sought::Failure("a recording could not be exported"));
+    assert!(
+        failure
+            .file
+            .as_deref()
+            .is_some_and(|file| file.ends_with("atomos-sound-recorder/src/row/mod.rs")),
+        "{failure:?}"
+    );
     window.destroy();
 }

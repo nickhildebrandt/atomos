@@ -8,7 +8,6 @@
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::COMPOSITOR_FRAME_STATISTICS;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::process::Signal;
@@ -220,9 +219,8 @@ pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) 
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
-/// one of them asks the session to stop, saying each entry through
-/// `record`, and saying last the frame statistics and each output's frame
-/// record (`journal` takes the record's entries);
+/// one of them asks the session to stop, saying each entry to `journal`,
+/// and saying last the frame statistics and each output's frame record;
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -235,7 +233,6 @@ pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) 
 pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
-    mut record: impl FnMut(&Entry<'_>),
     journal: &mut dyn Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
@@ -255,13 +252,13 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             // What was said before the stop -- the stop's own words first --
             // before what giving the screen up switches off and says.
-            session.say_said(&mut record, journal);
+            session.say_said(journal);
             session.give_up_screen();
         }
         // A switch's summary before the line that says it was switched:
         // whoever reads that line finds the summary in the journal.
         session.record_attributed(journal);
-        session.say_said(&mut record, journal);
+        session.say_said(journal);
         session.say_records(journal);
         if stopping {
             break;
@@ -280,11 +277,11 @@ pub fn serve<S: Screen + 'static>(
         };
         turn(event_loop, session, longest)?;
     }
-    record(&Entry::new(
+    journal.say(
         Priority::Info,
         &COMPOSITOR_FRAME_STATISTICS,
-        &session.statistics().said(),
-    ));
+        session.statistics().said(),
+    );
     session.finish_record(session.now_us()?);
     session.say_records(journal);
     Ok(())

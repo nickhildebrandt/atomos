@@ -96,11 +96,12 @@ use std::sync::Arc;
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED,
     COMPOSITOR_IMAGE_NOT_DRAWN,
 };
-use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier;
@@ -505,7 +506,7 @@ pub struct Desktop {
     /// them ([`Self::is_damaged`]), and their presentation feedback waits
     /// with them.
     reads_waiting: HashSet<ObjectId>,
-    said: Vec<Said>,
+    said: Vec<Deferred>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
     recent: Vec<ObjectId>,
@@ -722,9 +723,11 @@ impl Desktop {
         Self::public_globals(display);
         let motion = Self::library_globals(display);
         let mut said = Vec::new();
-        let image = cursor
-            .map_err(|error| {
-                said.push((
+        // Made here, not in a closure: the line keeps this place.
+        let image = match cursor {
+            Ok(image) => Some(image),
+            Err(error) => {
+                said.push(Deferred::new(
                     Priority::Warning,
                     &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
@@ -732,8 +735,9 @@ impl Desktop {
                         atomos_error::said(&error)
                     ),
                 ));
-            })
-            .ok();
+                None
+            }
+        };
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
         let input_method = Self::typing_globals(display, &seat, &serials);
@@ -815,10 +819,10 @@ impl Desktop {
         &mut self,
         display: &DisplayHandle,
         importer: Result<Importer, atomos_graphics::Error>,
-    ) -> Said {
+    ) -> Deferred {
         let served = self.dmabuf_served(display, importer);
         match served {
-            Ok((version, rows, device)) => (
+            Ok((version, rows, device)) => Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_DMABUF_SERVED,
                 format!(
@@ -826,7 +830,7 @@ impl Desktop {
                     sampled_on(device)
                 ),
             ),
-            Err(why) => (
+            Err(why) => Deferred::new(
                 Priority::Warning,
                 &COMPOSITOR_DMABUF_NOT_SERVED,
                 format!(
@@ -1356,7 +1360,7 @@ impl Desktop {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<Said> {
+    pub fn take_said(&mut self) -> Vec<Deferred> {
         let mut said = mem::take(&mut self.said);
         said.append(&mut self.lock.take_said());
         said
@@ -1490,7 +1494,7 @@ impl Desktop {
                     Err(why) => {
                         let line = format!("a surface's buffer was not shown: {why}");
                         if content.refused.as_ref() != Some(&line) {
-                            self.said.push((
+                            self.said.push(Deferred::new(
                                 Priority::Warning,
                                 &COMPOSITOR_BUFFER_REFUSED,
                                 line.clone(),
@@ -2880,7 +2884,7 @@ impl DmabufHandler for Desktop {
                     .get_data::<ClientAccess>()
                     .is_some_and(ClientAccess::first_dmabuf_refusal)
                 {
-                    self.said.push((
+                    self.said.push(Deferred::new(
                         Priority::Warning,
                         &COMPOSITOR_BUFFER_REFUSED,
                         format!(

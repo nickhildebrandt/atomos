@@ -38,6 +38,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
 use common::lock::{lock_client, lock_screen, unlock};
+use common::said::Parts as _;
 use common::transfer::{pipe, read_all, write_and_close};
 use common::world::{Guest, World, drawn, heard_by, id};
 
@@ -965,7 +966,7 @@ fn while_locked_no_request_sets_a_selection_the_lock_is_offered_none_and_starts_
         ["cancelled"],
         "the lock screen's drag"
     );
-    let refused = world.session.take_said();
+    let refused = world.session.take_said().parts();
     let why = format!(
         "a drag was refused: it named the serial {pressed}, the last press of a button was \
          {pressed}, 1 button(s) are held, and the pointer's grab is on its window; the session \

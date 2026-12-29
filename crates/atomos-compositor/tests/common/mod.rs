@@ -24,21 +24,22 @@ pub(crate) mod motion;
 pub(crate) mod program;
 pub(crate) mod record;
 pub(crate) mod returns;
+pub(crate) mod said;
 pub(crate) mod screen;
 pub(crate) mod shell;
 pub(crate) mod transfer;
 pub(crate) mod world;
 
-use atomos_journal::entry::Entry;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Priority;
+use atomos_journal::entry::{Deferred, Entry};
 use atomos_wayland_protocols::WireString;
 
 /// Each entry of `said` as its priority, the name of the catalogue's
 /// message it is an instance of and its text: what a test compares, by the
 /// message first, never by its prose alone (decision 0256).
-pub(crate) fn named(said: Vec<Said>) -> Vec<(Priority, &'static str, String)> {
+pub(crate) fn named(said: Vec<Deferred>) -> Vec<(Priority, &'static str, String)> {
     said.into_iter()
-        .map(|(priority, message, text)| (priority, message.name, text))
+        .map(|line| (line.priority, line.identity.name, line.text))
         .collect()
 }
 

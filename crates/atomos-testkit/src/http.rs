@@ -608,6 +608,17 @@ impl<O: Origin> Drop for Letting<'_, O> {
     }
 }
 
+/// The journal a serving loop says its failures to accept in: each line
+/// kept in the record's `unaccepted`, for the test to read.
+struct Unaccepted<'serving, O: Origin>(&'serving Serving<O>);
+
+impl<O: Origin> atomos_journal::Journal for Unaccepted<'_, O> {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        self.0
+            .noted(|record| record.unaccepted.push(entry.message.to_owned()));
+    }
+}
+
 impl<O: Origin> Serving<O> {
     /// What serving `origin` as `settings` say begins with: nothing heard,
     /// no connection held.
@@ -685,7 +696,7 @@ impl<O: Origin> Serving<O> {
                     threads.push(scope.spawn(move || self.connected(connection, stop)));
                 },
                 pause,
-                |_, _, line| self.noted(|record| record.unaccepted.push(line.to_owned())),
+                &mut Unaccepted(self),
             );
         });
     }

@@ -31,6 +31,7 @@ use wayland_client::protocol::{wl_buffer, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
 use common::keyboard::us;
+use common::said::Parts as _;
 use common::world::{HEIGHT, WIDTH, Window, World, frames, near, stepped_headless};
 
 /// `DRM_FORMAT_ARGB8888`.
@@ -154,7 +155,8 @@ fn paint(pages: &File, pixel: u32) {
 fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
     let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (priority, message, line) = session.serve_dmabuf();
+    let served = session.serve_dmabuf();
+    let (priority, message, line) = served.parts();
     assert_eq!(
         (priority, message.name),
         (Priority::Info, COMPOSITOR_DMABUF_SERVED.name),
@@ -257,7 +259,7 @@ fn a_client_s_dmabuf_is_sampled_where_it_lies_and_held_until_another_takes_its_p
     window.surface.commit();
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 2);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
 }
 
@@ -363,7 +365,7 @@ fn a_synchronised_subsurface_s_cache_keeps_a_dmabuf_shown_until_its_parent_shows
     );
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 1);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
 }
 
@@ -394,7 +396,7 @@ fn one_dmabuf_on_two_windows_is_released_once_after_both_let_it_go() {
     other.surface.commit();
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 1);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
 }
 
@@ -437,7 +439,7 @@ fn a_buffer_attached_again_and_replaced_before_a_frame_is_released_once() {
     );
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 1);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
 }
 
@@ -478,7 +480,7 @@ fn a_surface_unmapped_or_destroyed_lets_its_dmabuf_go_once() {
     window.surface.destroy();
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 2);
-    let said = world.session.take_said();
+    let said = world.session.take_said().parts();
     assert!(said.is_empty(), "{said:?}");
     assert!(!world.told.ended);
 }

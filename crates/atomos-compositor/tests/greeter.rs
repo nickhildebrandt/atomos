@@ -46,6 +46,7 @@ use common::returns::{
     dark_until_suspended_and_lit, darkening_session, lit, shown_full, told_suspended,
     withheld_until_it_draws,
 };
+use common::said::Parts as _;
 use common::world::{
     World, background, heard, interfaces, keys, last_configure, pressed_together, stepped_headless,
 };
@@ -264,7 +265,7 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
         ["SwitchTo 2"],
         "logind was asked {:?}; the session said {:?}",
         logind.calls(),
-        world.session.take_said()
+        world.session.take_said().parts()
     );
 }
 

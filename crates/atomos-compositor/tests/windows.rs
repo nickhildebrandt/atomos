@@ -34,6 +34,7 @@ use common::desktop::{active, held, server_id, settled};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
+use common::said::{Parts as _, Said};
 use common::world::{
     HEIGHT, Told, WIDTH, Window, World, background, hidden, shown_again, states_of,
 };
@@ -2001,9 +2002,10 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
     // Below the bound, the passage is said as the records are switched
     // off: one line.
     world.session.set_debug_detail(false);
-    let said: Vec<atomos_journal::Said> = world
+    let said: Vec<Said> = world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, message, _)| {
             // The frame records, not the diagnosis said beside them.

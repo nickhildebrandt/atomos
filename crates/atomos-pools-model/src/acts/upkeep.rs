@@ -302,7 +302,7 @@ mod tests {
     fn said(told: &super::Told) -> Vec<(Priority, &str)> {
         told.lines()
             .iter()
-            .map(|(priority, _, line)| (*priority, line.as_str()))
+            .map(|line| (line.priority, line.text.as_str()))
             .collect()
     }
 
@@ -393,7 +393,7 @@ mod tests {
         let said: Vec<&str> = troubled
             .lines()
             .iter()
-            .map(|(_, _, line)| line.as_str())
+            .map(|line| line.text.as_str())
             .collect();
         assert_eq!(
             said,
@@ -408,8 +408,7 @@ mod tests {
             troubled
                 .lines()
                 .iter()
-                .all(|(priority, message, _)| *priority == Priority::Error
-                    && **message == POOL_UNHEALTHY)
+                .all(|line| line.priority == Priority::Error && *line.identity == POOL_UNHEALTHY)
         );
         let faulted = checked(
             "data",
@@ -419,7 +418,7 @@ mod tests {
         let said: Vec<&str> = faulted
             .lines()
             .iter()
-            .map(|(_, _, line)| line.as_str())
+            .map(|line| line.text.as_str())
             .collect();
         assert_eq!(
             said,
@@ -523,7 +522,7 @@ mod tests {
         let below = watched("data", room(89), 90);
         assert!(!below.failed());
         assert_eq!(
-            below.lines(),
+            below.parts(),
             vec![(
                 Priority::Info,
                 &POOL_ROOM_READ,
@@ -533,7 +532,7 @@ mod tests {
         let at = watched("data", room(90), 90);
         assert!(at.failed());
         assert_eq!(
-            at.lines(),
+            at.parts(),
             vec![(
                 Priority::Warning,
                 &POOL_FULL,

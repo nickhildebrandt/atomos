@@ -114,9 +114,9 @@ fn sent(engines: &mut Engines, engine: &mut Connection, bytes: &[u8], now: Insta
 /// The warning `heard` said, its one line.
 fn warned(heard: &Heard) -> &str {
     assert_eq!(heard.said.len(), 1, "{heard:?}");
-    let (priority, message, words) = &heard.said[0];
+    let (priority, message, words) = heard.said[0].parts();
     assert_eq!(
-        (*priority, *message),
+        (priority, message),
         (Priority::Warning, &ENGINE_ENDED),
         "{words}"
     );
@@ -287,7 +287,7 @@ fn an_engine_that_ends_again_is_started_after_waits_that_double_to_their_bound()
     called(&mut engine);
     let serves = sent(&mut engines, &mut engine, &engine_reply(&[]), now);
     assert_eq!(
-        serves.said,
+        common::parts(&serves.said),
         [(
             Priority::Notice,
             &ENGINE_SERVES_AGAIN,

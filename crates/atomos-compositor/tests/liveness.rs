@@ -28,7 +28,6 @@ use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_compositor::desktop::responsiveness::Outcome;
 use atomos_compositor::input::Event;
 use atomos_compositor::shell::HandedRole;
-use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING,
     COMPOSITOR_CLIENT_WAITED_FOR, COMPOSITOR_SHELL_PART_ENDED,
@@ -1386,13 +1385,9 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     );
     let _earlier = world.session.take_said();
     let _presented = world.session.take_presented();
-    let mut lines = Vec::new();
-    let mut detail = Recording::default();
-    world.session.say_said(
-        &mut |entry: &Entry<'_>| lines.push(entry.text()),
-        &mut detail,
-    );
-    assert!(lines.is_empty(), "{lines:?}");
+    let mut journal = Recording::default();
+    world.session.say_said(&mut journal);
+    assert!(journal.entries.is_empty(), "{:?}", journal.entries);
     assert_eq!(overdue(&mut world), [], "said to the journal, taken");
 }
 

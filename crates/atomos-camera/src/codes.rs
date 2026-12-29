@@ -28,6 +28,7 @@ use std::collections::HashSet;
 use std::mem::Discriminant;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message;
 use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
 use atomos_qr::{CharacterSet, Payload};
@@ -106,11 +107,13 @@ impl Unread {
         }
     }
 
-    /// Its line in the journal: its priority, and it said whole, every
-    /// cause under it (§5d rule 39), the values it carries among them.
+    /// Its line in the journal: its priority, its [`Unread::message`], and
+    /// it said whole, every cause under it (§5d rule 39), the values it
+    /// carries among them -- made at the place that calls it.
     #[must_use]
-    pub fn line(&self) -> (Priority, String) {
-        (self.priority(), atomos_error::said(self))
+    #[track_caller]
+    pub fn line(&self) -> Deferred {
+        Deferred::new(self.priority(), self.message(), atomos_error::said(self))
     }
 
     /// Its reason.
@@ -147,14 +150,16 @@ pub struct Reasons {
 impl Reasons {
     /// Says `unread` in the journal, its [`Unread::line`] as its
     /// [`Unread::message`], where its reason was not said since the stream
-    /// started: the line said, none for a reason said already.
-    pub fn say(&mut self, unread: &Unread) -> Option<(Priority, String)> {
+    /// started, from the line that calls it: the line said, none for a
+    /// reason said already.
+    #[track_caller]
+    pub fn say(&mut self, unread: &Unread) -> Option<Deferred> {
         if !self.said.insert(unread.reason()) {
             return None;
         }
-        let (priority, text) = unread.line();
-        atomos_journal::say(priority, unread.message(), &text);
-        Some((priority, text))
+        let line = unread.line();
+        atomos_journal::record(&line.entry());
+        Some(line)
     }
 }
 
@@ -226,6 +231,7 @@ fn hidden(character: char) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::entry::Deferred;
     use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
     use atomos_qr::{CharacterSet, Code, ErrorCorrectionLevel, Grey, Part, Segment, Symbol};
 
@@ -381,7 +387,10 @@ pub(crate) mod tests {
             Segment::bytes(&[0x93]),
         ]);
         let mut reasons = Reasons::default();
-        assert_eq!(reasons.say(&utf8), Some(utf8.line()));
+        assert_eq!(
+            reasons.say(&utf8).as_ref().map(Deferred::parts),
+            Some(utf8.line().parts())
+        );
         assert_eq!(
             reasons.say(&unconverted(&[
                 Segment::eci(CharacterSet::Utf8),
@@ -495,10 +504,11 @@ pub(crate) mod tests {
         let mut reasons = Reasons::default();
         let uncorrectable = || Unread::Code(atomos_qr::Error::Uncorrectable);
         assert_eq!(
-            reasons.say(&uncorrectable()),
+            reasons.say(&uncorrectable()).as_ref().map(Deferred::parts),
             Some((
                 Priority::Info,
-                "a QR code was found and could not be read: a block of codewords holds more errors than its error correction corrects".to_owned()
+                &CAMERA_CODE_NOT_READ,
+                "a QR code was found and could not be read: a block of codewords holds more errors than its error correction corrects"
             )),
             "the first occurrence is said"
         );
@@ -551,8 +561,8 @@ pub(crate) mod tests {
         );
         let mut next = Reasons::default();
         assert_eq!(
-            next.say(&uncorrectable()),
-            Some(uncorrectable().line()),
+            next.say(&uncorrectable()).as_ref().map(Deferred::parts),
+            Some(uncorrectable().line().parts()),
             "said again once the stream starts again"
         );
         assert!(next.say(&format).is_some());
@@ -641,22 +651,24 @@ pub(crate) mod tests {
         }
         assert_eq!(lines.len(), kinds.len());
         assert_eq!(
-            lines[0],
+            lines[0].parts(),
             (
                 Priority::Info,
-                "a QR code was found and could not be read: numeric data holds the value 1000, which its grammar does not allow".to_owned()
+                &CAMERA_CODE_NOT_READ,
+                "a QR code was found and could not be read: numeric data holds the value 1000, which its grammar does not allow"
             ),
             "the line says the first value seen"
         );
         assert_eq!(
-            lines[1].1,
+            lines[1].text,
             "a QR code was found and could not be read: the data designates the ECI 0, which names no character set read"
         );
         assert_eq!(
-            lines[6],
+            lines[6].parts(),
             (
                 Priority::Warning,
-                "a frame was refused by the reader of QR codes: an image of 0 by 1 pixels has no pixel".to_owned()
+                &CAMERA_FRAME_NOT_READ_FOR_CODES,
+                "a frame was refused by the reader of QR codes: an image of 0 by 1 pixels has no pixel"
             )
         );
     }
@@ -671,7 +683,11 @@ pub(crate) mod tests {
     /// `camera-code-not-read`, where a code is not read.
     #[test]
     fn a_reason_is_said_whole_at_its_priority() {
-        let said = |unread: &Unread| Reasons::default().say(unread);
+        let said = |unread: &Unread| {
+            Reasons::default()
+                .say(unread)
+                .map(|line| (line.priority, line.text))
+        };
         let code = Unread::Code(atomos_qr::Error::Uncorrectable);
         assert_eq!(code.message(), &CAMERA_CODE_NOT_READ);
         assert_eq!(

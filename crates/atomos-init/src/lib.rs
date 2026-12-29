@@ -28,3 +28,28 @@ pub mod policy;
 pub mod sealed_key;
 pub mod slot;
 pub mod verity;
+
+/// A line for the kernel's log, made where a part of PID 1 meets what it
+/// says and written later by the program's `say`: its priority and its
+/// text. `atomos-init` alone writes the kernel's log, before journald runs:
+/// the log keeps no place of the source and takes no message of the
+/// journal's catalogue, so neither goes with the line, and no share of the
+/// journal's limit is counted by it (decision 0256 §3, amended 2026-12-28).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Logged {
+    /// How much it matters.
+    pub priority: atomos_journal::Priority,
+    /// What it says.
+    pub text: String,
+}
+
+impl Logged {
+    /// `text` at `priority`.
+    #[must_use]
+    pub fn new(priority: atomos_journal::Priority, text: impl Into<String>) -> Self {
+        Self {
+            priority,
+            text: text.into(),
+        }
+    }
+}

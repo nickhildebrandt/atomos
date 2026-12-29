@@ -69,15 +69,15 @@ fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
         }),
     );
     assert_eq!(
-        (said.0, said.1.name),
+        (said.priority, said.identity.name),
         (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.name)
     );
     // Why, with its cause.
     assert!(
-        said.2
+        said.text
             .ends_with("the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"),
         "{}",
-        said.2
+        said.text
     );
     assert!(desktop.dmabuf.is_none());
 }

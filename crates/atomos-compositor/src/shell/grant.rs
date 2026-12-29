@@ -57,6 +57,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
     COMPOSITOR_SHELL_PART_SERVED,
@@ -139,10 +140,10 @@ pub fn access(
     uid: u32,
     served: Served,
     processes: &Path,
-) -> (Option<Access>, Option<atomos_journal::Said>) {
+) -> (Option<Access>, Option<Deferred>) {
     let judged = granted(stream, uid, served, processes);
     let said = match (&judged, served) {
-        (Ok(Some((role, pid))), _) => Some((
+        (Ok(Some((role, pid))), _) => Some(Deferred::new(
             Priority::Info,
             &COMPOSITOR_SHELL_PART_SERVED,
             format!(
@@ -152,7 +153,7 @@ pub fn access(
             ),
         )),
         (Ok(None) | Err(Refusal::Gone), Served::Desktop) => None,
-        (Err(refusal), Served::Desktop) => Some((
+        (Err(refusal), Served::Desktop) => Some(Deferred::new(
             Priority::Warning,
             &COMPOSITOR_CLIENT_UNIT_UNKNOWN,
             format!(
@@ -160,12 +161,12 @@ pub fn access(
                 atomos_error::said(refusal)
             ),
         )),
-        (Ok(None), Served::Greeter) => Some((
+        (Ok(None), Served::Greeter) => Some(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
-            GREETER_ALONE.to_owned(),
+            GREETER_ALONE,
         )),
-        (Err(refusal), Served::Greeter) => Some((
+        (Err(refusal), Served::Greeter) => Some(Deferred::new(
             Priority::Notice,
             &COMPOSITOR_CONNECTION_CLOSED_UNREAD,
             format!(
@@ -241,6 +242,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
+    use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
         COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_CONNECTION_CLOSED_UNREAD,
         COMPOSITOR_SHELL_PART_SERVED,
@@ -250,6 +252,9 @@ mod tests {
     use atomos_wayland_protocols::role::ShellRole;
 
     use super::{GREETER_ALONE, HandedRole, Served, access, role_of, unit_of};
+
+    /// A line said, its priority, message and text.
+    type Said = (Priority, &'static Message, String);
 
     fn placed(slices: &[&str], unit: &str) -> Placement {
         Placement {
@@ -427,12 +432,9 @@ mod tests {
 
     /// The access the test's own process is given on a socket pair, its
     /// `cgroup` file `group` under a directory of the test's own, judged
-    /// for user `uid` by a compositor that serves `served`.
-    fn judged(
-        group: Option<&str>,
-        uid: u32,
-        served: Served,
-    ) -> (Option<Access>, Option<atomos_journal::Said>) {
+    /// for user `uid` by a compositor that serves `served`, and the line
+    /// said of it, its priority, message and text.
+    fn judged(group: Option<&str>, uid: u32, served: Served) -> (Option<Access>, Option<Said>) {
         let processes =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pid = std::process::id().to_string();
@@ -444,7 +446,11 @@ mod tests {
         }
         let (near, _far) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        access(&near, uid, served, processes.path())
+        let (access, said) = access(&near, uid, served, processes.path());
+        (
+            access,
+            said.map(|line| (line.priority, line.identity, line.text)),
+        )
     }
 
     #[test]

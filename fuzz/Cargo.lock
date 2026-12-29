@@ -3167,6 +3167,7 @@ dependencies = [
  "atomos-http",
  "atomos-image",
  "atomos-intake",
+ "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",

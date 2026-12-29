@@ -39,13 +39,13 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{FAILED, INTROSPECTABLE, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
-use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
     COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
     COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
 };
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -58,6 +58,23 @@ use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;
 use common::world::{HEIGHT, WIDTH, World, background, covers, cursor_drawn, near, pixel};
+
+/// The interfaces' journal, held by their sources in the loop: each
+/// entry's priority, the name of its message and its text kept where the
+/// test reads them ([`common::entry_named`]), so that the test also counts
+/// what still holds the journal.
+#[derive(Debug, Clone)]
+struct Kept(Rc<RefCell<Vec<Named>>>);
+
+/// An entry as [`Kept`] holds it: its priority, its message's name and its
+/// text.
+type Named = (Priority, &'static str, String);
+
+impl Journal for Kept {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.0.borrow_mut().push(common::entry_named(entry));
+    }
+}
 
 /// The unit the tests allow.
 const ASKING: UserUnit<'static> = UserUnit {
@@ -350,9 +367,9 @@ impl Place {
         self.interfaces
             .take_said()
             .into_iter()
-            .map(|((priority, message, text), fields)| {
+            .map(|(line, fields)| {
                 (
-                    (priority, message.name, text),
+                    (line.priority, line.identity.name, line.text),
                     fields
                         .into_iter()
                         .map(|(name, value)| (name.word().to_owned(), value))
@@ -1013,14 +1030,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(
-        &event_loop.handle(),
-        interfaces,
-        move |entry: &Entry<'_>| {
-            heard.borrow_mut().push(common::entry_named(entry));
-        },
-    )
-    .expect("registered");
+    interfaces::register(&event_loop.handle(), interfaces, Kept(heard)).expect("registered");
     let sender = client.unique_name().to_string();
     let _first = client.send(&screen(false), PATIENCE).expect("sent");
     let second = client.send(&screen(false), PATIENCE).expect("sent");
@@ -1088,7 +1098,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         "{last:?}"
     );
     // Nothing of theirs is left in the loop: the sources removed, the
-    // closure that says their lines dropped with them.
+    // journal their lines are said to dropped with them.
     assert_eq!(Rc::strong_count(&lines), 1, "a source of theirs is left");
 }
 
@@ -1178,14 +1188,7 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     let _answering = manager_in_the_loop(&event_loop.handle(), &manager);
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(
-        &event_loop.handle(),
-        interfaces,
-        move |entry: &Entry<'_>| {
-            heard.borrow_mut().push(common::entry_named(entry));
-        },
-    )
-    .expect("registered");
+    interfaces::register(&event_loop.handle(), interfaces, Kept(heard)).expect("registered");
     let serial = client.send(&screen(true), PATIENCE).expect("sent");
     let answer = Rc::new(RefCell::new(None));
     let taking = Rc::clone(&answer);
@@ -1282,10 +1285,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
     let handle = event_loop.handle();
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(&handle, interfaces, move |entry: &Entry<'_>| {
-        heard.borrow_mut().push(common::entry_named(entry));
-    })
-    .expect("registered");
+    interfaces::register(&handle, interfaces, Kept(heard)).expect("registered");
     // The manager answers at the turn its socket brings. The read back's
     // first step is told and not taken on: no source of the session's
     // takes it yet, only the interfaces' next turn would.
@@ -1890,8 +1890,8 @@ fn manager_in_the_loop(
 #[test]
 fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_done() {
     // Served, then the bus gone: the channel that brought them and both
-    // their sources are gone, and the closure that says their lines with
-    // them.
+    // their sources are gone, and the journal their lines are said to
+    // with them.
     let mut bus = Bus::start("compositor-interfaces");
     let mut world = World::new(60_000);
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
@@ -1901,9 +1901,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         bus.address().to_owned(),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
-        move |entry: &Entry<'_>| {
-            heard.borrow_mut().push(common::entry_named(entry));
-        },
+        Kept(heard),
     )
     .expect("started");
     dispatched_until(&mut event_loop, &mut world, || !lines.borrow().is_empty());
@@ -1928,9 +1926,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         bus.address().to_owned(),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
-        move |entry: &Entry<'_>| {
-            heard.borrow_mut().push(common::entry_named(entry));
-        },
+        Kept(heard),
     )
     .expect("started");
     dispatched_until(&mut event_loop, &mut world, || {

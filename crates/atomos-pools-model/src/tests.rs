@@ -1382,7 +1382,7 @@ fn a_listed_member_on_any_transport_of_an_external_pool_is_taken_and_said() {
         transported: BTreeSet::from([noticed[2].clone()]),
     });
     assert_eq!(
-        told.lines(),
+        told.parts(),
         [(
             Priority::Notice,
             &atomos_journal::message::pools::POOL_MEMBER_EXTERNAL,

@@ -149,7 +149,7 @@ pub(crate) fn clock_unset() -> Result<atomos_update::braked::Clocks, atomos_sysc
 /// verdict may wait for it: a wait asked fails the test, which holds the
 /// program to waiting where its verdict needs the clock alone (decision
 /// 0078, as amended 2026-12-26).
-pub(crate) fn never_waited(within: std::time::Duration) -> (atomos_journal::Priority, String) {
+pub(crate) fn never_waited(within: std::time::Duration) -> atomos_journal::entry::Deferred {
     panic!("the clock waited for, {within:?}, where no verdict needs it")
 }
 

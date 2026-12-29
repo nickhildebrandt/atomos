@@ -27,12 +27,14 @@ use std::time::{Duration, Instant};
 use atomos_event_loop::{
     EventLoop, LoopHandle, Readiness, RegistrationToken, TimeoutAction, Timer,
 };
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
+use atomos_journal::message::Message;
 use atomos_journal::message::journal::{
     ACCEPTING_AGAIN, CONNECTION_CLOSED_AS_IT_CAME, CONNECTION_NOT_ACCEPTED, HOLDING_AGAIN,
     SOCKET_SHUT,
 };
 use atomos_journal::notify::Told;
-use atomos_journal::{Priority, Said};
 use atomos_serving::accepting::{AT_ONCE, Accepted, Accepting, FIRST_PAUSE};
 use atomos_serving::{
     Caps, Connection, Conversation, Ended, HighWater, Queued, Served, Service, Serving, Turn,
@@ -125,6 +127,15 @@ const HIGH: usize = 16 * 1024;
 /// What one read of the echo's takes at most.
 const READ: usize = 4096;
 
+/// A line the service said, as the test compares it: its priority, its
+/// message and its text.
+type Said = (Priority, &'static Message, String);
+
+/// `said`'s priority, message and text.
+fn parts(said: &Deferred) -> Said {
+    (said.priority, said.identity, said.text.clone())
+}
+
 /// What the test's service holds: its connections, each answered line by
 /// line, every line it said, each connection's failure that ended it, and
 /// how many times a connection was told it was readable.
@@ -164,7 +175,7 @@ fn echoed(handle: &LoopHandle<Echo>, serving: Serving) -> RegistrationToken {
     let inner = handle.clone();
     handle
         .insert_source(serving, move |served, echo: &mut Echo| match served {
-            Served::Said(said) => echo.said.push(said),
+            Served::Said(said) => echo.said.push(parts(&said)),
             Served::Connection(connection) => {
                 let number = echo.next;
                 echo.next += 1;
@@ -709,7 +720,7 @@ fn a_socket_shut_for_reading_leaves_the_loop_said_once() {
     event_loop
         .handle()
         .insert_source(serving, |served, echo: &mut Echo| match served {
-            Served::Said(said) => echo.said.push(said),
+            Served::Said(said) => echo.said.push(parts(&said)),
             Served::Connection(_) => panic!("nothing connected"),
         })
         .expect("the socket inserted");

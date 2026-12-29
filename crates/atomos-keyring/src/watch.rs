@@ -37,11 +37,12 @@ use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
 };
-use atomos_journal::{Priority, Said};
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
@@ -126,8 +127,9 @@ impl Watch {
     }
 
     /// Looks once, at `now`: what there is to say, each line for the journal
-    /// with its priority and its message -- nothing where all is well.
-    pub fn look(&mut self, now: SystemTime) -> Vec<Said> {
+    /// with its priority, its message and the place that made it -- nothing
+    /// where all is well.
+    pub fn look(&mut self, now: SystemTime) -> Vec<Deferred> {
         let (validity, kept_one, ending) = {
             let issued = self.issued.read().unwrap_or_else(PoisonError::into_inner);
             (
@@ -141,17 +143,16 @@ impl Watch {
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<Said> = validity
-            .and_then(|validity| {
-                root(
-                    validity.root_ends,
-                    at,
-                    ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
-                )
-            })
-            .map(|(message, line)| (Priority::Critical, message, line))
-            .into_iter()
-            .collect();
+        let mut said = Vec::new();
+        if let Some((message, line)) = validity.and_then(|validity| {
+            root(
+                validity.root_ends,
+                at,
+                ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
+            )
+        }) {
+            said.push(Deferred::new(Priority::Critical, message, line));
+        }
         let because = if kept_one {
             Some("was the one kept, given as another could not be issued".to_owned())
         } else {
@@ -162,7 +163,7 @@ impl Watch {
         }
         for (unit, serving) in std::mem::take(&mut self.unrestarted) {
             match restart(self.bus.as_deref(), &unit) {
-                Ok(()) => said.push((
+                Ok(()) => said.push(Deferred::new(
                     Priority::Notice,
                     &KEYRING_UNIT_RESTARTED,
                     format!(
@@ -171,7 +172,7 @@ impl Watch {
                     ),
                 )),
                 Err(error) => {
-                    said.push((
+                    said.push(Deferred::new(
                         Priority::Critical,
                         &KEYRING_UNIT_NOT_RESTARTED,
                         format!(
@@ -194,14 +195,15 @@ impl Watch {
     /// Issues again, at `now`, as the one given `because`: given from then
     /// on, each pair member's kept in the device vault, and the units
     /// given any of it to be restarted -- or, where it does not issue, the
-    /// one given kept, said as critical. What there is to say.
+    /// one given kept, said as critical. What there is to say, each line
+    /// with the place that made it.
     fn issued_again(
         &mut self,
         now: SystemTime,
         because: &str,
         kept_one: bool,
         validity: Option<Validity>,
-    ) -> Vec<Said> {
+    ) -> Vec<Deferred> {
         let mut said = Vec::new();
         match issue::issued(&self.table, &self.vault, now, self.periods) {
             Ok(again) => {
@@ -216,7 +218,7 @@ impl Watch {
                         "a router pair member's certificate was issued again",
                         &failure,
                     );
-                    said.push((Priority::Warning, message, line));
+                    said.push(Deferred::new(Priority::Warning, message, line));
                 }
                 *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
                 let what = if kept_one {
@@ -224,7 +226,7 @@ impl Watch {
                 } else {
                     "the internal CA's servers' intermediate"
                 };
-                said.push((
+                said.push(Deferred::new(
                     Priority::Notice,
                     &KEYRING_ISSUED_AGAIN,
                     format!("issued {what} again, as the one before {because}"),
@@ -235,7 +237,7 @@ impl Watch {
                 }
             }
             Err(why) => said.push(if kept_one {
-                (
+                Deferred::new(
                     Priority::Critical,
                     &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
                     format!(
@@ -244,7 +246,7 @@ impl Watch {
                     ),
                 )
             } else {
-                (
+                Deferred::new(
                     Priority::Critical,
                     &KEYRING_INTERMEDIATE_NOT_ISSUED,
                     format!(
@@ -263,8 +265,8 @@ impl Watch {
 /// it sees in the journal.
 pub fn keep(mut watch: Watch) -> ! {
     loop {
-        for (priority, message, line) in watch.look(SystemTime::now()) {
-            atomos_journal::say(priority, message, line);
+        for line in watch.look(SystemTime::now()) {
+            atomos_journal::record(&line.entry());
         }
         #[expect(
             clippy::disallowed_methods,

@@ -34,6 +34,8 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
+use atomos_journal::Priority;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_DAMAGE_CHECK,
@@ -44,7 +46,6 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SWITCH_NOT_MADE, INPUT_DEVICE_TAKEN,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
-use atomos_journal::{Priority, Said};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
 use atomos_wayland::quota;
@@ -59,6 +60,7 @@ use common::logind::{
     Calls, Keeping, LogindStandIn, Say, Switch, said_by_logind, seat, seat_with, system_bus,
 };
 use common::named;
+use common::said::{Parts as _, Said};
 use common::screen::headless;
 use common::world::{
     Feedback, Window, World, background, covers, cursor_drawn, last_configure, near,
@@ -889,6 +891,7 @@ fn records_said<S: Screen>(
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, message, _)| *priority == Priority::Debug && a_record(message))
         .map(|(_, _, line)| {
@@ -903,6 +906,7 @@ fn said_but_the_diagnosis<S: Screen>(world: &mut World<S>) -> Vec<Said> {
     world
         .session
         .take_said()
+        .parts()
         .into_iter()
         .filter(|(priority, message, _)| *priority != Priority::Debug || a_record(message))
         .collect()
@@ -1085,7 +1089,7 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     assert!(!world.session.is_debug_detailed());
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(true);
-    assert_eq!(world.session.take_said(), detail_switched_on());
+    assert_eq!(world.session.take_said().parts(), detail_switched_on());
     // Two frames, each drawn at once and flipped: the first as it was
     // drawn, the second twelve refreshes later; the blank's counter past
     // 32 bits, whose low 32 bits DRM's events give.
@@ -1234,21 +1238,21 @@ fn what_the_socket_brings_is_served_or_said() {
     });
     session.accept(Accepted::Refused {
         pause: Duration::from_millis(10),
-        said: Some((
+        said: Some(Deferred::new(
             Priority::Error,
             &CONNECTION_NOT_ACCEPTED,
-            String::from("refused"),
+            "refused",
         )),
     });
-    session.accept(Accepted::Resumed((
+    session.accept(Accepted::Resumed(Deferred::new(
         Priority::Info,
         &ACCEPTING_AGAIN,
-        String::from("again"),
+        "again",
     )));
-    session.accept(Accepted::Shut((
+    session.accept(Accepted::Shut(Deferred::new(
         Priority::Warning,
         &SOCKET_SHUT,
-        String::from("shut"),
+        "shut",
     )));
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
@@ -1324,7 +1328,7 @@ fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
     // The second refusal, unsaid within the interval, is said by the first
     // turn after it, though no refusal follows.
     session.say_refusals_overdue(Instant::now());
-    assert_eq!(session.take_said(), []);
+    assert_eq!(session.take_said().parts(), []);
     session.say_refusals_overdue(Instant::now() + REFUSALS_SAID_EVERY);
     assert_eq!(
         named(session.take_said()),
@@ -1394,11 +1398,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
             session
                 .read_logind(now_us().expect("the clock"))
                 .expect("logind read");
-            if session
-                .take_said()
-                .iter()
-                .any(|(_, message, _)| *message == said)
-            {
+            if session.take_said().iter().any(|line| line.identity == said) {
                 break;
             }
             assert!(
@@ -1434,7 +1434,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // The frame records on: a frame dropped is not theirs, nothing was
     // drawn or committed of it.
     world.session.set_debug_detail(true);
-    assert_eq!(world.session.take_said(), detail_switched_on());
+    assert_eq!(world.session.take_said().parts(), detail_switched_on());
     // logind took DRM's master for another session, and has not said so
     // yet: a client's frame is refused.
     world.session.screen().master = false;
@@ -1466,7 +1466,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // Switched off, the records keep nothing to say: the dropped frame was
     // never recorded.
     world.session.set_debug_detail(false);
-    assert_eq!(world.session.take_said(), detail_switched_off());
+    assert_eq!(world.session.take_said().parts(), detail_switched_off());
     // Nothing is drawn, nor answered, until the session is back.
     world.pump();
     assert_eq!(world.told.done.len(), frames);
@@ -2611,7 +2611,7 @@ fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_mea
         [ASKED_ACTIVE, ASKED_ACTIVE]
     );
     assert!(world.session.is_in_front(), "nothing followed on a guess");
-    assert_eq!(world.session.take_said(), Vec::new(), "said once");
+    assert_eq!(world.session.take_said().parts(), Vec::new(), "said once");
     let unanswered_us = world.now_us();
     world
         .session

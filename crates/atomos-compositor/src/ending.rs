@@ -58,12 +58,12 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
-use atomos_journal::entry::Entry;
+use atomos_journal::entry::Deferred;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
     COMPOSITOR_NESTED, COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
 };
-use atomos_journal::{Journal, Priority, Said};
+use atomos_journal::{Journal, Priority};
 use atomos_systemd_client::manager::{self, Mode};
 
 use crate::session::{self, Screen, Session};
@@ -113,7 +113,7 @@ enum Answer {
 
 /// The manager's answer once it came, with the line that says it: taken by
 /// the wait.
-type Told = Rc<RefCell<Option<(Answer, Said)>>>;
+type Told = Rc<RefCell<Option<(Answer, Deferred)>>>;
 
 /// What the wait does next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +121,7 @@ enum Next {
     /// The loop turns on.
     Turn,
     /// The wait is over, the line said where there is one.
-    End(Option<Said>),
+    End(Option<Deferred>),
 }
 
 /// Asks the person's service manager on the bus at `address` to end the
@@ -140,8 +140,8 @@ pub fn ask(address: &str) -> Result<(), Error> {
 /// Ends `session`, turned by `event_loop`, as the module says: its
 /// `listening` socket removed, its graphical session asked to end through
 /// the session's bus at `bus` where there is one, once `start` is closed,
-/// and its clients waited for; every entry said through `record`, but the
-/// debug detail, which `journal` takes ([`Session::say_said`]).
+/// and its clients waited for; every entry said to `journal`
+/// ([`Session::say_said`]).
 ///
 /// # Errors
 ///
@@ -152,7 +152,6 @@ pub fn end<S: Screen + 'static>(
     event_loop: &mut EventLoop<Session<S>>,
     listening: RegistrationToken,
     (bus, start): (Option<&str>, &Interlock),
-    mut record: impl FnMut(&Entry<'_>),
     journal: &mut dyn Journal,
 ) -> Result<(), session::Error> {
     event_loop.handle().remove(listening)?;
@@ -160,7 +159,7 @@ pub fn end<S: Screen + 'static>(
         return Ok(());
     };
     if !session.is_display_server() {
-        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
+        journal.say(Priority::Info, &COMPOSITOR_NESTED, NESTED);
         return Ok(());
     }
     let told = asked(event_loop, address.to_owned(), start.clone())?;
@@ -168,9 +167,9 @@ pub fn end<S: Screen + 'static>(
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
-        session.say_said(&mut record, journal);
-        if let Some((state, (priority, message, line))) = told.borrow_mut().take() {
-            record(&Entry::new(priority, message, &line));
+        session.say_said(journal);
+        if let Some((state, line)) = told.borrow_mut().take() {
+            journal.record(&line.entry());
             answer = Some(state);
         }
         let waited_us = now_us()?.saturating_sub(asked_us);
@@ -181,8 +180,8 @@ pub fn end<S: Screen + 'static>(
                 session::turn(event_loop, session, rest)?;
             }
             Next::End(line) => {
-                if let Some((priority, message, line)) = line {
-                    record(&Entry::new(priority, message, &line));
+                if let Some(line) = line {
+                    journal.record(&line.entry());
                 }
                 return Ok(());
             }
@@ -198,13 +197,14 @@ pub fn end<S: Screen + 'static>(
 fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -> Next {
     let took = waited_us / 1000;
     if answer.is_some() && left == 0 {
-        return Next::End((connected > 0).then(|| {
-            (
-                Priority::Info,
-                &COMPOSITOR_CLIENTS_LEFT,
-                format!("its {connected} client(s) left within {took} ms"),
-            )
-        }));
+        if connected == 0 {
+            return Next::End(None);
+        }
+        return Next::End(Some(Deferred::new(
+            Priority::Info,
+            &COMPOSITOR_CLIENTS_LEFT,
+            format!("its {connected} client(s) left within {took} ms"),
+        )));
     }
     if answer == Some(Answer::Refused) {
         return Next::End(None);
@@ -213,7 +213,7 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
         return Next::Turn;
     }
     Next::End(Some(if answer.is_none() {
-        (
+        Deferred::new(
             Priority::Notice,
             &COMPOSITOR_MANAGER_SILENT,
             format!(
@@ -222,7 +222,7 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
             ),
         )
     } else {
-        (
+        Deferred::new(
             Priority::Notice,
             &COMPOSITOR_CLIENTS_LEFT_CONNECTED,
             format!(
@@ -268,11 +268,11 @@ fn asked<S: Screen + 'static>(
 
 /// What the manager's answer `asked` means for the wait, and the line that
 /// says it.
-fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
+fn answered_as(asked: Result<(), Error>) -> (Answer, Deferred) {
     match asked {
         Ok(()) => (
             Answer::Ending,
-            (
+            Deferred::new(
                 Priority::Info,
                 &COMPOSITOR_SESSION_ENDING,
                 format!(
@@ -282,7 +282,7 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
         ),
         Err(error) => (
             Answer::Refused,
-            (
+            Deferred::new(
                 Priority::Notice,
                 &COMPOSITOR_SESSION_END_NOT_ASKED,
                 format!(
@@ -308,7 +308,8 @@ mod tests {
 
     #[test]
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
-        let (answer, (priority, message, line)) = answered_as(Ok(()));
+        let (answer, said) = answered_as(Ok(()));
+        let (priority, message, line) = said.parts();
         assert_eq!(
             (answer, priority, message.name),
             (
@@ -325,7 +326,8 @@ mod tests {
                 text: String::from("no manager"),
             },
         ));
-        let (answer, (priority, message, line)) = answered_as(Err(refused));
+        let (answer, said) = answered_as(Err(refused));
+        let (priority, message, line) = said.parts();
         assert_eq!(
             (answer, priority, message.name),
             (
@@ -344,7 +346,7 @@ mod tests {
         );
         let unreached = Error::Bus(connection::Error::Closed);
         assert_eq!(
-            answered_as(Err(unreached)).1.2,
+            answered_as(Err(unreached)).1.text,
             "the person's graphical session could not be asked to end, and its clients end with \
              the compositor: the session's bus could not be reached: the bus closed the connection"
         );
@@ -357,7 +359,7 @@ mod tests {
         // long they took.
         let left = |answer, connected, waited_us| match next(Some(answer), connected, 0, waited_us)
         {
-            Next::End(Some((priority, message, line))) => Some((priority, message.name, line)),
+            Next::End(Some(said)) => Some((said.priority, said.identity.name, said.text)),
             Next::End(None) | Next::Turn => None,
         };
         let said = |count: usize, took: i64| {
@@ -381,10 +383,10 @@ mod tests {
         assert_eq!(next(Some(Answer::Ending), 3, 1, bound - 1), Next::Turn);
         // At the bound: what was not waited out, by its message, with the
         // clients still there and the bound.
-        let Next::End(Some((priority, message, line))) = next(Some(Answer::Ending), 3, 1, bound)
-        else {
+        let Next::End(Some(ended)) = next(Some(Answer::Ending), 3, 1, bound) else {
             panic!("the wait ends at its bound");
         };
+        let (priority, message, line) = ended.parts();
         assert_eq!(
             (priority, message.name),
             (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.name)
@@ -393,9 +395,10 @@ mod tests {
             line.starts_with("1 of its 3 ") && line.contains(" 5 s "),
             "{line}"
         );
-        let Next::End(Some((priority, message, line))) = next(None, 3, 0, bound) else {
+        let Next::End(Some(ended)) = next(None, 3, 0, bound) else {
             panic!("the wait ends at its bound");
         };
+        let (priority, message, line) = ended.parts();
         assert_eq!(
             (priority, message.name),
             (Priority::Notice, COMPOSITOR_MANAGER_SILENT.name)
