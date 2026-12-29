@@ -1795,9 +1795,57 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "enable: a/b",
             "a cargo switch's feature is a letter, digit or _",
         ),
-        // A variable's name, of a Makefile, of configure's cache or of a
-        // CMake project, by its tool's grammar: make's and the shell's
-        // take no -, CMake's does.
+    ] {
+        let refused = switch(kind, written).expect_err(written);
+        assert_eq!(at(&refused, says), 1, "{written}");
+    }
+    // What each takes passes.
+    for (kind, written) in [
+        ("autotools:\n", "enable: c++\n      conditional: CXX"),
+        (
+            "autotools:\n",
+            "with: lg-page\n      value: \"12\"\n      output: LG_PAGE",
+        ),
+        // A project's own option: `b_lto` is the release's, `b_` the
+        // build system's (the owner's refusals, tested apart).
+        ("meson:\n", "enable: man"),
+        ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
+        (MAKE, "enable: ssl3-method"),
+        (CARGO, "enable: c-allocator"),
+        (KERNEL, "enable: DEBUG_INFO_BTF"),
+    ] {
+        switch(kind, written).expect(written);
+    }
+    makefile("variable: _ZSTD1\n      value: x").expect("a make variable");
+    switch(
+        "autotools:\n",
+        "variable: _cv\n      value: x\n      output: _cv",
+    )
+    .expect("a cache variable");
+}
+
+/// A variable's name, of a Makefile, of configure's cache or of a `CMake`
+/// project, is held to its own tool's grammar as the build is read: make's
+/// and the shell's take no `-`, `CMake`'s does (SPIRV-Tools'
+/// `SPIRV-Headers_SOURCE_DIR`), and what each takes passes. Its inputs:
+/// equivalence partitioning by kind and by the character one tool takes
+/// and another does not; what decides: GNU make's and the shell's
+/// variable names and `CMake`'s `-D<var>=<value>`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_variable_s_name_is_held_to_its_own_tool_s_grammar() {
+    let switch = |kind: &str, written: &str| {
+        build(&format!(
+            "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
+             M24.18}}\n"
+        ))
+    };
+    let variables = format!(
+        "makefile:\n{DIRECTORIES}  install:\n    targets: [install]\n    verified_in: [a:1]\n"
+    );
+    for (kind, written, says) in [
         (
             variables.as_str(),
             "variable: A-B\n      value: x",
@@ -1817,33 +1865,11 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(at(&refused, says), 1, "{written}");
     }
-    // What each takes passes.
-    for (kind, written) in [
-        ("autotools:\n", "enable: c++\n      conditional: CXX"),
-        (
-            "autotools:\n",
-            "with: lg-page\n      value: \"12\"\n      output: LG_PAGE",
-        ),
-        // A project's own option: `b_lto` is the release's, `b_` the
-        // build system's (the owner's refusals, tested apart).
-        ("meson:\n", "enable: man"),
-        ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
-        (
-            "cmake:\n",
-            "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
-        ),
-        (MAKE, "enable: ssl3-method"),
-        (CARGO, "enable: c-allocator"),
-        (KERNEL, "enable: DEBUG_INFO_BTF"),
-    ] {
-        switch(kind, written).expect(written);
-    }
-    makefile("variable: _ZSTD1\n      value: x").expect("a make variable");
     switch(
-        "autotools:\n",
-        "variable: _cv\n      value: x\n      output: _cv",
+        "cmake:\n",
+        "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
     )
-    .expect("a cache variable");
+    .expect("a cmake variable");
 }
 
 /// A Go build's switch names a tag or variable of Go's grammar alone: a
