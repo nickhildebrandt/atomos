@@ -16,8 +16,9 @@
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use atomos_monotonic::{Deadline, Monotonic};
 use atomos_syscall::usb::{self, Setup};
 use atomos_syscall_process::Errno;
 
@@ -116,10 +117,10 @@ fn soft_reset(
     timeout: Duration,
     mut asked: impl FnMut(u8, Duration) -> Result<(), Errno>,
 ) -> Result<(), Errno> {
-    let until = Instant::now() + timeout;
+    let deadline = Deadline::after(&Monotonic, timeout);
     match asked(usb::REQUEST_CLASS_OTHER, timeout) {
         Err(Errno::PIPE) => {
-            let left = until.saturating_duration_since(Instant::now());
+            let left = deadline.left();
             if left.is_zero() {
                 return Err(Errno::TIMEDOUT);
             }

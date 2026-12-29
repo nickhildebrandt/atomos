@@ -2,16 +2,17 @@
 
 //! Follows `calloop`: `src/sys.rs`; on atomos-syscall's epoll and timerfd
 //! rather than the polling crate, its one timer descriptor armed only when the
-//! end of a wait changes (measurement 0137).
+//! end of a wait changes (measurement 0137), its timers' deadlines read on the
+//! loop's one clock.
 //!
 //! The polling system: the loop's epoll instance, the timers it keeps, and
 //! the one timer descriptor every timed wait ends by.
 
-use std::cell::RefCell;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
 use atomos_syscall::time::{
     self, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
@@ -19,7 +20,7 @@ use atomos_syscall::time::{
 use atomos_syscall_process::Errno;
 
 use crate::Error;
-use crate::timer::TimerWheel;
+use crate::timer::Timers;
 use crate::token::Token;
 
 /// What a descriptor is waited for: something to read, room to write, both
@@ -126,14 +127,22 @@ const LOOK: Timespec = Timespec {
 /// whichever is more -- 50 µs at least, measured late by 53 to 72 µs at the
 /// median (measurement 0137) -- and a timer descriptor fires on time. It
 /// is armed only when the end of the wait changes.
+///
+/// Now is read on the loop's clock alone ([`Now`]): the machine's, or a
+/// test's ([`EventLoop::on`](crate::EventLoop::on)). A timer is due when
+/// that clock reaches its deadline, and a wait is armed for what that clock
+/// says is left of it, in real time; on a test's clock a timer fires once
+/// the test has moved the clock past it, at the next dispatch, however
+/// little real time passed.
 pub struct Poll {
     /// The epoll instance, shared with every [`Generic`](crate::Generic)
     /// registered in it, so that one dropped still in it leaves it.
     epoll: Rc<OwnedFd>,
     /// The events of the last wait, and room for the next's.
     events: Events,
-    /// The deadlines of the timers registered.
-    timers: Rc<RefCell<TimerWheel>>,
+    /// The deadlines of the timers registered, and the clock they and
+    /// every wait are reckoned on.
+    timers: Rc<Timers>,
     /// The timer descriptor, in the epoll set as [`CLOCK`].
     clock: OwnedFd,
     /// The moment `clock` is armed for, until it fires.
@@ -144,21 +153,28 @@ impl std::fmt::Debug for Poll {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Poll")
-            .field("timers", &self.timers.borrow().len())
+            .field("timers", &self.timers.deadlines().borrow().len())
             .field("armed", &self.armed.is_some())
             .finish_non_exhaustive()
     }
 }
 
 impl Poll {
-    /// A polling system of a new epoll instance and timer descriptor.
+    /// A polling system of a new epoll instance and timer descriptor, on
+    /// the machine's clock.
     pub(crate) fn new() -> Result<Self, Error> {
+        Self::on(Box::new(Monotonic))
+    }
+
+    /// A polling system of a new epoll instance and timer descriptor, its
+    /// timers and waits reckoned on `clock`.
+    pub(crate) fn on(clock: Box<dyn Now>) -> Result<Self, Error> {
         let epoll = epoll::create().map_err(Error::kernel("epoll_create1"))?;
-        let clock = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK)
+        let descriptor = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK)
             .map_err(Error::kernel("timerfd_create"))?;
         epoll::add(
             &epoll,
-            &clock,
+            &descriptor,
             Event {
                 flags: EventFlags::IN,
                 data: CLOCK,
@@ -168,8 +184,8 @@ impl Poll {
         Ok(Self {
             epoll: Rc::new(epoll),
             events: Events::with_capacity(EVENTS_A_WAIT),
-            timers: Rc::new(RefCell::new(TimerWheel::default())),
-            clock,
+            timers: Rc::new(Timers::new(clock)),
+            clock: descriptor,
             armed: None,
         })
     }
@@ -179,8 +195,8 @@ impl Poll {
         &self.epoll
     }
 
-    /// The deadlines of the timers, for a timer to keep its own in.
-    pub(crate) fn timers(&self) -> &Rc<RefCell<TimerWheel>> {
+    /// The timers, for a timer to keep its deadline in.
+    pub(crate) fn timers(&self) -> &Rc<Timers> {
         &self.timers
     }
 
@@ -193,6 +209,18 @@ impl Poll {
         interest: Interest,
     ) -> Result<(), Errno> {
         epoll::add(&*self.epoll, file, Self::watched(token, interest))
+    }
+
+    /// `file` watched for `interest`, level-triggered, this loop woken alone
+    /// among the loops that wait on its file (`EPOLLEXCLUSIVE`): its events
+    /// numbered `token`.
+    pub(crate) fn add_exclusive(
+        &self,
+        file: impl AsFd,
+        token: Token,
+        interest: Interest,
+    ) -> Result<(), Errno> {
+        epoll::add(&*self.epoll, file, Self::watched_alone(token, interest))
     }
 
     /// The number `file`'s events carry changed to `token`, and what it is
@@ -226,8 +254,8 @@ impl Poll {
         ready: &mut Vec<(Token, Readiness)>,
     ) -> Result<(), Error> {
         ready.clear();
-        let now = Instant::now();
-        let due = self.timers.borrow().next_deadline();
+        let now = self.timers.now();
+        let due = self.timers.deadlines().borrow().next_deadline();
         // A timeout past what an `Instant` holds is none.
         let until = timeout.and_then(|timeout| now.checked_add(timeout));
         let end = match (until, due) {
@@ -251,10 +279,10 @@ impl Poll {
         // The timeout is held before a timer fires: one that came due only
         // past it -- the process stopped past it, say -- is told at the
         // next wait, as one due after a wait that ended at its timeout.
-        let now = Instant::now();
+        let now = self.timers.now();
         let by = until.map_or(now, |until| until.min(now));
-        let mut timers = self.timers.borrow_mut();
-        while let Some(token) = timers.next_expired(by) {
+        let mut deadlines = self.timers.deadlines().borrow_mut();
+        while let Some((_, token)) = deadlines.take_due(by) {
             ready.push((token, Readiness::EMPTY));
         }
         Ok(())
@@ -285,6 +313,15 @@ impl Poll {
     pub(crate) fn watched(token: Token, interest: Interest) -> Event {
         Event {
             flags: interest.flags(),
+            data: token.data(),
+        }
+    }
+
+    /// What a descriptor woken alone among the loops that wait on its file
+    /// is registered with.
+    pub(crate) fn watched_alone(token: Token, interest: Interest) -> Event {
+        Event {
+            flags: interest.flags() | EventFlags::EXCLUSIVE,
             data: token.data(),
         }
     }
@@ -326,7 +363,10 @@ mod tests {
         let timer = Token::first(2, 0);
         poll.add(&reader, descriptor, Interest::READ)
             .expect("watched");
-        poll.timers().borrow_mut().insert(Instant::now(), timer);
+        poll.timers()
+            .deadlines()
+            .borrow_mut()
+            .insert(Instant::now(), timer);
         writer.write_all(b"x").expect("written");
         let mut ready = vec![(Token::first(9, 9), Readiness::EMPTY)];
         poll.wait(None, &mut ready).expect("waited");
@@ -355,6 +395,7 @@ mod tests {
         // there, with the timer's token, and fails.
         let unreached = Instant::now() + Timeout::Answer.duration();
         poll.timers()
+            .deadlines()
             .borrow_mut()
             .insert(unreached, Token::first(1, 0));
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
@@ -366,6 +407,7 @@ mod tests {
         // the timer descriptor fired, and was read.
         let deadline = Instant::now() + Duration::from_millis(500);
         poll.timers()
+            .deadlines()
             .borrow_mut()
             .insert(deadline, Token::first(3, 0));
         poll.wait(None, &mut ready).expect("waited");
@@ -374,6 +416,7 @@ mod tests {
         assert_eq!(poll.armed, None);
         // A timeout longer than an `Instant` holds waits for the deadline.
         poll.timers()
+            .deadlines()
             .borrow_mut()
             .insert(Instant::now(), Token::first(2, 0));
         poll.wait(Some(Duration::MAX), &mut ready).expect("waited");

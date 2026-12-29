@@ -875,6 +875,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
 | [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
 | [`holding-again`](#holding-again) | every program | Connections are held again |
+| [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
 
@@ -11315,6 +11316,18 @@ The program held a connection after a run of connections it closed as they came,
 ### What to do
 
 Nothing.
+
+## connection-severed
+
+**Connections were severed for a failure.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=071b53b9ffa67d954ec21f207a083236`
+
+### What it says
+
+A thread of the program's server ended connections because a step of theirs failed: the kernel could not name their peer, their TLS session could not be begun or its handshake failed, reading or sending failed, the thread's event loop could not watch them, their sending could not be shut, or they hung up while they waited for memory. The entry names the cause, the error the kernel or TLS answered, and how many connections the thread severed for it so far; a cause is said at its first, second, fourth and eighth connection and on. Peers that go away mid-request are common on any network and end here too.
+
+### What to do
+
+A few are the network's and need nothing. Many of one cause point at it: handshakes that fail for clients that offer no protocol or cipher the server allows, reads and sends that fail for a network that drops connections, connections that wait for memory for a server whose buffers are too few for its load. The server's counts by cause say which.
 
 ## gstreamer-not-started
 

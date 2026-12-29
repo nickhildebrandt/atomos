@@ -1524,7 +1524,7 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
         engine.send(&engine_reply(&[named(tick)]), Vec::new());
         assert!(engine.flush().expect("sent"));
         around.ran(&mut fake, 1);
-        around.heard.passed += Duration::from_millis(10);
+        around.heard.clock.advance(Duration::from_millis(10));
     }
     let causes = |model: &Model| -> usize {
         model
@@ -1555,7 +1555,7 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
             })
     };
     assert_eq!(name_of(&around.model).as_deref(), Some("name 900"));
-    around.heard.passed += PACE;
+    around.heard.clock.advance(PACE);
     around.ran(&mut fake, 1);
     assert_eq!(
         name_of(&around.model),

@@ -846,6 +846,9 @@ atomos-escl = { path = "../crates/atomos-escl" }
 # The event loop's state machine driven by a sequence of operations
 # (`drive_event_loop`, decision 0149 as amended 2026-12-26).
 atomos-event-loop = { path = "../crates/atomos-event-loop" }
+# The clock the driven loop's timers are reckoned on, which the case moves
+# (`drive_event_loop`, decision 0149 as amended 2026-12-29).
+atomos-monotonic = { path = "../crates/atomos-monotonic" }
 # A multicast DNS answer as the scan service's browse reads it
 # (`read_mdns_message`, decision 0224).
 atomos-mdns = { path = "../crates/atomos-mdns" }

@@ -50,10 +50,11 @@
 //! `org.freedesktop.DBus.Error.Spawn.Failed` for every other, the end
 //! named in the text.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
@@ -61,6 +62,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ErrorName;
 use atomos_dbus::service::{self, Activation};
 use atomos_dbus::specified::{BUS, SERVICE_UNKNOWN, SPAWN_FAILED, TIMED_OUT};
+use atomos_monotonic::{Monotonic, Now};
 use atomos_namespace::ReverseDomainName;
 use atomos_systemd_client::Answer;
 use atomos_systemd_client::manager::{self, Job, JobRemoved, Mode};
@@ -348,10 +350,10 @@ impl Starts {
     /// over. The manager gone from the bus is waited for from then on
     /// ([`Starts::expire`]), and followed to its new name where it comes
     /// back.
-    fn heard(&mut self, message: &Message) -> Vec<Outcome> {
+    fn heard(&mut self, message: &Message, now: Instant) -> Vec<Outcome> {
         if let Some(owner) = manager::owner_now(message) {
             if owner.is_empty() {
-                self.awaited.get_or_insert_with(|| Instant::now() + RETURN);
+                self.awaited.get_or_insert(now + RETURN);
             } else {
                 self.owner = owner;
                 self.awaited = None;
@@ -440,10 +442,11 @@ impl Starts {
     }
 }
 
-/// The system's manager, as the launcher asks it.
+/// The system's manager, as the launcher asks it: its connection shared
+/// with the source the launcher's loop waits on it by.
 #[derive(Debug)]
 struct Manager {
-    connection: Connection,
+    connection: Rc<RefCell<Connection>>,
     starts: Starts,
 }
 
@@ -460,7 +463,7 @@ impl Manager {
         let owner = manager::owner()?.on(&mut connection, left())?;
         manager::subscribe()?.on(&mut connection, left())?;
         Ok(Self {
-            connection,
+            connection: Rc::new(RefCell::new(connection)),
             starts: Starts::new(owner.to_string()),
         })
     }
@@ -478,27 +481,44 @@ pub struct Activator {
     backing_off: Option<(Instant, String)>,
     /// What came of starts, not yet handed on.
     outcomes: VecDeque<Outcome>,
+    /// The clock its waits are reckoned on: the machine's, or a test's.
+    clock: Rc<dyn Now>,
 }
 
 impl Activator {
-    /// An activator that asks the manager on the bus at `address`.
+    /// An activator that asks the manager on the bus at `address`, on the
+    /// machine's clock.
     #[must_use]
-    pub const fn new(address: String) -> Self {
+    pub fn new(address: String) -> Self {
+        Self::on(address, Rc::new(Monotonic))
+    }
+
+    /// An activator that asks the manager on the bus at `address`, its
+    /// waits reckoned on `clock`.
+    #[must_use]
+    pub fn on(address: String, clock: Rc<dyn Now>) -> Self {
         Self {
             address,
             manager: None,
             backing_off: None,
             outcomes: VecDeque::new(),
+            clock,
         }
     }
 
-    /// The descriptor to wait on for the manager's answers, while it is
-    /// asked something.
+    /// Now, on its clock: what [`Activator::timeout`] is asked at.
     #[must_use]
-    pub fn descriptor(&self) -> Option<BorrowedFd<'_>> {
-        self.manager
-            .as_ref()
-            .map(|manager| manager.connection.as_fd())
+    pub fn now(&self) -> Instant {
+        self.clock.now()
+    }
+
+    /// The connection the manager's answers come on, while it is asked
+    /// something: what the launcher's loop waits on, as a source
+    /// (`atomos_dbus::waiting::Source`) that is dispatched at once while
+    /// it holds an answer read with another.
+    #[must_use]
+    pub fn connection(&self) -> Option<&Rc<RefCell<Connection>>> {
+        self.manager.as_ref().map(|manager| &manager.connection)
     }
 
     /// How long from `now` the launcher's loop may wait before it looks at
@@ -519,7 +539,25 @@ impl Activator {
             || self
                 .manager
                 .as_ref()
-                .is_some_and(|manager| manager.connection.pending())
+                .is_some_and(|manager| manager.connection.borrow().pending())
+    }
+
+    /// The manager's answers cannot be waited for, as `said` says: its
+    /// connection given up, and every start under way failed, as where
+    /// the connection failed; it is made again for the next.
+    pub fn give_up(&mut self, said: &str) {
+        if let Some(manager) = self.manager.take() {
+            self.given_up(manager, said);
+        }
+    }
+
+    /// `manager`'s connection given up, for the reason `said`: every start
+    /// under way failed with it.
+    fn given_up(&mut self, mut manager: Manager, said: &str) {
+        let lost = manager
+            .starts
+            .lost(&format!("the system bus failed: {said}"));
+        self.outcomes.extend(lost);
     }
 
     /// `name` to be started by `unit`: `StartUnit` sent, its answer and its
@@ -530,7 +568,7 @@ impl Activator {
             name: name.to_owned(),
             unit: unit.to_owned(),
         };
-        let now = Instant::now();
+        let now = self.clock.now();
         if let Some((until, why)) = &self.backing_off {
             if now < *until {
                 let text = format!(
@@ -559,7 +597,7 @@ impl Activator {
         };
         let sent = manager::start_unit(unit, Mode::Replace).and_then(|call| {
             let (message, answer) = call.into_parts();
-            let serial = manager.connection.send(&message, REACH)?;
+            let serial = manager.connection.borrow_mut().send(&message, REACH)?;
             Ok((serial, answer))
         });
         match sent {
@@ -573,10 +611,7 @@ impl Activator {
                 self.outcomes
                     .push_back(starting.failed(SPAWN_FAILED, &text));
                 // The connection given up, with every start under way.
-                let lost = manager
-                    .starts
-                    .lost(&format!("the system bus failed: {said}"));
-                self.outcomes.extend(lost);
+                self.given_up(manager, &said);
             }
         }
     }
@@ -587,9 +622,10 @@ impl Activator {
     /// manager gone from the bus for [`RETURN`].
     pub fn outcomes(&mut self) -> Vec<Outcome> {
         while let Some(mut manager) = self.manager.take() {
-            match manager.connection.receive(Duration::ZERO) {
+            let received = manager.connection.borrow_mut().receive(Duration::ZERO);
+            match received {
                 Ok(Some(message)) => {
-                    let heard = manager.starts.heard(&message);
+                    let heard = manager.starts.heard(&message, self.clock.now());
                     self.outcomes.extend(heard);
                     self.manager = Some(manager);
                 }
@@ -598,17 +634,12 @@ impl Activator {
                     break;
                 }
                 // The connection given up, with every start under way.
-                Err(error) => {
-                    let said = atomos_error::said(&error);
-                    let lost = manager
-                        .starts
-                        .lost(&format!("the system bus failed: {said}"));
-                    self.outcomes.extend(lost);
-                }
+                Err(error) => self.given_up(manager, &atomos_error::said(&error)),
             }
         }
+        let now = self.clock.now();
         if let Some(manager) = self.manager.as_mut() {
-            let expired = manager.starts.expire(Instant::now());
+            let expired = manager.starts.expire(now);
             self.outcomes.extend(expired);
         }
         self.outcomes.drain(..).collect()
@@ -616,19 +647,24 @@ impl Activator {
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::launcher) mod tests {
     use std::num::NonZeroU32;
     use std::path::Path;
-    use std::time::Instant;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::service;
     use atomos_dbus::specified::{ACCESS_DENIED, BUS, BUS_PATH, SPAWN_FAILED, TIMED_OUT};
     use atomos_dbus::value::Value;
+    use atomos_dbus::waiting::Source;
+    use atomos_event_loop::{EventLoop, PostAction};
+    use atomos_monotonic::{Moved, Now};
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_systemd_client::manager::{self, Mode};
     use atomos_testkit::bus::{Client, Scripted};
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Activator, Failure, Outcome, RETURN, Starting, Starts, compiled};
     use crate::broker::Failed;
@@ -805,7 +841,7 @@ mod tests {
         assert!(!activator.pending());
         activator.start("org.example.A", "a@1000.service");
         assert!(activator.pending(), "the failure is to be handled at once");
-        assert!(activator.descriptor().is_none(), "no connection kept");
+        assert!(activator.connection().is_none(), "no connection kept");
         activator.start("org.example.B", "b@1000.service");
         let outcomes = activator.outcomes();
         let texts: Vec<(&str, &str)> = outcomes
@@ -853,7 +889,7 @@ mod tests {
     /// [`super::Manager::reached`] reaches it: each match added, its owner
     /// said as [`MANAGER`], its signals subscribed to. The `StartUnit` that
     /// comes next, read.
-    fn reached(client: &mut Client) -> Message {
+    pub(in crate::launcher) fn reached(client: &mut Client) -> Message {
         client.authenticate(true);
         client.welcome();
         for member in ["AddMatch", "AddMatch", "GetNameOwner", "Subscribe"] {
@@ -884,10 +920,10 @@ mod tests {
         });
         let mut activator = Activator::new(bus.address().to_owned());
         activator.start("org.example.A", "a@1000.service");
-        assert!(activator.descriptor().is_some(), "the manager is kept");
+        assert!(activator.connection().is_some(), "the manager is kept");
         bus.ended();
         activator.start("org.example.B", "b@1000.service");
-        assert!(activator.descriptor().is_none(), "the manager is given up");
+        assert!(activator.connection().is_none(), "the manager is given up");
         let outcomes = activator.outcomes();
         assert_eq!(
             said(outcomes.clone()),
@@ -925,7 +961,152 @@ mod tests {
                     && failure.error == Failed::Coined(SPAWN_FAILED)
                     && failure.text.starts_with("the system bus failed: ")
         ));
-        assert!(activator.descriptor().is_none(), "the manager is given up");
+        assert!(activator.connection().is_none(), "the manager is given up");
+    }
+
+    /// Verifies: REQ-BUS-157. Technique: boundary, the activator's clock
+    /// moved to [`RETURN`] after the manager left. Oracle: the outcome, and
+    /// the wait the launcher is told.
+    ///
+    /// A manager gone from the bus is waited for on the activator's clock:
+    /// a test's, which stands still, tells a wait of exactly [`RETURN`];
+    /// moved by it, every start under way fails, with no real wait.
+    #[test]
+    fn a_manager_gone_is_waited_for_on_the_activator_s_clock() {
+        let bus = Scripted::serve(|client| {
+            let _start = reached(client);
+            client.send(&moved(MANAGER, ""));
+            // Held open until the activator is done with it.
+            let _closed = client.read_some();
+        });
+        let clock = Rc::new(Moved::new());
+        let mut activator =
+            Activator::on(bus.address().to_owned(), Rc::clone(&clock) as Rc<dyn Now>);
+        activator.start("org.example.G", "g@1000.service");
+        let kept = Rc::clone(activator.connection().expect("the manager is kept"));
+        let mut event_loop = EventLoop::<bool>::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                Source::new(kept).expect("a source"),
+                |(), came: &mut bool| {
+                    *came = true;
+                    PostAction::Continue
+                },
+            )
+            .expect("inserted");
+        while activator.timeout(activator.now()).is_none() {
+            let mut came = false;
+            event_loop
+                .dispatch(Some(Timeout::Answer.duration()), &mut came)
+                .expect("a turn");
+            assert!(came, "the manager said nothing more");
+            assert_eq!(activator.outcomes(), Vec::<Outcome>::new());
+        }
+        assert_eq!(activator.timeout(activator.now()), Some(RETURN));
+        clock.advance(RETURN);
+        assert_eq!(activator.timeout(activator.now()), Some(Duration::ZERO));
+        assert!(matches!(
+            &activator.outcomes()[..],
+            [Outcome::Failed { name, failure }]
+                if name == "org.example.G"
+                    && failure.text.starts_with("the system's manager left the system bus")
+        ));
+        drop(event_loop);
+        drop(activator);
+        bus.ended();
+    }
+
+    /// Verifies: REQ-BUS-157. Technique: state-transition -- a start
+    /// asked, its job queued, its job's end. Oracle: the outcome; the
+    /// starts' wait.
+    ///
+    /// The manager's answer and its job's end come on the connection the
+    /// activator keeps, which a source of the launcher's loop waits on:
+    /// read, they are the start's outcome, and nothing is left to handle
+    /// or to wait for.
+    #[test]
+    fn a_start_s_answer_and_its_job_s_end_are_read_from_the_kept_connection() {
+        let bus = Scripted::serve(|client| {
+            let start = reached(client);
+            client.send(&queued(&start, MANAGER, 7));
+            client.send(&removed(MANAGER, 7, "a@1000.service", "done"));
+            // Held open until the activator is done with it.
+            let _closed = client.read_some();
+        });
+        let mut activator = Activator::new(bus.address().to_owned());
+        activator.start("org.example.A", "a@1000.service");
+        assert_eq!(
+            activator.timeout(Instant::now()),
+            None,
+            "the manager is there"
+        );
+        let kept = Rc::clone(activator.connection().expect("the manager is kept"));
+        let mut event_loop = EventLoop::<bool>::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                Source::new(kept).expect("a source"),
+                |(), came: &mut bool| {
+                    *came = true;
+                    PostAction::Continue
+                },
+            )
+            .expect("inserted");
+        let mut outcomes = Vec::new();
+        while outcomes.is_empty() {
+            let mut came = false;
+            event_loop
+                .dispatch(Some(Timeout::Answer.duration()), &mut came)
+                .expect("a turn");
+            assert!(came, "the manager said nothing more");
+            outcomes = activator.outcomes();
+        }
+        assert_eq!(
+            outcomes,
+            [Outcome::Started {
+                name: "org.example.A".to_owned(),
+                unit: "a@1000.service".to_owned(),
+            }]
+        );
+        assert!(!activator.pending());
+        drop(event_loop);
+        drop(activator);
+        bus.ended();
+    }
+
+    /// Verifies: REQ-BUS-157. Technique: fault-injection, the manager's
+    /// answers made unwaitable under a start. Oracle: the outcomes' errors
+    /// and texts.
+    ///
+    /// A manager whose answers the launcher's loop cannot wait for -- its
+    /// source could not be made -- is given up as a connection that failed
+    /// is: every start under way failed and said, and the next start
+    /// reaches the manager anew; with none, nothing is given up.
+    #[test]
+    fn a_manager_whose_answers_cannot_be_waited_for_is_given_up_with_its_starts() {
+        let mut activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        activator.give_up("nothing reached");
+        assert_eq!(activator.outcomes(), Vec::<Outcome>::new());
+        let bus = Scripted::serve(|client| {
+            reached(client);
+        });
+        let mut activator = Activator::new(bus.address().to_owned());
+        activator.start("org.example.A", "a@1000.service");
+        assert!(activator.connection().is_some(), "the manager is kept");
+        activator.give_up("its answers cannot be waited for");
+        assert!(activator.connection().is_none(), "the manager is given up");
+        assert!(activator.pending(), "the failure is to be handled at once");
+        assert!(matches!(
+            &activator.outcomes()[..],
+            [Outcome::Failed { name, failure }]
+                if name == "org.example.A"
+                    && failure.error == Failed::Coined(SPAWN_FAILED)
+                    && failure.text
+                        == "the system bus failed: its answers cannot be waited for while \
+                            a@1000.service was started for org.example.A"
+        ));
+        bus.ended();
     }
 
     /// `unit` asked of the manager for `name` as the call `serial`: the
@@ -1023,20 +1204,26 @@ mod tests {
         let first = ask(&mut starts, "org.example.Miner", "miner@1000.service", 3);
         let second = ask(&mut starts, "org.example.Control", "miner@1000.service", 4);
         assert_eq!(
-            starts.heard(&queued(&first, MANAGER, 7)),
+            starts.heard(&queued(&first, MANAGER, 7), Instant::now()),
             Vec::<Outcome>::new()
         );
         assert_eq!(
-            starts.heard(&queued(&second, MANAGER, 7)),
+            starts.heard(&queued(&second, MANAGER, 7), Instant::now()),
             Vec::<Outcome>::new()
         );
         // Not the manager's: passed over.
         assert_eq!(
-            starts.heard(&removed(":1.9", 7, "miner@1000.service", "failed")),
+            starts.heard(
+                &removed(":1.9", 7, "miner@1000.service", "failed"),
+                Instant::now()
+            ),
             Vec::<Outcome>::new()
         );
         assert_eq!(
-            said(starts.heard(&removed(MANAGER, 7, "miner@1000.service", "failed"))),
+            said(starts.heard(
+                &removed(MANAGER, 7, "miner@1000.service", "failed"),
+                Instant::now()
+            )),
             [
                 (
                     "org.example.Miner".to_owned(),
@@ -1058,11 +1245,14 @@ mod tests {
         ] {
             let call = ask(&mut starts, "org.example.A", "a@1000.service", number);
             assert_eq!(
-                starts.heard(&queued(&call, MANAGER, number)),
+                starts.heard(&queued(&call, MANAGER, number), Instant::now()),
                 Vec::<Outcome>::new()
             );
             assert_eq!(
-                said(starts.heard(&removed(MANAGER, number, "a@1000.service", result))),
+                said(starts.heard(
+                    &removed(MANAGER, number, "a@1000.service", result),
+                    Instant::now()
+                )),
                 [(
                     "org.example.A".to_owned(),
                     error.map(|error| error.word().to_owned())
@@ -1084,21 +1274,27 @@ mod tests {
         // answer by another, passed over.
         let call = ask(&mut starts, "org.example.B", "b@1000.service", 12);
         assert_eq!(
-            starts.heard(&refused(
-                &call,
-                ":1.9",
-                atomos_namespace::name!("Test", "Error"),
-                "not yours"
-            )),
+            starts.heard(
+                &refused(
+                    &call,
+                    ":1.9",
+                    atomos_namespace::name!("Test", "Error"),
+                    "not yours"
+                ),
+                Instant::now()
+            ),
             Vec::<Outcome>::new()
         );
         assert_eq!(
-            said(starts.heard(&refused(
-                &call,
-                "org.freedesktop.DBus",
-                ACCESS_DENIED,
-                "the policy refuses it"
-            ))),
+            said(starts.heard(
+                &refused(
+                    &call,
+                    "org.freedesktop.DBus",
+                    ACCESS_DENIED,
+                    "the policy refuses it"
+                ),
+                Instant::now()
+            )),
             [(
                 "org.example.B".to_owned(),
                 Some("org.freedesktop.DBus.Error.AccessDenied".to_owned())
@@ -1106,15 +1302,18 @@ mod tests {
         );
         let call = ask(&mut starts, "org.example.C", "c@1000.service", 13);
         assert_eq!(
-            said(starts.heard(&refused(
-                &call,
-                MANAGER,
-                ReverseDomainName::standard(
-                    Standard::FreeDesktop,
-                    "org.freedesktop.systemd1.NoSuchUnit"
+            said(starts.heard(
+                &refused(
+                    &call,
+                    MANAGER,
+                    ReverseDomainName::standard(
+                        Standard::FreeDesktop,
+                        "org.freedesktop.systemd1.NoSuchUnit"
+                    ),
+                    "Unit c@1000.service not found."
                 ),
-                "Unit c@1000.service not found."
-            ))),
+                Instant::now()
+            )),
             [(
                 "org.example.C".to_owned(),
                 Some("org.freedesktop.systemd1.NoSuchUnit".to_owned())
@@ -1126,7 +1325,7 @@ mod tests {
             .and_then(|reply| reply.with_sender(MANAGER))
             .expect("a reply");
         assert!(matches!(
-            &starts.heard(&jobless)[..],
+            &starts.heard(&jobless, Instant::now())[..],
             [Outcome::Failed { name, failure }]
                 if name == "org.example.G"
                     && failure.error == Failed::Coined(SPAWN_FAILED)
@@ -1150,28 +1349,40 @@ mod tests {
         assert_eq!(starts.timeout(Instant::now()), None);
         let call = ask(&mut starts, "org.example.D", "d@1000.service", 14);
         assert_eq!(
-            starts.heard(&queued(&call, MANAGER, 14)),
+            starts.heard(&queued(&call, MANAGER, 14), Instant::now()),
             Vec::<Outcome>::new()
         );
         // Executed anew: gone, its starts kept and waited with; then back
         // under a new name, its jobs ending from it.
         let left = Instant::now();
-        assert_eq!(starts.heard(&moved(MANAGER, "")), Vec::<Outcome>::new());
+        assert_eq!(
+            starts.heard(&moved(MANAGER, ""), Instant::now()),
+            Vec::<Outcome>::new()
+        );
         assert!(
             starts
                 .timeout(Instant::now())
                 .is_some_and(|timeout| timeout <= RETURN && !timeout.is_zero())
         );
         assert_eq!(starts.expire(left), Vec::<Outcome>::new());
-        assert_eq!(starts.heard(&moved("", ":1.6")), Vec::<Outcome>::new());
+        assert_eq!(
+            starts.heard(&moved("", ":1.6"), Instant::now()),
+            Vec::<Outcome>::new()
+        );
         assert_eq!(starts.timeout(left), None);
         assert_eq!(starts.expire(left + RETURN), Vec::<Outcome>::new());
         assert_eq!(
-            starts.heard(&removed(MANAGER, 14, "d@1000.service", "done")),
+            starts.heard(
+                &removed(MANAGER, 14, "d@1000.service", "done"),
+                Instant::now()
+            ),
             Vec::<Outcome>::new()
         );
         assert_eq!(
-            said(starts.heard(&removed(":1.6", 14, "d@1000.service", "done"))),
+            said(starts.heard(
+                &removed(":1.6", 14, "d@1000.service", "done"),
+                Instant::now()
+            )),
             [("org.example.D".to_owned(), None)]
         );
         // Gone for longer: every start under way failed, asked or queued,
@@ -1179,10 +1390,13 @@ mod tests {
         let asked = ask(&mut starts, "org.example.E", "e@1000.service", 15);
         let call = ask(&mut starts, "org.example.F", "f@1000.service", 16);
         assert_eq!(
-            starts.heard(&queued(&call, ":1.6", 16)),
+            starts.heard(&queued(&call, ":1.6", 16), Instant::now()),
             Vec::<Outcome>::new()
         );
-        assert_eq!(starts.heard(&moved(":1.6", "")), Vec::<Outcome>::new());
+        assert_eq!(
+            starts.heard(&moved(":1.6", ""), Instant::now()),
+            Vec::<Outcome>::new()
+        );
         let gone = starts.expire(Instant::now() + RETURN);
         assert_eq!(
             said(gone.clone()),
@@ -1212,7 +1426,7 @@ mod tests {
         // Nothing left to end: an answer or an end that comes late is
         // passed over.
         assert_eq!(
-            starts.heard(&queued(&asked, ":1.6", 15)),
+            starts.heard(&queued(&asked, ":1.6", 15), Instant::now()),
             Vec::<Outcome>::new()
         );
         assert_eq!(starts.lost("x"), Vec::<Outcome>::new());

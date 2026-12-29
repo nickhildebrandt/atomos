@@ -12,7 +12,11 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 [decision 0381](0381-atomos-reactor-the-one-i-o-engine.md) (2026-12-25:
 the loop is atomos-reactor's too, given a `Duplex` source and a vacant
 place taken from a list); block
-filewatch, 2026-12-27 (the file system watched)
+filewatch, 2026-12-27 (the file system watched); block oneserving,
+2026-12-29 (one kind of source for a descriptor: the `Duplex` source made
+`Generic`'s holder's end); block oneserving, 2026-12-29 (one store of
+deadlines, and now read on one clock;
+[measurement 0524](../measurements/0524-the-one-store-of-deadlines.md))
 
 ## Context
 
@@ -417,3 +421,95 @@ on its `EventSource` (the coordinator, 2026-12-27): each watch says its
 failure as its own error type, is told what its descriptor was ready for,
 and the mount table is a `Generic` made by `Generic::hang_up`
 (`Interest::HANG_UP`).
+
+## Amendment of 2026-12-29: a source asked before each wait
+
+calloop's `before_sleep`, the one of its extra lifecycle events atomos
+takes (block oneserving, taking in dbuswaiting; decision 0150's amendment
+of the same day). A reader may hold events no descriptor tells -- a D-Bus
+connection that read a whole message with the answer it waited for --, and
+a loop that waited on the descriptor would sleep over them.
+`EventSource::before_sleep` answers whether the source holds such events;
+the loop asks it only of a source whose `ASKED_BEFORE_SLEEP` says so
+(calloop's `NEEDS_EXTRA_LIFECYCLE_EVENTS`), so that a loop of many sources
+pays a call for the few, and none for the rest. Where one holds, the
+dispatch's wait only looks, so that the other sources' readiness comes in
+the same turn, and the source is handed its events first, once, readable,
+by the token of its first part -- together with what the wait found that
+part ready for -- where calloop's source names a readiness and a token:
+the loop knows the first part's token of every registration, so a source
+need not keep the token, which changes at each registration, to name it. A
+failure
+to ask a source (its state borrowed) ends the dispatch before its wait, and
+the loop, as every other failure of a dispatch does.
+
+## Amendment of 2026-12-29: one kind of source for a descriptor
+
+The coordinator's ruling on block oneserving (D-20261226-2153, item 3:
+"the event loop has one kind of source: `Generic` with `Interest`
+{readable, writable}") ends the second kind the amendment of 2026-12-25
+gave the reactor:
+
+- **`Duplex` and `DuplexSource` are gone.** What they did that `Generic`
+  did not -- a holder that reads and writes the descriptor and changes
+  what it is watched for at once, outside any dispatch, with no
+  registration again -- is `Generic`'s holder's end, `Watching`, made by
+  `Generic::watching` for a source whose descriptor is shared
+  (`Rc<OwnedFd>`). It and the source share one interest and one
+  registration: `set_interest` still takes effect at the next
+  registration, `Watching::watch` at once where the source is in the
+  set, and either way the other sees it. A source paused or dropped
+  leaves the set though its holder keeps the descriptor open, and the
+  holder's changes are then recorded for its next registration.
+- **A descriptor many loops wait on wakes one of them**:
+  `Generic::exclusive` registers it with `EPOLLEXCLUSIVE`, which the
+  kernel lets no `EPOLL_CTL_MOD` change, so a change of interest or a
+  registration again makes the watch anew (delete and add). Its first
+  user is a listening socket every thread of atomos-reactor waits on
+  (decision 0381, as amended 2026-12-29).
+
+## Amendment of 2026-12-29: one store of deadlines, and now read on one clock
+
+The architecture review found the loop's heap re-arming a periodic timer
+through a cancellation that passed over every timer (archreview-r88: 3,262
+ns a firing beside 10,000 timers, calloop's 86), and atomos-reactor
+keeping its connections' deadlines in a timing wheel of its own; the
+coordinator ruled one store, chosen by measurement (block oneserving).
+
+- **One store, `Deadlines<T>`**, public in this crate: an indexed heap of
+  four children a node, each entry's deadline an exact `Instant`, handed
+  out by `take_due` in the order of deadline and then insertion,
+  inserted, cancelled by its `DeadlineKey` and its earliest taken out in
+  time logarithmic in the entries held. It reads no clock: its holder
+  hands it now. The loop's timers and each reactor thread's connection
+  deadlines are kept in it; the reactor's wheel is deleted. Measured at
+  10, 1,000, 10,000 and 100,000 entries (measurement 0524): at 10,000 it
+  cancels in 17 ns and re-arms in 29 where the heap as it was took 29,425
+  and 19,611, and a periodic timer's firing through the loop beside 10,000
+  others takes 136 ns. The wheel was faster at a thousand entries and
+  more, but its millisecond tick hands a deadline out up to a millisecond
+  late, those of one tick together, and woke the loop 2.4 times a firing
+  with 10 entries, at slot boundaries where nothing was due: it cannot
+  keep §4's timer descriptor's precision or REQ-SERVING-9's order, and a
+  wheel made exact does more in every operation than the one measured.
+  Four children rather than two cancelled and re-armed faster in every
+  run, by 4 to 45 % -- what a server does at every request -- and fired
+  faster in the quietest run, slower in a loaded one; a heap that leaves
+  cancelled entries in place
+  fired faster below 100,000 but rebuilds itself whole once they
+  outnumber the live ones, a pause a store of only logarithmic operations
+  has not. "A timer leaves the heap when it is dropped or registered
+  again" (§4) holds of the store; a timer's re-arming is an insertion of
+  its own, ordered after those before it.
+- **The loop reads now on one clock** (§5d rule 28), `atomos_monotonic`'s
+  `Now`: the machine's by `EventLoop::new`, a test's by `EventLoop::on`.
+  A timer's deadline is reckoned on it at its first registration (a
+  `Timer::from_duration`'s delay from then), its next from it at its
+  firing, and every wait's end; on a test's clock a timer fires at the
+  first dispatch after the test moves the clock to its deadline, never
+  before (`tests/clock.rs`). The timer descriptor stays on
+  `CLOCK_MONOTONIC`, armed for what the loop's clock says is left, so a
+  wait lasts real time: a test moves the clock and dispatches with no
+  wait, and its timers fire with no real time passing. The fuzz target `drive_event_loop` runs its loop on a
+  clock its case moves (code 15), and holds each timer to the exact
+  deadline the case reckons, fired at the first dispatch that reaches it.
