@@ -1003,7 +1003,7 @@ crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(5)	a timer due w
 crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(1)	a timer the future under test awaits: its output comes on a later dispatch; and the burst under test of the quiet wait, due within its first window
 crates/atomos-ci/src/flakes/conditions.rs	Duration::from_secs(60)	the end of a program's run, which its starved windows are drawn within: the subject of the test
 crates/atomos-ci/src/flakes/conditions.rs	Duration::from_millis(400)	an end before the shortest free time, so that no window is drawn: the subject of the test
-crates/atomos-ci/src/flakes/mod.rs	Duration::from_hours(1)	a program's bound in rounds the judging is handed whole, a setting no program meets
+crates/atomos-ci/src/flakes/tests.rs	Duration::from_hours(1)	a program's bound in rounds the judging is handed whole, a setting no program meets
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(2)	the bound of a program never measured under its row, which a fixture hanging forever runs past whatever the load: the subject of the test
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(1)	the floor of a bound a first pass teaches, below the three times its first pass that the hanging fixtures run past forever: a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_hours(1)	the bound of a program and the budget of the rounds that no fixture meets however loaded the machine is, a setting
