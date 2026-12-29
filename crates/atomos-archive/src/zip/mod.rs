@@ -10,7 +10,10 @@
 //! bits and its time -- MS-DOS's, and Info-ZIP's extended timestamp in UTC
 //! -- in ZIP64 where a size or an offset needs it, and copies an entry of
 //! another archive as it is stored. Names are UTF-8, flagged as such where
-//! they are not ASCII.
+//! they are not ASCII, and no longer than [`crate::NAME_BYTES`]: a reader
+//! would refuse the archive at a longer one. A link's target is its entry's
+//! data; one the writer writes is held to the same bound, as the Archive
+//! Manager makes no longer one a link (its `Limits::link_bytes`).
 
 pub mod layout;
 mod write;
@@ -49,6 +52,19 @@ pub enum Error {
         name: String,
         /// The size said.
         size: u64,
+    },
+    /// An entry's name, or the target of a link the writer writes, longer
+    /// than a reader takes.
+    #[error(
+        "the ZIP archive's entry `{name}` has a {what} longer than the {limit} bytes a reader takes"
+    )]
+    Long {
+        /// The entry.
+        name: String,
+        /// What of it: its name, or its link's target.
+        what: &'static str,
+        /// The bound, [`crate::NAME_BYTES`].
+        limit: usize,
     },
     /// An entry a writer cannot hold.
     #[error("the ZIP archive's entry `{name}` {why}")]
