@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::{ChildStdin, ChildStdout, Stdio};
 use std::time::Duration;
 
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_lease_names::program::{self, Context, Wait, Woken};
 use atomos_lease_names::sink::Unbound;
 use atomos_lease_names::source::Source;
@@ -116,17 +116,6 @@ impl Wait for Scripted {
             leased(&self.kea, &lease);
         }
         Ok(woken)
-    }
-}
-
-/// systemd, as nobody: what it is told is not this test's.
-struct Nobody;
-
-impl Supervisor for Nobody {
-    fn tell(&mut self, _: &str) {}
-
-    fn watchdog(&self) -> Option<Duration> {
-        None
     }
 }
 
@@ -261,7 +250,7 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
             &mut Unbound {
                 socket: context.socket.clone(),
             },
-            &mut Nobody,
+            &mut Told::default(),
             &mut wait,
         ),
         &mut journal,

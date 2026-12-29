@@ -10,7 +10,7 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::time::Duration;
 
 use atomos_ingress_definition::leases::Lease;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_lease_names_definition::{self as names, Member, Names};
 use atomos_unbound_control::command::{Command, Data};
 use atomos_unbound_control::reply::Reply;
@@ -68,20 +68,6 @@ impl Resolver for Kept {
         } else {
             Reply::Done
         })
-    }
-}
-
-/// systemd, as what it was told.
-#[derive(Default)]
-struct Told(Vec<String>);
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        self.0.push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        None
     }
 }
 
@@ -222,13 +208,13 @@ fn every_name_is_told_at_the_start_and_again_after_a_reload_and_a_refusal_said_o
         ]
     );
     // Ready after the first round; reloading, then ready, at the reload.
-    assert_eq!(supervisor.0[0], "READY=1");
+    let states = supervisor.states();
+    assert_eq!(states[0], "READY=1");
     assert!(
-        supervisor.0[1].starts_with("RELOADING=1\nMONOTONIC_USEC="),
-        "{:?}",
-        supervisor.0
+        states[1].starts_with("RELOADING=1\nMONOTONIC_USEC="),
+        "{states:?}"
     );
-    assert!(supervisor.0[1..].contains(&"READY=1".to_owned()));
+    assert!(states[1..].contains(&"READY=1".to_owned()));
     let said = said(&journal);
     assert_eq!(
         said.matches(
