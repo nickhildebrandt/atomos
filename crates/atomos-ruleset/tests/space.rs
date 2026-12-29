@@ -324,6 +324,36 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-2. Technique: property, random cuts of the
+    /// ports, and random intervals asked of them and of the states, a
+    /// dimension of points. Oracle: specification (the atoms intervals
+    /// cover are every atom one of them meets, and no other: checked atom
+    /// by atom).
+    #[test]
+    fn intervals_cover_every_atom_one_of_them_meets_and_no_other(
+        cuts in prop::collection::vec((0..70_000_u128, 0..400_u128), 0..8),
+        asked in prop::collection::vec((0..70_000_u128, 0..400_u128), 1..4),
+    ) {
+        let interval = |(first, length): &(u128, u128)| Interval {
+            first: *first,
+            last: first + length,
+        };
+        let space = Space::new(&Boundaries {
+            accounts: Vec::new(),
+            names: Vec::new(),
+            intervals: cuts.iter().map(|cut| (Dimension::DestinationPort, interval(cut))).collect(),
+        });
+        let asked: Vec<Interval> = asked.iter().map(interval).collect();
+        for dimension in [Dimension::DestinationPort, Dimension::State] {
+            let covered = space.covering(dimension, &asked);
+            for atom in 0..space.size(dimension) {
+                let held = space.interval(dimension, atom);
+                let meets = asked.iter().any(|one| held.first <= one.last && one.first <= held.last);
+                prop_assert_eq!(covered.contains(atom), meets, "{:?} {}", dimension, atom);
+            }
+        }
+    }
+
     /// Verifies: REQ-FIREWALL-2. Technique: property, random cubes over
     /// two dimensions. Oracle: specification (a cube's difference is a
     /// partition of the packets in the one and not the other: checked atom
