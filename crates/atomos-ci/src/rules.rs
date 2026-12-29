@@ -538,9 +538,18 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
             Some(Step { name: before, tree })
         }
     };
+    let last = repository::index(root, &places).map_err(Unread::Index)?;
+    // Of the commits the last tree cites, those the base's history holds:
+    // a red first seen on one is the base's, not the change's.
+    let based = base.commit().map_or_default(|commit| {
+        atomos_conformance::quarantine::cited(&last)
+            .into_iter()
+            .filter(|cited| repository::is_ancestor(root, cited, commit))
+            .collect()
+    });
     steps.push(Step {
         name: "the index".to_owned(),
-        tree: repository::index(root, &places).map_err(Unread::Index)?,
+        tree: last,
     });
     let history = History {
         base: Step {
@@ -552,6 +561,7 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
         start,
         steps,
         today,
+        based,
     };
     Ok((base, history))
 }
@@ -1685,6 +1695,62 @@ mod tests {
         }
         git(root, &["replace", "--graft", "HEAD"]);
         assert_eq!(base_of(root).expect("the parent as written"), 1);
+    }
+
+    /// Verifies: REQ-CI-6175. Technique: example -- a landed row first
+    /// seen on a commit of the base's history beside one first seen on a
+    /// commit the repository does not hold. Oracle: decision 0438 as the
+    /// coordinator ruled it on 2026-12-29: a landed red of security stands
+    /// where its commit is in the base's history, so the driver asks Git of
+    /// each commit the change's last tree cites and hands the rules those
+    /// the base's history holds, and no other.
+    #[test]
+    fn the_commits_landed_rows_cite_are_asked_of_the_base_s_history() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let commit = |message: &str| {
+            git(
+                root,
+                &[
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        git(root, &["init", "-q", "-b", "develop"]);
+        staged(root, "ci/a.tsv", LIST);
+        commit("one");
+        let one = revision(root, "HEAD");
+        staged(root, "ci/b.tsv", LIST);
+        commit("two");
+        let two = revision(root, "HEAD");
+        let elsewhere = "0123456789abcdef0123456789abcdef01234567";
+        let landed = |test: &str, commit: &str| {
+            format!(
+                "atomos-files/test/window/{test}\tsrc/w.rs:1: x\tkind: landed\tcaptured: {commit} \
+                 e.log\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+            )
+        };
+        staged(
+            root,
+            atomos_conformance::quarantine::LIST,
+            &format!(
+                "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[failed:]\t\
+                 [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n{}{}",
+                landed("a_window_opens", &one),
+                landed("a_window_shuts", elsewhere)
+            ),
+        );
+        let (_, history) = changed_from(root, Some(&two)).expect("the change read");
+        assert_eq!(history.based, std::collections::BTreeSet::from([one]));
     }
 
     /// A repository at `root` on develop, whose one commit breaks a rule
