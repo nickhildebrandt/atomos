@@ -106,6 +106,7 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_files_model::command_line::COMMAND_LINE,
 };
 
 /// Runs Files with the process's arguments, and returns its exit code.

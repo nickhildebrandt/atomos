@@ -16,6 +16,8 @@
 
 #[path = "common/app.rs"]
 mod app;
+#[path = "common/line.rs"]
+mod line;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -108,6 +110,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 fn main() -> ExitCode {
