@@ -10,8 +10,8 @@ use std::path::Path;
 
 use atomos_qemu::machine::{self, Credential};
 use atomos_testkit::qemu::{
-    Machine, Said, Transcript, asked, bench, booted_from, card, deferred, described, enclosing,
-    workspace,
+    self, Machine, Machines, Said, Transcript, asked, bench, booted_from, card, deferred,
+    described, enclosing, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -108,6 +108,12 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
     };
     let client_described = the_client(&router_at, &client_at);
     on_wires_alone(&[&world_described, &router_described, &client_described]);
+    // The world, the router and the client at once.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described)
+            .and(Machines::like(1, &router_described))
+            .and(Machines::like(1, &client_described)),
+    );
 
     let _world = standing(&world_at, &world_described);
     let mut router = Machine::start(
@@ -202,6 +208,12 @@ fn a_client_started_at_its_image_s_epoch_reaches_the_time_by_a_router_whose_cloc
         ..the_client(&router_at, &client_at)
     };
     on_wires_alone(&[&world_described, &router_described, &client_described]);
+    // The world, the router and the client at once.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described)
+            .and(Machines::like(1, &router_described))
+            .and(Machines::like(1, &client_described)),
+    );
 
     let _world = standing(&world_at, &world_described);
     let mut router = Machine::start(

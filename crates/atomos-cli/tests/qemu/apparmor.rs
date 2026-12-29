@@ -39,14 +39,17 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::schema::telemetry::SECURITY_UNIT;
 use atomos_modules::systemd::TRACE_FORM;
+use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::refusal::{Fields, Record};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::received::Received;
 
 use crate::acceptance::building::{laying, output};
-use crate::acceptance::desktop::{DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started};
-use crate::acceptance::pooled::{as_root, pooled_built_laying_as, pooled_started_as};
+use crate::acceptance::desktop::{
+    self, DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started,
+};
+use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying_as, pooled_started_as};
 use crate::acceptance::shipped::{
     another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
 };
@@ -131,6 +134,13 @@ const ATOMOS_S_OWN: [(&str, &str, &str); 0] = [];
 /// daemon Debian profiles too one Debian's profile allows.
 #[test]
 fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
+    // A router whose project's plane runs on it: its memory raised to the
+    // plane's floor its image carries (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::plane_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let own = pooled_built_laying_as(&at, &[], &PROVIDING);
@@ -162,6 +172,7 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// holds.
 #[test]
 fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let key = a_desktop_built(&at);
@@ -200,6 +211,8 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 fn a_halting_desktop_s_consoles_keep_to_the_trace() {
     use crate::acceptance::halted::{a_desktop_on_an_encrypted_pool, halted_by_its_early_key};
 
+    // The desktop on its hardware (`desktop::its_hardware`), started once.
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let configuration = a_desktop_on_an_encrypted_pool(&at);
     let unit = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
@@ -266,6 +279,12 @@ fn complained_by_its_own_loader(unit: &str) -> Laid {
 /// lookups of their receivers' names among them.
 #[test]
 fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_trace() {
+    // The shipping machine in its 2 GiB (`shipping_started`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        atomos_qemu::machine::mebibytes(2048),
+        Display::OF_A_MACHINE,
+    ));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let (world, world_key) = certified_by_the_world();

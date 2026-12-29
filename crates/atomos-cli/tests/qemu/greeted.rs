@@ -6,10 +6,11 @@
 use std::path::Path;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::building::atomos_build;
-use crate::acceptance::login::{a_machine_of_its_project_to_log_in_to, greeted};
+use crate::acceptance::login::{MEMORY, a_machine_of_its_project_to_log_in_to, greeted};
 
 /// What the build says of a copy that takes a file over from atomos: held
 /// until the machine's file acknowledges it (1738bfafa1b).
@@ -27,9 +28,16 @@ fn a_login_is_greeted_by_the_project_s_own_text_where_its_copy_replaces_atomos_s
     // the copy's source in the project, as the build read it.
     const OWN: &str = "The test bench's machine, built by atomos.\nAsk its keeper before \
                        changing it.\n";
+    // The machine to log in to, given what it is booted with, or what its
+    // image needs where that is more.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        MEMORY.max(image_at_most()),
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (_machine, port, key) =
-        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(1024), |project| {
+        a_machine_of_its_project_to_log_in_to(&at, MEMORY, |project| {
             std::fs::write(project.join("motd"), OWN).expect("the project's greeting");
             let file = project.join("bounded.atomos.yaml");
             let mut text = std::fs::read_to_string(&file).expect("the machine's file");
