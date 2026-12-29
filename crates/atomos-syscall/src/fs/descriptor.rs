@@ -222,9 +222,10 @@ pub enum Copying {
 /// start, until the kernel copies nothing, `copied` told each chunk's
 /// bytes after it and the copy stopped where it says `false`; how many
 /// bytes were. Where the kernel cannot copy between the two
-/// ([`Errno::XDEV`], [`Errno::INVAL`], [`Errno::OPNOTSUPP`],
-/// [`Errno::NOSYS`] before anything is copied: across file systems on an
-/// older kernel, from a pipe, on a file system with no copy of its own),
+/// ([`Errno::XDEV`], [`Errno::INVAL`], [`Errno::OPNOTSUPP`] before
+/// anything is copied: across file systems of two kinds -- a file of
+/// `/proc` or `/sys` among them, whose size says 0 though it is read
+/// whole --, from a pipe, on a file system with no copy of its own),
 /// `from` is read from its own offset -- its start, as it was opened --
 /// and written at `to`'s place, in chunks of at most `chunk` bytes and
 /// 8 MiB, its buffer. A `chunk` of 0 copies nothing.
@@ -250,7 +251,7 @@ pub fn copy_whole(
                     bytes: written_at - at,
                 });
             }
-            Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP | Errno::NOSYS) if bytes == 0 => {
+            Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP) if bytes == 0 => {
                 return copy_by_reading(from, (to, at), chunk, copied);
             }
             Err(error) => return Err(Copying::Copy(error)),
@@ -702,6 +703,27 @@ mod tests {
             "{copied:?}"
         );
         assert_eq!(stopped.metadata().expect("its status").len(), 4);
+    }
+
+    #[test]
+    fn a_file_whose_size_says_nothing_is_copied_whole_by_reading() {
+        // The kernel's own text, a file whose size says 0 though it reads
+        // whole: copy_file_range(2) refuses it across file systems.
+        let from = std::fs::File::open("/proc/version").expect("/proc/version");
+        assert_eq!(from.metadata().expect("its status").len(), 0);
+        let text = std::fs::read("/proc/version").expect("/proc/version");
+        assert_ne!(text.len(), 0);
+        let (_to_directory, mut to) = temporary();
+        let mut told = 0;
+        let copied = super::copy_whole(&from, (&to, 0), 1 << 20, |bytes| {
+            told += bytes;
+            true
+        });
+        assert_eq!(copied.ok(), Some(text.len() as u64));
+        assert_eq!(told, text.len());
+        let mut read = Vec::new();
+        to.read_to_end(&mut read).expect("read");
+        assert_eq!(read, text);
     }
 
     #[test]
