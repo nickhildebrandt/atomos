@@ -178,6 +178,7 @@ crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code und
 crates/atomos-output/src/look.rs	Duration::from_millis(40)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
+crates/atomos-output/src/look.rs	Duration::from_millis(59_960)	a value the code under test writes, which rounds to a minute's
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_micros(449)	a span the code under test writes, at its unit's bound or past it
 crates/atomos-output/src/look.rs	Duration::from_micros(9_949)	a span the code under test writes, at its unit's bound or past it

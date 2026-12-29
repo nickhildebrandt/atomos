@@ -15,12 +15,15 @@
 //! - **`...` on a line of its own** stands for any number of lines, none
 //!   among them: what the page leaves out.
 //! - **`[..]` stands for one field of the line**: one or more characters
-//!   that are not white space -- a cache key, a digest, a duration, a path
-//!   that is each reader's own. White space beside it stands for any run of
-//!   white space, so that a column the field fills keeps its width on the
-//!   page. Every other character is held as it is: `[..]  2 min` does not
-//!   pass `12 min`, and `error: [..]` does not pass an error of several
-//!   words, which the page shows as it is.
+//!   that are not white space -- a cache key, a digest, a path that is each
+//!   reader's own -- or a whole duration as `atomos_output::duration` writes
+//!   one, `0.4 s` or `3 min 07 s`, read by that function's own forms
+//!   (`atomos_output::duration_at`), so that a step of a minute reads as
+//!   one of a second (amended 2026-12-29). White space beside it stands
+//!   for any run of white space, so that a column the field fills keeps
+//!   its width on the page. Every other character is held as it is:
+//!   `[..]  2 min` does not pass `12 min`, and `error: [..]` does not pass
+//!   an error of several words, which the page shows as it is.
 
 use atomos_terminal_text::transcript::{FIELD, is_left_out};
 
@@ -31,7 +34,8 @@ enum Part<'a> {
     Literal(&'a str),
     /// One or more characters of white space.
     Space,
-    /// One or more characters that are not white space.
+    /// One or more characters that are not white space, or a whole
+    /// duration.
     Field,
 }
 
@@ -88,8 +92,13 @@ fn parts_hold(parts: &[Part<'_>], said: &str) -> bool {
         .chain(std::iter::once(run))
         .filter(|&end| end > 0)
         .collect();
-    ends.into_iter()
-        .rev()
+    // A field may be a whole duration too, its white space within it.
+    let duration = (*first == Part::Field)
+        .then(|| atomos_output::duration_at(said))
+        .flatten();
+    duration
+        .into_iter()
+        .chain(ends.into_iter().rev())
         .any(|end| parts_hold(rest, &said[end..]))
 }
 
@@ -169,6 +178,10 @@ pub fn holds(shown: &str, said: &str) -> Result<(), Mismatch> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use proptest::prelude::*;
+
     use super::{Mismatch, holds, line_holds};
 
     const ROW: &str = "\u{2502} 2.   bus        [..]          2 min   Install \u{2502}";
@@ -355,6 +368,49 @@ mod tests {
             }),
             "`...` within a line is held as it is"
         );
+    }
+
+    /// Verifies: REQ-DOCS-272. Technique: partition. Oracle: specification.
+    ///
+    /// A field where a time stands holds the whole of one, a minute's as a
+    /// second's, and its white space within it is no other field's.
+    #[test]
+    fn a_field_holds_a_whole_duration() {
+        for said in ["Sign it 0.4 s", "Sign it 3 min 07 s", "Sign it 75 min 00 s"] {
+            assert!(line_holds("Sign it [..]", said), "{said}");
+            assert!(line_holds("Sign it   [..]", said), "{said}");
+        }
+        assert!(line_holds("Sign it [..] s", "Sign it 0.4 s"));
+        assert!(line_holds("[..] [..]", "/srv/run 3 min 07 s"));
+        assert!(line_holds(
+            "failed after [..] cached",
+            "failed after 3 min 07 s cached"
+        ));
+        for said in [
+            "Sign it 3 min",
+            "Sign it 3 min 7 s",
+            "Sign it 0.4 s 0.4 s",
+            "Sign it 3 min 07 s x",
+        ] {
+            assert!(!line_holds("Sign it [..]", said), "{said}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(crate::properties::configuration())]
+        /// Verifies: REQ-DOCS-272. Technique: property. Oracle: specification.
+        ///
+        /// Every duration `atomos_output::duration` writes -- below a
+        /// minute, above it and above an hour -- is held whole by one
+        /// field, at the end of a line and before more of it.
+        #[test]
+        fn every_duration_written_is_one_field(millis in 0_u64..30_000_000) {
+            let written = atomos_output::duration(Duration::from_millis(millis));
+            let said = format!(" \u{2713} [ 8/67] Open build cache  {written}");
+            prop_assert!(line_holds(" \u{2713} [ 8/67] Open build cache [..]", &said), "{}", said);
+            let said = format!("{written} cached");
+            prop_assert!(line_holds("[..] cached", &said), "{}", said);
+        }
     }
 
     #[test]
