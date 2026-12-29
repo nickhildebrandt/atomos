@@ -39,6 +39,11 @@ is thawed whichever step failed · **Amended 2026-12-28** (block
 stormqueues, measurement 0491): §3 -- the service manager's scope,
 `init.scope`, at the base's share of a busy processor; §6 -- neither
 `system.slice` at it nor `PrivatePIDs=`; §8 -- `layers:manager_share` ·
+**Amended 2026-12-29** (block forkbombbase, measurement 0520, the
+coordinator's ruling (B) on its review): the attack round -- on a virtual
+machine, the base's start and the attacker's stillness are given their
+twenty seconds in the time the machine ran, a standstill its host made
+taken off and said; on a machine's own hardware the clock counts ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -381,6 +386,32 @@ given to the seconds the base stalled, and a base that stalled while its
 host was busy stalled all the same; and measurement 0412 refuted it as the
 cause, at most 130 ms of steal beside stalls of up to 263 ms that the
 machine running out of its memory explained.
+*(Amended 2026-12-29, block forkbombbase, measurement 0520.)* **A
+standstill the host made is taken off the start's and the stillness's
+twenty seconds on a virtual machine, and on hardware the clock counts.**
+The base's start and the attacker's stillness are each a span of twenty
+seconds the base is judged by, and a host that did not run its guest at
+all took that span from the base's processors, not from its service: in
+the keeper's breaking run of 2026-12-29 the guest's one processor stood
+still 40 seconds inside PID 1's write to the serial line, the two guests
+of the same test beside it, which ran no attack, 31 and 38 seconds in the
+same minute, and the base's start failed with 19.6 of its twenty seconds
+gone so. Steal time does not show such a standstill -- a QEMU stopped for
+25 seconds left at most 1.2 s of it -- so the claim reads it as the
+kernel's own record: the time the clock advanced that every processor's
+accounting (`/proc/stat`) lacks, steal among it, and only where every
+processor lacked it, as an idle processor stopped is accounted idle. That
+reading cannot tell a host's standstill from a guest's own processor held
+from its timer with its interrupts off, and on a machine's own hardware
+there is no host: there the clock counts, so that a base stalled by its
+own kernel or its firmware fails as it always did. Whether the machine is
+a virtual one is read once, from the processor's `hypervisor` flag (CPUID,
+as `/proc/cpuinfo` lists it). The time taken off is said wherever it
+reached a second -- in a hold as in a red -- so that a hold beside a
+standstill reads as one; the steal time is said as before, in every
+answer. The claims' other spans -- the attacker's outer bound, its units'
+`RuntimeMaxSec=`, the sixty seconds an attack's units are given to end --
+stay on the clock (roadmap M4.300).
 An attacker is given, beside its time to the throttle, the time the
 workload's `memory.max` above its `memory.high` and its `memory.swap.max`
 take at 2 MiB a second, half the slowest seen past a throttle -- read off

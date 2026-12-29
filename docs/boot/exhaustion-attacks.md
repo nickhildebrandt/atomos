@@ -58,10 +58,15 @@ workload holds more memory, swapped or not (`memory.current`,
 most since the attack began, the claim waits on. It fails, saying how far
 the attacker came -- the most memory and tasks the workload held, and after
 how many seconds -- where the attacker stood still for twenty seconds
-without meeting its bound, as long as the base is given to start a process
-while the attacker is at its worst: an attacker that takes nothing more
-for that long is no longer attacking. And it fails where the attacker
-still advances after its outer bound: twenty seconds for its units to start
+of the time its machine ran without meeting its bound, as long as the base
+is given to start a process while the attacker is at its worst, and counted
+as that is: an attacker that takes nothing more for that long is no longer
+attacking, and one whose host did not run the machine did not stand
+still -- on a virtual machine; on a machine's own hardware the clock counts
+(decision 0152, amended 2026-12-29). A stillness the clock alone would
+have failed and the time taken off kept within twenty seconds is noted
+once, with both lengths, so that a hold beside it reads as one. And it
+fails where the attacker still advances after its outer bound: twenty seconds for its units to start
 and the time the machine's memory takes at 128 MiB a second, half the
 slowest an attacker was seen to take it (the router's memory bomb on a
 pool held 7.9 GB of its throttle's 11.7 GB at thirty seconds, 263 MB a
@@ -130,9 +135,34 @@ kill claim asks it (`layers:lower_layers_serve`):
   no success, and is lost whether or not it was started again; one with a
   `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
   whatever its result;
-- **it starts a process** within twenty seconds, in `base-agent.slice`. A
-  start that does not end so is noted once, before the claim fails, with
-  what it waited on: the processors' pressure, the workload's
+- **it starts a process** within twenty seconds of the time its machine
+  ran, in `base-agent.slice`, on a virtual machine -- the processor's
+  `hypervisor` flag, read once -- and within twenty seconds of the clock on
+  a machine's own hardware, which has no host to stop it and whose own
+  stall is the base's (decision 0152, amended 2026-12-29). The time a host
+  did not run a virtual machine is not the base's: the claim reads it as
+  the clock's time the kernel accounted no work of every processor for (`/proc/stat` against `/proc/uptime`, the
+  hypervisor's steal time among it) and does not count it; where it reached
+  a second, the claim notes how long it was. Steal time alone does not show
+  it: steal is the time the host's scheduler kept a runnable processor of
+  the machine waiting, and a host whose own processors stood still, or a
+  QEMU stopped, keeps none waiting (measurement 0520). In the keeper's
+  breaking run of 2026-12-29 the processor stood still 40 seconds inside
+  PID 1's write to the serial line, and the two machines beside it, which
+  ran no attack, 31 and 38 seconds in the same minute -- the base's start
+  failed with 19.6 of its twenty seconds gone so. Each processor's
+  standstill is what its accounting did not grow by while the clock did,
+  and the machine's the least of them: a processor idle when its host
+  stopped it is accounted idle for the time, so only a standstill of every
+  processor at once is taken off. A processor of the machine's own kept
+  from its timer that long, its interrupts off, would be taken off as
+  well -- the kernel says such a stall as a soft lockup, as it says a
+  host's -- which is why the claim says the standstill's length where it
+  reached a second, in a red and in a hold alike. A
+  start that does not end so -- or that is still waited for when the
+  claim's own time ends, its `TERM` (the loaded run of measurement 0520 lost
+  that reading to a claim out of its time) -- is noted once, before the
+  claim fails, with what it waited on: the processors' pressure, the workload's
   `pids.current`, `memory.current` and `memory.high`, and the name, kernel
   wait channel and kernel stack of PID 1, of the journal's processes and of
   the start's own, four of a group at most and 8 KiB at most in all, read by
@@ -187,7 +217,11 @@ gave the claim up while it ran). A claim is over only once its attack's
 units have left the manager and their groups are empty: its cleanup waits
 for systemd's stop of them -- which ends once their groups are empty --
 sixty seconds at most, within the claim's own time, forgets their failed
-runs only then, and fails naming each unit and group still there (QA's
+runs only then, and fails naming each unit and group still there and,
+four of a group at most, each process still in it by its number, name,
+state and kernel stack -- in measurement 0520's stopped runs an attack
+unit's last process outlived the sixty seconds, and nothing read what it
+was (QA's
 effect of 2026-12-26 on build22: the fork bomb's stop was given five
 seconds and the claim held, while its killed bombs took thirteen more to
 exit, and the next attack's first unit could not take its name, "already
