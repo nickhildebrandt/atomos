@@ -179,7 +179,7 @@ pub(crate) const RULE: Rule = Rule {
                     "#![forbid(unsafe_code)]\n// SAFETY: none holds.\nfn f() { unsafe {} }",
                 ),
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "#![allow(unsafe_code)]\n// SAFETY: it holds.\nunsafe fn g() {}",
                 ),
             ],
@@ -193,7 +193,7 @@ pub(crate) const RULE: Rule = Rule {
                     "// SAFETY: none holds.\nm! { unsafe { f() } }",
                 ),
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "#![allow(unsafe_code)]\n// SAFETY: it holds.\nunsafe fn g() {}",
                 ),
             ],
@@ -202,7 +202,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "unsafe without a SAFETY comment above it",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)]\n// It holds.\nunsafe fn g() {}",
             )],
             links: &[],
@@ -237,7 +237,7 @@ pub(crate) const RULE: Rule = Rule {
                     "#[cfg_attr(unix, expect(dead_code, unsafe_code))]\nfn g() {}",
                 ),
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "#![allow(unsafe_code)]\n// SAFETY: it holds.\nunsafe fn g() {}",
                 ),
             ],
@@ -260,7 +260,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "two lifts in one file",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)]\n#[allow(unsafe_code)]\n// SAFETY: it holds.\nunsafe \
                  fn g() {}",
             )],
@@ -269,7 +269,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "unsafe that nothing lifts the lint for",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "// SAFETY: it holds.\nunsafe fn g() {}",
             )],
             links: &[],
@@ -277,7 +277,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a lift that no unsafe uses",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)]\nfn g() {}", // a fixture: the lint lifted as §3 words it
             )],
             links: &[],
@@ -311,7 +311,7 @@ pub(crate) const RULE: Rule = Rule {
                     "//! Mesa.\n#![deny(unsafe_code)]\nmod raw;",
                 ),
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "#![allow(unsafe_code)] // \u{a7}3, decision 0113.\n\n// SAFETY: GR-1 holds: \
                      the display is open,\n// as the caller made it.\nunsafe extern \"C\" { fn \
                      eglGetError() -> i32; }\nfn f() -> i32 {\n    // SAFETY: no precondition.\n    \
@@ -814,7 +814,7 @@ mod tests {
     fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
         // Each path once, so that the move, which makes them longer, lays
         // out no call anew.
-        let raw = "crates/atomos-graphics/src/raw.rs";
+        let raw = "crates/atomos-graphics/src/raw/mod.rs";
         let graphics = "crates/atomos-graphics/src/lib.rs";
         let io = "crates/atomos-syscall/src/raw/io.rs";
         let plan = "crates/atomos-a/src/plan.rs";
@@ -935,7 +935,7 @@ mod tests {
                 "#![forbid(unsafe_code)]\nfn f() { unsafe { unsafe {} } }",
             ),
             (
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)]", // a fixture: the lint lifted as §3 words it
             ),
         ]);
@@ -949,7 +949,7 @@ mod tests {
     fn the_differences_from_the_line_reading_stage_are_the_code_s_answers() {
         let root = ("crates/atomos-a/src/lib.rs", "#![forbid(unsafe_code)]");
         let site = (
-            "crates/atomos-graphics/src/raw.rs",
+            "crates/atomos-graphics/src/raw/mod.rs",
             "#![allow(unsafe_code)]\n// SAFETY: x.\nunsafe fn g() {}",
         );
         let plan = "crates/atomos-a/src/plan.rs";
@@ -1004,11 +1004,11 @@ mod tests {
         // The stage counted lines, so two lifts on one were one.
         assert_eq!(
             found(&[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)] #[allow(unsafe_code)] mod m {}\n// SAFETY: x.\nunsafe fn g() {}"
             )]),
             [at(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 1,
                 24,
                 "carries 2 allow(unsafe_code) attributes (\u{a7}3 permits exactly one)"
@@ -1061,7 +1061,7 @@ mod tests {
             "crates/atomos-syscall/src/raw/mod.rs",
             "crates/atomos-syscall/src/raw/deep/io.rs",
             "crates/atomos-syscall-process/src/raw/process.rs",
-            "crates/atomos-graphics/src/raw.rs",
+            "crates/atomos-graphics/src/raw/mod.rs",
             "crates/atomos-textdomain/src/raw.rs",
             "crates/atomos-multiprecision/src/raw.rs",
             "crates/atomos-giac/src/raw.rs",
@@ -1072,7 +1072,7 @@ mod tests {
         for path in [
             "crates/atomos-syscall/src/raw.rs",
             "crates/atomos-syscall/src/rawer/io.rs",
-            "crates/atomos-graphics/src/raw/io.rs",
+            "crates/atomos-textdomain/src/raw/io.rs",
             "crates/atomos-graphics/src/lib.rs",
             "crates/atomos-image/src/raw.rs",
         ] {
@@ -1100,13 +1100,13 @@ mod tests {
     /// Verifies: REQ-CI-791. Technique: equivalence partitioning -- a
     /// crate of one path and of a directory alike. Oracle: CONTRIBUTING §3's
     /// table of binding crates -- the C library's crate and OpenSSL's among
-    /// the exceptions' crates, atomos-graphics' module a file and
+    /// the exceptions' crates, atomos-textdomain's module a file and
     /// atomos-zfs' a directory.
     #[test]
     fn the_exceptions_crates_are_the_table_s_and_their_modules_its_files_and_directories() {
         let named = super::exception_crates();
         assert!(named.contains(&"atomos-syscall") && named.contains(&"atomos-openssl"));
-        assert!(allowlist().contains(&"crates/atomos-graphics/src/raw.rs".to_owned()));
+        assert!(allowlist().contains(&"crates/atomos-textdomain/src/raw.rs".to_owned()));
         assert!(allowlist().contains(&"crates/atomos-zfs/src/raw/".to_owned()));
     }
 
@@ -1224,7 +1224,7 @@ mod tests {
                     "// SAFETY: x.\nfn f() {}\n// SAFETY: y.\nunsafe fn g() {}"
                 ),
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "// SAFETY: x.\nunsafe fn h() {}"
                 ),
             ]),
@@ -1234,7 +1234,7 @@ mod tests {
             found(&[
                 root,
                 (
-                    "crates/atomos-graphics/src/raw.rs",
+                    "crates/atomos-graphics/src/raw/mod.rs",
                     "\n#![allow(unsafe_code)]" // a fixture: the lint lifted as §3 words it
                 ),
                 (
@@ -1340,7 +1340,7 @@ mod tests {
             let (uses, unjustified) = stage(&text);
             prop_assert_eq!(read(&text).0, uses.clone());
             let source = format!("#![allow(unsafe_code)]\n{text}"); // a fixture: the lint lifted as §3 words it
-            let found: Vec<usize> = found(&[("crates/atomos-graphics/src/raw.rs", &source)])
+            let found: Vec<usize> = found(&[("crates/atomos-graphics/src/raw/mod.rs", &source)])
                 .into_iter()
                 .filter(|(_, _, _, message)| message == UNJUSTIFIED)
                 .map(|(_, line, _, _)| line - 1)

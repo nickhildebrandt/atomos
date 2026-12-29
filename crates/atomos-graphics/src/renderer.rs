@@ -305,6 +305,30 @@ impl Renderer {
         &self.version
     }
 
+    /// The device number of the DRM node the renderer's clients are told
+    /// to draw on (`zwp_linux_dmabuf_v1`'s main device): a GBM display's
+    /// GPU's render node, or its card where the GPU has none; or the
+    /// render node a surfaceless display draws on where a
+    /// GPU's driver draws on it; or why there is none, and clients draw in
+    /// software.
+    ///
+    /// # Errors
+    ///
+    /// [`Nodeless`](crate::Nodeless) where the display names no node, or
+    /// a software rasteriser draws on a surfaceless display's.
+    pub fn node(&self) -> Result<u64, crate::Nodeless> {
+        let display = self.context.display();
+        crate::display::advertised_node(&display.node, display.device.is_some(), &self.name)
+    }
+
+    /// The files of the DRM device a surfaceless display draws on, as its
+    /// EGL device names them, where it names a render node: what the
+    /// renderer's clients are told is [`Renderer::node`]'s to say.
+    #[must_use]
+    pub fn device_files(&self) -> Option<&crate::DeviceFiles> {
+        self.context.display().files.as_ref()
+    }
+
     /// Whether it renders with one of Mesa's software rasterisers, not a
     /// GPU's own driver: a machine whose graphics has no driver, or a GPU
     /// the renderer could not reach.
@@ -1420,11 +1444,11 @@ mod tests {
         let (sent, received) = mpsc::channel();
         let (finished, done) = mpsc::channel::<()>();
         let holder = thread::spawn(move || {
-            let native = raw::NativeDisplay {
-                platform: khronos::EGL_PLATFORM_SURFACELESS_MESA,
-                pointer: std::ptr::null_mut(),
-            };
-            let (display, _) = raw::display(native).expect("the display");
+            let display = Display::surfaceless()
+                .expect("the display")
+                .inner
+                .handle
+                .clone();
             raw::bind_gles().expect("GLES");
             let attributes = [khronos::EGL_CONTEXT_MAJOR_VERSION, 2, khronos::EGL_NONE];
             let handle = raw::create_context(&display, None, &attributes).expect("a context");
