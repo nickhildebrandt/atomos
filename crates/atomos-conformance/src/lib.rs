@@ -95,7 +95,6 @@ mod lengths;
 mod licence_headers;
 mod listed;
 pub mod lists;
-mod lock;
 mod macros;
 pub mod manifests;
 mod markdown;
@@ -135,6 +134,7 @@ mod settings;
 mod shipped;
 pub mod spdx;
 pub mod specification;
+mod spellings;
 mod starters;
 pub mod surfaces;
 pub mod syntax;
@@ -142,7 +142,6 @@ pub mod target_gates;
 pub mod technology_register;
 mod test_code;
 mod testing;
-mod transient;
 mod unsafety;
 mod upstreams;
 mod version_option;
@@ -493,7 +492,8 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, no secret printed, the desktop's one motion, no global with interior
+    /// program, an external interface spelled by its owner alone, no secret
+    /// printed, the desktop's one motion, no global with interior
     /// mutability in the user interface library's crates, the crates on its
     /// runtime and their components', the specification of
     /// requirements, no conflict's marker, every type the configuration's
@@ -633,7 +633,8 @@ pub const RULES: &[Rule] = &[
     formats::OWNERS,
     formats::FUZZ,
     starters::RULE,
-    transient::RULE,
+    spellings::RULE,
+    spellings::THROUGH,
     kernel_files::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -645,7 +646,6 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     journal_readers::RULE,
-    lock::RULE,
     orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
@@ -680,7 +680,6 @@ pub const RULES: &[Rule] = &[
     helpers::BUILD_SCRIPTS,
     helpers::WRITTEN_ONCE,
     helpers::RECORD,
-    helpers::VERIFIER,
     digests::RULE,
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
@@ -1195,7 +1194,8 @@ mod tests {
         "C-FORMATS-1",
         "C-FORMATS-2",
         "C-PROCESS-2",
-        "C-PROCESS-3",
+        "C-SPELLINGS-1",
+        "C-SPELLINGS-2",
         "C-FORMATS-4",
         "C-SECRET-1",
         "C-MOTION-1",
@@ -1207,7 +1207,6 @@ mod tests {
         "C-TESTCODE-6",
         "C-WAITS-1",
         "C-JOURNAL-1",
-        "R22.61",
         "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
@@ -1242,7 +1241,6 @@ mod tests {
         "C-HELPERS-1",
         "C-HELPERS-3",
         "C-HELPERS-4",
-        "C-HELPERS-5",
         "C-DIGEST-1",
         "C-HARDENING-1",
         "C-HARDENING-2",

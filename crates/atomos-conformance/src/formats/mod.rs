@@ -83,7 +83,7 @@ pub const TABLE: &str = "ci/formats.tsv";
 pub const DEPENDENTS: &str = "ci/format-dependents.tsv";
 
 /// The columns the table declares, as its header writes them.
-const COLUMNS: [&str; 10] = [
+const COLUMNS: [&str; 14] = [
     "format",
     "owner",
     "access",
@@ -93,6 +93,10 @@ const COLUMNS: [&str; 10] = [
     "[tests:]",
     "[standard:]",
     "[versions:]",
+    "[spellings:]",
+    "[beside:]",
+    "[through:]",
+    "[unreached:]",
     "why",
 ];
 
@@ -114,6 +118,23 @@ const STANDARD: &str = "standard";
 /// The keyed column of the constants and members of atomos's code that
 /// carry the version a format that is not ours keeps (C-FORMATS-3).
 const VERSIONS: &str = "versions";
+
+/// The keyed column of the format's spellings its owner alone writes,
+/// each `<kind> <text>` (C-SPELLINGS-1, [`crate::spellings`]).
+pub(crate) const SPELLINGS: &str = "spellings";
+
+/// The keyed column of the files beside the owner that write the format's
+/// spellings too, each named (C-SPELLINGS-1).
+pub(crate) const BESIDE: &str = "beside";
+
+/// The keyed column of the owner's item every other place spells the
+/// format through: a function or a constant, by its path (C-SPELLINGS-1).
+pub(crate) const THROUGH: &str = "through";
+
+/// The keyed column of why no construction reaches the format's spellings
+/// -- the data no type reaches -- which the rule that reads them names
+/// (decision 0412 point 10, C-SPELLINGS-1).
+pub(crate) const UNREACHED: &str = "unreached";
 
 /// What a column says for none.
 const NONE: &str = "-";
@@ -231,8 +252,34 @@ pub(crate) struct Format {
     /// The constants and members of atomos's code that carry that version,
     /// each `<path> <item>`, as written.
     versions: Vec<String>,
+    /// The spellings its owner alone writes, each `<kind> <text>`, as
+    /// written (C-SPELLINGS-1).
+    pub(crate) spellings: Vec<String>,
+    /// The files beside the owner that write those spellings too.
+    pub(crate) beside: Vec<String>,
+    /// The owner's item every other place spells them through, by its path.
+    pub(crate) through: Option<String>,
+    /// Why no construction reaches those spellings.
+    pub(crate) unreached: Option<String>,
     /// Why the owner is its one owner: the decision.
     why: String,
+}
+
+impl Format {
+    /// Its line in the table, from one.
+    pub(crate) fn line(&self) -> usize {
+        self.line
+    }
+
+    /// The format's name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The crate of the workspace that owns it.
+    pub(crate) fn owner(&self) -> &str {
+        &self.owner
+    }
 }
 
 /// A debt: a crate of the workspace that still depends on a format's
@@ -297,7 +344,7 @@ fn names(column: &str) -> Vec<String> {
 }
 
 /// The names a row's keyed column `key` lists, where the row has it.
-fn keyed(columns: &[String], key: &str) -> Vec<String> {
+pub(crate) fn keyed(columns: &[String], key: &str) -> Vec<String> {
     columns
         .iter()
         .filter_map(|column| column.split_once(':'))
@@ -307,7 +354,7 @@ fn keyed(columns: &[String], key: &str) -> Vec<String> {
 }
 
 /// The text of a row's keyed column `key`, whole, where the row has it.
-fn keyed_text(columns: &[String], key: &str) -> Option<String> {
+pub(crate) fn keyed_text(columns: &[String], key: &str) -> Option<String> {
     columns
         .iter()
         .filter_map(|column| column.split_once(':'))
@@ -378,6 +425,10 @@ pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
         let tests = keyed(&listed.keyed, TESTS);
         let standard = keyed_text(&listed.keyed, STANDARD);
         let versions = keyed(&listed.keyed, VERSIONS);
+        let spellings = keyed(&listed.keyed, SPELLINGS);
+        let beside = keyed(&listed.keyed, BESIDE);
+        let through = keyed_text(&listed.keyed, THROUGH);
+        let unreached = keyed_text(&listed.keyed, UNREACHED);
         let row_libraries = names(&written_libraries);
         if let Some(named) = std::iter::once(&owner)
             .chain(&row_libraries)
@@ -427,6 +478,10 @@ pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
             tests,
             standard,
             versions,
+            spellings,
+            beside,
+            through,
+            unreached,
             why: listed.why,
         });
     }
@@ -1184,7 +1239,7 @@ mod tests {
     use crate::Tree;
 
     /// The table's header, as the repository's writes it.
-    const HEAD: &str = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n";
+    const HEAD: &str = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n";
 
     /// The debts' header, as the repository's writes it.
     const DEBTS: &str = "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\n";
