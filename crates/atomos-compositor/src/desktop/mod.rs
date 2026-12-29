@@ -100,7 +100,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_IMAGE_NOT_DRAWN,
 };
 use atomos_journal::{Priority, Said};
-use atomos_wayland::access::{self, ClientAccess, Privilege};
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier;
 use atomos_wayland::clients::connections::Holder;

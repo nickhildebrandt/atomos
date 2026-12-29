@@ -73,6 +73,7 @@ mod tests {
             options: options.iter().map(|option| (*option).to_owned()).collect(),
             kind: kind.to_owned(),
             source: OsString::from(source),
+            file_system_options: Vec::new(),
         }
     }
 
