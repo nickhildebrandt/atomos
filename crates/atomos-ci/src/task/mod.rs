@@ -18,11 +18,8 @@
 //!   records of its QEMU tests the phase that grew named and each test's
 //!   phases kept in the history `phases`, and where the run names the store
 //!   of the landed run's records (`ATOMOS_CI_LANDED_RECORDS`) each such
-//!   test's time split against its landed record's ([`crate::records`]);
-//! - `cargo xtask records keep <records> <store> <commit>` and `records
-//!   compare <landed> <records> [<test>...]` -- a run's QEMU tests' records
-//!   kept as the landed run's, and a run's compared with them, each test's
-//!   difference split ([`crate::records`]);
+//!   test's time split against its landed record's, as `atomos-manual-build
+//!   records against` splits it;
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
 //!   work of a job of a run's plan ([`crate::plan::own`]), which the run
 //!   starts as a program of its own: a stage's set of the repository's
@@ -131,8 +128,12 @@
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 //!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`,
-//!   `rust ...` and `claims ...` -- handed to `atomos-manual-build`, which
-//!   links the product and the decoders the driver does not.
+//!   `rust ...`, `claims ...` and `records keep|compare ...` -- handed to
+//!   `atomos-manual-build`, which links the product and the decoders the
+//!   driver does not: `records keep <records> <store> <commit>` keeps a
+//!   run's QEMU tests' records as the landed run's, and `records compare
+//!   <landed> <records> [<test>...]` compares a run's with them, each
+//!   test's difference split.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -247,7 +248,6 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "rerun" => crate::verdict::rerun::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
-        "records" => crate::records::main(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
         "deadlines" => deadlines(rest, output),
@@ -280,7 +280,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
         "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" | "claims" => manual(&arguments, output),
+        | "sysroot" | "rust" | "claims" | "records" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
             output.answer(&usage());
             ExitCode::SUCCESS
@@ -319,6 +319,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 records keep <records> <store> <commit>, records compare <landed> <records> [<test>...]\n\
     \x20                    a run's QEMU tests' records kept as the landed run's, and a\n\
     \x20                    run's compared with them: each test's difference split\n\
+    \x20                    (atomos-manual-build)\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
     \x20 claims counted <records> <ran>\n\
@@ -2602,8 +2603,8 @@ pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate:
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 /// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`,
-/// `rust ...` and `claims ...`, handed to their program in the product's
-/// own debug profile, beside the crates it links.
+/// `rust ...`, `claims ...` and `records ...`, handed to their program in
+/// the product's own debug profile, beside the crates it links.
 fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     handed(&crate::sysroot::handed(Path::new("."), &arguments), output)

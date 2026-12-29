@@ -23,9 +23,8 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_test_record::qemu::timeline::{self, Timed};
 use atomos_test_record::qemu::{Evidence, PROGRAMS};
-
-use crate::bench::timeline::{self, Timed};
 
 /// The extension of the file beside a job's log that holds each test's
 /// phases: `<job>.phases.tsv`.

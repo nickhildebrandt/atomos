@@ -739,10 +739,11 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
 
 /// Verifies: REQ-CI-6106. Technique: partition. Oracle: specification.
 // The store of the landed run's records named to the judge by the run's
-// variable, which it reads itself: a test it calls slow said against it,
-// here a store that holds no landed run, the verdict the judge's; no store
-// named, said once beside the answer, which stays as it was; and an
-// argument after the phases, which is no command line.
+// variable, which it reads itself: a test it calls slow said against it
+// as the program that keeps the records says it, asked once through cargo
+// in the product's debug profile, the verdict the judge's; no store named,
+// said once beside the answer, which stays as it was; and an argument
+// after the phases, which is no command line.
 #[test]
 fn the_judge_says_a_slow_test_against_the_landed_run_and_keeps_its_verdict() {
     let fixture = Fixture::new(TOOLS);
@@ -751,9 +752,23 @@ fn the_judge_says_a_slow_test_against_the_landed_run_and_keeps_its_verdict() {
     let store = fixture.directory.path().join("landed");
     std::fs::create_dir_all(&store).expect("an empty store");
     let store = store.display().to_string();
-    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let (cargo, asked) = (
+        fixture.directory.path().join("cargo"),
+        fixture.directory.path().join("asked"),
+    );
+    atomos_testkit::executable::write(
+        &cargo,
+        "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\n\
+         printf 't\\tagainst the landed run of 9cf6fc58702: split\\n'\n",
+        0o755,
+    );
+    let arguments = ["judge", &path, "release", "c7", &records, &phases_file];
     let judged = |store: Option<&str>| {
-        let run = fixture.command(&asked).current_dir(fixture.root());
+        let run = fixture
+            .command(&arguments)
+            .current_dir(fixture.root())
+            .env("CARGO", &cargo)
+            .env("FIXTURE_ASKED", &asked);
         let run = match store {
             Some(store) => run.env("ATOMOS_CI_LANDED_RECORDS", store),
             None => run,
@@ -764,11 +779,17 @@ fn the_judge_says_a_slow_test_against_the_landed_run_and_keeps_its_verdict() {
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output.starts_with("t\tslow\tslow\t")
-            && said.output.trim_end().ends_with(&format!(
-                "; against no landed run: {store} holds 0 landed runs' records, where it keeps \
-                 one: `cargo xtask records keep` keeps it"
-            )),
+            && said
+                .output
+                .trim_end()
+                .ends_with("; against the landed run of 9cf6fc58702: split"),
         "{said:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&asked).expect("cargo was asked"),
+        format!(
+            "run --quiet --package atomos-manual-build -- records against {store} {records} t\n"
+        )
     );
     let unnamed = judged(None);
     assert_eq!(unnamed.code, Some(0), "{unnamed:?}");
@@ -785,28 +806,77 @@ fn the_judge_says_a_slow_test_against_the_landed_run_and_keeps_its_verdict() {
             == 1,
         "{unnamed:?}"
     );
-    let mut more = asked.to_vec();
+    let mut more = arguments.to_vec();
     more.push(&store);
     let said = judged_by(&fixture, &more, b"t 350 ok\n");
     assert_eq!(said.code, Some(3), "{said:?}");
 }
 
-/// Verifies: REQ-CI-6104, REQ-CI-6105. Technique: partition. Oracle: specification.
-// `cargo xtask records` reached by its name: a comparison of two runs that
-// kept no record says nothing and passes; the task with no verb is a
-// misused command line.
+/// Verifies: REQ-CI-6106. Technique: fault-injection. Oracle: specification.
+// The program that splits a test against the landed run cannot be had:
+// cargo, which builds and starts it, is not there, or ends with 1. The
+// judge's answer is the one it gives with no store named, to the byte, and
+// it says once why the tests above their levels are not compared, naming
+// the program.
 #[test]
-fn the_records_task_is_reached_by_its_name() {
+fn a_judge_whose_split_cannot_be_had_answers_as_without_the_store_and_says_why_once() {
     let fixture = Fixture::new(TOOLS);
-    let (landed, now) = (
-        fixture.directory.path().join("landed"),
-        fixture.directory.path().join("now"),
+    let (path, phases, records) = judged_run(&fixture);
+    let phases_file = phases.display().to_string();
+    let store = fixture
+        .directory
+        .path()
+        .join("landed")
+        .display()
+        .to_string();
+    let failing = fixture.directory.path().join("cargo");
+    atomos_testkit::executable::write(
+        &failing,
+        "#!/bin/sh\necho 'error: the package cannot be built' >&2\nexit 1\n",
+        0o755,
     );
-    std::fs::create_dir_all(&landed).expect("a run of no record");
-    std::fs::create_dir_all(&now).expect("a run of no record");
-    let (landed, now) = (landed.display().to_string(), now.display().to_string());
-    let said = judged_by(&fixture, &["records", "compare", &landed, &now], b"");
-    assert_eq!(said.code, Some(0), "{said:?}");
-    let said = judged_by(&fixture, &["records"], b"");
-    assert_eq!(said.code, Some(3), "{said:?}");
+    let nowhere = fixture.directory.path().join("no-such-cargo");
+    let arguments = ["judge", &path, "release", "c7", &records, &phases_file];
+    let judged = |cargo: &PathBuf, store: Option<&str>| {
+        let run = fixture
+            .command(&arguments)
+            .current_dir(fixture.root())
+            .env("CARGO", cargo);
+        let run = match store {
+            Some(store) => run.env("ATOMOS_CI_LANDED_RECORDS", store),
+            None => run,
+        };
+        Said::from(run.stdin(b"t 350 ok\n").output().expect("ran"))
+    };
+    let unnamed = judged(&failing, None);
+    assert_eq!(unnamed.code, Some(0), "{unnamed:?}");
+    for (cargo, why) in [
+        (&nowhere, "atomos-manual-build could not be asked: "),
+        (
+            &failing,
+            "atomos-manual-build ended with 1: error: the package cannot be built",
+        ),
+    ] {
+        let said = judged(cargo, Some(&store));
+        assert_eq!(said.code, Some(0), "{said:?}");
+        assert_eq!(
+            said.output, unnamed.output,
+            "the answer as it is with no store"
+        );
+        let notes: Vec<&str> = said
+            .errors
+            .lines()
+            .filter(|line| {
+                line.contains(
+                    "the times of the tests above their levels are not compared with the landed \
+                     run's: ",
+                )
+            })
+            .collect();
+        assert!(
+            notes.len() == 1 && notes[0].contains(why),
+            "{}: {said:?}",
+            cargo.display()
+        );
+    }
 }
