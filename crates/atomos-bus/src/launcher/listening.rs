@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The sockets systemd hands a service it starts for a socket unit, read
 //! by atomos's own code, as `sd_listen_fds(3)` reads them -- no
 //! `libsystemd` (roadmap M22.37).

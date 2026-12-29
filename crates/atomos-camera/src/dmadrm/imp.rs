@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The element's subclass: a pass-through base transform whose caps are
 //! [`super::offered`] downstream and [`super::wanted`] upstream, and which
 //! negotiates once more as its first frame tells where frames are held.

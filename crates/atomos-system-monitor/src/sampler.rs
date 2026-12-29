@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/application.cpp`; ported to Rust, the readings asked
+//! of the model's source on worker threads.
+//!
 //! The window's way to the system: the model's [`Source`] -- the machine's
 //! own reader, or a test's -- asked on worker threads, so that reading a
 //! few hundred processes never holds a frame up (the rulebook, R12.1).

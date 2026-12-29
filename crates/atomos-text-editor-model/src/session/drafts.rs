@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`, `src/editor-sidebar-model.c`; ported
+//! to Rust, a list of the session's one JSON document.
+//!
 //! The drafts a session lists: documents whose unsaved text is kept in the
 //! drafts directory, which the open popover offers to reopen. Upstream's
 //! `EditorSessionDraft` array with `_editor_session_add_draft`,

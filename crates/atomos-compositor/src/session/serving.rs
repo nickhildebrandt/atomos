@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A session served: the signals that stop it or switch what it does,
 //! the loop that turns it and the sources it reads -- the clients'
 //! sockets, the seat's devices and logind's bus, the sandboxes' listening

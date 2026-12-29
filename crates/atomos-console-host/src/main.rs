@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-console-host`, the Console's host-spawn service: started by the
 //! session bus on the first call to `de.ts13.atomos.ConsoleHost`, as the
 //! person's user service `atomos-console-host.service`, and ended after a

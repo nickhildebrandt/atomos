@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session lock (`ext_session_lock_v1`), as the compositor keeps it:
 //! fail closed (rules R22.36, desktop-quality SE-20, SE-21).
 //!

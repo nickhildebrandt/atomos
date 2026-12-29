@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/window.c`; its suspension's rule read in behaviour, a dark screen
+//! suspending too and the greeter's and the lock's windows shown again only once drawn.
+//!
 //! What a person sees of the clients' surfaces, and what follows from it:
 //! the frame callbacks, answered only to a surface seen (rules R22.29), and
 //! an application's window suspended once nobody has seen it for a while

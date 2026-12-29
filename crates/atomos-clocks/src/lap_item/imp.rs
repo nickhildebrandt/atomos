@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/stopwatch-lap.vala`, `src/stopwatch-laps-row.vala`; ported to
+//! Rust as gtk-rs's subclass, the row's texts held by the item.
+//!
 //! The lap item's subclass.
 
 use std::cell::{Cell, RefCell};

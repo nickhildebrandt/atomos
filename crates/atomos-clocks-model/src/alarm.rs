@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-item.vala`, `src/alarm-row.vala`,
+//! `src/alarm-setup-dialog.vala`; ported to Rust without GLib, due at its ring time, set again
+//! when the zone changes, a conflict only for the same minute.
+//!
 //! An alarm and its state machine: `Alarm.Item` of
 //! `src/alarm-item.vala:45-383`, the title its row shows
 //! (`Alarm.Row.update`, `src/alarm-row.vala:76-118`) and the durations its

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/sys/fs/zfs.h`, `module/zcommon/zfs_prop.c`; read
+//! and written anew, no line translated: only the encryption atomos makes.
+//!
 //! The encryption a dataset is made with: of ZFS's (`enum zio_encrypt`,
 //! `<sys/fs/zfs.h>`, OpenZFS 2.4.5), the one `encryption=on` means, and the
 //! one atomos makes. Read from the word a unit names it by before anything

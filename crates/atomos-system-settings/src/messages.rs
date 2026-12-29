@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-application.c`, `shell/shortcuts-dialog.blp`;
+//! upstream's messages kept by context and identifier as the desktop's one message type, the
+//! port's own added.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
 //! Settings wrote it (`shell/cc-application.c`, `shell/shortcuts-dialog.blp`)
 //! or as the port adds it, and the one way a message or a model's text is

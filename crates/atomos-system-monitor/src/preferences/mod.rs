@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/prefsdialog.cpp`, `data/preferences.ui`; ported to
+//! Rust, each row bound and written at once, how the graphs are drawn a view option.
+//!
 //! The preferences (upstream's `src/prefsdialog.cpp` and
 //! `data/preferences.ui`): how often the graphs, the processes and the file
 //! systems are read, how many points a graph holds, the units of memory and

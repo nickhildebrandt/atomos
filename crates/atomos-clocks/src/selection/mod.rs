@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A face's selection (new in the port, decision 0267): whether the face
 //! selects -- GNOME's selection mode, each row's check shown in place of
 //! its delete button -- and how many of its items are selected, which the

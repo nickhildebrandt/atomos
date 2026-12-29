@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The dialog that adds a timer, or names and colours one (GNOME Clocks
-//! 51.0's `Timer.SetupDialog`, `src/timer-setup-dialog.vala`,
+//! Follows `gnome-clocks`: `src/timer-setup-dialog.vala`, `data/ui/timer-setup-dialog.ui`;
+//! ported to Rust in the shape of the alarm's dialog, naming, colouring and editing a timer
+//! too.
+//!
+//! The dialog that adds a timer, or names and colours one (GNOME Clocks'
+//! `Timer.SetupDialog`, `src/timer-setup-dialog.vala`,
 //! `data/ui/timer-setup-dialog.ui`), in the shape of the alarm's dialog
 //! (decision 0267): Cancel and Start in its header, the duration with the
 //! quick starts, the name and the colour. Start is sensitive only for a

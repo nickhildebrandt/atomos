@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The places' zones, read from the system's tz database off the main
 //! thread: each is a file of `/usr/share/zoneinfo`, and no file is read on
 //! the main thread (R12.4). The world clocks kept in the settings and the

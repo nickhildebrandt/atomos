@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A row of the timers (GNOME Clocks 51.0's `Timer.Row`,
+//! Follows `gnome-clocks`: `src/timer-row.vala`, `data/ui/timer-row.ui`; ported to Rust, in
+//! the one row shape, its title the dialog's and its pulse following the timer's state.
+//!
+//! A row of the timers (GNOME Clocks' `Timer.Row`,
 //! `src/timer-row.vala`, `data/ui/timer-row.ui`), in the one shape of the
 //! four lists (decision 0267, [`crate::overview`]): the timer's name in its
 //! colour beside its swatch, the countdown and, under it, the whole

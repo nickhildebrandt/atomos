@@ -11,7 +11,7 @@ awaiting:
 Text Editor edits plain text: notes, configuration files and program
 code, with each document in a tab of its own. It highlights the syntax of
 code, finds and replaces, and keeps your unsaved changes safe from one
-start to the next. It is GNOME Text Editor 51.0, rewritten in Rust.
+start to the next. It is GNOME Text Editor, rewritten in Rust.
 
 {{#picture text-editor-window}}
 

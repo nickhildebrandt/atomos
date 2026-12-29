@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glib`: `gio/glocalfile.c`; ported to Rust, the home trash only.
+//!
 //! The trash, as the freedesktop.org Trash Specification 1.0 lays it out:
 //! the home trash, `$XDG_DATA_HOME/Trash`, a folder `files` of what was put
 //! in it and a folder `info` of a `.trashinfo` file each that says where it
@@ -58,8 +60,8 @@ use crate::conflict::{NAME_MAX, TRIES};
 use crate::messages::{self, Text};
 use crate::operation::{self, Bounds};
 
-/// The heading when a file could not be put in the trash (51.2's, the
-/// rulebook, R9.5).
+/// The heading when a file could not be put in the trash (the latest stable
+/// release's, the rulebook, R9.5).
 pub const ERROR_WHILE_TRASHING: Message = Message::new("Error while moving files to trash.");
 
 /// Why a file could not be restored from the trash.

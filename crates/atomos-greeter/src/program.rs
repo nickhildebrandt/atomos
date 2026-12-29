@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program: `atomos-greeter`, a unit of the system manager of its own,
 //! `atomos-greeter.service`, run as the greeter's account in that
 //! account's session slice. It connects to the login daemon itself, at the

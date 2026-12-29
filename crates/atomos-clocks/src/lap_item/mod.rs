@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A lap of the stopwatch as its row shows it (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/stopwatch-lap.vala`, `src/stopwatch-laps-row.vala`; ported to
+//! Rust, the difference kept by the model and the fastest and slowest laps marked.
+//!
+//! A lap of the stopwatch as its row shows it (GNOME Clocks'
 //! `Stopwatch.Lap`, `src/stopwatch-lap.vala`, and the texts of
 //! `Stopwatch.LapsRow`, `src/stopwatch-laps-row.vala`): its number, its
 //! duration, and its difference to the lap before, which the model keeps

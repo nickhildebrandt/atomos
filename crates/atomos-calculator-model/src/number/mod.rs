@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, the precision travelling with
+//! the number and an undefined operation an error.
+//!
 //! The Calculator's numbers: a port of lib/number.vala, GNOME Calculator's
 //! `Number`, on GMP, MPFR and MPC through `atomos-multiprecision`.
 //!
 //! A number is a complex value of MPC whose parts are MPFR floats of one
 //! precision, and beside it, while every operation that made it was exact,
-//! the exact rational value it stands for (upstream's `exact_rational`, new
-//! in 51): `0.1 + 0.2` is `3/10`, and `1 \u{f7} 3 \u{d7} 3` is one. Upstream
+//! the exact rational value it stands for (upstream's
+//! `exact_rational`): `0.1 + 0.2` is `3/10`, and `1 \u{f7} 3 \u{d7} 3` is one. Upstream
 //! kept the precision and the last error in static fields every thread
 //! shared; here the precision travels with the number -- every number an
 //! operation makes has the precision of the one it was asked of -- and an
@@ -21,7 +24,8 @@
 //! than taking the memory.
 //!
 //! MPFR's exception flags are never read -- `atomos-multiprecision` does
-//! not expose them, as they are MPFR's state of a thread -- and an overflow or an underflow is told from the value an operation made
+//! not expose them, as they are MPFR's state of a thread -- and an overflow
+//! or an underflow is told from the value an operation made
 //! ([`Number::checked`], and a zero where the operands could not make one).
 //! A precision asked of a constructor is brought within
 //! [`MINIMUM_PRECISION`] and [`MAXIMUM_PRECISION`], which MPFR could not

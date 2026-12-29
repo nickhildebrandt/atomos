@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The dialog of a file's or a folder's earlier versions (roadmap M22.23;
 //! the owner, 2026-12-18), new in the port: GNOME Files has no such
 //! dialog.

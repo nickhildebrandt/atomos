@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/utils.ts`; ported to Rust, the days counted on the calendar of the
+//! person's time zone.
+//!
 //! How long ago a recording was made, as its row says it (upstream's
 //! `displayDateTime`, `src/utils.ts`): the time of day for today, then
 //! "Yesterday", days, "Last week", weeks, "Last month", months, "Last

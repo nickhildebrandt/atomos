@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, a solve a job of an
+//! owned snapshot that a flag cancels.
+//!
 //! What a solve does with the display: lib/math-equation.vala's `solve`,
 //! `solve_real`, `look_for_answer`, `show_in_progress`,
 //! `repeat_last_operation`, `factorize`, `factorize_real` and the half of

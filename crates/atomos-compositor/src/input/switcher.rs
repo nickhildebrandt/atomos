@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/altTab.js`, `js/ui/switcherPopup.js`; ported to Rust without the
+//! popup, the pointer never choosing by hovering.
+//!
 //! The window switcher's choice: gnome-shell's `AppSwitcherPopup`
-//! (`altTab.js`, `switcherPopup.js`, 48), the keys and the state without
+//! (`altTab.js`, `switcherPopup.js`), the keys and the state without
 //! the popup, which the shell's switcher component shows, told by the
 //! desktop (`desktop::switcher`).
 //!
@@ -119,7 +122,7 @@ impl<T: Clone + PartialEq> Switcher<T> {
 
     /// The next window of the application chosen, or the one before: its
     /// windows shown. From none chosen, either way chooses its first, as
-    /// gnome-shell 48's `AppSwitcherPopup` does: on, `_keyPressHandler`
+    /// gnome-shell's `AppSwitcherPopup` does: on, `_keyPressHandler`
     /// selects window 0 while the thumbnails have no focus; back,
     /// `_previousWindow` takes the unset state for window 1 and steps back
     /// from it, to window 0. Shift+Alt+`Above_Tab` pressed to start a switch
@@ -383,7 +386,7 @@ mod tests {
         let alone = Switcher::start(&windows()[3..], Start::Group, false).expect("one");
         assert_eq!(*alone.chosen(), 4);
         // From no window chosen, either way chooses the first, as
-        // gnome-shell 48's `_previousWindow` does from its unset state (it
+        // gnome-shell's `_previousWindow` does from its unset state (it
         // takes it for window 1, then steps back); then on and back round
         // its windows.
         let mut apps = Switcher::start(&windows(), Start::Applications, true).expect("a switcher");

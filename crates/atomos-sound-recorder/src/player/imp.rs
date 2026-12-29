@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recordingListWidget.ts`, `src/window.ts`; ported to Rust as a GTK 4
+//! subclass playing through `playbin3`.
+//!
 //! The player's subclass: its properties, its signal and its playbin.
 
 use std::cell::{Cell, RefCell};

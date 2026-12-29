@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-grid-cell.c`, `src/nautilus-grid-view.c`;
+//! ported to Rust on GTK's grid view.
+//!
 //! The grid's cell: an item's icon over its name, as wide as its icon asks
 //! and no wider, centred in its column -- so that a row's room is shared
 //! between its items at every width of the window, the room between them
-//! growing and shrinking as the window does (GNOME Files 52.alpha's
+//! growing and shrinking as the window does (GNOME Files's
 //! `src/nautilus-grid-cell.c`, and the `bind_cell` of
 //! `src/nautilus-grid-view.c`). The window's template makes a cell for
 //! each item of the grid.

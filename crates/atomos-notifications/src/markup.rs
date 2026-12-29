@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A notification's body reduced to the markup the desktop shows: bold,
 //! italic and underline, and text.
 //!
