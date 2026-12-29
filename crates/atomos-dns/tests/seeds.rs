@@ -1,38 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The seeds of the fuzz targets `read_dns_message` and `read_dns_name`,
-//! each written by the crate's own writer or, where compressed, assembled
-//! byte by byte, and held to what is written now; `ATOMOS_BLESS=1 cargo
-//! test -p atomos-dns --test seeds` writes them again. Each is read as what
-//! it is, so that a run starts deep in the reader: a response compressed as
-//! RFC 1035 section 4.1.4 compresses, a response of every type, a signed
-//! update; a name through pointers, the longest name, a name's text, and a
-//! pointer to itself.
+//! The seeds of the fuzz targets `read_dns_message`, `read_dns_name` and
+//! `read_dns_records`, each written by the crate's own writer or, where
+//! compressed, assembled byte by byte, and held to what is written now;
+//! `ATOMOS_BLESS=1 cargo test -p atomos-dns --test seeds` writes them
+//! again. Each is read as what it is, so that a run starts deep in the
+//! reader: a response compressed as RFC 1035 section 4.1.4 compresses, a
+//! response of every type, a signed update; a name through pointers, the
+//! longest name, a name's text, and a pointer to itself; RFC 4034's
+//! example DNSKEY, RRSIG and NSEC, and an OPT's data with a cookie and an
+//! Extended DNS Error.
 
 mod common;
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 
+use atomos_dns::dnssec::{Key, NextSecure, PROTOCOL, RecordSignature, ZONE_KEY};
+use atomos_dns::edns::{Attribute, Edns, Explanation};
 use atomos_dns::message::{
-    self, CLASS_IN, Data, Flag, Flags, Message, OPCODE_UPDATE, Question, Record, TYPE_A, TYPE_SOA,
+    self, CLASS_IN, Data, Flag, Flags, Message, OPCODE_UPDATE, Question, TYPE_A, TYPE_MX,
+    TYPE_NSEC, TYPE_OPT, TYPE_RRSIG, TYPE_SOA,
 };
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::{self, Signature, hmac_sha256};
 use atomos_dns::{Error, Fault};
 use atomos_testkit::golden;
 
-use common::name;
-
-/// A record of `data` owned by `owner`, of class IN, kept a minute.
-fn owned(owner: &str, data: Data) -> Record {
-    Record {
-        name: name(owner),
-        class: CLASS_IN,
-        ttl: 60,
-        data,
-    }
-}
+use common::{name, owned};
 
 /// The directory of `target`'s corpus.
 fn corpus(target: &str) -> PathBuf {
@@ -174,4 +169,72 @@ fn the_name_reader_s_seeds_are_written_as_they_are_read() {
         Ok(2)
     );
     assert_eq!(read(3), Err(Error::new(2, Fault::PointerNotBackward)));
+}
+
+#[test]
+fn the_record_readers_seeds_are_written_as_they_are_read() {
+    // RFC 4034's examples: section 2.3's key, section 3.3's signature,
+    // section 4.3's proof; and an OPT's attributes, a client's cookie (RFC
+    // 7873 section 4) and an Extended DNS Error (RFC 8914 section 2).
+    let key = Key {
+        flags: ZONE_KEY,
+        protocol: PROTOCOL,
+        algorithm: 5,
+        public: common::rfc_4034_public_key(),
+    };
+    let signature = RecordSignature {
+        covered: TYPE_A,
+        algorithm: 5,
+        labels: 3,
+        original_ttl: 86_400,
+        expiration: 1_048_354_263,
+        inception: 1_045_762_263,
+        key_tag: 2642,
+        signer: name("example.com"),
+        signature: common::rfc_4034_signature(),
+    };
+    let proof = NextSecure {
+        next: name("host.example.com"),
+        kinds: vec![TYPE_A, TYPE_MX, TYPE_RRSIG, TYPE_NSEC, 1234],
+    };
+    let edns = Edns {
+        payload: 1232,
+        extended_rcode: 0,
+        version: 0,
+        dnssec_ok: true,
+        attributes: vec![
+            Attribute {
+                code: 10,
+                value: vec![0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF],
+            },
+            Explanation {
+                info_code: 6,
+                text: "DNSSEC Bogus".to_owned(),
+            }
+            .attribute(),
+        ],
+    };
+    let opt = edns.record().expect("written");
+    let Data::Other {
+        data: attributes, ..
+    } = opt.data.clone()
+    else {
+        panic!("an OPT's data is its bytes");
+    };
+    let seeds = [
+        ("rfc4034-dnskey.bin", key.rdata()),
+        ("rfc4034-rrsig.bin", signature.rdata()),
+        ("rfc4034-nsec.bin", proof.rdata()),
+        ("opt-extended-error.bin", attributes),
+    ];
+    let directory = corpus("read_dns_records");
+    for (file, bytes) in &seeds {
+        golden::held(directory.join(file), bytes);
+    }
+    assert_eq!(Key::read(&seeds[0].1), Ok(key));
+    assert_eq!(RecordSignature::read(&seeds[1].1), Ok(signature));
+    assert_eq!(seeds[2].1, common::rfc_4034_next_secure());
+    assert_eq!(NextSecure::read(&seeds[2].1), Ok(proof));
+    assert_eq!(opt.kind(), TYPE_OPT);
+    assert_eq!(Edns::read(&opt), Ok(edns));
 }

@@ -85,13 +85,11 @@ fn exercise(data: &[u8]) {
             }
         }
         (5, _) => {
-            // Read as the answer to the question of its own id: an answer
-            // to any other is refused, and every text it says is printable.
-            let id = rest
-                .get(..2)
-                .map_or(0, |bytes| u16::from_be_bytes([bytes[0], bytes[1]]));
-            if let Ok(answer) = asked::read(id, rest) {
-                assert!(asked::read(id ^ 1, rest).is_err());
+            // A message `atomos-dns`'s one reader takes, read as an answer:
+            // every text it says is printable. Which query it answers is
+            // held by atomos-dns-exchange, before it comes here.
+            if let Ok(message) = atomos_dns::message::read(rest) {
+                let answer = asked::read(&message);
                 for said in &answer.texts {
                     assert!(
                         said.bytes()

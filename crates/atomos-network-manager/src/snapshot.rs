@@ -195,7 +195,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
                 if served
                     .hostname
                     .as_deref()
-                    .is_some_and(|name| atomos_dns::name::host(name).is_err())
+                    .is_some_and(|name| !atomos_dns::name::is_ldh_name(name))
                     || crate::model::served_key(network.word(), address) != *key
                 {
                     return Err(refused());

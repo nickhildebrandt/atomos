@@ -67,7 +67,7 @@ tar written	atomos-archive	writes	-	-	decision 0135 as amended 2026-12-24: tar a
 ZIP	atomos-archive-read	reads	-	read_zip	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, read by the readers' crate
 ZIP written	atomos-archive	writes	-	-	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, written by the writers' crate
 Debian's formats	atomos-debian	reads and writes	-	read_control_paragraphs,read_deb_members,read_dpkg_status,read_packages_index,read_relations,read_release_file,read_versions	decision 0273: Debian's formats read once
-DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_answer	decision 0271: DNS's wire format read once
+DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_records,read_dns_answer	decision 0271: DNS's wire format read once
 D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus
 varlink messages	atomos-varlink	reads and writes	-	read_varlink_message	decision 0136: varlink, synchronous
 DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram	decision 0137: DHCPv4, a state machine of atomos's own

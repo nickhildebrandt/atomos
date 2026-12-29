@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	c5b06d7b96c6112f
+inputs	90dc8881166d7367
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -93,6 +93,7 @@ workspace	atomos-diff 0.1.0	-
 workspace	atomos-directories 0.1.0	-
 workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
+workspace	atomos-dns-exchange 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
@@ -725,6 +726,7 @@ workspace-tests	atomos-diff 0.1.0	-
 workspace-tests	atomos-directories 0.1.0	-
 workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
+workspace-tests	atomos-dns-exchange 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
@@ -1342,6 +1344,7 @@ release	atomos-dhcp 0.1.0	-
 release	atomos-directories 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
+release	atomos-dns-exchange 0.1.0	-
 release	atomos-doc-model 0.1.0	-
 release	atomos-dyndns 0.1.0	-
 release	atomos-dyndns-interface 0.1.0	-
@@ -1819,6 +1822,7 @@ atomos-cli	atomos-desktop-entry 0.1.0	-
 atomos-cli	atomos-directories 0.1.0	-
 atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
+atomos-cli	atomos-dns-exchange 0.1.0	-
 atomos-cli	atomos-doc-model 0.1.0	-
 atomos-cli	atomos-dyndns 0.1.0	-
 atomos-cli	atomos-dyndns-interface 0.1.0	-
@@ -2070,6 +2074,7 @@ atomos-manual-build	atomos-desktop-entry 0.1.0	-
 atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
+atomos-manual-build	atomos-dns-exchange 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
 atomos-manual-build	atomos-dyndns 0.1.0	-
 atomos-manual-build	atomos-dyndns-interface 0.1.0	-

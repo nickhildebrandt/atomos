@@ -26,14 +26,13 @@
 //! refused — sooner than the build would find a misspelling, after the base
 //! image and the packages.
 
-use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpStream};
-use std::time::Duration;
+use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, Instant};
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{CLASS_IN, Flag, Flags, Message, Question, TYPE_NS};
+use atomos_dns::name::Name;
 
 use crate::schema::Config;
-use crate::schema::dns::CLEAR_PORT;
 use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
@@ -90,19 +89,18 @@ fn resolvers_that_do_not_answer(
     // its patience, and they do not depend on each other (§13: both paths).
     // Joined in the order they are written, so what is said is in that order.
     let answered: Vec<bool> = std::thread::scope(|scope| {
-        let asking: Vec<_> = dns
-            .upstream
-            .iter()
-            .map(|resolver| {
-                let answering = &answering;
-                scope.spawn(move || {
-                    resolver
-                        .value
-                        .parse::<IpAddr>()
-                        .is_ok_and(|address| answering(SocketAddr::new(address, CLEAR_PORT)))
+        let asking: Vec<_> =
+            dns.upstream
+                .iter()
+                .map(|resolver| {
+                    let answering = &answering;
+                    scope.spawn(move || {
+                        resolver.value.parse::<IpAddr>().is_ok_and(|address| {
+                            answering(SocketAddr::new(address, atomos_dns::PORT))
+                        })
+                    })
                 })
-            })
-            .collect();
+                .collect();
         asking
             .into_iter()
             .map(|asked| asked.join().unwrap_or(false))
@@ -138,41 +136,23 @@ fn resolvers_that_do_not_answer(
 
 /// Whether something is listening where a resolver should be.
 ///
-/// A TCP connection to port 53 and one query over it. DNS over TCP is part of
-/// the protocol rather than an extra — every resolver has to answer a
-/// truncated reply over it — so a resolver that refuses one is a resolver
-/// worth asking about.
-fn answers(at: SocketAddr) -> bool {
-    let Ok(stream) = TcpStream::connect_timeout(&at, PATIENCE) else {
-        return false;
-    };
-    // A signal -- `Ctrl-Z` and `fg` on the build -- is no resolver missing.
-    // A timeout the kernel refused, which was ignored before and left the
-    // exchange unbounded, is now said at the first write: no answer.
-    answered(&mut Uninterrupted::new(stream, PATIENCE))
-}
-
-/// Whether what `stream` answers the query with is a resolver's answer.
-///
-/// Two bytes of length and the first bytes of the header are enough: what
-/// is being asked is whether a resolver is there, not what it thinks. They
-/// are read whole, however TCP hands them over: one read is no message,
-/// and a resolver whose length came apart from its header -- two writes,
-/// or a segment cut short -- was read as no resolver. Asking and hearing
-/// are one step, because a failure at either is the same answer.
-fn answered(stream: &mut (impl Read + Write)) -> bool {
-    let mut answer = [0u8; 6];
-    if stream
-        .write_all(&query())
-        .and_then(|()| stream.read_exact(&mut answer))
-        .is_err()
-    {
-        return false;
-    }
-    // The identifier comes back in the first two bytes after the length, and a
-    // reply has the response bit set. Both, so that something else listening
-    // on 53 does not read as a resolver.
-    answer[2..4] == QUERY_ID && answer[4] & 0x80 != 0
+/// One query over TCP, in one bounded exchange (`atomos-dns-exchange`):
+/// DNS over TCP is part of the protocol rather than an extra -- every
+/// resolver has to answer a truncated reply over it (RFC 7766 section 5)
+/// -- so a resolver that refuses one is a resolver worth asking about.
+/// What is being asked is whether a resolver is there, not what it thinks:
+/// any answer to the query is one, its code whatever it is, and something
+/// else listening on the port -- an answer to another query, a query sent
+/// back, bytes that are no DNS message, silence -- is none. The connection
+/// and every read and write end within a second and a half (`PATIENCE`),
+/// and a signal -- `Ctrl-Z` and `fg` on the build -- is no resolver
+/// missing. Public so that the world's resolver of `atomos-testd` is held
+/// to it in that crate's tests, as the build meets a resolver.
+#[must_use]
+pub fn answers(at: SocketAddr) -> bool {
+    query().is_ok_and(|query| {
+        atomos_dns_exchange::ask_over_tcp(at, &query, Instant::now() + PATIENCE).is_ok()
+    })
 }
 
 /// The identifier the query carries and the answer has to echo.
@@ -180,41 +160,38 @@ fn answered(stream: &mut (impl Read + Write)) -> bool {
 /// Fixed rather than random: this is one query to one address over a
 /// connection nobody else can write into, and a build that behaved differently
 /// from run to run would be one nobody could reason about (§13).
-const QUERY_ID: [u8; 2] = [0xa7, 0x05];
+const QUERY_ID: u16 = 0xa705;
 
-/// A DNS query for the root, over TCP: two bytes of length, then the message.
-fn query() -> Vec<u8> {
-    let mut message = Vec::with_capacity(20);
-    message.extend_from_slice(&QUERY_ID);
-    // Standard query, recursion desired.
-    message.extend_from_slice(&[0x01, 0x00]);
-    // One question, no answers, no authority, no additional.
-    message.extend_from_slice(&[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
-    // The root, which is one empty label: every resolver in the world has an
-    // answer for it and none of them has to look anything up.
-    message.push(0x00);
-    // NS, IN.
-    message.extend_from_slice(&[0x00, 0x02, 0x00, 0x01]);
-
-    let mut framed = Vec::with_capacity(message.len() + 2);
-    framed.extend_from_slice(&u16::try_from(message.len()).unwrap_or(0).to_be_bytes());
-    framed.extend_from_slice(&message);
-    framed
+/// A DNS query for the root's name servers, recursion desired: every
+/// resolver in the world has an answer for it and none of them has to look
+/// anything up.
+fn query() -> Result<Vec<u8>, atomos_dns::Error> {
+    Message {
+        id: QUERY_ID,
+        flags: Flags::default().with(Flag::RecursionDesired, true),
+        questions: vec![Question {
+            name: Name::root(),
+            kind: TYPE_NS,
+            class: CLASS_IN,
+        }],
+        ..Message::default()
+    }
+    .bytes()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 
-    use super::{
-        CLEAR_PORT, QUERY_ID, answered, answers, gather, query, resolvers_that_do_not_answer,
-    };
+    use atomos_dns::message::{self, Flag, Message};
 
-    /// Something that listens on a port of its own and answers the way the
-    /// test tells it to. A real resolver is not needed to find out whether a
-    /// reply is read as one.
-    fn listening(reply: Option<Vec<u8>>) -> SocketAddr {
+    use super::{QUERY_ID, answers, gather, query, resolvers_that_do_not_answer};
+
+    /// Something that listens on a port of its own and answers the first
+    /// query of its first connection with what `reply` makes of it --
+    /// written as it is, length and all. A real resolver
+    /// is not needed to find out whether a reply is read as one.
+    fn listening(reply: fn(&[u8]) -> Vec<u8>) -> SocketAddr {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
         let at = listener.local_addr().expect("its address");
 
@@ -222,79 +199,55 @@ mod tests {
             let Ok((mut stream, _)) = listener.accept() else {
                 return;
             };
-            let mut asked = [0u8; 64];
-            let _ = stream.read(&mut asked);
-            if let Some(reply) = reply {
-                let _ = stream.write_all(&reply);
-            }
+            let Ok(Some(asked)) = atomos_dns::tcp::read(&mut stream) else {
+                return;
+            };
+            let _ = std::io::Write::write_all(&mut stream, &reply(&asked));
         });
         at
     }
 
-    /// What a resolver sends back: a length, the identifier it was asked
-    /// with, and the response bit.
-    fn reply(id: [u8; 2], response: bool) -> Vec<u8> {
-        let mut message = Vec::new();
-        message.extend_from_slice(&id);
-        message.extend_from_slice(&[if response { 0x81 } else { 0x01 }, 0x80]);
-        message.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 0]);
-        let mut framed = vec![0, u8::try_from(message.len()).expect("a short reply")];
-        framed.extend_from_slice(&message);
-        framed
+    /// `message` after its two octets of length, as DNS over TCP carries
+    /// it.
+    fn framed(message: &Message) -> Vec<u8> {
+        let mut out = Vec::new();
+        atomos_dns::tcp::write(&mut out, &message.bytes().expect("a message")).expect("framed");
+        out
+    }
+
+    /// A resolver's answer to `asked`: its id and question, the response
+    /// bit ([`Message::reply_to`]).
+    fn answer(asked: &[u8]) -> Vec<u8> {
+        framed(&Message::reply_to(&message::read(asked).expect("a query")))
     }
 
     #[test]
     fn something_that_answers_like_a_resolver_reads_as_one() {
-        assert!(answers(listening(Some(reply(QUERY_ID, true)))));
-    }
-
-    /// A stream that hands over what it holds a byte at a time, as TCP may
-    /// cut an answer anywhere, and takes whatever is written.
-    struct Trickle(std::collections::VecDeque<u8>);
-
-    impl std::io::Read for Trickle {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            match (self.0.pop_front(), buffer.first_mut()) {
-                (Some(byte), Some(first)) => {
-                    *first = byte;
-                    Ok(1)
-                }
-                _ => Ok(0),
-            }
-        }
-    }
-
-    impl std::io::Write for Trickle {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            Ok(buffer.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn an_answer_handed_over_a_byte_at_a_time_is_read_whole() {
-        // Read by one read, this answer was its length's first byte alone,
-        // and no resolver.
-        let mut whole = Trickle(reply(QUERY_ID, true).into());
-        assert!(answered(&mut whole));
-        // What it was written it holds nothing of: there is nothing to send.
-        assert!(std::io::Write::flush(&mut whole).is_ok());
-        assert!(!answered(&mut Trickle(reply(QUERY_ID, false).into())));
-        // An answer that ends before its header is none.
-        assert!(!answered(&mut Trickle(
-            reply(QUERY_ID, true)[..5].to_vec().into()
-        )));
+        assert!(answers(listening(answer)));
+        // Its code is its own: a resolver that refuses is one.
+        assert!(answers(listening(|asked| {
+            let mut refusal = Message::reply_to(&message::read(asked).expect("a query"));
+            refusal.flags = refusal.flags.with_rcode(message::RCODE_REFUSED);
+            framed(&refusal)
+        })));
     }
 
     #[test]
     fn something_else_listening_on_the_port_does_not() {
-        // A reply to a question nobody asked, and a reply that is a question:
-        // both are things on a port, and neither is a resolver.
-        assert!(!answers(listening(Some(reply([0x00, 0x01], true)))));
-        assert!(!answers(listening(Some(reply(QUERY_ID, false)))));
+        // A reply to a question nobody asked, a reply that is a question,
+        // and bytes that are no DNS message: each is something on a port,
+        // and none is a resolver.
+        assert!(!answers(listening(|asked| {
+            let mut other = Message::reply_to(&message::read(asked).expect("a query"));
+            other.id = 1;
+            framed(&other)
+        })));
+        assert!(!answers(listening(|asked| {
+            let mut query = message::read(asked).expect("a query");
+            query.flags = query.flags.with(Flag::Response, false);
+            framed(&query)
+        })));
+        assert!(!answers(listening(|_| b"\x00\x0cHTTP/1.1 400".to_vec())));
     }
 
     /// Something that accepts the connection and then holds it open without
@@ -335,13 +288,11 @@ mod tests {
     fn something_that_says_nothing_at_all_is_no_answer() {
         // It accepted the connection and then stopped: the wait ends and the
         // answer is the same as if nothing had been there.
-        assert!(!answers(listening(Some(Vec::new()))));
+        assert!(!answers(listening(|_| Vec::new())));
     }
 
     #[test]
     fn nothing_listening_is_no_answer() {
-        assert!(!answers(listening(None)));
-
         // The local end of a connection the test holds: nothing listens on
         // it, and nothing else can take it while the connection lasts.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
@@ -413,7 +364,7 @@ mod tests {
         asked.sort();
         assert_eq!(
             asked,
-            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], CLEAR_PORT)))
+            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], atomos_dns::PORT)))
         );
         assert_eq!(noticed.len(), 2, "{noticed:?}");
         assert!(
@@ -440,24 +391,18 @@ mod tests {
     }
 
     #[test]
-    fn the_query_is_a_dns_message_with_a_length_in_front_of_it() {
-        let framed = query();
-        let length = u16::from_be_bytes([framed[0], framed[1]]) as usize;
-        assert_eq!(length, framed.len() - 2, "the length is the message's");
-
-        let message = &framed[2..];
-        assert_eq!(message[..2], QUERY_ID, "the identifier an answer echoes");
-        assert_eq!(message[2..4], [0x01, 0x00], "a standard query");
-        assert_eq!(message[4..6], [0x00, 0x01], "with one question in it");
-        assert_eq!(*message.last().unwrap(), 0x01, "in the internet class");
-    }
-
-    #[test]
-    fn the_question_is_the_root_which_nobody_has_to_look_up() {
-        let framed = query();
-        let message = &framed[2..];
-        // Twelve bytes of header, then the name: one empty label.
-        assert_eq!(message[12], 0x00);
-        assert_eq!(message[13..15], [0x00, 0x02], "asking for its name servers");
+    fn the_query_asks_for_the_root_s_name_servers_which_nobody_has_to_look_up() {
+        let asked = message::read(&query().expect("a query")).expect("a message");
+        assert_eq!(asked.id, QUERY_ID, "the identifier an answer echoes");
+        assert!(asked.flags.has(Flag::RecursionDesired), "a standard query");
+        assert_eq!(asked.flags.opcode(), message::OPCODE_QUERY);
+        assert_eq!(asked.questions.len(), 1, "with one question in it");
+        let question = &asked.questions[0];
+        assert!(question.name.is_root());
+        assert_eq!(
+            (question.kind, question.class),
+            (message::TYPE_NS, message::CLASS_IN),
+            "asking for its name servers, in the internet class"
+        );
     }
 }
