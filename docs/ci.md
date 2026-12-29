@@ -49,6 +49,7 @@ cargo xtask __deadlines --history HISTORY --tier release --floor 60 --unmeasured
 cargo xtask deadline verify HISTORY...  # stage histories replayed against the deadlines of the jobs
 cargo xtask history show HISTORY...  # stage 1's processor figure over the runs kept since its bound stepped
 cargo xtask history add HISTORY --tier feature --tree TREE --elapsed 12.3 --result ok --name build  # a run the shell script timed, kept as a row of the history
+cargo xtask validate declaration --package CRATE --memory FILE FILE  # each QEMU test's declared machines against the most its runs held
 cargo xtask suite list           # every test in its suite and the stages that run it
 cargo xtask __suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask build release --environment changed --into BUILDS main  # a rebuild, listed and attested

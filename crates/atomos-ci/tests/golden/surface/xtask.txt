@@ -232,6 +232,13 @@ cargo xtask validate compliance  exits 0 1 3
 
 cargo xtask validate sysroot  exits 0 1 3
 
+cargo xtask validate declaration  exits 0 1 3
+    FILE (path)
+    --package=CRATE
+    --memory=FILE (path)...
+    one of --package
+    one of --memory
+
 cargo xtask animation
 
 cargo xtask animation verify  exits 0 1 2 3 75

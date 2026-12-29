@@ -61,8 +61,9 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use atomos_config::schema::Target;
+use atomos_qemu::machine::Display;
 use atomos_test_world::refusal::{AUDIT_SECCOMP, Record};
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::traced::{GDB, attach_refused, environment_read, environment_refused, her_attach};
@@ -862,6 +863,8 @@ fn a_developer_s_workflows_hit_no_wall_and_each_breaker_is_refused_by_its_own_wa
     // each refused, then open with its own wall taken away, then refused
     // again with the wall back; to holders of hers in and out of a user
     // namespace of her own; and /dev/kvm without the seat's tag.
+    let memory = atomos_qemu::machine::mebibytes(4096);
+    let _machines = qemu::declared(Machines::of(1, memory, Display::OF_A_MACHINE));
     let at = workspace();
     let began = Instant::now();
     let (desktop, said) = a_desktop_with(
@@ -869,7 +872,7 @@ fn a_developer_s_workflows_hit_no_wall_and_each_breaker_is_refused_by_its_own_wa
         "",
         &format!("packages: [{}]\n", DEVELOPER_PACKAGES.join(", ")),
         |network| atomos_qemu::machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(4096),
+            memory,
             ..its_hardware(&at, network)
         },
         &[],

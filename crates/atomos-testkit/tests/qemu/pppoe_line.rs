@@ -59,13 +59,13 @@ use atomos_syscall_process::netdevice::{
     InterfaceFlags, interface_flags, interface_mtu, name_to_index, set_interface_flags,
 };
 use atomos_testkit::elf::with_their_libraries;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
 use super::ppp::FOR_PPP;
 use super::radios::{guest, name_of};
-use super::{Parts, firmware, uki_of, vm_disk};
+use super::{Parts, SMALL_GUEST_MEMORY, firmware, uki_of, vm_disk};
 
 /// The modules of the guest's card, a virtio network card as QEMU makes
 /// every card, below the kernel's `kernel/` directory, in the order each
@@ -142,6 +142,11 @@ const BECOMES_THE_ENGINE: &str = "LISTEN_PID=$$ LISTEN_FDS=1 LISTEN_FDNAMES=conn
 /// every call of the line's list.
 #[test]
 fn a_line_comes_up_through_its_confined_engine_and_its_unit_takes_the_session_s_mtu() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, came_up_in_the_guest);
     }
@@ -164,6 +169,11 @@ fn a_line_comes_up_through_its_confined_engine_and_its_unit_takes_the_session_s_
 /// unit, under the same index, no other unit made.
 #[test]
 fn a_line_whose_engine_was_killed_is_resumed_by_the_next_without_a_dial() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, resumed_in_the_guest);
     }
@@ -185,6 +195,11 @@ fn a_line_whose_engine_was_killed_is_resumed_by_the_next_without_a_dial() {
 /// again.
 #[test]
 fn a_session_its_concentrator_ended_is_dialled_anew_on_the_same_unit() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, dialled_anew_in_the_guest);
     }
@@ -210,6 +225,11 @@ fn a_session_its_concentrator_ended_is_dialled_anew_on_the_same_unit() {
 /// (`Authentication::ChapAndPap`) -- comes up by PAP and carries IPv4.
 #[test]
 fn a_concentrator_insisting_on_pap_is_had_only_where_pap_is_admitted() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, pap_admitted_in_the_guest);
     }
@@ -253,7 +273,7 @@ fn line_lab(test: &str, proof: Proof, hang_up: bool) -> (String, Vec<String>) {
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             cards: vec![machine::Card {
