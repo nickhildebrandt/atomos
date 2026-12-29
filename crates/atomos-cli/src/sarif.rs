@@ -233,23 +233,31 @@ impl Findings {
     /// One more of the machines it read judged -- built, every finding of
     /// it said.
     pub(crate) fn judged(&self) {
+        // Ordering: Relaxed -- a count, read by `whole` only once `run`
+        // returned and every thread that judged was joined: the join orders it.
         self.judged.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Every finding the command will say said: of its machines, and of
     /// its project.
     pub(crate) fn said_all(&self) {
+        // Ordering: Relaxed -- read by `whole` only once `run` returned and
+        // every thread that said a finding was joined: the join orders it.
         self.said_all.store(true, Ordering::Relaxed);
     }
 
     /// Whether what the command found is whole, whatever failed after:
     /// it said all, or judged every machine it read.
     fn whole(&self) -> bool {
+        // Ordering: Relaxed -- read once `run` returned, its threads joined:
+        // the join orders every write before it.
         self.said_all.load(Ordering::Relaxed)
             || self
                 .read
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
+                // Ordering: Relaxed -- read once `run` returned, its threads
+                // joined: the join orders every count before it.
                 .is_some_and(|read| self.judged.load(Ordering::Relaxed) >= read)
     }
 

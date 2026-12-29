@@ -959,6 +959,8 @@ struct Stopping<'a>(&'a AtomicBool);
 
 impl Drop for Stopping<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only ends
+        // their run, and the scope's join orders what they did.
         self.0.store(true, Ordering::Release);
         *SILENCED
             .lock()
@@ -982,6 +984,8 @@ fn starving<'scope>(
         scope.spawn(move || {
             let thread = atomos_syscall::thread::gettid().expect("its number");
             told.send(thread.as_raw_nonzero().get()).expect("told");
+            // Ordering: Acquire -- pairs with the test's Release stores of `go` and `stop`, flags
+            // that only start and end the thread's run.
             while !go.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
                 #[expect(
                     clippy::disallowed_methods,
@@ -990,6 +994,8 @@ fn starving<'scope>(
                 std::thread::sleep(Duration::from_millis(1));
             }
             sched_setaffinity(thread, &[busy]).expect("held to one processor");
+            // Ordering: Acquire -- pairs with the Release stores of `stop`, a flag that only ends
+            // the thread's run.
             while !stop.load(Ordering::Acquire) {
                 let ran = Instant::now();
                 while ran.elapsed() < RUNS {
@@ -1125,6 +1131,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             for thread in &threads {
                 assert_eq!(asked(*thread), Ok(Vec::new()), "{thread}");
             }
+            // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only
+            // starts their run.
             go.store(true, Ordering::Release);
             *SILENCED.lock().expect("the clock") = Some((kept.own("canary"), Instant::now()));
             demoted_within(&kept, count);
@@ -1138,6 +1146,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
                     ),
                 "{refused:?}"
             );
+            // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only
+            // ends their run.
             stop.store(true, Ordering::Release);
         });
         (threads, served)

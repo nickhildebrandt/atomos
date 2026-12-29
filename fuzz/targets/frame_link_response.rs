@@ -53,6 +53,8 @@ impl Link for Interface {
         }
         let came = left.len().min(buffer.len()).min(self.transfer);
         buffer[..came].copy_from_slice(&left[..came]);
+        // Ordering: Relaxed -- as the load above: the count is the run's own, read once the
+        // client and its links went.
         self.taken.store(at + came, Ordering::Relaxed);
         Ok(came)
     }

@@ -893,6 +893,8 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
         let flooding = Arc::clone(&flooding);
         std::thread::spawn(move || {
             let mut sent = 0_usize;
+            // Ordering: Relaxed -- a stop flag that is only polled and publishes no data: on seeing
+            // it the flood only stops, reading nothing the test wrote before it.
             while flooding.load(Ordering::Relaxed) {
                 // A frame the kernel could not queue is a frame of the
                 // flood all the same.
@@ -916,6 +918,8 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
             break;
         }
     }
+    // Ordering: Relaxed -- the flood's stop flag, publishing no data; the count of its frames comes
+    // back by the join, which orders it.
     flooding.store(false, Ordering::Relaxed);
     let sent = flood.join().expect("the flood ended");
     assert!(sent > FRAMES_A_TURN, "a flood: {sent} frames");

@@ -2779,6 +2779,7 @@ mod tests {
                     let stop = std::sync::Arc::clone(&stop);
                     std::thread::spawn(move || {
                         held_to(processor);
+                        // Ordering: Relaxed -- a stop flag only polled; it publishes no data.
                         while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                             std::hint::spin_loop();
                         }
@@ -2791,6 +2792,7 @@ mod tests {
 
     impl Drop for Competing {
         fn drop(&mut self) {
+            // Ordering: Relaxed -- the stop flag publishes no data; the joins below synchronise.
             self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
             for thread in self.threads.drain(..) {
                 let _ = thread.join();
