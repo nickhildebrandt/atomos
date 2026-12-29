@@ -16,7 +16,7 @@
 //! (`sd_bus_query_sender_privilege`: "sender is root, we are not root"),
 //! so the harness, root, needs neither the person's session bus nor her
 //! identity. An app is started as its desktop entry starts it, through its
-//! own unit, `app-<id>.service` (`atomos_peer::unit::app_unit`, decision
+//! own unit, `app-<id>.service` (`atomos_app_id::app_unit`, decision
 //! 0239): `Type=dbus`, so that its start job is done once the app owns its
 //! name.
 //!

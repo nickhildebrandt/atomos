@@ -12,7 +12,7 @@
 //! shows anew is in front and focused, and it shows the app's first view,
 //! whatever the person did in it before. Each app of the desktop is a
 //! unit of the person's own service manager, its own unit
-//! (`atomos_peer::unit::app_unit`, decision 0239), so the restart is that
+//! (`atomos_app_id::app_unit`, decision 0239), so the restart is that
 //! manager's `RestartUnit` -- what the person's `systemctl --user restart`
 //! asks -- asked as every claim asks that manager, on its private socket
 //! and done at its job's end ([`crate::manager`]).
@@ -78,7 +78,7 @@ pub fn person(machine: &Machine) -> Option<u32> {
 /// not do.
 pub fn restarted(machine: &Machine, identifier: &str) -> Result<(), Error> {
     let uid = person(machine).ok_or(Error::NoSession)?;
-    Manager::of(machine, uid)?.restart(&atomos_peer::unit::app_unit(identifier))?;
+    Manager::of(machine, uid)?.restart(&atomos_app_id::app_unit(identifier))?;
     Ok(())
 }
 

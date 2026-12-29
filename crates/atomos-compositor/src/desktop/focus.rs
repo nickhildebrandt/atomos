@@ -36,7 +36,7 @@
 //! the overview's component, or the active window, or nowhere while the
 //! compositor holds it or the session is away from the front of its seat.
 
-use atomos_peer::unit::AppId;
+use atomos_app_id::AppId;
 use atomos_wayland::access;
 use atomos_wayland::activation::TOKEN_LIFETIME_US;
 use atomos_wayland::seat::{Modifiers, ResolvedKey};
