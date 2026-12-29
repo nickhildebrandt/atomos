@@ -801,12 +801,26 @@ fn whole_line_from<'a>(said: &'a str, start: &str) -> Option<&'a str> {
 
 /// What the same disk does not do started beside a TPM of its own, the
 /// second machine's here: the SSH host key the first machine's TPM sealed
-/// opens on no other, so it answers with another -- the harness's, not the
-/// vault's.
-const ANOTHER_TPM: &[(&str, &str)] = &[(
-    "ssh:host_key_sealed",
-    "the host key sealed to the first machine's TPM opens on no other",
-)];
+/// opens on no other, and no key is made in its place, so that start offers
+/// no SSH (roadmap M4.278) -- the harness's, not the vault's.
+const ANOTHER_TPM: &[(&str, &str)] = &[
+    (
+        "ssh:host_key_sealed",
+        "the host key sealed to the first machine's TPM opens on no other",
+    ),
+    ("ssh:host_key_agent", NO_SSH),
+    ("ssh:host_key_ed25519", NO_SSH),
+    ("ssh:policy", NO_SSH),
+    ("ssh:root_by_key_only", NO_SSH),
+    ("ssh:allowed/root", NO_SSH),
+    ("ssh:denied/nick", NO_SSH),
+    ("ssh:host_uncertified_refused", NO_SSH),
+];
+
+/// Why a claim `sshd -T`, the host key's agent or a client of the machine's
+/// own answers fails on another TPM.
+const NO_SSH: &str =
+    "no key opened and none made: no SSH on that start, `sshd -T` refuses, and no server answers";
 
 /// The claim the vaulted machine serves DHCP on its office's network by.
 const DEGRADED_DHCP: &str = "hardening:running/atomos-kea@office.service";

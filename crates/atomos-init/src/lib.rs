@@ -26,5 +26,6 @@ pub mod measurement;
 pub mod peripherals;
 pub mod policy;
 pub mod sealed_key;
+pub mod sealing;
 pub mod slot;
 pub mod verity;

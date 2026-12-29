@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The SSH host key of a machine whose vault keeps none (decision 0065):
-//! sealed to its TPM on the first boot, opened at every boot after, a new
-//! one sealed on another TPM -- said by its claim -- one of each boot's own
-//! without a TPM, the sealed one opened again once the TPM is back, and a
-//! credential planted on the ESP in its place -- another image's among
-//! them -- refused by PID 1 and never opened.
+//! sealed to its TPM on the first boot by `atomos-init` in one process,
+//! opened at every boot after; on another TPM and without one nothing
+//! opens, no key is made in its place and that start offers no SSH -- the
+//! sealed key stays on the ESP as it was, said by its claim (roadmap
+//! M4.278) -- and opens again once its TPM is back; a credential planted on
+//! the ESP in its place -- another image's among them -- refused by PID 1
+//! and never opened; and a first start without a TPM refused the sealing,
+//! said.
 
 #![expect(
     clippy::print_stderr,
@@ -28,19 +31,24 @@ use crate::{
 fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots() {
     // Decision 0065 on a booted machine with no pool, and so no vault that
     // keeps its host key: the first boot makes the key and seals it to the
-    // TPM, on the ESP; every boot after opens it before sysinit.target and
-    // makes none, and a client is shown the same key. Broken by another TPM
-    // -- a board replaced, a TPM cleared -- which opens nothing: that boot
-    // says so on the console, makes a key anew and seals it in place of the
-    // old, and `ssh:host_key_sealed` says the key changed. Every boot on a
-    // TPM measures past the policy's moment (`ssh:sealed_moment_closed`).
-    // And without a TPM, which no atomos machine is: the key lasts
-    // until the machine stops, the console and the claim say why, and the
-    // key the TPM keeps survives it -- the TPM back, the machine answers
-    // with it again. Then a credential planted on the ESP in the key's
-    // place, sealed to another image's policy key, or some weaker way:
-    // refused by PID 1 before anything opens it, and a new key sealed in its
-    // place.
+    // TPM, on the ESP -- `atomos-init` putting it there in one process,
+    // proving the sealing first (M4.279); every boot after opens it before
+    // sysinit.target and makes none, and a client is shown the same key.
+    // Broken by another TPM -- a board replaced, a TPM cleared -- which
+    // opens nothing: the result the machine's key needs never comes, as it
+    // never comes where the opening is counted done before it ended
+    // (earlydone D5). That boot says so on the console, makes no key in the
+    // kept one's place and offers no SSH: the sealed key stays on the ESP
+    // byte for byte (M4.278), and `ssh:host_key_sealed` says it did not
+    // open. Every boot on a TPM
+    // measures past the policy's moment (`ssh:sealed_moment_closed`).
+    // Without a TPM, which no atomos machine is, the same. Its TPM back,
+    // the machine answers with its key again. Then a credential planted on
+    // the ESP in the key's place, sealed to another image's policy key, or
+    // some weaker way: refused by PID 1 before anything opens it, and a new
+    // key sealed in its place. Last, a
+    // first start without a TPM: a key made, its sealing refused before the
+    // TPM is asked, said.
     let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
@@ -52,12 +60,15 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     let (kept, other) = (at.join("kept"), at.join("other"));
 
     // Made once, sealed.
-    let (first, key) = booted_sealing(&at, "first", Some(&kept), &[]);
+    let (first, key) = booted_sealing(&at, "first", Some(&kept), &[], Serving::Key);
+    let key = the_key_served(key, "first");
     // Its directory on the ESP made first, by the unit that does nothing
-    // else, and the key sealed into it.
+    // else, and the key sealed into it, by atomos-init, which says so.
     for line in [
         "Finished atomos-ssh-host-key-directory.service",
         "Finished sshd-keygen.service",
+        "atomos-init: the SSH host key made at this start is sealed at \
+         /efi/EFI/atomos/ssh/host.tpm",
         "Finished atomos-ssh-host-key-seal.service",
     ] {
         assert!(first.contains(line), "{line}:\n{}", tail(&first));
@@ -79,9 +90,10 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     sealed_and_held(&first, "first");
 
     // Opened, and nothing made.
-    let (again, kept_key) = booted_sealing(&at, "again", Some(&kept), &[]);
+    let (again, kept_key) = booted_sealing(&at, "again", Some(&kept), &[], Serving::Key);
     assert_eq!(
-        kept_key, key,
+        the_key_served(kept_key, "again"),
+        key,
         "the second boot answered with another host key"
     );
     // Handed on by PID 1, as sealed as atomos seals it, and opened.
@@ -103,32 +115,38 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     sealed_and_held(&again, "again");
     opened_once_every_failure_read_again(&kept);
 
-    // Another TPM: nothing opens, which the console says; a key anew,
-    // sealed in the old one's place.
-    let (elsewhere, other_key) = booted_sealing(&at, "elsewhere", Some(&other), ANOTHER_KEY);
-    assert_ne!(other_key, key, "another TPM opened the key");
-    for line in [
-        "Failed to start atomos-ssh-host-key-open.service",
-        "Finished sshd-keygen.service",
-        "Finished atomos-ssh-host-key-seal.service",
+    // Another TPM, and none: nothing opens, which the console says; no key
+    // made in its place, no SSH offered, and the sealed key on the ESP as it
+    // was.
+    let sealed = sealed_on_the_esp(&at, "before-elsewhere");
+    for (name, tpm, failing) in [
+        ("elsewhere", Some(other.as_path()), NO_SSH),
+        ("without-a-tpm", None, NO_SSH_WITHOUT_A_TPM),
     ] {
-        assert!(elsewhere.contains(line), "{line}:\n{}", tail(&elsewhere));
+        let (said, none) = booted_sealing(&at, name, tpm, failing, Serving::None);
+        assert_eq!(none, None, "{name} offered a host key");
+        kept_unopened(&said, name);
+        assert_eq!(
+            sealed_on_the_esp(&at, name),
+            sealed,
+            "{name} changed the sealed key"
+        );
     }
-    // The claim says the machine answers with another key than it had.
-    assert!(
-        !claim_held(&elsewhere, "ssh:host_key_sealed"),
-        "{}",
-        tail(&elsewhere)
-    );
-    assert!(claim_held(&elsewhere, "ssh:sealed_moment_closed"));
 
-    unkept_without_a_tpm(&at, &other_key);
-
-    // The TPM back: the key it keeps, opened again.
-    let (back, back_key) = booted_sealing(&at, "back", Some(&other), &[]);
+    // Its TPM back: the start after those that offered no SSH serves the
+    // key it keeps, opened again, as their journal said it would -- nothing
+    // a start that could not open it did stands in the way of the next
+    // (roadmap M4.281).
+    let (back, back_key) = booted_sealing(&at, "back", Some(&kept), &[], Serving::Key);
     assert_eq!(
-        back_key, other_key,
-        "the TPM's key did not survive a boot without it"
+        the_key_served(back_key, "back"),
+        key,
+        "the machine's key did not survive the boots that could not open it"
+    );
+    assert!(
+        !back.contains("did not open at this start"),
+        "{}",
+        tail(&back)
     );
     assert!(
         !back.contains("Starting sshd-keygen.service"),
@@ -137,35 +155,97 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     );
     sealed_and_held(&back, "back");
 
-    refused_where_planted(&at, &other, other_key);
+    refused_where_planted(&at, &kept, key);
+    first_without_a_tpm(&at);
 }
 
-/// The machine built in `at` started twice without a TPM: a key of the
-/// boot's own each time, said on the console and by the claim -- and the
-/// sealed one, `kept`, left as it was.
-fn unkept_without_a_tpm(at: &Path, kept: &str) {
-    let mut unkept = Vec::new();
-    for name in ["without-a-tpm", "without-a-tpm-again"] {
-        let (said, made) = booted_sealing(at, name, None, WITHOUT_A_TPM);
-        for line in [
-            "Finished sshd-keygen.service",
-            "this machine has no TPM to seal its SSH host key to",
-            "Failed to start atomos-ssh-host-key-seal.service",
-        ] {
-            assert!(said.contains(line), "{line} on {name}:\n{}", tail(&said));
-        }
-        assert!(
-            !claim_held(&said, "ssh:host_key_sealed"),
-            "{name}:\n{}",
-            tail(&said)
-        );
-        unkept.push(made);
+/// That the boot of `name`, which `said` it could not open the sealed key
+/// PID 1 handed on, made and sealed none in its place: the opening failed,
+/// said on the console, Debian's unit and the sealing unit skipped by their
+/// condition, which systemd says, and the claim says the key did not open
+/// and is kept.
+fn kept_unopened(said: &Said, name: &str) {
+    for line in [
+        "Failed to start atomos-ssh-host-key-open.service",
+        "unmet condition check ConditionPathExists=!/run/atomos-init/ssh-host-key.tpm",
+        "and is kept: no key is made in its place, and this start offers no SSH",
+        // What the journal says once the opening stopped, the next step
+        // with it (roadmap M4.281).
+        "atomos-init: the SSH host key sealed on the ESP did not open at this start, and is \
+         kept: no key is made in its place, and this start offers no SSH. Start the machine \
+         again: the start that opens the key serves it again.",
+    ] {
+        assert!(said.contains(line), "{line} on {name}:\n{}", tail(said));
     }
-    assert_ne!(
-        unkept[0], unkept[1],
-        "a key without a TPM outlived its boot"
+    for line in [
+        "Starting sshd-keygen.service",
+        "Starting atomos-ssh-host-key-seal.service",
+    ] {
+        assert!(!said.contains(line), "{line} on {name}:\n{}", tail(said));
+    }
+    assert!(
+        !claim_held(said, "ssh:host_key_sealed"),
+        "{name}:\n{}",
+        tail(said)
     );
-    assert!(!unkept.iter().any(|made| made == kept));
+}
+
+/// The sealed key on the ESP of the disk the machine built in `at` starts
+/// from, as it lies there between two boots, read out by mtools through a
+/// file named for `name`.
+fn sealed_on_the_esp(at: &Path, name: &str) -> Vec<u8> {
+    on_the_esp_read(at, atomos_init::sealed_key::HOST_KEY.sealed, name)
+}
+
+/// The file at `place` of the ESP of the disk the machine built in `at`
+/// starts from, read out by mtools through a file named for `name`.
+fn on_the_esp_read(at: &Path, place: &str, name: &str) -> Vec<u8> {
+    let file = at.join(format!("{name}.read"));
+    on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                "-n".to_owned(),
+                format!("::/{place}"),
+                file.display().to_string(),
+            ],
+        )],
+    );
+    std::fs::read(&file).expect("read off the ESP")
+}
+
+/// The machine built in `at` started without a TPM where its ESP keeps no
+/// sealed key -- a first start: a key made and served, its sealing refused
+/// before the TPM is asked, which the console says, and the claim fails.
+fn first_without_a_tpm(at: &Path) {
+    on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mdel",
+            vec![format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed)],
+        )],
+    );
+    let (said, made) = booted_sealing(
+        at,
+        "first-without-a-tpm",
+        None,
+        NOTHING_TO_SEAL_TO,
+        Serving::Key,
+    );
+    the_key_served(made, "first-without-a-tpm");
+    for line in [
+        "Finished sshd-keygen.service",
+        "this machine has no TPM to seal its SSH host key to",
+        "Failed to start atomos-ssh-host-key-seal.service",
+    ] {
+        assert!(said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    assert!(
+        !said.contains("atomos-init: the SSH host key made at this start is sealed"),
+        "{}",
+        tail(&said)
+    );
 }
 
 /// The machine built in `at`, on the TPM whose directory is `tpm` and which
@@ -198,11 +278,14 @@ fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
         ),
     ] {
         planted(at, name, credential);
-        let (said, made) = booted_sealing(at, name, Some(tpm), ANOTHER_KEY);
+        let (said, made) = booted_sealing(at, name, Some(tpm), ANOTHER_KEY, Serving::Key);
+        let made = the_key_served(made, name);
         for line in [
             &format!("atomos-init: the SSH host key sealed on the ESP is refused, as {why}"),
             "unmet condition check ConditionPathExists=/run/atomos-init/ssh-host-key.tpm",
             "Finished sshd-keygen.service",
+            "atomos-init: the SSH host key made at this start is sealed at \
+             /efi/EFI/atomos/ssh/host.tpm",
             "Finished atomos-ssh-host-key-seal.service",
         ] {
             assert!(said.contains(line), "{line} on {name}:\n{}", tail(&said));
@@ -226,6 +309,14 @@ fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
         );
         answered.push(made);
     }
+    // The first sealed key replaced -- the one planted first, another
+    // image's, as no key was replaced before -- set aside on the FAT ESP,
+    // whole, and never written over by those after it.
+    assert_eq!(
+        on_the_esp_read(at, atomos_init::sealing::REPLACED, "set-aside"),
+        atomos_testkit::credentials::SEALED,
+        "the first key replaced is not what is set aside"
+    );
 }
 
 /// `credential` planted on the ESP of the disk the machine built in `at`
@@ -254,9 +345,51 @@ fn planted(at: &Path, name: &str, credential: &[u8]) {
 /// waited for, as nothing in the boot makes the key it had come back.
 const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed"];
 
-/// And what a boot without a TPM does: a key of its own, and no moment of
-/// a policy measured past, which only a TPM measures.
-const WITHOUT_A_TPM: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_closed"];
+/// What a boot whose sealed key did not open says fails where it boots:
+/// the key it had, the agent that signs with it, and every claim `sshd -T`
+/// answers -- the key it serves, the policy, root's keys alone and each
+/// user let in -- as it has no key to start with and offers no SSH (roadmap
+/// M4.278): asked and said, never waited for.
+const NO_SSH: &[&str] = &[
+    "ssh:host_key_sealed",
+    "ssh:host_key_agent",
+    "ssh:host_key_ed25519",
+    "ssh:policy",
+    "ssh:root_by_key_only",
+    "ssh:allowed/",
+];
+
+/// And one without a TPM besides: no moment of a policy measured past,
+/// which only a TPM measures.
+const NO_SSH_WITHOUT_A_TPM: &[&str] = &[
+    "ssh:host_key_sealed",
+    "ssh:host_key_agent",
+    "ssh:host_key_ed25519",
+    "ssh:policy",
+    "ssh:root_by_key_only",
+    "ssh:allowed/",
+    "ssh:sealed_moment_closed",
+];
+
+/// A first start without a TPM: a key of its own, not sealed, and no
+/// moment measured past. What would put a sealed key on the ESP asks for
+/// the credential before PCR 12, so it says that nothing was sealed there
+/// too, and its claim holds.
+const NOTHING_TO_SEAL_TO: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_closed"];
+
+/// Whether a boot is to serve a host key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Serving {
+    /// One, Ed25519.
+    Key,
+    /// None: the sealed key did not open, and nothing was made in its place.
+    None,
+}
+
+/// The one key a boot that serves its host key answered with, `name`'s.
+fn the_key_served(key: Option<String>, name: &str) -> String {
+    key.unwrap_or_else(|| panic!("{name} served no host key"))
+}
 
 /// The PCR the kernel's IMA measures into: Debian's kernel's
 /// `CONFIG_IMA_MEASURE_PCR_IDX`, 10, which nothing of systemd's extends.
@@ -266,10 +399,17 @@ const IMA_PCR: u32 = 10;
 /// console's words and its daemon's transcript -- on the TPM whose
 /// directory is `tpm` or on none, its daemon told that the claims
 /// `failing` names fail there, and the one Ed25519 host key it showed a
-/// client before it was powered off: each TPM in a directory of its own,
-/// the machines started on it below it, as QEMU reaches every socket of a
-/// machine's by its name in the machine's directory.
-fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -> (Said, String) {
+/// client before it was powered off -- none where it was to serve none,
+/// which one scan answers once the boot is over: each TPM in a directory
+/// of its own, the machines started on it below it, as QEMU reaches every
+/// socket of a machine's by its name in the machine's directory.
+fn booted_sealing(
+    at: &Path,
+    name: &str,
+    tpm: Option<&Path>,
+    failing: &[&str],
+    serving: Serving,
+) -> (Said, Option<String>) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -298,15 +438,27 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
         .plain();
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
-    let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    let patience = match serving {
+        Serving::Key => Timeout::Boot.duration(),
+        Serving::None => std::time::Duration::ZERO,
+    };
+    let keys = host_keys_at(port, "ed25519", patience);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    assert_eq!(keys.len(), 1, "one Ed25519 host key on {name}: {keys:?}");
+    let expected = match serving {
+        Serving::Key => 1,
+        Serving::None => 0,
+    };
+    assert_eq!(
+        keys.len(),
+        expected,
+        "Ed25519 host keys on {name}: {keys:?}"
+    );
     // What the run shows of each boot: the key a client saw, and every line
     // the host key's units, `systemd-creds`, the PCR 12 check and systemd's
     // TPM units said.
-    eprintln!("{name}: {}", keys[0]);
+    eprintln!("{name}: {keys:?}");
     for line in said.lines().filter(|line| {
         [
             "ssh-host-key-open",
@@ -315,6 +467,7 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
             "systemd-creds",
             "sshd-keygen",
             "TPM to seal",
+            "atomos-init: ",
             // What else reaches the TPM around the opening: whatever extends
             // a PCR while a policy session is open makes it start again.
             "Extended PCR",
@@ -336,7 +489,7 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
             .filter(|line| line.contains("Esys_PolicyPCR() Esys Finish ErrorCode (0x00000128)"))
             .count()
     );
-    (said, keys[0].clone())
+    (said, keys.into_iter().next())
 }
 
 /// What the TPM kept in `kept` was given, the oracle of what failed a policy
@@ -390,6 +543,8 @@ fn sealed_and_held(said: &Said, name: &str) {
     for claim in [
         "ssh:host_key_sealed",
         "ssh:sealed_moment_closed",
+        "ssh:host_key_sealing_proven",
+        "ssh:host_key_handed_kept",
         "ssh:host_key_ed25519",
         "ssh:host_key_agent",
         "ssh:host_key_withheld",
