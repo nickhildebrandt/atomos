@@ -162,25 +162,25 @@ a real install is proved to resolve dependencies nobody named.
 ### Minimal
 
 ```yaml
-# gw01.atomos.yaml
+# laptop.atomos.yaml
 packages:
-  - tcpdump
+  - btrfs-progs
 ```
 
 ### Realistic
 
-A router's operator tools, and a few things for whoever sits at its console:
+A laptop whose person signs with OpenSSL's command line and reads and
+writes a disk another system formatted as Btrfs, as the laptop of the
+examples does (`examples/laptop-desktop`). atomos's own storage stays ZFS;
+Btrfs is for such foreign disks (D-20261223-0353):
 
 ```yaml
-# gw01.atomos.yaml
-description: Gateway for the Berlin office
+# laptop.atomos.yaml
+description: Laptop of the person who signs the releases
 
 packages:
-  - vim
-  - tcpdump
-  - mtr-tiny
-  - ethtool
-  - iperf3
+  - openssl
+  - btrfs-progs
 ```
 
 ### Refused
