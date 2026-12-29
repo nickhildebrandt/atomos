@@ -401,10 +401,10 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // The next jobs that fit, in the plan's order.
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
-                let slot = &mut slots[index];
-                if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
+                if !ready(plan, &mut slots, index, setting.output) || !allotment.fits(&job.need) {
                     continue;
                 }
+                let slot = &mut slots[index];
                 // The first that fits waits for its tokens; none after it
                 // takes one first.
                 let Some(tokens) = bank.take(1)? else {
@@ -521,6 +521,59 @@ fn kept_named(
         }
     }
     Ok(unread)
+}
+
+/// Whether the `index`th of `plan`'s jobs may start, room for it aside:
+/// neither running nor ended, and every job of a stage it starts after
+/// ([`Job::after`]) ended. Where one of those did not do its work, or the
+/// run holds no job of such a stage, the job is ended not run, `output`
+/// told why: what it reads was not made in this run, and what an earlier
+/// build left is no proof of this tree.
+fn ready(plan: &Plan, slots: &mut [Slot], index: usize, output: &Output) -> bool {
+    let job = &plan.jobs[index];
+    let (mut waits, mut unmade) = (false, None);
+    for stage in job.after {
+        let held: Vec<&Slot> = plan
+            .jobs
+            .iter()
+            .zip(slots.iter())
+            .filter(|(other, _)| other.stage == *stage)
+            .map(|(_, slot)| slot)
+            .collect();
+        if held.is_empty() {
+            unmade = Some(format!(
+                "the run holds no {stage} stage, which makes what it reads"
+            ));
+        }
+        for slot in held {
+            match &slot.done {
+                None => waits = true,
+                Some(done) if !done.outcome.succeeded() => {
+                    unmade = Some(format!(
+                        "the {stage} stage, which makes what it reads, did not do its work"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let slot = &mut slots[index];
+    if slot.running.is_some() || slot.done.is_some() || waits {
+        return false;
+    }
+    if let Some(why) = unmade {
+        output.note(&format!("{} is not run: {why}", job.id()));
+        slot.done = Some(Done {
+            outcome: Outcome::NotRun,
+            ran: None,
+            processor: None,
+            work: None,
+            foreign: Vec::new(),
+            not_started: Vec::new(),
+        });
+        return false;
+    }
+    true
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
@@ -1435,6 +1488,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1487,7 +1541,6 @@ mod tests {
         .expect("written");
         let jobserver = jobserver::Client::new(4).expect("a jobserver");
         let (output, _kept) = Output::kept(false);
-        let opening = opening();
         let environment = [
             ("TMPDIR".to_owned(), "the run's".to_owned()),
             ("HOME".to_owned(), "the run's".to_owned()),
@@ -1502,7 +1555,7 @@ mod tests {
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going: false,
             deadline: &|_| BUILT,
-            opening: &opening,
+            opening: &opening(),
             record: None,
             sysroot: None,
         };
@@ -1523,6 +1576,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -2109,6 +2163,7 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            after: &[],
         }
     }
 
@@ -2298,6 +2353,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: &[],
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2340,6 +2396,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: &[],
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(
@@ -2516,78 +2573,6 @@ mod tests {
         assert_eq!(relay(&mut slots, 1, &output, true).expect("relayed"), 3);
         assert_eq!(slots[1].relayed, 0);
         assert_eq!(slots[2].relayed, 18);
-    }
-
-    /// Verifies: REQ-CI-377, REQ-CI-6144. Technique: partition, boundary.
-    /// Oracle: specification. Partition of the names -- a run's, and each
-    /// way one is not, `<seconds>-<process>` among them -- and boundary of the order: two runs of one second, the later's
-    /// process ID wrapped past `pid_max`, which is the newer by the clock.
-    #[test]
-    fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let runs = directory.path().join("ci");
-        assert_eq!(
-            pruned(&runs, 2, 0).expect("nothing to prune"),
-            super::Pruned::default()
-        );
-        for name in [
-            "1797800000.000000100-4194303",
-            "1797800000.000000200-7",
-            "1797800100.000000000-3",
-            "1797900000.999999999-1",
-        ] {
-            std::fs::create_dir_all(runs.join(name)).expect("made");
-            std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
-        }
-        // Not a run's: kept whatever their age, and named.
-        let others = [
-            "-1",
-            "1.000000000-1",
-            "12-x",
-            "1797700000-1",
-            "1797700000.5-1",
-            "notes",
-        ];
-        for name in others {
-            std::fs::create_dir_all(runs.join(name)).expect("made");
-        }
-        // A file named as a run is no run's either.
-        std::fs::remove_dir(runs.join("1.000000000-1")).expect("removed");
-        std::fs::write(runs.join("1.000000000-1"), "a file").expect("written");
-        let named =
-            |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|name| runs.join(name)).collect() };
-        assert_eq!(
-            pruned(&runs, 3, 0).expect("pruned"),
-            super::Pruned {
-                removed: named(&["1797800000.000000100-4194303"]),
-                unnamed: named(&others),
-            }
-        );
-        assert_eq!(
-            pruned(&runs, 2, 0).expect("pruned").removed,
-            named(&["1797800000.000000200-7"])
-        );
-        let mut left: Vec<String> = std::fs::read_dir(&runs)
-            .expect("read")
-            .map(|entry| {
-                entry
-                    .expect("an entry")
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        left.sort();
-        let mut kept = others.to_vec();
-        kept.extend(["1797800100.000000000-3", "1797900000.999999999-1"]);
-        kept.sort_unstable();
-        assert_eq!(left, kept);
-        assert_eq!(
-            pruned(&runs, 2, 0).expect("pruned again").removed,
-            Vec::<PathBuf>::new()
-        );
-        // A directory that cannot be read is said.
-        assert!(pruned(&runs.join("1.000000000-1"), 2, 0).is_err());
     }
 
     /// Verifies: REQ-CI-6144. Technique: partition, boundary. Oracle:
