@@ -124,18 +124,22 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
         .ok_or_else(|| Error::Malformed(format!("{text} is no value in quotes")))?;
     let mut out = Vec::new();
     let mut bytes = inside.bytes();
-    let mut digits = String::new();
+    let mut digits = Vec::new();
     let mut in_hex = false;
+    // Where the open run's bar is in `text`, its quote first.
+    let mut run = 0;
     while let Some(byte) = bytes.next() {
         match byte {
             b'|' if hex => {
                 if in_hex {
-                    hexadecimal(&digits, &mut out)?;
+                    hexadecimal(&digits, run, &mut out)?;
                     digits.clear();
+                } else {
+                    run = inside.len() - bytes.len();
                 }
                 in_hex = !in_hex;
             }
-            _ if in_hex => digits.push(char::from(byte)),
+            _ if in_hex => digits.push(byte),
             b'\\' => match bytes.next() {
                 Some(escaped @ (b';' | b'"' | b'\\')) => out.push(escaped),
                 // `\:` is no escape the documentation names, and Suricata
@@ -175,17 +179,23 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-/// The bytes of a run of hexadecimal digits, spaces between pairs: the
-/// digits compacted and decoded by the one hexadecimal codec (decision
-/// 0053), which refuses an odd count and any other character.
-fn hexadecimal(digits: &str, out: &mut Vec<u8>) -> Result<(), Error> {
-    let compact: Vec<u8> = digits.bytes().filter(|byte| *byte != b' ').collect();
+/// The bytes of a run of hexadecimal digits, spaces between pairs, whose
+/// bar is at byte `run` of the quoted value: decoded by the one
+/// hexadecimal codec (decision 0053), and refused by its place -- never by
+/// the digits it read, which are whoever wrote the rule's.
+fn hexadecimal(digits: &[u8], run: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+    let compact: Vec<u8> = digits
+        .iter()
+        .copied()
+        .filter(|byte| *byte != b' ')
+        .collect();
     let bytes = hex::decode(compact).map_err(|_| {
         Error::Malformed(format!(
-            "|{digits}| is no run of bytes: two hexadecimal digits each"
+            "the run of hexadecimal bytes at byte {run} of the value is no run of bytes: two \
+             hexadecimal digits each"
         ))
     })?;
-    out.extend_from_slice(&bytes);
+    out.extend(bytes);
     Ok(())
 }
 
@@ -343,6 +353,32 @@ mod tests {
         }
         assert!(unquoted(r#""a\"#, false).is_err());
         assert_eq!(unquoted(r#""a|41|""#, false), Ok(b"a|41|".to_vec()));
+    }
+
+    /// Verifies: REQ-IDS-3. Technique: partition. Oracle: specification.
+    /// A run that is no bytes -- a digit that is none, an odd number of
+    /// digits, spaced or not, first in the value or after text -- is
+    /// refused by the place of its bar in the quoted value, and never by
+    /// the digits it read.
+    #[test]
+    fn a_run_that_is_no_bytes_is_refused_by_its_place_and_not_its_digits() {
+        for (text, run, digits) in [
+            (r#""ab|0g|""#, 3, "0g"),
+            (r#""|414|c""#, 1, "414"),
+            (r#""x|41 4|""#, 2, "41 4"),
+            (r#""a|41|b|9Z 00|""#, 7, "9Z 00"),
+        ] {
+            let error = unquoted(text, true).expect_err(text);
+            assert_eq!(
+                error.why(),
+                format!(
+                    "the run of hexadecimal bytes at byte {run} of the value is no run of \
+                     bytes: two hexadecimal digits each"
+                ),
+                "{text}"
+            );
+            assert!(!error.why().contains(digits), "{text}");
+        }
     }
 
     /// Verifies: REQ-IDS-8. Technique: partition. Oracle: relation.
