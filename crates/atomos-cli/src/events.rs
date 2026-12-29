@@ -51,7 +51,7 @@ impl Listener for Shown {
         self.0.log(
             level(entry.priority),
             module,
-            entry.identity.map(|message| message.name),
+            entry.identity.map(|message| message.id),
             entry.message.as_bytes(),
             &fields(entry),
         );
@@ -137,7 +137,10 @@ mod tests {
             assert!(shown.trim_end().ends_with(&format!(" {said}")), "{shown}");
             let native = String::from_utf8(entry.native("atomos")).expect("text");
             assert!(native.contains(&format!("\nPRIORITY={}\n", priority.level())));
-            assert!(native.contains(&format!("\nMESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+            assert!(native.contains(&format!(
+                "\nMESSAGE_ID={}\n",
+                atomos_journal::message::id(&ENTRIES_LEFT_OUT)
+            )));
             assert!(native.ends_with("\nMESSAGE=3 entries were left out\n"));
         }
         let plain = Entry::library(Priority::Info, "plain", LibraryPlace::default());

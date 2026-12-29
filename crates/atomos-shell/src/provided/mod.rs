@@ -29,7 +29,6 @@ use std::rc::Rc;
 
 use atomos_desktop_kit::translation;
 use atomos_journal::Priority;
-use atomos_journal::message::shell::{SHELL_PROVIDER_ACTION_FAILED, SHELL_PROVIDER_NOT_ANSWERED};
 use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
@@ -208,9 +207,9 @@ impl Provided {
                 let asked = provider.provider(kind);
                 match providers::items_of(&bus, &asked, kind.interface()).await {
                     Ok(items) => model.set_items(kind, &provider.bus_name, items),
-                    Err(error) => atomos_journal::say(
+                    Err(error) => crate::journal::provider_not_answered(
+                        &mut atomos_journal::Process,
                         Priority::Notice,
-                        &SHELL_PROVIDER_NOT_ANSWERED,
                         format_args!(
                             "a provider's items were not taken: {}",
                             atomos_error::said(&error)
@@ -243,9 +242,9 @@ impl Provided {
         };
         match read {
             Ok(items) => self.set_items(kind, bus_name, items),
-            Err(error) => atomos_journal::say(
+            Err(error) => crate::journal::provider_not_answered(
+                &mut atomos_journal::Process,
                 Priority::Notice,
-                &SHELL_PROVIDER_NOT_ANSWERED,
                 format_args!(
                     "the items {bus_name} announced were not taken: {}",
                     atomos_error::said(&error)
@@ -361,9 +360,9 @@ impl Provided {
             glib::spawn_future_local(async move {
                 let application = provider.application();
                 if let Err(error) = providers::activate_action(&bus, &application, &action).await {
-                    atomos_journal::say(
+                    crate::journal::provider_action_failed(
+                        &mut atomos_journal::Process,
                         Priority::Warning,
-                        &SHELL_PROVIDER_ACTION_FAILED,
                         format_args!("a provider's action failed: {}", atomos_error::said(&error)),
                     );
                 }
@@ -437,9 +436,9 @@ impl Provided {
         let found = match providers::results(bus, &provider, question).await {
             Ok(found) => found,
             Err(error) => {
-                atomos_journal::say(
+                crate::journal::provider_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Notice,
-                    &SHELL_PROVIDER_NOT_ANSWERED,
                     format_args!(
                         "a search provider's results could not be asked for: {}",
                         atomos_error::said(&error)
@@ -469,9 +468,9 @@ impl Provided {
                 }
             }
             Err(error) => {
-                atomos_journal::say(
+                crate::journal::provider_not_answered(
+                    &mut atomos_journal::Process,
                     Priority::Notice,
-                    &SHELL_PROVIDER_NOT_ANSWERED,
                     format_args!(
                         "a search provider did not describe its results: {}",
                         atomos_error::said(&error)
@@ -544,9 +543,9 @@ impl Provided {
                 )
                 .await;
                 if let Err(error) = opened {
-                    atomos_journal::say(
+                    crate::journal::provider_action_failed(
+                        &mut atomos_journal::Process,
                         Priority::Warning,
-                        &SHELL_PROVIDER_ACTION_FAILED,
                         format_args!(
                             "a search result could not be opened: {}",
                             atomos_error::said(&error)

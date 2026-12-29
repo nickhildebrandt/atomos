@@ -96,25 +96,24 @@ pub(crate) fn apps_failed_once_none_runs(port: u16, key: &Path) -> Vec<String> {
     apps_in(&said, |state| state == "failed")
 }
 
-/// The journal's mark of a unit's run beginning, said by its service
-/// manager as the start job begins (systemd's `SD_MESSAGE_UNIT_STARTING`):
-/// in the journal however briefly the run lasted, and after the manager
-/// let the unit go again, as it lets an inactive unit nothing refers to.
-pub(crate) const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
-
 /// What root asks of the compositor that serves now and of every app unit
 /// of the kit: when the compositor's process started, by the system's
 /// service manager, then each start of an app unit `ada`'s manager said
 /// this boot, a `short-monotonic` line each -- on the one monotonic clock
 /// both managers keep.
 fn apps_started() -> String {
+    // The journal's mark of a unit's run beginning, said by its service
+    // manager as the start job begins: in the journal however briefly the
+    // run lasted, and after the manager let the unit go again, as it lets
+    // an inactive unit nothing refers to.
+    let starting = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
     let units: Vec<String> = app_units()
         .iter()
         .map(|unit| format!("USER_UNIT={unit}"))
         .collect();
     format!(
         "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
-         journalctl --no-pager --quiet -b -o short-monotonic {STARTING} {}",
+         journalctl --no-pager --quiet -b -o short-monotonic MESSAGE_ID={starting} {}",
         units.join(" ")
     )
 }

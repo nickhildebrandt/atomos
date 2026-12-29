@@ -67,10 +67,8 @@ use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::Invalidity;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
 use atomos_frametrace::trace;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_WINDOW_FIRST_PRESENTED,
-};
-use atomos_journal::message::shell::SHELL_OVERVIEW_SEARCH_ENTERED;
+use atomos_journal::message::compositor::{says_overview_opened, says_window_first_presented};
+use atomos_journal::message::shell::says_overview_search_entered;
 use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall::uinput::{
@@ -893,7 +891,7 @@ fn first_frame_of(text: &str) -> Result<i64, Untimed> {
 /// How many characters the overview's search held as Return was pressed,
 /// where `entry` is the shell's word of it.
 fn entered_of(entry: &Entry) -> Option<usize> {
-    if entry.field("MESSAGE_ID") != Some(SHELL_OVERVIEW_SEARCH_ENTERED.id().as_bytes()) {
+    if !says_overview_search_entered(entry.field("MESSAGE_ID")?) {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -907,7 +905,7 @@ fn entered_of(entry: &Entry) -> Option<usize> {
 /// The window's first presentation `entry` says, where it is the
 /// compositor's and after `asked_us`.
 fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
-    if entry.field("MESSAGE_ID") != Some(COMPOSITOR_WINDOW_FIRST_PRESENTED.id().as_bytes()) {
+    if !says_window_first_presented(entry.field("MESSAGE_ID")?) {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -917,10 +915,7 @@ fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
 /// The compositor's word of an opening of the overview `entry` says, and
 /// when, in microseconds of the boot's clock, where it is one.
 fn opening_of(entry: &Entry) -> Option<(i64, String)> {
-    let id = entry.field("MESSAGE_ID")?;
-    if id != COMPOSITOR_OVERVIEW_OPENED.id().as_bytes()
-        && id != COMPOSITOR_OVERVIEW_LATE.id().as_bytes()
-    {
+    if !says_overview_opened(entry.field("MESSAGE_ID")?) {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -1346,7 +1341,7 @@ mod tests {
         /// message or of a word without a number.
         #[test]
         fn the_search_s_count_is_read_from_the_shell_s_word_alone() {
-            let id = SHELL_OVERVIEW_SEARCH_ENTERED.id();
+            let id = atomos_journal::message::id(&SHELL_OVERVIEW_SEARCH_ENTERED);
             let said = "Return pressed in the overview's search, which held 5 character(s)";
             assert_eq!(entered_of(&entry(&id, said)), Some(5));
             assert_eq!(

@@ -7,8 +7,7 @@
 use std::io::ErrorKind;
 
 use atomos_error::said;
-use atomos_journal::message::time::{TIME_CLOCK_JUMPED, TIME_STATUS_UNWRITTEN};
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 use atomos_ntp::configuration::SourceId;
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::OneWaySource;
@@ -134,13 +133,12 @@ impl Synchroniser {
     pub(super) fn recorded(&mut self, journal: &mut dyn Journal) {
         let status = self.status();
         if status.jumped && !self.jumped {
-            journal.say(Priority::Warning, &TIME_CLOCK_JUMPED, JUMPED);
+            crate::journal::clock_jumped(journal, JUMPED);
         }
         (self.trusted, self.jumped) = (status.trusted, status.jumped);
         if let Err(error) = atomos_time_record::write(&self.status, &status) {
-            journal.say(
-                Priority::Warning,
-                &TIME_STATUS_UNWRITTEN,
+            crate::journal::status_unwritten(
+                journal,
                 format_args!(
                     "the status record {}: {}",
                     self.status.display(),
@@ -210,9 +208,8 @@ impl Synchroniser {
             }
         };
         if let Err(error) = kept {
-            journal.say(
-                Priority::Warning,
-                &TIME_STATUS_UNWRITTEN,
+            crate::journal::status_unwritten(
+                journal,
                 format_args!("the marker {}: {}", marker.display(), said(&error)),
             );
         }

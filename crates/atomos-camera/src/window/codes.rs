@@ -17,7 +17,7 @@ use atomos_camera_model::code::{self, Content};
 use atomos_desktop_kit::clipboard;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_journal::message::camera::{CAMERA_CODE_NOT_COPIED, CAMERA_NOT_HANDED_ON};
+use atomos_journal::message::camera::CAMERA_CODE_NOT_COPIED;
 
 use super::Window;
 use crate::codes;
@@ -120,14 +120,10 @@ impl Window {
                 self,
                 move |opened| {
                     if let Err(error) = opened {
-                        atomos_journal::say(
-                            Priority::Error,
-                            &CAMERA_NOT_HANDED_ON,
-                            format_args!(
-                                "a link read could not be opened: {}",
-                                atomos_error::said(&error)
-                            ),
-                        );
+                        crate::journal::not_handed_on(format_args!(
+                            "a link read could not be opened: {}",
+                            atomos_error::said(&error)
+                        ));
                         window.toast(&translated(messages::LINK_FAILED));
                     }
                 }

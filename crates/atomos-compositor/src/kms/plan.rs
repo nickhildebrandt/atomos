@@ -25,8 +25,7 @@
 //! primary plane's framebuffer ([`flip`]).
 
 use atomos_display_scale::Scale;
-use atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
 
@@ -701,7 +700,7 @@ pub fn kept(
     let now = described(was.serial);
     let line = introduction(&now, connector.built_in);
     if line != introduction(was, connector.built_in) {
-        said.push((Priority::Info, &COMPOSITOR_MONITOR_SHOWN, line));
+        said.push(crate::journal::monitor_shown(line));
     }
     now
 }
@@ -1502,7 +1501,7 @@ mod tests {
             said,
             [(
                 Priority::Info,
-                &super::COMPOSITOR_MONITOR_SHOWN,
+                &atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN,
                 introduction(&now, false)
             )]
         );

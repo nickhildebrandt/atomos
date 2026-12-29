@@ -151,7 +151,7 @@ fn said(told: &Told) -> Vec<(Priority, String)> {
         .map(|(priority, message, line)| {
             assert_eq!(
                 line.contains("its mount is held; the pool's unit that says what it lost says it"),
-                message.name == "dataset-held",
+                message.id == "dataset-held",
                 "{line}"
             );
             (*priority, line.clone())

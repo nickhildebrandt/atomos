@@ -77,8 +77,8 @@ fn frame_records(port: u16, root: &Path) -> Vec<CompositorEntry> {
          SYSLOG_IDENTIFIER={} MESSAGE_ID={} MESSAGE_ID={} || true",
         PRESENTED.word(),
         compositor::IDENTIFIER,
-        FRAMES_PRESENTED.id(),
-        FRAME_RATE_FELL.id()
+        atomos_journal::message::id(&FRAMES_PRESENTED),
+        atomos_journal::message::id(&FRAME_RATE_FELL)
     );
     compositor::written_entries(&as_root(port, root, &script))
 }
@@ -285,7 +285,7 @@ pub(crate) fn each_frame_s_record_while(
             "journalctl -b -q --no-pager -o cat --cursor-file={CURSOR} \
              _EXE=/usr/lib/atomos/atomos-compositor --identifier={} MESSAGE_ID={}",
             compositor::IDENTIFIER,
-            COMPOSITOR_FRAME_RECORDS.id()
+            atomos_journal::message::id(&COMPOSITOR_FRAME_RECORDS)
         ),
     );
     let records = atomos_compositor_interface::frame_record::read(&lines)

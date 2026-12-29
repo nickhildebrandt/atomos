@@ -115,7 +115,7 @@ Every image claims, on its running machine:
 | --- | --- |
 | `system:caches/not_remade_at_start` | each unit above the image has, and does not mask, weighed its conditions at the start and found them false; one the image leaves out or masks runs at no start |
 | `system:caches/linker` | the loader finds the C library through `/etc/ld.so.cache` (`LD_DEBUG=libs`) |
-| `system:caches/catalogue` | `journalctl --list-catalog` reads the core dump's message from the catalogue |
+| `system:caches/catalogue` | `journalctl --dump-catalog` reads back a message of atomos's own, `entries-left-out`, by the subject atomos's one writer of the catalogue gave its stanza |
 | `system:caches/accounts_made` | `systemd-sysusers --dry-run` would write none of the account files: it has nothing to make |
 
 Each with a breaker: the stamp taken away and the linker's cache made

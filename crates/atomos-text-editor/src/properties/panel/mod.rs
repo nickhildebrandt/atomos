@@ -18,7 +18,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::label;
 use atomos_gettext::Message;
-use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 
 use crate::messages::{self, translated};
 
@@ -83,14 +82,10 @@ impl Panel {
         let window = self.root().and_downcast::<gtk::Window>();
         let result = self.properties().open_folder(window.as_ref()).await;
         if let Err(error) = result {
-            atomos_journal::say(
-                atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                format_args!(
-                    "the folder of a document could not be opened: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            crate::journal::folder_not_shown(format_args!(
+                "the folder of a document could not be opened: {}",
+                atomos_error::said(&error)
+            ));
             let dialog = adw::AlertDialog::new(
                 Some(&translated(OPEN_FOLDER_FAILED)),
                 Some(&error.to_string()),

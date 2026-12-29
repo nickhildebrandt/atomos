@@ -12,11 +12,10 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_journal::message::secret_service::{
-    SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
-};
+use atomos_journal::message::secret_service::SECRET_SERVICE_ARGUMENTS_REFUSED;
 use atomos_journal::notify::Systemd;
 use atomos_journal::{Journal, Priority};
+use atomos_secret_service::journal::not_started;
 use atomos_secret_service::program::{Places, serve};
 
 fn main() -> ExitCode {
@@ -44,7 +43,7 @@ fn main() -> ExitCode {
             journal,
         )),
         Err(error) => {
-            journal.say(Priority::Error, &SECRET_SERVICE_NOT_STARTED, error);
+            not_started(journal, error);
             ExitCode::from(1)
         }
     }

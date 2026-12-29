@@ -658,10 +658,7 @@ pub fn takes_updates(claims: &str) -> bool {
 /// identity, never its words (decision 0256 §2).
 #[must_use]
 pub fn setup_installed() -> String {
-    format!(
-        "[{}] ",
-        atomos_journal::message::test_setup::TEST_SETUP_INSTALLED.name
-    )
+    atomos_journal::message::test_setup::installed_said()
 }
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices

@@ -293,7 +293,7 @@ fn while_locked_no_binding_but_the_virtual_terminals_is_taken() {
     world.key(KEY_LEFTCTRL, false);
     assert!(common::named(world.session.take_said()).contains(&(
         Priority::Info,
-        COMPOSITOR_SWITCH_NOT_MADE.name,
+        COMPOSITOR_SWITCH_NOT_MADE.id,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
 }
@@ -780,7 +780,7 @@ fn where_nothing_is_kept_that_is_said_and_the_session_starts_unlocked() {
             common::named(record.take_said()),
             [(
                 Priority::Notice,
-                COMPOSITOR_LOCK_NOT_KEPT.name,
+                COMPOSITOR_LOCK_NOT_KEPT.id,
                 format!("the lock is not kept across a restart: {why}")
             )],
             "{socket:?} {store:?}"
@@ -869,7 +869,7 @@ fn a_record_that_cannot_be_written_is_said() {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert_eq!(
             (lines[0].0, lines[0].1),
-            (Priority::Error, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN.name)
+            (Priority::Error, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN.id)
         );
         assert!(
             lines[0].2.starts_with(&format!(
