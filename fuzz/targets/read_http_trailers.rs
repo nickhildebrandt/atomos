@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-HTTP-12, REQ-HTTP-13. Technique: property, metamorphic.
+//! Oracle: relation (read in two pieces as read whole, written again as read).
+//!
 //! A trailer section (§7: every parser boundary; decision 0395): the
 //! fields after a chunked content's last chunk, read by the one reader of
 //! a content -- each line ended by a carriage return and a line feed, none
