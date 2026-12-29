@@ -7,9 +7,11 @@
 //! appointment).
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
+use serde::de::{self, Deserializer};
 
 use super::{EmergencyContact, HostKey, Link, Membership, cluster, pair, refused};
 use crate::error::Error;
@@ -300,6 +302,92 @@ pub struct ProjectNetwork {
     /// `wireguard:`.
     #[serde(default)]
     pub wireguard: Option<Spanned<Tunnelled>>,
+    /// The security level its asset owner set as the zone's target (IEC
+    /// 62443-3-2's SL-T): what the release document holds the level the
+    /// zone is capable of against, and nothing atomos enforces.
+    #[serde(default)]
+    pub target_security_level: Option<TargetSecurityLevel>,
+}
+
+/// A security level a zone's asset owner sets as its target, 1 to 4 --
+/// IEC 62443-3-3's levels a target is set to; level 0 asks nothing and is
+/// no target. Read as its number, and nothing else is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TargetSecurityLevel {
+    /// SL 1.
+    One,
+    /// SL 2.
+    Two,
+    /// SL 3.
+    Three,
+    /// SL 4.
+    Four,
+}
+
+impl TargetSecurityLevel {
+    /// Every target, SL 1 to SL 4.
+    pub const ALL: [Self; 4] = [Self::One, Self::Two, Self::Three, Self::Four];
+
+    /// What a target is, for a refusal that says what was expected.
+    pub const EXPECTED: &'static str =
+        "a target security level: 1, 2, 3 or 4, IEC 62443-3-3's levels (level 0 asks nothing)";
+
+    /// Its number, as a file writes it.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+
+    /// The target `number` is: none for a number of no target.
+    #[must_use]
+    pub fn of(number: u64) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|level| u64::from(level.number()) == number)
+    }
+}
+
+impl<'de> Deserialize<'de> for TargetSecurityLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Targets)
+    }
+}
+
+/// The reader of a target: a number of one, and nothing else.
+struct Targets;
+
+impl de::Visitor<'_> for Targets {
+    type Value = TargetSecurityLevel;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(TargetSecurityLevel::EXPECTED)
+    }
+
+    fn visit_u64<E: de::Error>(self, written: u64) -> Result<TargetSecurityLevel, E> {
+        TargetSecurityLevel::of(written).ok_or_else(|| {
+            E::custom(format!(
+                "expected {}, and found {written}",
+                TargetSecurityLevel::EXPECTED
+            ))
+        })
+    }
+
+    fn visit_i64<E: de::Error>(self, written: i64) -> Result<TargetSecurityLevel, E> {
+        u64::try_from(written)
+            .ok()
+            .and_then(TargetSecurityLevel::of)
+            .ok_or_else(|| {
+                E::custom(format!(
+                    "expected {}, and found {written}",
+                    TargetSecurityLevel::EXPECTED
+                ))
+            })
+    }
 }
 
 impl ProjectNetwork {
@@ -813,4 +901,49 @@ fn last_line(source: &str) -> u64 {
         .last()
         .map_or(0, |(index, _)| index + 1);
     u64::try_from(lines).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TargetSecurityLevel, read};
+
+    /// A project of one site and one machine, its network `hall` given
+    /// `target`.
+    fn project(target: &str) -> Result<super::Project, crate::error::Error> {
+        read(
+            "atomos.project.yaml",
+            &format!(
+                "name: lone\norganisation: Example studio\ntitle: The studio's machine\n\
+                 language: en\nsites:\n  - name: studio\n    timezone: UTC\n    people: 2\n\
+                 machines:\n  - name: ws01\n    instances: one\nnetworks:\n  - name: hall\n    \
+                 range: 192.168.40.0/24\n    internet: outbound\n    \
+                 target_security_level: {target}\n"
+            ),
+        )
+    }
+
+    /// Verifies: REQ-COMPLIANCE-22. Technique: boundary (0, 1, 4, 5, -1)
+    /// and partition (a word). Oracle: specification -- IEC 62443-3-3's
+    /// levels a target is set to are 1 to 4, level 0 asks nothing, and the
+    /// reader says what a target is where it refuses one.
+    ///
+    /// Class: P.
+    #[test]
+    fn a_network_s_target_security_level_is_one_to_four() {
+        for level in TargetSecurityLevel::ALL {
+            let read = project(&level.number().to_string()).expect("a target");
+            let hall = read.networks.first().expect("hall");
+            assert_eq!(hall.target_security_level, Some(level));
+        }
+        for written in ["0", "5", "-1", "three"] {
+            let refused = project(written).expect_err(written);
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.contains(TargetSecurityLevel::EXPECTED),
+                "{written}: {said}"
+            );
+        }
+        assert_eq!(TargetSecurityLevel::of(0), None);
+        assert_eq!(TargetSecurityLevel::of(3), Some(TargetSecurityLevel::Three));
+    }
 }
