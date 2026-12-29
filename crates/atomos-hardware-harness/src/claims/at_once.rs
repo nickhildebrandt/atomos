@@ -656,7 +656,7 @@ fn closed(
     mut record: Record,
     detached: Result<(), injection::Error>,
 ) -> Record {
-    let unit = atomos_peer::unit::app_unit(app.identifier());
+    let unit = atomos_app_id::app_unit(app.identifier());
     let stopped = Manager::of(machine, person.uid).and_then(|mut manager| manager.stop(&unit));
     if let Err(why) = stopped {
         record.verdict = Verdict::Invalid;

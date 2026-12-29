@@ -250,7 +250,7 @@ pub(crate) fn a_dock_click_right_after_super_opens_its_app(
 ) {
     let _ = every_app_stopped(machine, port, key);
     let item = the_first_icon(machine);
-    let unit = atomos_peer::unit::app_unit(CLICKED_APP);
+    let unit = atomos_app_id::app_unit(CLICKED_APP);
     let mut missed = Vec::new();
     for (number, round) in (1..).zip(ROUNDS) {
         let _ = every_app_stopped(machine, port, key);

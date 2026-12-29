@@ -183,13 +183,13 @@ impl TheClocks {
     fn read(desktop: &Desktop) -> Self {
         let program = atomos_programs::CLOCKS.path;
         let identifier = atomos_config::schema::desktop::CLOCKS.word();
-        let person_s = atomos_peer::unit::app_unit(identifier);
+        let person_s = atomos_app_id::app_unit(identifier);
         let uid: u32 = desktop
             .as_root("id -u ada")
             .trim()
             .parse()
             .expect("ada's uid");
-        let unit = atomos_peer::unit::app_unit_for(identifier, uid);
+        let unit = atomos_app_id::app_unit_for(identifier, uid);
         desktop.as_ada(&activations(&[identifier]));
         let said = desktop.as_root(&format!(
             "pid=$(systemctl --user --machine=ada@.host show -P MainPID {person_s}) && \

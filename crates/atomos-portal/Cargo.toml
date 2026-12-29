@@ -21,6 +21,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The app a caller is, told by its ID's one type, and the name of an app's
+# own unit, which the tests place a caller in (decision 0239).
+atomos-app-id = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
