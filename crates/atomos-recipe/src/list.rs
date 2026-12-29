@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The recipe list (roadmap M24.8): every foreign source whose libraries
-//! atomos's programs link, or whose development files the build hosts hold
-//! for building them, by the name it is known by, and what becomes of it
-//! -- an entry each, since a source's name is a key of the list's table,
-//! which the reader takes once (decision 0282).
+//! atomos's programs link, whose development files the build hosts hold
+//! for building them, or whose packages an example image carries, by the
+//! name it is known by, and what becomes of it -- an entry each, since a
+//! source's name is a key of the list's table, which the reader takes once
+//! (decision 0282).
 //!
 //! A source is named as an image's build record names it: by its Debian
 //! source package's name today, since images are laid from Debian's
@@ -20,10 +21,17 @@
 //!   libraries that recipe will ship, each by its file name as a program's
 //!   `DT_NEEDED` names it -- so that a library a program needs is planned
 //!   before an image lacks it, never found missing when the base is laid;
-//! - **`replaced`**: the decision that puts atomos's own in its place, and
-//!   the libraries atomos's programs link of it until then (the own
-//!   interface library in place of GTK, libadwaita, GLib and the drawing
-//!   beneath them, D-20261226-1736);
+//!   and, for a source the base keeps only because other sources link it,
+//!   those sources (`linked_by`), each one the base keeps itself: it
+//!   leaves with the last of them (GLib, which PipeWire, BlueZ and others
+//!   link, the coordinator's ruling of 2026-12-29);
+//! - **`replaced`**: the decision that puts atomos's own in its place, the
+//!   roadmap row that builds that, and, once it exists, its crate; and the
+//!   libraries atomos's programs link of it until then (the own interface
+//!   library in place of GTK, libadwaita and the drawing beneath them,
+//!   D-20261226-1736). While the row is below 100 the entry is not settled
+//!   (the coordinator's ruling of 2026-12-29); once it is done, the entry
+//!   names its crate and no library, which C-RECIPES-3 holds;
 //! - **`module`**: built from its pinned source by a module's own recipe
 //!   and laid by that module -- the recipe, one the build registers
 //!   ([`ModuleRecipe`]: its release pinned by its content and built in the
@@ -35,29 +43,55 @@
 //!   the project's release is planned (Debian's LLVM 19, M24.8);
 //! - **`host`**: it stays on the build hosts and reaches no image, by the
 //!   decision that keeps it there (dpkg's tools for the command line's own
-//!   Debian package, decision 0069).
+//!   Debian package, decision 0069);
+//! - **`left_out`**: an image's packages bring it today and no image laid
+//!   from the line's recipes will, for a reason of the format's one
+//!   vocabulary of justification ([`Reason`]): a decision; a roadmap row
+//!   -- the one whose recipe leaves it out by a switch, whose own program
+//!   takes its place, or M24.29 for Debian's own machinery of packages,
+//!   which the exit leaves behind --; or a measurement. Never a departure
+//!   from a decision still open, which leaves nothing out until its owner
+//!   rules, nor an upstream's citation, which names a line of a release
+//!   the list names none of; and never with a package of the hosts beside
+//!   it, whose development files a program is built against.
 //!
-//! Beside it, **`development`**: the build hosts' packages that carry its
+//! Beside it, **`asked`**: for a source left out or replaced, the examples
+//! that still ask for one of its packages by name, and the brief that
+//! changes them -- an entry that reads as settled while an example
+//! contradicts it is refused by the effect stage (C-RECIPES-4).
+//!
+//! And **`development`**: the build hosts' packages that carry its
 //! headers, its links or its tools today, each a package row of
 //! `ci/tools.tsv`, which the base's SDK takes off the hosts once its
 //! recipe builds them (M24.8, item 3). A package is one source's.
 //!
 //! **What the list answers is which source provides a library**
 //! ([`RecipeList::provider`]): the source whose recipe ships a file by that
-//! name, or whose plan, replacement or module's recipe names it. Two
-//! sources never provide one library: the list is refused where they
-//! would. A program of atomos's that needs a library no source provides is
+//! name, or whose plan or module's recipe names it. Two sources never name
+//! one library: the list is refused where they would. A replaced source
+//! provides none (the coordinator's ruling of 2026-12-29): the libraries
+//! atomos's programs link of it until its replacement stands are awaited
+//! ([`RecipeList::unbuilt`]), and once it stands its entry names none, so
+//! that a program that still links one lacks it
+//! ([`RecipeList::unprovided`]). A program of atomos's that needs a library no source provides is
 //! one whose base would lack it -- archreview-r23 §7 found Giac and its
 //! libraries missing from the first list of the base -- and
 //! [`RecipeList::unprovided`] names each such library; the effect stage
 //! holds every program of atomos's that ships to it, each program's
 //! `DT_NEEDED` read by the one reader of ELF (`atomos_elf`).
 //!
-//! **A planned or a replaced library counts as provided, until the base is
-//! laid** (the coordinator's ruling of 2026-12-27 on M24.8): the list says
-//! what the base is to have, and a plan names its row, a replacement its
-//! decision. Those libraries no recipe of the line ships yet are each
-//! program's [`RecipeList::unbuilt`]; the effect stage prints them by
+//! **Every source an example image carries has its entry**
+//! ([`RecipeList::unlisted`]): the effect stage reads every build record of
+//! every example it builds, by the build's own reader of its records, and
+//! fails naming each source the list says nothing of (archreview-r43: of
+//! the sources four real images carried, 142 had no disposition). A plan
+//! or a replacement of such a source need name no library.
+//!
+//! **A planned library counts as provided, until the base is laid** (the
+//! coordinator's ruling of 2026-12-27 on M24.8): the list says what the
+//! base is to have, and a plan names its row. Those libraries no recipe of
+//! the line ships yet, and those a replacement still to stand takes away,
+//! are each program's [`RecipeList::unbuilt`]; the effect stage prints them by
 //! program, and their number may only fall
 //! (`atomos_base_line::UNBUILT`). A module's library is provided and never
 //! unbuilt: its recipe builds it today, from its pin, and the number is
@@ -78,7 +112,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::Recipe;
-use super::reason::{Decision, Row};
+use super::reason::{Decision, Reason, Row};
 use super::value::{Name, Sha256};
 
 /// Why a text is not a value of the list: each a sentence that names the
@@ -100,7 +134,7 @@ pub enum Malformed {
     /// An entry of none, or more than one, of the kinds.
     #[error(
         "an entry says what becomes of its source by exactly one of recipe, planned, replaced, \
-         module, finished or host"
+         module, finished, host or left_out"
     )]
     NotOneKind,
     /// A recipe entry that names no recipe.
@@ -110,13 +144,28 @@ pub enum Malformed {
     /// it is in the list for.
     #[error("a module entry names the libraries its module's recipe ships: one at least")]
     NoLibrary,
-    /// A planned or a replaced entry that names no library and no
-    /// development package: an entry for nothing the list is about.
+    /// A source left out for a departure from a decision its owner has
+    /// not ruled: no disposition until the owner does.
     #[error(
-        "a planned or a replaced entry names the libraries atomos's programs link of it or the \
-         development packages the hosts hold of it: one at least"
+        "a source is left out by a decision, a roadmap row or a measurement: a departure from \
+         {0}, still open, leaves nothing out until its owner rules"
     )]
-    ForNothing,
+    Undecided(String),
+    /// A source left out by an upstream's citation, which names a line of
+    /// a release: the list names no release to read it at.
+    #[error(
+        "a source is left out by a decision, a roadmap row or a measurement: an upstream's \
+         citation names a line of a release, and the list names none"
+    )]
+    Uncited,
+    /// A left-out entry that names development packages of the hosts: a
+    /// program is built against those, so an image laid from the recipes
+    /// needs what it links -- a plan.
+    #[error(
+        "a left_out entry names no development package: a program is built against the hosts' \
+         development files, so the source is planned, with its row"
+    )]
+    LeftOutOnHosts,
     /// A finished entry that names development packages of the hosts:
     /// those are Debian's build of the source, not its project's, so its
     /// move to its project's release is still to come -- a plan.
@@ -125,6 +174,20 @@ pub enum Malformed {
          so the move to the project's release is planned, with its row"
     )]
     FinishedOnHosts,
+    /// A planned entry that says it is kept for the sources that link it,
+    /// and names none.
+    #[error(
+        "a planned entry's linked_by names the sources that link it, one at least: with the last \
+         of them it leaves"
+    )]
+    NoLinker,
+    /// An entry that says which examples still ask for it, where none can
+    /// contradict it -- or that names none.
+    #[error(
+        "asked names, for a source left out or replaced, the examples that still ask for it, one \
+         at least, and the brief that changes them"
+    )]
+    Asked,
     /// A recipe, a library or a development package an entry names twice.
     #[error("{0} is named twice in one entry: an entry names each once")]
     Repeated(String),
@@ -245,12 +308,20 @@ pub enum Disposition {
         row: Row,
         /// The libraries the recipe will ship.
         libraries: Vec<Library>,
+        /// The sources the base keeps it for, which link it: none where it
+        /// is kept for its own sake.
+        linked_by: Vec<Source>,
     },
-    /// Atomos's own takes its place, by this decision; atomos's programs
-    /// link these libraries of it until then.
+    /// Atomos's own takes its place, by this decision, built by this row;
+    /// atomos's programs link these libraries of it until then.
     Replaced {
         /// The decision.
         decision: Decision,
+        /// The roadmap row that builds the replacement: while it is below
+        /// 100, the entry is not settled.
+        row: Row,
+        /// The replacement's crate, once it exists.
+        replacement: Option<Name>,
         /// The libraries atomos's programs link of it.
         libraries: Vec<Library>,
     },
@@ -266,6 +337,11 @@ pub enum Disposition {
     Finished(Decision),
     /// It stays on the build hosts and reaches no image, by this decision.
     Host(Decision),
+    /// An image's packages bring it today, and no image laid from the
+    /// line's recipes will: no recipe builds it, for this reason -- a
+    /// decision, a roadmap row or a measurement, never a departure still
+    /// open.
+    LeftOut(Reason),
 }
 
 /// One source's entry.
@@ -277,6 +353,32 @@ pub struct Entry {
     /// The build hosts' packages of its development files, each a package
     /// row of `ci/tools.tsv`.
     pub development: Vec<Package>,
+    /// The examples that still ask for one of its packages, though it is
+    /// left out or replaced: none where no example contradicts it. An entry
+    /// that names one is not settled (the coordinator's ruling of
+    /// 2026-12-29).
+    pub asked: Option<Asked>,
+}
+
+/// The examples that ask for a source's package although the list takes
+/// the source away, and the brief that changes them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Asked {
+    /// The examples, each by its directory's name under `examples/`.
+    pub examples: Vec<Name>,
+    /// The brief that changes them.
+    pub brief: Name,
+}
+
+impl Asked {
+    /// Whether the example `example` is one of those that still ask.
+    #[must_use]
+    pub fn by(&self, example: &str) -> bool {
+        self.examples
+            .iter()
+            .any(|asking| asking.as_str() == example)
+    }
 }
 
 /// A planned recipe, as written.
@@ -286,6 +388,7 @@ struct RawPlanned {
     row: Row,
     #[serde(default)]
     libraries: Vec<Library>,
+    linked_by: Option<Vec<Source>>,
 }
 
 /// A replacement, as written.
@@ -293,6 +396,9 @@ struct RawPlanned {
 #[serde(deny_unknown_fields)]
 struct RawReplaced {
     decision: Decision,
+    row: Row,
+    #[serde(rename = "crate")]
+    replacement: Option<Name>,
     #[serde(default)]
     libraries: Vec<Library>,
 }
@@ -315,8 +421,10 @@ struct RawEntry {
     module: Option<RawModule>,
     finished: Option<Decision>,
     host: Option<Decision>,
+    left_out: Option<Reason>,
     #[serde(default)]
     development: Vec<Package>,
+    asked: Option<Asked>,
 }
 
 impl TryFrom<RawEntry> for Entry {
@@ -328,14 +436,25 @@ impl TryFrom<RawEntry> for Entry {
             .chain(raw.replaced.iter().flat_map(|replaced| &replaced.libraries))
             .chain(raw.module.iter().flat_map(|module| &module.libraries))
             .map(Library::as_str);
+        let linkers = raw
+            .planned
+            .iter()
+            .flat_map(|planned| planned.linked_by.iter().flatten())
+            .map(Package::as_str);
+        let examples = raw.asked.iter().flat_map(|asked| &asked.examples);
         if let Some(repeated) = first_repeated(recipes)
             .or_else(|| first_repeated(libraries))
             .or_else(|| first_repeated(raw.development.iter().map(Package::as_str)))
+            .or_else(|| first_repeated(linkers))
+            .or_else(|| first_repeated(examples.map(Name::as_str)))
         {
             return Err(Malformed::Repeated(repeated.to_owned()));
         }
-        let for_nothing =
-            |libraries: &[Library]| libraries.is_empty() && raw.development.is_empty();
+        if raw.asked.as_ref().is_some_and(|asked| {
+            asked.examples.is_empty() || (raw.left_out.is_none() && raw.replaced.is_none())
+        }) {
+            return Err(Malformed::Asked);
+        }
         let disposition = match (
             raw.recipe,
             raw.planned,
@@ -343,32 +462,31 @@ impl TryFrom<RawEntry> for Entry {
             raw.module,
             raw.finished,
             raw.host,
+            raw.left_out,
         ) {
-            (Some(recipes), None, None, None, None, None) => {
+            (Some(recipes), None, None, None, None, None, None) => {
                 if recipes.is_empty() {
                     return Err(Malformed::NoRecipe);
                 }
                 Disposition::Recipe(recipes)
             }
-            (None, Some(planned), None, None, None, None) => {
-                if for_nothing(&planned.libraries) {
-                    return Err(Malformed::ForNothing);
+            (None, Some(planned), None, None, None, None, None) => {
+                if planned.linked_by.as_ref().is_some_and(Vec::is_empty) {
+                    return Err(Malformed::NoLinker);
                 }
                 Disposition::Planned {
                     row: planned.row,
                     libraries: planned.libraries,
+                    linked_by: planned.linked_by.unwrap_or_default(),
                 }
             }
-            (None, None, Some(replaced), None, None, None) => {
-                if for_nothing(&replaced.libraries) {
-                    return Err(Malformed::ForNothing);
-                }
-                Disposition::Replaced {
-                    decision: replaced.decision,
-                    libraries: replaced.libraries,
-                }
-            }
-            (None, None, None, Some(module), None, None) => {
+            (None, None, Some(replaced), None, None, None, None) => Disposition::Replaced {
+                decision: replaced.decision,
+                row: replaced.row,
+                replacement: replaced.replacement,
+                libraries: replaced.libraries,
+            },
+            (None, None, None, Some(module), None, None, None) => {
                 if module.libraries.is_empty() {
                     return Err(Malformed::NoLibrary);
                 }
@@ -377,18 +495,32 @@ impl TryFrom<RawEntry> for Entry {
                     libraries: module.libraries,
                 }
             }
-            (None, None, None, None, Some(decision), None) => {
+            (None, None, None, None, Some(decision), None, None) => {
                 if !raw.development.is_empty() {
                     return Err(Malformed::FinishedOnHosts);
                 }
                 Disposition::Finished(decision)
             }
-            (None, None, None, None, None, Some(decision)) => Disposition::Host(decision),
+            (None, None, None, None, None, Some(decision), None) => Disposition::Host(decision),
+            (None, None, None, None, None, None, Some(reason)) => {
+                match &reason {
+                    Reason::Open(decision) => {
+                        return Err(Malformed::Undecided(decision.as_str().to_owned()));
+                    }
+                    Reason::Upstream(_) => return Err(Malformed::Uncited),
+                    Reason::Decision(_) | Reason::Row(_) | Reason::Measurement(_) => {}
+                }
+                if !raw.development.is_empty() {
+                    return Err(Malformed::LeftOutOnHosts);
+                }
+                Disposition::LeftOut(reason)
+            }
             _ => return Err(Malformed::NotOneKind),
         };
         Ok(Self {
             disposition,
             development: raw.development,
+            asked: raw.asked,
         })
     }
 }
@@ -440,8 +572,8 @@ pub enum Contradiction {
     /// A recipe of the line that no entry names: a source the list lacks.
     #[error("the line's recipe {0} is no source's of the list: an entry says recipe: {0}")]
     RecipeUnlisted(Name),
-    /// Two sources provide one library.
-    #[error("{library} is provided by {first} and by {second}: a library is one source's")]
+    /// Two sources name one library, or ship it.
+    #[error("{library} is named by {first} and by {second}: a library is one source's")]
     LibraryTwice {
         /// The library.
         library: Library,
@@ -450,6 +582,23 @@ pub enum Contradiction {
         first: Source,
         /// The other.
         second: Source,
+    },
+    /// A planned entry kept for the sources that link it names one the
+    /// base does not keep: a source with no entry, or one left out,
+    /// replaced, finished or kept on the hosts, which links nothing of an
+    /// image laid from the recipes.
+    #[error(
+        "{entry} is planned for the sources that link it, and {linker} is none the base keeps: \
+         {entry} stays for {still}, and leaves with the last of them"
+    )]
+    LinkerLeaves {
+        /// The planned entry's source.
+        entry: Source,
+        /// The source that leaves.
+        linker: Source,
+        /// Those of its linkers the base keeps, a comma apart: none where
+        /// it leaves.
+        still: String,
     },
     /// Two sources name one development package.
     #[error(
@@ -489,10 +638,14 @@ pub enum Refused {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipeList {
     entries: BTreeMap<Source, Entry>,
-    /// Each library a source provides, by its file name.
-    providers: BTreeMap<Library, Source>,
-    /// The libraries a source provides that no recipe of the line ships
-    /// yet: a plan's and a replacement's, never a module's.
+    /// Each library an entry names or its recipe ships, by its file name,
+    /// with its source.
+    sources: BTreeMap<Library, Source>,
+    /// The libraries of a replaced source: none of them provided.
+    replaced: BTreeSet<Library>,
+    /// The libraries no recipe of the line ships yet: a plan's, and those a
+    /// replacement still to stand takes away -- every one a replaced entry
+    /// names --; never a module's.
     unbuilt: BTreeSet<Library>,
     /// Each development package an entry names, by its name.
     developers: BTreeMap<Package, Source>,
@@ -505,29 +658,94 @@ impl RecipeList {
         &self.entries
     }
 
-    /// The source that provides the library `library`: none where no
-    /// recipe of the line ships it, no planned recipe will, no replacement
-    /// names it and no module's recipe builds it.
+    /// The source whose entry names the library `library`, or whose recipe
+    /// ships it, whatever becomes of it: none where no source's does.
     #[must_use]
-    pub fn provider(&self, library: &str) -> Option<&Source> {
-        self.providers.get(library)
+    pub fn source_of(&self, library: &str) -> Option<&Source> {
+        self.sources.get(library)
     }
 
-    /// The libraries of `needed` no source provides, in their order: none
-    /// where the base provides every one.
+    /// The source that provides the library `library`: none where no
+    /// recipe of the line ships it, no planned recipe will and no module's
+    /// recipe builds it -- and where its source is replaced.
+    #[must_use]
+    pub fn provider(&self, library: &str) -> Option<&Source> {
+        self.source_of(library)
+            .filter(|_| !self.replaced.contains(library))
+    }
+
+    /// The libraries of `needed` the base lacks, in their order: those no
+    /// source provides and no replacement still to stand takes away -- a
+    /// replaced entry names a library only until then -- none where the
+    /// base provides, or is yet to stop needing, every one.
     pub fn unprovided<'a>(&self, needed: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         needed
             .into_iter()
-            .filter(|library| self.provider(library).is_none())
+            .filter(|library| self.provider(library).is_none() && !self.unbuilt.contains(*library))
             .collect()
     }
 
-    /// The libraries of `needed` a source provides that no recipe of the
-    /// line ships yet -- a plan's or a replacement's --, in their order.
+    /// The libraries of `needed` no recipe of the line ships yet -- a
+    /// plan's, or one a replacement still to stand takes away --, in their
+    /// order.
     pub fn unbuilt<'a>(&self, needed: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         needed
             .into_iter()
             .filter(|library| self.unbuilt.contains(*library))
+            .collect()
+    }
+
+    /// The sources of `carried` the list has no entry for, in their order:
+    /// none where it says what becomes of each -- every source an example
+    /// image's build record names ([`Disposition`]).
+    pub fn unlisted<'a>(&self, carried: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+        carried
+            .into_iter()
+            .filter(|source| !self.entries.contains_key(*source))
+            .collect()
+    }
+
+    /// The sources of `asked`, those the example `example` asks for a
+    /// package of by name, whose entry takes them away -- left out or
+    /// replaced -- and does not say the example still asks (its `asked`),
+    /// in their order: none where the list contradicts no ask.
+    pub fn unoffered<'a>(
+        &self,
+        example: &str,
+        asked: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<&'a str> {
+        asked
+            .into_iter()
+            .filter(|source| {
+                self.entries.get(*source).is_some_and(|entry| {
+                    matches!(
+                        entry.disposition,
+                        Disposition::LeftOut(_) | Disposition::Replaced { .. }
+                    ) && !entry.asked.as_ref().is_some_and(|asked| asked.by(example))
+                })
+            })
+            .collect()
+    }
+
+    /// The sources whose entry says the example `example` still asks for
+    /// them, of which `asked`, those it asks for, holds none: an entry that
+    /// reads as unsettled for an ask no longer made.
+    pub fn no_longer_asked<'a>(
+        &self,
+        example: &str,
+        asked: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<&Source> {
+        let asked: BTreeSet<&str> = asked.into_iter().collect();
+        self.entries
+            .iter()
+            .filter(|(source, entry)| {
+                entry
+                    .asked
+                    .as_ref()
+                    .is_some_and(|asking| asking.by(example))
+                    && !asked.contains(source.as_str())
+            })
+            .map(|(source, _)| source)
             .collect()
     }
 
@@ -594,7 +812,8 @@ pub fn read(
         .iter()
         .map(|recipe| (recipe.name.as_str(), recipe))
         .collect();
-    let mut providers: BTreeMap<Library, Source> = BTreeMap::new();
+    let mut sources: BTreeMap<Library, Source> = BTreeMap::new();
+    let mut replaced: BTreeSet<Library> = BTreeSet::new();
     let mut unbuilt: BTreeSet<Library> = BTreeSet::new();
     let mut developers: BTreeMap<Package, Source> = BTreeMap::new();
     let mut named: BTreeMap<&str, &Source> = BTreeMap::new();
@@ -623,7 +842,17 @@ pub fn read(
                 }
                 provided
             }
-            Disposition::Planned { libraries, .. } | Disposition::Replaced { libraries, .. } => {
+            Disposition::Planned {
+                libraries,
+                linked_by,
+                ..
+            } => {
+                linkers_kept(source, linked_by, &entries)?;
+                unbuilt.extend(libraries.iter().cloned());
+                libraries.clone()
+            }
+            Disposition::Replaced { libraries, .. } => {
+                replaced.extend(libraries.iter().cloned());
                 unbuilt.extend(libraries.iter().cloned());
                 libraries.clone()
             }
@@ -645,29 +874,9 @@ pub fn read(
                 }
                 libraries.clone()
             }
-            Disposition::Finished(_) | Disposition::Host(_) => Vec::new(),
+            Disposition::Finished(_) | Disposition::Host(_) | Disposition::LeftOut(_) => Vec::new(),
         };
-        for library in provided {
-            if let Some(first) = providers.get(&library) {
-                return Err(Contradiction::LibraryTwice {
-                    library,
-                    first: first.clone(),
-                    second: source.clone(),
-                }
-                .into());
-            }
-            providers.insert(library, source.clone());
-        }
-        for package in &entry.development {
-            if let Some(first) = developers.insert(package.clone(), source.clone()) {
-                return Err(Contradiction::DevelopmentTwice {
-                    package: package.clone(),
-                    first,
-                    second: source.clone(),
-                }
-                .into());
-            }
-        }
+        each_one_source_s((source, entry), provided, (&mut sources, &mut developers))?;
     }
     if let Some(unlisted) = recipes
         .iter()
@@ -677,9 +886,90 @@ pub fn read(
     }
     Ok(RecipeList {
         entries,
-        providers,
+        sources,
+        replaced,
         unbuilt,
         developers,
+    })
+}
+
+/// That each library of `provided` and each development package `entry`
+/// names is no other source's than `source`'s, taken into `sources` and
+/// `developers`.
+///
+/// # Errors
+///
+/// [`Contradiction::LibraryTwice`] or [`Contradiction::DevelopmentTwice`],
+/// for the first that another source's entry took before.
+fn each_one_source_s(
+    (source, entry): (&Source, &Entry),
+    provided: Vec<Library>,
+    (sources, developers): (
+        &mut BTreeMap<Library, Source>,
+        &mut BTreeMap<Package, Source>,
+    ),
+) -> Result<(), Contradiction> {
+    for library in provided {
+        if let Some(first) = sources.get(&library) {
+            return Err(Contradiction::LibraryTwice {
+                library,
+                first: first.clone(),
+                second: source.clone(),
+            });
+        }
+        sources.insert(library, source.clone());
+    }
+    for package in &entry.development {
+        if let Some(first) = developers.insert(package.clone(), source.clone()) {
+            return Err(Contradiction::DevelopmentTwice {
+                package: package.clone(),
+                first,
+                second: source.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// That the base keeps each source of `linked_by`, those the planned
+/// `source` is kept for.
+///
+/// # Errors
+///
+/// [`Contradiction::LinkerLeaves`], for the first that leaves, naming
+/// those that stay.
+fn linkers_kept(
+    source: &Source,
+    linked_by: &[Source],
+    entries: &BTreeMap<Source, Entry>,
+) -> Result<(), Contradiction> {
+    let Some(leaving) = linked_by.iter().find(|linker| !kept(entries, linker)) else {
+        return Ok(());
+    };
+    let still: Vec<&str> = linked_by
+        .iter()
+        .filter(|linker| kept(entries, linker))
+        .map(Package::as_str)
+        .collect();
+    Err(Contradiction::LinkerLeaves {
+        entry: source.clone(),
+        linker: leaving.clone(),
+        still: if still.is_empty() {
+            "none".to_owned()
+        } else {
+            still.join(", ")
+        },
+    })
+}
+
+/// Whether the base keeps `source`: its entry builds it by a recipe, plans
+/// its recipe or lays it by a module's.
+fn kept(entries: &BTreeMap<Source, Entry>, source: &Source) -> bool {
+    entries.get(source).is_some_and(|entry| {
+        matches!(
+            entry.disposition,
+            Disposition::Recipe(_) | Disposition::Planned { .. } | Disposition::Module { .. }
+        )
     })
 }
 

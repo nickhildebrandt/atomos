@@ -21,5 +21,6 @@ networks:
 
 hardware: [intel_graphics, audio]
 
-packages: [firefox-esr]
+# No browser of Debian's: the one atomos offers is Chromium, which an image
+# with the atomos Desktop carries and whose recipe roadmap M24.24 writes.
 target: installation  # installed on the machine's own disks; vm for a virtual machine
