@@ -29,7 +29,8 @@ M14.52-M14.54, M7.25, M9.61, M14.23, M14.38, M14.44, M17.10 ·
 **Amended by:** [0353](0353-the-composite-signature-s-forms.md) (the
 context's spelling, the fingerprint's digest, one key file); the owner's
 D-20261226-1638 (2026-12-27: no accessibility rules, no text equivalent for
-screen readers)
+screen readers); the amendment of 2026-12-29 (docprotection, M14.66: the
+protection matrix, chapter 10, a part of the model)
 
 ## Context
 
@@ -248,3 +249,54 @@ Nor is the document held to WCAG 2.2 AA (the owner, voice, 2026-12-26
 16:38; roadmap M22.630, M14.34): its conformance asks atomos's structure
 rules alone. Where this record says otherwise above, this amendment
 stands.
+
+## Amendment (2026-12-29, roadmap M14.66, docprotection): the protection matrix, chapter 10
+
+The model gains the part `protection_matrix`, the design's chapter 10, in
+its place in the table of contents: after the system context, before the
+risk analysis. For each machine of the project it holds the machine's
+protection matrix (Q-494, roadmap M5.69) typed: every flow, by its class
+(research network-isolation §7.1's C1 to C14, each by a word of its own),
+the network it starts on or arrives by and what it goes toward; and every
+cell of it, by its layer (the nine of a flow) and its kind -- `present`
+with the mechanism and the claim that holds it, `absent_by_design` with
+the reason, `other_machine` with the machine whose own matrix holds it
+by its name, or which one it is where this machine's matrix cannot name
+it (the network's provider, the destination machine), `at_run_time` and
+`not_built` with the roadmap row, or `gap` with its finding's identifier
+and its subject. A machine no flow passes says so: its flows are `none`,
+with the reason (Q-461). A cell `not_built` is no list of what is
+planned (point 1): it states that a layer a flow requires does not act,
+which the matrix must say of every cell (the design's check "complete",
+M14.25), and the row that builds the layer is that cell's reason -- the
+one `atomos protection show` gives.
+
+**One binding.** `atomos doc show` binds each machine by the one binding
+`atomos validate`, `atomos protection show` and a build given no `--keys`
+or settings file make (`claiming::bound`, M5.69's amendment of
+2026-12-27: the root the machine trusts, the SSH host authority and the
+certificate kept for it, the sockets), making nothing, and takes the
+claims and the matrix that binding derives -- for chapter 10 and chapter
+30 alike. A signed document never states as present what the image does
+not carry: a VLAN a socket carries untagged is no `ingress:judged` claim
+in either chapter, as it is none in the image. There is no second
+computation of a cell and no text is read back. The machines are read
+once, together, as the project assembles them; a finding held until
+acknowledged is reported in chapter 25, never a refusal of the document,
+and so is the binding's finding of a host certificate that ends soon
+(Q-485), as `atomos validate` says it.
+
+**Names.** A cell present by a claim names it as chapter 30 names it, so
+that a reader goes from the cell to the claim and how it is broken. An
+account in a claim is given by its place (`account-<n>`, Q-489) only
+where the claim's kind is judged to name one, and at the place the
+judgement says (`atomos_config::expectations::subjects`); a network,
+link, machine or path that has an account's name stands as written, in
+the rows and in every claim of it, so that the pseudonym is never undone
+by a name read for another. REQ-DOCUMENT-5 names these names, and what a
+flow goes toward, among what the model holds as written.
+
+That every cell is what `atomos protection show` says is held by a
+differential test over every example project, a weakened one and the
+gateway fixture whose socket carries a VLAN untagged. The page (M14.54)
+shows the part as a table when it renders the model.
