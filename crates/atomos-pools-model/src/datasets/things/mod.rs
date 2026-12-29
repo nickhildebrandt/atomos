@@ -68,7 +68,7 @@ pub fn key(dataset: &str, thing: &str) -> String {
 impl Record {
     /// The record with `key` -- a thing made in a dataset of the pool
     /// `pool`, `<dataset>#<thing>` -- planned: the one writer of a planned
-    /// entry, which the pool's creation calls with [`Record::begun`], so
+    /// entry, which the pool's creation calls with [`Record::created`], so
     /// that the pool and its plan are written in one root property. None
     /// where `key` is no thing of the pool's, or the record holds it
     /// already.

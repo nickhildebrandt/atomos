@@ -20,7 +20,7 @@
 
 use atomos_error::said;
 use atomos_pools_model::acts::Told;
-use atomos_pools_model::datasets::Given;
+use atomos_pools_model::datasets::{Given, Named};
 use atomos_secret::credential;
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
@@ -34,7 +34,8 @@ const AVAILABLE: &str = "available";
 
 /// The key loaded into each of `datasets` of the pool `pool` that is
 /// there, each given to the pool as its record says -- one made, with the
-/// key, of the encryption `encryption` --, said in `told`.
+/// key, of the encryption `encryption`, its names in form D where it holds
+/// people's files --, said in `told`.
 ///
 /// # Errors
 ///
@@ -42,20 +43,20 @@ const AVAILABLE: &str = "available";
 pub(super) fn loaded(
     zfs: &Zfs,
     (pool, encryption): (&str, Encryption),
-    datasets: &[String],
+    datasets: &[Named],
     told: &mut Told,
 ) -> Result<(), String> {
     let directory = credential::directory();
     let key = credential::bytes(directory.as_deref(), KEY).map_err(|why| said(&why))?;
     let key = key.expose_secret();
-    let given = super::datasets::given(zfs, (pool, Some((encryption, key))), datasets, told);
+    let given = super::datasets::given(zfs, (pool, Some((encryption, key)), None), datasets, told);
     for (one, given) in datasets.iter().zip(given) {
         if given != Given::There {
             continue;
         }
-        let dataset = zfs.dataset(one).map_err(|why| said(&why))?;
+        let dataset = zfs.dataset(&one.name).map_err(|why| said(&why))?;
         let available = dataset.property(Property::KeyStatus).as_deref() == Some(AVAILABLE);
-        let loaded = (!available).then(|| zfs.load_key(one, key));
+        let loaded = (!available).then(|| zfs.load_key(&one.name, key));
         loaded.transpose().map_err(|why| said(&why))?;
     }
     Ok(())

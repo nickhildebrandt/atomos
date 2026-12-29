@@ -188,7 +188,7 @@ of three journals dirtied 14.30 MB in one group, was charged 343 MB against the
 refused 3 times in 8 (QEMU, 2026-12-25, a pool of 12 GiB). At 16 MiB the same
 rotation dirties 4.8 MB, charged 127 MiB, which the journal's least room of
 128 MiB holds; a machine with more people's journals gets more room, a
-rotation's worth for each (`atomos_config::schema::journal::room`).
+rotation's worth for each (`atomos_journal::room::room`).
 
 **The cost.** journald's most of 4 GiB is 256 files rather than 32. Each file
 is removed whole once its days have passed (decision 0295), so a busy

@@ -10,7 +10,8 @@
 //! - [`answer`]: what the readers of ZFS's answers share, the failures a
 //!   batch call names, and a dataset's user properties;
 //! - [`vdev`]: a pool's layout, the vdev tree `zpool_create()` takes;
-//! - [`encryption`]: the encryption a dataset is made with;
+//! - [`encryption`]: the encryption a dataset is made with, and [`made`]
+//!   the properties beside it;
 //! - [`state`]: a pool's state, read from the configuration libzfs
 //!   answers -- the one reading every reader of a pool's health takes;
 //! - [`history`]: a pool's history, as typed records;
@@ -57,6 +58,7 @@ pub mod delegation;
 pub mod encryption;
 pub mod history;
 pub mod holds;
+pub mod made;
 pub mod names;
 pub mod nvlist;
 pub mod pin;

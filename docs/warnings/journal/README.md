@@ -584,6 +584,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-room-read`](#pool-room-read) | `atomos-pools` | How full a pool is |
 | [`pool-full`](#pool-full) | `atomos-pools` | A pool is nearly full |
 | [`pool-room-unread`](#pool-room-unread) | `atomos-pools` | A pool's room could not be read |
+| [`pool-as-given`](#pool-as-given) | `atomos-pools` | A pool is as atomos gives it |
+| [`pool-property-departed`](#pool-property-departed) | `atomos-pools` | A pool's property is not as atomos gives it |
+| [`pool-room-short`](#pool-room-short) | `atomos-pools` | A dataset of a pool keeps less room than it is given |
+| [`pool-share-given`](#pool-share-given) | `atomos-pools` | A machine a backup hub receives was given its share |
 | [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
 | [`dataset-not-asked`](#dataset-not-asked) | `atomos-pools` | A dataset of a pool was not asked whether it is there |
 | [`dataset-not-made`](#dataset-not-made) | `atomos-pools` | A dataset of a pool is not made |
@@ -7912,11 +7916,11 @@ Nothing.
 
 ### What it says
 
-The pool is as full as the share its configuration warns from, or fuller: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does.
+The pool's datasets are as full as the share its configuration warns from, or fuller, of the room its headroom leaves them: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does; a file deleted frees nothing while a snapshot holds it.
 
 ### What to do
 
-Free room on the pool, or give it more.
+Destroy the oldest snapshots its backup already sent, or give the pool more disks. Only last, as a weakening of your own, let the headroom's reservation go as the entry names it, and give it back by the command the entry names once there is room.
 
 ## pool-room-unread
 
@@ -7929,6 +7933,54 @@ ZFS said the pool's root dataset has no room, used or available, which it never 
 ### What to do
 
 Read the pool's other entries; report it as a fault of atomos where the pool is well.
+
+## pool-as-given
+
+**A pool is as atomos gives it.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=90515a08f6864db7b3adb72f2462118b`
+
+### What it says
+
+A check read back through ZFS's libraries what atomos gives the pool -- its failure mode, the properties of its root dataset and its headroom, or the room each of its datasets keeps -- and found each as given. The entry names what it read.
+
+### What to do
+
+Nothing.
+
+## pool-property-departed
+
+**A pool's property is not as atomos gives it.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66287cc165e44538a1f594c74b47cd64`
+
+### What it says
+
+A check read back a property atomos gives the pool -- its failure mode, a property of its root dataset, which every dataset of it inherits, or its headroom's reservation -- and found it otherwise, and the check fails. The entry names the property, what it was found to be and what atomos gives it. A property set by hand, a pool's headroom let go, or a pool made before the image gave it the property is such a pool.
+
+### What to do
+
+Set the property back as the entry names it, or start the pool's import unit again, which gives the root its properties. A headroom let go is given back by the command its pool's room watch names.
+
+## pool-room-short
+
+**A dataset of a pool keeps less room than it is given.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=91273a431c1646208f41d9cb06b24186`
+
+### What it says
+
+A check read back the reservation of a dataset of the pool that keeps room of its own -- the journal's, the device vault's or a service's -- and found it below what the dataset is given, or could not read it: the dataset shares what the pool has left with the rest, and a pool filled from above takes its writes. The check fails; the entry names the dataset, its reservation and what it is given.
+
+### What to do
+
+Start the pool's unit that sets the room its datasets keep again.
+
+## pool-share-given
+
+**A machine a backup hub receives was given its share.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=25e7842a7f6543bc8d23f719ac74c37f`
+
+### What it says
+
+A backup hub bounds what each machine it receives may fill by a quota: its even share of nine tenths of the room the pool's datasets have beside its headroom, so that a machine that sends without end fills its own share and nobody else's. The entry names the machine's dataset and its quota in bytes.
+
+### What to do
+
+Nothing.
 
 ## dataset-missing
 

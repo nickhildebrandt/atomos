@@ -747,22 +747,27 @@ case $role in
         set +f
         sources=$(for file in /etc/atomos/backup/sources/*; do [ -f "$file" ] && echo "$file"; done)
         set -f
-        count=$(printf '%s\n' "$sources" | grep -c . || true)
         for file in $sources; do (. "$file"; zfs unallow -r -u "$account" "$pool"); done
         taken_back "$pool"
         made "$pool/atomos-backups" -o canmount=off -o mountpoint=none -o readonly=on
         sends_let_go "$pool/atomos-backups"
-        usable=$(( $(zfs get -H -p -o value used "$pool") + $(zfs get -H -p -o value available "$pool") ))
-        share=$(( usable * 9 / 10 / (count > 0 ? count : 1) ))
+        received=
+        for file in $sources; do
+            machine=${file##*/}
+            made "$pool/atomos-backups/$machine" -o canmount=off
+            received="$received $pool/atomos-backups/$machine"
+        done
+        # Each machine's quota, its even share of nine tenths of the room
+        # the pool's datasets have beside its headroom (Q-454, Q-509),
+        # reckoned and set by the pools' program through ZFS's library.
+        [ -z "$received" ] || /usr/lib/atomos/atomos-pools shared "$pool" $received
         for file in $sources; do
             machine=${file##*/}
             (
                 . "$file"
-                made "$pool/atomos-backups/$machine" -o canmount=off
-                zfs set "quota=$share" "$pool/atomos-backups/$machine"
                 for held in $pools; do made "$pool/atomos-backups/$machine/$held" -o canmount=off; done
                 zfs allow -u "$account" create,hold,mount,receive:append,release,userprop "$pool/atomos-backups/$machine"
-                echo "$machine is received as $account, below a quota of $share bytes"
+                echo "$machine is received as $account"
             )
         done
         zfs allow -u atomos-thin destroy,mount,userprop "$pool/atomos-backups"

@@ -4,12 +4,13 @@
 //! dataset of the state pool keeps, the trim of the disks ZFS can write to
 //! and the health of a pool's devices -- read from the pool's state, the
 //! one reading of it ([`atomos_zfs_model::state`]) -- and how full its
-//! datasets may get ([`atomos_zfs_model::state::Room`]).
+//! datasets may get beside its headroom ([`atomos_zfs_model::state::Room`],
+//! Q-509).
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
-    POOL_ROOM_UNREAD, POOL_TRIMMED, POOL_UNHEALTHY,
+    POOL_AS_GIVEN, POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED,
+    POOL_ROOM_READ, POOL_ROOM_SHORT, POOL_ROOM_UNREAD, POOL_TRIMMED, POOL_UNHEALTHY,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -21,7 +22,8 @@ pub enum Room {
     /// So many bytes.
     Bytes(u64),
     /// The journal's: what journald fills of a filesystem the pool bounds
-    /// and the room of its writes above it, as the unit's [`Journal`] says.
+    /// and the room of its writes above it, for as many journals as the
+    /// unit says ([`atomos_journal::room::reservation`]).
     Journal,
 }
 
@@ -35,68 +37,75 @@ impl Room {
         }
     }
 
-    /// Its bytes, on a pool of `size` bytes, the journal's as `journal`
-    /// says.
+    /// Its bytes, on a pool of `size` bytes, the journal's for `journals`
+    /// journals -- the one reckoning the configuration's claims call too
+    /// ([`atomos_journal::room::reservation`]).
     #[must_use]
-    pub fn bytes(self, size: u64, journal: Journal) -> u64 {
+    pub fn bytes(self, size: u64, journals: u64) -> u64 {
         match self {
             Self::Bytes(bytes) => bytes,
-            Self::Journal => journal.reservation(size),
+            Self::Journal => atomos_journal::room::reservation(size, journals),
         }
     }
 }
 
-/// The room the journal's dataset keeps, as its unit says it -- the
-/// configuration's rule, `journal_reservation` in atomos-config, each of
-/// its bounds handed in its words (decisions 0094, 0100): what journald
-/// fills at most, a tenth of a filesystem the pool's size bounds and at
-/// most `most` (journald.conf(5), `SystemMaxUse=`), and above it the room
-/// of its writes, the pool's `share`th part between `least` and
-/// `room_most`, never less than a rotation of every journal at once
-/// charges, `rotation`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Journal {
-    /// The most journald fills, in bytes.
-    pub most: u64,
-    /// The share of the pool the room of its writes is: one part in so
-    /// many, never 0.
-    pub share: u64,
-    /// The least room of its writes, in bytes.
-    pub least: u64,
-    /// The most room of its writes for its share, in bytes, never below
-    /// `least`.
-    pub room_most: u64,
-    /// What a rotation of every journal at once charges, in bytes: the
-    /// room is never less.
-    pub rotation: u64,
-}
-
-impl Journal {
-    /// The journal's room the words `[most, share, least, room_most,
-    /// rotation]` say: none where one is no number, the share is 0, or
-    /// the least is above the most.
-    #[must_use]
-    pub fn of(words: [&str; 5]) -> Option<Self> {
-        let [most, share, least, room_most, rotation] = words.map(|word| word.parse::<u64>().ok());
-        let journal = Self {
-            most: most?,
-            share: share?,
-            least: least?,
-            room_most: room_most?,
-            rotation: rotation?,
-        };
-        (journal.share > 0 && journal.least <= journal.room_most).then_some(journal)
+/// What the check of the room the datasets of the pool `pool` keep says
+/// (Q-287): each dataset of `room` -- given its bytes on a pool of `size`
+/// bytes for `journals` journals ([`Room::bytes`]) -- and its
+/// `reservation` as ZFS read it back, `found` in the same order, none where
+/// it could not be read. A dataset that keeps less than it is given, or
+/// whose reservation could not be read, is said at the error level, and
+/// the check fails; otherwise every one is said kept, at the info level.
+#[must_use]
+pub fn kept(
+    pool: &str,
+    (size, journals): (u64, u64),
+    room: &[(String, Room)],
+    found: &[Option<u64>],
+) -> Told {
+    let mut told = Told::default();
+    let mut held = Vec::new();
+    for ((dataset, given), found) in room.iter().zip(found) {
+        let bytes = given.bytes(size, journals);
+        match found {
+            Some(kept) if *kept >= bytes => held.push(format!("{dataset} {kept} of {bytes}")),
+            Some(kept) => told.fail(
+                &POOL_ROOM_SHORT,
+                format!(
+                    "{dataset} of the pool {pool} keeps {kept} bytes of its own, less than the \
+                     {bytes} it is given"
+                ),
+            ),
+            None => told.fail(
+                &POOL_ROOM_SHORT,
+                format!(
+                    "the reservation of {dataset} of the pool {pool} cannot be read: it is given \
+                     {bytes} bytes"
+                ),
+            ),
+        }
     }
-
-    /// The room the journal's dataset keeps on a pool of `size` bytes.
-    #[must_use]
-    pub fn reservation(self, size: u64) -> u64 {
-        let filled = (size / 10).min(self.most);
-        let room = (size / self.share)
-            .clamp(self.least, self.room_most)
-            .max(self.rotation);
-        filled + room
+    if room.len() != found.len() {
+        told.fail(
+            &POOL_ROOM_SHORT,
+            format!(
+                "{} datasets of the pool {pool} are given room, and {} were read",
+                room.len(),
+                found.len()
+            ),
+        );
     }
+    if !told.failed() {
+        told.say(
+            Priority::Info,
+            &POOL_AS_GIVEN,
+            format!(
+                "the datasets of the pool {pool} keep the room they are given: {}",
+                held.join(", ")
+            ),
+        );
+    }
+    told
 }
 
 /// What a reservation of `bytes` refused to the dataset `dataset` of the
@@ -239,13 +248,17 @@ fn troubled(device: &Device) -> String {
 }
 
 /// What the watch over the pool `pool`'s room says, `room` its root
-/// dataset's, as full as [`state::Room::percent`] says: at the warning
-/// level, and the watch failed, from `full` per cent on; a room of
-/// nothing, which ZFS never says of a pool imported, at the error level.
+/// dataset's and `headroom` the bytes its headroom keeps (Q-509): how full
+/// its datasets are of what is left beside the headroom
+/// ([`state::Room::beside`], [`state::Room::percent`]) -- at the warning
+/// level, and the watch failed, from `full` per cent on, naming what gives
+/// room at once: the headroom's reservation let go, which deleting files
+/// does not where a snapshot holds them; a room of nothing, which ZFS never
+/// says of a pool imported, at the error level.
 #[must_use]
-pub fn watched(pool: &str, room: state::Room, full: u64) -> Told {
+pub fn watched(pool: &str, (room, headroom): (state::Room, u64), full: u64) -> Told {
     let mut told = Told::default();
-    let Some(percent) = room.percent() else {
+    let Some(percent) = room.beside(headroom).percent() else {
         told.fail(
             &POOL_ROOM_UNREAD,
             format!(
@@ -256,12 +269,27 @@ pub fn watched(pool: &str, room: state::Room, full: u64) -> Told {
         return told;
     };
     let line = format!("the pool {pool} is {percent} % full");
-    if percent >= full {
-        told.say(Priority::Warning, &POOL_FULL, line);
-        told.failing();
-    } else {
+    if percent < full {
         told.say(Priority::Info, &POOL_ROOM_READ, line);
+        return told;
     }
+    let first = format!(
+        "deleting a file frees nothing a snapshot holds: destroy the oldest snapshots its \
+         backup already sent (`zfs list -t snapshot -s createtxg -o name,used -r {pool}` \
+         lists them, the oldest first), or give it more disks"
+    );
+    let freed = if headroom == 0 {
+        format!("{first}; it keeps no headroom")
+    } else {
+        let kept = crate::headroom::dataset(pool);
+        format!(
+            "{first}; only last, as a weakening of its own: `zfs set refreservation=none \
+             {kept}` gives its datasets the {headroom} bytes its headroom keeps, and `zfs set \
+             refreservation={headroom} {kept}` gives them back to it once there is room"
+        )
+    };
+    told.say(Priority::Warning, &POOL_FULL, format!("{line}: {freed}"));
+    told.failing();
     told
 }
 
@@ -271,7 +299,7 @@ mod tests {
     use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM_READ, POOL_UNHEALTHY};
     use atomos_zfs_model::state::{Device, Errors, Health, PoolState, Room as Space, Scan};
 
-    use super::{Journal, Room, checked, trimmed, unreserved, watched};
+    use super::{Room, checked, kept, trimmed, unreserved, watched};
 
     /// A pool `data` whose one disk is `health` with `errors`, and that
     /// lost data in `lost` places.
@@ -306,48 +334,25 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-ZFS-11. Technique: equivalence partitioning and
-    /// boundary value analysis of the journal's room at each of its
-    /// bounds. Oracle: specification (Q-287, decisions 0094, 0100).
+    /// Verifies: REQ-ZFS-11 and archreview r35 (the journal's room the
+    /// one reckoning, for the journals the unit names). Technique:
+    /// equivalence partitioning of a room's words, and a decision table of
+    /// a pool's size and its journals. Oracle: specification (Q-287,
+    /// decisions 0094, 0100).
     #[test]
-    fn a_room_is_read_and_the_journal_s_held_to_its_bounds() {
+    fn a_room_is_read_and_the_journal_s_is_the_one_reckoning() {
         assert_eq!(Room::of("journal"), Some(Room::Journal));
         assert_eq!(Room::of("4096"), Some(Room::Bytes(4096)));
         assert_eq!(Room::of("-1"), None);
         assert_eq!(Room::of("tenth"), None);
-        let journal = Journal::of(["100", "10", "5", "20", "0"]).expect("a journal's room");
-        assert_eq!(
-            journal,
-            Journal {
-                most: 100,
-                share: 10,
-                least: 5,
-                room_most: 20,
-                rotation: 0
-            }
-        );
-        assert_eq!(Room::Bytes(4096).bytes(10, journal), 4096);
-        // A tenth and the least room; a tenth and a share; the most of
-        // both.
-        assert_eq!(Room::Journal.bytes(40, journal), 4 + 5);
-        assert_eq!(Room::Journal.bytes(150, journal), 15 + 15);
-        assert_eq!(Room::Journal.bytes(999, journal), 99 + 20);
-        assert_eq!(Room::Journal.bytes(1000, journal), 100 + 20);
-        assert_eq!(Room::Journal.bytes(5000, journal), 100 + 20);
-        // A rotation above the room's most: the rotation's.
-        let rotated = Journal {
-            rotation: 33,
-            ..journal
-        };
-        assert_eq!(Room::Journal.bytes(5000, rotated), 100 + 33);
-        assert_eq!(Room::Journal.bytes(0, rotated), 33);
-        for refused in [
-            ["100", "0", "5", "20", "0"],
-            ["100", "10", "21", "20", "0"],
-            ["many", "10", "5", "20", "0"],
-            ["100", "10", "5", "20", "-1"],
-        ] {
-            assert_eq!(Journal::of(refused), None, "{refused:?}");
+        // The journal's the one reckoning's, for as many journals as the
+        // unit says; any other as written.
+        assert_eq!(Room::Bytes(4096).bytes(10, 3), 4096);
+        for (size, journals) in [(0, 3), (2 << 30, 3), (2 << 30, 4), (80 << 30, 64)] {
+            assert_eq!(
+                Room::Journal.bytes(size, journals),
+                atomos_journal::room::reservation(size, journals)
+            );
         }
         assert_eq!(
             unreserved("state", "state/j", 9, (true, "no room (EZFS_PROPSPACE)")),
@@ -366,6 +371,65 @@ mod tests {
             "state/j keeps no room of its own: its reservation of 9 bytes is refused (pool is \
              read-only (EZFS_POOLREADONLY))"
         );
+    }
+
+    /// Verifies: Q-287 and archreview r21/r35 (the room each dataset keeps
+    /// read back through ZFS's library, judged by the one reckoning).
+    /// Technique: boundary values -- a reservation at what is given and a
+    /// byte below it, none read, fewer read than given. Oracle:
+    /// specification.
+    #[test]
+    fn a_dataset_that_keeps_less_room_than_it_is_given_fails_the_check() {
+        let size = 2 << 30;
+        let journal = atomos_journal::room::reservation(size, 4);
+        let room = [
+            ("data/atomos-journal".to_owned(), Room::Journal),
+            ("data/atomos-keyring".to_owned(), Room::Bytes(64)),
+        ];
+        let held = kept("data", (size, 4), &room, &[Some(journal), Some(64)]);
+        assert!(!held.failed());
+        assert_eq!(
+            said(&held),
+            [(
+                Priority::Info,
+                format!(
+                    "the datasets of the pool data keep the room they are given: \
+                     data/atomos-journal {journal} of {journal}, data/atomos-keyring 64 of 64"
+                )
+                .as_str()
+            )]
+        );
+        let short = kept("data", (size, 4), &room, &[Some(journal - 1), None]);
+        assert!(short.failed());
+        assert_eq!(
+            said(&short),
+            [
+                (
+                    Priority::Error,
+                    format!(
+                        "data/atomos-journal of the pool data keeps {} bytes of its own, less \
+                         than the {journal} it is given",
+                        journal - 1
+                    )
+                    .as_str()
+                ),
+                (
+                    Priority::Error,
+                    "the reservation of data/atomos-keyring of the pool data cannot be read: it \
+                     is given 64 bytes"
+                ),
+            ]
+        );
+        // Fewer read than given: the check never passes on what it did not
+        // read.
+        let unread = kept("data", (size, 4), &room, &[Some(journal)]);
+        assert!(unread.failed());
+        // Three journals keep less than four: the count the unit names is
+        // the one judged.
+        let fewer = atomos_journal::room::reservation(size, 3);
+        assert!(fewer < journal);
+        assert!(kept("data", (size, 4), &room[..1], &[Some(fewer)]).failed());
+        assert!(!kept("data", (size, 3), &room[..1], &[Some(fewer)]).failed());
     }
 
     /// Verifies: REQ-ZFS-11. Technique: equivalence partitioning of a
@@ -511,16 +575,18 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-ZFS-11. Technique: boundary value analysis of `full`,
-    /// and a room of nothing. Oracle: specification (Q-296; the root
-    /// dataset's `used` and `available`).
+    /// Verifies: REQ-ZFS-11, Q-509. Technique: boundary value analysis of
+    /// `full`, with a headroom and without, and a room of nothing. Oracle:
+    /// specification (Q-296; the root dataset's `used` and `available`,
+    /// of which the headroom's is never the datasets', Q-509; zfs-tuning
+    /// §5.1: the warning names the one command that lets it go).
     #[test]
     fn a_pool_as_full_as_its_limit_is_warned_of() {
         let room = |used| Space {
             used,
             available: 100 - used,
         };
-        let below = watched("data", room(89), 90);
+        let below = watched("data", (room(89), 0), 90);
         assert!(!below.failed());
         assert_eq!(
             below.lines(),
@@ -530,22 +596,58 @@ mod tests {
                 "the pool data is 89 % full".to_owned()
             )]
         );
-        let at = watched("data", room(90), 90);
+        let at = watched("data", (room(90), 0), 90);
         assert!(at.failed());
         assert_eq!(
             at.lines(),
             vec![(
                 Priority::Warning,
                 &POOL_FULL,
-                "the pool data is 90 % full".to_owned()
+                "the pool data is 90 % full: deleting a file frees nothing a snapshot holds: \
+                 destroy the oldest snapshots its backup already sent (`zfs list -t snapshot -s \
+                 createtxg -o name,used -r data` lists them, the oldest first), or give it more \
+                 disks; it keeps no headroom"
+                    .to_owned()
             )]
         );
+        // A tenth kept: 90 bytes for the datasets, of which 80 are 88 %
+        // and 81 are 90 %.
+        let kept = |used: u64| Space {
+            used: 10 + used,
+            available: 90 - used,
+        };
+        assert!(!watched("data", (kept(80), 10), 90).failed());
+        let held = watched("data", (kept(81), 10), 90);
+        assert!(held.failed());
+        assert_eq!(
+            said(&held),
+            [(
+                Priority::Warning,
+                "the pool data is 90 % full: deleting a file frees nothing a snapshot holds: \
+                 destroy the oldest snapshots its backup already sent (`zfs list -t snapshot -s \
+                 createtxg -o name,used -r data` lists them, the oldest first), or give it more \
+                 disks; only last, as a weakening of its own: `zfs set refreservation=none \
+                 data/atomos-headroom` gives its datasets the 10 bytes its headroom keeps, and \
+                 `zfs set refreservation=10 data/atomos-headroom` gives them back to it once \
+                 there is room"
+            )]
+        );
+        // The snapshots and the disks first, the headroom's release last,
+        // with what gives it back (archreview of poolhardening, finding 3).
+        let lines = said(&held);
+        let text = lines[0].1;
+        let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}: {text}"));
+        assert!(at("destroy the oldest snapshots") < at("refreservation=none"));
+        assert!(at("refreservation=none") < at("refreservation=10 "));
         let nothing = watched(
             "data",
-            Space {
-                used: 0,
-                available: 0,
-            },
+            (
+                Space {
+                    used: 0,
+                    available: 0,
+                },
+                0,
+            ),
             90,
         );
         assert!(nothing.failed());

@@ -276,6 +276,12 @@ pools:
     # pool-redundancy-lowered: here RAIDZ1 of three, for room. The table's
     # number, or more, written is turned away.
     survives: 1
+    # How much of it is kept free of every dataset, a share of its room:
+    # atomos's standard where it is not written, a tenth on rotational disks
+    # and a twentieth on flash, read of its disks where it is made. Written
+    # only below a tenth, held until acknowledged as pool-headroom-lowered;
+    # a tenth or more written is turned away.
+    headroom: 5%
     # What it holds besides its datasets, a list of words, each once:
     # `state`, the journal, the device vault and what the services keep, on
     # one of several pools; `backups` makes the machine its site's backup
@@ -638,6 +644,10 @@ acknowledge:
     subject: system
     digest: d79c83060cf7d0fa316946de5a4cf83b5641a2c1772d3effacc675725687a4bb
     because: two disks' room of three, and the archive pool keeps a copy of all of it
+  - warning: pool-headroom-lowered
+    subject: system
+    digest: 49652293d81e2fa31474708f1e8b7c229a975cfeebb57a838efc3f18e217bfc2
+    because: its disks are flash, whose standard keeps a twentieth free
   - warning: pool-on-external-disks
     subject: archive
     digest: 4ac75a9ae2660dab64d48ecbe880257a741526c3a3457cfa7f28024429d255aa

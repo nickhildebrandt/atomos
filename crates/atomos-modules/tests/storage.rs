@@ -13,8 +13,7 @@ mod common;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, TESTED_JOURNALS, rotated};
-use atomos_config::schema::storage::JOURNAL_RESERVATION_MOST;
+use atomos_journal::room::TESTED_JOURNALS;
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sources::Sources;
 
@@ -442,14 +441,17 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     // shell, and neither `zpool` nor `zfs`.
     assert!(
         import.contains(
-            "ExecStart=/usr/lib/atomos/atomos-pools import system internal compression=lz4 \
-             atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off "
+            "ExecStart=/usr/lib/atomos/atomos-pools import system internal standard \
+             compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off \
+             mountpoint=legacy canmount=off "
         ),
         "{import}"
     );
+    // Each declared dataset holds people's files: marked, so that the act
+    // makes it with names in form D (the owner's D-20261224-0145, -0146).
     for dataset in ["system/www", "system/srv", "system/metrics"] {
         assert!(
-            import.contains(&format!(" {dataset}")),
+            import.contains(&format!(" +{dataset}")),
             "{dataset} in:\n{import}"
         );
     }
@@ -489,7 +491,7 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
     assert!(
         create.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 external cachefile=none \
-             compatibility=openzfs-2.4\n"
+             compatibility=openzfs-2.4 failmode=continue\n"
         ),
         "{create}"
     );
@@ -498,7 +500,7 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-import-system.service",
     );
     assert!(
-        import.contains("ExecStart=/usr/lib/atomos/atomos-pools import system external "),
+        import.contains("ExecStart=/usr/lib/atomos/atomos-pools import system external standard "),
         "{import}"
     );
 }
@@ -557,7 +559,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         create.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none \
-             compatibility=openzfs-2.4\n"
+             compatibility=openzfs-2.4 failmode=wait\n"
         ),
         "{create}"
     );
@@ -574,13 +576,16 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     );
     assert!(
         import.contains(
-            "atomos-pools import system internal compression=lz4 atime=off xattr=sa \
-             acltype=posixacl mountpoint=legacy canmount=off "
+            "atomos-pools import system internal standard compression=lz4 atime=off xattr=sa \
+             acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off "
         ),
         "{import}"
     );
-    assert!(import.contains("system/srv"), "{import}");
-    assert!(import.contains("system/atomos-journal"), "{import}");
+    // People's files marked, programs' data not (the owner's
+    // D-20261224-0145, -0146).
+    assert!(import.contains(" +system/srv"), "{import}");
+    assert!(import.contains(" system/atomos-journal"), "{import}");
+    assert!(!import.contains("+system/atomos-"), "{import}");
 }
 
 /// Verifies: REQ-ZFS-20. Technique: specification. Oracle: specification
@@ -769,7 +774,7 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     // Read by atomos-pools into memory it wipes, and handed to ZFS's
     // library from there: no file names the key, and no shell runs.
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm safe/papers\n"),
+        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm +safe/papers\n"),
         "{key}"
     );
     assert!(
@@ -880,7 +885,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     // once the vault is open -- and only it.
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm system/srv\n"),
+        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv\n"),
         "{key}"
     );
     assert!(key.contains("User=root\nGroup=root\n"), "{key}");
@@ -914,10 +919,8 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     }
     assert!(
         reserve.contains(&format!(
-            "ExecStart=/usr/lib/atomos/atomos-pools reserve system \
-                 {JOURNAL_RESERVATION_MOST} {ROOM_SHARE} {ROOM_LEAST} {ROOM_MOST} {} \
-                 system/atomos-journal journal system/atomos-keyring 67108864 ",
-            rotated(TESTED_JOURNALS)
+            "ExecStart=/usr/lib/atomos/atomos-pools reserve system {TESTED_JOURNALS} \
+                 system/atomos-journal journal system/atomos-keyring 67108864 "
         )),
         "{reserve}"
     );
@@ -1140,85 +1143,121 @@ fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module:
     atomos_modules::storage::Storage.run(&step, &mut build)
 }
 
+/// Steps the planner does not make, each with what its refusal says.
+const NOT_MADE: [(&[(&str, &str)], &str); 17] = [
+    (&[], "no pool"),
+    (
+        &[("pool:data", "plain 1 0 internal standard wait")],
+        "no share of the memory",
+    ),
+    // A pool not said with its disks and its layout.
+    (
+        &[("pool:data", "plain"), ("arc", "50")],
+        "the pool data said as",
+    ),
+    (
+        &[("pool:data", "plain many single"), ("arc", "50")],
+        "the pool data said as",
+    ),
+    // A pool said without its headroom and its failmode, or with one
+    // that is none (Q-509; the roles' table).
+    (
+        &[("pool:data", "plain 1 0 internal"), ("arc", "50")],
+        "the pool data said as",
+    ),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard panic"),
+            ("arc", "50"),
+        ],
+        "the pool data said as",
+    ),
+    (
+        &[("pool:data", "plain 1 0 internal most wait"), ("arc", "50")],
+        "the pool data's headroom said as \"most\"",
+    ),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "0"),
+        ],
+        "no share",
+    ),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "many"),
+        ],
+        "no share",
+    ),
+    (&[("arc", "50")], "no pool"),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("mount:/srv", "data\nsrv\nyes\n0\nfiles\nwhy"),
+        ],
+        "the mount at /srv says",
+    ),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("mount:/srv", "data"),
+        ],
+        "the mount at /srv says",
+    ),
+    // Room said as no number, or without its dataset (Q-287).
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("reserve:data", "data/atomos-journal many"),
+        ],
+        "the room of data/atomos-journal said as",
+    ),
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("reserve:data", "data/atomos-journal"),
+        ],
+        "the room of data said as",
+    ),
+    // The journals the journal's room is for said as no number.
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("reserve:data", "data/atomos-journal 134217728"),
+            ("journals:data", "three"),
+        ],
+        "the journals of data said as no number",
+    ),
+    // A key no dataset is encrypted with (Q-399).
+    (
+        &[
+            ("pool:data", "encrypted 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("mount:/srv", "data\nsrv\n0\nvault\nfiles\nwhy"),
+        ],
+        "the mount at /srv says",
+    ),
+    // What a dataset holds said as neither people's files nor programs'
+    // data.
+    (
+        &[
+            ("pool:data", "encrypted 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("mount:/srv", "data\nsrv\n0\npool\nsongs\nwhy"),
+        ],
+        "the mount at /srv says",
+    ),
+];
+
 #[test]
 fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
-    for (inputs, why) in [
-        (&[][..], "no pool"),
-        (
-            &[("pool:data", "plain 1 0 internal")][..],
-            "no share of the memory",
-        ),
-        // A pool not said with its disks and its layout.
-        (
-            &[("pool:data", "plain"), ("arc", "50")][..],
-            "the pool data said as",
-        ),
-        (
-            &[("pool:data", "plain many single"), ("arc", "50")][..],
-            "the pool data said as",
-        ),
-        (
-            &[("pool:data", "plain 1 0 internal"), ("arc", "0")][..],
-            "no share",
-        ),
-        (
-            &[("pool:data", "plain 1 0 internal"), ("arc", "many")][..],
-            "no share",
-        ),
-        (&[("arc", "50")][..], "no pool"),
-        (
-            &[
-                ("pool:data", "plain 1 0 internal"),
-                ("arc", "50"),
-                ("mount:/srv", "data\nsrv\nyes\n0\nwhy"),
-            ][..],
-            "the mount at /srv says",
-        ),
-        (
-            &[
-                ("pool:data", "plain 1 0 internal"),
-                ("arc", "50"),
-                ("mount:/srv", "data"),
-            ][..],
-            "the mount at /srv says",
-        ),
-        // Room said as no number, or without its dataset (Q-287).
-        (
-            &[
-                ("pool:data", "plain 1 0 internal"),
-                ("arc", "50"),
-                ("reserve:data", "data/atomos-journal many"),
-            ][..],
-            "the room of data/atomos-journal said as",
-        ),
-        (
-            &[
-                ("pool:data", "plain 1 0 internal"),
-                ("arc", "50"),
-                ("reserve:data", "data/atomos-journal"),
-            ][..],
-            "the room of data said as",
-        ),
-        // The journals the journal's room is for said as no number.
-        (
-            &[
-                ("pool:data", "plain 1 0 internal"),
-                ("arc", "50"),
-                ("reserve:data", "data/atomos-journal 134217728"),
-                ("journals:data", "three"),
-            ][..],
-            "the journals of data said as no number",
-        ),
-        // A key no dataset is encrypted with (Q-399).
-        (
-            &[
-                ("pool:data", "encrypted 1 0 internal"),
-                ("arc", "50"),
-                ("mount:/srv", "data\nsrv\n0\nvault\nwhy"),
-            ][..],
-            "the mount at /srv says",
-        ),
-    ] {
+    for (inputs, why) in NOT_MADE {
         let Err(error) = pools_set_up(inputs) else {
             panic!("{inputs:?} should be refused");
         };
@@ -1236,13 +1275,17 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         );
     }
     // And a pool with nothing mounted from it is a pool still.
-    pools_set_up(&[("pool:data", "plain 1 0 internal"), ("arc", "50")]).expect("set up");
+    pools_set_up(&[
+        ("pool:data", "plain 1 0 internal standard wait"),
+        ("arc", "50"),
+    ])
+    .expect("set up");
     // Each key a dataset can have is read as the planner writes it.
     for key in ["plain", "pool", "early"] {
         pools_set_up(&[
-            ("pool:data", "encrypted 1 0 internal"),
+            ("pool:data", "encrypted 1 0 internal standard wait"),
             ("arc", "50"),
-            ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
+            ("mount:/srv", &format!("data\nsrv\n0\n{key}\nfiles\nwhy")),
         ])
         .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
     }
@@ -1253,7 +1296,7 @@ fn a_kept_place_s_owner_the_planner_does_not_say_is_refused() {
     // A kept place's owner said as no account, group and octal mode.
     for value in ["_kea _kea", "_kea _kea 0789", "_kea _kea 17777"] {
         let inputs = [
-            ("pool:data", "plain 1 0 internal"),
+            ("pool:data", "plain 1 0 internal standard wait"),
             ("arc", "50"),
             ("owned:/var/lib/kea", value),
         ];

@@ -153,24 +153,31 @@ pub fn kept(machine: &Machine, pool: &str, guid: u64) -> Result<(), Unanswered> 
 pub fn ashift(machine: &Machine, tree: &Tree) -> Result<u64, Unread> {
     let mut shift = LEAST_ASHIFT;
     for path in tree.devices() {
-        let name = path.trim_start_matches("/dev/");
-        let here = machine.block.join(name);
-        let real = std::fs::canonicalize(&here).map_err(crate::at(&here))?;
-        // A partition's disk is the directory sysfs keeps it in; a whole
-        // disk is its own.
-        let disk = if real.join("partition").exists() {
-            real.parent()
-                .map_or_else(|| real.clone(), Path::to_path_buf)
-        } else {
-            real
-        };
-        let said = disk.join("queue/physical_block_size");
+        let said = disk_of(machine, path)?.join("queue/physical_block_size");
         // The hardware's one reader takes a power of two of 512 bytes or
         // more alone, the only blocks the kernel says.
         let bytes = sectors_of(&said)?;
         shift = shift.max(u64::from(bytes.trailing_zeros()));
     }
     Ok(shift.min(MOST_ASHIFT))
+}
+
+/// Where sysfs keeps the disk the device `path` (as `/dev` names it,
+/// `/dev/vdb1`) is on, on `machine`: a partition's disk is the directory
+/// sysfs keeps it in, and a whole disk is its own.
+///
+/// # Errors
+///
+/// [`Unread`] for a device sysfs does not show.
+pub(crate) fn disk_of(machine: &Machine, path: &str) -> Result<std::path::PathBuf, Unread> {
+    let here = machine.block.join(path.trim_start_matches("/dev/"));
+    let real = std::fs::canonicalize(&here).map_err(crate::at(&here))?;
+    Ok(if real.join("partition").exists() {
+        real.parent()
+            .map_or_else(|| real.clone(), Path::to_path_buf)
+    } else {
+        real
+    })
 }
 
 /// The least block shift a pool is created with (decision 0054): blocks of

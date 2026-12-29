@@ -216,6 +216,15 @@ carries today leaves it for a unit of systemd's or atomos's own, by the
 block that carries it (28-pid1scope, 28-pid1cmdline, 28-pid1hostesp,
 47-udevreader); the repair of the ESP is interim until 60-espcommit's
 transactional writer, and 64-bootheal's is the one way to heal a boot.
+Open departures, amended 2026-12-30 (archreview-r142 R142-6 (d), the
+coordinator's ruling; the SSH-identity pair, roadmap M4.276): the pair
+added duties to atomos-init a unit could carry, each with its carrier.
+05-setupdeviceact2 carries two of them: PID 1 deciding by the
+installation's mark whether a key is made at this start, and taking the
+mark away beside a sealed key. 28-hostkeyprogram carries the rest: PID 1
+reading the record beside the sealed key and leaving it in `/run`, and
+the sealing and `host-key-opened`, which units run as the atomos-init
+program. None of these is done.
 
 **Veto line:** should the owner read atomos-init's end otherwise, he says
 so, and this section is replaced by his words. Until then no block adds to

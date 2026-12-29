@@ -1101,6 +1101,13 @@
           "x-atomos-kind": "standard",
           "x-atomos-absent": "false, until the vault opens at boot by a TPM and encryption is the standard (M8.4)"
         },
+        "headroom": {
+          "description": "The share of the pool kept free of every dataset, its headroom (Q-509): atomos's standard, a tenth of a pool of rotational disks and a twentieth of one of flash, read of its members' disks where it is made; written only below the most of those, a weakening held until acknowledged (`pool-headroom-lowered`); the most itself, or more, is refused, as a written `survives` is. Read it through `Pool::headroom`.",
+          "type": "string",
+          "x-atomos-value": "share",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made (Q-509)"
+        },
         "external": {
           "description": "Whether the pool's members may be on a disk anybody can take out -- USB, an SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked for: the image carries the answer, signed with it, and the machine refuses a member found on such a disk of a pool that does not say so, whatever the list on the ESP says of it. Kept with where it was written, for the warning it raises; read it through `Pool::is_external`.",
           "type": "boolean",
