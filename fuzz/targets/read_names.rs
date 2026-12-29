@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-HTTP-28. Technique: property. Oracle: invariant (a
+//! registry's challenges, read, write a field that reads back as them).
+//!
 //! The short texts a pull reads: an image reference, a digest, and the
 //! challenge a registry answers with when it wants a token (§7: every parser
 //! boundary) -- the last as atomos-http's one reader of challenges reads it,

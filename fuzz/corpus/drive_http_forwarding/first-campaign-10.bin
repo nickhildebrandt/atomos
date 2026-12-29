@@ -1,0 +1,10 @@
+GET http://a.test/x HTTP/1.1
+Host: a.test
+Upgrade: 
+Connection: upgrade
+Via: 1.0 first
+
+ÿHTTP/1.1 301 Switching Protocols
+Upgrafe: websocket
+Connection: upgrade
+

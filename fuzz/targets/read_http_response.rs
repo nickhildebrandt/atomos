@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-HTTP-13, REQ-HTTP-21. Technique: property, metamorphic.
+//! Oracle: relation (read in two pieces as read whole).
+//!
 //! A client's side of HTTP/1.1 (§7: every parser boundary; decision 0395):
 //! the bytes a server answers with, read by the client's machine -- the
 //! interim answers passed over, the final head, its content by its framing
