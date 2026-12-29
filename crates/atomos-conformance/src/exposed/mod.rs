@@ -229,6 +229,24 @@ pub(crate) const COMPARED: Rule = Rule {
     // A security invariant (decision 0279): a comparison of a secret that
     // stops at its first difference tells it by its time.
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "expose_secret",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "target",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "trim",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     // A file's findings rest on its crate's manifest, and on the module
     // graph that says which file is a test's.
@@ -470,6 +488,24 @@ pub(crate) const SAID: Rule = Rule {
     // A security invariant (decision 0279): no secret written to a log, a
     // message or an error, the second form of "no secret printed".
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "expose_secret",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "format",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_utf8",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "lent",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     // Which file is a test's rests on the module graph.
     reach: Reach::Tree,

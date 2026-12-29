@@ -243,6 +243,10 @@ pub(crate) const RULE: Rule = Rule {
     // A property over the tests' traces, read against the book (decision
     // 0279's class T).
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "test",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     // A requirement on its page is judged by every crate's tests and by
     // the list: a finding rests on other files.

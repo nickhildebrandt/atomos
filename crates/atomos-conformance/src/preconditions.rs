@@ -568,6 +568,10 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every SAFETY comment names its crate's preconditions, each defined once and held by a \
             test of its crate that says Verifies: with its id",
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "Verifies",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,
