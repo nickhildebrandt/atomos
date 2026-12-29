@@ -211,7 +211,7 @@ pub(crate) enum Line {
 
 impl Line {
     /// Whether `line` is one.
-    fn is(&self, line: &str) -> bool {
+    pub(crate) fn is(&self, line: &str) -> bool {
         match self {
             Self::Holding(parts) => parts.iter().all(|part| line.contains(part.as_str())),
             Self::Being(whole) => line == whole,
@@ -307,23 +307,28 @@ pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, Str
 }
 
 /// What `unit` said after `cursor`, the cursor taken before it was
-/// started (`hardware-seen`): journald's queue written first, the unit's
-/// own lines after the cursor, whatever their count, then the lines of no
-/// unit after it that may be its own ([`Whose`]), each marked so -- a line
-/// a program said by datagram just before it ended may have come without
-/// its unit (decision 0256 §1). Each read given `patience`; or why
-/// they could not be read.
+/// started (`hardware-seen`, `card-returned`), at `severity` or more severe
+/// where one is given: journald's queue written first, the unit's own lines
+/// after the cursor, whatever their count, then the lines of no unit after
+/// it that may be its own ([`Whose`]), each marked so -- a line a program
+/// said by datagram just before it ended may have come without its unit
+/// (decision 0256 §1), and one of its stream, where its unit runs as
+/// another user than root (measurement 0431). Never by the run's
+/// invocation, which a stream journald takes up once the run has ended
+/// does not carry (measurement 0523). Each read given `patience`; or why they could
+/// not be read.
 pub(crate) fn said_since(
     asking: Asking<'_>,
     unit: &str,
-    cursor: &str,
+    (cursor, severity): (&str, Option<Priority>),
     patience: Duration,
 ) -> Result<String, String> {
     let journalctl = asking.journalctl;
     synced(journalctl, patience)?;
     let selected = format!("--unit={unit}");
     let after = format!("--after-cursor={cursor}");
-    let argv = [
+    let at = severity.map(|severity| format!("--priority={}", severity.level()));
+    let mut argv = vec![
         journalctl,
         "--boot",
         "--quiet",
@@ -331,6 +336,7 @@ pub(crate) fn said_since(
         &selected,
         &after,
     ];
+    argv.extend(at.as_deref());
     let own = read_whole(&argv, patience, PAUSE)?;
     if !own.worked {
         return Err(format!(
@@ -345,7 +351,7 @@ pub(crate) fn said_since(
     let whose = Whose::of(unit, &entries, user);
     let narrowing = Narrowing {
         whose: Some(&whose),
-        severity: None,
+        severity,
         message_id: None,
         text: None,
     };
@@ -2631,6 +2637,62 @@ pub(crate) mod tests {
         );
     }
 
+    /// Requirement: what a unit said since a cursor at a severity is its own
+    /// lines at that severity or more severe, and the lines of no unit that
+    /// may be its own at it, each marked -- the card's refused run read so
+    /// (decision 0256 §1, measurement 0523). Technique: a stand-in journalctl
+    /// that answers each read as journald would, its lines of a lower
+    /// severity given only where no `--priority=` asks them away. Oracle:
+    /// journalctl(1)'s `--priority=`.
+    #[test]
+    fn a_unit_s_lines_since_its_cursor_at_a_severity_are_its_own_and_those_of_no_unit_at_it() {
+        let (_journal, journalctl) = counting(
+            "journalctl",
+            "case \"$*\" in\n\
+             --sync) exit 0 ;;\n\
+             *--output=cat*) echo 'the refusal'; case \"$*\" in *--priority=3*) ;; *) echo \
+             'a notice' ;; esac ;;\n\
+             *--output-fields=SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT*) echo \
+             '{\"SYSLOG_IDENTIFIER\":\"atomos-ingress\",\"_PID\":\"7\",\"_UID\":\"990\",\
+             \"_SYSTEMD_UNIT\":\"card.service\"}' ;;\n\
+             *--output-fields=MESSAGE,*) case \"$*\" in *--priority=3*) ;; *) echo \
+             '{\"MESSAGE\":\"a notice of no unit\",\"PRIORITY\":\"5\",\
+             \"SYSLOG_IDENTIFIER\":\"atomos-ingress\",\"_PID\":\"8\",\"_UID\":\"990\"}' ;; esac; \
+             echo '{\"MESSAGE\":\"lost its unit\",\"PRIORITY\":\"3\",\
+             \"SYSLOG_IDENTIFIER\":\"atomos-ingress\",\"_PID\":\"8\",\"_UID\":\"990\"}' ;;\n\
+             *) exit 1 ;;\n\
+             esac",
+        );
+        let (_manager, systemctl) = counting("systemctl", "exit 0");
+        let asking = super::Asking {
+            journalctl: &journalctl,
+            systemctl: &systemctl,
+            passwd: "/nonexistent-atomos/passwd",
+        };
+        assert_eq!(
+            super::said_since(
+                asking,
+                "card.service",
+                ("s=1", Some(atomos_journal::Priority::Error)),
+                patience(),
+            ),
+            Ok(
+                "the refusal\nlost its unit (said as atomos-ingress by process 8, with no unit)"
+                    .to_owned()
+            )
+        );
+        // At no severity, every line of both.
+        assert_eq!(
+            super::said_since(asking, "card.service", ("s=1", None), patience()),
+            Ok(
+                "the refusal\na notice\na notice of no unit (said as atomos-ingress by process \
+                8, with no unit)\nlost its unit (said as atomos-ingress by process 8, with no \
+                unit)"
+                    .to_owned()
+            )
+        );
+    }
+
     /// Requirement: the hardware claim's read of what its unit said since
     /// its cursor that journalctl refuses says the read and its complaint,
     /// never an empty run (decision 0256 §1, hardware-seen). Technique:
@@ -2649,12 +2711,32 @@ pub(crate) mod tests {
                 passwd: "/nonexistent-atomos/passwd",
             },
             "hardware-seen.service",
-            "s=0",
+            ("s=0", None),
             patience(),
         )
         .expect_err("a read journalctl refused");
         assert!(
             why.contains(" --boot --quiet --output=cat --unit=hardware-seen.service --after-cursor=s=0 exited with exit status: 1: no such boot"),
+            "{why}"
+        );
+        // At a severity, the unit's own lines at it or more severe
+        // (`card-returned`'s refused run).
+        let why = super::said_since(
+            super::Asking {
+                journalctl: &failing,
+                systemctl: "/nonexistent-atomos/systemctl",
+                passwd: "/nonexistent-atomos/passwd",
+            },
+            "atomos-ingress-card@trunk-1.service",
+            ("s=1", Some(atomos_journal::Priority::Error)),
+            patience(),
+        )
+        .expect_err("a read journalctl refused");
+        assert!(
+            why.contains(
+                " --boot --quiet --output=cat --unit=atomos-ingress-card@trunk-1.service \
+                 --after-cursor=s=1 --priority=3 exited with exit status: 1: no such boot"
+            ),
             "{why}"
         );
     }

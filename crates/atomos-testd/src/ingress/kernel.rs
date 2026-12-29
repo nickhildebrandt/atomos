@@ -43,7 +43,7 @@ use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE};
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
-use super::units::{Ended, Held, Kea, Process, Units, cursor_in, machine_s_unit};
+use super::units::{Ended, Held, Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, output_within, talk_to};
 use crate::probe::itself;
@@ -528,18 +528,13 @@ impl Units for Machine {
         ))
     }
 
-    fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String> {
-        let field = format!("_SYSTEMD_INVOCATION_ID={invocation}");
-        Ok(printed(&[
-            "journalctl",
-            "--no-pager",
-            "--boot",
-            "-o",
-            "cat",
-            "-p",
-            "err",
-            &field,
-        ])?
+    fn erred(&mut self, unit: &str, cursor: &str) -> Result<Vec<String>, String> {
+        Ok(crate::journal::said_since(
+            crate::journal::Asking::machine(),
+            unit,
+            (cursor, Some(atomos_journal::Priority::Error)),
+            MANAGED,
+        )?
         .lines()
         .map(str::to_owned)
         .collect())
@@ -643,14 +638,7 @@ impl Units for Machine {
     }
 
     fn cursor(&mut self) -> Result<String, String> {
-        cursor_in(&printed(&[
-            "journalctl",
-            "--no-pager",
-            "-q",
-            "-n",
-            "0",
-            "--show-cursor",
-        ])?)
+        crate::journal::cursor(crate::journal::JOURNALCTL, MANAGED)
     }
 
     fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String> {

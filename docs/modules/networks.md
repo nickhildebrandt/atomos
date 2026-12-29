@@ -383,7 +383,7 @@ that it does not hold (research network-isolation §6.1, roadmap M5.74):
   A run of the unit starts with none open and reads the table anew: a leak
   that lasts is said again by the next run, and one that ended while no run
   was there is cleared by none -- what is open is what the present run
-  (`_SYSTEMD_INVOCATION_ID`) raised and did not clear.
+  (its main process, `_PID`) raised and did not clear.
 - **It never acts on the network** (research §6.2): the finding is said,
   and nothing is shut. The entry that proves it stays as long as the
   kernel keeps it, which on a machine that holds fewer than 128

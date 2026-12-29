@@ -335,9 +335,13 @@ fn disks() -> [Expectation; 2] {
             origin: Origin::defaulted("health"),
             // Skipped where it is meant to be; anywhere else running, and
             // every disk smartctl finds said by its run as one it took into
-            // its list -- its own lines, by the run's id, so that a run before
-            // it does not answer. A disk it could not open under its
-            // confinement it says it could not.
+            // its list -- its own lines, those of the run's process this boot
+            // (`_PID`), so that a run before it does not answer: the run goes
+            // on, and journald finds a running process's unit as it reads its
+            // line. Never by the run's invocation, which a stream journald
+            // takes up once its run has ended does not carry (C-JOURNAL-1). A
+            // disk it could not open under its confinement it says it could
+            // not.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
@@ -346,13 +350,17 @@ fn disks() -> [Expectation; 2] {
                         "{SKIPPED} && exit 0; \
                          [ \"$(systemctl show --property=ActiveState --value {UNIT})\" = active ] || \
                          {{ echo 'smartd does not run'; exit 1; }}; \
-                         run=$(systemctl show --property=InvocationID --value {UNIT}) && \
+                         pid=$(systemctl show --property=MainPID --value {UNIT}) && \
+                         {{ [ -n \"$pid\" ] && [ \"$pid\" != 0 ] || \
+                         {{ echo \"smartd runs with no main process: '$pid'\"; exit 1; }}; }} && \
                          said=$({read}) && \
                          smartctl --scan | while read -r disk _; do \
                          printf '%s\\n' \"$said\" | grep -F -e \"Device: $disk,\" -e \"Device: $disk [\" \
                          | grep -qF 'Adding to \"monitor\" list' \
                          || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done",
-                        read = super::reading::read("-q -o cat _SYSTEMD_INVOCATION_ID=\"$run\""),
+                        read = super::reading::read(&format!(
+                            "-q -o cat --boot _SYSTEMD_UNIT={UNIT} _PID=\"$pid\""
+                        )),
                     ),
                 ],
             },
