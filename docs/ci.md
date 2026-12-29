@@ -50,6 +50,8 @@ cargo xtask conservation <run>                # a coverage run's profiles settle
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
+cargo xtask bench command --into <dir> --least <percent> --a <word>... --b <word>...
+                                 # two commands of any program measured in turn
 cargo xtask restructure plan                  # the move into the domain folders: its map and checks
 cargo xtask restructure apply --into <dir>    # ... written into a new tree, the checkout left as it is
 cargo xtask restructure compare <before> <after> [V5] [V6] [V11]  # two checkouts' metadata, tests and programs compared
@@ -1443,6 +1445,9 @@ cargo xtask bench ... --scenario office-cold # one alone
 cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
 cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
 cargo xtask bench --count-validate . --into /srv/work/count  # validate's instructions
+cargo xtask bench command --into /srv/work/bench/pcre2 --least 1 --input log.txt \
+  --a env --a LD_LIBRARY_PATH=with --a pcre2grep --a -c --a fail \
+  --b env --b LD_LIBRARY_PATH=without --b pcre2grep --b -c --b fail  # two forms of a program
 ```
 
 **The candidate's own work, counted.** Where every scenario is asked, the
@@ -1556,8 +1561,9 @@ starts it, with `ATOMOS_TIMINGS` naming its [timeline](../manual/src/concepts/ho
 
 - its wall time;
 - its processor time, user and system, of the program and of every program
-  it waited for -- its own `/proc/<pid>/stat`, read as it ended and before it
-  was reaped: the run's alone, whatever else the bench waits for;
+  it waited for -- as `wait4(2)` hands it to the bench when it reaps the
+  run, to the microsecond: the run's alone, whatever else the bench waits
+  for;
 - **the load it shared the machine with**: the threads the machine's other
   work kept busy on average over the run -- `/proc/stat`'s busy time less the
   run's own -- and the load average at its start, named beside every result;
@@ -1817,7 +1823,8 @@ each unit's `pss_bytes` -- and each image's
 `image_bytes` a cold build wrote), `verdicts.tsv` (a scenario's pass,
 measure, its unit, medians, factor, interval, verdict -- bytes are `larger`
 or `smaller` -- and whether it gates), `left-out.tsv` and
-`outstanding.tsv` (a scenario not measured, its row and why), each written
+`outstanding.tsv` (a scenario not measured, its row and why), and
+`host.tsv` (the machine, below), each written
 again after every scenario, and each run's log and timeline under
 `runs/<scenario>/<round>-<version>/`; the seeds and the archive's copy,
 gigabytes each, and the operator's keys are removed at the end.
@@ -1840,8 +1847,11 @@ and why:
   archive the bench holds still -- a lock list kept beside each example
   would pin one archive state for every bench, and is a change of the
   examples.
-- **Processor time from `/proc`**, not `perf stat`'s task clock: no tool
-  beyond the kernel's own accounts, and the same sum.
+- **Processor time from the kernel's accounts**, not `perf stat`'s task
+  clock: what `wait4(2)` hands the bench as it reaps a run, the run's own
+  and its waited-for children's to the microsecond, and the machine's busy
+  time from `/proc/stat` -- no tool beyond the kernel's own accounts, and
+  the same sum.
 - **Not built yet**, and on roadmap M15.49's row: a kept `bench.tsv` with
   the rule that a median above the least change three runs in a row is said
   even where no interval is; each run's peak memory, in a scope of its own; the
@@ -1853,6 +1863,57 @@ and why:
   init` makes them, not by atomos's own code: the CI's driver links neither
   the engine nor any C library (decision 0200), and a key the product
   refused would fail both versions' seeds, loudly.
+
+**Two commands of any program** (roadmap M15.147). A measurement of a
+program's form -- a library built with a flag and without, two allocators,
+a profile-guided build against the plain one -- is an A/B of two commands,
+and the bench takes it as it takes two versions of atomos, so that every
+such measurement is judged by the one statistic and written in the one
+record: `cargo xtask bench command`. Command A is the one compared with,
+command B the one measured; each is a program and its arguments given word
+by word, `--a` and `--b` once a word -- never a shell's line, which each
+command would have read by a shell, measured with it -- a word that looks
+like an option the command's own. Both read the same standard input, a
+file opened afresh for every run (`--input`), and run in the driver's
+environment; a variable one of them needs, such as the library path that
+chooses a build, is set by `env(1)` as its program, so that all that
+differs is written in the commands. Each runs once unmeasured first -- the
+input read into the page cache, the program and its libraries loaded --
+and then in turn with the other, the one going first changing every round,
+`--rounds` of each (12 unless named, an even count from 6 to 50). A run
+says what a scenario's run says: its processor time, user and system, of
+the program and of every program it waited for, as `wait4(2)` hands it to
+the bench when it reaps the run -- a scenario's runs are timed the same
+way -- its wall time, the others' load and the load average at its start;
+and what it wrote, in its own `said.log`. B's processor time is judged
+against A's by the scenarios' statistic, against the least change the
+person fixed before measuring (`--least`, a whole percentage: 3 for a
+speed departure, 1 for a hardening flag dropped, roadmap M24.55), and the
+wall time said beside it, never judged; one pass, not measured again, as a
+measurement's verdict is no release's. The record is a scenario's --
+`runs.tsv`, `verdicts.tsv` and the files beside them, A's runs the version
+`a` and B's `b`, A's median in `before_median` and B's in
+`candidate_median`, the comparison's name (`--name`) as the scenario's --
+with `commands.tsv`, each command word by word, and `input.tsv`, the
+input's path and bytes; the runs' files are written again after every run.
+The status is the bench's: 0 B not slower; 1 B slower, a run that did
+not end with status 0 within the bench's deadline, or the comparison not
+made -- its directory not empty, its input no file, a command that does
+not start --, each said; 3 a usage error. A measurement that judged two forms
+by a statistic of its own before this, measurements 0218 and 0449, says so
+in its record.
+
+**The machine.** Every record of the bench, a comparison of versions and
+of commands alike, names the machine it was measured on in `host.tsv`:
+its processor, how many processors the kernel runs, its memory and the
+kernel's release, each `-` where the machine does not say it -- what a
+measurement's record states of its hardware
+(docs/measurements/README.md). The processors' frequency governor and
+whether the mains power the machine are not among them yet: atomos-power
+alone reads the power settings' files and the power supplies (decision
+0202), and a tool asks it once the power service's interface is a crate
+of its own (roadmap M3.262). Until then a measurement's document states
+both by hand.
 
 ## Trusting a run
 
