@@ -21,7 +21,6 @@
 //!   once.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
@@ -34,7 +33,7 @@ const PACKAGE: &str = "CARGO_PKG_NAME";
 
 /// The beginning of the name of each variable cargo names a binary of the
 /// crate in, which the crate's tests start.
-const BINARY: &str = "CARGO_BIN_EXE_";
+pub const BINARY: &str = "CARGO_BIN_EXE_";
 
 /// A program as cargo starts it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -246,21 +245,14 @@ pub fn of_this_process(program: String, arguments: Vec<String>) -> Result<Record
 /// # Errors
 ///
 /// [`Error::File`] where it could not be written.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn noted(path: &Path, recorded: &Recorded) -> Result<(), Error> {
-    std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(path)
-        .and_then(|mut file| file.write_all(recorded.line().as_bytes()))
-        .map_err(|source| Error::File {
+    crate::evidence::appended(path, crate::evidence::Absent::Made, &recorded.line()).map_err(
+        |source| Error::File {
             path: path.to_owned(),
             what: "written",
             source,
-        })
+        },
+    )
 }
 
 /// The programs of the recording at `path`, in the order cargo started

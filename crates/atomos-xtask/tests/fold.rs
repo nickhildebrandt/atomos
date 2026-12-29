@@ -36,6 +36,8 @@ const CARGO: &str = r#"#!/bin/bash
 echo "$*" >> "$FIXTURE_CARGO_LOG"
 # The alias `cargo xtask`, as Git's merge driver runs it.
 [ "$1 $2" = "--locked xtask" ] && { shift 2; exec "$FIXTURE_PROGRAM" "$@"; }
+# The driver's cargo holds the lock by cargo's global option, first.
+[ "$1" != --locked ] || shift
 case "$1" in
     check)
         [ -z "$FIXTURE_SILENT" ] || { echo "it stopped" >&2; exit 101; }
@@ -627,7 +629,7 @@ fn a_lock_is_merged_package_by_package_and_keeps_every_version_of_a_name() {
     assert_eq!(fixture.unmerged(), "");
     let log = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
     assert!(
-        log.contains("metadata --locked --format-version 1 --manifest-path Cargo.toml"),
+        log.contains("--locked metadata --format-version 1 --manifest-path Cargo.toml"),
         "{log}"
     );
 }
@@ -898,7 +900,7 @@ fn a_deletion_git_applied_nowhere_is_found_after_the_pick() {
     // The rest held: the whole workspace compiled, as cargo was asked.
     let asked = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
     assert!(
-        asked.contains("check --workspace --all-targets --all-features --locked"),
+        asked.contains("--locked check --workspace --all-targets --all-features"),
         "{asked}"
     );
 }
@@ -1408,7 +1410,7 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     let asked = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
     assert_eq!(
         asked,
-        "test --locked --package atomos-alpha --all-features --test answers -- golden\n"
+        "--locked test --package atomos-alpha --all-features --test answers -- golden\n"
     );
     let list = fixture.read("target/bless/written.tsv");
     let object = fixture
@@ -1444,7 +1446,7 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     assert!(
         std::fs::read_to_string(fixture.cargo_log())
             .expect("asked")
-            .ends_with("test --locked --package atomos-alpha --all-features --lib\n")
+            .ends_with("--locked test --package atomos-alpha --all-features --lib\n")
     );
     let said = fixture.xtask(&["bless", "atomos-alpha"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
@@ -1510,10 +1512,10 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(!fixture.root().join("docs/dependencies.md").exists());
     assert_eq!(
         asked(),
-        "metadata --format-version 1 --all-features --locked --offline\n\
-         run --quiet --package atomos-manual-build -- generate --check --driver host-tools \
+        "--locked metadata --format-version 1 --all-features --offline\n\
+         --locked run --quiet --package atomos-manual-build -- generate --check --driver host-tools \
          --driver dependencies --driver development-machine\n\
-         test --locked --package atomos-alpha --all-features --test answers\n"
+         --locked test --package atomos-alpha --all-features --test answers\n"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "old\n");
 
@@ -1550,10 +1552,10 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(said.all().contains(&list), "{said:?}");
     assert!(
         asked().ends_with(
-            "metadata --format-version 1 --all-features --locked --offline\n\
-             run --quiet --package atomos-manual-build -- generate --driver host-tools \
+            "--locked metadata --format-version 1 --all-features --offline\n\
+             --locked run --quiet --package atomos-manual-build -- generate --driver host-tools \
              --driver dependencies --driver development-machine\n\
-             test --locked --package atomos-alpha --all-features --test answers\n"
+             --locked test --package atomos-alpha --all-features --test answers\n"
         ),
         "{}",
         asked()

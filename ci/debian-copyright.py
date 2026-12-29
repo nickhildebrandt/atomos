@@ -55,8 +55,8 @@ going out with terms that are no longer the file's. The manual's page of
 third-party notices (manual/src/reference/third-party-notices.md) says the
 same to every reader.
 
-Before it answers it asks itself the cases in FIXED, as ci/affected.py does,
-and fails naming the one it got wrong.
+Before it answers it asks itself the cases in FIXED, and fails naming the one
+it got wrong.
 """
 
 import json

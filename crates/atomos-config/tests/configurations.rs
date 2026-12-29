@@ -135,7 +135,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
 
 #[test]
 fn every_configuration_the_repository_keeps_passes_the_check() {
-    // Each by its path, which ci/affected.py reads (M0.27).
+    // Each by its path, which the affected selection reads (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
     configurations(&here.join("../../examples"), &mut found);

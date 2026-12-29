@@ -174,11 +174,11 @@ fn the_studio_validates_each_machine_told_of_the_others() {
 }
 
 /// The reference project, the one every page of the schema's documentation
-/// points to: by the path ci/affected.py reads to run this target again
+/// points to: by the path the affected selection reads to run this target again
 /// when it changes.
 const REFERENCE: &str = "../../docs/schema/reference";
 
-/// The directory of the example projects, by the path ci/affected.py reads
+/// The directory of the example projects, by the path the affected selection reads
 /// to run this target again when one of them changes.
 const EXAMPLES: &str = "../../examples";
 
