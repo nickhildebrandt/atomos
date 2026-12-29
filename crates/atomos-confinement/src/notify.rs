@@ -353,7 +353,9 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use atomos_syscall::seccomp::{Notification, SystemCall, seccomp_set_mode_filter_listener};
+    use atomos_syscall::seccomp::{
+        Notification, SystemCall, seccomp_notify_id_valid, seccomp_set_mode_filter_listener,
+    };
     use atomos_testkit::timeout::Timeout;
 
     use super::{Answer, Answered, Unanswered, answer_one};
@@ -431,10 +433,13 @@ mod tests {
     /// Verifies: REQ-BUILD-721. Technique: state-transition -- a call
     /// handed over, refused by the decision, said, then let run. Oracle:
     /// `seccomp_unotify(2)`: the caller stays in its call until the listener
-    /// answers it, so a reason said while the caller is still in `uname` --
-    /// proc(5)'s `syscall` of its thread names the call -- and has not come
-    /// back was said before the call went on -- a build that reads its listener's
-    /// failure once its programs ended cannot miss it.
+    /// answers it, and its notification is valid (`SECCOMP_IOCTL_NOTIF_ID_VALID`)
+    /// until then and no longer, so a reason said while the notification of
+    /// its `uname` is still valid, the caller not come back, was said before
+    /// the call went on -- a build that reads its listener's failure once its
+    /// programs ended cannot miss it. proc(5)'s `syscall` is no such word:
+    /// it says `running` of a thread not asleep, as a caller is between
+    /// handing its call over and sleeping in it.
     #[test]
     fn a_call_let_run_is_said_before_it_goes_on() {
         let (handed, listening) = std::sync::mpsc::channel();
@@ -445,29 +450,28 @@ mod tests {
             atomos_syscall::thread::set_no_new_privs(true).expect("set");
             let listener = seccomp_set_mode_filter_listener(&crate::program::filter(&[uname]))
                 .expect("installed");
-            let thread = atomos_syscall::thread::gettid().expect("its ID");
-            handed.send((listener, thread)).expect("handed over");
+            handed.send(listener).expect("handed over");
             let named = atomos_syscall::system::nodename();
             came_back.store(true, Ordering::SeqCst);
             named
         });
-        let (listener, thread) = listening
+        let listener = listening
             .recv_timeout(Timeout::Answer.duration())
             .expect("the watched thread's listener");
+        let handed_over = std::cell::Cell::new(None);
         let mut said_while_waiting = None;
         let answered = answer_one(
             &listener,
-            |_| Err(Unanswered::NotAnswered { call: "uname" }),
+            |notification| {
+                handed_over.set(Some((notification.id, notification.number)));
+                Err(Unanswered::NotAnswered { call: "uname" })
+            },
             |why| {
-                let calling = std::fs::read_to_string(format!(
-                    "/proc/self/task/{}/syscall",
-                    thread.as_raw_nonzero()
-                ))
-                .expect("the caller's call");
+                let (id, _) = handed_over.get().expect("the call handed over");
                 said_while_waiting = Some((
                     atomos_error::said(why),
                     returned.load(Ordering::SeqCst),
-                    calling,
+                    seccomp_notify_id_valid(&listener, id),
                 ));
             },
         )
@@ -476,14 +480,20 @@ mod tests {
             answered,
             Answered::LetRun(Unanswered::NotAnswered { call: "uname" })
         ));
-        let (said, caller_back, calling) = said_while_waiting.expect("said");
+        let (said, caller_back, waiting) = said_while_waiting.expect("said");
         assert!(said.contains("uname"), "{said}");
         assert!(!caller_back, "said only after the call went on");
-        let uname: SystemCall = "uname".parse().expect("a call");
         assert_eq!(
-            calling.split_whitespace().next(),
-            Some(uname.number().to_string().as_str()),
-            "the caller was not in its call when it was said: {calling}"
+            waiting,
+            Ok(()),
+            "the caller no longer waited when it was said"
+        );
+        let uname: SystemCall = "uname".parse().expect("a call");
+        let (_, number) = handed_over.get().expect("the call handed over");
+        assert_eq!(
+            u32::try_from(number),
+            Ok(uname.number()),
+            "the call handed over"
         );
         assert!(watched.join().expect("joined").is_ok());
     }
