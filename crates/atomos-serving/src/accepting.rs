@@ -49,6 +49,10 @@
 //! atomos-reactor's threads, 64 a turn and a rest of 500 ms ended by a
 //! close (decision 0381).
 //!
+//! A socket is a [`Listener`]: a Unix one, and atomos-reactor's threads
+//! give their own, one of a `SO_REUSEPORT` group; [`Accepting::exclusive`]
+//! makes a socket many loops wait on wake one of them.
+//!
 //! A program that answers one connection at a time on a thread of its own
 //! accepts by [`serve`] until it is on a loop: the same pauses and lines,
 //! the pause waited by the caller.
@@ -345,6 +349,16 @@ impl<L: Listener> Accepting<L> {
     #[must_use]
     pub fn pausing(mut self, first: Duration, longest: Duration) -> Self {
         self.failures = Failures::pausing(first, longest);
+        self
+    }
+
+    /// Waited on by this loop alone among the loops that wait on the same
+    /// socket, one of them woken for each connection rather than all
+    /// ([`Generic::exclusive`]): a socket every thread of a server accepts
+    /// from.
+    #[must_use]
+    pub fn exclusive(mut self) -> Self {
+        self.socket = self.socket.exclusive();
         self
     }
 

@@ -101,7 +101,6 @@ use atomos_compositor::lock_record::{self, Record};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session, SessionLocations};
 use atomos_compositor::starting;
-use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
@@ -117,6 +116,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
+use atomos_monotonic::Monotonic;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.

@@ -2152,7 +2152,7 @@ can test.
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
-| `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
+| `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies, the many-thread drive of the one serving core: a thread per processor, each with its own event loop, listening on a TCP group of its own or on a TCP or Unix socket given to it (systemd's through `take_inherited`), one form of handler for both told its peer, every connection's buffers and deadlines bounded, a failed step severing its connection with its cause, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
@@ -2220,7 +2220,7 @@ can test.
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
-| `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
+| `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
@@ -2251,7 +2251,7 @@ can test.
 | `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
 | `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
-| `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
+| `atomos-monotonic` | The one reading of now (§5d rule 28): the kernel's clocks of elapsed time -- the monotonic one as an Instant and in the kernel's own form, and the boot clock, which counts a suspend -- and the pauses a wait takes, through one seam, with a deadline reckoned on it; the kernel's clocks and a sleep in a program, a clock only the test moves in a test, so that the test holds a bound by its cause (§5d rule 45) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
@@ -2590,11 +2590,17 @@ inherited from the workspace, each by the crate it is:
   error number they fail with, on `atomos-namespace`, whose typed
   name is what a program asks the bus for (decision 0319) and whose
   grammar of a bus name it reads one by, held there once for the owned
-  objects too (§5d rule 28), and on `atomos-uri`, the one percent-encoding
-  an address's values are written and read in (decision 0366). It holds no `unsafe`, starts no process
-  and runs no executor, so that every program that links no GLib -- the
-  keyring now, the bus broker with it -- speaks D-Bus through the one codec
-  and the one client (decision 0150).
+  objects too (§5d rule 28), and on `atomos-uri`, the one
+  percent-encoding an address's values are written and read in (decision
+  0366); and, under its `event-loop` feature alone, on
+  `atomos-event-loop`, whose loop a connection is a source of, asked
+  before each wait whether it holds a message read already, so that its
+  socket never leaves the crate (decision 0150, amended 2026-12-29): a
+  crate whose program runs no loop does not turn it on. It holds no
+  `unsafe`, starts no process and runs no executor, so that every
+  program that links no GLib -- the keyring now, the bus broker with it
+  -- speaks D-Bus through the one codec and the one client (decision
+  0150).
 - `atomos-bluetooth` depends on `atomos-dbus`, over which it asks BlueZ
   and answers as its pairing agent, on `atomos-varlink`, over which the
   settings daemon serves that one client and its one agent to Settings and
@@ -2627,8 +2633,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-systemd-client`, the one client of systemd's manager, which the
   launcher asks to start that unit (D-20261223-0653), and on
   `atomos-confinement`, by which the launcher starts the broker and the
-  broker confines itself (decision 0139); and on `atomos-bus-policy`, the
-  policy its launcher compiles and its broker judges every message by. It
+  broker confines itself (decision 0139); on `atomos-bus-policy`, the
+  policy its launcher compiles and its broker judges every message by; and
+  on `atomos-serving` and `atomos-event-loop`, the launcher's service loop,
+  on which its controller and its connection to the system's manager are
+  sources no wait sleeps over (decisions 0136 point 2, 0149 and 0150 as
+  amended 2026-12-29). It
   holds no `unsafe`. Its
   program, the broker, reads no file and starts no process: what it needs
   its launcher hands it over the controller (decision 0228); the
@@ -2685,11 +2695,14 @@ inherited from the workspace, each by the crate it is:
   threads runs (decision 0381), on `atomos-syscall` and
   `atomos-syscall-process`, whose sockets, their options, the threads'
   processors and the error number they fail with it calls, on
-  `atomos-serving`, whose `Accepting` each thread's listener is accepted
-  from by -- the one accept step (D-20261226-2153), with decision 0381's
-  bounds as its parameters --, and on
-  `atomos-cryptography`, whose TLS it speaks without blocking under the
-  one policy; of the libraries, on `thiserror` alone. It holds the
+  `atomos-serving`, the one serving core it is the many-thread drive of
+  (D-20261226-2153) -- whose `Accepting` each thread's listener is
+  accepted from by, with decision 0381's bounds as its parameters, and
+  whose `Census` holds each source to its share across the threads --, on
+  `atomos-peer`, which names a Unix peer's user, on `atomos-journal` and
+  `atomos-error`, by which a thread says the connections it severed with
+  their cause, and on `atomos-cryptography`, whose TLS it speaks without
+  blocking under the one policy; of the libraries, on `thiserror` alone. It holds the
   sockets, the buffers and the deadlines of the servers and proxies that
   serve on it, and knows no protocol: the pooler, the HTTP server and the
   edge are its services (roadmap M5.139, M4.204).
@@ -4372,11 +4385,14 @@ inherited from the workspace, each by the crate it is:
   queries its responder answers for those scanners, and on
   `atomos-varlink`, over which its `ask-scanner` asks the scan service as
   an app does and takes each page's descriptor.
-- `atomos-event-loop` depends on `atomos-syscall` and
-  `atomos-syscall-process` alone, and `atomos-wayland`,
+- `atomos-event-loop` depends on `atomos-syscall`,
+  `atomos-syscall-process` and `atomos-monotonic` alone -- the one reading
+  of now, which its timers and waits are reckoned on and a test moves
+  (decision 0149, amended 2026-12-29) --, and `atomos-wayland`,
   `atomos-compositor`, `atomos-notifications`, `atomos-reflect`,
   `atomos-reactor`, `atomos-serving` and the services on it --
-  `atomos-power`, `atomos-secret-service` -- on it: the loop waits on the
+  `atomos-power`, `atomos-secret-service`, the bus's launcher -- and
+  `atomos-dbus` under its `event-loop` feature on it: the loop waits on the
   kernel through `atomos-syscall`'s epoll, timerfd and signalfd, and
   knows nothing of Wayland, D-Bus or the networks it serves ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-serving` depends on `atomos-event-loop`, `atomos-peer`,
@@ -4388,17 +4404,19 @@ inherited from the workspace, each by the crate it is:
   connects, and beneath the services, which judge who may connect and
   what each caller may ask. Power and the Secret Service serve on it;
   `atomos-wayland` and `atomos-reactor`'s threads accept by its
-  `Accepting`, the reactor with decision 0381's bounds; forecasts and the
+  `Accepting`, the reactor with decision 0381's bounds, and the reactor
+  holds its peers to its `Census` (D-20261226-2153); forecasts and the
   keyring's give and keep accept by its blocking `accepting::serve`. The
-  twelve accept loops still written by hand move onto it, each with the
-  block that carries it: the network manager's and login's (the block
+  thirteen accept loops still written by hand move onto it, twelve with
+  the block that carries it: the network manager's and login's (the block
   servingusers2); location's, wake's, printing's, scanning's, the device
   signer's and the keyring's early socket's (servingusers3, which takes
   forecasts and the keyring's give and keep off the blocking path too);
   the bus's broker's (oneserving, then servingusers5; roadmap M22.108);
   the time daemon's two, its NTS-KE server's and its steering socket's
   (servingusers5); and Bluetooth's, which leaves with Bluetooth (the
-  block bluetoothout).
+  block bluetoothout). The instance listener's vsock accept, the
+  thirteenth, has no block that carries it yet.
 - `atomos-wayland-server` depends on `atomos-syscall` and
   `atomos-syscall-process` alone of this project, and
   `atomos-wayland-protocols`' server side, `atomos-wayland` and
