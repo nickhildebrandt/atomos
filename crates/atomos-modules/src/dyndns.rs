@@ -275,7 +275,10 @@ fn manifest(netlink: bool) -> ProgramManifest {
     ProgramManifest {
         kind: Kind::Exec,
         network: Network::Internet,
-        netlink,
+        families: netlink
+            .then_some(atomos_program_manifest::AddressFamily::Netlink)
+            .into_iter()
+            .collect(),
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
         ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
