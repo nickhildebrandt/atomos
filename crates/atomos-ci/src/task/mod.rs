@@ -38,8 +38,11 @@
 //!   holding verbs, [`standard`]): `build generated`, `build golden`,
 //!   `build features`, `build derived`, `build coverage-gaps` and the rest
 //!   of [`grammar::BUILD`], `validate times`, `validate schedule`,
-//!   `validate fold`, `validate sysroot` ([`crate::sysroot`]) and the rest
-//!   of [`grammar::VALIDATE`];
+//!   `validate fold`, `validate sysroot` ([`crate::sysroot`]),
+//!   `validate declaration` -- what each acceptance test declares of its
+//!   machines, held to what its runs measured
+//!   ([`crate::admission::declarations`]) -- and the rest of
+//!   [`grammar::VALIDATE`];
 //! - the nouns of the repository's other things, each with its verbs and
 //!   each a module's: `stage` and `suite`, `history` and `deadline`
 //!   ([`crate::judging`]), `run` ([`crate::partition`]), `fold`
@@ -281,6 +284,9 @@ fn own_runner(path: &[&str]) -> Option<Runner> {
 /// atomos-manual-build's, to which the driver hands it.
 fn module_runner(path: &[&str]) -> Option<Runner> {
     let run: Runner = match path {
+        ["validate", "declaration"] => {
+            |invocation, _, output| crate::admission::declarations::run(invocation, output)
+        }
         ["validate", "times"]
         | ["history", "verify" | "show" | "add"]
         | ["deadline", "verify"]

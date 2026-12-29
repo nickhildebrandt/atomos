@@ -2,9 +2,11 @@
 
 //! The commands of `cargo xtask __acceptance`, the effect stage's runner of
 //! its acceptance tests admitted by the memory their machines are given,
-//! declared for the tree; the driver runs them (`atomos_ci::admission`).
+//! and of `validate declaration`, what each test declares of its machines
+//! held to what its runs measured, declared for the tree; the driver runs
+//! them (`atomos_ci::admission`).
 
-use atomos_arguments::{Argument, Arity, Command, Kind, Operand};
+use atomos_arguments::{Argument, Arity, Command, Flag, Kind, Operand, Relation};
 
 use crate::grammar;
 
@@ -56,5 +58,40 @@ pub static ACCEPTANCE: Command = Command {
     ..Command::named(
         "__acceptance",
         "Run the acceptance tests named on standard input, by their machines' memory",
+    )
+};
+
+/// `--memory`: a history of what each test held at most, given again for
+/// each history.
+pub static MEMORY: Flag = Flag::long(
+    "memory",
+    "a memory history the tests' runs were measured in; given once for each",
+)
+.takes(Argument::new("FILE", Kind::Path))
+.repeated();
+
+/// `validate declaration`: what each test of an acceptance test program
+/// declares of its machines, held to the most its runs held or reserved at
+/// once; attached beneath `validate`.
+pub static VALIDATE_DECLARATION: Command = Command {
+    description: "Runs each test of the test program FILE of the package --package, ignored \
+                  ones too, as far as what it declares of its machines, and starts no machine; \
+                  each declaration is then held to the most the test held or reserved at once \
+                  in the memory histories --memory: below it, more than a quarter above it, or \
+                  never measured, each listed.",
+    flags: &[&crate::bless::PACKAGE, &MEMORY],
+    operands: &[Operand::new(
+        Argument::new("FILE", Kind::Path),
+        Arity::One,
+        "the acceptance tests' program",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&crate::bless::PACKAGE]),
+        Relation::AtLeastOne(&[&MEMORY]),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "declaration",
+        "List each acceptance test's declared machines against its runs",
     )
 };

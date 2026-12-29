@@ -8,10 +8,15 @@
 //! time. Kept apart from the session's own tests of
 //! `desktop_session.rs`, whose start, sessions and apps fill its file.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
+
+use crate::acceptance::desktop::MEMORY;
 
 #[test]
 fn a_desktop_machine_powered_off_puts_no_console_on_its_screen_past_a_session_s_stop_time() {
+    // The desktop on its hardware, powered off, then started again.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     // Decision 0269 point 3, as amended 2026-12-28, and the coordinator's
     // ruling (b') of 2026-12-29: the consoles' unit a shutdown waits for,
     // `atomos-consoles-halted.service`, is started only by a unit whose
@@ -32,6 +37,8 @@ fn a_desktop_machine_powered_off_puts_no_console_on_its_screen_past_a_session_s_
 
 #[test]
 fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops() {
+    // The desktop on its hardware, halted, then started again, one at a time.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     // Decision 0269 point 3, as amended 2026-12-28: a unit whose failure
     // halts the machine puts the consoles back on the screen before it
     // stops. A desktop machine on an encrypted pool, handed a passphrase
@@ -78,6 +85,8 @@ fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops(
 
 #[test]
 fn a_desktop_machine_its_failed_barrier_halts_puts_the_consoles_back_before_it_stops() {
+    // The desktop on its hardware, halted, then started again.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     // Decision 0269 point 3, as amended 2026-12-28, and the coordinator's
     // ruling (b') of 2026-12-29: the other unit whose failure halts a
     // desktop machine before its local filesystems, decision 0065's
