@@ -1614,10 +1614,17 @@ fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
         .expect("the probe's record");
     // The caller's own variables of what is placed -- a run's records,
     // its directory -- are the driver's to hand, never cargo's: none
-    // here, so that both sides are started alike.
+    // here, so that both sides are started alike. The driver's program is
+    // started without the flags of the build that runs these tests too, as
+    // the test's cargo is: both sides start from one environment, the one a
+    // driver started outside that build has -- else a coverage run's
+    // `RUSTC_WRAPPER` reaches the driver's side alone.
     let placed = placed(root.path(), &built.linked, &|_| None).expect("placed");
     let started = super::as_cargo_runs(
-        crate::process::Program::new(&unit.program),
+        crate::release::build::UNINHERITED.iter().fold(
+            crate::process::Program::new(&unit.program),
+            crate::process::Program::env_remove,
+        ),
         &unit.directory,
         &placed,
         &built.told,
