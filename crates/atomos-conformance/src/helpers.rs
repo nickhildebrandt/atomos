@@ -9,13 +9,9 @@
 //! - [`BUILD_SCRIPTS`], §5d rule 8: code two build scripts share is in
 //!   atomos-epoch -- no `fn` and no `const` but `main` is defined at the top
 //!   level of two build scripts.
-//! - [`WRITTEN_ONCE`], §5d rule 28: bytes become hexadecimal through the
-//!   `hex` crate (decision 0053) -- a string that is one byte as two digits
-//!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
-//!   copy of it, in tests too; a byte inside a wider format (a hardware
-//!   address, `%XX`, `\xNN`) is that format's --, the kernel's mount
-//!   table is named by atomos-mounts alone, the kernel's randomness is
-//!   drawn through decision 0074's two sources -- the typed
+//! - [`WRITTEN_ONCE`], §5d rule 28: the kernel's mount table is named by
+//!   atomos-mounts alone, the kernel's randomness is drawn through
+//!   decision 0074's two sources -- the typed
 //!   `random::Source` holds every reader of it -- and no `RandomState` is
 //!   made only to hash random bits out of -- `RandomState::new()` or
 //!   `::default()` with a method called on it at once; a state kept, a
@@ -27,7 +23,9 @@
 //!   as a constant the file defines by one, `SplitMix64`'s, xorshift64*'s or
 //!   a congruential generator's ([`STREAM_STEPS`]), or a xorshift's three
 //!   shifts of a value xored with itself -- is a second implementation of
-//!   it, in tests too, but in that module.
+//!   it, in tests too, but in that module. Hexadecimal written by hand is
+//!   review's (decision 0412 point 10: no gate for one slip; decision 0053
+//!   names the one codec).
 //! - [`RECORD`], §5d rule 32: a build's record has one writer, atomos-engine's
 //!   manifest module -- a key only the record has, written as a JSON key in
 //!   a string or before a `json!`'s colon anywhere else, is a record written
@@ -490,23 +488,6 @@ fn every_source(
     findings
 }
 
-/// Whether `text` is one byte written as two hexadecimal digits and
-/// nothing else, or the table of the sixteen digits.
-fn is_hexadecimal_by_hand(text: &str) -> bool {
-    text == "0123456789abcdef"
-        || text == "0123456789ABCDEF"
-        || text
-            .strip_prefix('{')
-            .and_then(|rest| {
-                rest.strip_suffix(":02x}")
-                    .or_else(|| rest.strip_suffix(":02X}"))
-            })
-            .is_some_and(|name| {
-                name.chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
-            })
-}
-
 /// Whether `text` is the path of the kernel's mount table: a process's
 /// `mountinfo` or `mounts`, or `/proc/mounts`.
 fn is_mount_table(text: &str) -> bool {
@@ -758,10 +739,9 @@ fn draws_from_a_fresh_state(lexemes: &[Lexeme], index: usize) -> bool {
         && matches!(kinds(6), Some(Kind::Punct('.', _)))
 }
 
-/// §5d rule 28: every string that writes bytes as hexadecimal by hand,
-/// every one outside atomos-mounts that names the kernel's mount table,
-/// every draw from a hasher's state made for it, and every seeded stream
-/// stepped by hand ([`seeded_streams`]).
+/// §5d rule 28: every string outside atomos-mounts that names the kernel's
+/// mount table, every draw from a hasher's state made for it, and every
+/// seeded stream stepped by hand ([`seeded_streams`]).
 fn written_once(tree: &Tree) -> Vec<Finding> {
     let mut findings = seeded_streams(tree);
     findings.extend(every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
@@ -781,17 +761,7 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
             let Kind::Text(text) = &lexeme.kind else {
                 continue;
             };
-            if is_hexadecimal_by_hand(text) {
-                findings.push(at(
-                    path,
-                    lexeme,
-                    WRITTEN_ONCE_ID,
-                    format!(
-                        "writes bytes as hexadecimal by hand, \"{text}\": hex::encode, or \
-                         hex::encode_upper -- the hex crate is the one place (decision 0053)"
-                    ),
-                ));
-            }
+
             if !path.starts_with(MOUNTS) && is_mount_table(text) {
                 findings.push(at(
                     path,
@@ -1022,11 +992,17 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     id: BUILD_SCRIPTS_ID,
     paragraph: "\u{a7}5d rule 8",
     holds: "code two build scripts share is written once, in atomos-epoch",
-    // A construction (decision 0279): atomos-epoch holds what the build
-    // scripts share, and this holds every build script to it. Measurement
-    // 0182 knows no lint for a copy; the positive form, one build-dependency
-    // crate each script's every helper comes from, is review's.
-    class: Class::Construction,
+    // Positive (decision 0279, as decision 0412 point 10 amended it): the
+    // build scripts' top-level items, each held to one script; atomos-epoch
+    // holds what they share, and the check reads no item of it, so it names
+    // no construction. Measurement 0182 knows no lint for a copy; one
+    // build-dependency crate each script's every helper comes from is
+    // review's.
+    class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "main",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: CRATES,
@@ -1087,15 +1063,30 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
     paragraph: "\u{a7}5d rule 28",
-    holds: "bytes become hexadecimal through the hex crate, the kernel's mount table is named \
-            by atomos-mounts alone, the kernel's randomness is drawn through its named sources, \
-            and a seeded stream is drawn from Seeded",
-    // A construction (decision 0279): the hex crate, atomos-mounts,
-    // decision 0074's two sources of randomness and `Seeded` are the one
-    // place of each, and this holds every other source to them.
-    // Measurement 0182: a literal's copy has no construction; its positive
-    // form is review's.
-    class: Class::Construction,
+    holds: "the kernel's mount table is named by atomos-mounts alone, the kernel's randomness \
+            is drawn through its named sources, and a seeded stream is drawn from Seeded",
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "/proc/self/mountinfo",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "RandomState",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "wrapping_add",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "wrapping_mul",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -1105,22 +1096,6 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
     reads: Reads::Tokens,
     check: written_once,
     breakers: &[
-        Case {
-            name: "a byte formatted as two hexadecimal digits",
-            files: &[(
-                "crates/atomos-alpha/src/lib.rs",
-                "fn f(byte: u8) -> String { format!(\"{byte:02x}\") }\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "the sixteen digits as a table, in a test",
-            files: &[(
-                "crates/atomos-alpha/tests/a.rs",
-                "const DIGITS: &[u8; 16] = b\"0123456789ABCDEF\";\n",
-            )],
-            links: &[],
-        },
         Case {
             name: "the mount table named in a fuzz target, a process's own",
             files: &[(
@@ -1225,17 +1200,14 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "bytes inside wider formats, the mount table's reader, a table's hashing keys, \
-                   and documentation",
+            name: "the mount table's reader, paths like the table's, a table's hashing keys, and \
+                   documentation",
             files: &[
                 (
                     "crates/atomos-alpha/src/lib.rs",
-                    "/// \"{byte:02x}\" by hand, and /proc/self/mountinfo.\n\
-                 fn f(a: u8, b: u8) -> String { format!(\"{a:02x}:{b:02x}%{a:02X}\\\\x{b:02x}\") }\n\
-                 const W: &str = \"{byte:04x}\";\nconst X: &str = \"{byte-x:02x}\";\n\
-                 const Y: &str = \"0123456789abcdefg\";\nconst Z: &str = \"/proc/self/mountinfo2\";\n\
+                    "/// /proc/self/mountinfo.\n\
+                 const Z: &str = \"/proc/self/mountinfo2\";\n\
                  const P: &str = \"/proc//mounts\";\nconst Q: &str = \"/proc/x1/mounts\";\n\
-                 const N: u8 = 0x0f;\n\
                  /// RandomState::new().build_hasher(), said.\n\
                  struct Keys { keys: [RandomState; 2] }\n\
                  fn k() -> Keys { Keys { keys: [RandomState::new(), RandomState::default()] } }\n\
@@ -1261,11 +1233,28 @@ pub(crate) const RECORD: Rule = Rule {
     id: RECORD_ID,
     paragraph: "\u{a7}5d rule 32 build record",
     holds: "a build's record is begun by Manifest::of and written by .json(), never by hand",
-    // A construction (decision 0279): atomos-engine's Manifest is the
-    // record's one type and writer, and this holds every other source to
-    // it. Measurement 0182: "the build record one type"; a string cannot be
-    // refused by a lint, so a JSON key written by hand is found here.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "initramfs",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "outputs",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "steps",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "tooling",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -1329,11 +1318,14 @@ pub(crate) const VERIFIER: Rule = Rule {
     id: VERIFIER_ID,
     paragraph: "\u{a7}7 unit verifier",
     holds: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
-    // A construction (decision 0279): the testkit's systemd::verify is the
-    // one way, and this holds every other source to it. Measurement 0182:
-    // "systemd::verify in the testkit"; the program is named by a string,
-    // which no lint refuses, so the name and its verb are found here.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[crate::Spelling {
+        text: "systemd-analyze verify",
+        unreached: None,
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -1408,8 +1400,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        BUILD_SCRIPTS, Kind, RECORD, VERIFIER, WRITTEN_ONCE, every_lexeme, is_hexadecimal_by_hand,
-        is_mount_table, production_lexemes, record_keys, runs_verifier,
+        BUILD_SCRIPTS, Kind, RECORD, VERIFIER, WRITTEN_ONCE, every_lexeme, is_mount_table,
+        production_lexemes, record_keys, runs_verifier,
     };
     use crate::syntax::DEEPEST;
     use crate::{Finding, Rule, Tree};
@@ -1418,33 +1410,6 @@ mod tests {
     /// shows it.
     fn said(rule: &Rule, tree: &Tree) -> Vec<String> {
         (rule.check)(tree).iter().map(Finding::to_string).collect()
-    }
-
-    /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
-    /// A byte as two digits alone, or the sixteen digits, is hexadecimal by
-    /// hand; a byte inside a wider format, or a wider field, is not.
-    #[test]
-    fn hexadecimal_by_hand_is_one_byte_as_two_digits_and_nothing_else() {
-        for by_hand in [
-            "{b:02x}",
-            "{:02X}",
-            "{byte_1:02x}",
-            "0123456789abcdef",
-            "0123456789ABCDEF",
-        ] {
-            assert!(is_hexadecimal_by_hand(by_hand), "{by_hand}");
-        }
-        for format in [
-            "{a:02x}:{b:02x}",
-            "%{b:02X}",
-            "{b:04x}",
-            "{b-1:02x}",
-            "{b:02x}\n",
-            "0123456789AbCdEf",
-            "",
-        ] {
-            assert!(!is_hexadecimal_by_hand(format), "{format}");
-        }
     }
 
     /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
@@ -1609,28 +1574,20 @@ mod tests {
         assert_eq!(
             said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[0].tree()),
             [
-                "crates/atomos-alpha/src/lib.rs:1:36: writes bytes as hexadecimal by hand, \
-                 \"{byte:02x}\": hex::encode, or hex::encode_upper -- the hex crate is the one \
-                 place (decision 0053) (C-HELPERS-3, \u{a7}5d rule 28)"
-            ]
-        );
-        assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[2].tree()),
-            [
                 "fuzz/targets/read_mounts.rs:1:21: names the kernel's mount table, \
                  /proc/1/mountinfo, outside atomos-mounts: read it with atomos_mounts::table(), \
                  or a table in hand with atomos_mounts::read (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[5].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[3].tree()),
             [
                 "crates/:0:0: holds no Rust file, nor do the fuzz targets: the rule reads every \
                  one, and has none to read (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[10].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[8].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:2:32: draws random bits from a RandomState made \
                  for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
@@ -1639,7 +1596,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[11].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[9].tree()),
             [
                 "crates/atomos-alpha/tests/a.rs:1:17: draws random bits from a RandomState made \
                  for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
@@ -1688,14 +1645,14 @@ mod tests {
         let drawn = "draw from atomos_syscall_process::random::Seeded, the workspace's one \
                      generator (C-HELPERS-3, \u{a7}5d rule 28)";
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[6].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[4].tree()),
             [format!(
                 "crates/atomos-alpha/tests/a.rs:2:33: steps a seeded stream by hand, with \
                  SplitMix64's increment: {drawn}"
             )]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[7].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[5].tree()),
             [
                 format!(
                     "crates/atomos-alpha/src/lib.rs:1:38: steps a seeded stream by hand, with \
@@ -1708,14 +1665,14 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[8].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[6].tree()),
             [format!(
                 "crates/atomos-alpha/tests/a.rs:2:25: steps a seeded stream by hand, with a \
                  xorshift's three shifts: {drawn}"
             )]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[9].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[7].tree()),
             [format!(
                 "crates/atomos-alpha/src/lib.rs:5:34: steps a seeded stream by hand, with \
                  SplitMix64's increment: {drawn}"

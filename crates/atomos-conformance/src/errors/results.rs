@@ -390,6 +390,16 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}5d.22",
     holds: "every Result in a signature of the workspace's code names its error: both its parameters",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Result",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "atomos_",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

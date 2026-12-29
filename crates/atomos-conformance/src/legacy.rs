@@ -124,6 +124,13 @@ pub(crate) const SHRINKS: ChangeRule = ChangeRule {
             its checks at most as many as the tree before it, and once deleted the script is \
             never written again",
     class: Class::Budget,
+    spellings: &[crate::Spelling {
+        text: "check_b",
+        unreached: Some(
+            "a check of ci/legacy.sh, a function whose name begins check_ in a shell script \
+             no type reaches, written in its cases as check_b (decision 0200)",
+        ),
+    }],
     places: &[SCRIPT, DRIVER, RULE],
     compared: Some(Compared {
         subject: SCRIPT,
@@ -146,6 +153,10 @@ pub(crate) const SCRIPTS: ChangeRule = ChangeRule {
             written anew, none renamed there -- but ci/legacy.sh, which is C-LEGACY-1's; a script \
             that stands is mended in place (decision 0200)",
     class: Class::Budget,
+    spellings: &[crate::Spelling {
+        text: "env",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     places: &[CI, DRIVER, RULE],
     compared: Some(Compared {
         subject: CI,

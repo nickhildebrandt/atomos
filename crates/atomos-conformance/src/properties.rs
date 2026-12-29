@@ -238,6 +238,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): what every block of proptest! is -- one
     // that opens with the testkit's configuration -- stated of each.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "proptest",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+        crate::Spelling {
+            text: "with_cases",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Lint,
     // The tree's: a file of kept cases is judged by the test beside it.
     reach: Reach::Tree,

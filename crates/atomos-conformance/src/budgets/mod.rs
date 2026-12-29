@@ -1022,6 +1022,10 @@ pub(crate) const ROWS: Rule = Rule {
     // A table matched to the tree: each row's record, instrument and
     // breaker are the tree's own, and the bench's scenarios the table's.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "wall",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[LIST, MEASUREMENTS, CRATES],
@@ -1041,6 +1045,20 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             base, for wall time a measurement record the change brings -- and a gate's row goes \
             only once it is a measurement",
     class: Class::Budget,
+    spellings: &[
+        crate::Spelling {
+            text: "seconds",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "steps",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "wall",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     places: &[LIST, FORMER[0], FORMER[1], MEASUREMENTS, QUESTIONS],
     compared: Some(Compared {
         subject: LIST,

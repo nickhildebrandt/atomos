@@ -70,6 +70,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): every model's announcements are read
     // against their grammar and matched to one another, both ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "reached",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["pv"],

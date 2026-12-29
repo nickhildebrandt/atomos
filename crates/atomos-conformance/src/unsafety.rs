@@ -152,6 +152,10 @@ pub(crate) const RULE: Rule = Rule {
     // A security invariant (measurement 0182): no unaudited unsafe code,
     // the property of §3 itself.
     class: Class::Security,
+    spellings: &[crate::Spelling {
+        text: "unsafe_code",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,

@@ -1010,6 +1010,10 @@ pub(crate) const RULE: Rule = Rule {
     // what the programs serve and carry, and the declarations of serving
     // and waiting matched to the code, both ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
