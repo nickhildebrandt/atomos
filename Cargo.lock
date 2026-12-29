@@ -5352,6 +5352,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-motion",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
