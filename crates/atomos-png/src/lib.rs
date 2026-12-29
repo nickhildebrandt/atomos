@@ -160,7 +160,7 @@ impl<'a> Chunks<'a> {
         let (sum, _) = after[length..]
             .split_first_chunk::<4>()
             .ok_or(Error::Cut { at })?;
-        if atomos_crc::IEEE.checksum(&rest[4..8 + length]) != u32::from_be_bytes(*sum) {
+        if atomos_checksum::IEEE.checksum(&rest[4..8 + length]) != u32::from_be_bytes(*sum) {
             return Err(Error::Sum { kind: *kind, at });
         }
         Ok(Chunk {
@@ -219,7 +219,7 @@ fn frame(into: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     into.extend_from_slice(&length.to_be_bytes());
     into.extend_from_slice(&kind);
     into.extend_from_slice(data);
-    let sum = atomos_crc::IEEE.checksum(&into[start + 4..]);
+    let sum = atomos_checksum::IEEE.checksum(&into[start + 4..]);
     into.extend_from_slice(&sum.to_be_bytes());
 }
 
