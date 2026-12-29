@@ -879,6 +879,7 @@ crates/atomos-syscall/src/usb.rs	Duration::from_millis(1)	a timeout handed to mi
 crates/atomos-syscall/src/usb.rs	Duration::from_micros(1001)	a timeout handed to milliseconds() under test, just over a millisecond, rounded up to two
 crates/atomos-syscall/src/usb.rs	Duration::from_secs(2)	a timeout handed to milliseconds() under test, whole milliseconds
 crates/atomos-syscall/src/usb.rs	Duration::from_millis(10)	a transfer's timeout handed to a call the kernel refuses at once (ENOTTY), its value no wait
+crates/atomos-device-simulator/src/lib.rs	Duration::from_millis(50)	a log's own wait, the test's subject: nothing more comes, so the wait ends at its bound and says what came instead
 crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(200)	a transfer's time to run out, the test's subject: what the transfer held is lost when it does, as usbfs loses it
 crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(50)	a transfer's time to run out, the test's subject: nothing more waits, or what was held is lost
 crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(10)	a transfer's time to run out, the test's subject: nothing waits after the rest was read or let go
