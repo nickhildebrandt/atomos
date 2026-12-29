@@ -18,7 +18,9 @@ requires its authorities, laid once when the vault is open, no restart
 waits for anything, and no start of the machine waits for k3s
 ([below](#how-a-member-starts)); the trial's admission started by the
 fallback's reason, not its success, amended 2026-12-28 by the block
-`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below)
+`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below); amended 2026-12-29 by the block
+`spreadbudgets` (roadmap M5.12): each workload's spread, disruption
+budget and tolerations of a lost member, one derivation
 · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
@@ -71,6 +73,27 @@ proposed: the coordinator's ruling of 2026-12-26 on block schemaregistry3
 > `mount <workload>/<volume>` (`atomos_brake::kept`): a workload that
 > mounts one, taken out or renamed, is a deletion the brake counts, never
 > a silent one.
+>
+> **Amended 2026-12-29** (spreadbudgets, roadmap M5.12): **each workload's
+> set is spread, budgeted and tolerant of a lost member by one
+> derivation** (`atomos_config::workload::disruption`; the owner,
+> 2026-12-20 about 02:15). The file carries beside each Deployment a
+> `PodDisruptionBudget` (`maxUnavailable: 1`, `unhealthyPodEvictionPolicy:
+> AlwaysAllow`), and in its pods `topologySpreadConstraints` over
+> `kubernetes.io/hostname` (`maxSkew: 1`, `ScheduleAnyway`) and the
+> `not-ready` and `unreachable` tolerations of 30 s; an ordinal set is
+> kept apart by required anti-affinity and keeps Kubernetes' default
+> tolerations, and `validate` refuses one with more members than the
+> machines it may run on; one copy keeping its volume is a case of its
+> own, whose controller its volume's claim brings (M19.29). A set that may
+> run on one machine alone -- the plane's services on the plane's machine,
+> every set of a cluster of one server -- is given no budget, which would
+> hold a drain of that machine for ever, and keeps Kubernetes' default
+> tolerations: it stops with its machine, which `validate` says once (the
+> coordinator's ruling of 2026-12-29). Node detection stays at k3s's default: no flag of the
+> controller manager's is written for it (F4). The `PodDisruptionBudget`
+> is thereby a kind the applier writes, and joins the list the policy of a
+> workload's objects is built from ([below](#a-workloads-objects-amended-2026-12-25)).
 
 ## Context
 
@@ -908,9 +931,11 @@ requester to that:
   labels' policy found, above) -- are refused to every requester not on
   the list.
 - **Inside one,** a create, an update or a delete of a kind the applier
-  writes -- `Deployment`, `StatefulSet`, `Service`, `ConfigMap`, `Secret`,
-  `PersistentVolumeClaim`, `ServiceAccount`, `Role`, `RoleBinding`,
-  `NetworkPolicy` (`atomos_config::workload::admission::Applied`, the one
+  writes -- `Deployment`, `StatefulSet`, `HorizontalPodAutoscaler`,
+  `PodDisruptionBudget` (amended 2026-12-29, M5.12), `Service`,
+  `ConfigMap`, `Secret`, `PersistentVolumeClaim`, `ServiceAccount`, `Role`,
+  `RoleBinding`, `NetworkPolicy`
+  (`atomos_config::workload::admission::Applied`, the one
   list the policy is built from) -- is refused to every requester not on
   the list, naming the requester, the operation and the object.
 - **The list** (`REQUESTERS`), each with its reason in the shipped file,
@@ -951,7 +976,7 @@ requester to that:
   administrator made).
 - **What it does not claim:** an object of a kind the applier does not
   write -- a Pod, a Job, a `CronJob`, a `DaemonSet`, a `ReplicaSet`, an
-  `Ingress`, a `PodDisruptionBudget` -- is admitted into a workload's
+  `Ingress` -- is admitted into a workload's
   namespace from whoever Pod Security admits it from, and may mount the
   namespace's Secrets: the policy holds the kinds atomos writes, not every
   kind. And the cluster's administration may still remove the policy, or
