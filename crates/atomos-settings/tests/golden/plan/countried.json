@@ -5,8 +5,7 @@
       "name": "guests",
       "link": "guests",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "office",
@@ -14,15 +13,13 @@
       "addressing": "learnt",
       "way_out": {
         "place": null
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "private",
       "link": "private",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     }
   ],
   "links": [
@@ -30,7 +27,7 @@
       "name": "guests",
       "kind": {
         "vlan": {
-          "parent": "private",
+          "parent": "private_port",
           "id": 40
         }
       },
@@ -43,6 +40,16 @@
     },
     {
       "name": "private",
+      "kind": {
+        "macvlan": {
+          "parent": "private_port",
+          "mode": "passthru"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "private_port",
       "kind": "ethernet",
       "master": null
     }

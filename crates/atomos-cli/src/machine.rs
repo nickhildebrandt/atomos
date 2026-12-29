@@ -793,14 +793,28 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
     for wiring in &settings.networks {
         // The socket's own name as well, because that is what a VLAN sits on
         // and the thing somebody is usually checking.
+        // A socket that carries a tagged network is named as its untagged
+        // network's port, and that network is a link of its own above it
+        // (`Settings::carries_vlans`) -- or a PPPoE session dialled over it,
+        // which the image decides, so the row says only the name.
         let how = if wiring.tagged {
             match settings.socket_is_called(&wiring.socket) {
-                Some(native) => format!("tagged, on top of {native}"),
+                Some(native) => format!("tagged, on top of {}", atomos_settings::port_of(native)),
                 // The socket rule's one exception, which the image decides.
                 None => "tagged, on a socket with no network of its own: only PPPoE sessions \
                          may be (Q-121), which the image says"
                     .to_owned(),
             }
+        } else if settings.carries_vlans(&wiring.socket) {
+            format!(
+                "untagged beside VLANs, on the {} named {}",
+                if settings.bond(&wiring.socket).is_some() {
+                    "bond"
+                } else {
+                    "socket"
+                },
+                atomos_settings::port_of(&wiring.network)
+            )
         } else if settings.bond(&wiring.socket).is_some() {
             "untagged, and the bond's device has this name".to_owned()
         } else {
@@ -2075,19 +2089,23 @@ mod tests {
     #[test]
     fn a_settings_file_is_told_as_the_shape_of_the_machine_it_binds() {
         // Requirement: `atomos machine check` says what a file means.
-        // Technique: one file with each kind of binding -- a bond, a network
-        // untagged on it, one tagged on a socket's own network, one tagged
-        // on a socket only sessions use, one untagged on a socket -- and of
+        // Technique: one file with each kind of binding -- a bond with a
+        // network untagged beside one tagged, a bond of one network, a
+        // socket with a network untagged beside one tagged, one tagged on a
+        // socket only sessions use, one untagged on a socket alone -- and of
         // pool, adopted and created; and an empty file. Oracle: the rows
         // said.
         let full = Settings::read(
             "hostname: gw\nlayout: two-disks\nbonds:\n  - name: uplink\n    sockets: \
-             [52:54:00:12:34:56, 52:54:00:12:34:57]\nnetworks:\n  - network: lan\n    socket: \
+             [52:54:00:12:34:56, 52:54:00:12:34:57]\n  - name: backup\n    sockets: \
+             [52:54:00:12:34:5a, 52:54:00:12:34:5b]\nnetworks:\n  - network: lan\n    socket: \
              uplink\n    tagged: false\n  - network: guest\n    socket: uplink\n    tagged: \
-             true\n  - network: external\n    socket: 52:54:00:12:34:58\n    tagged: true\n  - \
-             network: dmz\n    socket: 52:54:00:12:34:59\n    tagged: false\npools:\n  - pool: \
-             data\n    disks: [S1]\n    adopt: true\n  - pool: cache\n    disks: [S2, S3]\n    \
-             adopt: false\n",
+             true\n  - network: stored\n    socket: backup\n    tagged: false\n  - network: \
+             external\n    socket: 52:54:00:12:34:58\n    tagged: true\n  - network: dmz\n    \
+             socket: 52:54:00:12:34:59\n    tagged: false\n  - network: office\n    socket: \
+             52:54:00:12:34:5c\n    tagged: false\n  - network: phones\n    socket: \
+             52:54:00:12:34:5c\n    tagged: true\npools:\n  - pool: data\n    disks: [S1]\n    \
+             adopt: true\n  - pool: cache\n    disks: [S2, S3]\n    adopt: false\n",
         )
         .expect("settings");
         let said = format!(
@@ -2098,8 +2116,11 @@ mod tests {
             "gw.settings.yaml",
             "two-disks",
             "lacp",
+            "untagged beside VLANs, on the bond named lan_port",
+            "tagged, on top of lan_port",
             "untagged, and the bond's device has this name",
-            "tagged, on top of lan",
+            "untagged beside VLANs, on the socket named office_port",
+            "tagged, on top of office_port",
             "tagged, on a socket with no network of its own: only PPPoE sessions may be",
             "untagged, and the socket answers to this name",
             "adopted, not created",

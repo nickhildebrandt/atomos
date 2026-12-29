@@ -1011,6 +1011,7 @@ fn macvlan_mode(mode: MacVlanMode) -> Option<MacvlanMode> {
         MacVlanMode::Private => Some(MacvlanMode::Private),
         MacVlanMode::Vepa => Some(MacvlanMode::Vepa),
         MacVlanMode::Bridge => Some(MacvlanMode::Bridge),
+        MacVlanMode::Passthrough => Some(MacvlanMode::Passthru),
         _ => None,
     }
 }
@@ -1322,6 +1323,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_ip_address::Family;
+    use atomos_network_plan::MacvlanMode;
     use netlink_packet_core::{DefaultNla, Nla as _};
     use netlink_packet_route::address::{
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
@@ -1794,18 +1796,29 @@ mod tests {
                 vlan_filtering: None
             }
         );
-        for mode in [MacVlanMode::Passthrough, MacVlanMode::Source] {
-            assert_eq!(
-                kind(vec![
-                    LinkInfo::Kind(InfoKind::MacVlan),
-                    LinkInfo::Data(InfoData::MacVlan(vec![
-                        InfoMacVlan::MacAddrCount(0),
-                        InfoMacVlan::Mode(mode),
-                    ])),
-                ]),
-                KernelKind::Macvlan { mode: None }
-            );
-        }
+        assert_eq!(
+            kind(vec![
+                LinkInfo::Kind(InfoKind::MacVlan),
+                LinkInfo::Data(InfoData::MacVlan(vec![InfoMacVlan::Mode(
+                    MacVlanMode::Passthrough
+                )])),
+            ]),
+            KernelKind::Macvlan {
+                mode: Some(MacvlanMode::Passthru)
+            },
+            "the link of a network untagged on a port of VLANs"
+        );
+        assert_eq!(
+            kind(vec![
+                LinkInfo::Kind(InfoKind::MacVlan),
+                LinkInfo::Data(InfoData::MacVlan(vec![
+                    InfoMacVlan::MacAddrCount(0),
+                    InfoMacVlan::Mode(MacVlanMode::Source),
+                ])),
+            ]),
+            KernelKind::Macvlan { mode: None },
+            "a mode the plan has no word for"
+        );
         // Data of another kind than the link's says nothing of it.
         assert_eq!(
             kind(vec![

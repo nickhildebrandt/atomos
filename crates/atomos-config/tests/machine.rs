@@ -187,6 +187,23 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
             "{mode} agrees nothing with a switch"
         );
     }
+    // A session dialled over the bond: the bond is the network's port.
+    let dialled = "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      \
+                   password: vault:isp\nvault:\n  unlock: passphrase\n";
+    let mut config = wired_on(blocks, dialled);
+    let mut bound = wiring("gw");
+    bound.bonds = vec![atomos_config::machine::Bonded {
+        network: "uplink".to_owned(),
+        mode: "active-backup".to_owned(),
+        sockets: vec!["52:54:00:00:00:01".to_owned()],
+    }];
+    config.bind(bound).expect("bound");
+    let check = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "networks:bonded/uplink")
+        .map(|claim| format!("{:?}", claim.check))
+        .expect("a claim");
+    assert!(check.contains("/proc/net/bonding/uplink_port"), "{check}");
     let mut unbonded = wired_on(blocks, source);
     unbonded.bind(wiring("gw")).expect("bound");
     assert!(
@@ -200,8 +217,10 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
 #[test]
 fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     // Untagged, the device of the network's name is the socket -- by its
-    // address or by the slot, as udev names it; tagged, the kernel has a VLAN
-    // device of that name with that id (Q-119).
+    // address or by the slot, as udev names it -- or, where the socket
+    // carries a tagged network as well, the network is a link above it and
+    // the socket is its port, `<network>_port` (measurement 0487); tagged,
+    // the kernel has a VLAN device of that name with that id (Q-119).
     let blocks = "networks:\n  - name: lan\n    internet: none\n  - name: guests\n    vlan: 20\n    \
                   internet: none\n  - name: wan\n    internet: exposed\n";
     let source = "networks:\n  - network: lan\n    socket: pci-0000:03:00.0\n    tagged: false\n  \
@@ -223,7 +242,7 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
                 "info".to_owned(),
                 "--query=property".to_owned(),
                 "--property=ID_PATH".to_owned(),
-                "/sys/class/net/lan".to_owned()
+                "/sys/class/net/lan_port".to_owned()
             ],
             needle: "ID_PATH=pci-0000:03:00.0\n".to_owned(),
         }

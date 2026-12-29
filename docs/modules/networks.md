@@ -155,8 +155,15 @@ and everything [`unbound`](unbound.md#parameters) and
   a configuration file of any of them itself ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
 - **The device**, where the network is bound: a `.link` file,
   `/etc/systemd/network/10-atomos-<name>.link`, gives the socket the network's
-  name before anything looks. Where it is not bound, nothing does. See
-  [Pitfalls](#pitfalls).
+  name before anything looks -- its port's, `<name>_port`, where the socket
+  carries a tagged network as well, and the network is then a link of its
+  own above it (below, *a network untagged beside VLANs*).
+  The same file turns the card's VLAN offload off
+  (`ReceiveVLANCTAGHardwareAcceleration=false`): udev applies the first
+  link file that matches a card and no other, so the drop-in the
+  [ingress program](ingress.md) has beside udev's default never reaches a
+  bound socket, and a tag the card took off is one the program cannot read.
+  Where it is not bound, nothing does. See [Pitfalls](#pitfalls).
 
 ## Declared ports
 
@@ -377,7 +384,7 @@ level is the one the code assigns:
 | `networks:address/<network>` | L2 | `nmcli` shows the method `manual` and the address, each a whole line so that `10.0.0.1/2` cannot pass on `10.0.0.1/24` — or `auto` for `dhcp`, or the type `pppoe`: what the profile holds, not yet what the interface answers on |
 | `networks:asks_again/<network>` | L2 | A wired network with `address: dhcp`: `nmcli -g connection.autoconnect-retries` prints `0`, compared whole — its address asked for again however long its DHCP server is gone. NetworkManager gives up after four tries of 45 seconds otherwise, and waits five minutes: a router whose provider's server was gone for five and a half minutes took nearly three more to be back on the internet ([measurement 0059](../measurements/0059-dhcp-gone.md)). That the machine then takes an address again is what `atomos test` asks after [taking DHCP away](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine). Not for a WLAN, whose tries are its radio's |
 | `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |
-| `networks:on_port/<network>` | L3 | A network whose socket the configuration names, untagged — a WLAN's radio among them, which says nothing of tags: `/sys/class/net/<network>/address` is that hardware address, or `readlink -f /sys/class/net/<network>/device` ends in that PCI slot — the device of the network's name is the socket the file says (Q-119) |
+| `networks:on_port/<network>` | L3 | A network whose socket the configuration names, untagged — a WLAN's radio among them, which says nothing of tags: `/sys/class/net/<network>/address` is that hardware address, or `readlink -f /sys/class/net/<network>/device` ends in that PCI slot — the device of the network's name is the socket the file says (Q-119). Where the socket carries a tagged network as well, the same of `<network>_port`, the socket under the network's link |
 | `networks:tagged/<network>` | L3 | The same, tagged: `/proc/net/vlan/config` lists a VLAN device of the network's name with its id — the kernel's own table, the name padded as it pads it so that 2 cannot pass on 20 |
 | `networks:served/<network>` | L1 | A `provider` network's address is bound in `/etc/unbound/atomos.d/10-<network>.conf`: `interface: <address>` |
 | `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on a `consumer` network's interface (`ss -0 -p`) — the negative that matters, asked of the server and not of its configuration. Asked only where the interface is there and Kea serves on another: with neither, no socket is no evidence, and the breaker could make none, so the claim fails rather than holding unasked. Broken by adding the network to Kea's interfaces and restarting it |
@@ -389,7 +396,7 @@ level is the one the code assigns:
 | `isolation:leak/<network>` | L3 | On a client of a network its provider keeps apart, which therefore observes it: with the observer running, `atomos-testd` makes a neighbour of a hardware address not the provider's stale on the network -- after one empty datagram to the provider's address, which says nothing in the clear, so that the kernel holds the provider's -- and finds `isolation-leak` with the network's name in the journal of the observer's current run, explained by `journalctl --catalog` with the catalogue's subject -- of that neighbour, or of any other that proves the leak, as one finding stands for a network (Q-338): on a test's switch, which keeps no ports apart, the prober's own frames may have raised it first; then takes the neighbour away. Broken by the observer stopped and masked: no one says it |
 | `networks:subdomain/<network>` | L1 | The resolver's file says `local-zone: "<the full subdomain>." static` -- the declared one, or the network's name where it has a pool and declares none |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
-| `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
+| `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` -- `<network>_port` where the bond carries a tagged network as well or a PPPoE session runs over it -- says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
 | `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed` -- of several, the first (Q-272): `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte`. Said of the `gateway`'s line, else the `priority`'s, the `way_out`'s or the `internet`'s |
 | `networks:priority/<network>` | L3 | Each of several ways out (Q-272): `ip -4 route show table <table> default dev <network>` has its default route in its own table at the metric its place derives, ` metric 200` a whole word so that 200 cannot pass on 2000; and the path: `ip -4 route get` an address of nobody's, marked for its table as the answers from its address are, leaves `dev <network>`. Broken by NetworkManager told for the while that the way out leads nowhere by default (`nmcli device modify <network> ipv4.never-default yes`) -- a route deleted under it is put back at the next renewal of its lease, a minute's on the prober's, and stage 3 at ff821508 saw the claim hold while broken -- mended by bringing the profile up again |
@@ -541,6 +548,33 @@ the socket to the modem with VLAN 7 — is the naming rule's one exception, and 
 after the first of them. NetworkManager gets `pppd`, `/dev/ppp` and the PPPoE
 socket family only on a machine that dials, and a connection forwarded out over
 the session has its segment size clamped to what the line carries.
+
+**A network untagged beside VLANs is a link above its port** (measurement
+0487, roadmap M5.270). On a socket -- a card or a bond -- that carries a
+tagged network as well, the untagged network is a `passthru` macvlan link of
+its own name above the socket (NetworkManager's `macvlan` profile, mode 4,
+not promiscuous: the kernel's `nopromisc`, so the card keeps its filter of
+hardware addresses as it had it with the network on it), and the socket is named as its port, `<network>_port`, up and with no
+address of either family, like a session's; the VLAN devices sit on the
+port. The kernel hands a VLAN's frame to the port's packet taps before it
+hands it to the VLAN's device, with the tag taken off into the frame's
+metadata (`__netif_receive_skb_core`), so a packet socket on the port -- a
+DHCP server's, Kea's among them -- reads every VLAN's frames as the untagged
+network's own, and a host on any VLAN of the port could take its pool,
+release its clients' leases and decline their addresses. The macvlan link
+gets a frame from the port's receive handler, which the kernel runs only
+after each VLAN's device took its own: no packet tap of the network's sees a
+frame of the port's VLANs. A frame tagged for a VLAN the port carries for no
+network of the machine's would reach the link all the same; where it is a
+message to a DHCP server, the [ingress program](ingress.md) drops it at the
+port. The link wears the
+port's hardware address (passthru), so the socket's address is still the
+network's, and every rule, service and claim names the network as before;
+what reads the card itself -- the ingress program, `networks:on_port` --
+reads the port. A socket that carries no tagged network is its untagged
+network, as before. A radio carries no VLAN: a tagged network on a WLAN's
+socket is refused. A PPPoE session untagged on such a socket runs over the
+port itself, as before (Q-112).
 
 **A network a machine runs needs a VLAN id, even when its socket is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a

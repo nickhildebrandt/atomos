@@ -272,6 +272,12 @@ pub enum Unbound {
     /// A PPPoE network on a wireless card, which carries no session.
     #[error("{0} is a PPPoE network, which runs over a socket or a bond, not a wireless card")]
     WirelessPppoe(String),
+    /// A wireless network on a socket the settings tag another network on.
+    #[error(
+        "{0} is a wireless network, and its card carries no VLAN: bind the tagged networks on \
+         its socket to a wired one"
+    )]
+    WirelessCarriesVlans(String),
     /// A `WireGuard` network of its own bound to a socket.
     #[error(
         "{0} is a WireGuard network of its own, which no socket carries: leave it out of the \
@@ -352,7 +358,11 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                     Kind::Vlan { id, parent }
                 }
             }
-            Bound::Bonded { bond, device } => {
+            Bound::Bonded {
+                bond,
+                device,
+                above,
+            } => {
                 files.extend(
                     bond.sockets
                         .iter()
@@ -365,11 +375,18 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                         username,
                         authentication,
                     }
+                } else if above {
+                    files.push(quiet(machine, &device, &bonding(bond)));
+                    Kind::Above { parent: device }
                 } else {
                     Kind::Bond(bond)
                 }
             }
-            Bound::Socket { socket, device } => {
+            Bound::Socket {
+                socket,
+                device,
+                above,
+            } => {
                 files.push(link(&device, socket));
                 if let Some((username, authentication)) = dialled {
                     files.push(quiet(machine, &device, ""));
@@ -378,6 +395,9 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                         username,
                         authentication,
                     }
+                } else if above {
+                    files.push(quiet(machine, &device, ""));
+                    Kind::Above { parent: device }
                 } else {
                     match &network.wlan {
                         Some(wlan) => Kind::Wireless { ssid: &wlan.ssid },
@@ -436,6 +456,9 @@ pub(crate) enum Bound<'a> {
         bond: &'a Bond,
         /// The bond's device: the network's name, or its port's.
         device: String,
+        /// Whether the network is on a link of its own above the device
+        /// ([`Settings::carries_vlans`]).
+        above: bool,
     },
     /// Untagged on a socket -- a card, wired or wireless -- which is
     /// `device`.
@@ -444,6 +467,9 @@ pub(crate) enum Bound<'a> {
         socket: &'a str,
         /// The socket's device: the network's name, or its port's.
         device: String,
+        /// Whether the network is on a link of its own above the device
+        /// ([`Settings::carries_vlans`]).
+        above: bool,
     },
 }
 
@@ -492,17 +518,28 @@ pub(crate) fn bound<'a>(
         let parent = device_of(declared, settings, &wiring.socket);
         return Ok(Bound::Tagged { id, parent });
     }
+    // A session's frames are its own protocol's, which no VLAN's frame is
+    // taken for: it runs over the port itself.
+    let above = dialled.is_none() && settings.carries_vlans(&wiring.socket);
     if let Some(bond) = settings.bond(&wiring.socket) {
         if network.wlan.is_some() {
             return Err(Unbound::BondedWireless(network.name.clone()));
         }
         let device = device_of(declared, settings, &wiring.socket);
-        return Ok(Bound::Bonded { bond, device });
+        return Ok(Bound::Bonded {
+            bond,
+            device,
+            above,
+        });
+    }
+    if above && network.wlan.is_some() {
+        return Err(Unbound::WirelessCarriesVlans(network.name.clone()));
     }
     let device = device_of(declared, settings, &wiring.socket);
     Ok(Bound::Socket {
         socket: &wiring.socket,
         device,
+        above,
     })
 }
 
@@ -558,16 +595,17 @@ fn sessions_only_profiles(declared: &[Declared], settings: &Settings, machine: &
 
 /// The device a network's `socket` is on this machine: the socket or bond,
 /// named after the network that arrives on it untagged -- `_port` after it,
-/// when that network is a PPPoE session, whose own name is the session's --
-/// or, on a socket that carries only PPPoE sessions, after the first of them
-/// the image declares.
+/// when that network is a PPPoE session, whose own name is the session's,
+/// or has a link of its own above the socket, which carries VLANs as well
+/// ([`Settings::carries_vlans`]) -- or, on a socket that carries only PPPoE
+/// sessions, after the first of them the image declares.
 pub(crate) fn device_of(declared: &[Declared], settings: &Settings, socket: &str) -> String {
     match settings.socket_is_called(socket) {
         Some(native) => {
             let session = declared.iter().any(|network| {
                 network.name == native && matches!(network.address, Address::Pppoe { .. })
             });
-            if session {
+            if session || settings.carries_vlans(socket) {
                 port_of(native)
             } else {
                 native.to_owned()
@@ -602,6 +640,10 @@ enum Kind<'a> {
     Wireless { ssid: &'a str },
     /// A bond of sockets, of the network's name.
     Bond(&'a Bond),
+    /// A `passthru` macvlan link above the socket or bond `parent`, which
+    /// carries VLANs as well: the kernel hands the link every frame of the
+    /// socket that no VLAN's device takes, and none that one does.
+    Above { parent: String },
     /// A PPPoE session, over a device of its own: the account it logs in
     /// as, and the methods it proves who it is by.
     Pppoe {
@@ -666,8 +708,9 @@ fn bonding(bond: &Bond) -> String {
 }
 
 /// The keyfile of a device a PPPoE session runs over -- its socket, its bond,
-/// its VLAN device: up, and with no address of either family, so that it
-/// carries the session's frames and nothing that could be spoken to.
+/// its VLAN device -- or a network's link above it: up, and with no address
+/// of either family, so that it carries the frames of what is on it and
+/// nothing that could be spoken to.
 fn quiet(machine: &str, device: &str, section: &str) -> File {
     let kind = if section.starts_with("[vlan]") {
         "vlan"
@@ -680,7 +723,7 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
         path: format!("{KEYFILES}/{device}.nmconnection"),
         mode: 0o600,
         contents: format!(
-            "# Written by atomos for {machine}: what a PPPoE session runs over, and\n\
+            "# Written by atomos for {machine}: what a network's frames run over, and\n\
              # nothing else -- no address of its own.\n\
              [connection]\n\
              id={device}\n\
@@ -709,6 +752,14 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
 /// reports and nothing changes: a bond member wears its bond's address, and
 /// a match on the current one would leave it nameless at the next udev
 /// `add` event (systemd.link(5), `PermanentMACAddress=`).
+///
+/// And the card's VLAN offload off: udev applies the first link file that
+/// matches a card and no other, and this one matches before the default
+/// that the XDP ingress program's drop-in is beside (decision 0086). A
+/// card that takes a VLAN's tag off in hardware hands that program the
+/// frame without it, which it would judge as the socket's untagged
+/// network's -- and a message to a DHCP server tagged for a VLAN the
+/// socket does not carry, which it drops, as one of that network's.
 fn link(name: &str, socket: &str) -> File {
     let (which, matched) = if atomos_network_plan::is_pci_path(socket) {
         ("in this PCI slot", format!("Path={socket}"))
@@ -728,7 +779,8 @@ fn link(name: &str, socket: &str) -> File {
              {matched}\n\
              \n\
              [Link]\n\
-             Name={name}\n"
+             Name={name}\n\
+             ReceiveVLANCTAGHardwareAcceleration=false\n"
         ),
     }
 }
@@ -789,6 +841,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             Kind::Vlan { .. } => "vlan",
             Kind::Wireless { .. } => "wifi",
             Kind::Bond(_) => "bond",
+            Kind::Above { .. } => "macvlan",
             Kind::Pppoe { .. } => "pppoe",
         }
     );
@@ -831,6 +884,17 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             // Reordered headers: what every other VLAN device looks like to
             // the programs above it.
             let _ = write!(contents, "\n[vlan]\nid={id}\nparent={parent}\nflags=1\n");
+        }
+        Kind::Above { parent } => {
+            // NetworkManager's mode 4, the kernel's `passthru`: the one link
+            // of its parent, with the parent's hardware address; not
+            // promiscuous, the kernel's `nopromisc` (NetworkManager allows it
+            // of this mode alone): the parent keeps the card's filter of
+            // hardware addresses as it was.
+            let _ = write!(
+                contents,
+                "\n[macvlan]\nmode=4\nparent={parent}\npromiscuous=false\n"
+            );
         }
         Kind::Wireless { ssid } => {
             // WPA3-Personal alone (the cryptography standard of

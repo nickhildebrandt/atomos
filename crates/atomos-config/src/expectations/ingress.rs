@@ -29,6 +29,21 @@
 //!   where the tag is still in the frame: the bond itself is handed the
 //!   frame with its tag taken off. Broken by the network's unit started
 //!   again attaching it under the next VLAN.
+//! - `ingress:uncarried/<network>`, for each network that arrives
+//!   untagged: the live program drops a DHCP server's offer to a client and
+//!   a client's discovery, each tagged for a VLAN no network of the
+//!   machine's is declared with -- the highest such -- arriving on each
+//!   interface the network's frames are judged on, and lets the offer
+//!   through untagged. The program runs on the port before every packet
+//!   socket (measurement 0095), and such a frame reaches the network's own
+//!   packet sockets -- its DHCP client's, its DHCP server's -- with its tag
+//!   in the frame's metadata: a host on a VLAN the switch trunks to the
+//!   port and the machine does not carry would hand the network's client
+//!   an address, a gateway and resolvers of its own, or take its server's
+//!   addresses (measurement 0487, roadmap M5.270). Broken by an entry for
+//!   that VLAN made beside each of the network's in the live table,
+//!   naming the network -- the test daemon's `xdp-carry` -- which lets the
+//!   offer through as the network's; mended by each taken away again.
 //! - `ingress:served/<network>`, for each network Kea serves: the network's
 //!   own Kea serves it exactly as the program protects it -- started after
 //!   the network's unit attached the program, a packet socket on the
@@ -106,6 +121,23 @@
 //!   VLAN's tag -- which the VLAN's interface strips once more and hands
 //!   Kea's packet socket as its own -- is held to the VLAN's newcomers'
 //!   budget. Broken as `dhcp_flood` is.
+//! - `ingress:dhcp_alone/<network>/<vlan>`, for each network Kea serves
+//!   that arrives untagged on a port and each VLAN Kea serves on the same
+//!   port: a discovery and a request naming the network's server, sent
+//!   tagged with the VLAN's id as a host on the VLAN sends them, are never
+//!   answered by the network's server, which answers a discovery sent
+//!   untagged from the same card, and are answered by the VLAN's own -- a
+//!   host on a VLAN otherwise takes the network's addresses, its whole
+//!   pool, and releases or declines its clients' leases (measurement 0487).
+//!   A VLAN Kea does not serve is as exposed, and unclaimed: nothing on it
+//!   answers to show that what was sent there reached the machine.
+//!   Held by the network's own link above such a port, which the kernel
+//!   hands none of the VLANs' frames, where a packet socket on the port
+//!   itself has every one of them first (roadmap M5.270). Broken by the VLAN's DHCP messages heard on the port untagged as
+//!   well: at the port's `tc` ingress, which the kernel runs after the
+//!   port's packet sockets and before the VLAN's interface and any link
+//!   above the port, a copy of each without its tag handed to the port
+//!   again, the message itself passed on tagged.
 //!
 //! A card of a bond plugged in again while the machine runs is no claim's:
 //! that its own unit judges it for the bond's networks as it comes back --
@@ -116,10 +148,11 @@
 //! card, and atomos never takes a protection away to see whether it may
 //! (D-20261224-1421, decision 0086 as amended 2026-12-24).
 //!
-//! What the two last show from the wire, `ingress:verdicts` shows of the
-//! program itself, frame by frame: a third tag dropped, every way a tag
-//! within a tag reads judged as the kernel strips it, and a known client's
-//! source that names another hardware address a newcomer.
+//! What the spoofed and the double-tagged flood show from the wire,
+//! `ingress:verdicts` shows of the program itself, frame by frame: a third
+//! tag dropped, every way a tag within a tag reads judged as the kernel
+//! strips it, and a known client's source that names another hardware
+//! address a newcomer.
 //!
 //! A breaker changes what the image wrote under `/etc` in place, keeping
 //! the original under `/run` until the mend puts it back, or lays a drop-in
@@ -203,6 +236,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(late(config, &served, (&names, &every)));
     out.extend(remade(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
+    out.extend(alone(&served, &attachments));
     out
 }
 
@@ -223,6 +257,76 @@ fn served<'a>(config: &'a Config, attachments: &[Attachment]) -> Vec<(&'a Networ
                 .then_some((network, dhcp))
         })
         .collect()
+}
+
+/// Each network of `served` that arrives untagged on a port claimed to
+/// hear nothing of each VLAN of `served` on the same port -- one of
+/// `attachments` with a VLAN sharing a socket with it -- placed at its
+/// range: a VLAN Kea serves, whose own server's answer shows that what was
+/// sent on it reached the machine. Broken by the VLAN's DHCP messages heard
+/// on the port untagged as well, and as tagged as before
+/// ([`heard_untagged`]).
+fn alone(served: &[(&Network, &Dhcp)], attachments: &[Attachment]) -> Vec<Expectation> {
+    let attachment = |name: &str| {
+        attachments
+            .iter()
+            .find(|attachment| attachment.interface == name)
+    };
+    let mut out = Vec::new();
+    for (network, dhcp) in served {
+        let name = &network.name.value;
+        let Some(port) = attachment(name).filter(|port| port.vlan.is_none()) else {
+            continue;
+        };
+        for (from, vlan) in served.iter().filter_map(|(other, _)| {
+            let from = attachment(&other.name.value)?;
+            let vlan = from.vlan?;
+            from.sockets
+                .iter()
+                .any(|socket| port.sockets.contains(socket))
+                .then_some((&from.interface, vlan))
+        }) {
+            out.push(Expectation {
+                id: format!("ingress:dhcp_alone/{name}/{from}"),
+                level: Level::Four,
+                origin: Origin::placed("networks.dhcp", &dhcp.range),
+                check: Check::DhcpAlone {
+                    from: from.clone(),
+                    served: name.clone(),
+                },
+                breaker: heard_untagged(from, vlan),
+            });
+        }
+    }
+    out
+}
+
+/// The DHCP messages of `from`, the VLAN `vlan`, heard on its port untagged
+/// as well: at the port's `tc` ingress -- which the kernel runs after the
+/// port's packet sockets and before the VLAN's interface and any link above
+/// the port -- each has its tag taken off, a copy of it handed to the port
+/// again as a frame that arrived untagged, which every server of the
+/// network the port carries untagged hears, and the tag put back, so that
+/// the VLAN's own server still answers the message. The port is found as
+/// the VLAN's interface's lower one. Mended by the ingress queueing
+/// discipline taken away. Measured in namespaces with the port's network
+/// on a `passthru` link (measurement 0487): broken, the
+/// network's Kea offered its address to a discovery sent on the VLAN, and
+/// the VLAN's Kea answered it too; mended, the VLAN's alone.
+fn heard_untagged(from: &str, vlan: u16) -> Breaker {
+    let port = format!(
+        "port=$(basename /sys/class/net/{}/lower_* | cut -c7-)",
+        quoted(from)
+    );
+    Breaker::Commands {
+        breaks: format!(
+            "{port} && tc qdisc add dev \"$port\" handle ffff: ingress && tc filter add dev \
+             \"$port\" parent ffff: protocol 802.1Q flower vlan_id {vlan} vlan_ethtype ipv4 \
+             ip_proto udp dst_port 67 action vlan pop pipe action mirred ingress mirror dev \
+             \"$port\" pipe action vlan push id {vlan}"
+        ),
+        mends: format!("{port} && tc qdisc del dev \"$port\" handle ffff: ingress"),
+    }
 }
 
 /// The claims of every network the program is attached for, placed at its
@@ -248,6 +352,23 @@ fn attached(config: &Config) -> Vec<Expectation> {
                 mends: super::restarted(&instance(name), super::Restart::Waited),
             },
         });
+        // What arrives untagged on a port: a DHCP message tagged for a VLAN
+        // the port does not carry dropped before a packet socket of the
+        // network's reads it as its own.
+        if attachment.vlan.is_none()
+            && let Some(vlan) = uncarried(config)
+        {
+            out.push(Expectation {
+                id: format!("ingress:uncarried/{name}"),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::IngressUncarried {
+                    interface: name.clone(),
+                    vlan,
+                },
+                breaker: carried(name, vlan),
+            });
+        }
         // A frame judged as the network's is one the program records under
         // its number: where it holds newcomers or broadcasters to budgets.
         if let Some(vlan) = attachment.vlan
@@ -270,10 +391,38 @@ fn attached(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// The highest VLAN no network of `config`'s is declared with: one no port
+/// of the machine's carries for a network of its own.
+fn uncarried(config: &Config) -> Option<u16> {
+    (1..=4094).rev().find(|vid| {
+        !config
+            .networks
+            .iter()
+            .any(|network| network.vlan.as_ref().is_some_and(|vlan| vlan.value == *vid))
+    })
+}
+
+/// `vlan` made one the program judges as the network `name`'s on each
+/// interface its frames arrive on: an entry for it in the live table of
+/// interfaces beside each the network's own frames are judged by, naming
+/// the network -- the test daemon's `xdp-carry`, under the pins' lock -- so
+/// that a DHCP message tagged `vlan` is let through as the network's.
+/// Mended by each such entry taken away, `xdp-uncarry`.
+fn carried(name: &str, vlan: u16) -> Breaker {
+    let testd = super::reading::TESTD;
+    let interface = quoted(name);
+    Breaker::Commands {
+        breaks: format!("{testd} xdp-carry {interface} {vlan}"),
+        mends: format!("{testd} xdp-uncarry {interface} {vlan}"),
+    }
+}
+
 /// The links that run the program for the network `name` taken away, each
 /// by its pin -- the kernel takes a link off as its last pin goes: on a
-/// bond, each card's the bond holds; else the port's, the interface's own
-/// or the one its VLAN is on. A pin not there fails the breaker.
+/// bond, each card's the bond holds -- the bond by the name its untagged
+/// network gives it ([`Config::socket_device`]); else the port's, the
+/// interface's own or the one its VLAN or its link is on. A pin not there
+/// fails the breaker.
 fn unlinked(config: &Config, name: &str) -> String {
     let links = format!("{PINS}/{LINKS}");
     match config
@@ -284,7 +433,7 @@ fn unlinked(config: &Config, name: &str) -> String {
         Some(bond) => format!(
             "for card in /sys/class/net/{}/lower_*; do rm {links}/\"$(cat \"$card/ifindex\")\" || \
              exit 1; done",
-            quoted(&bond.network)
+            quoted(&config.socket_device(&bond.network))
         ),
         None => format!("rm {links}/$(cat /sys/class/net/{}/iflink)", quoted(name)),
     }

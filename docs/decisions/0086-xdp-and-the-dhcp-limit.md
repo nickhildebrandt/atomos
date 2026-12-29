@@ -160,6 +160,39 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 > trial falls back over it. Both end with M21.20's attach before the link
 > goes up.
 
+> **Amended 2026-12-29** (block dhcpvlan;
+> [measurement 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md)
+> as extended, roadmap M5.270): **a DHCP message -- to a server or to a
+> client, UDP to port 67 or 68 -- or an LLDP announcement tagged for a VLAN
+> the port does not carry is dropped**, whether or not the port carries a
+> network untagged, and counted as a tag the program does not read
+> through; and a first tag of 802.1ad's (0x88a8) names no VLAN of the
+> machine's, whatever its number, since the kernel finds a VLAN device by
+> the tag's protocol and number and atomos makes 802.1Q's alone. Such a
+> message was the port's own network's until now: measured with Kea 2.6.3,
+> a discovery tagged 99 or 4094 on a port that carries neither reached the
+> untagged network's Kea, which answered it, since no VLAN device takes
+> the frame and the kernel hands it, its tag kept aside, to the port's
+> packet taps and to a link above the port; and a packet socket of IPv4's
+> there -- a DHCP client's -- heard an answer to port 68 tagged 99 and
+> one behind an 802.1ad tag of a carried VLAN's number, and one of LLDP's
+> on the port heard an announcement tagged 99 (the readers' lab of
+> 2026-12-29). The claim `ingress:uncarried/<network>` holds the live
+> program to it on every network that arrives untagged. No DHCPv6 message
+> and no router advertisement reaches a reader the same way: IPv6 is off
+> as a stack on every machine (`disable_ipv6`, and `method=disabled` in
+> every profile), so no DHCPv6 client or server and no reader of router
+> advertisements runs, and the packet sockets that do run -- Kea's, a
+> DHCPv4 client's, LLDP's -- read IPv4's or LLDP's alone.
+> Every other frame tagged so stays the port's own network's, as before:
+> a tagged PPPoE session's VLAN has no entry of the program's, and its
+> frames, like a stopped VLAN's, still pass. The rule fails closed: a
+> VLAN the port carries whose entry is absent for a moment -- its device
+> made again, or the program attached before the entries are written --
+> has its DHCP messages dropped in that moment too, and counted so; its
+> clients ask again, as a client does whose message was lost (RFC 2131
+> section 4.1).
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client
@@ -650,8 +683,13 @@ client shapes. It is split by what each part needs:
   network, on the network's interface alone" does not hold there: a host
   on a VLAN takes the port network's addresses, its whole pool, and
   releases or declines another's lease. The program judges such a frame
-  as the VLAN's and cannot keep it from the port's taps; how it ends is
-  open (M5.270).
+  as the VLAN's and cannot keep it from the port's taps. *Ended
+  2026-12-29* (block dhcpvlan, M5.270): on a port that carries VLANs, the
+  untagged network is a `passthru` macvlan link of its own above the port,
+  which the kernel hands no frame a VLAN's device takes, and the program
+  drops a message to a DHCP server tagged for a VLAN the port does not
+  carry (the amendment
+  of 2026-12-29 above).
 - **A client's DHCP message from 0.0.0.0** to its server by unicast (RFC
   2131 §4.4.4) is not dropped for its source: Kea's packet socket, which
   the ruleset's drop never stood in front of, answers it.

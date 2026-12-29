@@ -51,11 +51,17 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
 
     assert!(said.contains("\u{2502} Hostname  gw01"), "{said}");
     // The one line that is worth the whole command: a tagged network says which
-    // socket's name it sits on, which is what a VLAN's parent is.
-    assert!(said.contains("tagged, on top of private"), "{said}");
+    // socket's name it sits on, which is what a VLAN's parent is -- the
+    // port of the untagged network, which is a link above it that hears no
+    // VLAN of the socket (measurement 0487), or a session dialled over it.
+    assert!(said.contains("tagged, on top of private_port"), "{said}");
+    assert!(
+        said.contains("untagged beside VLANs, on the socket named private_port"),
+        "{said}"
+    );
     assert!(
         said.contains("untagged, and the socket answers to this name"),
-        "{said}"
+        "a socket of no VLAN is its network: {said}"
     );
     assert!(said.contains("2 disk(s), created here"), "{said}");
     assert!(said.contains("\u{2502} Layout    0e5c1d2b"), "{said}");
