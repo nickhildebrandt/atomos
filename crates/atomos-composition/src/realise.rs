@@ -411,9 +411,8 @@ pub enum Refusal {
     /// composition has no account for, say.
     #[error("{0}")]
     Unmet(String),
-    /// The kind's realiser makes no resource of this form yet: a file whose
-    /// content is a template, say, which the file's realiser makes once
-    /// roadmap M3.139's rest lands.
+    /// The kind's realiser makes no resource of this form
+    /// (`crate::realisers::Realiser::makes`).
     #[error("the realiser of the kind {} makes no {form}", kind.word())]
     Form {
         /// The kind.
@@ -432,20 +431,33 @@ pub enum Refusal {
 /// # Errors
 ///
 /// [`Refusal::Unmet`] for an account or a group the composition does not
-/// have.
-pub(crate) fn owned(owner: &Owner, view: &mut dyn View) -> Result<(u32, u32), Refusal> {
+/// have, naming it and `path`.
+pub(crate) fn owned(
+    owner: &Owner,
+    path: &NormalPath,
+    view: &mut dyn View,
+) -> Result<(u32, u32), Refusal> {
     let uid = if owner.user.text() == "root" {
         0
     } else {
         view.account(&owner.user)
-            .ok_or_else(|| Refusal::Unmet(format!("no account {} owns it", owner.user.text())))?
+            .ok_or_else(|| {
+                Refusal::Unmet(format!(
+                    "{path} is owned by the account {}, which the composition does not have",
+                    owner.user
+                ))
+            })?
             .uid
     };
     let gid = if owner.group.text() == "root" {
         0
     } else {
-        view.group(&owner.group)
-            .ok_or_else(|| Refusal::Unmet(format!("no group {} owns it", owner.group.text())))?
+        view.group(&owner.group).ok_or_else(|| {
+            Refusal::Unmet(format!(
+                "{path} belongs to the group {}, which the composition does not have",
+                owner.group
+            ))
+        })?
     };
     Ok((uid, gid))
 }

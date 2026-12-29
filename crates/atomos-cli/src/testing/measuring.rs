@@ -72,8 +72,10 @@ impl Measured {
     /// the file `file` of the project whose file is `project`, where it is a
     /// machine of one: its services, and each of its `files:` entries whose
     /// source lies in the project's directory -- the directory of the
-    /// project's file, or of the machine's own where it has none. A source
-    /// outside it is none of the project's files.
+    /// project's file, or of the machine's own where it has none. Level one
+    /// holds every source inside the configuration's directory
+    /// (D-20261224-1424-2); a machine's file outside the project's directory
+    /// still copies nothing of the project's.
     pub(crate) fn of(
         config: &atomos_config::schema::Config,
         (file, project): (&Path, Option<&Path>),
@@ -506,7 +508,8 @@ mod tests {
     fn a_path_on_the_machine_is_the_project_s_where_an_entry_copies_it_from_the_project() {
         // Technique: equivalence partitions of `files:` -- a file below
         // the machine's file's directory, a tree, a deeper tree inside it,
-        // the directory itself, an absolute source outside the project --
+        // the directory itself (a source outside the project is refused
+        // before, D-20261224-1424-2) --
         // of a path on the machine: the file, below each tree, beside,
         // none -- and of where the machine's file lies: below the
         // project's, beside it, in no project. Oracle: the entries' own
@@ -518,7 +521,6 @@ mod tests {
              \x20 - from: ./lib\n    to: /srv/lib\n    recursive: true\n    dot_files: false\n\
              \x20 - from: lib/vendored\n    to: /srv/lib/vendored\n    recursive: true\n    \
              dot_files: false\n\
-             \x20 - from: /etc/hostname\n    to: /srv/host\n    mode: \"0644\"\n\
              \x20 - from: .\n    to: /srv/machines\n    recursive: true\n    dot_files: false\n",
         );
         assert_eq!(measured.services, ["greeter"]);
@@ -529,7 +531,6 @@ mod tests {
             ("/srv/machines/x.js", Some("machines/x.js")),
             ("/srv/lib", None),
             ("/srv/library.js", None),
-            ("/srv/host", None),
             ("/usr/share/nodejs/x.js", None),
         ] {
             assert_eq!(measured.source(path).as_deref(), source, "{path}");

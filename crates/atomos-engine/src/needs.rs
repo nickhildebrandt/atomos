@@ -18,7 +18,7 @@
 //!   directory the loader searches ([`Loader::trusted`]), which opens a
 //!   library there by the name a program needs;
 //! - its unit, where a service manager loads units from its directory
-//!   ([`atomos_config::schema::UNIT_DIRECTORIES`]);
+//!   ([`atomos_objects::UNIT_DIRECTORIES`]);
 //! - its bus name, where it is an activation file of the system bus, which
 //!   the bus finds by its name (the D-Bus Specification, "Message Bus
 //!   Starting Services": a system service's file is named for it; a
@@ -110,7 +110,7 @@ impl Places {
                 .iter()
                 .filter_map(|directory| spelled(directory))
                 .collect(),
-            units: atomos_config::schema::UNIT_DIRECTORIES
+            units: atomos_objects::UNIT_DIRECTORIES
                 .iter()
                 .filter_map(|directory| spelled(directory))
                 .collect(),

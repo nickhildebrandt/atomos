@@ -22,7 +22,7 @@ What it decides, for every file it writes:
   machine knows that editing it is pointless and what to edit instead.
 - **A newline at the end**, added when the contents lack one.
 - **No unit.** A path in one of systemd's directories -- one it reads units
-  from (`atomos_config::schema::UNIT_DIRECTORIES`: `/etc/systemd/system`, its
+  from (`atomos_objects::UNIT_DIRECTORIES`: `/etc/systemd/system`, its
   `.control` and `.attached` siblings, `/usr/lib`, `/lib` and
   `/usr/local/lib`'s `systemd/system`, and the system-wide directories of a
   person's manager), runs generators from

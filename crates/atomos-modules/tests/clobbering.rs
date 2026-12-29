@@ -73,7 +73,7 @@ fn installed_after(
     let mut image = common::image();
     let record = image.recorded();
     let ours = Entry::file(ours.as_bytes().to_vec(), 0o644);
-    if atomos_config::schema::in_systemd_s_directories(path) {
+    if atomos_objects::in_systemd_s_directories(path) {
         // What is ours there is the unit builder's to place.
         image
             .place_unit(&format!("/{path}"), ours, common::granted())

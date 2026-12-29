@@ -1,6 +1,6 @@
 # 0375 — The project store's objects: blobs and trees named by SHA-512, the snapshot of what the build reads, checkout that loses nothing
 
-**Date:** 2026-12-25 · **Status:** amended 2026-12-30 (below); accepted
+**Date:** 2026-12-25 · **Status:** amended 2026-12-30 and 2026-12-31 (below); accepted
 2026-12-25 -- the builder's (block
 storeobjects, roadmap M9.38), under the owner's Q-491 (the project's own
 store, 2026-12-16; no crate reads a Git repository, as amended
@@ -80,8 +80,9 @@ it leads inside the project, a `..` climbs from where the links before it
 led, and at most forty links are followed (`ELOOP`). A link copied as
 itself is held with what it leads to, which the build looks at. A source
 outside the project's directory -- absolute and not below it, climbing out,
-or reached through a link that leads out -- is no part of a version, and
-is said so; an absolute one below it is the project's, by its path there.
+or reached through a link that leads out -- is refused at its place in the
+configuration (amended 2026-12-31, below), and the survey refuses one too;
+no version notes one.
 A link the version holds leads inside the project, followed as the kernel
 follows it, through every link on the way (`atomos_config::links`): a chain
 of links each inside by its words can lead out, and is followed out. One
@@ -97,9 +98,9 @@ never writes into.
 lists each file of the project's directory that nothing the build reads is
 -- but for the withheld places, a person's own Git repository (research
 §6.11) and the files Git reads from the working tree (`.gitignore`, which
-`atomos init` writes, `.gitattributes`, `.gitmodules`) -- as a note, `project-file-unreferenced`, and each
-source the build reads from outside the project. Where no version of the
-project can be taken, the note says why instead.
+`atomos init` writes, `.gitattributes`, `.gitmodules`) -- as a note,
+`project-file-unreferenced`. Where no version of the project can be taken,
+the note says why instead.
 
 **Checkout** writes a version's tree into a working directory that was
 taken from another version, or from none. Each path either version names is
@@ -166,9 +167,9 @@ end.
   version. A project that copied such a link -- none of the repository's
   examples, fixtures or test projects does but the check's own former case
   of a source link to a file outside, mended to one inside -- copies what
-  it leads to into the project and links to it there. A link that lies
-  outside the project, in a tree reached through a link out, is no
-  version's and the build's alone.
+  it leads to into the project and links to it there. A tree reached
+  through a link out of the project is refused at its place in the
+  configuration (amended 2026-12-31, below).
 - The app sources by `path:` of apps.md are not built; when they are, they
   are one more input of `read_by_the_build`, with apps.md's exclusions.
 - A command variable's output is recorded by the build as it is today; what
@@ -240,3 +241,16 @@ as of this day:
   person's change, until the checkout that was cut short is run again
   and sweeps it.
 
+## Amended 2026-12-31: no source outside the project
+
+The coordinator's ruling of 2026-12-31 on fileresources (roadmap M3.139,
+REQ-RESOURCE-84), under the owner's D-20261224-1424-2 ("a configuration
+takes no file from the build machine: files lie in the project"): a
+source outside the project's directory -- an absolute path, one below the
+directory as well, a `..` that climbs out, a link on the way that leads
+out, a tree reached through such a link -- is refused at its place in the
+configuration, before any build or version. This decision's note of the
+outside copies a build read was a record of what the build did, never a
+grant: `validate` no longer names one, and the survey keeps no list of
+them -- `Selection::survey` refuses such an input (`Error::Outside`), as
+the check has refused it first. No version's format held the list.

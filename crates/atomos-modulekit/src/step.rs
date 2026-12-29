@@ -993,11 +993,11 @@ mod tests {
         field.extend_from_slice(&epoch);
         let text = Step::realising(FILES, vec![directory]).canonical();
         assert!(text.windows(field.len()).any(|window| window == field));
-        let link = resource("(link /etc/localtime /usr/share/zoneinfo/UTC yes)");
-        let mut unmade = link.canonical().into_bytes();
+        let critical = resource("(boot-critical nftables.service)");
+        let mut unmade = critical.canonical().into_bytes();
         unmade.extend_from_slice(&0_u64.to_le_bytes());
         assert!(
-            Step::realising(FILES, vec![link])
+            Step::realising(FILES, vec![critical])
                 .canonical()
                 .ends_with(&unmade)
         );
