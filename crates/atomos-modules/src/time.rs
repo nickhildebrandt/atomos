@@ -564,7 +564,7 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         },
         private_devices: !guest,
         // The kernel's announcements of its routes, heard over netlink.
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         ..ProgramManifest::new(
             SYNCHRONISER_UNIT.trim_end_matches(".service"),
             "Keep the clock over NTS from servers that prove who they are",
