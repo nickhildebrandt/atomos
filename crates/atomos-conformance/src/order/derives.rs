@@ -50,6 +50,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the order is stated, and every list is
     // held to it.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "derive",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

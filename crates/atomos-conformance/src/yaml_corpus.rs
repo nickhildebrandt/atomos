@@ -210,6 +210,10 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5d.32",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "PLACES",
+        unreached: Some(crate::classes::OWN_ITEM),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     holds: "every YAML file outside fuzz/ lies beneath a place of the YAML differential",

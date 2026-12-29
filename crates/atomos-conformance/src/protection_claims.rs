@@ -57,6 +57,7 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): every kind the matrix names is matched to
     // one the derivation makes; both are read, and neither may be empty.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     // The matrix's names are matched to the derivation's: a finding in one
     // file rests on another.

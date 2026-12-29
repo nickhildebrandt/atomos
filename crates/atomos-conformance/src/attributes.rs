@@ -94,6 +94,20 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every suppression of a lint states its reason.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "allow",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "cfg_attr",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "expect",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -246,6 +260,20 @@ pub(crate) const EXPLICIT: Rule = Rule {
     // workspace does not have but for `#[macro_use] extern crate`
     // (macro_use_imports); writing one is no lane's yet.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "macro_use",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "non_exhaustive",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "unreachable",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

@@ -1881,6 +1881,7 @@ mod tests {
             paragraph: "\u{a7}0",
             holds: "every file of crates/ is listed",
             class: Class::Positive,
+            spellings: &[],
             set: Set::Lint,
             reach: Reach::File {
                 kinds: &[],

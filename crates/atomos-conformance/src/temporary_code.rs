@@ -34,6 +34,7 @@ pub(crate) const RULE: Rule = Rule {
             with a file beneath it",
     // Positive (decision 0279): each row is matched to the code it names.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[""],

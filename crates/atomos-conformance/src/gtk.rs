@@ -86,6 +86,10 @@ pub(crate) const RULE: Rule = Rule {
     // A security invariant (measurement 0182): no `unsafe` of a macro's
     // expansion nobody looked at.
     class: Class::Security,
+    spellings: &[crate::Spelling {
+        text: "glib",
+        unreached: Some(crate::classes::LIBRARY),
+    }],
     set: Set::Unsafe,
     reach: Reach::File {
         kinds: &["rs"],

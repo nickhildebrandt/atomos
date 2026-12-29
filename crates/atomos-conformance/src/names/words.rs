@@ -136,10 +136,20 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}5d rules 14 and 15",
     holds: "every identifier is made of words written out, in British English, but the names \
             ci/foreign-words.tsv says another API or a program fixes",
-    // A rule (measurement 0182), with no construction: the positive form
-    // is a dictionary of the words allowed, the queued lane
-    // 01-standardslanguage's. Ported as it is, with the script's findings.
-    class: Class::Positive,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "msg",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "-ize",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! §12, the hardening maxim, as the code holds it: every service atomos
-//! writes carries the baseline, one module writes units, and nothing
-//! switches hardening off.
+//! writes carries the baseline, and one module writes units.
 //!
 //! Units are rendered in Rust by one module (§5a), atomos-modules'
 //! `systemd`, which writes into every unit the baseline the program
 //! manifest's leaf holds in `baseline.rs`'s `const BASELINE` (decision
-//! 0323). So three rules hold it:
+//! 0323), whatever its caller asks for (atomos-modules' test
+//! `nothing_a_caller_can_say_turns_a_baseline_directive_off`). So two rules
+//! hold it, and with them hardening has no switch (§12, "Hardening is not
+//! switchable"): a flag that relaxed it would have to reach a unit, and a
+//! unit is written by the module that writes the baseline into it, or by
+//! no source at all:
 //!
 //! - [`BASELINE`]: the baseline the unit module writes is the table its page,
 //!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
@@ -29,11 +33,6 @@
 //!   claims' breakers, which lay a drop-in over a unit on a machine under
 //!   test for a moment and take it away again (Q-230). Each exception still
 //!   writes a section, or it leaves the list.
-//! - [`SWITCHES`]: no name or string of the product's code is a switch to
-//!   relax hardening -- `disable_hardening`, `skip_hardening` and
-//!   `no_hardening`, as a field, a variable or an environment variable's
-//!   name in any case, and a name ending in `hardening` set to `false` or
-//!   `off` (§12: "Hardening is not switchable").
 //!
 //! The code is read as the build compiles it: its comments and its tests
 //! are no part of it, and a file the rules cannot read is a finding (fail
@@ -53,9 +52,6 @@ const BASELINE_ID: &str = "C-HARDENING-1";
 
 /// The id of [`UNIT_WRITERS`] (decision 0279).
 const UNIT_WRITERS_ID: &str = "C-HARDENING-2";
-
-/// The id of [`SWITCHES`] (decision 0279).
-const SWITCHES_ID: &str = "C-HARDENING-3";
 
 /// The file that holds the baseline the unit module writes into every unit
 /// (decision 0323).
@@ -100,9 +96,6 @@ const SECTIONS: &[&str] = &[
     "Scope",
     "Install",
 ];
-
-/// The names of a switch to relax hardening, in lower case.
-const SWITCH_NAMES: &[&str] = &["disable_hardening", "skip_hardening", "no_hardening"];
 
 /// A directive and its value, and the line that says it.
 type Pair = ((String, String), usize);
@@ -552,83 +545,6 @@ fn names_the_rendering(lexemes: &[Lexeme], index: usize) -> bool {
     ended(&item, renamed)
 }
 
-/// Whether `text` holds a switch's name, in any case.
-fn names_a_switch(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    SWITCH_NAMES.iter().any(|name| lower.contains(name))
-}
-
-/// Whether `text` sets hardening off, in any case: `hardening`, then `:` or
-/// `=`, then `false` or `off`, spaces between.
-fn sets_hardening_off(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.match_indices("hardening").any(|(start, word)| {
-        lower[start + word.len()..]
-            .trim_start()
-            .strip_prefix([':', '='])
-            .map(str::trim_start)
-            .is_some_and(|value| value.starts_with("false") || value.starts_with("off"))
-    })
-}
-
-/// The value `name`, the lexeme at `index` of `lexemes`, is given, where it
-/// ends in `hardening` and is set to `false` or `off`: `name: false`,
-/// `name = off`.
-fn switched_off<'a>(name: &str, lexemes: &'a [Lexeme], index: usize) -> Option<&'a str> {
-    let set = matches!(
-        lexemes.get(index + 1).map(|next| &next.kind),
-        Some(Kind::Punct(':' | '=', false))
-    );
-    match lexemes.get(index + 2).map(|value| &value.kind) {
-        Some(Kind::Name(value))
-            if set
-                && name.to_ascii_lowercase().ends_with("hardening")
-                && (value.eq_ignore_ascii_case("false") || value.eq_ignore_ascii_case("off")) =>
-        {
-            Some(value)
-        }
-        _ => None,
-    }
-}
-
-/// §12: every name and string of the product's code that is a switch to
-/// relax hardening.
-fn switches(tree: &Tree) -> Vec<Finding> {
-    every_production_source(
-        tree,
-        SWITCHES_ID,
-        |_| false,
-        |path, lexemes| {
-            let mut findings = Vec::new();
-            for (index, lexeme) in lexemes.iter().enumerate() {
-                let switch = match &lexeme.kind {
-                    Kind::Name(name) if names_a_switch(name) => format!("{name} is"),
-                    Kind::Text(text) if names_a_switch(text) || sets_hardening_off(text) => {
-                        "a string names".to_owned()
-                    }
-                    Kind::Name(name) => match switched_off(name, lexemes, index) {
-                        Some(value) => format!("{name}, set to {value}, is"),
-                        None => continue,
-                    },
-                    _ => continue,
-                };
-                findings.push(Finding {
-                    path: path.to_owned(),
-                    line: lexeme.line,
-                    column: lexeme.column,
-                    rule: SWITCHES_ID,
-                    message: format!(
-                        "{switch} a switch to relax hardening, which \u{a7}12 allows as no flag, \
-                         field or variable: remove it -- the escape hatch is a low-level module, \
-                         not an option"
-                    ),
-                });
-            }
-            findings
-        },
-    )
-}
-
 /// The unit module's baseline of two directives, and its page's table.
 pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
     (
@@ -656,6 +572,10 @@ pub(crate) const BASELINE: Rule = Rule {
     // Positive (decision 0279): the code's table matched to the page's,
     // both ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "these",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: BASELINE_PLACES,
@@ -763,14 +683,19 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     paragraph: "\u{a7}12 one unit writer",
     holds: "no source writes a unit's section as a string, and none but the unit module renders \
             a unit through atomos-unit-file's typed form, but the three named exceptions",
-    // A construction (decision 0279): the unit module is the one writer,
-    // and this holds every other source to it -- the rule part of a mixed
-    // check (measurement 0182). The typed form of a unit is
-    // atomos-unit-file's (roadmap M3.340), which any crate may link: its
-    // lines and parts may be named anywhere -- a program's manifest hands
-    // the unit module its lines --, its rendering only in the unit module,
-    // which writes every unit through it and no section as a string.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it. The typed form of
+    // a unit is atomos-unit-file's (roadmap M3.340), which any crate may
+    // link: its lines and parts may be named anywhere -- a program's
+    // manifest hands the unit module its lines --, its rendering only in
+    // the unit module, which writes every unit through it and no section
+    // as a string.
+    class: Class::Scan,
+    spellings: &[crate::Spelling {
+        text: "[Unit]",
+        unreached: None,
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
@@ -919,80 +844,9 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     }],
 };
 
-/// §12, hardening that has no switch.
-pub(crate) const SWITCHES: Rule = Rule {
-    id: SWITCHES_ID,
-    paragraph: "\u{a7}12 not switchable",
-    holds: "no flag, field or variable of the product's code switches hardening off",
-    // Security (decision 0279): that no switch loosens hardening is the
-    // property itself (\u{a7}12). It is approximated by the names a switch
-    // is spelled with; its positive form, every schema field classified,
-    // is the queued lane 01-standardsweakenings', which replaces this rule.
-    class: Class::Security,
-    set: Set::Lint,
-    reach: Reach::File {
-        kinds: &["rs"],
-        context: &[],
-    },
-    places: CRATES,
-    check: switches,
-    breakers: &[
-        Case {
-            name: "a field to switch hardening off, after a comment's line",
-            files: &[(
-                "crates/atomos-config/src/lib.rs",
-                "// a line before it\npub struct Service {\n    pub disable_hardening: bool,\n}\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "an environment variable's name in capitals",
-            files: &[(
-                "crates/atomos-engine/src/lib.rs",
-                "const VARIABLE: &str = \"ATOMOS_NO_HARDENING\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a field set off in a struct's literal and in a macro",
-            files: &[(
-                "crates/atomos-alpha/src/lib.rs",
-                "fn f() -> Unit { g!(hardening = off); Unit { hardening: false } }\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a configuration's text that sets it off",
-            files: &[(
-                "crates/atomos-alpha/build.rs",
-                "const YAML: &str = \"service:\\n  Hardening :  Off\\n\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a source that does not parse",
-            files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "hardening on, compared and named in comments and tests",
-        files: &[(
-            "crates/atomos-alpha/src/lib.rs",
-            "// pub disable_hardening: bool\n/// `hardening: false` is no field.\n\
-             fn f(hardening: bool) -> bool { let hardening = true; hardening == false }\n\
-             fn g() -> Unit { Unit { hardening: true, offset: 1 } }\n\
-             const A: &str = \"hardening: on\";\nconst B: &str = \"hardening\";\n\
-             fn h() { x(hardening, false); let y = hardening::off; }\n\
-             #[cfg(test)]\nmod tests { const NO_HARDENING: bool = true; }\n",
-        )],
-        links: &[],
-    }],
-};
-
 #[cfg(test)]
 mod tests {
-    use super::{BASELINE, SWITCHES, UNIT_WRITERS, WRITTEN_AND_SAID, code_spans, written};
+    use super::{BASELINE, UNIT_WRITERS, WRITTEN_AND_SAID, code_spans, written};
     use crate::{Finding, Rule, Tree};
 
     /// What `rule` says of `tree`, each finding as the driver shows it.
@@ -1207,35 +1061,55 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
-    /// A switch is found by its name, in any case, by a string that names
-    /// or sets it, and by a name ending in hardening set off.
+    /// The former rule C-HARDENING-3's breakers -- a field, an environment
+    /// variable's name and a configuration's text that would switch
+    /// hardening off -- each with what such a switch must do to act: write
+    /// a unit without the baseline.
+    const SWITCHED: &[(&str, &str)] = &[
+        (
+            "crates/atomos-config/src/lib.rs",
+            "pub struct Service {\n    pub disable_hardening: bool,\n}\n",
+        ),
+        (
+            "crates/atomos-engine/src/lib.rs",
+            "const VARIABLE: &str = \"ATOMOS_NO_HARDENING\";\n",
+        ),
+        (
+            "crates/atomos-alpha/build.rs",
+            "const YAML: &str = \"service:\\n  Hardening :  Off\\n\";\n",
+        ),
+    ];
+
+    /// Verifies: REQ-CI-56 (decision 0412 point 10: the class held, the
+    /// slip's rule removed). Technique: partition of where a switch to
+    /// relax hardening acts. Oracle: specification (\u{a7}12, "Hardening is
+    /// not switchable"): a name that switches nothing is no fault; a switch
+    /// that acts writes a unit without the baseline, which only a source
+    /// outside the unit module can, and that source is found, whatever its
+    /// switch is called -- the unit module writes the baseline into every
+    /// unit whatever its caller asks (atomos-modules' test
+    /// `nothing_a_caller_can_say_turns_a_baseline_directive_off`).
     #[test]
-    fn each_switch_is_found_by_what_names_or_sets_it() {
+    fn a_switch_to_relax_hardening_is_found_where_it_writes_a_unit() {
+        let mut named = UNIT_WRITERS.passers[0].tree();
+        for (path, text) in SWITCHED {
+            named.insert(*path, *text);
+        }
+        assert_eq!(said(&UNIT_WRITERS, &named), Vec::<String>::new());
+        let mut acting = named.clone();
+        acting.insert(
+            "crates/atomos-config/src/unit.rs",
+            "pub fn unit(service: &Service) -> String {\n    \
+             if service.disable_hardening { \"[Service]\\nExecStart=/a\\n\".to_owned() } \
+             else { String::new() }\n}\n",
+        );
         assert_eq!(
-            said(&SWITCHES, &SWITCHES.breakers[0].tree()),
+            said(&UNIT_WRITERS, &acting),
             [
-                "crates/atomos-config/src/lib.rs:3:9: disable_hardening is a switch to relax \
-                 hardening, which \u{a7}12 allows as no flag, field or variable: remove it -- \
-                 the escape hatch is a low-level module, not an option (C-HARDENING-3, \u{a7}12 not switchable)"
+                "crates/atomos-config/src/unit.rs:2:36: writes a unit's [Service] section itself \
+                 (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
+                 through systemd::condition (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
-        let set: Vec<String> = (SWITCHES.check)(&SWITCHES.breakers[2].tree())
-            .into_iter()
-            .map(|finding| format!("{}: {}", finding.column, finding.message))
-            .collect();
-        assert_eq!(set.len(), 2, "{set:?}");
-        assert!(
-            set[0].starts_with("21: hardening, set to off, is a switch")
-                && set[1].starts_with("46: hardening, set to false, is a switch"),
-            "{set:?}"
-        );
-        for breaker in [1, 3] {
-            let found = (SWITCHES.check)(&SWITCHES.breakers[breaker].tree());
-            assert!(
-                found.len() == 1 && found[0].message.starts_with("a string names a switch"),
-                "{found:?}"
-            );
-        }
     }
 }

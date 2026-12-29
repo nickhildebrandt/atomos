@@ -86,6 +86,7 @@ pub(crate) const RULE: Rule = Rule {
     // one `Read` trait whose every implementer has a fuzz target (0182's
     // row for module_names and parser_names), not built here.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

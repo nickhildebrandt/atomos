@@ -52,6 +52,7 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the list equals files the tree holds, each
     // once.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

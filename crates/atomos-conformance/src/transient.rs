@@ -234,10 +234,14 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}3 transient units",
     holds: "one file starts a transient unit, the Console's host service's shell.rs, by the \
             client's start_transient_unit, and the client alone names the method",
-    // A positive set (decision 0279): the files that start a transient
-    // unit are the one file §3 names, and the client the one that names
-    // the method.
-    class: Class::Positive,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[crate::Spelling {
+        text: "start_transient_unit",
+        unreached: None,
+    }],
     set: Set::Lint,
     // What a file is found for is the file alone, but for the Shell's that
     // names no call: the Shell's file is what every file is judged by.
