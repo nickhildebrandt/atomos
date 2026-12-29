@@ -233,8 +233,11 @@ pub const JOB: &str = "job";
 /// (CONTRIBUTING §6b). What the process exits with. The desktop's fluidity
 /// harness is handed its words before any display is made: it makes the
 /// process's one itself, since how much it says is its command line's to
-/// ask (`--verbose`) -- a second, unused, would hold a ticker awake for the
-/// harness's whole run.
+/// ask (`--verbose`), and a process has one display of its streams.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the entry cargo xtask's program calls makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 pub fn main(arguments: Vec<OsString>) -> ExitCode {
     match harness_words(&arguments) {
         Some(words) => crate::frametrace::main(&words),

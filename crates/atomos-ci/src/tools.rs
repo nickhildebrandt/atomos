@@ -1423,7 +1423,7 @@ mod tests {
             tools[0].install(),
             "rustup target add x86_64-unknown-linux-gnuasan"
         );
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         let lacked = lacking(&tools, &[Stage::Sanitizers], &look());
         assert_eq!(lacked.len(), 1);

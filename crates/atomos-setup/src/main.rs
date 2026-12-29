@@ -91,6 +91,10 @@ enum Error {
     },
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
@@ -368,7 +372,7 @@ mod tests {
         installed(
             root,
             (named, atomos_hardware::cpuid::Processor::default()),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
     }
 

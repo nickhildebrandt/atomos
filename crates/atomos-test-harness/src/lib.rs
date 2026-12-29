@@ -45,6 +45,7 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Instant;
 
 use atomos_arguments::Environment;
+use atomos_output::Output;
 
 use arguments::{Ignored, NAME, PROGRAM, Reading, read_words};
 use report::{Outcome, Report};
@@ -179,25 +180,27 @@ pub enum Threads {
 
 impl Arguments {
     /// What this process's command line asks of a run. Where it asks the
-    /// help or the version, that is said on standard output; where it is
-    /// refused, GNU's report is said on standard error.
+    /// help or the version, that is answered through the process's display,
+    /// which `shown` makes then and only then -- a run's is made by its
+    /// caller once its tests are in hand ([`main`]); where it is refused,
+    /// GNU's report is said on standard error.
     ///
     /// # Errors
     ///
     /// The status the program exits with once the help, the version or
     /// the refusal is said: 0, or the usage status 2.
-    pub fn of_process() -> Result<Self, ExitCode> {
+    pub fn of_process(shown: impl FnOnce() -> Output) -> Result<Self, ExitCode> {
         let mut words = std::env::args_os();
         let called = words.next().unwrap_or_else(|| OsString::from(NAME));
         let words: Vec<OsString> = words.collect();
         match read_words(&words, &Environment::of_process(&PROGRAM)) {
             Ok(Reading::Run(arguments)) => Ok(arguments),
             Ok(Reading::Help(text)) => {
-                atomos_output::answer(&text);
+                shown().answer(&text);
                 Err(ExitCode::SUCCESS)
             }
             Ok(Reading::Version) => {
-                atomos_output::say!("{}", atomos_version::Identity::of(NAME));
+                shown().answer(&format!("{}\n", atomos_version::Identity::of(NAME)));
                 Err(ExitCode::SUCCESS)
             }
             Err(refused) => {
@@ -225,26 +228,41 @@ fn refuse(report: &[u8]) {
 /// Runs a test program: reads its command line ([`Arguments::of_process`]),
 /// hands what it asks to `trials`, which gives the tests -- a target that
 /// prepares the machine first does not where only a list is asked
-/// ([`Arguments::lists`]) -- and runs them as asked, on `threads`.
+/// ([`Arguments::lists`]) -- and runs them as asked, on `threads`. The
+/// entry every target's `main` calls, it makes the process's one display
+/// (CONTRIBUTING §6b): for the help or the version, or once `trials` has
+/// returned, so that `trials` runs on the one thread there is -- a
+/// namespace entered there needs it (`unshare(2)` refuses a user namespace
+/// to a process of more than one), and a display may start a thread.
 ///
 /// The status to exit with: the run's ([`Conclusion::exit_code`]), or the
 /// help's, the version's or the refusal's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the entry every test program's main calls makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 pub fn main(threads: Threads, trials: impl FnOnce(&Arguments) -> Vec<Trial>) -> ExitCode {
-    match Arguments::of_process() {
+    match Arguments::of_process(|| Output::new(false)) {
         Ok(arguments) => {
             let trials = trials(&arguments);
-            run(&arguments, threads, trials).exit_code()
+            run(&arguments, threads, trials, &Output::new(false)).exit_code()
         }
         Err(status) => status,
     }
 }
 
-/// Runs `trials` as `arguments` ask, on `threads`, and says the run on
-/// standard output, coloured by atomos's one colour policy; or, where the
-/// arguments ask a list, says the list and runs none.
+/// Runs `trials` as `arguments` ask, on `threads`, and answers the run
+/// through `output`, the process's display, coloured by atomos's one colour
+/// policy; or, where the arguments ask a list, answers the list and runs
+/// none.
 #[must_use]
-pub fn run(arguments: &Arguments, threads: Threads, trials: Vec<Trial>) -> Conclusion {
-    let mut out = |piece: &str| atomos_output::answer(piece);
+pub fn run(
+    arguments: &Arguments,
+    threads: Threads,
+    trials: Vec<Trial>,
+    output: &Output,
+) -> Conclusion {
+    let mut out = |piece: &str| output.answer(piece);
     run_into(
         arguments,
         threads,
