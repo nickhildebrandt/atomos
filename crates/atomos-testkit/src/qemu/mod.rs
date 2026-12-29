@@ -35,6 +35,8 @@ mod claims;
 
 mod monitors;
 
+mod appended;
+
 mod power_cut;
 
 mod said;
@@ -495,7 +497,7 @@ pub const JOURNAL: &str = "journal.export";
 #[must_use]
 pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Machine {
     let mut journalled = described.clone();
-    for (name, file) in [(JOURNAL_PORT, JOURNAL), (TRANSCRIPT_PORT, TRANSCRIPT)] {
+    for (name, file) in appended::APPENDED {
         if journalled.port(name).is_none() {
             journalled.ports.push(Port {
                 name: name.to_owned(),
@@ -504,21 +506,6 @@ pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Ma
         }
     }
     journalled
-}
-
-/// The file the transcript of the machine `described` is written into:
-/// its port's ([`TRANSCRIPT_PORT`]) where its end is a file, as
-/// [`journalled`] gives it one; else where none is written, in its
-/// directory.
-fn transcript_of(described: &machine::Machine) -> PathBuf {
-    described
-        .ports
-        .iter()
-        .find_map(|port| match &port.end {
-            End::File(file) if port.name == TRANSCRIPT_PORT => Some(file.clone()),
-            End::File(_) | End::Socket(_) => None,
-        })
-        .unwrap_or_else(|| described.directory.join(TRANSCRIPT))
 }
 
 /// The claims a test knows fail where it boots the machine, each an id or
@@ -602,8 +589,12 @@ pub struct Machine {
     /// types goes down, and the line to its daemon, where it is asked
     /// again, each connected the first time it is used.
     launched: Launched,
-    /// Its daemon's transcript: what the daemon's lines are read from.
-    transcript: said::Written,
+    /// Its journal, as it is handed out ([`JOURNAL_PORT`]): what its
+    /// stops are judged by.
+    journal: appended::Appended,
+    /// Its daemon's transcript ([`TRANSCRIPT_PORT`]): what the daemon's
+    /// lines are read from.
+    transcript: appended::Appended,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
@@ -624,8 +615,6 @@ pub struct Machine {
     /// The refusals the test may provoke and need not ([`Self::excusing`]):
     /// each excused where it came.
     excused: Vec<atomos_test_world::refusal::Provoked>,
-    /// The file its journal leaves it into ([`JOURNAL`], in its workspace).
-    journal: PathBuf,
 }
 
 impl Machine {
@@ -671,9 +660,10 @@ impl Machine {
             }
         }
         let started = journalled(&crate::measured::shared(described), workspace);
-        // Read from where the file ends now: an earlier machine of the
-        // workspace's records are not this one's.
-        let transcript = said::Written::from_now(&transcript_of(&started));
+        // Each read from where its file ends now: an earlier machine of the
+        // workspace's are not this one's.
+        let journal = appended::Appended::port(&started, JOURNAL_PORT);
+        let transcript = appended::Appended::port(&started, TRANSCRIPT_PORT);
         let prepared = prepared(&started);
         // Its monitors' bus, served before QEMU joins it -- and before its
         // TPM starts, which only the machine made of them stops.
@@ -695,6 +685,7 @@ impl Machine {
         let mut started = Self {
             monitors,
             launched,
+            journal,
             transcript,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
             picture: workspace.join("screen.ppm"),
@@ -702,7 +693,6 @@ impl Machine {
             records: Records::Console,
             provoked: None,
             excused: Vec::new(),
-            journal: workspace.join(JOURNAL),
         };
         // Held until its monitors are told (`Machine::arguments`).
         started.given_its_monitors(described);
@@ -1041,7 +1031,7 @@ impl Machine {
         if let Some(breach) = verdict::breach(*expected, &console) {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
-        Said::new(console, self.transcript.read(ended))
+        Said::new(console, said::read(&self.transcript, ended))
     }
 
     /// What its test daemon has said so far, as its transcript holds it
@@ -1052,7 +1042,7 @@ impl Machine {
     /// As [`Self::said`].
     #[must_use]
     pub fn transcript(&self) -> Transcript {
-        self.transcript.read(self.ended())
+        said::read(&self.transcript, self.ended())
     }
 
     /// Whether QEMU has ended -- reaped the first time it is seen ended,
@@ -1069,6 +1059,26 @@ impl Machine {
     pub fn said_on_its_own_line(&self) -> String {
         String::from_utf8_lossy(&std::fs::read(self.launched.own_line()).unwrap_or_default())
             .into_owned()
+    }
+
+    /// The journal it handed out up to now, in journald's export format,
+    /// every start's entries in the order written (docs/boot/testd.md,
+    /// "Its journal, as it is written"): what [`crate::stops`] judges its
+    /// stops by. Empty where its port's end is no file or nothing was
+    /// written yet.
+    #[must_use]
+    pub fn journal(&self) -> Vec<u8> {
+        self.journal.whole()
+    }
+
+    /// Its own part of [`Machine::journal`]: what it handed out itself, from
+    /// where the workspace's file ended as it started, every start's
+    /// entries since -- what its own console is held against
+    /// ([`crate::stops::every_stop_handed_over`],
+    /// [`crate::stops::last_start`]).
+    #[must_use]
+    pub fn own_journal(&self) -> Vec<u8> {
+        self.journal.own()
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
@@ -1514,7 +1524,7 @@ impl Drop for Machine {
             && let Err(error) = judged_provoking(
                 self.records,
                 whole_lines(&self.launched.said()),
-                &self.journal,
+                self.journal.file.as_deref(),
                 (self.provoked, &self.excused),
             )
         {

@@ -277,7 +277,7 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
     );
     let closed = journal_awaited(seated, &named_alike, CLOSED_UNREAD);
     assert!(closed.contains(CLOSED_UNREAD), "{closed}");
-    nothing_failed_to_start(&plain(&seated.machine.said()));
+    nothing_failed_to_start(&plain(&seated.machine.said()), &seated.machine);
 }
 
 /// The compositor killed: started again, and the login screen, whose

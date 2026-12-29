@@ -86,7 +86,8 @@ pub use drop_ins::{
     Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, DaemonUser,
     Failed, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change,
     condition, enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
-    importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
+    importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place,
+    stopped_with_the_machine, stopping_with_the_machine, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};

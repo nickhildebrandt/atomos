@@ -120,7 +120,7 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // The daemon's side of its line: asked, it answers a round -- while
     // QEMU runs, as a machine is asked.
     let theirs = daemon_line(&machine);
-    let transcript = machine.transcript.file.clone();
+    let transcript = transcript_file(&machine);
     let daemon = std::thread::spawn(move || {
         let mut asked = String::new();
         std::io::BufReader::new(theirs)
@@ -532,6 +532,16 @@ fn nothing_reserved() -> atomos_qemu::reservation::Reservation {
     Reservation::taken((0, Beside::Held), None, None).expect("nothing asked")
 }
 
+/// The file `machine`'s transcript port ends in, which every machine of
+/// these tests has.
+fn transcript_file(machine: &Machine) -> std::path::PathBuf {
+    machine
+        .transcript
+        .file
+        .clone()
+        .expect("its transcript's file")
+}
+
 /// A machine whose QEMU is `guest`, that said `said` on its console -- and
 /// in its daemon's transcript each daemon's line of it, from its `TESTD `
 /// on: the last one, where it has not ended, a record begun.
@@ -569,8 +579,8 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
     Machine {
         monitors: None,
         launched,
-        transcript: super::said::Written {
-            file: transcript,
+        transcript: super::appended::Appended {
+            file: Some(transcript),
             from: 0,
         },
         secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
@@ -579,10 +589,13 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
             atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
             nothing_reserved(),
         ),
+        journal: super::appended::Appended {
+            file: Some(workspace.join("journal.export")),
+            from: 0,
+        },
         records: crate::qemu::Records::Console,
         provoked: None,
         excused: Vec::new(),
-        journal: workspace.join(crate::qemu::JOURNAL),
     }
 }
 
@@ -1643,25 +1656,6 @@ fn a_machine_of_the_harness_has_a_screen_and_is_read_on_the_harness_s_line() {
     assert_eq!(screen.memory, machine.memory);
 }
 
-/// The daemon's transcript is read from the file its port ends in, and
-/// where a machine is described without one, from where none is written.
-#[test]
-fn a_machine_s_transcript_is_read_where_its_port_writes_it() {
-    let at = std::path::Path::new("/run/test");
-    let named = machine::Machine {
-        ports: vec![asked(at)],
-        ..described(at)
-    };
-    assert_eq!(
-        super::transcript_of(&journalled(&named, at)),
-        at.join("transcript")
-    );
-    assert_eq!(
-        super::transcript_of(&named),
-        named.directory.join("transcript")
-    );
-}
-
 #[test]
 fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once() {
     let at = std::path::Path::new("/run/test");
@@ -2475,7 +2469,7 @@ mod told {
             &format!("{}TESTD full old\n", super::kernel_started("enabled")),
         );
         let daemon = super::daemon_line(&machine);
-        let transcript = machine.transcript.file.clone();
+        let transcript = super::transcript_file(&machine);
         // The daemon: reads what it is told, then says its answer in its
         // transcript after what was said before.
         let answering = std::thread::spawn(move || {
@@ -2534,7 +2528,7 @@ mod told {
             ),
         );
         let daemon = super::daemon_line(&machine);
-        let transcript = machine.transcript.file.clone();
+        let transcript = super::transcript_file(&machine);
         // The daemon: answers each of the three lines it is told in its
         // transcript, after what was said before.
         let answering = std::thread::spawn(move || {
@@ -2576,7 +2570,7 @@ mod told {
             ),
         );
         let daemon = super::daemon_line(&machine);
-        let transcript = machine.transcript.file.clone();
+        let transcript = super::transcript_file(&machine);
         let answering = std::thread::spawn(move || {
             let mut heard = String::new();
             std::io::BufReader::new(daemon)
@@ -2727,8 +2721,12 @@ mod quitting {
         let machine = Machine {
             monitors: None,
             launched,
-            transcript: crate::qemu::said::Written {
-                file: directory.path().join(crate::qemu::TRANSCRIPT),
+            transcript: crate::qemu::appended::Appended {
+                file: Some(directory.path().join(crate::qemu::TRANSCRIPT)),
+                from: 0,
+            },
+            journal: crate::qemu::appended::Appended {
+                file: None,
                 from: 0,
             },
             // A machine started on firmware without Secure Boot.
@@ -2737,7 +2735,6 @@ mod quitting {
             records: crate::qemu::Records::Console,
             provoked: None,
             excused: Vec::new(),
-            journal: directory.path().join(crate::qemu::JOURNAL),
             _held: (
                 Directory::open(directory.path()).expect("its directory"),
                 super::nothing_reserved(),
@@ -2802,7 +2799,7 @@ mod answers {
             ),
         );
         let daemon = super::daemon_line(&machine);
-        let transcript = machine.transcript.file.clone();
+        let transcript = super::transcript_file(&machine);
         let answering = std::thread::spawn(move || {
             let mut heard = String::new();
             std::io::BufReader::new(daemon)
@@ -2837,7 +2834,7 @@ mod answers {
             &format!("{}TESTD mended a:b\n", super::kernel_started("enabled")),
         );
         let daemon = super::daemon_line(&machine);
-        let transcript = machine.transcript.file.clone();
+        let transcript = super::transcript_file(&machine);
         let answering = std::thread::spawn(move || {
             let mut reading = std::io::BufReader::new(daemon);
             let mut heard = Vec::new();
