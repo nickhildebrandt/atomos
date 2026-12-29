@@ -220,7 +220,7 @@ fn a_refusal_is_said_to_the_journal() {
     // the D-Bus error's name, the text logind gave withheld as every
     // error of GLib's is (CONTRIBUTING §12d).
     let entries = said.entries();
-    assert_eq!(said.said(), [GREETER_POWER_ACTION_REFUSED.name]);
+    assert_eq!(said.said(), [GREETER_POWER_ACTION_REFUSED.id]);
     assert_eq!(entries[0].priority, Priority::Error);
     assert!(
         entries[0].text.contains("power-off")

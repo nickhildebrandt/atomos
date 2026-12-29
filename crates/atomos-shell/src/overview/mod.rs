@@ -36,7 +36,6 @@ use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
 use atomos_journal::field::Field;
-use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
 use atomos_shell_model::desktop::Area;
 use atomos_shell_model::overview;
 use atomos_shell_model::search::DefaultResult;
@@ -384,9 +383,9 @@ impl Overview {
                     }
                     return;
                 };
-                atomos_journal::say(
+                crate::journal::app_not_started(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_APP_NOT_STARTED,
                     format_args!(
                         "the app {} could not be launched: {}",
                         item.id(),

@@ -21,8 +21,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
-use atomos_journal::Priority;
-use atomos_journal::message::pools::{POOL_RECORD_PLACE_LAID, POOL_RECORD_PLACE_REFUSED};
 
 use super::Told;
 
@@ -88,8 +86,8 @@ pub fn laid(journals: &Path, machine_id: &Path, to: Option<&Path>) -> Told {
         Ok(found) => Some(found.file_type()),
         Err(why) if why.kind() == ErrorKind::NotFound => None,
         Err(why) => {
-            told.fail(
-                &POOL_RECORD_PLACE_REFUSED,
+            crate::journal::record_place_refused(
+                &mut told,
                 format!(
                     "the diagnostic record's place {shown} could not be read: {}",
                     said(&why)
@@ -104,8 +102,8 @@ pub fn laid(journals: &Path, machine_id: &Path, to: Option<&Path>) -> Told {
         } else {
             "a file"
         };
-        told.fail(
-            &POOL_RECORD_PLACE_REFUSED,
+        crate::journal::record_place_refused(
+            &mut told,
             format!(
                 "the diagnostic record's place {shown} is {what}, not a link: it is left as it \
                  is, never removed or written over -- what journald kept there is read with \
@@ -124,16 +122,15 @@ pub fn laid(journals: &Path, machine_id: &Path, to: Option<&Path>) -> Told {
         (Some(to), true) if named.as_deref() == Some(to) => {}
         (Some(to), linked) => linked_to(&place, (to, linked, named.as_deref()), &shown, &mut told),
         (None, true) => match std::fs::remove_file(&place) {
-            Ok(()) => told.say(
-                Priority::Info,
-                &POOL_RECORD_PLACE_LAID,
+            Ok(()) => crate::journal::record_place_laid(
+                &mut told,
                 format!(
                     "the diagnostic record's place {shown} taken away: the image raises no \
                      detail"
                 ),
             ),
-            Err(why) => told.fail(
-                &POOL_RECORD_PLACE_REFUSED,
+            Err(why) => crate::journal::record_place_refused(
+                &mut told,
                 format!(
                     "the diagnostic record's place {shown} could not be taken away: {}",
                     said(&why)
@@ -157,8 +154,8 @@ fn named(journals: &Path, machine_id: &Path, told: &mut Told) -> Option<PathBuf>
     let written = match std::fs::read_to_string(machine_id) {
         Ok(written) => written,
         Err(why) => {
-            told.fail(
-                &POOL_RECORD_PLACE_REFUSED,
+            crate::journal::record_place_refused(
+                told,
                 refused(format!(
                     "the machine's ID could not be read from {}: {}",
                     machine_id.display(),
@@ -170,8 +167,8 @@ fn named(journals: &Path, machine_id: &Path, told: &mut Told) -> Option<PathBuf>
     };
     let place = place(journals, &written);
     if place.is_none() {
-        told.fail(
-            &POOL_RECORD_PLACE_REFUSED,
+        crate::journal::record_place_refused(
+            told,
             refused(format!("{} holds no machine's ID", machine_id.display())),
         );
     }
@@ -203,13 +200,12 @@ fn linked_to(
     }
     .and_then(|()| std::os::unix::fs::symlink(to, place));
     match made {
-        Ok(()) => told.say(
-            Priority::Info,
-            &POOL_RECORD_PLACE_LAID,
+        Ok(()) => crate::journal::record_place_laid(
+            told,
             format!("the diagnostic record's place {shown} {done}"),
         ),
-        Err(why) => told.fail(
-            &POOL_RECORD_PLACE_REFUSED,
+        Err(why) => crate::journal::record_place_refused(
+            told,
             format!(
                 "the diagnostic record's place {shown} could not be linked to {}: {}",
                 to.display(),

@@ -34,8 +34,6 @@ use atomos_clocks_model::clock_face;
 use atomos_clocks_model::search::{self, Asking};
 use atomos_clocks_model::world;
 use atomos_journal::Priority;
-use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
-use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_places::Place;
 use atomos_shell_interface::search::{
     self as interface, Activate, Answer, Call, Initial, Subsearch,
@@ -91,12 +89,13 @@ impl Times {
             made.get_or_init(|| {
                 let clock = Clock::system(locale::words());
                 let made = clock.as_ref().ok().cloned();
-                atomos_desktop_kit::journal::failed_if(
-                    &clock,
-                    Priority::Error,
-                    &CLOCKS_KERNEL_CLOCK_REFUSED,
-                    UNSTARTED,
-                );
+                if let Err(error) = &clock {
+                    crate::journal::kernel_clock_refused(
+                        &mut atomos_journal::Process,
+                        Priority::Error,
+                        format_args!("{UNSTARTED}: {}", atomos_desktop_kit::journal::said(error)),
+                    );
+                }
                 made
             })
             .clone()
@@ -123,9 +122,8 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, path, application, times)
         .inspect_err(|error| {
-            atomos_journal::say(
-                Priority::Error,
-                &APP_SEARCH_PROVIDER_NOT_SERVED,
+            atomos_journal::desktop::search_provider_not_served(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the search provider could not be served: {}",
                     atomos_desktop_kit::journal::said(error)

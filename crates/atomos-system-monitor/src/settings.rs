@@ -15,8 +15,7 @@
 //! to write -- a key the system's administrator locked -- keeps its value
 //! and is said in the journal ([`kept`]).
 
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("SystemMonitor");
@@ -91,9 +90,8 @@ pub mod table {
 /// system's administrator locked, which keeps its value.
 pub fn kept(result: Result<(), glib::BoolError>, journal: &mut dyn Journal) {
     if let Err(error) = result {
-        journal.say(
-            Priority::Warning,
-            &APP_SETTING_NOT_WRITTEN,
+        atomos_journal::desktop::setting_not_written(
+            journal,
             format_args!(
                 "a setting is not kept: {}",
                 atomos_desktop_kit::journal::said(&error)
@@ -126,7 +124,7 @@ mod tests {
             )),
             &mut journal,
         );
-        assert_eq!(journal.said(), [APP_SETTING_NOT_WRITTEN.name]);
+        assert_eq!(journal.said(), [APP_SETTING_NOT_WRITTEN.id]);
         assert_eq!(journal.entries[0].priority, Priority::Warning);
         assert!(
             journal.entries[0].text.ends_with("the key is locked"),

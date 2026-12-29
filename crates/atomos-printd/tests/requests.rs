@@ -15,8 +15,8 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_ipp::message::{Attribute, Message, Tag, Value, Version};
-use atomos_journal::message::Message as Said;
 use atomos_journal::message::printd::{
     PRINT_DIRECTORY_UNREAD, PRINT_DOCUMENT_NOT_REMOVED, PRINT_REQUEST_FAILED, PRINTERS_NOT_BROWSED,
 };
@@ -35,7 +35,7 @@ use common::{
 
 /// The texts of the entries of `message` that `said` holds, each asserted
 /// said at `priority`.
-fn texts(said: &Recording, message: &Said, priority: Priority) -> Vec<String> {
+fn texts(said: &Recording, message: &Catalogued, priority: Priority) -> Vec<String> {
     said.of(message)
         .into_iter()
         .map(|entry| {

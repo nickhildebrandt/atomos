@@ -50,6 +50,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages a test awaits in the
+# program's journal (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # A clock only a test moves, which an exchange's deadline is reckoned on
 # (§5d rule 45).
 atomos-monotonic = { workspace = true }

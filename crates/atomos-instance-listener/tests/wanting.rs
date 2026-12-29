@@ -64,7 +64,7 @@ fn said_so_far(
         .map(|entry| {
             (
                 entry.priority,
-                entry.message.map_or("-", |message| message.name),
+                entry.message.map_or("-", |message| message.id),
             )
         })
         .collect()
@@ -104,7 +104,7 @@ fn a_connection_the_process_has_no_descriptor_to_serve_pauses_the_socket() {
     assert!(closed_unanswered(before));
     assert_eq!(
         said_so_far(&said, &mut heard),
-        [(Priority::Error, CONNECTION_NOT_ACCEPTED.name)]
+        [(Priority::Error, CONNECTION_NOT_ACCEPTED.id)]
     );
     let first = &heard[0].text;
     assert!(
@@ -148,9 +148,9 @@ fn a_connection_the_process_has_no_descriptor_to_serve_pauses_the_socket() {
     assert_eq!(
         said_so_far(&said, &mut heard),
         [
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
         ],
         "accepted within its pause"
     );
@@ -159,7 +159,7 @@ fn a_connection_the_process_has_no_descriptor_to_serve_pauses_the_socket() {
     let bound = Instant::now() + Timeout::Answer.duration();
     while !said_so_far(&said, &mut heard)
         .iter()
-        .any(|(_, name)| *name == INSTANCE_CONNECTION_REFUSED.name)
+        .any(|(_, name)| *name == INSTANCE_CONNECTION_REFUSED.id)
     {
         assert!(Instant::now() < bound, "{heard:?}");
         turn(&mut listening);
@@ -167,11 +167,11 @@ fn a_connection_the_process_has_no_descriptor_to_serve_pauses_the_socket() {
     assert_eq!(
         said_so_far(&said, &mut heard),
         [
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
-            (Priority::Info, ACCEPTING_AGAIN.name),
-            (Priority::Warning, INSTANCE_CONNECTION_REFUSED.name),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.id),
+            (Priority::Info, ACCEPTING_AGAIN.id),
+            (Priority::Warning, INSTANCE_CONNECTION_REFUSED.id),
         ]
     );
     assert!(

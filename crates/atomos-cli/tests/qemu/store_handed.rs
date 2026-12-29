@@ -26,7 +26,6 @@
 
 use std::path::Path;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
     LOGIN_STORE_KEY_RESEALED,
@@ -242,7 +241,7 @@ fn store_cursor(seated: &Seated) -> String {
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn store_said(seated: &Seated, after: &str, message: &Message) -> String {
+fn store_said(seated: &Seated, after: &str, message: &atomos_catalogue::Entry) -> String {
     let seconds = Timeout::Answer.duration().as_secs();
     let line = seated.as_root(&format!(
         "coproc journal {{ exec journalctl -b -q --no-pager -o cat -f --after-cursor='{after}' \
@@ -250,9 +249,9 @@ fn store_said(seated: &Seated, after: &str, message: &Message) -> String {
          timeout {seconds} head -n 1 <&\"${{journal[0]}}\"; found=$?\n\
          kill \"$journal_PID\"\n\
          exit $found",
-        id = message.id()
+        id = atomos_journal::message::id(message)
     ));
-    println!("READ store-handed: {}\n{line}", message.name);
+    println!("READ store-handed: {}\n{line}", message.id);
     line
 }
 

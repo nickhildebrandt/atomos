@@ -4,15 +4,16 @@
 //! program that verifies a TLS peer says once of the machine's revocation
 //! list it judges by, through `atomos_revocation`'s source.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The program judges chains of the public web by no list at all.
-    REVOCATION_LIST_MISSING = Message {
-        id: 0xb2f9_26a5_6ea3_49d3_ab2e_3fde_baf8_baa8,
-        name: "revocation-list-missing",
-        subject: "No revocation list: certificates of the public web are taken unchecked",
+    REVOCATION_LIST_MISSING = {
+        id: "revocation-list-missing",
+        message_id: 0xb2f9_26a5_6ea3_49d3_ab2e_3fde_baf8_baa8,
+        kind: Operational,
+        category: Security,
+        title: "No revocation list: certificates of the public web are taken unchecked",
         explanation: "The program met a certificate of the public web and found no \
                       revocation list to ask it of -- neither the machine's, which its \
                       fetcher writes, nor the one the image carries (decision 0415 item \
@@ -30,10 +31,12 @@ messages! {
     };
 
     /// The program judges chains of the public web by a late list.
-    REVOCATION_LIST_LATE = Message {
-        id: 0xa4cc_74a7_5967_4670_930a_deca_02d6_ac7c,
-        name: "revocation-list-late",
-        subject: "The revocation list is late: revocations since it are not known",
+    REVOCATION_LIST_LATE = {
+        id: "revocation-list-late",
+        message_id: 0xa4cc_74a7_5967_4670_930a_deca_02d6_ac7c,
+        kind: Operational,
+        category: Security,
+        title: "The revocation list is late: revocations since it are not known",
         explanation: "The revocation list the program judges certificates of the public \
                       web by was signed by Mozilla more than 36 hours ago: three of its \
                       publications missed (decision 0415 item 7). It is still used -- what \
@@ -50,10 +53,12 @@ messages! {
 
     /// The program's list could not be read where it lies after its
     /// opening.
-    REVOCATION_LIST_UNREADABLE = Message {
-        id: 0x2bc3_5b70_9fa9_4983_9071_5fca_0eb0_5b79,
-        name: "revocation-list-unreadable",
-        subject: "Revocation list unreadable: certificates of the public web taken unchecked",
+    REVOCATION_LIST_UNREADABLE = {
+        id: "revocation-list-unreadable",
+        message_id: 0x2bc3_5b70_9fa9_4983_9071_5fca_0eb0_5b79,
+        kind: Operational,
+        category: Security,
+        title: "Revocation list unreadable: certificates of the public web taken unchecked",
         explanation: "The program keeps the revocation list's file open from its reading \
                       on and reads it in pieces, by position, for as long as it runs \
                       (decision 0415 item 5). A read of it failed, or the file changed in \
@@ -74,10 +79,12 @@ messages! {
     };
 
     /// A part of the revocation check did not read at a renewal.
-    REVOCATION_PART_UNREAD = Message {
-        id: 0xe773_319e_4175_4a01_a437_3f44_d197_511b,
-        name: "revocation-part-unread",
-        subject: "A part of the revocation check did not read: the last that read answers",
+    REVOCATION_PART_UNREAD = {
+        id: "revocation-part-unread",
+        message_id: 0xe773_319e_4175_4a01_a437_3f44_d197_511b,
+        kind: Operational,
+        category: Security,
+        title: "A part of the revocation check did not read: the last that read answers",
         explanation: "The program reads the machine's revocation list, the register's \
                       table of standing and the project's root again at each change of \
                       their directories (decision 0415 items 5 and 6). One of them did not \
@@ -95,10 +102,12 @@ messages! {
     };
 
     /// The source's renewal ended: no newer part is taken.
-    REVOCATION_SOURCE_ENDED = Message {
-        id: 0xb027_6a67_2525_45b3_bab1_89d4_c576_3502,
-        name: "revocation-source-ended",
-        subject: "The revocation source stopped renewing: newer lists are not taken",
+    REVOCATION_SOURCE_ENDED = {
+        id: "revocation-source-ended",
+        message_id: 0xb027_6a67_2525_45b3_bab1_89d4_c576_3502,
+        kind: Operational,
+        category: Security,
+        title: "The revocation source stopped renewing: newer lists are not taken",
         explanation: "The program's revocation source waits on the directories of the \
                       revocation list and the register's table to take each new one \
                       (decision 0415 item 5). Its wait ended -- the kernel gave no inotify \
@@ -112,10 +121,12 @@ messages! {
     };
 
     /// The program judges by a current list again.
-    REVOCATION_LIST_CURRENT = Message {
-        id: 0xbce6_3bde_e013_4f43_a4b0_6ae0_db9c_ef17,
-        name: "revocation-list-current",
-        subject: "The revocation list is current again",
+    REVOCATION_LIST_CURRENT = {
+        id: "revocation-list-current",
+        message_id: 0xbce6_3bde_e013_4f43_a4b0_6ae0_db9c_ef17,
+        kind: Information,
+        category: Build,
+        title: "The revocation list is current again",
         explanation: "The program, which had said its revocation list missing, late or \
                       unreadable, judges certificates of the public web by a list signed \
                       within the last 36 hours again (decision 0415 item 7). It ends what \
