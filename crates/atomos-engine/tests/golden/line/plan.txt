@@ -1,8 +1,10 @@
-the toolchain (critical path 2)
+the toolchain (critical path 3)
+gmp (critical path 2), after the toolchain
+mpfr (critical path 2), after the toolchain
+openssl (critical path 2), after the toolchain
 brotli (critical path 1), after the toolchain
 curl (critical path 1), after the toolchain
 expat (critical path 1), after the toolchain
-gmp (critical path 1), after the toolchain
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain
@@ -17,12 +19,14 @@ libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-mpfr (critical path 1), after the toolchain
 ncurses (critical path 1), after the toolchain
-openssl (critical path 1), after the toolchain
 pcre2 (critical path 1), after the toolchain
 systemd (critical path 1), after the toolchain
 util-linux-libraries (critical path 1), after the toolchain
 xz (critical path 1), after the toolchain
 zlib-rs (critical path 1), after the toolchain
 zstd (critical path 1), after the toolchain
+the proof of clang (critical path 1), after the toolchain
+the proof of glibc (critical path 1), after the toolchain
+the proof of mpfr (critical path 1), after the toolchain, gmp, mpfr
+the proof of openssl (critical path 1), after the toolchain, openssl
