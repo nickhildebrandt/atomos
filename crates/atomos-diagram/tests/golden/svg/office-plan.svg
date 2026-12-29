@@ -1,0 +1,436 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="diagram" id="plan" width="1088" height="1101.3" viewBox="0 0 1088 1101.3">
+<a xlink:href="#site-berlin">
+<g class="cluster" id="plan-site-berlin">
+<rect x="8" y="89.5" width="1056" height="721.6" rx="8"/>
+<text class="heading" x="126.2" y="109.3">Berlin (head office) · Serverraum 0.12</text>
+</g>
+</a>
+<a xlink:href="#site-potsdam">
+<g class="cluster" id="plan-site-potsdam">
+<rect x="8" y="899.2" width="439.6" height="194.1" rx="8"/>
+<text class="heading" x="87.2" y="919">Potsdam (branch) · Technikschrank Flur 1</text>
+</g>
+</a>
+<a xlink:href="#network-wan-fibre">
+<g class="bus external" id="plan-network-wan-fibre">
+<path d="M114.2 170.2 L911.4 170.2"/>
+<text class="title code" x="138.2" y="149.1">wan-fibre</text>
+<text class="label" x="211.2" y="149.1">Fibre line (PPPoE)</text>
+<text class="label" x="138.2" y="162.8">provider line 1, 1000/500 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-wan-lte">
+<g class="bus external" id="plan-network-wan-lte">
+<path d="M114.2 213.3 L911.4 213.3"/>
+<text class="title code" x="138.2" y="192.2">wan-lte</text>
+<text class="label" x="196.8" y="192.2">LTE backup line</text>
+<text class="label" x="138.2" y="205.9">provider line 2, 150/50 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-staff">
+<g class="bus" id="plan-network-staff">
+<path d="M114.2 277.4 L911.4 277.4"/>
+<text class="title code" x="138.2" y="256.1">staff</text>
+<text class="label code" x="182.4" y="256.1">VLAN 10</text>
+<text class="label code" x="138.2" y="269">10.10.10.0/24 · fd4e:1a2b:3c4d:10::/64</text>
+</g>
+</a>
+<a xlink:href="#network-staff">
+<g class="bus" id="plan-wrap-staff-1">
+<path d="M126.2 277.4 L126.2 345.5 L316.6 345.5"/>
+</g>
+</a>
+<a xlink:href="#network-servers">
+<g class="bus" id="plan-network-servers">
+<path d="M114.2 444.9 L911.4 444.9"/>
+<text class="title code" x="138.2" y="423.6">servers</text>
+<text class="label code" x="196.8" y="423.6">VLAN 20</text>
+<text class="label code" x="138.2" y="436.5">10.10.20.0/24 · fd4e:1a2b:3c4d:20::/64</text>
+</g>
+</a>
+<a xlink:href="#network-servers">
+<g class="bus" id="plan-wrap-servers-1">
+<path d="M126.2 444.9 L126.2 513 L604.6 513"/>
+</g>
+</a>
+<a xlink:href="#network-management">
+<g class="bus" id="plan-network-management">
+<path d="M114.2 642.4 L911.4 642.4"/>
+<text class="title code" x="138.2" y="621.1">management</text>
+<text class="label code" x="218.4" y="621.1">VLAN 99</text>
+<text class="label code" x="138.2" y="634">10.10.99.0/24 · fd4e:1a2b:3c4d:99::/64</text>
+</g>
+</a>
+<a xlink:href="#network-guests">
+<g class="bus" id="plan-network-guests">
+<path d="M114.2 685.7 L911.4 685.7"/>
+<text class="title code" x="138.2" y="664.4">guests</text>
+<text class="label code" x="189.6" y="664.4">VLAN 30</text>
+<text class="label code" x="138.2" y="677.3">10.10.30.0/24 · fd4e:1a2b:3c4d:30::/64</text>
+</g>
+</a>
+<a xlink:href="#network-printers">
+<g class="bus" id="plan-network-printers">
+<path d="M114.2 785.1 L911.4 785.1"/>
+<text class="title code" x="138.2" y="763.8">printers</text>
+<text class="label code" x="204" y="763.8">VLAN 40</text>
+<text class="label code" x="138.2" y="776.7">10.10.40.0/24 · fd4e:1a2b:3c4d:40::/64</text>
+</g>
+</a>
+<a xlink:href="#network-management">
+<g class="bus" id="plan-rise-management">
+<path d="M892.4 642.4 L892.4 575.1"/>
+</g>
+</a>
+<a xlink:href="#network-wan-vdsl">
+<g class="bus external" id="plan-network-wan-vdsl">
+<path d="M75.2 979.9 L433.6 979.9"/>
+<text class="title code" x="99.2" y="958.8">wan-vdsl</text>
+<text class="label" x="165" y="958.8">VDSL line (PPPoE)</text>
+<text class="label" x="99.2" y="972.5">provider line 3, 250/40 Mbit/s</text>
+</g>
+</a>
+<a xlink:href="#network-staff-potsdam">
+<g class="bus" id="plan-network-staff-potsdam">
+<path d="M75.2 1023.2 L433.6 1023.2"/>
+<text class="title code" x="99.2" y="1001.9">staff-potsdam</text>
+<text class="label code" x="201" y="1001.9">VLAN 10</text>
+<text class="label code" x="99.2" y="1014.8">10.20.10.0/24 · fd4e:1a2b:3c4d:1010::/64</text>
+</g>
+</a>
+<a xlink:href="#network-sitelink">
+<g class="tunnel" id="plan-network-sitelink">
+<path d="M980.7 871.2 L48.6 871.2"/>
+<text class="title code" x="74.1" y="849.1">sitelink</text>
+<text class="label" x="139.9" y="849.1">Site link (WireGuard)</text>
+<text class="label code" x="74.1" y="862.8">10.255.0.0/29</text>
+<text class="label" x="168.1" y="862.8">over the internet lines</text>
+</g>
+</a>
+<g class="edge" id="plan-stub-ws06-0">
+<path d="M444.3 259.4 L444.3 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws07-0">
+<path d="M532.5 259.4 L532.5 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws08-0">
+<path d="M620.7 259.4 L620.7 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws09-0">
+<path d="M708.9 259.4 L708.9 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws10-0">
+<path d="M797.1 259.4 L797.1 277.4"/>
+</g>
+<g class="edge" id="plan-stub-nb13-0">
+<path d="M165.1 295.4 L165.1 277.4"/>
+</g>
+<g class="edge" id="plan-stub-nb14-0">
+<path d="M228.9 295.4 L228.9 277.4"/>
+</g>
+<g class="edge" id="plan-stub-nb15-0">
+<path d="M292.7 295.4 L292.7 277.4"/>
+</g>
+<g class="edge" id="plan-stub-nb16-0">
+<path d="M356.5 295.4 L356.5 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws01-0">
+<path d="M432.5 295.4 L432.5 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws02-0">
+<path d="M520.7 295.4 L520.7 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws03-0">
+<path d="M608.9 295.4 L608.9 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws04-0">
+<path d="M697.1 295.4 L697.1 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws05-0">
+<path d="M785.3 295.4 L785.3 277.4"/>
+</g>
+<g class="edge" id="plan-stub-ws11-0">
+<path d="M177.3 363.5 L177.3 345.5"/>
+</g>
+<g class="edge" id="plan-stub-ws12-0">
+<path d="M265.5 363.5 L265.5 345.5"/>
+</g>
+<g class="edge" id="plan-stub-files-0">
+<path d="M173.9 462.9 L173.9 444.9"/>
+</g>
+<g class="edge" id="plan-stub-intranet-0">
+<path d="M283.2 462.9 L283.2 444.9"/>
+</g>
+<g class="edge" id="plan-stub-hub01-1">
+<path d="M177.3 531 L177.3 513"/>
+</g>
+<g class="edge" id="plan-stub-plane01-1">
+<path d="M284.1 531 L284.1 513"/>
+</g>
+<g class="edge" id="plan-stub-plane02-1">
+<path d="M409.5 531 L409.5 513"/>
+</g>
+<g class="edge" id="plan-stub-plane03-1">
+<path d="M534.9 531 L534.9 513"/>
+</g>
+<g class="edge" id="plan-stub-kiosk01-0">
+<path d="M177.3 703.7 L177.3 685.7"/>
+</g>
+<g class="edge" id="plan-stub-nb20-0">
+<path d="M126.1 1041.2 L126.1 1023.2"/>
+</g>
+<g class="edge" id="plan-stub-ws17-0">
+<path d="M202.1 1041.2 L202.1 1023.2"/>
+</g>
+<g class="edge" id="plan-stub-ws18-0">
+<path d="M290.3 1041.2 L290.3 1023.2"/>
+</g>
+<g class="edge" id="plan-stub-ws19-0">
+<path d="M378.5 1041.2 L378.5 1023.2"/>
+</g>
+<g class="edge" id="plan-stub-plane03-0">
+<path d="M534.9 569.1 L534.9 575.1 L892.4 575.1"/>
+</g>
+<g class="edge" id="plan-stub-plane02-0">
+<path d="M409.5 569.1 L409.5 581.1 L892.4 581.1"/>
+</g>
+<g class="edge" id="plan-stub-plane01-0">
+<path d="M284.1 569.1 L284.1 587.1 L892.4 587.1"/>
+</g>
+<g class="edge" id="plan-stub-hub01-0">
+<path d="M177.3 569.1 L177.3 593.1 L892.4 593.1"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-fibre">
+<path d="M887.4 170.2 L887.4 61.5 L942.9 61.5 L942.9 33.5"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-lte">
+<path class="jump" d="M861.4 177.2 L861.4 163.2"/>
+<path d="M861.4 213.3 L861.4 49.5 L926.9 49.5 L926.9 33.5"/>
+</g>
+<g class="edge external" id="plan-uplink-wan-vdsl">
+<path d="M409.6 979.9 L409.6 883.2 L1080 883.2 L1080 49.5 L958.9 49.5 L958.9 33.5"/>
+</g>
+<g class="edge" id="plan-stub-gw01-7">
+<path d="M68.1 797.1 L68.1 871.2"/>
+</g>
+<g class="edge" id="plan-stub-gw02-7">
+<path d="M980.7 797.1 L980.7 871.2"/>
+</g>
+<g class="edge" id="plan-stub-gw11-2">
+<path d="M48.6 929.8 L48.6 871.2"/>
+</g>
+<g class="node external" id="plan-internet">
+<rect x="910.8" y="8" width="64.2" height="25.5" rx="4"/>
+<text class="title" x="942.9" y="24.9" text-anchor="middle">Internet</text>
+</g>
+<a xlink:href="#machine-gw01">
+<g class="node atomos" id="plan-machine-gw01">
+<rect x="22" y="120.1" width="92.2" height="677" rx="4"/>
+<text class="title code" x="68.1" y="136.1" text-anchor="middle">gw01</text>
+<text class="detail" x="68.1" y="149.8" text-anchor="middle">Router (active)</text>
+</g>
+</a>
+<a xlink:href="#machine-gw02">
+<g class="node atomos" id="plan-machine-gw02">
+<rect x="911.4" y="120.1" width="138.6" height="677" rx="4"/>
+<text class="title code" x="980.7" y="136.1" text-anchor="middle">gw02</text>
+<text class="detail" x="980.7" y="149.8" text-anchor="middle">Router (standby, VRRP)</text>
+</g>
+</a>
+<a xlink:href="#machine-ws06">
+<g class="node atomos" id="plan-machine-ws06">
+<rect x="405.2" y="221.3" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="444.3" y="237.3" text-anchor="middle">ws06</text>
+<text class="detail" x="444.3" y="251" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws07">
+<g class="node atomos" id="plan-machine-ws07">
+<rect x="493.4" y="221.3" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="532.5" y="237.3" text-anchor="middle">ws07</text>
+<text class="detail" x="532.5" y="251" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws08">
+<g class="node atomos" id="plan-machine-ws08">
+<rect x="581.6" y="221.3" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="620.7" y="237.3" text-anchor="middle">ws08</text>
+<text class="detail" x="620.7" y="251" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws09">
+<g class="node atomos" id="plan-machine-ws09">
+<rect x="669.8" y="221.3" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="708.9" y="237.3" text-anchor="middle">ws09</text>
+<text class="detail" x="708.9" y="251" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws10">
+<g class="node atomos" id="plan-machine-ws10">
+<rect x="758" y="221.3" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="797.1" y="237.3" text-anchor="middle">ws10</text>
+<text class="detail" x="797.1" y="251" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-nb13">
+<g class="node atomos" id="plan-machine-nb13">
+<rect x="138.2" y="295.4" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="165.1" y="311.4" text-anchor="middle">nb13</text>
+<text class="detail" x="165.1" y="325.1" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<a xlink:href="#machine-nb14">
+<g class="node atomos" id="plan-machine-nb14">
+<rect x="202" y="295.4" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="228.9" y="311.4" text-anchor="middle">nb14</text>
+<text class="detail" x="228.9" y="325.1" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<a xlink:href="#machine-nb15">
+<g class="node atomos" id="plan-machine-nb15">
+<rect x="265.8" y="295.4" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="292.7" y="311.4" text-anchor="middle">nb15</text>
+<text class="detail" x="292.7" y="325.1" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<a xlink:href="#machine-nb16">
+<g class="node atomos" id="plan-machine-nb16">
+<rect x="329.6" y="295.4" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="356.5" y="311.4" text-anchor="middle">nb16</text>
+<text class="detail" x="356.5" y="325.1" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<a xlink:href="#machine-ws01">
+<g class="node atomos" id="plan-machine-ws01">
+<rect x="393.4" y="295.4" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="432.5" y="311.4" text-anchor="middle">ws01</text>
+<text class="detail" x="432.5" y="325.1" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws02">
+<g class="node atomos" id="plan-machine-ws02">
+<rect x="481.6" y="295.4" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="520.7" y="311.4" text-anchor="middle">ws02</text>
+<text class="detail" x="520.7" y="325.1" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws03">
+<g class="node atomos" id="plan-machine-ws03">
+<rect x="569.8" y="295.4" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="608.9" y="311.4" text-anchor="middle">ws03</text>
+<text class="detail" x="608.9" y="325.1" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws04">
+<g class="node atomos" id="plan-machine-ws04">
+<rect x="658" y="295.4" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="697.1" y="311.4" text-anchor="middle">ws04</text>
+<text class="detail" x="697.1" y="325.1" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws05">
+<g class="node atomos" id="plan-machine-ws05">
+<rect x="746.2" y="295.4" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="785.3" y="311.4" text-anchor="middle">ws05</text>
+<text class="detail" x="785.3" y="325.1" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws11">
+<g class="node atomos" id="plan-machine-ws11">
+<rect x="138.2" y="363.5" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="177.3" y="379.5" text-anchor="middle">ws11</text>
+<text class="detail" x="177.3" y="393.2" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws12">
+<g class="node atomos" id="plan-machine-ws12">
+<rect x="226.4" y="363.5" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="265.5" y="379.5" text-anchor="middle">ws12</text>
+<text class="detail" x="265.5" y="393.2" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-files">
+<g class="node atomos" id="plan-machine-files">
+<rect x="138.2" y="462.9" width="71.4" height="38.1" rx="4"/>
+<text class="title code" x="173.9" y="478.9" text-anchor="middle">files</text>
+<text class="detail" x="173.9" y="492.6" text-anchor="middle">File server</text>
+</g>
+</a>
+<a xlink:href="#machine-intranet">
+<g class="node atomos" id="plan-machine-intranet">
+<rect x="219.6" y="462.9" width="127.2" height="38.1" rx="4"/>
+<text class="title code" x="283.2" y="478.9" text-anchor="middle">intranet</text>
+<text class="detail" x="283.2" y="492.6" text-anchor="middle">Intranet and database</text>
+</g>
+</a>
+<a xlink:href="#machine-hub01">
+<g class="node atomos" id="plan-machine-hub01">
+<rect x="138.2" y="531" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="177.3" y="547" text-anchor="middle">hub01</text>
+<text class="detail" x="177.3" y="560.7" text-anchor="middle">Backup hub</text>
+</g>
+</a>
+<a xlink:href="#machine-plane01">
+<g class="node atomos" id="plan-machine-plane01">
+<rect x="226.4" y="531" width="115.4" height="38.1" rx="4"/>
+<text class="title code" x="284.1" y="547" text-anchor="middle">plane01</text>
+<text class="detail" x="284.1" y="560.7" text-anchor="middle">Management Plane</text>
+</g>
+</a>
+<a xlink:href="#machine-plane02">
+<g class="node atomos" id="plan-machine-plane02">
+<rect x="351.8" y="531" width="115.4" height="38.1" rx="4"/>
+<text class="title code" x="409.5" y="547" text-anchor="middle">plane02</text>
+<text class="detail" x="409.5" y="560.7" text-anchor="middle">Management Plane</text>
+</g>
+</a>
+<a xlink:href="#machine-plane03">
+<g class="node atomos" id="plan-machine-plane03">
+<rect x="477.2" y="531" width="115.4" height="38.1" rx="4"/>
+<text class="title code" x="534.9" y="547" text-anchor="middle">plane03</text>
+<text class="detail" x="534.9" y="560.7" text-anchor="middle">Management Plane</text>
+</g>
+</a>
+<a xlink:href="#machine-kiosk01">
+<g class="node atomos" id="plan-machine-kiosk01">
+<rect x="138.2" y="703.7" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="177.3" y="719.7" text-anchor="middle">kiosk01</text>
+<text class="detail" x="177.3" y="733.4" text-anchor="middle">Lobby kiosk</text>
+</g>
+</a>
+<a xlink:href="#machine-gw11">
+<g class="node atomos" id="plan-machine-gw11">
+<rect x="22" y="929.8" width="53.2" height="105.4" rx="4"/>
+<text class="title code" x="48.6" y="945.8" text-anchor="middle">gw11</text>
+<text class="detail" x="48.6" y="959.5" text-anchor="middle">Router</text>
+</g>
+</a>
+<a xlink:href="#machine-nb20">
+<g class="node atomos" id="plan-machine-nb20">
+<rect x="99.2" y="1041.2" width="53.8" height="38.1" rx="4"/>
+<text class="title code" x="126.1" y="1057.2" text-anchor="middle">nb20</text>
+<text class="detail" x="126.1" y="1070.9" text-anchor="middle">Laptop</text>
+</g>
+</a>
+<a xlink:href="#machine-ws17">
+<g class="node atomos" id="plan-machine-ws17">
+<rect x="163" y="1041.2" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="202.1" y="1057.2" text-anchor="middle">ws17</text>
+<text class="detail" x="202.1" y="1070.9" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws18">
+<g class="node atomos" id="plan-machine-ws18">
+<rect x="251.2" y="1041.2" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="290.3" y="1057.2" text-anchor="middle">ws18</text>
+<text class="detail" x="290.3" y="1070.9" text-anchor="middle">Workstation</text>
+</g>
+</a>
+<a xlink:href="#machine-ws19">
+<g class="node atomos" id="plan-machine-ws19">
+<rect x="339.4" y="1041.2" width="78.2" height="38.1" rx="4"/>
+<text class="title code" x="378.5" y="1057.2" text-anchor="middle">ws19</text>
+<text class="detail" x="378.5" y="1070.9" text-anchor="middle">Workstation</text>
+</g>
+</a>
+</svg>
