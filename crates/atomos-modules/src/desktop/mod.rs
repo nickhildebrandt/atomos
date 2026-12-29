@@ -195,8 +195,8 @@ use std::num::NonZeroU8;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_HALTED_UNIT, CONSOLES_UNIT,
+    CONSOLES_WORD, RESCUE_UNITS, SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -1100,9 +1100,31 @@ pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
 /// systemd's default dependencies -- emergency mode, which runs where the
 /// boot's own units failed, starts it all the same. What starts it is a
 /// failure: emergency and rescue mode ([`RESCUE_UNITS`]) and the session
-/// once it failed for good.
+/// once it failed for good. A shutdown ends it, as it ends every unit of
+/// the boot's: a session that fails as an ordinary power-off stops it
+/// queues a start the shutdown cancels, and nothing is put on the screen.
 #[must_use]
 pub fn consoles() -> Service {
+    consoles_run_by(CONSOLES_UNIT)
+}
+
+/// The unit that puts every console back on the screen where a unit whose
+/// failure halts the machine fails ([`CONSOLES_HALTED_UNIT`],
+/// [`systemd::Halted`]): [`consoles`]'s program, started for that one
+/// reason, so that its start says why and nothing is asked of systemd's
+/// manager. A shutdown waits for it rather than ends it
+/// ([`systemd::AtShutdown::Awaited`]): the halt is a shutdown, queued
+/// after the start the failed unit asks of this one, and would cancel it.
+#[must_use]
+pub fn consoles_halted() -> Service {
+    let mut service = consoles_run_by(CONSOLES_HALTED_UNIT);
+    service.at_shutdown = systemd::AtShutdown::Awaited;
+    service
+}
+
+/// The consoles' program as the unit `unit` runs it, as root, none of
+/// systemd's default dependencies.
+fn consoles_run_by(unit: &str) -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Oneshot,
         user: User::Root(Root::Consoles),
@@ -1110,7 +1132,7 @@ pub fn consoles() -> Service {
         devices: vec![Device::Framebuffer],
         standard_error: Output::JournalAndConsole,
         ..ProgramManifest::new(
-            CONSOLES_UNIT.trim_end_matches(".service"),
+            unit.trim_end_matches(".service"),
             "Put every console back on the screen",
         )
         .program(&atomos_programs::INIT, &[CONSOLES_WORD])
@@ -1119,11 +1141,13 @@ pub fn consoles() -> Service {
     service
 }
 
-/// [`consoles`]'s unit, and over each of [`RESCUE_UNITS`] the drop-in that
-/// starts it before their shell, so that the shell's prompt and every word
-/// before it are read on the screen.
+/// [`consoles`]'s unit and [`consoles_halted`]'s, and over each of
+/// [`RESCUE_UNITS`] the drop-in that starts the first before their shell,
+/// so that the shell's prompt and every word before it are read on the
+/// screen.
 fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
     systemd::install(image, ID, &consoles())?;
+    systemd::install(image, ID, &consoles_halted())?;
     for unit in RESCUE_UNITS {
         systemd::change(
             image,

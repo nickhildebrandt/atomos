@@ -124,13 +124,17 @@ pub fn unconfigured(missing: &str, then: &str) -> String {
 /// up -- and a unit that configures a network without default dependencies
 /// waits for it too (`Before=network-pre.target`). On a machine without a
 /// TPM it measures nothing and succeeds (`--graceful`), so that stops
-/// nothing; the claim `ssh:sealed_moment_closed` says it.
+/// nothing; the claim `ssh:sealed_moment_closed` says it. Where the
+/// machine's desktop keeps the consoles off the screen, a failure puts them
+/// back on it before the machine stops (`OnFailure=`, as `step` carries it:
+/// [`super::Halted`], decision 0269 point 3).
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] where `step` does not install every library of
-/// [`TPM_STACK`]: a barrier without them measures nothing, said nowhere.
-/// [`Error::Tree`] naming the drop-in.
+/// [`TPM_STACK`]: a barrier without them measures nothing, said nowhere;
+/// and where it does not carry where a halt says why
+/// ([`super::Halted::declared`]). [`Error::Tree`] naming the drop-in.
 pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Error> {
     if let Some(missing) = TPM_STACK
         .iter()
@@ -145,18 +149,30 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
             ),
         });
     }
+    let consoles = match super::Halted::declared(step)?.started() {
+        [] => String::new(),
+        started => format!(
+            "# Decision 0269: the consoles back on the screen before the machine stops,\n\
+             # the reason on them.\n\
+             OnFailure={}\n",
+            started.join(" ")
+        ),
+    };
+    let contents = format!(
+        "[Unit]\n\
+         # Decision 0065: what is sealed to the image's signed PCR policy opens\n\
+         # until this unit measures sysinit into PCR 11. Where that fails the\n\
+         # moment stays open, so the machine stops; and nothing that configures\n\
+         # a network starts before it.\n\
+         FailureAction=halt\n\
+         Before=network-pre.target\n\
+         {consoles}"
+    );
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{PCR_BARRIER}.d/10-atomos.conf"),
-            contents: "[Unit]\n\
-                       # Decision 0065: what is sealed to the image's signed PCR policy opens\n\
-                       # until this unit measures sysinit into PCR 11. Where that fails the\n\
-                       # moment stays open, so the machine stops; and nothing that configures\n\
-                       # a network starts before it.\n\
-                       FailureAction=halt\n\
-                       Before=network-pre.target\n"
-                .to_owned(),
+            contents,
             because: "decision 0065's barrier, before any network".to_owned(),
         },
     )

@@ -13,7 +13,9 @@ compositors made exact in
 [0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md) ·
 **Amended by:** the owner's decision D-20261226-1715 (2026-12-26 17:15: no
 text login on any console, so no getty after the greeter's failures
-either)
+either); the coordinator's ruling C27-b of 2026-12-28 06:44, a
+coordinator's amendment reported to the owner (point 3: a unit whose
+failure halts the machine puts the consoles back on the screen)
 
 ## Context
 
@@ -258,6 +260,49 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      (`OnFailure=`), and systemd's word of the failure is on the screen;
      a crash its restart answers starts nothing, as the session restarts
      without passing the failed state (`RestartMode=direct`);
+   - a unit whose failure halts the machine (`FailureAction=halt`):
+     decision 0065's security barrier at boot
+     (`systemd-pcrphase-sysinit.service`, by atomos's drop-in), the early
+     key (`atomos-early-unlock.service`) and the early datasets' key
+     loading (`atomos-early-key.service`) -- every such unit the unit
+     builder writes and every drop-in that lays a halt, never a list kept
+     by hand: the unit starts, as it fails (`OnFailure=`), the same
+     program in a unit of its own, `atomos-consoles-halted.service`, so
+     that its start says why and the program asks nobody (the
+     coordinator's ruling (b') of 2026-12-29), which systemd queues before
+     it queues the halt, and the halt's shutdown waits for it -- ordered
+     before `shutdown.target`, in no
+     conflict with it, and in systemd's own `system.slice` (decision 0152
+     point 2, amended the same day), where a conflict or a layer's slice
+     stopped would cancel it -- so that the consoles are on the screen
+     before the machine stops. **Amended 2026-12-28** (a coordinator's
+     amendment, not the owner's: the coordinator's ruling C27-b on clarity
+     round 27, strand K's console item 5, and the rulings on its review,
+     roadmap M22.726; the owner's D-20261227-1936-2 made the barrier's halt
+     at once right, and with it a state a person must be able to read):
+     until then such a halt left the firmware's logo on the screen and its
+     reason on a console nobody saw. What the consoles show, and for how
+     long, is not settled by this: the halt turns the display off where a
+     DRM driver drives it (Linux's `device_shutdown`, the driver's
+     `drm_atomic_helper_shutdown` -- seen with QEMU's `bochs-drm`, the
+     consoles on the screen some two seconds and then a dark one; `i915`
+     does the same by its source), and at the halt they show the
+     shutdown's lines, the failed unit's own scrolled off above them (the
+     QEMU claim's pictures). Whether a person can read the reason is the
+     owner's open question hs-1; the halt at once is decided
+     (D-20261227-1936-2). A power-off that is no failure's puts nothing on
+     the screen (the QEMU claim
+     `a_desktop_machine_powered_off_puts_no_console_on_its_screen_past_a_session_s_stop_time`):
+     the power button pressed on a desktop at its session, no consoles'
+     unit runs; with a process of the session that ignores its stop, the
+     session fails for its stop time (`timeout`) and asks, as it fails
+     (`OnFailure=`), for `atomos-consoles.service`, which the shutdown
+     ends as it ends every unit of a layer (`Conflicts=shutdown.target`)
+     and so never runs; the kernel's line of the framebuffer console
+     taking the screen is on the serial line in neither. A session whose
+     stop fails otherwise as the machine stops (its commands' PAM session,
+     which logind refuses by then) asks for the same unit, with the same
+     end.
    - a kernel panic: its text is drawn on a mapped console, as on any
      machine, so after any of the above; while the compositor holds the
      screen, a panic is drawn on neither path -- the console is in
@@ -367,7 +412,8 @@ the session's compositor exists, and keeps the greeter alive 10 s after
 - **No text console on the screen** on a desktop machine, until a
   failure maps the consoles to the framebuffer again (decision point 3):
   a boot that ends in the initramfs, emergency and rescue mode, a session
-  that cannot start, and with them a kernel panic's text. In normal
+  that cannot start, a unit whose failure halts the machine (point 3 as
+  amended 2026-12-28), and with them a kernel panic's text. In normal
   operation no getty runs (DQ-18), so nothing is lost; ~~the getty after
   three greeter failures, when M22.16 builds it, starts
   `atomos-consoles.service` before it as emergency mode does -- and

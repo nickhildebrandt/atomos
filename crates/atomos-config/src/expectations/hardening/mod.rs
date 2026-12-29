@@ -39,7 +39,7 @@ use super::{
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::schema::Config;
-use crate::schema::desktop::SCAND_UNIT;
+use crate::schema::desktop::{CONSOLES_HALTED_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Role};
@@ -435,6 +435,25 @@ pub const CLIPBOARD_HISTORY_UNIT: &str = "atomos-clipboard-history.service";
 /// --offline`, 2026-12-26, atomos-build8). 1.1 leaves the room a systemd
 /// update moving a weight needs, as the other ceilings do.
 pub const CLIPBOARD_HISTORY_EXPOSURE: u32 = 11;
+
+/// The ceiling for [`CONSOLES_HALTED_UNIT`], in tenths: a unit of atomos's
+/// own, written through the unit module and so under its baseline, scoring
+/// 1.1 -- root with no capability, as the framebuffer's device is root's
+/// until udev gives it to its group, which a failed boot may not have
+/// reached; that device alone, written; no socket and no network; its own
+/// process namespace (systemd 257, `systemd-analyze security --offline=true`
+/// on the unit file the desktop's golden copy holds, 2026-12-29,
+/// atomos-build10). What it is not denied is all its one task needs: the
+/// user namespace a root case is given only where it may open a local
+/// socket (decision 0327), and the framebuffer's device beside the clock's,
+/// which `ProtectClock=` reads -- and no user namespace either way: a unit
+/// that speaks as the machine halts depends on nothing more than it must
+/// (the coordinator, 2026-12-29). 1.4 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do. Its claim is
+/// `hardening:confined/` alone, of the unit as its file stands: there is
+/// no `hardening:running/` claim of it, for it runs only as a failure
+/// halts the machine, which no running machine's claims see.
+pub const CONSOLES_HALTED_EXPOSURE: u32 = 14;
 
 /// The power service's unit (decision 0202), which the sleep module lays
 /// on every machine, whatever its image (Q-631, roadmap M12.104), and which
@@ -2023,7 +2042,10 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
-        // the boot to the login screen, which is the wiring's (M22.16).
+        // the boot to the login screen, which is the wiring's (M22.16); the
+        // consoles' unit a halting unit's failure starts runs only as such a
+        // failure halts the machine, so no running claim of it exists
+        // ([`CONSOLES_HALTED_EXPOSURE`]).
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -2031,6 +2053,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
             || unit == crate::schema::time::STEERER_UNIT
             || unit == GREETER_SESSION_UNIT
             || unit == GREETER_UNIT
+            || unit == CONSOLES_HALTED_UNIT
         {
             continue;
         }
@@ -2289,6 +2312,9 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         // by the boot to the login screen (M22.366).
         daemons.push((GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE));
         daemons.push((GREETER_UNIT.to_owned(), GREETER_EXPOSURE));
+        // And the consoles' unit a unit whose failure halts the machine
+        // starts (decision 0269 point 3 as amended 2026-12-28).
+        daemons.push((CONSOLES_HALTED_UNIT.to_owned(), CONSOLES_HALTED_EXPOSURE));
         // And the clipboard history, a unit of the person's session.
         daemons.push((
             CLIPBOARD_HISTORY_UNIT.to_owned(),
