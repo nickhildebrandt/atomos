@@ -336,7 +336,11 @@ mod tests {
             "cpu0 0 0 0 0 0 0 0 1\ncpu1 0 0 0 0 0 2 1 4\n",
         )
         .expect("written");
-        std::fs::write(at.join("memory.pressure"), "some avg10=0 total=1500\n").expect("written");
+        std::fs::write(
+            at.join("memory.pressure"),
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=1500\n",
+        )
+        .expect("written");
         let machine = Machine::at(
             at.join("stat"),
             at.join("task"),
