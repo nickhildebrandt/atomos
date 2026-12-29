@@ -941,7 +941,6 @@ rand = { version = "0.10.4", default-features = false, features = ["thread_rng"]
 unicode-segmentation = "1.12.0"
 unicode-width = "0.2.2"
 widestring = "1.2.0"
-xterm-color = "1.0.1"
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
