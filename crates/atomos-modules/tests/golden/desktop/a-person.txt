@@ -297,6 +297,7 @@ EnvironmentFile=/run/atomos-drawing/drawing.env
 Environment=XDG_STATE_HOME=/run/atomos-desktop/state
 RuntimeDirectory=atomos-desktop
 BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state/atomos-compositor
+ReadWritePaths=-/sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service
 LimitNOFILE=84221
 
 # Decided by atomos, not by the service (§12).

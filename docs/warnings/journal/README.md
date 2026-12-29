@@ -51,6 +51,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`camera-video-encoder-failed`](#camera-video-encoder-failed) | `atomos-camera` | A video's encoder failed, so the next one records it |
 | [`camera-capture-failed`](#camera-capture-failed) | `atomos-camera` | A picture could not be taken, or a video not recorded |
 | [`camera-not-handed-on`](#camera-not-handed-on) | `atomos-camera` | The Camera could not open a capture or a link in another app |
+| [`camera-code-not-copied`](#camera-code-not-copied) | `atomos-camera` | The Camera could not copy a code's secret to the clipboard |
 | [`clipboard-history-not-served`](#clipboard-history-not-served) | `atomos-clipboard-history` | The clipboard history stopped |
 | [`clipboard-history-keeping`](#clipboard-history-keeping) | `atomos-clipboard-history` | The clipboard history keeps what is copied |
 | [`clipboard-history-copy-given`](#clipboard-history-copy-given) | `atomos-clipboard-history` | A copy was read and its stand-in given |
@@ -112,6 +113,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-frames-timed-by-commits`](#compositor-frames-timed-by-commits) | `atomos-compositor` | A monitor's frames are timed by their commits alone |
 | [`compositor-keyboard-layout`](#compositor-keyboard-layout) | `atomos-compositor` | The keyboard's layout |
 | [`compositor-keyboard-layout-not-used`](#compositor-keyboard-layout-not-used) | `atomos-compositor` | The machine's keyboard layout is not used |
+| [`compositor-compose-table-unread`](#compositor-compose-table-unread) | `atomos-compositor` | The compose table could not be read: dead keys and the compose key compose nothing |
 | [`compositor-compose-key-defaulted`](#compositor-compose-key-defaulted) | `atomos-compositor` | The compose key is Menu, as the keyboards could not be read |
 | [`input-device-taken`](#input-device-taken) | `atomos-compositor` | An input device taken by the session |
 | [`compositor-input-device-refused`](#compositor-input-device-refused) | `atomos-compositor` | An input device could not be opened for the session |
@@ -120,6 +122,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-input-reader-failed-late`](#compositor-input-reader-failed-late) | `atomos-compositor` | The input devices' thread failed in an answer that came late |
 | [`compositor-input-dropped`](#compositor-input-dropped) | `atomos-compositor` | Input events were dropped while the session took none |
 | [`compositor-input-held-back`](#compositor-input-held-back) | `atomos-compositor` | Input made before a change of the seat was not handed on |
+| [`compositor-input-method-late`](#compositor-input-method-late) | `atomos-compositor` | The input method answered a key late, and the keys went to the field without it |
+| [`compositor-input-method-passed-over`](#compositor-input-method-passed-over) | `atomos-compositor` | The input method missed keys in a row and is passed over |
+| [`compositor-input-method-back`](#compositor-input-method-back) | `atomos-compositor` | The input method answers again and takes keys again |
 | [`compositor-virtual-keymap-refused`](#compositor-virtual-keymap-refused) | `atomos-compositor` | A virtual keyboard's keymap was refused |
 | [`compositor-starts-unlocked`](#compositor-starts-unlocked) | `atomos-compositor` | The session starts unlocked |
 | [`compositor-starts-locked`](#compositor-starts-locked) | `atomos-compositor` | The session starts locked |
@@ -217,6 +222,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-kiosk-program-left`](#compositor-kiosk-program-left) | `atomos-compositor` | The kiosk's program left |
 | [`compositor-kiosk-first-frame`](#compositor-kiosk-first-frame) | `atomos-compositor` | The kiosk's program showed its first frame |
 | [`compositor-uevent-unread`](#compositor-uevent-unread) | `atomos-compositor` | A message of udev's about the card could not be read |
+| [`app-did-not-answer`](#app-did-not-answer) | `atomos-compositor` | An application did not answer for a quarter of a second or longer |
 | [`helper-not-confined`](#helper-not-confined) | `atomos-confinement` | A helper could not confine itself and ended |
 | [`helper-work-ended`](#helper-work-ended) | `atomos-confinement` | A confined helper's work ended before its parent ended it |
 | [`connection-table-least`](#connection-table-least) | `atomos-connection-table` | The connection table keeps its least size |
@@ -241,6 +247,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`document-scanner-document-not-saved`](#document-scanner-document-not-saved) | `atomos-document-scanner` | A scanned document could not be saved |
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
 | [`document-scanner-draft-not-restored`](#document-scanner-draft-not-restored) | `atomos-document-scanner` | The Document Scanner's draft could not be read back |
+| [`document-scanner-worker-ended`](#document-scanner-worker-ended) | `atomos-document-scanner` | A worker of the Document Scanner's window ended in a panic |
 | [`exchange-rates-started-wrongly`](#exchange-rates-started-wrongly) | `atomos-exchange-rates` | The exchange rates' program was started wrongly |
 | [`exchange-rates-no-cache`](#exchange-rates-no-cache) | `atomos-exchange-rates` | The exchange rates have no cache directory |
 | [`exchange-rates-held-unreadable`](#exchange-rates-held-unreadable) | `atomos-exchange-rates` | The exchange rates held do not read |
@@ -254,6 +261,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`exchange-rates-connection-ended`](#exchange-rates-connection-ended) | `atomos-exchange-rates` | An exchange rates' connection ended |
 | [`files-search-result-not-opened`](#files-search-result-not-opened) | `atomos-files` | A file the person's search found could not be opened |
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
+| [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
 | [`forecasts-service-not-started`](#forecasts-service-not-started) | `atomos-forecasts` | The forecasts service could not start |
 | [`forecasts-connection-turned-away`](#forecasts-connection-turned-away) | `atomos-forecasts` | A connection to the forecasts service was turned away |
 | [`forecasts-swept`](#forecasts-swept) | `atomos-forecasts` | Forecasts no longer needed were taken away |
@@ -845,6 +853,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`app-help-not-shown`](#app-help-not-shown) | every app of the atomos Desktop | An app's page of the manual could not be opened |
 | [`app-command-left-out`](#app-command-left-out) | every app of the atomos Desktop | A key's action was left out of an app's command search |
 | [`app-command-not-run`](#app-command-not-run) | every app of the atomos Desktop | A command chosen in an app's command search could not be run |
+| [`app-watchdog-not-started`](#app-watchdog-not-started) | every app of the atomos Desktop | An app's watchdog of its main loop could not be started |
+| [`app-secret-not-copied`](#app-secret-not-copied) | every app of the atomos Desktop | A secret could not be copied to the clipboard |
+| [`main-loop-did-not-answer`](#main-loop-did-not-answer) | every app of the atomos Desktop | An application's main loop did not answer for a quarter of a second or longer |
 | [`access-decision`](#access-decision) | every mediator of access | A request for access decided |
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
@@ -1394,6 +1405,18 @@ The Camera hands the last capture of its gallery to the app that opens its type,
 ### What to do
 
 See that an app is installed for the type -- pictures, videos or web pages -- and that it starts on its own; then try again.
+
+## camera-code-not-copied
+
+**The Camera could not copy a code's secret to the clipboard.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b81a4cd375a205706cdfecea65e3e39`
+
+### What it says
+
+The person chose to copy what a QR code the Camera read holds -- a Wi-Fi network's password or another secret -- and the clipboard did not take it with the mark that keeps it out of the clipboard's history. Nothing was copied: an unmarked copy would be kept. The entry says what GTK answered; it holds no part of the code.
+
+### What to do
+
+Copy it again. Where it fails again, the compositor's entries of the same time say whether the clipboard was reachable.
 
 ## clipboard-history-not-served
 
@@ -2127,6 +2150,18 @@ The compositor types with the machine's layout, as /etc/default/keyboard names i
 
 Set the machine's keyboard layout in its configuration to one XKB knows, and build and update the image.
 
+## compositor-compose-table-unread
+
+**The compose table could not be read: dead keys and the compose key compose nothing.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=594a09f2de6ea8116b21b0d75c1bad63`
+
+### What it says
+
+The compositor reads the compose table of the keyboard's locale, by which a dead key or the compose key followed by others writes one character (an e after an acute accent writes the e that carries it). It could not be read -- the entry says the locale and why -- and the keyboard works on without it: every key writes what its layout says, and no sequence composes.
+
+### What to do
+
+Where the locale is the person's own, its compose table is part of the image's locales: read whether the image holds it. Where it is not, set the keyboard's locale to one the image holds.
+
 ## compositor-compose-key-defaulted
 
 **The compose key is Menu, as the keyboards could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bbddaf897c164430bca03190102033ea`
@@ -2222,6 +2257,42 @@ The session held back input events made before a change it had not yet followed 
 ### What to do
 
 Nothing: keys pressed as the lid closed or the screen was switched reach no window after it.
+
+## compositor-input-method-late
+
+**The input method answered a key late, and the keys went to the field without it.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d1ee68df50e107b8ba9c26299dc6b815`
+
+### What it says
+
+The input method -- the program that turns keys into the text of a language typed by composition -- did not answer a key it was handed within its bound. Rather than hold the person's typing, the keys it was handed since its last answer went to the field as typed, uncomposed. Said once at the first late key of a run.
+
+### What to do
+
+Where it happens now and then, nothing: the next keys go to the input method again. Where it happens on every key, read the input method's own entries of the same time.
+
+## compositor-input-method-passed-over
+
+**The input method missed keys in a row and is passed over.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa533d5cbc5b9af2b3d81f77872d84d6`
+
+### What it says
+
+The input method missed its bound on so many keys in a row that the compositor passes it over: keys go to the field as typed, uncomposed, until it answers again or a field is activated anew. The person's typing is never held by an input method that does not answer.
+
+### What to do
+
+Read the input method's own entries of the same time: it hangs or is overloaded. Activating a text field again gives it its keys back.
+
+## compositor-input-method-back
+
+**The input method answers again and takes keys again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c860554ed529665376aaf5c07a1a293b`
+
+### What it says
+
+The input method the compositor had passed over answered again, and the keys go to it again: typing is composed as before.
+
+### What to do
+
+Nothing: the input method is back.
 
 ## compositor-virtual-keymap-refused
 
@@ -3387,6 +3458,18 @@ A message root's udev sent about the graphics card does not read as the composit
 
 Report it as a fault of atomos, with the entry: a release of udev's changed its messages' form.
 
+## app-did-not-answer
+
+**An application did not answer for a quarter of a second or longer.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0dd7789f5e9340a38930a4123a8ca00b`
+
+### What it says
+
+An application kept the person waiting: for 250 ms or longer it did not take what it was given. Under 100 ms an answer feels instant; from 250 ms on a person sees the application hang (the thresholds Apple measures hangs by). The compositor says it of any client, atomos's or another's, that it pinged -- as it sent it a press of a key or a button or a frame of scrolling, configured a window of it the person laid out anew (maximised, restored, tiled or resized), asked it to close a window, or, a part of the shell, asked it to show -- and that answered late or not at all: ATOMOS_AWAITED names what it was asked for meanwhile (press, scroll, configure, close, show) and ATOMOS_VISIBLE whether a window of it was shown. ATOMOS_APP_ID names the application, unknown where no window of it gave an identifier (a part of the shell that hangs before it shows one), ATOMOS_UNANSWERED_MS how long it did not answer, and ATOMOS_ANSWERED whether it answered at last (yes) or the entry was said before it did (no). An entry is said as the quarter second passes, while it still hangs, so that it is there however the hang ends, another as it answers, and another as the client goes unanswered, its ATOMOS_ANSWERED no. An app of atomos's own says the same hang from inside as main-loop-did-not-answer, with what its main loop was doing. No entry holds a window's title or contents, or what was typed.
+
+### What to do
+
+Where it happens again, read the application's own main-loop-did-not-answer of the same time, where it says one: it names the work and the system call. Where it says none, the application is not atomos's: report the hang to its maintainers with the entry.
+
 ## helper-not-confined
 
 **A helper could not confine itself and ended.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dfbc3be1a8f14b7fba2f50113d2e830a`
@@ -3675,6 +3758,18 @@ The Document Scanner reads back, as it starts, the draft of the document a run b
 
 Where the entry names a cause of the disk, see to it, and start the Document Scanner again before scanning anew. A draft of another form is a defect of atomos: report it.
 
+## document-scanner-worker-ended
+
+**A worker of the Document Scanner's window ended in a panic.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=895fb3e22ca34fe48e92142f53edbd7c`
+
+### What it says
+
+The Document Scanner scans, reads and saves pages on workers beside its window. One of them panicked, with what the entry says: the work it was doing did not finish, and the window says so to the person.
+
+### What to do
+
+A panic is a defect of atomos: report it with the entry.
+
 ## exchange-rates-started-wrongly
 
 **The exchange rates' program was started wrongly.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8855fb9067e5400fa3b8b00eca3328a5`
@@ -3830,6 +3925,18 @@ Files keeps the files the person starred in a list in the person's data director
 ### What to do
 
 See whether the person's data directory (~/.local/share) can be written and the disk has room; then star the files moved again.
+
+## files-trash-not-listed
+
+**The trash of another file system could not be listed.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b60ef815c4414e6d98bed774f813fa6e`
+
+### What it says
+
+Files shows in its Trash the files trashed on every file system mounted. The trash of one of them could not be listed, for the reason the entry says: the others are shown, and the view says it is incomplete.
+
+### What to do
+
+See whether the file system the entry names is still mounted and its trash directory may be read.
 
 ## forecasts-service-not-started
 
@@ -10932,6 +11039,42 @@ The person chose a command in an app's command search, and the action it names c
 ### What to do
 
 Run the command from its menu or by its key. Where that runs it, the search named it wrongly: report the entry.
+
+## app-watchdog-not-started
+
+**An app's watchdog of its main loop could not be started.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76adaefc98f5aa385957d636b46341ae`
+
+### What it says
+
+An app of atomos's own starts a thread that watches its main loop, which says main-loop-did-not-answer where the loop stands still for a quarter of a second. The thread could not be started -- the entry says why, most often a limit of threads or of memory -- and the app runs on without it: its hangs are said from outside alone, by the compositor's app-did-not-answer.
+
+### What to do
+
+Read why the thread could not be started. Where it is a limit of the person's session, the app's other entries and the session's say which; start the app again once it is lifted.
+
+## app-secret-not-copied
+
+**A secret could not be copied to the clipboard.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5ef52fa53a90a3f3d5c5fbb5f3132013`
+
+### What it says
+
+The person copied or cut text from a field that holds a secret, a password or a key, and the clipboard did not take it with the mark that keeps it out of the clipboard's history. Nothing was copied: an unmarked copy would be kept. The entry says what GTK answered; it holds no part of the text.
+
+### What to do
+
+Copy it again. Where it fails again, the compositor's entries of the same time say whether the clipboard was reachable.
+
+## main-loop-did-not-answer
+
+**An application's main loop did not answer for a quarter of a second or longer.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6370769387b7404bbaf1320dfa1c802e`
+
+### What it says
+
+An application of atomos's own noticed that its main loop stood still for 250 ms or longer, from 250 ms on a hang a person sees: what the compositor says of it from outside as app-did-not-answer, said from inside, with where. ATOMOS_HANDLER names the work the loop was doing (key, button, scroll, touch, frame or worker-report), ATOMOS_SYSTEM_CALL the system call its main thread waited in (none where it was computing), ATOMOS_WAIT_CHANNEL the kernel's function it slept in, and ATOMOS_FILE_KIND and ATOMOS_FILE_SYSTEM the kind of the file the call was made on and its file system -- never its path or name. ATOMOS_APP_ID names the application, ATOMOS_UNANSWERED_MS how long its loop stood, and ATOMOS_ANSWERED whether it went on at last (yes) or the entry was said before it did (no): an entry as the quarter second passes and another as it goes on. One hang the compositor also saw leaves an entry of each, of the same unit at overlapping times: one hang. No entry holds a window's title or contents, a file's path or name, or what was typed.
+
+### What to do
+
+Read what the main loop was doing: a system call on a file is work it should hand to a worker thread (the desktop's rulebook, R12.4); a futex is a lock another thread held; none is a long computation. Report it to the application's maintainers with the entry.
 
 ## access-decision
 

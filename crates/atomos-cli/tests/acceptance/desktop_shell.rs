@@ -1381,7 +1381,13 @@ fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
 /// The time of the first line of the journal said at or after `since` (a
 /// `short-unix` stamp) that contains `words` ([`said_from`]), waited for
 /// until `within` ([`said_in_the_journal_of`]).
-fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+pub(crate) fn said_in_the_journal(
+    port: u16,
+    root: &Path,
+    since: f64,
+    words: &str,
+    within: Duration,
+) -> f64 {
     said_in_the_journal_of(port, root, ("", since), words, within)
 }
 

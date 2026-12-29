@@ -588,8 +588,10 @@ impl Placement {
         }
     }
 
-    /// The slices and the unit, joined by `/`, as an error says them.
-    fn path(&self) -> String {
+    /// The slices and the unit, joined by `/`, as an error or a journal
+    /// line says them.
+    #[must_use]
+    pub fn path(&self) -> String {
         let mut path: Vec<&str> = self.slices.iter().map(String::as_str).collect();
         path.push(&self.unit);
         path.join("/")
@@ -730,15 +732,9 @@ impl<'a> Group<'a> {
     /// [`Error::NoUnit`] for a group of the manager that is no unit's: a
     /// slice, or the manager itself.
     pub fn manager(&self, uid: u32) -> Result<Option<Placement>, Error> {
-        let manager = [
-            "user.slice".to_owned(),
-            format!("user-{uid}.slice"),
-            format!("user@{uid}.service"),
-        ];
-        let Some(below) = self
-            .components
-            .strip_prefix(&manager.each_ref().map(String::as_str)[..])
-        else {
+        let manager = crate::manager_group(uid);
+        let manager: Vec<&str> = manager.trim_start_matches('/').split('/').collect();
+        let Some(below) = self.components.strip_prefix(&manager[..]) else {
             return Ok(None);
         };
         unit_below(below)

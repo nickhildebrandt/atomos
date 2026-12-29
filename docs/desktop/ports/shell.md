@@ -541,10 +541,12 @@ sees, which needs a product decision.
     again after a fixed time whether or not the app was asked
     (gnome-shell#7110).
 14. **F** An app that answers late, however late, is shown as responding
-    again at its answer, with no input needed; Force Quit ends the process
-    the kernel named at the connection, through its pidfd, and closes the
-    connection, so that a window held by a forked process goes too
-    (mutter#1822, mutter#4038).
+    again at its answer, with no input needed; Force Quit ends the app's
+    whole unit, read from the control group of the process the kernel
+    named at the connection, where it runs in an app's own, else that
+    process alone, through its pidfd, and closes the connection, so that a
+    window held by a forked process goes too (mutter#1822, mutter#4038;
+    the compositor's porting record, "A client that stops answering").
 
 ## 10. Against the rulebook
 

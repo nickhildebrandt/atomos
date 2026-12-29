@@ -732,14 +732,55 @@ shell's close dialog ([the desktop shell's porting record](shell.md)).
   the overview, not while locked. Its late answer, however late, shows it
   as responding again with no input needed. **Wait** asks it again at
   once; the dialog comes back only when that question goes unanswered for
-  the bound too. **Force Quit** sends `SIGKILL` through the pidfd the kernel
-  named the connecting process by -- `SO_PEERPIDFD`, read once at
-  `accept(2)`, never a bare process number -- with `pidfd_send_signal`,
-  and closes the client's connection, so that windows a forked process
-  holds go too (mutter#1822). A client connected over a socket pair the
-  compositor made has no such pidfd: a pair names the process that made
-  it, the compositor itself (mutter#4038); its connection is closed alone.
-  The compositor needs no session bus for any of it. An app is never ended
+  the bound too. **Force Quit** ends the app whole: where the process the
+  kernel named the connection by -- `SO_PEERPIDFD`, read once at
+  `accept(2)`, never a bare process number -- ran in an app's unit of the
+  person's own service manager as it connected (its own, an instance or a
+  scope of it, directly in `app.slice`, read once at `accept(2)` from the
+  control group the kernel names for that process, the process still
+  there once read, never from the app ID or anything else the client
+  says), every process of the run of that unit it connected from is
+  killed at once by one write of its group's `cgroup.kill`, so that a
+  storm of processes the app started goes with it -- the run told by its
+  group's cgroup ID, which the kernel gives no other group while the
+  machine runs, so that a later run of the unit under the same name is
+  never ended for it (the person's manager marks its runs readably to
+  the person in no other way: no `user.invocation_id` on its units'
+  groups, systemd 257) --; then that process is sent `SIGKILL` through its pidfd with
+  `pidfd_send_signal`, and the client's connection is closed, so that
+  windows a forked process holds go too (mutter#1822). Where the unit holds
+  more than the app -- a terminal's shell, which the programs started from
+  it share, any other unit that is no app's, a session's scope -- the
+  process alone is signalled, as in GNOME, and the journal says why. A
+  terminal's tabs are one shell unit each, so a program started in a tab
+  ends alone and the tab's shell, and every other tab, runs on. Another
+  unit of the same app -- another instance, or a scope it made -- is not
+  the window's and is left. What the person sees: the window goes at
+  once, with the dialog, and every window of the app goes with its unit;
+  an app's service the image installs is then started again by the dock's
+  stand-in about 2 s later, as after any end of it (decision 0239), and,
+  run without `--gapplication-service`, shows its first window: the app
+  closes and opens anew. A scope, a launcher's among them, is not started
+  again. Where the process that connected has ended since, and a process
+  it forked holds the connection (mutter#1822), the unit read as it
+  connected is ended all the same; where its run is over, or the unit
+  runs anew since, nothing of it is killed, and the journal says so. The
+  compositor starts no program and asks no bus for any of it: the
+  person's manager makes its units' groups the person's, and the
+  compositor's unit may write the person's manager's subtree of the
+  control groups and no other (measurement 0423: `KillUnit` on a flooded
+  session bus took 3.1 to 3.3 s for a unit of a thousand processes, the
+  write 8.4 to 9.0 ms). That subtree's every file is writable to it --
+  `cgroup.procs`, `cgroup.freeze`, `memory.max` of the person's units as
+  well as `cgroup.kill` --, which is no more than the person's own
+  processes may already do there; it cannot be narrower, as `app.slice`
+  may not exist yet when the unit's namespace is laid. Where the person's
+  manager is started anew while the session runs, the path bound is the
+  old one's, and Force Quit ends the process alone with an error line
+  until the session starts again. A
+  client connected over a socket pair the compositor made has no such
+  pidfd: a pair names the process that made it, the compositor itself
+  (mutter#4038); its connection is closed alone. An app is never ended
   but by the person's choice, and a choice naming a window the dialog does
   not show, or an app that answered meanwhile, ends nothing. Wait and
   Force Quit are `atomos_desktop_shell_v1`'s `wait_for_window` and
@@ -747,7 +788,7 @@ shell's close dialog ([the desktop shell's porting record](shell.md)).
   is the protocol error `unpermitted`.
 - **A component of the desktop shell that misses it** -- one the compositor starts:
   the top bar, the overview, the switcher, the close dialog -- is ended at
-  once, as Force Quit ends an app: `SIGKILL` through the pidfd its
+  once, its process alone: `SIGKILL` through the pidfd its
   connection carries -- the one the supervisor started it by, shared with
   the connection -- and its connection closed; it is reaped and started again as one that
   crashed, by the one start path and its backoff (R22.38), and the
@@ -776,5 +817,6 @@ shell's close dialog ([the desktop shell's porting record](shell.md)).
   (gnome-shell#5781); Wait asks again rather than reshowing after a fixed
   time (gnome-shell#7110); a late answer recovers the app without new
   input; the signal goes through a pidfd, not `kill(2)` of the
-  credentials' process number; a process stopped or traced is not
+  credentials' process number; Force Quit ends an app's whole unit where
+  Mutter signals one process; a process stopped or traced is not
   exempted -- it does not answer, and the person decides.

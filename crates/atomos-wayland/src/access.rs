@@ -144,10 +144,55 @@ pub enum Access {
     Shell(ShellRole),
 }
 
+/// Where the process that connected a client ran as it connected, read
+/// once then by the compositor from the control group the kernel names
+/// for that process -- never from anything the client says: what the
+/// person's Force Quit ends of it, even once that process has ended while
+/// a process it forked holds its connection (the compositor's
+/// `desktop::termination`, roadmap M22.460), and the app a connection
+/// counts against (M22.313).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placed {
+    /// An app's own unit of the person's service manager, ended whole.
+    App(AppRun),
+    /// No app's own: the process alone is ended, for the reason held.
+    Alone(Alone),
+}
+
+/// The run of an app's unit a client connected from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppRun {
+    /// The unit, as `app-org.gnome.Calculator.service`.
+    pub unit: String,
+    /// Its control group, a path from the hierarchy's root.
+    pub group: String,
+    /// The run's identity: its group's cgroup ID, the number of the group's
+    /// directory, which the kernel never gives another group while the
+    /// machine runs -- each run of the unit has a group of its own, so a
+    /// later run of the unit, under the same name, is told apart.
+    pub run: u64,
+}
+
+/// Why a client's process is ended alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Alone {
+    /// Its unit, named here, is a terminal's shell's, which holds the
+    /// shell and every program started from it.
+    Terminal(String),
+    /// Its unit of the person's manager, its slices and name joined by
+    /// `/`, is no app's own.
+    Shared(String),
+    /// It runs outside the person's own service manager.
+    Outside,
+    /// Its unit could not be told, for the reason said.
+    Untold(String),
+}
+
 /// What the display holds for each client: its [`Access`], the process
 /// that connected it where the kernel named one -- its pidfd, and the id
-/// the clients' bounds count it by --, why it was disconnected
-/// once it was, and whether a refusal of its DMA-BUF buffers was said --
+/// the clients' bounds count it by --, where that process ran as it
+/// connected, why it was disconnected once it was, and whether a refusal
+/// of its DMA-BUF buffers was said --
 /// what lasts exactly as long as the client, and goes with it. Every
 /// client of the compositor is inserted with one.
 #[derive(Debug)]
@@ -159,6 +204,7 @@ pub struct ClientAccess {
     /// unset for a client inserted otherwise, and `None` where the kernel
     /// named no process in the compositor's namespace.
     pid: OnceLock<Option<i32>>,
+    placed: Option<Placed>,
     ended: Mutex<Option<DisconnectReason>>,
     dmabuf_refused: AtomicBool,
 }
@@ -171,6 +217,7 @@ impl ClientAccess {
             access,
             process: None,
             pid: OnceLock::new(),
+            placed: None,
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
         }
@@ -193,6 +240,21 @@ impl ClientAccess {
     #[must_use]
     pub fn process(&self) -> Option<BorrowedFd<'_>> {
         self.process.as_deref().map(AsFd::as_fd)
+    }
+
+    /// The client, its connecting process having run where `placed` says
+    /// as it connected ([`Placed`]), where that was read.
+    #[must_use]
+    pub fn with_placed(mut self, placed: Option<Placed>) -> Self {
+        self.placed = placed;
+        self
+    }
+
+    /// Where the process that connected the client ran as it connected,
+    /// where that was read ([`Self::with_placed`]).
+    #[must_use]
+    pub const fn placed(&self) -> Option<&Placed> {
+        self.placed.as_ref()
     }
 
     /// A client of the public socket.
@@ -327,7 +389,9 @@ mod tests {
 
     use atomos_syscall::net::sockopt::socket_peerpidfd;
 
-    use super::{Access, ClientAccess, Privilege, ROLES, ShellRole, privileges};
+    use super::{
+        Access, Alone, AppRun, ClientAccess, Placed, Privilege, ROLES, ShellRole, privileges,
+    };
 
     #[test]
     fn a_client_holds_the_process_it_was_given_and_none_otherwise() {
@@ -344,6 +408,31 @@ mod tests {
                 .is_none()
         );
         assert!(ClientAccess::shell(ShellRole::Panel).process().is_none());
+    }
+
+    #[test]
+    fn a_client_holds_where_its_process_ran_as_it_was_given_and_nothing_otherwise() {
+        // Partition: an app's run, a process alone, nothing given.
+        let run = Placed::App(AppRun {
+            unit: "app-org.x.Y.service".to_owned(),
+            group: "/g/app-org.x.Y.service".to_owned(),
+            run: 7,
+        });
+        assert_eq!(
+            ClientAccess::public()
+                .with_placed(Some(run.clone()))
+                .placed(),
+            Some(&run)
+        );
+        let alone = Placed::Alone(Alone::Outside);
+        assert_eq!(
+            ClientAccess::public()
+                .with_placed(Some(alone.clone()))
+                .placed(),
+            Some(&alone)
+        );
+        assert_eq!(ClientAccess::public().with_placed(None).placed(), None);
+        assert_eq!(ClientAccess::shell(ShellRole::Panel).placed(), None);
     }
 
     #[test]

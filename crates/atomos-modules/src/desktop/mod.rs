@@ -1996,6 +1996,23 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
     });
+    // Force Quit ends an app's whole unit by writing its group's
+    // `cgroup.kill` (atomos-compositor's `desktop::termination`, measurement
+    // 0423): the subtree of the person's own service manager, which it makes
+    // the person's, is writable here and no other group -- every file of it,
+    // `cgroup.procs`, `cgroup.freeze`, `memory.max` too, no more than the
+    // person's own processes may write; narrower it cannot be, as `app.slice`
+    // may not be there yet when the view is laid. Where the manager does not
+    // run yet, systemd leaves the path out (`-`); a manager started anew
+    // under a running session leaves the old path bound until the session's
+    // restart. Force Quit then ends the app's process alone, and says why.
+    if let Some(uid) = uid {
+        program.writable.push(format!(
+            "-{}{}",
+            atomos_peer::Roots::machine().groups.display(),
+            atomos_peer::manager_group(uid)
+        ));
+    }
     program.person_bus = bus;
     program
         .directories
@@ -2434,6 +2451,22 @@ mod tests {
         // As the plan writes it, before the account's id is known: no
         // person's own seen.
         assert_eq!(unit("ada", None).program.persons_own, None);
+    }
+
+    /// Requirement: the compositor may end an app's unit by its group's
+    /// `cgroup.kill` (Force Quit, measurement 0423), and may write no other
+    /// group: the person's own manager's subtree is its one control group
+    /// path written, left out where it is not there. Technique: the unit
+    /// with the account's id and before it is known. Oracle: systemd's
+    /// placement of a person's manager, `user@<uid>.service` in
+    /// `user-<uid>.slice` of `user.slice`.
+    #[test]
+    fn the_session_s_unit_writes_the_groups_of_the_person_s_own_manager_alone() {
+        assert_eq!(
+            unit("ada", Some(1000)).program.writable,
+            ["-/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service"]
+        );
+        assert_eq!(unit("ada", None).program.writable, Vec::<String>::new());
     }
 
     /// Requirement: each of the shell's components is a system unit of its

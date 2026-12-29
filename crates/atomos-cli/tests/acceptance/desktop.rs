@@ -2177,7 +2177,7 @@ pub(crate) const PARKED: (u32, u32) = (1220, 760);
 
 /// How the compositor's entry of an app that did not answer its ping
 /// ([`COMPOSITOR_CLIENT_NOT_RESPONDING`]) names the bound and what it does.
-const NOT_RESPONDING: &str = "within 5000 ms: shown as not responding";
+pub(crate) const NOT_RESPONDING: &str = "within 5000 ms: shown as not responding";
 
 /// The compositor's messages of an app that does not respond, and of one
 /// that answers again after the bound.
@@ -2204,7 +2204,10 @@ fn not_responding(entries: &[CompositorEntry]) -> usize {
 /// its window by a third of black and shows the shell's close dialog
 /// centred over it, nothing else on the screen changing; thawed, the app
 /// answers the ping still out, and with no new input it is said to answer
-/// again and drawn as it was, the dialog gone. Then it is stopped, and the
+/// again and drawn as it was, the dialog gone. Then it is frozen again
+/// with a storm of processes in its unit, and the person's Force Quit ends
+/// the unit whole
+/// ([`super::desktop_force_quit::force_quit_ends_a_frozen_app_s_whole_unit`]); the
 /// screen is the background again. The dialog's own drawing and its
 /// choices are the window tests' (`atomos-shell`) and the compositor's
 /// (`tests/liveness.rs`).
@@ -2284,7 +2287,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
         Some(0),
         "the app is not drawn as it was before it froze"
     );
-    let _empty = every_app_stopped(machine, port, key);
+    super::desktop_force_quit::force_quit_ends_a_frozen_app_s_whole_unit(machine, port, key, root);
 }
 
 /// The frozen app's window as `darkened` shows it against `before`, each
@@ -2359,14 +2362,34 @@ fn bounds(indices: &[usize], width: usize) -> Option<(usize, usize, usize, usize
     })
 }
 
+/// The lines of `said`, the console's words, that are ended, as
+/// [`plain`] text: a line not ended yet left out.
+pub(crate) fn whole_lines(said: &str) -> String {
+    plain(&said[..said.rfind('\n').map_or(0, |end| end + 1)])
+}
+
+/// How many whole lines the machine's console said that hold `what`.
+pub(crate) fn lines_saying(machine: &Machine, what: &str) -> usize {
+    counted_saying(&machine.said(), what)
+}
+
+/// How many whole lines of `said`, the console's words, say `what`: a line
+/// not ended yet is counted once it is.
+pub(crate) fn counted_saying(said: &str, what: &str) -> usize {
+    whole_lines(said)
+        .lines()
+        .filter(|line| line.contains(what))
+        .count()
+}
+
 /// The person's apps' control group: `app.slice` of her service manager.
-const APPS_GROUP: &str =
+pub(crate) const APPS_GROUP: &str =
     "/sys/fs/cgroup/user.slice/user-$(id -u ada).slice/user@$(id -u ada).service/app.slice";
 
 /// The person's apps frozen or thawed by their control group's freezer, as
 /// root. The kernel freezes them a moment later; [`apps_frozen`] reads
 /// whether it has.
-fn freeze_apps(port: u16, root: &Path, frozen: bool) {
+pub(crate) fn freeze_apps(port: u16, root: &Path, frozen: bool) {
     let (ran, said) = logged_in_as(
         "root",
         port,
