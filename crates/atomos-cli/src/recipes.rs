@@ -396,7 +396,7 @@ mod tests {
                 Box<dyn atomos_modulekit::sandbox::Sandbox>,
                 anyhow::Error,
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
-            let output = atomos_output::Output::new(false);
+            let (output, _kept) = atomos_output::Output::kept(false);
             output.timed_into(&timeline).expect("a timeline");
             let route = output.route("Recipes of gw");
             let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
@@ -499,7 +499,7 @@ mod tests {
             Box<dyn atomos_modulekit::sandbox::Sandbox>,
             anyhow::Error,
         > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
-        let route = atomos_output::Output::new(false).route("Recipes of gw");
+        let route = atomos_output::Output::kept(false).0.route("Recipes of gw");
         let cache = directory.path().join("cache");
         let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
         let signing = atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a signer"));

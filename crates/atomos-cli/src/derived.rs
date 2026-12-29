@@ -735,8 +735,9 @@ pub(crate) fn renewed(
     guard: &mut crate::vault::Guard,
     keys: &[Key],
     administrator: &atomos_vault::administrator::PrivateKey,
+    output: &atomos_output::Output,
 ) -> Result<Vec<PathBuf>, Error> {
-    renewed_with(project, guard, (keys, Vec::new()), administrator)
+    renewed_with(project, guard, (keys, Vec::new()), administrator, output)
 }
 
 /// [`renewed`], with `beside` -- what the change of the keys changes beside
@@ -753,6 +754,7 @@ pub(crate) fn renewed_with(
     guard: &mut crate::vault::Guard,
     (keys, beside): (&[Key], Vec<atomos_yaml_edit::Replacement>),
     administrator: &atomos_vault::administrator::PrivateKey,
+    output: &atomos_output::Output,
 ) -> Result<Vec<PathBuf>, Error> {
     let directory = crate::material::beside(project.file());
     let entries = keys
@@ -789,7 +791,7 @@ pub(crate) fn renewed_with(
     files.extend(beside);
     crate::material::make(&directory)?;
     let keeping = format!("keeping {entries} in {}", guard.path().display());
-    crate::writing::replaced(&files).context(keeping)?;
+    crate::writing::replaced(&files, output).context(keeping)?;
     guard.wrote(&files);
     Ok(keys.iter().map(|key| directory.join(&key.file)).collect())
 }
@@ -826,6 +828,7 @@ fn made_under_lock(
     keys: &Path,
     wanted: Vec<Key>,
     asking: &crate::vault::Asking,
+    output: &atomos_output::Output,
 ) -> Result<Vec<(Key, PathBuf)>, Error> {
     let administrator = crate::vault::administrator_key(asking)?;
     let mut guard = crate::vault::Guard::taken(project.file())?;
@@ -833,7 +836,7 @@ fn made_under_lock(
     if still.is_empty() {
         return Ok(Vec::new());
     }
-    let files = renewed(project, &mut guard, &still, &administrator)?;
+    let files = renewed(project, &mut guard, &still, &administrator, output)?;
     Ok(still.into_iter().zip(files).collect())
 }
 
@@ -863,7 +866,7 @@ fn made(
         .collect::<Vec<_>>()
         .join(", ");
     let made = route.step(format!("Make {entries} in {}", vault.display()), || {
-        made_under_lock(project, keys, lacking, asking)
+        made_under_lock(project, keys, lacking, asking, route.output())
             .with_context(|| format!("making {entries} in {}", vault.display()))
     })?;
     Ok(made
@@ -1044,7 +1047,7 @@ mod tests {
             .expect("anchored");
         Guard::taken(&project)
             .expect("taken")
-            .write(&vault)
+            .write(&vault, &atomos_output::Output::kept(false).0)
             .expect("written");
         (temporary, project, Asking::holding(key.clone()), key)
     }
@@ -1175,6 +1178,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &lacking,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(
@@ -1229,6 +1233,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &wanted,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(
@@ -1279,6 +1284,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &wanted,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(files, [keys.join("backup-key.pub")]);
@@ -1297,7 +1303,7 @@ mod tests {
         assert!(lost.remove(atomos_vault::deposit::ENTRY));
         Guard::taken(&project)
             .expect("taken")
-            .write(&lost)
+            .write(&lost, &atomos_output::Output::kept(false).0)
             .expect("written");
         let said = format!("{:#}", missing(&vault, &keys, wanted).expect_err("refused"));
         assert!(
@@ -1409,7 +1415,7 @@ mod tests {
         super::for_the_project(
             &[image],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("nothing to make");
     }
@@ -1453,7 +1459,7 @@ mod tests {
                 .places()
         };
         let asking = crate::vault::Asking::new(true);
-        let output = atomos_output::Output::new(false);
+        let output = atomos_output::Output::kept(false).0;
         let alone = crate::reading::chosen(every(), &named).expect("a and b");
         super::for_the_project(&alone, &asking, &output).expect("a and b, told nothing of c");
         let of_every: Vec<crate::reading::Place> = every()
@@ -1480,7 +1486,7 @@ mod tests {
         std::fs::write(crate::vault::beside(&image), "no project's vault\n").expect("written");
         let config = of_a_site("files");
         assert!(!for_the_build(&config).is_empty(), "it needs keys");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Build files");
         let made = super::by_the_build(
             &crate::reading::Place::File(image),
@@ -1499,8 +1505,14 @@ mod tests {
             let racing: Vec<_> = (0..2)
                 .map(|_| {
                     both.spawn(|| {
-                        made_under_lock(&as_read(&project), &keys, vec![Key::root()], &passphrase)
-                            .expect("made, or found made")
+                        made_under_lock(
+                            &as_read(&project),
+                            &keys,
+                            vec![Key::root()],
+                            &passphrase,
+                            &atomos_output::Output::kept(false).0,
+                        )
+                        .expect("made, or found made")
                     })
                 })
                 .collect();
@@ -1573,11 +1585,13 @@ mod tests {
         )]
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
-        let refused = renewed(&as_read(&project), &mut guard, &[Key::root()], &key);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the test opens its own project directory again for cleanup"
-        )]
+        let refused = renewed(
+            &as_read(&project),
+            &mut guard,
+            &[Key::root()],
+            &key,
+            &atomos_output::Output::kept(false).0,
+        );
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o700))
             .expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));
@@ -1597,6 +1611,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[Key::root(), Key::issuing("gw")],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(
@@ -1663,6 +1678,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &wanted,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         // Ninety days ahead: kept, and so is the root.
@@ -1737,7 +1753,8 @@ mod tests {
                 &as_read(&project),
                 &mut Guard::taken(&project).expect("taken"),
                 &[Key::root()],
-                &key
+                &key,
+                &atomos_output::Output::kept(false).0
             )
             .expect_err("refused")
         );
@@ -1962,7 +1979,9 @@ mod tests {
                 (reference.entry.to_string(), vec![reason])
             })
             .collect();
-        let own = crate::vault::of_the_machine(read, asking, name, &wanted).expect("its vault");
+        let output = atomos_output::Output::kept(false).0;
+        let own =
+            crate::vault::of_the_machine(read, asking, name, &wanted, &output).expect("its vault");
         let opened = atomos_vault::Vault::open(&own.written, &own.passphrase).expect("opens");
         let mut of_the_ca = Vec::new();
         for held in atomos_vault::Vault::names(&own.written).expect("names") {
@@ -1997,7 +2016,7 @@ mod tests {
             .expect("anchored");
         crate::vault::Guard::taken(&project)
             .expect("taken")
-            .write(&vault)
+            .write(&vault, &atomos_output::Output::kept(false).0)
             .expect("written");
         (at, project, key)
     }
@@ -2017,6 +2036,7 @@ mod tests {
     #[test]
     fn every_example_machine_s_vault_holds_intermediates_for_nts_and_dns_over_tls_alone_and_never_the_root()
      {
+        let output = atomos_output::Output::kept(false).0;
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let registry = atomos_modules::registry().expect("the modules");
         let allowed: BTreeSet<(String, String)> = INTERMEDIATE_USERS
@@ -2054,7 +2074,8 @@ mod tests {
                 .collect();
             let keys = crate::material::beside(&project);
             for (_, config) in &machines {
-                made_under_lock(&read, &keys, for_the_build(config), &asking).expect("derived");
+                made_under_lock(&read, &keys, for_the_build(config), &asking, &output)
+                    .expect("derived");
             }
             let theirs = opened(&crate::vault::beside(&project), &key);
             // The project's root, where one is made: none of what an entry
@@ -2176,6 +2197,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[Key::cluster("berlin")],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(files, [keys.join("k3s-berlin-ca.crt")]);
@@ -2195,6 +2217,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[nameless],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("no site");
         assert!(
@@ -2250,6 +2273,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[Key::root(), Key::telemetry("gw")],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(
@@ -2298,6 +2322,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[Key::telemetry("gw")],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
@@ -2321,6 +2346,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &wanted,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         // A year ahead, it is kept, and so is the root.
@@ -2366,6 +2392,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &[Key::telemetry("gw")],
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("issued again");
         assert_eq!(missing(&vault, &keys, wanted).expect("read"), []);
@@ -2382,6 +2409,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &wanted,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         let file = keys.join("telemetry-gw.crt");
@@ -2461,7 +2489,7 @@ mod tests {
         let refused = super::for_the_project(
             &[crate::reading::machine_of(&project, "gw-a")],
             &crate::vault::Asking::new(true),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
@@ -2500,6 +2528,7 @@ mod tests {
             &mut Guard::taken(&project).expect("taken"),
             &lacking,
             &key,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("made");
         assert_eq!(files, [keys.join("pair-gw.crt")]);

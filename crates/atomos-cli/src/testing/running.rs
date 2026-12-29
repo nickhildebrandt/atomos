@@ -866,7 +866,7 @@ mod tests {
         // made from already, which cannot be made into one that breaks.
         let asking = crate::vault::Asking::new(true);
         let proofs = atomos_modulekit::proofs::Kept::new();
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let shipped = wired("", "", Vec::new());
         let fitted = super::super::Carried {
             fitted: true,
@@ -1151,7 +1151,7 @@ mod tests {
             port: Port::tcp(445),
         };
         recorder.connected(vec![earlier]).expect("written");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         super::seen(("gw.atomos.yaml", &carried), &windows, &recorder, &output).expect("seen");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
@@ -1172,7 +1172,7 @@ mod tests {
         // error names.
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("coverage.json");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let missing = Windows::of(directory.path(), 1, true);
         let carried = |claims: &str| {
             wired(
@@ -1258,7 +1258,7 @@ mod tests {
         let asking = crate::vault::Asking::new(true);
         let proofs = atomos_modulekit::proofs::Kept::new();
         let asked = asked_plainly(&asking, &proofs);
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let run = tempfile::tempdir().expect("a directory of the test's own");
         let end = wired(
             "",
@@ -1299,7 +1299,7 @@ mod tests {
             project_keys: Some(keys.path()),
             ..asked_plainly(&asking, &proofs)
         };
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let run = tempfile::tempdir().expect("a directory of the test's own");
         let plain = wired("", "base:hostname\tgw\n", Vec::new());
         let path = run.path().join("gw.efi");
