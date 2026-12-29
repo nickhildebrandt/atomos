@@ -9,6 +9,12 @@
 //! timed kept in its history ([`crate::history`]). Each that reads a
 //! history of an older form, left behind, says once per program that its
 //! level begins anew ([`crate::history::begun_anew`]).
+//!
+//! The judge says a test above its level against the landed run's records
+//! by the program that keeps and compares them, `atomos-manual-build
+//! records against` ([`SPLITTER`]), which reads a record's consoles by a
+//! decoder the driver does not link: asked once a judging, for every such
+//! test, and never deciding a verdict.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -16,10 +22,55 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_test_record::qemu::{LANDED, timeline};
 
 use crate::deadline::{self, Bounds};
+use crate::process::Program;
 use crate::task::{USAGE, failed, usage_error};
 use crate::{history, times};
+
+/// The program that splits a test's time against the landed run's record
+/// of it: the one that keeps and compares the landed run's records.
+const SPLITTER: &str = "atomos-manual-build";
+
+/// How long the judge waits for [`SPLITTER`]'s split, its build in the
+/// product's debug profile among it: its cold build took 76 s on a builder
+/// of 64 cores at a load of 3.7 a core, and the split of a test reads its
+/// two records, each console within 64 MiB.
+const SPLIT_WITHIN: Duration = Duration::from_secs(600);
+
+/// Why the judge has no split of its tests against the landed run's
+/// records from [`SPLITTER`]: said after the program's name.
+#[derive(Debug, thiserror::Error)]
+enum Unsplit {
+    /// It could not be started or waited for, or ran past its deadline.
+    #[error("could not be asked")]
+    Unasked(#[source] crate::process::Error),
+    /// It ended other than with 0.
+    #[error("ended with {status}: {last}")]
+    Ended {
+        /// The status it ended with.
+        status: i32,
+        /// The last line it said on its errors, or that it said none.
+        last: String,
+    },
+    /// What it said is no UTF-8.
+    #[error("said no UTF-8")]
+    Unreadable,
+    /// It said a line that is no test asked and what is said of it, or a
+    /// test it said before.
+    #[error("said a line that is no test asked and what is said of it, or a test twice: {line:?}")]
+    Line {
+        /// The line.
+        line: String,
+    },
+    /// It said nothing of a test asked.
+    #[error("said nothing of {test}")]
+    Unsaid {
+        /// The test.
+        test: String,
+    },
+}
 
 /// `cargo xtask judge`.
 pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
@@ -95,14 +146,26 @@ pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
     // The store of the landed run's records, where the run names one: each
     // test above its level said against it; where it names none, that said
     // once, where a test is above its level.
-    let landed = std::env::var_os(crate::records::LANDED).filter(|store| !store.is_empty());
+    let landed = std::env::var_os(LANDED).filter(|store| !store.is_empty());
     let answer = match (recorded, landed) {
-        (Some((records, _)), Some(store)) => against_landed(&answer, records, Path::new(&store)),
+        (Some((records, _)), Some(store)) => {
+            let splitter = crate::sysroot::handed(Path::new("."), &["records", "against"]);
+            match against_landed(&answer, records, Path::new(&store), splitter) {
+                Ok(said) => said,
+                Err(error) => {
+                    output.note(&format!(
+                        "the times of the tests above their levels are not compared with the \
+                         landed run's: {SPLITTER} {}",
+                        atomos_error::said(&error)
+                    ));
+                    answer
+                }
+            }
+        }
         (Some(_), None) if answer.lines().any(|line| above(line).is_some()) => {
             output.note(&format!(
-                "no store of the landed run's records is named ({}): the times of the tests \
-                 above their levels are not compared with the landed run's",
-                crate::records::LANDED
+                "no store of the landed run's records is named ({LANDED}): the times of the \
+                 tests above their levels are not compared with the landed run's"
             ));
             answer
         }
@@ -170,7 +233,7 @@ fn recorded_phases(
         };
         let path = atomos_test_record::qemu::Evidence::in_directory(&records.join(test)).timeline();
         let read = match std::fs::read_to_string(&path) {
-            Ok(read) => crate::bench::timeline::read(&read)
+            Ok(read) => timeline::read(&read)
                 .map(|timed| crate::judge::phases_of(&timed, uncased(test), seconds))
                 .map_or_else(
                     |error| unread_record(&path, &error),
@@ -196,16 +259,72 @@ fn uncased(test: &str) -> &str {
 /// The judge's `answer`, each test it calls slow, high or moved said with
 /// how its time differs from the landed run's: its record among `records`,
 /// a test program's, against the one of the same program and test in the
-/// landed run `store` keeps, or why it cannot be (`crate::records`).
-fn against_landed(answer: &str, records: &Path, store: &Path) -> String {
-    // The store read where a verdict asks it alone, once.
-    let landed = std::cell::OnceCell::new();
-    said_beside(answer, |test| {
-        match landed.get_or_init(|| crate::records::Landed::kept_in(store)) {
-            Ok(landed) => landed.against(records, test),
-            Err(error) => format!("against no landed run: {}", atomos_error::said(error)),
+/// landed run `store` keeps, or why it cannot be -- as `splitter`, the
+/// command of [`SPLITTER`]'s `records against`, says it, asked once with
+/// the store, the records and every such test, a line a test: the test, a
+/// tab, what is said of it. No such test, and it is not asked.
+///
+/// # Errors
+///
+/// Why there is no split ([`Unsplit`]): it could not be started or waited
+/// for, it ended other than with 0, or it said a line that is no test
+/// asked and what is said of it, a test twice, or nothing of a test asked.
+/// The answer is then the judge's as it was.
+fn against_landed(
+    answer: &str,
+    records: &Path,
+    store: &Path,
+    splitter: Program,
+) -> Result<String, Unsplit> {
+    let mut tests: Vec<&str> = Vec::new();
+    for test in answer.lines().filter_map(above) {
+        if !tests.contains(&test) {
+            tests.push(test);
         }
-    })
+    }
+    if tests.is_empty() {
+        return Ok(answer.to_owned());
+    }
+    let asked = splitter.arg(store).arg(records).args(&tests);
+    let said = asked.output(SPLIT_WITHIN).map_err(Unsplit::Unasked)?;
+    if !said.exit.success() {
+        let errors = String::from_utf8_lossy(&said.errors);
+        return Err(Unsplit::Ended {
+            status: said.exit.status(),
+            last: errors
+                .trim_end()
+                .lines()
+                .next_back()
+                .unwrap_or("it said nothing on its errors")
+                .to_owned(),
+        });
+    }
+    let text = String::from_utf8(said.output).map_err(|_| Unsplit::Unreadable)?;
+    let mut split: Vec<(&str, &str)> = Vec::new();
+    for line in text.lines() {
+        let Some((test, against)) = line.split_once('\t').filter(|(test, _)| {
+            tests.contains(test) && !split.iter().any(|(known, _)| known == test)
+        }) else {
+            return Err(Unsplit::Line {
+                line: line.to_owned(),
+            });
+        };
+        split.push((test, against));
+    }
+    if let Some(unsaid) = tests
+        .iter()
+        .find(|test| !split.iter().any(|(known, _)| known == *test))
+    {
+        return Err(Unsplit::Unsaid {
+            test: (*unsaid).to_owned(),
+        });
+    }
+    Ok(said_beside(answer, |test| {
+        split
+            .iter()
+            .find(|(known, _)| *known == test)
+            .map_or_else(String::new, |(_, against)| (*against).to_owned())
+    }))
 }
 
 /// The judge's `answer`, each line whose verdict is slow, high or moved with
@@ -576,6 +695,7 @@ mod tests {
     use proptest::prelude::{prop, proptest};
 
     use super::{against_landed, said_beside, uncased};
+    use crate::process::Program;
 
     /// Verifies: REQ-CI-6102. Technique: boundary. Oracle: specification.
     #[test]
@@ -621,38 +741,107 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-6106. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CI-6106. Technique: fault-injection. Oracle: specification.
     #[test]
-    fn a_slow_test_is_said_against_the_landed_run_the_store_keeps() {
-        // Partition of the store: one that keeps a landed run, and one that
-        // keeps none; a test the landed run kept a record of -- one of a
-        // test that never ended, which the comparison says it cannot read --
-        // and an ok one, said as it was.
+    fn a_split_the_comparing_program_does_not_give_leaves_the_answer_as_it_was() {
+        // The program that splits planted: one that answers each test above
+        // its level, asked once with the store, the records and each such
+        // test once, its words said beside every line of the test; one never
+        // asked where no test is above its level; and one that is not there,
+        // one that ends with 1, one that says a line of no test asked, one
+        // that says a test twice and one that says nothing of a test asked:
+        // each no split, and why, after which the judge keeps its answer as
+        // it was.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        for run in ["run/qemu-5c117d2fc64f842c/t", "now/qemu-0123456789abcdef/t"] {
-            let record = directory.path().join(run);
-            std::fs::create_dir_all(&record).expect("made");
-            std::fs::write(record.join("timeline.json"), "[\n").expect("written");
-        }
-        let store = directory.path().join("store");
-        crate::records::keep(&directory.path().join("run"), &store, "9cf6fc58702").expect("kept");
-        let records = directory.path().join("now/qemu-0123456789abcdef");
-        let answer = "t\tslow\tslow\tits level 10.0 s\nu\tok\tok\tits level 10.0 s\n";
-        let said = against_landed(answer, &records, &store);
-        let lines: Vec<&str> = said.lines().collect();
-        assert!(
-            lines[0].starts_with(
-                "t\tslow\tslow\tits level 10.0 s; against the landed run of 9cf6fc58702: \
-                 its landed record cannot be read: "
+        let (program, asked) = (
+            directory.path().join("splitter"),
+            directory.path().join("asked"),
+        );
+        let planted = |answers: &str| {
+            atomos_testkit::executable::write(
+                &program,
+                format!(
+                    "#!/bin/sh\nprintf '%s\\n' \"$@\" >\"{}\"\n{answers}",
+                    asked.display()
+                ),
+                0o755,
+            );
+            Program::new(&program)
+        };
+        let (records, store) = (
+            directory.path().join("records"),
+            directory.path().join("store"),
+        );
+        let answer = "t\tslow\tslow\tits level 10.0 s\n\
+                      u\tok\tok\tits level 10.0 s\n\
+                      v\thigh\thigh\tits level 1.0 s\n\
+                      t\tmoved\tmoved\tits level moved\n";
+        let said = against_landed(
+            answer,
+            &records,
+            &store,
+            planted("printf 'v\\tagainst v\\nt\\tagainst the landed run of 9cf6fc58702: t\\n'\n"),
+        )
+        .expect("split");
+        assert_eq!(
+            said,
+            "t\tslow\tslow\tits level 10.0 s; against the landed run of 9cf6fc58702: t\n\
+             u\tok\tok\tits level 10.0 s\n\
+             v\thigh\thigh\tits level 1.0 s; against v\n\
+             t\tmoved\tmoved\tits level moved; against the landed run of 9cf6fc58702: t\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&asked).expect("asked"),
+            format!("{}\n{}\nt\nv\n", store.display(), records.display())
+        );
+        std::fs::remove_file(&asked).expect("removed");
+        let calm = "u\tok\tok\tits level 10.0 s\n";
+        assert_eq!(
+            against_landed(calm, &records, &store, planted("exit 1\n"))
+                .map_err(|error| atomos_error::said(&error))
+                .as_deref(),
+            Ok(calm)
+        );
+        assert!(!asked.exists(), "asked of no test");
+        let nowhere = Program::new(directory.path().join("no-such-program"));
+        let refused = against_landed(answer, &records, &store, nowhere).expect_err("not there");
+        let said = atomos_error::said(&refused);
+        assert!(said.starts_with("could not be asked: "), "{said}");
+        for (answers, why) in [
+            (
+                "echo 'it broke' >&2\nexit 1\n",
+                "ended with 1: it broke".to_owned(),
             ),
-            "{said}"
-        );
-        assert_eq!(lines[1], "u\tok\tok\tits level 10.0 s");
-        let none = against_landed(answer, &records, &directory.path().join("none"));
-        assert!(
-            none.starts_with("t\tslow\tslow\tits level 10.0 s; against no landed run: "),
-            "{none}"
-        );
+            (
+                "printf 't\\tagainst t\\nv\\tagainst v\\nw\\tagainst w\\n'\n",
+                "said a line that is no test asked and what is said of it, or a test twice: \
+                 \"w\\tagainst w\""
+                    .to_owned(),
+            ),
+            (
+                "printf 't\\tagainst t\\nt\\tagainst t\\nv\\tagainst v\\n'\n",
+                "said a line that is no test asked and what is said of it, or a test twice: \
+                 \"t\\tagainst t\""
+                    .to_owned(),
+            ),
+            (
+                "printf 'v against v\\n'\n",
+                "said a line that is no test asked and what is said of it, or a test twice: \
+                 \"v against v\""
+                    .to_owned(),
+            ),
+            (
+                "printf 'v\\tagainst v\\n'\n",
+                "said nothing of t".to_owned(),
+            ),
+        ] {
+            assert_eq!(
+                against_landed(answer, &records, &store, planted(answers))
+                    .map_err(|error| atomos_error::said(&error)),
+                Err(why),
+                "{answers}"
+            );
+        }
     }
 
     proptest! {

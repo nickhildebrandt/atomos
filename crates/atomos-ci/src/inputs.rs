@@ -70,7 +70,7 @@ pub const INPUTS: &[Input] = &[
         effect: "where coverage's and the replay's own builds go in place of the checkout's root",
     },
     Input {
-        name: crate::records::LANDED,
+        name: atomos_test_record::qemu::LANDED,
         reason: "a run whose QEMU tests' times are compared with the landed run's",
         effect: "the store of the landed run's records (`cargo xtask records keep`), against \
                  which the time judge splits each test it calls slow, high or moved (default: \

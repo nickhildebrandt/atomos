@@ -81,7 +81,6 @@ pub mod operator;
 pub mod readings;
 pub mod scenario;
 pub mod synthetic;
-pub mod timeline;
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -91,6 +90,7 @@ use std::time::Duration;
 
 use atomos_output::{Output, Summary};
 use atomos_statistics::{Level, Sample, Verdict, compared};
+use atomos_test_record::qemu::timeline;
 
 use crate::process::{self, Program};
 use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};

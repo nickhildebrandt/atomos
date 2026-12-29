@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A run's timeline as `cargo xtask bench` reads it (roadmap M15.49): the
-//! file `atomos` writes where `ATOMOS_TIMINGS` names one, in the Trace
-//! Event Format, its closing bracket left off -- or what a program from
+//! A run's timeline as `cargo xtask bench` reads it (roadmap M15.49), by
+//! the one reader the time judge and a run's records' comparison read it
+//! with too (`atomos_test_record::qemu::timeline`): the file `atomos`
+//! writes where `ATOMOS_TIMINGS` names one, in the Trace Event Format, its
+//! closing bracket left off -- or what a program from
 //! before the timeline, a full disk or a run ended halfway left there.
 //! Whatever the bytes, the reader answers events or refuses, and what it
 //! answers is a complete event each, none beginning before the command
@@ -12,7 +14,7 @@
 //!
 //! Checksums: none.
 
-use atomos_ci::bench::timeline::{by_phase, read, read_whole};
+use atomos_test_record::qemu::timeline::{by_phase, read, read_whole};
 
 /// One run: the input read as a timeline.
 fn exercise(data: &[u8]) {
