@@ -2010,6 +2010,10 @@ name = "drive_pointer_gestures"
 path = "targets/drive_pointer_gestures.rs"
 
 [[bin]]
+name = "drive_pointer_constraints"
+path = "targets/drive_pointer_constraints.rs"
+
+[[bin]]
 name = "check_viewport"
 path = "targets/check_viewport.rs"
 

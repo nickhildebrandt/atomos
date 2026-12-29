@@ -25,8 +25,8 @@ use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, KeysData, Modifiers, PointerGesturesState, Repeat, ResolvedKey,
-    SeatData, SeatHandler, SeatState,
+    CursorImage, KeymapFile, KeysData, Modifiers, PointerConstraintsState, PointerGesturesState,
+    RelativePointerState, Repeat, ResolvedKey, SeatData, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::selection::SelectionHandler;
@@ -265,6 +265,9 @@ pub(crate) struct Server {
     pub(crate) drags_refused: usize,
     /// Each cursor a client asked for, in order.
     pub(crate) cursors: Vec<CursorImage>,
+    /// Each lock let go of where its client said its cursor is: the
+    /// surface and the point, in order.
+    pub(crate) unlocked_at: Vec<(WlSurface, (f64, f64))>,
     /// Each caption the shell set: its window, its icon and its title.
     pub(crate) captions: Vec<(u32, WlSurface, WlSurface)>,
     /// Each grab a popup asked for, with its serial, in order: granted.
@@ -359,6 +362,8 @@ impl Served for Server {
             Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
         );
         let _ = PointerGesturesState::new::<Self>(handle, &seat);
+        let _ = PointerConstraintsState::new::<Self>(handle, &seat);
+        let _ = RelativePointerState::new::<Self>(handle, &seat);
         Self {
             seat,
             compositor: CompositorState::new::<Self>(handle),
@@ -388,6 +393,7 @@ impl Served for Server {
             drags_ended: 0,
             drags_refused: 0,
             cursors: Vec::new(),
+            unlocked_at: Vec::new(),
             captions: Vec::new(),
             grabs: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
@@ -519,6 +525,10 @@ impl XdgShellHandler for Server {
 impl SeatHandler for Server {
     fn cursor_image(&mut self, image: CursorImage) {
         self.cursors.push(image);
+    }
+
+    fn unlocked_at(&mut self, surface: &WlSurface, at: (f64, f64)) {
+        self.unlocked_at.push((surface.clone(), at));
     }
 }
 
@@ -685,6 +695,8 @@ impl RetainedHandler for Quiet {
 
 impl SeatHandler for Quiet {
     fn cursor_image(&mut self, _image: CursorImage) {}
+
+    fn unlocked_at(&mut self, _surface: &WlSurface, _at: (f64, f64)) {}
 }
 
 impl XdgShellHandler for Quiet {
@@ -712,6 +724,8 @@ macro_rules! served {
         atomos_wayland::delegate_primary_selection!($state);
         atomos_wayland::delegate_seat!($state);
         atomos_wayland::delegate_pointer_gestures!($state);
+        atomos_wayland::delegate_pointer_constraints!($state);
+        atomos_wayland::delegate_relative_pointer!($state);
         atomos_wayland::delegate_presentation!($state);
         atomos_wayland::delegate_viewporter!($state);
         atomos_wayland::delegate_fractional_scale!($state);
