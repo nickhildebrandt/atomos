@@ -303,7 +303,7 @@ fn secure_boot_db(project: &Path, performance: &Performance, output: &Output) ->
             directory.display()
         ));
         route.plan();
-        let ignored = Some(route.run(ignoring, || crate::init::keys_ignored(project))?);
+        let ignored = Some(route.run(ignoring, || crate::init::keys_ignored(project, output))?);
         route.run(making, || material::new_secure_boot_key(&directory, &named))?;
         ("Secure Boot db key made", ignored)
     };
@@ -475,7 +475,7 @@ fn rotated(
         } else {
             Vec::new()
         };
-        derived::renewed_with(&read, &mut guard, (&keys, beside), &key)
+        derived::renewed_with(&read, &mut guard, (&keys, beside), &key, output)
     })?;
 
     let mut summary = Summary::new("Rotated");

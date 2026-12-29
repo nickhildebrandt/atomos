@@ -644,9 +644,9 @@ impl Guard {
     ///
     /// It cannot be sealed, the file changed since the lock was taken, or it
     /// cannot be written.
-    pub(crate) fn write(&mut self, vault: &project::Vault) -> Result<(), Error> {
+    pub(crate) fn write(&mut self, vault: &project::Vault, output: &Output) -> Result<(), Error> {
         let replacements = self.prepared(vault)?.replacements();
-        self.put_in_place(&replacements)
+        self.put_in_place(&replacements, output)
     }
 
     /// `vault`, put back by `atomos vault restore` into a vault that is not
@@ -656,11 +656,11 @@ impl Guard {
     /// # Errors
     ///
     /// As [`Guard::write`].
-    fn write_back(&mut self, vault: &project::Vault) -> Result<(), Error> {
+    fn write_back(&mut self, vault: &project::Vault, output: &Output) -> Result<(), Error> {
         let replacements = self
             .preparing(vault, self.read.clone(), false)?
             .replacements();
-        self.put_in_place(&replacements)
+        self.put_in_place(&replacements, output)
     }
 
     /// `text`, the newest vault this computer wrote, put back in the
@@ -670,7 +670,7 @@ impl Guard {
     ///
     /// A text that is no project's vault, the file changed since the lock
     /// was taken, or one that cannot be written.
-    fn put_back(&mut self, text: &str) -> Result<(), Error> {
+    fn put_back(&mut self, text: &str, output: &Output) -> Result<(), Error> {
         let recipients = project::read(text)
             .context("reading the vault put back")?
             .recipients()
@@ -683,7 +683,7 @@ impl Guard {
             mode: PRIVATE,
         }];
         replacements.extend(self.written.keeping(text, &recipients, self.read.is_none()));
-        self.put_in_place(&replacements)
+        self.put_in_place(&replacements, output)
     }
 
     /// `vault`, made anew, written where there is no vault, as
@@ -692,15 +692,19 @@ impl Guard {
     /// # Errors
     ///
     /// As [`Guard::write`], and a vault there.
-    pub(crate) fn write_anew(&mut self, vault: &project::Vault) -> Result<(), Error> {
+    pub(crate) fn write_anew(
+        &mut self,
+        vault: &project::Vault,
+        output: &Output,
+    ) -> Result<(), Error> {
         let replacements = self.prepared_anew(vault)?.replacements();
-        self.put_in_place(&replacements)
+        self.put_in_place(&replacements, output)
     }
 
     /// `replacements` of the guarded vault and its copies put in place, and
     /// from then what the guard holds the vault to.
-    fn put_in_place(&mut self, replacements: &[Replacement]) -> Result<(), Error> {
-        crate::writing::replaced(replacements)
+    fn put_in_place(&mut self, replacements: &[Replacement], output: &Output) -> Result<(), Error> {
+        crate::writing::replaced(replacements, output)
             .with_context(|| format!("writing the vault at {}", self.path.display()))?;
         self.wrote(replacements);
         Ok(())
@@ -731,7 +735,7 @@ impl Guard {
     ///
     /// A vault changed since the guard last held it, or one that cannot be
     /// taken away.
-    pub(crate) fn taken_back(self) -> Result<(), Error> {
+    pub(crate) fn taken_back(self, output: &Output) -> Result<(), Error> {
         let Self {
             path,
             read,
@@ -748,7 +752,7 @@ impl Guard {
             mode: PRIVATE,
         }];
         taking.extend(written.back_to(&found));
-        crate::writing::replaced(&taking)
+        crate::writing::replaced(&taking, output)
             .with_context(|| format!("taking back the vault at {}", path.display()))?;
         // What cannot be taken away is left as a crash leaves a lock's file:
         // the next command takes it again.
@@ -1339,6 +1343,7 @@ pub(crate) fn of_the_machine(
     asking: &Asking,
     name: &str,
     wanted: &BTreeMap<String, Vec<Reason>>,
+    output: &Output,
 ) -> Result<MachineVault, Error> {
     kept_off_the_machine(name, wanted.keys())?;
     let vault_path = beside(project.file());
@@ -1381,7 +1386,7 @@ pub(crate) fn of_the_machine(
             body.put(MACHINE_PASSPHRASE, own.expose_secret().as_bytes())?;
             body.put(MACHINE_VAULT, written.as_bytes())?;
             theirs.keep(&compartment, &body)?;
-            guard.write(&theirs)?;
+            guard.write(&theirs, output)?;
             (written, if made { Kept::Made } else { Kept::SealedAgain })
         }
     };
@@ -1736,7 +1741,7 @@ pub(crate) fn create(
         let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
         let mut vault = project::Vault::create(&keys).context("making the vault")?;
         vault.anchored(&anchor)?;
-        guard.write_anew(&vault)
+        guard.write_anew(&vault, output)
     })?;
 
     let mut summary = Summary::new("Vault created");
@@ -1888,7 +1893,7 @@ pub(crate) fn set(
     route.run(storing, || {
         vault.put(entry, &secret).context("putting it in")
     })?;
-    route.run(writing, || guard.write(&vault))?;
+    route.run(writing, || guard.write(&vault, output))?;
 
     let mut summary = Summary::new("Entry stored");
     summary.row(["Vault", &path.display().to_string()]);
@@ -2011,7 +2016,7 @@ pub(crate) fn rename(
         vault.remove(from);
         Ok::<_, anyhow::Error>(())
     })?;
-    route.run(writing, || guard.write(&vault))?;
+    route.run(writing, || guard.write(&vault, output))?;
 
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
@@ -2194,12 +2199,12 @@ pub(crate) fn show(
     })?;
     let bytes = secret.expose_secret();
     if let Ok(text) = std::str::from_utf8(bytes) {
-        atomos_output::answer(text);
+        output.answer(text);
     } else {
         output.note(&format!(
             "{entry} is no text, and is printed in base64 -- `base64 -d` gives its bytes back"
         ));
-        atomos_output::answer(&atomos_cryptography::base64::encode(bytes));
+        output.answer(&atomos_cryptography::base64::encode(bytes));
     }
     Ok(())
 }
@@ -2324,7 +2329,7 @@ pub(crate) fn delete(
         );
         Ok(())
     })?;
-    route.run(writing, || guard.write(&vault))?;
+    route.run(writing, || guard.write(&vault, output))?;
 
     let mut summary = Summary::new("Entry deleted");
     summary.row(["Vault", &path.display().to_string()]);
@@ -2393,7 +2398,7 @@ fn compartment_deleted(
             .context("taking it out")
     })?;
     route.run(writing, || {
-        guard.write(&vault)?;
+        guard.write(&vault, output)?;
         // The witness after the vault: a crash between leaves it, and the
         // next build refuses until this is done again.
         match std::fs::remove_file(&witnessed) {
