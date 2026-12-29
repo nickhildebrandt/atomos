@@ -167,6 +167,9 @@ pub enum Work {
     /// The toolchain's pin against the current stable release, as the
     /// toolchain snapshot says it ([`crate::toolchain`]).
     Toolchain,
+    /// Every debt of the lists of `ci/` against the day of the run: none
+    /// past its last day ([`crate::expiry`]).
+    Expiry,
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
@@ -473,6 +476,7 @@ impl Job {
             Work::Toolchain => {
                 "the index's toolchain pin against the toolchain snapshot".to_owned()
             }
+            Work::Expiry => "every debt of the lists of ci/ against the day of the run".to_owned(),
             Work::Suites => {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
@@ -1000,8 +1004,10 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
+        // deps stage before any job starts a program. So are the lists'
+        // debts against the day, as the landing judges them (decision 0412
+        // point 6). And the rows of ci/obsolete.tsv, which reads Git and
+        // the source alone.
         Stage::Contract => {
             let mut jobs = vec![
                 legacy(arguments),
@@ -1009,6 +1015,7 @@ fn jobs_of(
             ];
             if tier == Tier::Release {
                 jobs.push(job("toolchain", Work::Toolchain, OWN));
+                jobs.push(job("expiry", Work::Expiry, OWN));
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
@@ -1867,6 +1874,7 @@ mod tests {
                     | Work::Binding
                     | Work::Cryptography
                     | Work::Toolchain
+                    | Work::Expiry
                     | Work::Suites
                     | Work::Obsolete
             );

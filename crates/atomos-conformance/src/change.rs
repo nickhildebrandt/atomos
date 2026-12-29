@@ -19,6 +19,11 @@
 //! - **grants from the base:** what a step stands by is read in the
 //!   change's base, never in a step of the change itself, so that no commit
 //!   grants the next one (§15);
+//! - **each step on its own day:** a day a step writes is counted from the
+//!   day the step was written ([`Change::written`]: its commit's author's,
+//!   the index's the run's), never from the run's, so that a commit's
+//!   verdict is the same whatever day it is judged on (decision 0412 point
+//!   6: the calendar is judged where work lands);
 //! - **no verdict without a base:** a step from a tree without what the
 //!   rule compares to one with it is judged by nothing, and fails -- but
 //!   for the one commit that introduced it, named in the rule;
@@ -61,9 +66,15 @@ pub struct Change<'a> {
     /// change has cited so far, so that a grant spent by an earlier step,
     /// its citation taken out and written again, is spent still.
     pub earlier: &'a [&'a Tree],
-    /// The day of the run, UTC: what a day the step writes is counted
-    /// against, the same for every step.
+    /// The day of the run, UTC, the same for every step: the latest a
+    /// step's own day ([`Self::written`]) is taken for.
     pub today: Day,
+    /// The day the step was written, UTC: its commit's author's day, no
+    /// later than the run's ([`Step::day`]); none for the change as a
+    /// whole, which no one day wrote. What a day the step writes is
+    /// counted from where the tree alone must decide it, whatever day the
+    /// run is (decision 0412 point 6).
+    pub written: Option<Day>,
 }
 
 /// A tree of a change, with what it is.
@@ -74,6 +85,11 @@ pub struct Step {
     pub name: String,
     /// Its tree, under the places the rules read.
     pub tree: Tree,
+    /// The day the change wrote it, UTC: a commit's author's day, which a
+    /// rebase or a pick keeps -- an amend too, but with `--reset-author`;
+    /// the index's, and a case's, the day of the run. None for a tree the
+    /// change did not write: the base, and the tree before its first step.
+    pub day: Option<Day>,
 }
 
 /// A change as its commits made it.
@@ -161,12 +177,13 @@ pub struct Pair {
 }
 
 impl Pair {
-    /// The case as a history of one step, `the change`, on `the base`,
-    /// which is where the change starts; none where its day is no day of
-    /// the calendar.
+    /// The case as a history of one step, `the change`, written on the
+    /// case's day, on `the base`, which is where the change starts; none
+    /// where its day is no day of the calendar.
     #[must_use]
     pub fn history(&self) -> Option<History> {
-        let step = |name: &str, files: &[(&str, &str)]| {
+        let today = Day::written(self.today)?;
+        let step = |name: &str, files: &[(&str, &str)], day: Option<Day>| {
             let mut tree = Tree::new();
             for (path, text) in files {
                 tree.insert(*path, text.as_bytes());
@@ -174,14 +191,15 @@ impl Pair {
             Step {
                 name: name.to_owned(),
                 tree,
+                day,
             }
         };
-        let base = step("the base", self.base);
+        let base = step("the base", self.base, None);
         Some(History {
             start: Some(base.clone()),
             base,
-            steps: vec![step("the change", self.tree)],
-            today: Day::written(self.today)?,
+            steps: vec![step("the change", self.tree, Some(today))],
+            today,
         })
     }
 }
@@ -387,6 +405,8 @@ fn judge_step(
     {
         return;
     }
+    // A commit's day is its author's to write: one ahead of the run
+    // stretches no day the step writes.
     let change = Change {
         before: before_tree,
         parent: &before.tree,
@@ -394,6 +414,7 @@ fn judge_step(
         grants: base,
         earlier,
         today,
+        written: step.day.map(|day| day.min(today)),
     };
     for finding in (compared.grown)(&change) {
         found.insert((finding.path.clone(), finding.rule, finding.message.clone()));
@@ -436,6 +457,7 @@ fn judge_whole(
         grants: &base.tree,
         earlier: &[&base.tree],
         today,
+        written: None,
     };
     judged.findings.extend(
         (compared.grown)(&change)
@@ -648,6 +670,7 @@ mod tests {
         Step {
             name: name.to_owned(),
             tree,
+            day: Some(Day::written("2026-12-23").expect("a day")),
         }
     }
 
@@ -915,6 +938,77 @@ mod tests {
         );
     }
 
+    /// The day each judging of [`WRITTEN`] was handed, by the step's name.
+    fn written_days(change: &Change<'_>) -> Vec<Finding> {
+        vec![Finding {
+            path: "ours/".to_owned(),
+            line: 0,
+            column: 0,
+            rule: "C-0",
+            message: change
+                .written
+                .map_or_else(|| "no day".to_owned(), |day| day.to_string()),
+        }]
+    }
+
+    /// A rule that says the day each step it compares was written.
+    const WRITTEN: ChangeRule = ChangeRule {
+        compared: Some(Compared {
+            subject: "ours/",
+            places: &["ours/"],
+            present: ours,
+            reads,
+            introduced: INTRODUCED,
+            grown: written_days,
+        }),
+        held: None,
+        ..ADDED
+    };
+
+    /// Boundary values over a step's day against the run's (2026-12-23): a
+    /// commit written before the run is judged on its own day, one written
+    /// on the run's day or after it on the run's -- an author's day ahead
+    /// stretches nothing -- and the change as a whole on no one day. The
+    /// oracle is decision 0412 point 6: a step's verdict is the tree's,
+    /// whatever day it is judged on.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn each_step_is_judged_on_the_day_it_was_written_never_after_the_run() {
+        let dated = |name: &str, files: &[&str], day: &str| Step {
+            day: Some(Day::written(day).expect("a day")),
+            ..step(name, files)
+        };
+        let base = Step {
+            day: None,
+            ..step("base", &["ours/kept"])
+        };
+        let found: Vec<String> = check_history(
+            &[WRITTEN],
+            &history(
+                base.clone(),
+                Some(base),
+                vec![
+                    dated("first", &["ours/kept", "ours/a"], "2026-12-01"),
+                    dated("second", &["ours/kept", "ours/b"], "2026-12-23"),
+                    dated("the index", &["ours/kept", "ours/c"], "2027-02-01"),
+                ],
+            ),
+        )
+        .findings
+        .iter()
+        .map(|finding| finding.message.clone())
+        .collect();
+        assert_eq!(
+            found,
+            [
+                "2026-12-01 -- by first, against base",
+                "2026-12-23 -- by second, against first",
+                "2026-12-23 -- by the index, against second",
+                "no day -- by the change as a whole, against base",
+            ]
+        );
+    }
+
     /// Example over a case: a pair is a history of one step on its base,
     /// which is where the change starts; a case whose day is none is no
     /// history.
@@ -934,6 +1028,11 @@ mod tests {
         assert_eq!(history.base.name, "the base");
         assert_eq!(history.steps.len(), 1);
         assert_eq!(history.steps[0].name, "the change");
+        assert_eq!(
+            (history.base.day, history.steps[0].day),
+            (None, Some(history.today)),
+            "a case's change is written on its day, its base on none"
+        );
         assert_eq!(history.last().len(), 3);
         assert_eq!(
             said(&history),
