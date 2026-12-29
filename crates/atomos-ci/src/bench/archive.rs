@@ -26,29 +26,62 @@
 //! byte is still held to the signed index by the `atomos` that asked, as
 //! from any mirror (docs/build/packages.md).
 //!
+//! **How it speaks.** Each request is read, and each answer written, by
+//! atomos-http's server machine (decision 0395), the one every server of
+//! atomos reads and writes by: a head held to the standard limits, a
+//! request with content refused, `Host` required, a request it cannot read
+//! answered as the machine refuses it and the connection closed, a
+//! connection kept while its client keeps it. A range of a kept file is
+//! read by atomos-http's one reader of a `Range` (RFC 9110 section 14) --
+//! a `GET`'s alone, and none beside an `If-Range`, the server keeping no
+//! validators; `206` with its `Content-Range`, `416` past the end, the
+//! whole for any range a server passes over -- as `atomos`'s fetcher asks
+//! a large file in ranges. Each address is fetched from the archive through the one
+//! HTTPS client by the register's policy for it,
+//! `atomos_http_agent::policy::BENCH_ARCHIVE`: Debian's host alone, over
+//! plain HTTP as every build asks it, no redirect followed, through no
+//! proxy the environment names -- the client takes none it was not handed
+//! -- and the address asked as it is written.
+//!
 //! **What it is not.** The project's own mirror is a fact of the builder
 //! (Q-635, roadmap M15.58, not built); this one lives as long as a bench,
-//! answers the loopback alone and Debian's archive's host alone, and
-//! fetches with `curl`, which the build
-//! machines have (ci/tools.tsv). HTTPS addresses are not asked of it: they
-//! go to their hosts, through the machine's own proxy where it names one.
+//! answers the loopback alone and Debian's archive's host alone. HTTPS
+//! addresses are not asked of it: they go to their hosts, through the
+//! machine's own proxy where it names one.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{Read as _, Seek as _, SeekFrom, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_http::range::Held;
+use atomos_http::server::{self as machine, After, Heard, Inbound, Next, Responded};
+use atomos_http::{Fields, Framing, Limits, MessageLimits, Response, Scheme, StatusLine, Target};
+use atomos_http_agent::policy;
+use atomos_https::Client;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-use crate::process::Program;
+use crate::fetch::{self, Body, Fetch};
 
 /// The longest the archive may take to send one file: a package of the
-/// pool, a gigabyte at the slowest the build machines have seen it.
+/// pool, a gigabyte at the slowest the build machines have seen it -- the
+/// policy's own deadline, `BENCH_ARCHIVE`.
 const FETCHING: Duration = Duration::from_mins(30);
+
+/// How long a client's socket waits for each read and each write: a client
+/// of the bench, an `atomos` on the loopback, that says nothing for this
+/// long between its requests, or takes nothing of an answer for as long,
+/// is gone.
+const IDLE: Duration = Duration::from_mins(5);
+
+/// The largest file the archive is taken from: a package of the pool, the
+/// largest of which Debian 13 ships is under a gigabyte, four times that.
+const LARGEST: u64 = 4 << 30;
 
 /// The one host whose addresses the archive answers: Debian's archive, the
 /// plain-HTTP host every build fetches its packages from (the manual's
@@ -56,8 +89,19 @@ const FETCHING: Duration = Duration::from_mins(30);
 /// asked over HTTPS, past the archive.
 const ARCHIVE: &str = "deb.debian.org";
 
-/// The most a request's head may be: an address and a few headers.
-const HEAD: u64 = 64 * 1024;
+/// What a request is read within: the standard head, and no content -- the
+/// archive is only read, and a request with content of any length is
+/// refused by the machine before it is read.
+const LIMITS: MessageLimits = MessageLimits {
+    head: Limits::STANDARD,
+    length: 0,
+    extension: 0,
+    trailers: 0,
+    interim: 0,
+};
+
+/// How much of a connection is read, and of a kept file sent, at once.
+const PIECE: usize = 64 << 10;
 
 /// Why the archive could not be served.
 #[derive(Debug, thiserror::Error)]
@@ -99,8 +143,9 @@ struct Served {
     store: PathBuf,
     /// The address each request's is fetched from: its own, or a test's.
     origin: Box<dyn Fn(&str) -> String + Send + Sync>,
-    /// The program that fetches it: `curl`, or a test's that is not there.
-    fetcher: &'static str,
+    /// The client each is fetched through, by the bench's archive's
+    /// policy.
+    client: Client,
     /// A lock an address, so that two asking for one file at once fetch it
     /// once.
     fetching: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
@@ -116,17 +161,19 @@ impl Archive {
     ///
     /// [`Error`], where the store or the socket could not be made.
     pub fn served(store: &Path) -> Result<Self, Error> {
-        Self::served_from(store, str::to_owned)
+        Self::served_from(store, Client::new(policy::BENCH_ARCHIVE), str::to_owned)
     }
 
-    /// The archive, each address fetched from where `origin` says: the
-    /// address itself, or a test's stand-in.
+    /// The archive, each address fetched through `client` from where
+    /// `origin` says: the address itself, or a test's stand-in, which the
+    /// test's client reaches.
     #[expect(
         clippy::disallowed_methods,
         reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
     )]
     fn served_from(
         store: &Path,
+        client: Client,
         origin: impl Fn(&str) -> String + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         std::fs::create_dir_all(store).map_err(|error| Error::Unmade(store.to_owned(), error))?;
@@ -137,7 +184,7 @@ impl Archive {
         let served = Arc::new(Served {
             store: store.to_owned(),
             origin: Box::new(origin),
-            fetcher: "curl",
+            client,
             fetching: Mutex::new(HashMap::new()),
             counted: Arc::clone(&counted),
         });
@@ -150,7 +197,7 @@ impl Archive {
                     break;
                 }
                 let served = Arc::clone(&served);
-                std::thread::spawn(move || served.connection(&stream));
+                std::thread::spawn(move || served.connection(stream));
             }
         });
         Ok(Self {
@@ -187,231 +234,324 @@ impl Drop for Archive {
     }
 }
 
-/// A request read: its method, its address and the range it asks for.
-struct Request {
-    /// `GET` or `HEAD`.
-    head_only: bool,
-    /// The address, `http://host/path`.
-    address: String,
-    /// Where the copy of it is kept, under the store.
-    kept: PathBuf,
-    /// The first byte asked for, where a range is.
-    from: Option<u64>,
-    /// The last, where the range names one.
-    to: Option<u64>,
-    /// Whether the client closes the connection after it.
+/// An answer that is no file: its status, why -- said in its body -- and
+/// whether the connection closes after it: after a request the archive
+/// does not take, whose client asks what no later answer serves.
+struct Refused {
+    /// Its status.
+    status: u16,
+    /// Why.
+    why: String,
+    /// Whether the connection closes after it.
     closing: bool,
 }
 
-/// An answer that is no file.
-struct Refused {
-    /// Its status line's code and words.
-    status: &'static str,
-    /// Why, said in its body.
-    why: String,
+impl Refused {
+    /// The request refused for `why` with `status`, the connection closed
+    /// after it.
+    fn request(status: u16, why: String) -> Self {
+        Self {
+            status,
+            why,
+            closing: true,
+        }
+    }
+}
+
+/// What a request is answered with.
+enum Reply {
+    /// The copy kept under the store, at the path.
+    Kept(PathBuf),
+    /// No file.
+    Refused(Refused),
 }
 
 impl Served {
     /// One client's requests, one after another, until it closes, asks
-    /// what no answer serves, or cannot be written to.
-    fn connection(&self, stream: &TcpStream) -> Result<(), std::io::Error> {
-        let mut writer = stream.try_clone()?;
-        let mut reader = BufReader::new(stream.try_clone()?);
-        let ended = loop {
-            let request = match read_request(&mut reader) {
-                Ok(Some(request)) => request,
-                Ok(None) => break Ok(()),
-                Err(refused) => break refuse(&mut writer, &refused),
-            };
-            match self.kept(&request) {
-                Ok(()) => self.answer(&mut writer, &request)?,
-                Err(refused) => refuse(&mut writer, &refused)?,
-            }
-            if request.closing {
-                break Ok(());
-            }
-        };
-        stream.shutdown(Shutdown::Both).and(ended)
+    /// what no answer serves, or cannot be written to. A client that ends
+    /// inside a request's head is not answered: no request came that an
+    /// answer could be matched to. The socket is read and written through
+    /// `Uninterrupted` (CONTRIBUTING.md §5d rule 38), each read and write
+    /// waiting [`IDLE`] at most: a client silent that long between its
+    /// requests, or taking nothing of an answer for as long, is gone.
+    fn connection(&self, stream: TcpStream) -> Result<(), std::io::Error> {
+        let mut socket = Uninterrupted::new(stream, IDLE);
+        let ended = self.conversed(&mut socket);
+        socket.get_ref().shutdown(Shutdown::Both).and(ended)
     }
 
-    /// The kept file `request` asks for: whole, or the one range it names
-    /// (RFC 9110 section 14), as the fetcher asks a large file in ranges.
+    /// The requests `stream` brings answered to it, until one ends the
+    /// connection or the client does.
+    fn conversed(&self, stream: &mut (impl std::io::Read + Write)) -> Result<(), std::io::Error> {
+        let mut held: Vec<u8> = Vec::new();
+        let mut receiving = machine::Receiving::new(LIMITS, Scheme::Http);
+        loop {
+            let arrival = match receiving.read(&held) {
+                Err(refused) => return stream.write_all(&refused.answer()),
+                Ok(Heard::Waiting(waiting)) => {
+                    if !more(stream, &mut held)? {
+                        return Ok(());
+                    }
+                    receiving = waiting;
+                    continue;
+                }
+                Ok(Heard::Arrived(arrival)) => arrival,
+            };
+            held.drain(..arrival.taken);
+            // A request with content is refused by its length before it
+            // arrives; one in chunks is answered without its content being
+            // waited for, and the connection closes after it.
+            let to_answer = match arrival.next {
+                Next::Answer(answer) => answer,
+                Next::Expecting(expecting) => expecting.answer(),
+                Next::Content(content) => content.answer(),
+            };
+            match self.answer(stream, to_answer, &arrival.request)?.next() {
+                After::Next(next) => receiving = next,
+                After::Discarding(_) | After::Close(_) => return Ok(()),
+            }
+        }
+    }
+
+    /// `request` answered through `to_answer` to `writer`: the kept file
+    /// it asks for -- whole, or the one range it names (RFC 9110 section
+    /// 14), as the fetcher asks a large file in ranges -- or why not. The
+    /// exchange done.
     fn answer(
         &self,
-        writer: &mut impl std::io::Write,
-        request: &Request,
-    ) -> Result<(), std::io::Error> {
-        let mut file = File::open(self.store.join(&request.kept))?;
+        writer: &mut impl Write,
+        to_answer: machine::Answer,
+        request: &Inbound,
+    ) -> Result<machine::Done, std::io::Error> {
+        let kept = match self.reply(request) {
+            Reply::Kept(kept) => kept,
+            Reply::Refused(refused) => return refuse(writer, to_answer, &refused),
+        };
+        let mut file = File::open(self.store.join(kept))?;
         let size = file.metadata()?.len();
-        let (status, first, length) = match (request.from, request.to) {
-            (None, _) => ("200 OK", 0, size),
-            (Some(from), to) if from < size => {
-                let last = to.map_or(size - 1, |to| to.min(size - 1));
-                if last < from {
-                    // A range that ends before it begins is no range: the
-                    // whole file (RFC 9110 section 14.1.1).
-                    ("200 OK", 0, size)
-                } else {
-                    ("206 Partial Content", from, last - from + 1)
-                }
-            }
-            (Some(_), _) => {
-                return write!(
-                    writer,
-                    "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{size}\r\n\
-                     Content-Length: 0\r\n\r\n"
-                );
+        let held = atomos_http::range::taken(request.head()).map(|range| range.of(size));
+        let mut out = Vec::new();
+        let (response, first, length) = match held {
+            None | Some(Held::Whole) => (response(200)?, 0, size),
+            Some(Held::Part(span)) => (
+                response(206)?
+                    .with("Content-Range", span.content_range(size))
+                    .map_err(std::io::Error::other)?,
+                span.first(),
+                span.length(),
+            ),
+            Some(Held::Unsatisfied) => {
+                let unsatisfied = response(416)?
+                    .with("Content-Range", atomos_http::range::unsatisfied(size))
+                    .map_err(std::io::Error::other)?;
+                return sent(writer, to_answer, &unsatisfied, &[]);
             }
         };
-        write!(
-            writer,
-            "HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\n\
-             Accept-Ranges: bytes\r\nContent-Length: {length}\r\n"
-        )?;
-        if status.starts_with("206") {
-            write!(
-                writer,
-                "Content-Range: bytes {first}-{}/{size}\r\n",
-                first + length - 1
-            )?;
+        let response = response
+            .with("Content-Type", "application/octet-stream")
+            .and_then(|response| response.with("Accept-Ranges", "bytes"))
+            .map_err(std::io::Error::other)?;
+        let mut sending = match to_answer
+            .respond(&response, Framing::Length(length), &mut out)
+            .map_err(std::io::Error::other)?
+        {
+            Responded::Done(done) => {
+                writer.write_all(&out)?;
+                writer.flush()?;
+                return Ok(done);
+            }
+            Responded::Sending(sending) => sending,
+        };
+        writer.write_all(&out)?;
+        file.seek(SeekFrom::Start(first))?;
+        let mut piece = vec![0; PIECE];
+        let mut file = file.take(length);
+        loop {
+            let read = file.read(&mut piece)?;
+            if read == 0 {
+                break;
+            }
+            out.clear();
+            sending
+                .write(&piece[..read], &mut out)
+                .map_err(std::io::Error::other)?;
+            writer.write_all(&out)?;
         }
-        writer.write_all(b"\r\n")?;
-        if !request.head_only {
-            file.seek(SeekFrom::Start(first))?;
-            std::io::copy(&mut file.take(length), writer)?;
-        }
-        writer.flush()
+        out.clear();
+        // Fewer bytes than its length said -- a kept file cut while it was
+        // sent -- fail here, and the connection closes.
+        let done = sending
+            .finish(&Fields::default(), &mut out)
+            .map_err(std::io::Error::other)?;
+        writer.write_all(&out)?;
+        writer.flush()?;
+        Ok(done)
     }
 
-    /// The file `request` asks for, kept: fetched from the archive the
-    /// first time, and taken from the store every time after.
-    fn kept(&self, request: &Request) -> Result<(), Refused> {
+    /// What `request` is answered with: the kept copy of the address it
+    /// asks, fetched from the archive the first time; or why not.
+    fn reply(&self, request: &Inbound) -> Reply {
+        let head = request.head();
+        let method = head.method();
+        if !matches!(method, "GET" | "HEAD") {
+            return Reply::Refused(Refused::request(
+                405,
+                format!("{method}: the archive is only read"),
+            ));
+        }
+        let address = head.target();
+        // A plain-HTTP address in absolute form alone, as the machine read
+        // its target; then its text, held to a place under the store.
+        let absolute = matches!(
+            request.target(),
+            Target::Absolute {
+                scheme: Scheme::Http,
+                ..
+            }
+        );
+        let Some(kept) = kept_as(address).filter(|_| absolute) else {
+            return Reply::Refused(Refused::request(
+                400,
+                format!(
+                    "{address}: a forward proxy is asked for an address in absolute form, \
+                     http://host/path, without a query or a step up"
+                ),
+            ));
+        };
+        // Debian's archive alone: the loopback is every user's of the
+        // machine, and a proxy that fetched any host for them would reach
+        // what only the machine should.
+        if !kept.starts_with(ARCHIVE) {
+            return Reply::Refused(Refused::request(
+                403,
+                format!("{address}: the bench's archive is Debian's, {ARCHIVE}, and no other host"),
+            ));
+        }
+        match self.kept(address, &kept) {
+            Ok(()) => Reply::Kept(kept),
+            Err(refused) => Reply::Refused(refused),
+        }
+    }
+
+    /// The file `address` names, kept at `kept` under the store: fetched
+    /// from the archive the first time, and taken from the store every time
+    /// after.
+    fn kept(&self, address: &str, kept: &Path) -> Result<(), Refused> {
         let lock = {
             let mut fetching = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(fetching.entry(request.kept.clone()).or_default())
+            Arc::clone(fetching.entry(kept.to_owned()).or_default())
         };
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = self.store.join(&request.kept);
-        if kept.is_file() {
+        let path = self.store.join(kept);
+        if path.is_file() {
             self.counted.kept.fetch_add(1, Ordering::Relaxed);
             return Ok(());
         }
-        let place = kept.parent().unwrap_or(&self.store);
+        let place = path.parent().unwrap_or(&self.store);
         std::fs::create_dir_all(place).map_err(|error| gateway(place, &error))?;
-        let mut arriving = kept.clone().into_os_string();
+        let mut arriving = path.clone().into_os_string();
         arriving.push(".arriving");
         let arriving = PathBuf::from(arriving);
-        let origin = (self.origin)(&request.address);
-        let fetched = Program::new(self.fetcher)
-            // `--globoff`: an address is fetched as it is, never read as
-            // curl's pattern of many (`[1-9]`, `{a,b}`).
-            .args(["--silent", "--show-error", "--globoff", "--noproxy", "*"])
-            .arg("--max-time")
-            .arg(FETCHING.as_secs().to_string())
-            .args(["--write-out", "%{http_code}", "--output"])
-            .arg(&arriving)
-            .arg(&origin)
-            .output(FETCHING + Duration::from_secs(60))
-            .map_err(|error| gateway(Path::new(&origin), &error))?;
-        let code = String::from_utf8_lossy(&fetched.output).trim().to_owned();
-        if !fetched.exit.success() || code != "200" {
-            let _ = std::fs::remove_file(&arriving);
+        let origin = (self.origin)(address);
+        // A fetch that fails leaves nothing of its file; one answered
+        // other than 200 writes none.
+        let fetched = fetch::fetched(
+            &self.client,
+            &Fetch::new(&origin, FETCHING, LARGEST),
+            Body::File(&arriving),
+        )
+        .map_err(|error| gateway(Path::new(&origin), &error))?;
+        if !fetched.held() {
             return Err(Refused {
-                status: if code == "404" {
-                    "404 Not Found"
-                } else {
-                    "502 Bad Gateway"
-                },
-                why: format!(
-                    "{origin} answered {code}: {}",
-                    String::from_utf8_lossy(&fetched.errors).trim()
-                ),
+                status: if fetched.status == 404 { 404 } else { 502 },
+                why: format!("{origin} answered {}", fetched.status),
+                closing: false,
             });
         }
-        moved(Name::path(&arriving), Name::path(&kept), Existing::Replaced)
-            .map_err(|error| gateway(&kept, &error))?;
+        moved(Name::path(&arriving), Name::path(&path), Existing::Replaced).map_err(|error| {
+            let _ = std::fs::remove_file(&arriving);
+            gateway(&path, &error)
+        })?;
         self.counted.fetched.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 }
 
-/// The next request of a connection: none where the client closed it.
-fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Option<Request>, Refused> {
-    let mut lines = Vec::new();
-    let mut limited = reader.by_ref().take(HEAD);
-    loop {
-        let mut line = String::new();
-        let read = limited.read_line(&mut line).map_err(|error| Refused {
-            status: "400 Bad Request",
-            why: format!("the request does not read: {}", atomos_error::said(&error)),
-        })?;
-        if read == 0 {
-            if lines.is_empty() {
-                return Ok(None);
-            }
-            return Err(Refused {
-                status: "400 Bad Request",
-                why: "the request's head ends before its empty line".to_owned(),
-            });
-        }
-        let line = line.trim_end_matches(['\r', '\n']).to_owned();
-        if line.is_empty() {
-            break;
-        }
-        lines.push(line);
+/// How much of a request's head is read at once: a request line and a few
+/// fields.
+const HEAD_PIECE: usize = 4 << 10;
+
+/// More of a connection read from `reader` onto `held`: whether any came
+/// before its end.
+fn more(reader: &mut impl std::io::Read, held: &mut Vec<u8>) -> Result<bool, std::io::Error> {
+    let mut piece = [0; HEAD_PIECE];
+    let read = reader.read(&mut piece)?;
+    held.extend_from_slice(&piece[..read]);
+    Ok(read > 0)
+}
+
+/// An answer of `status` in HTTP/1.1, its reason phrase RFC 9110's.
+fn response(status: u16) -> Result<Response, std::io::Error> {
+    StatusLine::new(status)
+        .map(Response::new)
+        .map_err(std::io::Error::other)
+}
+
+/// `refused` answered through `to_answer`, its why its body as text; for a
+/// method the archive does not take, the ones it does (RFC 9110 section
+/// 15.5.6).
+fn refuse(
+    writer: &mut impl Write,
+    to_answer: machine::Answer,
+    refused: &Refused,
+) -> Result<machine::Done, std::io::Error> {
+    let mut answer = response(refused.status)?
+        .with("Content-Type", "text/plain")
+        .map_err(std::io::Error::other)?;
+    if refused.status == 405 {
+        answer = answer
+            .with("Allow", "GET, HEAD")
+            .map_err(std::io::Error::other)?;
     }
-    let mut first = lines.first().map_or("", String::as_str).split(' ');
-    let (method, address) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
-    let head_only = match method {
-        "GET" => false,
-        "HEAD" => true,
-        other => {
-            return Err(Refused {
-                status: "405 Method Not Allowed",
-                why: format!("{other}: the archive is only read"),
-            });
+    let to_answer = if refused.closing {
+        to_answer.closing()
+    } else {
+        to_answer
+    };
+    sent(writer, to_answer, &answer, refused.why.as_bytes())
+}
+
+/// `response` with `body` written through `to_answer` to `writer`, and
+/// flushed: the exchange done.
+fn sent(
+    writer: &mut impl Write,
+    to_answer: machine::Answer,
+    response: &Response,
+    body: &[u8],
+) -> Result<machine::Done, std::io::Error> {
+    let mut out = Vec::new();
+    let framing = if body.is_empty() {
+        Framing::Empty
+    } else {
+        Framing::Length(body.len() as u64)
+    };
+    let done = match to_answer
+        .respond(response, framing, &mut out)
+        .map_err(std::io::Error::other)?
+    {
+        Responded::Done(done) => done,
+        Responded::Sending(mut sending) => {
+            sending
+                .write(body, &mut out)
+                .map_err(std::io::Error::other)?;
+            sending
+                .finish(&Fields::default(), &mut out)
+                .map_err(std::io::Error::other)?
         }
     };
-    let kept = kept_as(address).ok_or_else(|| Refused {
-        status: "400 Bad Request",
-        why: format!(
-            "{address}: a forward proxy is asked for an address in absolute form, \
-             http://host/path, without a query or a step up"
-        ),
-    })?;
-    // Debian's archive alone: the loopback is every user's of the machine,
-    // and a proxy that fetched any host for them would reach what only the
-    // machine should.
-    if !kept.starts_with(ARCHIVE) {
-        return Err(Refused {
-            status: "403 Forbidden",
-            why: format!(
-                "{address}: the bench's archive is Debian's, {ARCHIVE}, and no other host"
-            ),
-        });
-    }
-    let header = |name: &str| {
-        lines.iter().skip(1).find_map(|line| {
-            let (key, value) = line.split_once(':')?;
-            key.trim()
-                .eq_ignore_ascii_case(name)
-                .then(|| value.trim().to_owned())
-        })
-    };
-    let (from, to) = header("Range")
-        .and_then(|range| {
-            let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
-            Some((from.parse().ok()?, to.parse().ok()))
-        })
-        .map_or((None, None), |(from, to)| (Some(from), to));
-    Ok(Some(Request {
-        head_only,
-        address: address.to_owned(),
-        kept,
-        from,
-        to,
-        closing: header("Connection").is_some_and(|value| value.eq_ignore_ascii_case("close")),
-    }))
+    writer.write_all(&out)?;
+    writer.flush()?;
+    Ok(done)
 }
 
 /// Where the copy of `address` is kept under the store: its host, then its
@@ -455,82 +595,77 @@ fn is_host(host: &str) -> bool {
 /// why.
 fn gateway(what: &Path, error: &dyn std::error::Error) -> Refused {
     Refused {
-        status: "502 Bad Gateway",
+        status: 502,
         why: format!("{}: {}", what.display(), atomos_error::said(error)),
+        closing: false,
     }
-}
-
-/// An answer that is no file, its why its body.
-fn refuse(writer: &mut TcpStream, refused: &Refused) -> Result<(), std::io::Error> {
-    write!(
-        writer,
-        "HTTP/1.1 {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
-        refused.status,
-        refused.why.len(),
-        refused.why
-    )
 }
 
 #[cfg(test)]
 mod tests {
     //! The archive asked as `atomos`'s fetcher asks a forward proxy, of a
-    //! stand-in archive on the loopback whose release file moves with every
-    //! request: what it answers, keeps and hands on, held to RFC 9112's
-    //! absolute form and RFC 9110's ranges.
+    //! stand-in archive on the loopback -- a server of atomos-testkit's --
+    //! whose release file moves with every request: what it answers, keeps
+    //! and hands on, held to RFC 9112's absolute form and RFC 9110's
+    //! ranges.
 
     use std::collections::HashMap;
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::net::{TcpListener, TcpStream};
+    use std::net::TcpStream;
     use std::sync::{Arc, Mutex, PoisonError};
 
-    use super::{Archive, Counted, Request, Served};
+    use atomos_http_agent::policy;
+    use atomos_https::Client;
+    use atomos_testkit::http::{self, Answer, Asked, Origin, Settings};
+
+    use super::{Archive, Counted, Served};
 
     /// A file of the stand-in's pool: a hundred bytes, each its offset.
     fn pool() -> Vec<u8> {
         (0_u8..100).collect()
     }
 
-    /// The stand-in archive: its address, and how often each path was
+    /// How often each path was asked of the stand-in.
+    type Counts = Arc<Mutex<HashMap<String, usize>>>;
+
+    /// The stand-in archive, its address, and how often each path was
     /// asked of it.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
-    fn archive() -> (String, Arc<Mutex<HashMap<String, usize>>>) {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = listener.local_addr().expect("its address").to_string();
-        let asked: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
+    fn archive() -> (http::Server<impl Origin>, String, Counts) {
+        let asked: Counts = Arc::default();
         let counting = Arc::clone(&asked);
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
-                reader.read_line(&mut line).expect("a request");
-                while reader.read_line(&mut String::new()).expect("a header") > 2 {}
-                let path = line.split(' ').nth(1).unwrap_or("").to_owned();
+        let server = http::Server::start(
+            move |request: &Asked<'_>| {
+                let path = request.request().target().to_owned();
                 let times = {
                     let mut asked = counting.lock().unwrap_or_else(PoisonError::into_inner);
                     let times = asked.entry(path.clone()).or_default();
                     *times += 1;
                     *times
                 };
-                let (status, body) = match path.as_str() {
+                match path.as_str() {
                     "/debian/dists/trixie/InRelease" => {
-                        ("200 OK", format!("state {times}").into_bytes())
+                        Answer::new(200).with_body(format!("state {times}").into_bytes())
                     }
-                    "/debian/pool/a.deb" => ("200 OK", pool()),
-                    "/debian/broken" => ("500 Internal Server Error", Vec::new()),
-                    _ => ("404 Not Found", Vec::new()),
-                };
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = stream.write_all(&body);
-            }
-        });
-        (address, asked)
+                    "/debian/pool/a.deb" => Answer::new(200).with_body(pool()),
+                    "/debian/broken" => Answer::new(500),
+                    _ => Answer::new(404),
+                }
+            },
+            Settings::closing("the bench's stand-in archive"),
+        );
+        let address = server.address().to_string();
+        (server, address, asked)
+    }
+
+    /// The archive kept in `store`, each address fetched from the stand-in
+    /// at `origin`, which its client reaches.
+    fn served(store: &std::path::Path, origin: &str) -> Archive {
+        let client = Client::new(policy::BENCH_ARCHIVE).reaching(&format!("http://{origin}/"));
+        let origin = origin.to_owned();
+        Archive::served_from(store, client, move |address| {
+            address.replace("deb.debian.org", &origin)
+        })
+        .expect("served")
     }
 
     /// An answer: its status line, its headers in lower case, its body.
@@ -583,33 +718,34 @@ mod tests {
         )
     }
 
+    /// A `GET` of `path` of Debian's archive, as a forward proxy is asked.
+    fn get(path: &str) -> String {
+        format!("GET http://deb.debian.org/debian/{path} HTTP/1.1\r\nHost: deb.debian.org\r\n\r\n")
+    }
+
     #[test]
     fn the_first_answer_of_an_address_is_kept_and_a_moved_archive_does_not_reach_it() {
         // Technique: state transition -- the stand-in's release file moves
         // with every request -- over one kept-alive connection and a second
         // one. Oracle: the module's rule, the first 200 an address had is
         // every later answer, and the archive is asked it once.
-        let (origin, asked_of) = archive();
+        let (_origin, origin, asked_of) = archive();
         let store = tempfile::tempdir().expect("a directory");
-        let served = Archive::served_from(store.path(), move |address| {
-            address.replace("http://deb.debian.org", &format!("http://{origin}"))
-        })
-        .expect("served");
-        let release = "GET http://deb.debian.org/debian/dists/trixie/InRelease HTTP/1.1\r\n\
-                       Host: deb.debian.org\r\n\r\n";
+        let served = served(store.path(), &origin);
+        let release = get("dists/trixie/InRelease");
         let mut first = connected(&served);
         for _ in 0..2 {
-            let answered = asked(&mut first, release);
+            let answered = asked(&mut first, &release);
             assert_eq!(answered.status, "HTTP/1.1 200 OK");
             assert_eq!(answered.body, b"state 1");
         }
         let mut second = connected(&served);
-        assert_eq!(asked(&mut second, release).body, b"state 1");
+        assert_eq!(asked(&mut second, &release).body, b"state 1");
         let mut closing = connected(&served);
         let last = asked(
             &mut closing,
             "GET http://deb.debian.org/debian/dists/trixie/InRelease HTTP/1.1\r\n\
-             Connection: close\r\n\r\n",
+             Host: deb.debian.org\r\nConnection: close\r\n\r\n",
         );
         assert_eq!(last.body, b"state 1");
         let mut rest = Vec::new();
@@ -617,7 +753,8 @@ mod tests {
         assert_eq!(rest, b"", "closed after its answer, as it asked");
         let head = asked(
             &mut second,
-            "HEAD http://deb.debian.org/debian/dists/trixie/InRelease HTTP/1.1\r\n\r\n",
+            "HEAD http://deb.debian.org/debian/dists/trixie/InRelease HTTP/1.1\r\n\
+             Host: deb.debian.org\r\n\r\n",
         );
         assert_eq!(head.headers["content-length"], "7");
         assert_eq!(head.body, b"");
@@ -638,26 +775,20 @@ mod tests {
     }
 
     #[test]
-    fn an_address_that_reads_as_curl_s_pattern_is_fetched_as_it_is() {
-        // Technique: example, an address in the form of curl's globbing --
-        // braces naming the pool's file and another. Oracle: the module's
-        // rule, one address fetched as itself: the archive asked that path
-        // alone, never the pool's file the pattern would name.
-        let (origin, asked_of) = archive();
+    fn an_address_is_fetched_as_it_is_written() {
+        // Technique: example, an address whose path is percent-encoded --
+        // braces, which no request target holds unencoded. Oracle: the
+        // module's rule, one address fetched as itself: the archive asked
+        // that path, as written, alone.
+        let (_origin, origin, asked_of) = archive();
         let store = tempfile::tempdir().expect("a directory");
-        let served = Archive::served_from(store.path(), move |address| {
-            address.replace("deb.debian.org", &origin)
-        })
-        .expect("served");
-        let answered = asked(
-            &mut connected(&served),
-            "GET http://deb.debian.org/debian/pool/{a,b}.deb HTTP/1.1\r\n\r\n",
-        );
+        let served = served(store.path(), &origin);
+        let answered = asked(&mut connected(&served), &get("pool/%7Ba,b%7D.deb"));
         assert_eq!(answered.status, "HTTP/1.1 404 Not Found");
         let asked_of = asked_of.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(
             asked_of.keys().collect::<Vec<_>>(),
-            ["/debian/pool/{a,b}.deb"],
+            ["/debian/pool/%7Ba,b%7D.deb"],
             "{asked_of:?}"
         );
     }
@@ -668,43 +799,24 @@ mod tests {
         // and a file kept where a directory of another address's would go.
         // Oracle: the module's rule -- an answer other than 200 is handed
         // on and not kept -- and RFC 9110's 404 and 502 for a gateway.
-        let (origin, asked_of) = archive();
+        let (_origin, origin, asked_of) = archive();
         let store = tempfile::tempdir().expect("a directory");
-        let served = Archive::served_from(store.path(), move |address| {
-            address.replace("deb.debian.org", &origin)
-        })
-        .expect("served");
+        let served = served(store.path(), &origin);
         let mut stream = connected(&served);
         for _ in 0..2 {
-            let answered = asked(
-                &mut stream,
-                "GET http://deb.debian.org/debian/nothing HTTP/1.1\r\n\r\n",
-            );
+            let answered = asked(&mut stream, &get("nothing"));
             assert_eq!(answered.status, "HTTP/1.1 404 Not Found");
             assert!(String::from_utf8_lossy(&answered.body).contains("answered 404"));
         }
-        let broken = asked(
-            &mut stream,
-            "GET http://deb.debian.org/debian/broken HTTP/1.1\r\n\r\n",
-        );
+        let broken = asked(&mut stream, &get("broken"));
         assert_eq!(broken.status, "HTTP/1.1 502 Bad Gateway");
         assert_eq!(
             asked_of.lock().unwrap_or_else(PoisonError::into_inner)["/debian/nothing"],
             2,
             "asked again: nothing kept"
         );
-        assert_eq!(
-            asked(
-                &mut stream,
-                "GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\n\r\n"
-            )
-            .body,
-            pool()
-        );
-        let under = asked(
-            &mut stream,
-            "GET http://deb.debian.org/debian/pool/a.deb/b HTTP/1.1\r\n\r\n",
-        );
+        assert_eq!(asked(&mut stream, &get("pool/a.deb")).body, pool());
+        let under = asked(&mut stream, &get("pool/a.deb/b"));
         assert_eq!(under.status, "HTTP/1.1 502 Bad Gateway");
         assert!(!store.path().join("deb.debian.org/debian/nothing").exists());
     }
@@ -712,22 +824,22 @@ mod tests {
     #[test]
     fn a_range_is_answered_as_rfc_9110_asks() {
         // Technique: boundary values of a range over a hundred bytes --
-        // inside, open-ended, ending past the end, ending before it begins,
-        // beginning past the end. Oracle: RFC 9110 section 14 -- 206 with
-        // its Content-Range, the whole for no range, 416 past the end --
-        // as the fetcher asks a large file in ranges.
-        let (origin, _) = archive();
+        // inside, open-ended, ending past the end, the last five, ending
+        // before it begins, beginning past the end; decision table of the
+        // method and an If-Range beside it. Oracle: RFC 9110 section 14
+        // and 13.1.5 -- 206 with its Content-Range, the whole for no range,
+        // for a HEAD's and beside an If-Range, 416 past the end -- as the
+        // fetcher asks a large file in ranges.
+        let (_origin, origin, _) = archive();
         let store = tempfile::tempdir().expect("a directory");
-        let served = Archive::served_from(store.path(), move |address| {
-            address.replace("deb.debian.org", &origin)
-        })
-        .expect("served");
+        let served = served(store.path(), &origin);
         let mut stream = connected(&served);
         let ranged = |stream: &mut BufReader<TcpStream>, range: &str| {
             asked(
                 stream,
                 &format!(
-                    "GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\nrange: bytes={range}\r\n\r\n"
+                    "GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\nHost: deb.debian.org\r\n\
+                     range: bytes={range}\r\n\r\n"
                 ),
             )
         };
@@ -741,9 +853,24 @@ mod tests {
         let backwards = ranged(&mut stream, "20-10");
         assert_eq!(backwards.status, "HTTP/1.1 200 OK");
         assert_eq!(backwards.body.len(), 100);
+        let last = ranged(&mut stream, "-5");
+        assert_eq!(last.headers["content-range"], "bytes 95-99/100");
+        assert_eq!(last.body, pool()[95..]);
         let past = ranged(&mut stream, "100-");
         assert_eq!(past.status, "HTTP/1.1 416 Range Not Satisfiable");
         assert_eq!(past.headers["content-range"], "bytes */100");
+        for (method, beside) in [("HEAD", ""), ("GET", "if-range: \"v1\"\r\n")] {
+            let whole = asked(
+                &mut stream,
+                &format!(
+                    "{method} http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\n\
+                     Host: deb.debian.org\r\nrange: bytes=10-19\r\n{beside}\r\n"
+                ),
+            );
+            assert_eq!(whole.status, "HTTP/1.1 200 OK", "{method} {beside}");
+            assert_eq!(whole.headers["content-length"], "100");
+            assert!(!whole.headers.contains_key("content-range"));
+        }
     }
 
     #[test]
@@ -751,80 +878,144 @@ mod tests {
         // Technique: equivalence classes of a request -- another method, an
         // address in origin form, a step up, a query, a user, a host of `..`
         // or `.` (a step out of the store), an empty label, a port empty or
-        // not a number, a backslash, a head cut off, bytes that are no text
-        // -- and a host that is not Debian's archive, each on a connection
-        // of its own, which it ends. Oracle: RFC 9112 section 3.2.2 (a
-        // forward proxy is asked in absolute form), RFC 1123's host names,
-        // the module's one host, and RFC 9110's 400, 403 and 405; the
-        // store untouched.
+        // not a number, a backslash, no Host -- and a host that is not
+        // Debian's archive, each on a connection of its own, which it ends.
+        // Oracle: RFC 9112 sections 3.2 and 3.2.2 (a forward proxy is asked
+        // in absolute form, every request names its Host), RFC 1123's host
+        // names, the module's one host, and RFC 9110's 400, 403 and 405;
+        // the store untouched.
         let store = tempfile::tempdir().expect("a directory");
-        let served = Archive::served_from(store.path(), str::to_owned).expect("served");
+        let served = Archive::served(store.path()).expect("served");
+        let with_host = |line: &str| format!("{line}\r\nHost: deb.debian.org\r\n\r\n");
         for (request, status) in [
             (
-                "POST http://deb.debian.org/debian HTTP/1.1\r\n\r\n",
+                with_host("POST http://deb.debian.org/debian HTTP/1.1"),
                 "405 Method Not Allowed",
             ),
             (
-                "GET /debian/dists/trixie/InRelease HTTP/1.1\r\n\r\n",
+                with_host("GET /debian/dists/trixie/InRelease HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb.debian.org/debian/../etc HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org/debian/../etc HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb.debian.org/debian/a?b HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org/debian/a?b HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb.debian.org/ HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org/ HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://user@deb.debian.org/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            ("GET http://../outside HTTP/1.1\r\n\r\n", "400 Bad Request"),
-            ("GET http://./outside HTTP/1.1\r\n\r\n", "400 Bad Request"),
-            (
-                "GET http://deb..debian.org/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://user@deb.debian.org/a HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb.debian.org:/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://../outside HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb.debian.org:8x/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://./outside HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://deb\\debian.org/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb..debian.org/a HTTP/1.1"),
                 "400 Bad Request",
             ),
             (
-                "GET http://169.254.169.254/metadata HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org:/a HTTP/1.1"),
+                "400 Bad Request",
+            ),
+            (
+                with_host("GET http://deb.debian.org:8x/a HTTP/1.1"),
+                "400 Bad Request",
+            ),
+            (
+                with_host("GET http://deb\\debian.org/a HTTP/1.1"),
+                "400 Bad Request",
+            ),
+            (
+                "GET http://deb.debian.org/a HTTP/1.1\r\n\r\n".to_owned(),
+                "400 Bad Request",
+            ),
+            (
+                with_host("GET http://169.254.169.254/metadata HTTP/1.1"),
                 "403 Forbidden",
             ),
             (
-                "GET http://deb.debian.org.elsewhere/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org.elsewhere/a HTTP/1.1"),
                 "403 Forbidden",
             ),
             (
-                "GET http://deb.debian.org:8080/a HTTP/1.1\r\n\r\n",
+                with_host("GET http://deb.debian.org:8080/a HTTP/1.1"),
                 "403 Forbidden",
             ),
         ] {
-            let mut stream = connected(&served);
-            let answered = asked(&mut stream, request);
-            assert_eq!(answered.status, format!("HTTP/1.1 {status}"), "{request}");
-            let mut rest = Vec::new();
-            stream.read_to_end(&mut rest).expect("ended");
-            assert!(rest.is_empty(), "{request}: the connection ended");
+            refused_and_ended(&served, &request, status);
         }
-        for request in [
-            &b"GET http://deb.debian.org/a HTTP/1.1\r\n"[..],
-            b"GET \xff\r\n\r\n",
+        assert_eq!(std::fs::read_dir(store.path()).expect("read").count(), 0);
+        assert_eq!(served.counted(), (0, 0));
+    }
+
+    /// `request` asked of `served` on a connection of its own: answered
+    /// `status` -- a refusal of a method naming the ones it takes -- and
+    /// the connection ended after it.
+    fn refused_and_ended(served: &Archive, request: &str, status: &str) {
+        let mut stream = connected(served);
+        let answered = asked(&mut stream, request);
+        assert_eq!(answered.status, format!("HTTP/1.1 {status}"), "{request}");
+        if status.starts_with("405") {
+            assert_eq!(answered.headers["allow"], "GET, HEAD");
+        }
+        let mut rest = Vec::new();
+        stream.read_to_end(&mut rest).expect("ended");
+        assert!(rest.is_empty(), "{request}: the connection ended");
+    }
+
+    #[test]
+    fn a_request_with_content_a_head_cut_off_or_no_text_is_refused_or_left() {
+        // Technique: equivalence classes of a request the archive does not
+        // read -- content by its length, in chunks and expecting to be let
+        // send them; bytes that are no text; a head cut off by its client's
+        // end; a client that closes at once, and one that asks to close
+        // after its answer. Oracle: RFC 9110's 405 and 413, RFC 9112
+        // sections 8 and 9.6: content is refused by its length before it
+        // comes, and answered without it otherwise; a head that does not
+        // read refused; no request came that an answer could be matched
+        // to where a head was cut off, and the connection ends unanswered;
+        // the store untouched.
+        let store = tempfile::tempdir().expect("a directory");
+        let served = Archive::served(store.path()).expect("served");
+        let with_host = |line: &str| format!("{line}\r\nHost: deb.debian.org\r\n\r\n");
+        for (request, status) in [
+            (
+                with_host("POST http://deb.debian.org/debian HTTP/1.1\r\nContent-Length: 5"),
+                "413 Content Too Large",
+            ),
+            (
+                with_host(
+                    "POST http://deb.debian.org/debian HTTP/1.1\r\nTransfer-Encoding: chunked",
+                ),
+                "405 Method Not Allowed",
+            ),
+            (
+                with_host(
+                    "POST http://deb.debian.org/debian HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\
+                     Expect: 100-continue",
+                ),
+                "405 Method Not Allowed",
+            ),
+        ] {
+            refused_and_ended(&served, &request, status);
+        }
+        // Bytes that are no text: refused by the machine. A head cut off
+        // by its client's end: no request came to answer, and the
+        // connection ends unanswered (RFC 9112 section 8).
+        for (request, said) in [
+            (&b"GET \xff\r\n\r\n"[..], "HTTP/1.1 400 Bad Request"),
+            (b"GET http://deb.debian.org/a HTTP/1.1\r\n", ""),
         ] {
             let mut stream = connected(&served);
             stream.get_mut().write_all(request).expect("asked");
@@ -832,9 +1023,12 @@ mod tests {
                 .get_mut()
                 .shutdown(std::net::Shutdown::Write)
                 .expect("ended");
-            let mut said = String::new();
-            stream.read_to_string(&mut said).expect("an answer");
-            assert!(said.starts_with("HTTP/1.1 400 Bad Request"), "{said}");
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).expect("an answer");
+            assert!(
+                answer.starts_with(said) && (said.is_empty() == answer.is_empty()),
+                "{answer}"
+            );
         }
         // A client that closes at once, and one that asks to close after
         // its answer: each connection ended, nothing more said.
@@ -849,7 +1043,7 @@ mod tests {
         let mut closing = connected(&served);
         let refused = asked(
             &mut closing,
-            "GET http://deb.debian.org/a?b HTTP/1.1\r\nConnection: close\r\n\r\n",
+            "GET http://deb.debian.org/a?b HTTP/1.1\r\nHost: deb.debian.org\r\nConnection: close\r\n\r\n",
         );
         assert_eq!(refused.status, "HTTP/1.1 400 Bad Request");
         assert_eq!(std::fs::read_dir(store.path()).expect("read").count(), 0);
@@ -876,23 +1070,59 @@ mod tests {
         // the fetched copy is to be kept, which no move of a file replaces
         // (EISDIR). Oracle: the module's rule, a copy not kept is not
         // served; RFC 9110's 502 for a gateway, its why naming the place;
-        // the directory left as it was.
-        let (origin, _) = archive();
+        // the directory left as it was, and nothing of the fetch beside it.
+        let (_origin, origin, _) = archive();
         let store = tempfile::tempdir().expect("a directory");
         let standing = store.path().join("deb.debian.org/debian/pool/a.deb");
         std::fs::create_dir_all(standing.join("held")).expect("a directory in its place");
-        let served = Archive::served_from(store.path(), move |address| {
-            address.replace("deb.debian.org", &origin)
-        })
-        .expect("served");
-        let answered = asked(
-            &mut connected(&served),
-            "GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\n\r\n",
-        );
+        let served = served(store.path(), &origin);
+        let answered = asked(&mut connected(&served), &get("pool/a.deb"));
         assert_eq!(answered.status, "HTTP/1.1 502 Bad Gateway");
         let why = String::from_utf8_lossy(&answered.body);
         assert!(why.contains("debian/pool/a.deb"), "{why}");
         assert!(standing.join("held").is_dir());
+        assert!(
+            !store
+                .path()
+                .join("deb.debian.org/debian/pool/a.deb.arriving")
+                .exists()
+        );
+    }
+
+    /// A client's side of a connection: what it asks, read from `asked`;
+    /// what it is answered, written to `answered`.
+    struct Talk<W> {
+        asked: std::io::Cursor<Vec<u8>>,
+        answered: W,
+    }
+
+    impl<W> std::io::Read for Talk<W> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            self.asked.read(into)
+        }
+    }
+
+    impl<W: std::io::Write> std::io::Write for Talk<W> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.answered.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.answered.flush()
+        }
+    }
+
+    /// A conversation of one request of a range, its answer written to
+    /// `answered`.
+    fn talk<W>(answered: W) -> Talk<W> {
+        Talk {
+            asked: std::io::Cursor::new(
+                b"GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\nHost: deb.debian.org\r\n\
+                  Range: bytes=10-19\r\n\r\n"
+                    .to_vec(),
+            ),
+            answered,
+        }
     }
 
     /// A client that takes `left` bytes and is gone after them.
@@ -916,57 +1146,54 @@ mod tests {
     }
 
     #[test]
-    fn a_fetcher_that_cannot_start_and_a_client_gone_mid_head_end_the_answer() {
-        // Technique: fault injection -- a fetcher that is not there, and a
-        // client gone before its status line and before its Content-Range.
-        // Oracle: RFC 9110's 502 for a gateway that could not ask, naming
-        // the address; a write that failed is the connection's end, said
-        // as the kernel said it, and nothing kept.
+    fn an_archive_that_cannot_be_reached_and_a_client_gone_mid_answer_end_the_answer() {
+        // Technique: fault injection -- an archive at a port that refuses
+        // every connection, and a client gone before the status line and
+        // inside the body. Oracle: RFC 9110's 502 for a gateway that could
+        // not ask, naming the address; a write that failed is the
+        // connection's end, said as the kernel said it, and nothing kept.
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let origin = format!("http://{refusing}/debian/pool/a.deb");
         let store = tempfile::tempdir().expect("a directory");
         let served = Served {
             store: store.path().to_owned(),
-            origin: Box::new(str::to_owned),
-            fetcher: "atomos-bench-no-such-fetcher",
+            origin: Box::new(move |_| format!("http://{refusing}/debian/pool/a.deb")),
+            client: Client::new(policy::BENCH_ARCHIVE).reaching(&origin),
             fetching: std::sync::Mutex::default(),
             counted: Arc::new(Counted::default()),
         };
-        let request = |from: Option<u64>| Request {
-            head_only: false,
-            address: "http://deb.debian.org/debian/pool/a.deb".to_owned(),
-            kept: "deb.debian.org/debian/pool/a.deb".into(),
-            from,
-            to: Some(19),
-            closing: false,
-        };
-        let Err(refused) = served.kept(&request(None)) else {
-            panic!("fetched without a fetcher");
-        };
-        assert_eq!(refused.status, "502 Bad Gateway");
+        let kept = std::path::Path::new("deb.debian.org/debian/pool/a.deb");
+        let refused = served
+            .kept("http://deb.debian.org/debian/pool/a.deb", kept)
+            .expect_err("fetched from nobody");
+        assert_eq!(refused.status, 502);
         assert!(
-            refused
-                .why
-                .starts_with("http://deb.debian.org/debian/pool/a.deb: "),
+            refused.why.starts_with(&format!("{origin}: ")),
             "{}",
             refused.why
         );
-        let kept = store.path().join("deb.debian.org/debian/pool/a.deb");
-        assert!(!kept.exists());
-        std::fs::write(&kept, pool()).expect("kept");
+        assert!(!store.path().join(kept).exists());
+        std::fs::create_dir_all(store.path().join(kept).parent().expect("a place")).expect("made");
+        std::fs::write(store.path().join(kept), pool()).expect("kept");
         let whole = served
-            .answer(&mut Gone { left: 0 }, &request(None))
+            .conversed(&mut talk(Gone { left: 0 }))
             .expect_err("gone before its status line");
         assert_eq!(whole.kind(), std::io::ErrorKind::BrokenPipe);
-        let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\n\
-                    Accept-Ranges: bytes\r\nContent-Length: 10\r\n";
-        let ranged = served
-            .answer(&mut Gone { left: head.len() }, &request(Some(10)))
-            .expect_err("gone before its Content-Range");
-        assert_eq!(ranged.kind(), std::io::ErrorKind::BrokenPipe);
-        let mut whole = Vec::new();
-        served
-            .answer(&mut whole, &request(Some(10)))
-            .expect("answered");
-        assert!(whole.starts_with(head.as_bytes()));
-        assert!(whole.ends_with(&pool()[10..20]));
+        let mut answered = talk(Vec::new());
+        served.conversed(&mut answered).expect("answered");
+        let written = answered.answered;
+        let text = String::from_utf8_lossy(&written);
+        assert!(
+            text.starts_with("HTTP/1.1 206 Partial Content\r\n")
+                && text.contains("\r\nContent-Range: bytes 10-19/100\r\n"),
+            "{text}"
+        );
+        assert!(written.ends_with(&pool()[10..20]));
+        let cut = served
+            .conversed(&mut talk(Gone {
+                left: written.len() - 5,
+            }))
+            .expect_err("gone inside its body");
+        assert_eq!(cut.kind(), std::io::ErrorKind::BrokenPipe);
     }
 }
