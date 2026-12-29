@@ -2440,7 +2440,7 @@ entered by the block that adds it.
 | M22.182 | - | in force | R22.47 |
 | M22.155 | amended 2026-12-22 | in force | REQ-PERIPHERAL-116 |
 | M22.156 | amended 2026-12-22 | in force | none: an integration review whose findings go to the owner |
-| M22.157 | amended 2026-12-23 | in force | REQ-PERM-221, R18.8 |
+| M22.157 | amended 2026-12-23 | in force | REQ-NETLINK-33, REQ-NETLINK-34, REQ-PERM-221, R18.8 |
 | M22.158 | amended 2026-12-22 | in force | none: findings in adopted compositor code (Q-615) |
 | M22.159 | amended 2026-12-22 | in force | none: Files' operation features |
 | M22.160 | amended 2026-12-22 | in force | none: Files' folder comparison |

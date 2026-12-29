@@ -1969,7 +1969,7 @@ can test.
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
 | `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output |
-| `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
+| `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them and its announcements change them, with bridge ports' flags and VLANs, and the machine's on-link networks by one rule; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
@@ -3297,7 +3297,17 @@ inherited from the workspace, each by the crate it is:
   `atomos-dyndns`, `atomos-feeds`, the build sandbox's loopback, the test
   harness, the test daemon's inventory of a machine's sockets and every
   later reader of the kernel's network read netlink one way and inherit
-  nothing through it.
+  nothing through it. Which networks are the machine's on-link ones --
+  routed through no router out of a link that is neither a tunnel nor the
+  loopback nor one the reader's configuration leaves out (a router's
+  uplink, a bridge hosted for others), by the longest prefix the table
+  takes, IPv6's link-local ones with their link -- is its one rule too
+  (`on_link::prefixes`, `KernelLink::is_tunnel`; the coordinator's
+  ruling of 2026-12-27, coretech-r4 N3-2), and so is following the
+  kernel's announcements of links, addresses, routes and rules
+  (`Observed::follow`): each reader of the machine's local networks
+  feeds them from its own socket, with its own least privilege, and
+  keeps no rule or follower of its own beside them.
 - `atomos-budget` depends on nothing of this project. It keeps a
   document's budget, a request's generation and the one byte-bounded
   store, and does no input or output (decision 0254), so that every crate
