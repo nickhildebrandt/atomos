@@ -735,8 +735,32 @@ fn an_export_is_read_by_its_records_and_a_count_below_zero_is_said() {
         [(X.to_owned(), [(1, 1), (2, 0), (3, 0)].into_iter().collect())].into()
     );
     assert_eq!(export.below_zero, [(X.to_owned(), 3)]);
+    assert!(export.functions.is_empty());
     // A name with no file's name in it is said as it is.
     assert_eq!(lcov::read("", Path::new(ROOT), "..").name, "..");
+}
+
+/// Verifies: M0.614 (the per-test function map places each
+/// function its profile names). Technique: partition over a function's
+/// record -- lcov's first form, its second with the last line, a name
+/// with a comma, a file outside the root, a line out of the form. Oracle:
+/// specification -- the lcov format's `FN` record as LLVM writes it.
+#[test]
+fn an_export_s_functions_are_read_by_their_names_with_their_files_and_first_lines() {
+    let text = format!(
+        "SF:{ROOT}/{X}\nFN:3,_RNvCs1_1a1f\nFN:7,9,_RNvCs1_1a1g\nFN:11,a.rs;f,g\nFN:x,h\nFN:5\n\
+         end_of_record\nSF:/elsewhere/{Y}\nFN:1,outside\nend_of_record\n"
+    );
+    let export = lcov::read(&text, Path::new(ROOT), "functions.info");
+    assert_eq!(
+        export.functions,
+        [
+            ("_RNvCs1_1a1f".to_owned(), (X.to_owned(), 3)),
+            ("_RNvCs1_1a1g".to_owned(), (X.to_owned(), 7)),
+            ("a.rs;f,g".to_owned(), (X.to_owned(), 11)),
+        ]
+        .into()
+    );
 }
 
 /// Verifies: REQ-CI-778. Technique: partition -- the host's export says

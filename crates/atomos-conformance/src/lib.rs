@@ -48,6 +48,7 @@ pub mod bench_base;
 mod beneath;
 mod binaries;
 mod blessing;
+pub mod bodies;
 pub mod budgets;
 mod cargo_lock;
 mod catalogue;
