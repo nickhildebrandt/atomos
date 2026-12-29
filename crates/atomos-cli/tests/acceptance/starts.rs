@@ -49,7 +49,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_frametrace::suites::{GUARD, Held, Leak, Load, Runs, first_presented, launched, leaks};
+use atomos_frametrace::suites::{
+    GUARD, Held, Leak, Load, PHASE_EVENTS, PHASE_PROBES, Runs, first_presented, launched, leaks,
+    phases,
+};
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_programs::Program;
 use atomos_statistics::Sample;
@@ -268,13 +271,47 @@ fn presented_after(
 }
 
 /// Where the guest's tracefs is, and the script that empties its trace and
-/// records every `execve` (`sched_process_exec`) from then on, as root.
-const TRACE_STARTED: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && echo > trace && \
-     echo 1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on";
+/// records, on the monotonic clock the compositor says its presentations
+/// on, every `execve` (`sched_process_exec`) and the events of a start's
+/// phases ([`PHASE_PROBES`], [`PHASE_EVENTS`]) from then on, as root, from
+/// the cache `cache`; the probes a run that failed before its trace was
+/// read left are removed first.
+fn trace_started(cache: Cache) -> String {
+    let probes = PHASE_PROBES
+        .map(|probe| format!("echo '{probe}' >> kprobe_events"))
+        .join(" && ");
+    let enabled = PHASE_EVENTS
+        .map(|events| format!("echo 1 > events/{events}/enable"))
+        .join(" && ");
+    let dropped = match cache {
+        Cache::Warm => "",
+        Cache::Cold => "sync && echo 3 > /proc/sys/vm/drop_caches && ",
+    };
+    format!(
+        "{dropped}cd /sys/kernel/tracing && echo 0 > tracing_on && echo > trace && echo mono > \
+         trace_clock && {{ {} true; }} && echo > kprobe_events && {probes} && {enabled} && echo \
+         1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on",
+        disabled()
+    )
+}
 
-/// The script that stops the recording and says the trace, as root.
-const TRACE_READ: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && cat trace && echo 0 > \
-     events/sched/sched_process_exec/enable";
+/// The script that disables the events of a start's phases, each whether
+/// it is there or not.
+fn disabled() -> String {
+    PHASE_EVENTS
+        .map(|events| format!("echo 0 > events/{events}/enable 2>/dev/null;"))
+        .join(" ")
+}
+
+/// The script that stops the recording, says the trace and removes the
+/// probes, as root.
+fn trace_read() -> String {
+    format!(
+        "cd /sys/kernel/tracing && echo 0 > tracing_on && cat trace && echo 0 > \
+         events/sched/sched_process_exec/enable && {{ {} true; }} && echo > kprobe_events",
+        disabled()
+    )
+}
 
 /// The launcher whose `execve` is a launch's request.
 const LAUNCHER: &str = "/usr/bin/busctl";
@@ -307,14 +344,7 @@ pub(crate) fn app_started(
         .expect("an app of the kit has an identifier")
         .word();
     let path = atomos_activation::object_path(name);
-    as_root(
-        port,
-        root,
-        &match cache {
-            Cache::Warm => TRACE_STARTED.to_owned(),
-            Cache::Cold => format!("sync && echo 3 > /proc/sys/vm/drop_caches && {TRACE_STARTED}"),
-        },
-    );
+    as_root(port, root, &trace_started(cache));
     let since = presentations(port, root);
     let said = as_ada(
         port,
@@ -366,7 +396,7 @@ pub(crate) fn app_started(
         "{} did not stop:\n{after}",
         app.name
     );
-    let trace = as_root(port, root, TRACE_READ);
+    let trace = as_root(port, root, &trace_read());
     let launch_us = launched(&trace, LAUNCHER, pid).unwrap_or_else(|| {
         panic!(
             "{}'s launch, from {LAUNCHER}'s execve to process {pid}'s, is not in the trace:\n{}",
@@ -374,6 +404,9 @@ pub(crate) fn app_started(
             tail(&trace)
         )
     });
+    if let Some(phases) = phases(&trace, pid, at) {
+        println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
+    }
     let host = Contention::now().processors.map(|pressure| pressure.ten);
     let steal = stolen(&after)
         .zip(before)
