@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The desktop shell of the atomos Desktop: gnome-shell's top bar,
-//! activities overview, dock, window switcher and close dialog (main at
-//! 9f080c59, and 48.7 as Debian ships it), each a GTK 4 process of a
-//! system unit of its own that starts it with its role,
+//! activities overview, dock, window switcher and close dialog, each a
+//! GTK 4 process of a system unit of its own that starts it with its role,
 //! `atomos-shell panel|overview|switcher|close-dialog`, ported to Rust on
 //! GTK 4 and libadwaita. What they decide without a screen -- the
 //! protocol's state, the dock's items, the calendar, the clock's format --

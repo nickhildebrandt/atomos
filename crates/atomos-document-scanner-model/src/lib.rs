@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Document Scanner's model: what GNOME Document Scanner decides
 //! without a screen, ported, and the records of the scans it asks of the
 //! scan service (decision 0224) in place of SANE. The service's client,

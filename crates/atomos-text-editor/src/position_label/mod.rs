@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-position-label.c`, `src/editor-utils.c`; ported
+//! to Rust, faded by the kit's fade out, which follows the desktop's choice to reduce
+//! animation.
+//!
 //! The position label: the cursor's line and column, shown over the text a
-//! moment after the cursor jumps, then faded out (GNOME Text Editor 51.0's
+//! moment after the cursor jumps, then faded out (GNOME Text Editor's
 //! `EditorPositionLabel`, `src/editor-position-label.c`, and its fade,
 //! `_editor_widget_hide_with_fade_delay` in `src/editor-utils.c`).
 //!

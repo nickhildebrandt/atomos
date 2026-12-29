@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-encoding-dialog.ui. -->
+<!-- Converted from GNOME Text Editor's src/editor-encoding-dialog.ui. -->
 <interface domain="atomos-text-editor">
   <requires lib="gtk" version="4.18"/>
   <requires lib="Adw" version="1.7"/>

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/appDisplay.js`, `js/ui/dash.js`; ported to Rust and GTK 4, one
+//! item for the dock, the search and the switcher, the launcher API's progress and count added.
+//!
 //! An app as the dock, the search's results and the window switcher show
 //! it: its icon and name, whether it runs and has the focus, and what it
 //! reports through the launcher API -- a progress bar and a count under its
 //! icon (gnome-shell's `AppIcon` of `js/ui/appDisplay.js` and the dash's
-//! `DashItemContainer`, main at 9f080c59).
+//! `DashItemContainer`).
 
 mod imp;
 

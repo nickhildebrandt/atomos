@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Calculator's engine, without a screen: GNOME Calculator 51.1's
+//! atomos's own.
+//!
+//! The Calculator's engine, without a screen: GNOME Calculator's
 //! language, numbers, units, functions and editing ported to Rust, every
 //! evaluation bounded in work.
 //!

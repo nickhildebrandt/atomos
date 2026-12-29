@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window.c`, `src/nautilus-window-slot.c`,
+//! `src/nautilus-toolbar.c`, `src/nautilus-files-view.c`; ported to Rust as the
+//! window's template's subclass on the desktop kit's sidebar and path bar.
+//!
 //! The window's subclass: its template's children, its properties and its
-//! actions (GNOME Files 52.alpha's `NautilusWindow`, `src/nautilus-window.c`,
+//! actions (GNOME Files's `NautilusWindow`, `src/nautilus-window.c`,
 //! with its slot's and its view's actions, `src/nautilus-window-slot.c` and
 //! `src/nautilus-files-view.c`).
 

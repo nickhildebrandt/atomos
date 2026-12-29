@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a document's modelines say: GNOME Text Editor 51.0's
+//! What a document's modelines say: GNOME Text Editor's
 //! src/modelines/modeline-parser.c, src/modelines/language-mappings and
 //! src/modelines/editor-modeline-settings-provider.c. Upstream has no test
 //! of them; the rows of tests/fixtures/modeline/rows.tsv and each test here

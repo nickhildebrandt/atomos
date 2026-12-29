@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The one form the monitors' files are written in, the machine's layouts
 //! ([`crate::layout`]) and a person's preferences ([`crate::preference`]):
 //! lines of fields apart by a tab, each line ended by a line feed, its

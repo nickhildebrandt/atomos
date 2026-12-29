@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-directory-async.c`, `src/nautilus-directory.c`,
+//! `src/nautilus-file.c`; ported to Rust through the standard library rather than GIO, bounded and
+//! in the order of the names' bytes.
+//!
 //! What a folder holds: its entries, each with what the views show and
 //! sort by -- the information `src/nautilus-directory-async.c` of GNOME
-//! Files 52 asks GIO for (`g_file_enumerate_children`) and
+//! Files asks GIO for (`g_file_enumerate_children`) and
 //! `src/nautilus-file.c` keeps of it.
 //!
 //! An entry is read as GIO reads a local file without

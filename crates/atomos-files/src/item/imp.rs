@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-view-item.c`, `src/nautilus-file.c`;
+//! ported to Rust as the view model's subclass.
+//!
 //! The item's subclass.
 
 use std::cell::{Cell, RefCell};

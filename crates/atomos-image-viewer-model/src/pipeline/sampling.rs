@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 1: the source sampled through the framing's mapping.
 //!
 //! Each pixel of the canvas is the mean of `n` by `n` bilinear taps spread

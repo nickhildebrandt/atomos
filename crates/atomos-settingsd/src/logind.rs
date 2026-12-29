@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gpm-common.c`; ported to Rust, the machine's
+//! virtualisation asked of systemd through `atomos-dbus` beside the daemon's own calls to logind.
+//!
 //! What the settings daemon asks of logind and of systemd on the system
 //! bus, and what it reads of their answers and signals (decision 0215):
 //! messages made and read, no connection of their own.

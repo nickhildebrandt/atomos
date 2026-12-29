@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Files's settings, ported from GNOME Files 52.alpha's data/org.gnome.nautilus.gschema.xml: -->
+<!-- Files's settings, ported from GNOME Files's data/org.gnome.nautilus.gschema.xml: -->
 <!-- the keys the browsing slice reads, under the app's id (the rulebook, R8.1). -->
 <schemalist gettext-domain="atomos-files">
   <enum id="de.ts13.atomos.Files.View">

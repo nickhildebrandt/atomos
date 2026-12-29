@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The level of a microphone, while the preferences show it: `source !
 //! level ! fakesink`, its peak each tenth of a second, so that a person
 //! choosing a microphone sees that it hears them (new in the port; the

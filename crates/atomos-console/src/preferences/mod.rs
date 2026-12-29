@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/preferences/kgx-preferences-window.c`; ported to Rust, GTK's font
+//! dialog in place of upstream's font picker.
+//!
 //! The preferences (upstream's `KgxPreferencesWindow`,
 //! `src/preferences/kgx-preferences-window.c`): the font, the scrollback
 //! and the bell, each written the moment it is changed (R8.3). The custom

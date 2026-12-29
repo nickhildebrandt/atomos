@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`; ported to Rust, the window half split
+//! from the session so that the `ViewModel` holds no widget.
+//!
 //! The application's windows: the view's side of the session (the window
-//! half of GNOME Text Editor 51.0's `EditorSession`,
+//! half of GNOME Text Editor's `EditorSession`,
 //! `src/editor-session.c`).
 //!
 //! [`Windows`] makes the windows and their pages; the [`Session`] makes the

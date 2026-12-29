@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window's actions (GNOME Files 52.alpha's `win.*`, `slot.*`,
+//! Follows `nautilus`: `src/nautilus-window.c`, `src/nautilus-window-slot.c`,
+//! `src/nautilus-toolbar.c`, `src/nautilus-files-view.c`; the actions ported to
+//! Rust, installed on the window's class.
+//!
+//! The window's actions (GNOME Files's `win.*`, `slot.*`,
 //! `toolbar.*` and `view.*` actions, `src/nautilus-window.c`,
 //! `src/nautilus-window-slot.c`, `src/nautilus-toolbar.c` and
 //! `src/nautilus-files-view.c`), installed on the window's class (the

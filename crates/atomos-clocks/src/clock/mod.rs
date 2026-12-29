@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The clock every face reads the time from (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust, no singleton and no
+//! `GnomeWallClock`, a fixed clock for the tests.
+//!
+//! The clock every face reads the time from (GNOME Clocks'
 //! `Utils.WallClock`, `src/utils.vala`): the wall-clock time in the
 //! machine's zone, the time since boot the stopwatch and the timers count,
 //! the desktop's clock format, the locale's words, and a tick every minute

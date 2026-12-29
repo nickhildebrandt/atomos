@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-notifications`, the atomos Desktop's notification daemon.
 //!
 //! It serves `org.freedesktop.Notifications`, `org.gtk.Notifications` and

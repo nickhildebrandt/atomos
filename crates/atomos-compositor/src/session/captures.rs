@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A session's captures (decision 0219, roadmap M22.81): a picture of the
 //! desktop drawn and its read back started, its pixels taken on as the GPU
 //! finishes each step -- the compositor's thread never waits for it -- and

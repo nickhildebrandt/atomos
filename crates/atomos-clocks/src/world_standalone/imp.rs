@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-standalone.vala`, `data/ui/world-standalone.ui`; ported
+//! to Rust as gtk-rs's subclass.
+//!
 //! The standalone page's subclass.
 
 #![expect(

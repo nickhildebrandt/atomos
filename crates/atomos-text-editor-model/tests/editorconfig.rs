@@ -3,7 +3,7 @@
 //! The settings a document's `.editorconfig` files give: the `EditorConfig`
 //! core test suite's cases (tests/fixtures/editorconfig/core.tsv, its files
 //! under core/), the specification's globs beyond them (glob.tsv), and what
-//! GNOME Text Editor 51.0's src/editorconfig/editor-page-editorconfig.c and
+//! GNOME Text Editor's src/editorconfig/editor-page-editorconfig.c and
 //! editorconfig-glib.c take of the properties (layer.tsv); and the bounds
 //! this reader adds.
 

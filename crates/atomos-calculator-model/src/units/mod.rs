@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/unit.vala`; ported to Rust, without the currencies, each
+//! conversion an exact affine map.
+//!
 //! The units and their conversions: a port of lib/unit.vala, GNOME
 //! Calculator's `UnitManager`, `UnitCategory` and `Unit`, without the
 //! currencies.

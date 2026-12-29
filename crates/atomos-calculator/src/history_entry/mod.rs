@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, the row used as a whole
+//! and given a menu, the equation reached by Alt+Left.
+//!
 //! A row of the history pane: an answer and its equation, bound to the
-//! item the list gives it (GNOME Calculator 51.1's `HistoryEntry`,
+//! item the list gives it (GNOME Calculator's `HistoryEntry`,
 //! `src/math-history.vala`).
 //!
 //! Its menu -- a secondary click, a long press, or the Menu key and

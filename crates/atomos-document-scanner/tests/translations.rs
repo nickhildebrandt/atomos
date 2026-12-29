@@ -33,8 +33,8 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Document Scanner's, its `main` branch at 8c65342, by context and
-//! identifier, a fuzzy one left behind; a message no upstream catalogue
+//! Document Scanner's, by context and identifier, a fuzzy one left behind;
+//! a message no upstream catalogue
 //! translates is translated from another GNOME catalogue that has its
 //! context and identifier, else by atomos, each with a translator's comment
 //! saying which (R9.5); `untranslated.tsv` holds, one row each, `context`,

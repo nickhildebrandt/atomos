@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The component a process is: the program runs once per component,
 //! `atomos-shell <role>`, each in a process of its own, so that one failing
 //! takes no other with it (desktop-quality ST-1, the rulebook's R22.38).

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-preferences-dialog.ui;
+<!-- Converted from GNOME Text Editor's src/editor-preferences-dialog.ui;
      its rows of their own (EditorPreferencesSwitch, -Spin, -Font) are
      libadwaita's switch and spin rows and an action row. The spell-checking
      row is not ported (docs/desktop/ports/text-editor.md). -->

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/window.rs`, `src/widgets/camera.rs`; ported to Rust as a
+//! GTK 4 subclass of one template.
+//!
 //! The window's subclass: its template's children and the state behind
 //! them (upstream's `Window` and `Camera`, `src/widgets/window.rs` and
 //! `src/widgets/camera.rs`).

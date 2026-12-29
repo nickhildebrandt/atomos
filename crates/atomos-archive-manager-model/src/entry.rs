@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-file-data.c`, `src/fr-file-data.h`; ported to Rust, its
+//! name a safe path and an entry whose name was refused listed as refused.
+//!
 //! One entry of an archive as its listing holds it (upstream's `FrFileData`,
 //! `src/fr-file-data.h`), and an entry whose name was refused.
 

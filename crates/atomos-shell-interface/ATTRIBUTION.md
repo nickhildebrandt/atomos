@@ -9,8 +9,8 @@ This crate, what the desktop shell and its providers share
 `de.ts13.atomos.DesktopShell.LiveItems1` and `de.ts13.atomos.DesktopShell.DateMenu1` are
 atomos's own, since no standard covers an app's live items or its entries
 in a date menu. Their shape follows **GNOME Shell**'s own provider
-interface, `org.gnome.Shell.SearchProvider2` (`main` at commit `9f080c59`,
-<https://gitlab.gnome.org/GNOME/gnome-shell>,
+interface, `org.gnome.Shell.SearchProvider2`
+(<https://gitlab.gnome.org/GNOME/gnome-shell>,
 `data/dbus-interfaces/org.gnome.ShellSearchProvider2.xml`): a list of
 `a{sv}` dictionaries answered by a method and named by string keys. GNOME
 is named here as the origin only.

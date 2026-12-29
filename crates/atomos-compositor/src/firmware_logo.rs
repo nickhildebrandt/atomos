@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The firmware's boot logo: the picture a machine's firmware shows from
 //! power-on, as the Boot Graphics Resource Table describes it (ACPI 6.5,
 //! section 5.2.23, "BGRT") and Linux hands it on under

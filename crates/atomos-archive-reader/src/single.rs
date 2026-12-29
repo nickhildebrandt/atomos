@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-command-cfile.c`; its behaviour alone, in Rust, decoded by
+//! atomos's bounded decoder rather than a command-line program.
+//!
 //! One compressed file, which holds one entry (upstream's
 //! `src/fr-command-cfile.c`). The reader is handed a descriptor and knows
 //! no name: the engine names the entry as the file without its extension.

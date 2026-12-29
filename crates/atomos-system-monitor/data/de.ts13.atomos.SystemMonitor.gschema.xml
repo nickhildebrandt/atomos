@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's settings schema (src/org.gnome.gnome-system-monitor.gschema.xml.in,
-     main at d464bed8): the page shown, whose processes are listed, the preferences (the three
+<!-- Ported from GNOME System Monitor's settings schema (src/org.gnome.gnome-system-monitor.gschema.xml.in):
+     the page shown, whose processes are listed, the preferences (the three
      update intervals, smooth refresh, the kill dialog's switch, the CPU share's division, the
      graphs' points, curves, stacking and scale, the units of memory and of the network), the
      graphs' colours and the two tables' columns, each with upstream's choices, defaults and

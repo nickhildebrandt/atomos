@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's interface on the session bus, one definition for both of
 //! its sides (CONTRIBUTING §5d rule 28): the service serves it, Clocks asks
 //! it (decision 0138, rules R14.1).

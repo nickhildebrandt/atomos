@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a broker is made with, its [`Options`], and which bus it serves,
 //! its options compiled for it: the one constructor the launcher and a bus
 //! a test runs in its own process both make a broker's options with

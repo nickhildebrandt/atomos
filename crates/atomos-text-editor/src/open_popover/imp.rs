@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-open-popover.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The open popover's subclass.
 
 #![expect(

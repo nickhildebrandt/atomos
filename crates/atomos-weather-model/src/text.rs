@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`, `src/app/dailyForecast.ts`, `data/day-entry.ui`,
+//! `src/app/hourlyForecast.ts`, `src/misc/util.ts`, `src/service/searchProvider.ts`; `libgweather`:
+//! `libgweather/gweather-info.c`; the messages ported to Rust untranslated, each with the catalogue
+//! it is looked up in.
+//!
 //! What the engine says to a person: every message untranslated, with the
 //! catalogue it is looked up in, so that upstream's translations apply
 //! unchanged.
@@ -8,7 +13,7 @@
 //! [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` its upstream hands
 //! `gettext(3)`, byte for byte, with its plural form where it is a plural.
 //! Three catalogues hold them ([`Domain`]): the app's own, which takes GNOME
-//! Weather 50.0's messages and their translations; libgweather's, whose
+//! Weather's messages and their translations; libgweather's, whose
 //! condition, temperature, wind, humidity and pressure texts GNOME Weather
 //! shows and whose translations apply where the text says exactly what is
 //! meant (rules R9.5); and libgweather's places, where a place's name is
@@ -265,7 +270,7 @@ fn clock_time(format: &str, time: Time, am: &str, pm: &str) -> String {
     written
 }
 
-// The messages of GNOME Weather 50.0.
+// The messages of GNOME Weather.
 
 /// The update time, less than a minute ago (`src/app/city.ts:289`).
 pub(crate) const UPDATED_JUST_NOW: Message = Message::new("Updated just now.");
@@ -309,7 +314,7 @@ pub(crate) const RANGE: Message = Message::new("%s / %s");
 /// program writes (`src/app/dailyForecast.ts:335`).
 pub const DAY_AND_MONTH: Message = Message::new("%b %e");
 
-// The messages of libgweather 4.4 (libgweather/gweather-info.c) that GNOME
+// The messages of libgweather (libgweather/gweather-info.c) that GNOME
 // Weather shows, looked up in libgweather's own catalogue.
 
 /// The sky without a cloud (`sky_caps_str`).
@@ -496,9 +501,9 @@ pub(crate) const HIGHS_FALLING: Message = Message::new("Highs falling over the c
 /// Where a message comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Origin {
-    /// GNOME Weather 50.0, the app's domain: its catalogues translate it.
+    /// GNOME Weather, the app's domain: its catalogues translate it.
     GnomeWeather,
-    /// libgweather 4.4, its own domain.
+    /// libgweather, its own domain.
     Libgweather,
     /// New in the port, the app's domain: no upstream catalogue has it.
     Port,

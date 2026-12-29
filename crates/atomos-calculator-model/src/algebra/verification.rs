@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The numeric cross-check of Giac's answers: every answer the Calculator
 //! shows as exact is held to the question at sample points in MPFR first.
 //!

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/remoteSearch.js`, `js/ui/search.js`; ported to Rust as a
+//! `ViewModel`, live items and date-menu entries added, nothing polled.
+//!
 //! What the providers give the shell, as its `ViewModel` holds it (decision
 //! 0262; the rulebook, R4.2): the top bar's live items, the date menu's
 //! entries and the search's sections, each a list the views bind to, and

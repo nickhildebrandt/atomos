@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Styles: a set of [`Adjustments`] saved under a name and laid over a
 //! photo's own at an intensity (the research's §3.1 and §7.3).
 //!

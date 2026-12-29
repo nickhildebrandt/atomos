@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The keyboard as XKB reads it: the keymap compiled from the machine's
 //! layout with the `evdev` rules, the state its keys and modifiers are in,
 //! and what clients are told of it -- the part of Mutter's

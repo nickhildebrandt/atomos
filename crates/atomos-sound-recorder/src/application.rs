@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/application.ts`; ported to Rust, the actions and the primary menu
+//! the kit's, quitting through the window's close request.
+//!
 //! The application: what the Sound Recorder is, its command line and its
 //! window (upstream's `Application`, `src/application.ts`). Its actions are
 //! the kit's: `app.quit`, `app.about`, `app.shortcuts`, `app.help` and

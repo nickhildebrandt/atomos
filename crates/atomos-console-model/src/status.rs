@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-train.h`, `src/kgx-remote.h`, `src/kgx-playbox.h`,
+//! `src/kgx-process.c`, `src/kgx-icon-closures.h`; ported to Rust, each process read from what
+//! the kernel says of it rather than libgtop, one indicator at a time.
+//!
 //! What runs in a terminal that a person should see at a glance: a
 //! program of another user's rights, a connection to another machine, a
 //! container entered -- upstream's `KgxStatus` (`kgx-train.h`) and the

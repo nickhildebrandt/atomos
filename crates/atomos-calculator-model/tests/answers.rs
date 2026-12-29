@@ -8,7 +8,7 @@
 //! no last answer and no random stream -- asked as a question and answered
 //! with the row's value, or none with the row's kind of error:
 //!
-//! - GNOME Calculator 51.1's tests/test-equation.vala, the conversions and
+//! - GNOME Calculator's tests/test-equation.vala, the conversions and
 //!   the constants (tests/fixtures/equation/rows.tsv, `tests/equation.rs`'s);
 //! - every built-in function of lib/function-manager.vala
 //!   (tests/fixtures/functions/builtin.tsv, `tests/functions.rs`'s);

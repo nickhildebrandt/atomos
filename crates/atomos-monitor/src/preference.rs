@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Each person's part of the monitors' configuration (decisions 0294 point
 //! 5 and 0341): what costs no mode set and so may differ from person to
 //! person -- each monitor's scale, and which monitor of a set is the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/sys/nvpair.h`, `include/libnvpair.h`; read and
+//! written anew, no line translated: the list held in Rust.
+//!
 //! A name-value list, ZFS's one structured value (`nvlist_t` of
 //! `<libnvpair.h>`, OpenZFS 2.4.5): what libzfs is given -- a pool's vdev
 //! tree, the properties of a creation, the arguments of a command -- and

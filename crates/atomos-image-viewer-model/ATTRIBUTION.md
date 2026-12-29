@@ -11,39 +11,20 @@ M22.27. This crate's first slice is the editor's model the owner asked
 for on 2026-12-21 (`research/image-editor.md` of the coordination), which
 takes no code of Loupe's.
 
-## Ported from Loupe
-
-The view mode, `src/view/`, is ported from **Loupe 48.1** (tag `48.1`,
-GPL-3.0-or-later), its files' own notices kept here: Copyright (c)
-2020-2023 Christopher Davis; Copyright (c) 2022-2025 Sophie Herold;
-Copyright (c) 2023 Lubosz Sarnecki; Copyright (c) 2022 Maximiliano
-Sandoval R:
-
-- `src/view/viewport.rs`: the zoom's bounds and steps, the best fit, the
-  zoom kept around a point and the snap to the best fit
-  (`src/widgets/image/zoom.rs`), the scrolling's bounds
-  (`src/widgets/image/scrollable.rs`), the turns (`rotation.rs`), and the
-  constants `MAX_ZOOM_LEVEL`, `ZOOM_FACTOR_BUTTON` and
-  `ZOOM_FACTOR_SCROLL_WHEEL` (`src/widgets/image.rs`), from Loupe's GTK
-  adjustments into one value;
-- `src/view/folder.rs`: the pictures of a folder sorted by name, the
-  hidden ones left out (`src/file_model.rs`), and the steps between them
-  without wrapping round (`src/widgets/image_view.rs`).
-
-What changed: the zoom is one value without a widget; a folder's pictures
-are told by the extensions of the formats the decode helper reads rather
-than by GIO's content types, and sorted by the desktop's one order of
-names (`atomos-name-order`), which ports GLib's filename collation key
-Loupe sorts by; a folder of more than 100,000 entries shows its picture
-alone (the rulebook's R4.6).
-
 ## Licence
 
 GPL-3.0-or-later, as every crate of the atomos Desktop that belongs to a
 port of GNOME is (decision 0103); the text is in
 `LICENSES/GPL-3.0-or-later.txt`. Loupe is GPL-3.0-or-later.
 
-## Methods implemented from their publications
+### Loupe's notices
+
+The view mode, `src/view/`, is ported from **Loupe** (GPL-3.0-or-later),
+its files' own notices kept here: Copyright (c) 2020-2023 Christopher
+Davis; Copyright (c) 2022-2025 Sophie Herold; Copyright (c) 2023 Lubosz
+Sarnecki; Copyright (c) 2022 Maximiliano Sandoval R.
+
+### Methods implemented from their publications
 
 No code of another program is taken. The methods are written from their
 publications, and credited:
@@ -84,8 +65,57 @@ publications, and credited:
   structure: CIPA DC-008-2023 (Exif 3.0) and TIFF 6.0. The `eXIf` chunk:
   W3C PNG Specification, third edition.
 
-## Learned from, not taken
+### Learned from, not taken
 
 The owner's earlier Rust image editor (`ref-image-editor`) was read for
 what to keep and what to avoid, as the research's §9 lists; no line of it
 is taken.
+
+## What atomos changed
+
+- The zoom, the scrolling and the turns are one value without a widget,
+  where Loupe keeps them in its widget's GTK adjustments.
+- A folder's pictures are told by the extensions of the formats the decode
+  helper reads rather than by GIO's content types, and sorted by the
+  desktop's one order of names (`atomos-name-order`), which ports GLib's
+  filename collation key Loupe sorts by; a folder of more than 100,000
+  entries shows its picture alone (the rulebook's R4.6).
+- The photo editor -- the edit as parameters, its render, its draft, its
+  styles and what Save writes -- is atomos's own (`research/image-editor.md`
+  of the coordination) and takes no code of Loupe's.
+
+## Not taken
+
+None.
+
+## Files
+
+- own -> `src/auto.rs`
+- own -> `src/colour.rs`
+- own -> `src/curve.rs`
+- own -> `src/draft.rs`
+- own -> `src/edit.rs`
+- own -> `src/geometry.rs`
+- own -> `src/histogram.rs`
+- own -> `src/history.rs`
+- own -> `src/lib.rs`
+- own -> `src/notation.rs`
+- own -> `src/picture.rs`
+- own -> `src/pipeline/convolution.rs`
+- own -> `src/pipeline/denoise.rs`
+- own -> `src/pipeline/detail.rs`
+- own -> `src/pipeline/effects.rs`
+- own -> `src/pipeline/mix.rs`
+- own -> `src/pipeline/mod.rs`
+- own -> `src/pipeline/point.rs`
+- own -> `src/pipeline/sampling.rs` -- the red-eye correction after the description of Shotwell's model; no code of Shotwell's is taken
+- own -> `src/pipeline/tone.rs`
+- own -> `src/saving.rs`
+- own -> `src/style.rs`
+- `loupe:src/file_model.rs` -> `src/view/folder.rs` -- the opened file's folder listed and sorted by name, the hidden pictures left out, the formats told by their extensions and the order the desktop's one: the decode helper reads JPEG and PNG, Files and the Image Viewer order names alike
+- `loupe:src/widgets/image_view.rs` -> `src/view/folder.rs` -- the steps to the previous and the next picture, the first and the last, without wrapping round, a folder of more than 100,000 entries showing its picture alone: R4.6
+- own -> `src/view/mod.rs` -- the view mode's modules, whose own files name what they port
+- `loupe:src/widgets/image/zoom.rs` -> `src/view/viewport.rs` -- the zoom's bounds and steps, the best fit, the zoom kept around a point and the snap to the best fit, as one value: no widget, the program asks the model (R4.1)
+- `loupe:src/widgets/image/scrollable.rs` -> `src/view/viewport.rs` -- the scrolling's bounds, as one value rather than GTK's adjustments: the program asks the model (R4.1)
+- `loupe:src/widgets/image/rotation.rs` -> `src/view/viewport.rs` -- the turns, the file's orientation first: as one value with the zoom (R4.1)
+- `loupe:src/widgets/image.rs` -> `src/view/viewport.rs` -- the constants `MAX_ZOOM_LEVEL`, `ZOOM_FACTOR_BUTTON` and `ZOOM_FACTOR_SCROLL_WHEEL`: as Loupe has them

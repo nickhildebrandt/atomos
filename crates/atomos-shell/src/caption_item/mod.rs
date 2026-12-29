@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/windowPreview.js`; ported to Rust as a list item, which the
+//! compositor draws with the window.
+//!
 //! A window's caption in the overview: its app's icon and its title, which
 //! the overview draws for the compositor to show with the window
 //! ([`crate::caption`]; gnome-shell's `WindowPreview` of
-//! `js/ui/windowPreview.js`, main at 9f080c59: the icon across the window's
+//! `js/ui/windowPreview.js`: the icon across the window's
 //! bottom edge, the title under it).
 
 mod imp;

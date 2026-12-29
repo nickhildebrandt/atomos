@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`, `src/cutils.c`; ported to Rust, the words read
+//! once and handed to the engine, which knows no locale.
+//!
 //! The locale's words the engine writes times and days with -- the names
 //! of the periods before and after noon, the weekdays' names, the first day
 //! of the week and the radix -- read once from GLib and the C library, as

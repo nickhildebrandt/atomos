@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive.c`, `src/fr-archive-libarchive.c`,
+//! `src/dlg-extract.c`, `src/fr-window.c`; ported to Rust, planned before anything is written,
+//! the conflicts asked first and a file cut short removed.
+//!
 //! Extracting entries into a folder (upstream's `fr_archive_extract`, the
 //! extract dialog's options in `src/dlg-extract.c` and the overwrite
 //! question of `src/fr-window.c`).

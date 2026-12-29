@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! An image item: a source that decodes at the scale it is asked for --
 //! the codecs' reduced decodes, a JPEG's scaled inverse DCT -- the unit
 //! square it is drawn on, and whether it is a stencil painted with a

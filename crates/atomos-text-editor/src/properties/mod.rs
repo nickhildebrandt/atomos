@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-properties.c`, `src/editor-properties-panel.c`,
+//! `src/editor-indent-model.c`, `src/editor-newline-model.c`; ported to Rust, the indentation
+//! written to the page's settings and one adjustment for each width.
+//!
 //! The properties of the visible page, as the properties panel shows and
 //! edits them: the document's file name and folder, its language, encoding
 //! and line ends, the page's indentation, and the document's counts
-//! (GNOME Text Editor 51.0's `EditorProperties`, `src/editor-properties.c`,
+//! (GNOME Text Editor's `EditorProperties`, `src/editor-properties.c`,
 //! and its panel, `src/editor-properties-panel.c`).
 //!
 //! The indentation is written to the page's settings, the person's choice

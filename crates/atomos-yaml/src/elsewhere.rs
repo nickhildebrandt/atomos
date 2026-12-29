@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What other readers of YAML take a plain scalar for, where atomos's own
 //! resolution ([`crate::resolution`]) reads text: the Norway problem, `NO`
 //! read as false, named before it reaches a machine.

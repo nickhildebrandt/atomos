@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-sidebar-row.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The recent document row's subclass.
 
 #![expect(

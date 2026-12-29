@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/window.ts`; ported to Rust as a GTK 4 subclass.
+//!
 //! The window's subclass: its template's children, its properties and its
 //! actions (upstream's `Window`, `src/window.ts`).
 

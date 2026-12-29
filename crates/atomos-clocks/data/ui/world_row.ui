@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- From GNOME Clocks 51.0's data/ui/world-row.ui, in the one row shape of
+<!-- From GNOME Clocks' data/ui/world-row.ui, in the one row shape of
      the four lists (decision 0267): the selection's check, the title, the
      time and a line under it, the row's controls, and its delete button. -->
 <interface domain="atomos-clocks">

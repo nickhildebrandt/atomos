@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/panel.js`; ported to Rust and GLib, its format gnome-desktop's
+//! as the model words it, set again at each minute's start.
+//!
 //! The top bar's clock, as gnome-shell's top bar shows it in gdm mode: the
 //! date and the time in gnome-desktop's format (`text::CLOCK`, translated
 //! per language), finished as the shell's own clock finishes it -- the

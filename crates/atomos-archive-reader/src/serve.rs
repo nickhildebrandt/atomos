@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust as the read loop of a
+//! confined helper of its own, which answers the engine's requests in turn.
+//!
 //! The reader's work: each request of the engine read and answered, in
 //! turn, until the engine closes its end or ends the reader.
 //!

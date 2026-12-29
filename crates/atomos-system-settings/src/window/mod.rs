@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-window.c`, `shell/cc-panel-list.c`; ported to
+//! Rust on the kit's sidebar, the matches kept in the sidebar's order.
+//!
 //! The Settings' window (upstream's `CcWindow` and `CcPanelList`): the
 //! panels in the kit's sidebar, one section per category, the search above
 //! them, and the page of the panel chosen beside them.

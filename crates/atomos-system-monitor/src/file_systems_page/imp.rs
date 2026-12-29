@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/disks.c`; ported to Rust as a GTK 4 subclass of the
+//! port's template.
+//!
 //! The File Systems page's subclass: its template's children and its list.
 
 use adw::subclass::prelude::*;

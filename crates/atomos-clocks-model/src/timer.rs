@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/timer-item.vala`, `src/timer-row.vala`, `src/timer-setup.vala`,
+//! `data/ui/timer-setup.ui`; ported to Rust over the time since boot, waking only when it ends
+//! or its text changes, the carry bounded.
+//!
 //! A countdown and its setup: `Timer.Item` of `src/timer-item.vala:23-215`,
 //! the countdown's text of `src/timer-row.vala:168`, and the duration the
 //! setup reads and carries (`Timer.Setup`, `src/timer-setup.vala:58-132`,

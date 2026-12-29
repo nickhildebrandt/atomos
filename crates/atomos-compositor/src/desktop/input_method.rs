@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Text input and the input method (decision 0222): which field takes text
 //! from the input method, what the input method is told of it, where keys
 //! go while it does, and what it types back.

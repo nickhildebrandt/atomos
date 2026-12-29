@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-desktop`: `libgnome-desktop/gnome-wall-clock.c`; ported to Rust, woken by the
+//! desktop's one system clock.
+//!
 //! The top bar's clock: the time in the machine's zone, written in the
 //! format the desktop's settings choose (gnome-desktop's `GnomeWallClock`,
 //! which gnome-shell's `DateMenuButton` shows), changed on the minute -- on

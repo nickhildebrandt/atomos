@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-setup-dialog.vala`, `data/ui/alarm-setup-dialog.ui`,
+//! `src/widgets.vala`; ported to Rust as gtk-rs's subclass, the AM/PM toggle the template's
+//! button and a colour row added.
+//!
 //! The alarm dialog's subclass.
 
 #![expect(

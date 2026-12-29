@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gsd-power-manager.c`,
+//! `plugins/power/gsd-power-constants.h`,
+//! `data/org.gnome.settings-daemon.plugins.power.gschema.xml.in`; ported to Rust as a pure
+//! policy, the lock never off and its delay bounded, an inhibitor's end starting the count again.
+//!
 //! The idle policy (decision 0215): which phases of a person's absence
 //! are due after how long, and what reaching one does -- pure, no clock
 //! and no process, so that every timing is a test.

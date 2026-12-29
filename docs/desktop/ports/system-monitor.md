@@ -1,4 +1,4 @@
-# Porting GNOME System Monitor (main at d464bed8)
+# Porting GNOME System Monitor
 
 The porting specification of `atomos-system-monitor` and
 `atomos-system-monitor-model` ([the playbook](../porting.md), step 0.2):
@@ -20,8 +20,8 @@ the command line's page options. What is left is named in section 9.
 
 ## 1. Which upstream
 
-GNOME System Monitor's `main` branch at **d464bed8** (2026-12-10), whose
-`meson.build` says **51.1**, the release of 2026-10-06 with the
+GNOME System Monitor's `main` branch at the point the manifest follows
+(`crates/atomos-system-monitor/Cargo.toml`): its latest release with the
 translations since. Debian 13 ships 48.1, which the oracle tests may ask
 where they agree (section 7).
 

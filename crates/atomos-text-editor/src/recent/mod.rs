@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-sidebar-item.c`, `src/editor-utils.c`; ported to
+//! Rust, when a document was used shown and its age counted in calendar days.
+//!
 //! A recent document, as the open popover lists it: a file used before, or
-//! a draft that is open (GNOME Text Editor 51.0's `EditorSidebarItem`,
+//! a draft that is open (GNOME Text Editor's `EditorSidebarItem`,
 //! `src/editor-sidebar-item.c`, and the age it was shown with,
 //! `_editor_date_time_format` in `src/editor-utils.c`).
 //!

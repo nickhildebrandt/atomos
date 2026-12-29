@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The units the locale writes values in: its measurement system, as
 //! glibc's `LC_MEASUREMENT` names it, and its radix, as the C library holds
 //! it and the kit reads it (decision 0206, D1: upstream read the

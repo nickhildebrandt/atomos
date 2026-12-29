@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What GLib says went wrong, as `std::io` says it.
 //!
 //! The agent carries the person's typed answer, so its errors hold no cause

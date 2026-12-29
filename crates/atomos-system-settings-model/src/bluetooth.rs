@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/bluetooth/cc-bluetooth-panel.c`; ported to Rust,
+//! made of the settings daemon's Bluetooth service in place of gnome-bluetooth's client of
+//! BlueZ.
+//!
 //! The Bluetooth page: GNOME Settings' Bluetooth panel
 //! (`panels/bluetooth/`) with gnome-bluetooth's list of devices, made of
 //! what the settings daemon serves on `de.ts13.atomos.Bluetooth`

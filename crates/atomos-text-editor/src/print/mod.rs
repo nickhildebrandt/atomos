@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-print-operation.c`, `src/editor-page.c`; ported
+//! to Rust, run without blocking, the text copied when printing begins and a failure said.
+//!
 //! Printing a page: GTK's print dialog, and GtkSourceView's compositor
 //! drawing the text with its syntax highlighted, its line numbers where the
 //! page shows them, a header naming the document and a footer counting the
-//! pages (GNOME Text Editor 51.0's `EditorPrintOperation`,
+//! pages (GNOME Text Editor's `EditorPrintOperation`,
 //! `src/editor-print-operation.c`, and `_editor_page_print`,
 //! `src/editor-page.c`).
 //!

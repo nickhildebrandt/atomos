@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The actions apps offer on files (decision 0329): a kind of decision
 //! 0262's providers, declared by the desktop entry's `Implements=` with
 //! [`FILE_ACTION`], its keys in the entry's group of that name -- the

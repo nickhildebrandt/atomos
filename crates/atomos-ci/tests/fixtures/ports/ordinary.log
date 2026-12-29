@@ -1,0 +1,10 @@
+# An ordinary change: no advisory named, no word of security, its request labelled `4.
+# Enhancement` (request 4200). Class: upkeep. Constructed in the form of GNOME's
+# commits, not recorded from a network. The forge's answer is ordinary.requests.json
+# beside it. Both are to be replaced by a recording at the watch's first run (roadmap
+# M22.730).
+cccccccccccccccccccccccccccccccccccccccc	2026-12-01	window: Round the corners of the header bar
+ Closes: #812
+
+src/window.ui
+src/window.c

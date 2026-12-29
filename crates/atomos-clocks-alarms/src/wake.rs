@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The wake the service asks the system for (decision 0138): the one
 //! instant of the boot clock its schedule needs the machine awake at,
 //! asked of the broker `atomos-wake`, which alone may set the kernel's

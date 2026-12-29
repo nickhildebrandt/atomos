@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The preferences' subclass: its template's rows, what it was given, and
 //! its meter.
 

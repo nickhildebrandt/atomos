@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/authPrompt.js`, `js/ui/userWidget.js`; ported to Rust on GTK 4
+//! and libadwaita, every screen emptying the entry, a secret kept in wiped memory, the avatar the
+//! name's initials, no wiggle, and Caps Lock said by GTK's entry.
+//!
 //! The prompt: GDM's `AuthPrompt` (`js/gdm/authPrompt.js`) with its
-//! `UserWidget` (`js/ui/userWidget.js`), 48.7, on GTK 4 and libadwaita.
+//! `UserWidget` (`js/ui/userWidget.js`), on GTK 4 and libadwaita.
 //!
 //! What it shows, as gnome-shell shows it: the person's avatar and name
 //! above; a row of the back button, the entry -- a password entry for a

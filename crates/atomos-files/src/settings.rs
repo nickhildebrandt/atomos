@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `data/org.gnome.nautilus.gschema.xml`; the schema's keys
+//! this slice reads ported to Rust, the window's size the compositor's.
+//!
 //! Files's settings: the schema's identifier and keys, and the enumerations
 //! its `<enum>`s declare, mirrored as GLib enumerations so that a key's
 //! value is read by its nick (`data/de.ts13.atomos.Files.gschema.xml`,
-//! ported from GNOME Files 52.alpha's `data/org.gnome.nautilus.gschema.xml`).
+//! ported from GNOME Files's `data/org.gnome.nautilus.gschema.xml`).
 //!
 //! A View Option -- the view, the sort, hidden files -- is written the
 //! moment it changes (the rulebook, R8.3), and so is whether the sidebar

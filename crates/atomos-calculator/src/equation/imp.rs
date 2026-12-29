@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, the buffer half of it,
+//! its logic the engine's.
+//!
 //! The equation's subclass: its properties, the buffer the display shows,
 //! and the engine's editor it mirrors.
 

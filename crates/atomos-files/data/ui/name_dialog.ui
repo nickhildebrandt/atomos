@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Files 52.alpha's New Folder dialog (src/resources/ui/nautilus-new-folder-dialog.blp), -->
+<!-- GNOME Files's New Folder dialog (src/resources/ui/nautilus-new-folder-dialog.blp), -->
 <!-- which renaming shares here in place of upstream's popover (src/resources/ui/ -->
 <!-- nautilus-rename-file-popover.blp): one name asked the one way. Its texts are the code's, -->
 <!-- as each use words them. -->

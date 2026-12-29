@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Settings' settings schema (shell/org.gnome.Settings.gschema.xml, -->
-<!-- 52.alpha): its last panel kept; its window's state is the compositor's (decision 0361). -->
+<!-- Ported from GNOME Settings' settings schema (shell/org.gnome.Settings.gschema.xml): -->
+<!-- its last panel kept; its window's state is the compositor's (decision 0361). -->
 <schemalist>
   <schema id="de.ts13.atomos.SystemSettings" path="/de/ts13/atomos/SystemSettings/" gettext-domain="atomos-system-settings">
     <key name="last-panel" type="s">

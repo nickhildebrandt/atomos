@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Undo and redo over whole edits.
 //!
 //! An edit is a few hundred bytes, so each step keeps the whole state:

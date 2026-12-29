@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the panels of keys share (GNOME Calculator 51.1's
+//! Follows `gnome-calculator`: `src/buttons-basic.vala`, `src/buttons-advanced.vala`,
+//! `src/buttons-financial.vala`, `src/buttons-programming.vala`, `src/buttons-conversion.vala`;
+//! ported to Rust, functions of one module where upstream wrote them in each panel.
+//!
+//! What the panels of keys share (GNOME Calculator's
 //! `src/buttons-*.vala`): keys laid out left to right in every language, a
 //! narrow window's carousel that starts at the digits, and the inverse key
 //! bound to the tab's inverse.

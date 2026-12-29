@@ -6,14 +6,14 @@
 | kwin | git+https://invent.kde.org/plasma/kwin | 1f5167d7627a43e9bed07b1b5a893c12d5d37a87 | - | GPL-2.0-or-later |
 
 This crate, the monitors of the atomos Desktop without a device (decision
-0341), follows **Mutter 51.1** (repository
-<https://gitlab.gnome.org/GNOME/mutter>, the tree of commit
-`41875922dabba1b03afd2edf3a5b5da8ad02ef9a`) in behaviour, and KWin's
-output configuration store (<https://invent.kde.org/plasma/kwin>, the tree
-of commit `1f5167d7627a43e9bed07b1b5a893c12d5d37a87`, its `master` when
-decision 0341's study read it) in its identification of a monitor and its
-placement tracker, read for it and not translated. GNOME and KDE are
-named here as the origin only. Its first module, the EDID reader and the monitor's mode and scale, was the
+0341), follows **Mutter** (repository
+<https://gitlab.gnome.org/GNOME/mutter>) in behaviour, and KWin's output
+configuration store (<https://invent.kde.org/plasma/kwin>, its `master`
+when decision 0341's study read it) in its identification of a monitor
+and its placement tracker, read for it and not translated; the head names
+the tree of each that was read. GNOME and KDE are named here as the
+origin only. Its first module, the EDID reader and the monitor's mode and
+scale, was the
 compositor's `monitor` module, moved here whole (roadmap M22.354); the
 type of a scale itself went to the Apache leaf `atomos-display-scale`,
 which this crate chooses and keeps scales in.

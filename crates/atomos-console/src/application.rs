@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-application.c`; ported to Rust, the common actions the kit's with
+//! a terminal's keys, the command taken off the command line first.
+//!
 //! The application: what the Console is, its command line, its windows
 //! and its application-wide actions (upstream's `KgxApplication`,
 //! `src/kgx-application.c`). Its common actions are the kit's, with a

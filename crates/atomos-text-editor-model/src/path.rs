@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-path.c`; ported to Rust, `~` expanded and a home
+//! directory a prefix only before a separator.
+//!
 //! A path written short for a person, the home directory as `~`, and back:
 //! src/editor-path.c's `_editor_path_collapse` and `_editor_path_expand` of
-//! GNOME Text Editor 51.0, which the open popover, a page's subtitle and
+//! GNOME Text Editor, which the open popover, a page's subtitle and
 //! the save-changes dialog show a directory with. The home directory is
 //! handed in, so that both are pure.
 //!

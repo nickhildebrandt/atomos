@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-window.c`; ported to Rust as a gtk-rs subclass.
+//!
 //! The window's subclass: its template's children, its properties, its
 //! pages and its actions (upstream's `CcWindow`, `shell/cc-window.c`).
 

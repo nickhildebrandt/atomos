@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; ported to Rust over the model's
+//! state machine and polkit's helper socket, the answer cleared from memory.
+//!
 //! One authentication: a request's dialog and its conversations with the
 //! helper, driven by the model's [`Conversation`].
 //!

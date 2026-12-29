@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`, `src/misc/util.ts`; `libgweather`:
+//! `libgweather/gweather-info.c`; ported to Rust, the units the locale's measurement system and a
+//! negative number written with U+2212.
+//!
 //! The units a value is shown in, and the value written in them.
 //!
 //! Upstream showed degrees Celsius or Fahrenheit by a switch in its menu,

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/preferences-dialog.vala`; ported to Rust as the preferences'
+//! subclass of its template's rows.
+//!
 //! The preferences' subclass: its template's rows and its settings.
 
 use std::cell::OnceCell;

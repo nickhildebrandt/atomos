@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/status/system.js`, `js/misc/systemActions.js`,
+//! `js/ui/status/brightness.js`, `js/misc/brightnessManager.js`, `js/ui/status/volume.js`,
+//! `js/ui/status/doNotDisturb.js`; ported to Rust as a `ViewModel`, each setting read from its
+//! one owner on the buses.
+//!
 //! The quick settings' `ViewModel` (the rulebook, R4.2): what the menu the
 //! top bar's system area opens shows, each from the one owner of its
 //! setting (decision 0217), and the commands the person gives there.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, the two overrides the
+//! one way the operations change the text.
+//!
 //! The edits every operation is made of: lib/math-equation.vala's
 //! overrides of `insert_text` and `delete_range`, `set_text`, `set`,
 //! `set_number`, `set_number_as_input`, `store`, `copy` and `paste`.

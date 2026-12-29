@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/dateMenu.js`, `js/ui/calendar.js`; ported to Rust and GTK 4,
+//! the commands actions, the world clocks and weather the providers' entries.
+//!
 //! The date menu the top bar's clock opens: today's weekday and date, and
 //! the month's calendar (gnome-shell's `DateMenuButton`, `TodayButton` and
-//! `Calendar`, `js/ui/dateMenu.js` and `js/ui/calendar.js`, main at
-//! 9f080c59). Its commands are actions (R4.4): `date-menu.previous` and
-//! `date-menu.next` page the month, `date-menu.today` shows today's again,
-//! and `date-menu.open-entry` runs a provider's entry's own action. Under
-//! the calendar are the providers' entries (decision 0262) -- the world
-//! clocks, each its city and its time, and the weather -- in the place of
-//! upstream's World Clocks and Weather sections, which read the Clocks'
-//! settings and ran libgweather in the shell itself.
+//! `Calendar`, `js/ui/dateMenu.js` and `js/ui/calendar.js`). Its commands
+//! are actions (R4.4): `date-menu.previous` and `date-menu.next` page the
+//! month, `date-menu.today` shows today's again, and `date-menu.open-entry`
+//! runs a provider's entry's own action. Under the calendar are the
+//! providers' entries (decision 0262) -- the world clocks, each its city and
+//! its time, and the weather -- in the place of upstream's World Clocks and
+//! Weather sections, which read the Clocks' settings and ran libgweather in
+//! the shell itself.
 
 mod imp;
 

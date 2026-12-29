@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-search-bar.ui. Upstream's
+<!-- Converted from GNOME Text Editor's src/editor-search-bar.ui. Upstream's
      AdwBreakpointBin held no breakpoint and is left out; emblem-system-symbolic,
      which Adwaita 48 lacks, is preferences-system-symbolic, the same gear. -->
 <interface domain="atomos-text-editor">

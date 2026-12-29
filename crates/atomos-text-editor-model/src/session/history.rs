@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`, `src/editor-document.c`; ported to
+//! Rust, kept in the session's file with five of upstream's defects mended.
+//!
 //! The documents a person opened, most recently visited first: upstream's
 //! `recently-used.xbel` (`editor_session_update_recent_worker`,
 //! src/editor-session.c:1105), and what upstream kept of each file in GIO's

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The notation an edit is written in, shared by the draft
 //! ([`crate::draft`]) and the style file ([`crate::style`]): a header
 //! line, then one line a parameter, its word and its value -- a number in

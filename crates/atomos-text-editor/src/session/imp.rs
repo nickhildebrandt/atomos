@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The session's subclass (GNOME Text Editor 51.0's `EditorSession`,
+//! Follows `gnome-text-editor`: `src/editor-session.c`; ported to Rust as a gtk-rs subclass.
+//!
+//! The session's subclass (GNOME Text Editor's `EditorSession`,
 //! `src/editor-session.c`).
 
 use std::cell::{Cell, OnceCell, RefCell};

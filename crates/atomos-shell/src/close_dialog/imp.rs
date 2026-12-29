@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/closeDialog.js`; ported to Rust, Force Quit and Wait handed to
+//! the compositor, Escape always Wait.
+//!
 //! The close dialog's subclass.
 
 use std::cell::RefCell;

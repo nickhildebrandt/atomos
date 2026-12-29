@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Where recordings are kept (new in the port: upstream kept them in its
 //! own data directory, invisible in Files and to every other program, its
 //! D2).

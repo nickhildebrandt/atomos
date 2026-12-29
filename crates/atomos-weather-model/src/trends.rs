@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The forecast's trends, new in the port (the owner's wish, decision 0206,
 //! the porting specification's D4): a short list of what changes, read from
 //! the steps, most pressing first.

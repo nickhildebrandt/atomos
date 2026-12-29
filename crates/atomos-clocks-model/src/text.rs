@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`, `src/world-item.vala`, `src/alarm-row.vala`,
+//! `src/alarm-setup-dialog.vala`, `src/alarm-sound-model.vala`, `data/ui/sound-chooser.ui`,
+//! `src/stopwatch-laps-row.vala`; ported to Rust as the desktop's one message type, two list
+//! patterns new.
+//!
 //! What the engine says to a person: every message untranslated, as GNOME
-//! Clocks 51.0 wrote it, so that its translations apply unchanged.
+//! Clocks wrote it, so that its translations apply unchanged.
 //!
 //! The engine translates nothing. A message is the desktop's one
 //! [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` GNOME Clocks hands
@@ -18,7 +23,7 @@
 //! gives each message upstream's comment for its translators. The messages
 //! come from `src/utils.vala`, `src/world-item.vala`, `src/alarm-row.vala`,
 //! `src/alarm-setup-dialog.vala`, `src/alarm-sound-model.vala`,
-//! `data/ui/sound-chooser.ui` and `src/stopwatch-laps-row.vala` of 51.0, and
+//! `data/ui/sound-chooser.ui` and `src/stopwatch-laps-row.vala`, and
 //! the duration's unit phrases from `src/utils.vala` of 49.0 (the porting
 //! specification, section 2.5); two list patterns are new in the port.
 
@@ -108,7 +113,7 @@ impl fmt::Display for Text {
     }
 }
 
-// The messages of src/utils.vala (51.0).
+// The messages of src/utils.vala.
 
 /// A place at the local offset.
 pub(crate) const CURRENT_TIMEZONE: Message = Message::new("Current timezone");

@@ -1,4 +1,4 @@
-# Porting GNOME's login screen (gnome-shell 48.7, checked against main at 119761e55a61)
+# Porting GNOME's login screen (gnome-shell)
 
 The porting specification of `atomos-greeter`, `atomos-greeter-model`
 and `atomos-login-client` ([the playbook](../porting.md), step 0.2): which upstream is ported and
@@ -19,7 +19,8 @@ top bar of `js/ui/panel.js` with the clock, the accessibility menu and the
 system menu. GDM itself -- its daemon, its workers, its D-Bus interfaces --
 is not ported: [the login daemon](../login.md) is atomos's own.
 
-The port reads `main` at **119761e55a61** (2026-12-21, 51.1) and 48.7,
+The port reads `main` at the point the manifest follows
+(`crates/atomos-greeter/Cargo.toml`) and 48.7,
 the version Debian 13 ships, whose catalogues translate its words. Where
 `main` behaves better it takes `main`'s behaviour: a message held for two
 seconds at least (merge request 4054, F3) and the entry emptied at once on

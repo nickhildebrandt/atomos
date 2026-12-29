@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The pictures of a folder in the view mode (roadmap M22.27's view mode,
-//! Loupe 48.1's `src/file_model.rs` and the navigation of
+//! Loupe's `src/file_model.rs` and the navigation of
 //! `src/widgets/image_view.rs`): which files are pictures, their order --
 //! the desktop's one order of names, the same whatever order a folder
 //! lists in (CONTRIBUTING §5d rule 41) --, the steps between them without

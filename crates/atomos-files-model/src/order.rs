@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-file.c`; ported to Rust, a total order by the desktop's one
+//! order of file names.
+//!
 //! How a view sorts its entries: `nautilus_file_compare_for_sort` of
-//! `src/nautilus-file.c` in GNOME Files 52.
+//! `src/nautilus-file.c` in GNOME Files.
 //!
 //! A sort is by one [`SortKey`]; equal entries are ordered by name, and two
 //! names that read alike by their bytes, so that the order is total and

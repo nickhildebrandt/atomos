@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust, each container
+//! written by atomos's own writers rather than libarchive.
+//!
 //! Where a new archive's entries go: one [`Sink`] for each container, which
 //! takes folders, files and links in order and is finished once.
 

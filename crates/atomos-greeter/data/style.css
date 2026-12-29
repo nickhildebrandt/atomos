@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* GNOME's login screen as gnome-shell 48.7 draws it in gdm mode (gnome-shell-dark.css: */
+/* GNOME's login screen as gnome-shell draws it in gdm mode (gnome-shell-dark.css: */
 /* #lockDialogGroup, .login-dialog*, .user-widget, .user-icon), */
 /* ported to GTK's style: the greeter is dark whatever the person's style. */
 

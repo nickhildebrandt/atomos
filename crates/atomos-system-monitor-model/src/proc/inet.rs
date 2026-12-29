@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/<pid>/net/tcp`, `tcp6`, `udp` and `udp6` (`proc_net_tcp(5)`): the
 //! internet sockets of a process's network namespace, each by its inode --
 //! what a socket among a process's open files is named by -- with its local

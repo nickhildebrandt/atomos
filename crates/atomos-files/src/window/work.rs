@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-files-view.c`,
+//! `src/nautilus-file-operations.c`, `src/nautilus-clipboard.c`; ported to
+//! Rust, each an operation of the desktop kit's run off the main thread.
+//!
 //! What the window does to files: copy, cut and paste, move to the trash
-//! and restore, rename and a new folder, star, undo and redo (GNOME Files
-//! 52.alpha's `src/nautilus-files-view.c` and
+//! and restore, rename and a new folder, star, undo and redo (GNOME Files's
+//! `src/nautilus-files-view.c` and
 //! `src/nautilus-file-operations.c`). Each is an operation of the kit's
 //! (the rulebook, R23.5; decision 0140), run off the main thread by the
 //! model, shown in the operations indicator past a second, cancellable

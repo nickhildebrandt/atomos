@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, the engine's history
+//! deciding and the list following it.
+//!
 //! The history's subclass: the engine's history, the list that follows it,
 //! the search's filter and what the pane shows.
 

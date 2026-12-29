@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-date-utilities.c`; the dates' shape
+//! written through GLib's locale formats rather than ICU.
+//!
 //! How a time is written in a view's column and cell.
 //!
-//! GNOME Files 52.alpha writes dates through ICU's relative formatter
+//! GNOME Files writes dates through ICU's relative formatter
 //! (`src/nautilus-date-utilities.c`, `date_to_str`): "Today 10:30",
 //! "Yesterday", the month and day, the year where it differs. atomos links
 //! no ICU; the port writes the same shape through GLib's locale formats --

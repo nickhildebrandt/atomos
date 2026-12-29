@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Weather 50.0's data/window.ui, data/city.ui and
+<!-- Ported from GNOME Weather's data/window.ui, data/city.ui and
      data/weather-widget.ui: the welcome page and the place's page in one
      window, the view switcher in the header, at the bottom below the
      narrow width, and the place's conditions, trends, forecasts, details,

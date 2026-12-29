@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The shell: its components, each a process of its own in a system unit
 //! of its own, and what they are told and ask over atomos's private
 //! protocol, `atomos_desktop_shell_v1` (`atomos_wayland::shell`), once the

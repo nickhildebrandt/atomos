@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/keyboard/cc-input-list-box.c`,
+//! `panels/keyboard/cc-keyboard-panel.blp`; ported to Rust, the machine's layouts shown read
+//! only and named from XKB's `evdev.lst`.
+//!
 //! The Keyboard page: GNOME Settings' `panels/keyboard/cc-keyboard-panel.blp`,
 //! its input sources, made of the machine's layout as systemd-localed says
 //! it (`org.freedesktop.locale1`'s `X11Layout` and `X11Variant`, which it

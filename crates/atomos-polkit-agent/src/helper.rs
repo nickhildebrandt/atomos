@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A conversation with polkit's socket-activated helper, on GLib's main
 //! loop: connected, opened with the account and the cookie, its lines read
 //! as they come, each answer written and cleared from memory.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/row.ts`, `src/window.ts`, `data/ui/help-overlay.ui`; ported to
+//! Rust, each message the desktop's one message type, the port's own messages beside them.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
 //! Sound Recorder wrote it (`src/*.ts`, `data/ui/help-overlay.ui`) or as
 //! the port adds it, and the one way a message is translated: looked up in

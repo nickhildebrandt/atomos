@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-new-archive-dialog.c`,
+//! `src/ui/new-archive-dialog.ui`; ported to Rust as the subclass of an
+//! `AdwDialog` template, without encryption and volumes.
+//!
 //! The new-archive dialog's subclass.
 
 use std::cell::RefCell;

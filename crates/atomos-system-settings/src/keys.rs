@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/shortcuts-dialog.blp`; ported to Rust as one table,
+//! from which the kit builds its shortcuts dialog.
+//!
 //! The Settings' keys: one table of the kit's [`Shortcut`]s -- what each
 //! does, the keys it takes, and the section and title the shortcuts dialog
 //! shows it under (upstream's `shell/shortcuts-dialog.blp`). It is the

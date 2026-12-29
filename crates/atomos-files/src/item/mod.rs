@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-view-item.c`, `src/nautilus-file.c`;
+//! ported to Rust, what a file is written from the model's entry.
+//!
 //! One item of a view: a file or a folder, with what the grid's cell and
-//! the list's columns show of it (GNOME Files 52.alpha's `NautilusViewItem`,
+//! the list's columns show of it (GNOME Files's `NautilusViewItem`,
 //! `src/nautilus-view-item.c`, and what `src/nautilus-file.c` says of a
 //! file).
 
