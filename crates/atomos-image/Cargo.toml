@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "squashfs, initramfs and UKI encoders"
+description = "squashfs, initramfs and UKI encoders, and the packs the release publishes (decision 0306)"
 
 [package.metadata.atomos]
 domain = "build"
@@ -20,7 +20,8 @@ kind = "own"
 atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # libzstd, linked rather than invoked (decision 0008), through the one
 # encoder, which decodes nothing (C-FORMATS-1): the blocks the squashfs
-# writer compresses, each one frame that names its size.
+# writer compresses and a pack's runs (decision 0306), each one frame that
+# names its size.
 atomos-archive-encoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

@@ -578,7 +578,11 @@ impl<W: Write> Write for Encoder<W> {
 
 /// What `bytes` are as one Zstandard frame by `method`, the frame naming
 /// its size: what a block format that compresses each block by itself
-/// stores (squashfs). It stays beside [`compressed`], which serves every
+/// stores -- squashfs's data and metadata blocks, and the runs of a pack the
+/// release publishes (decision 0306). Naming the size shrinks the window
+/// the frame declares to fit the block, which the kernel's squashfs
+/// decompressor, working from a workspace sized for one block, needs
+/// (measurement 0003). It stays beside [`compressed`], which serves every
 /// other whole buffer, because its frame differs by substance: libzstd's
 /// compression of one whole buffer writes a single-segment frame whose
 /// header carries the content's size (RFC 8878 section 3.1.1.1.1), which a
@@ -605,7 +609,8 @@ pub fn zstd_frame(method: Zstd, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
 
 /// The version of libzstd that writes [`zstd_frame`]'s frames and
 /// [`Encoding::Zstd`]'s streams, as it says it: two encoders of the same
-/// version and level write the same bytes.
+/// version and level write the same bytes, so a writer of compressed blocks
+/// names it beside its level (a pack's header, the cache's key).
 #[cfg(feature = "zstd")]
 #[must_use]
 pub fn zstd_version() -> &'static str {
