@@ -56,7 +56,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{Error, REFRESHING, STABLE, last, version_of, written};
+use super::{Error, FETCHING, REFRESHING, STABLE, last, version_of, written};
+use crate::fetch::{Body, Fetch, fetched};
 use crate::process::{self, Program};
 
 /// Where the Rust project publishes its releases: rustup's distribution
@@ -205,8 +206,10 @@ pub fn read(text: &[u8]) -> Result<Release, atomos_json::Error> {
 /// Where the refresh takes a release from, and what believes it.
 #[derive(Debug, Clone)]
 pub struct Sources {
-    /// What fetches a manifest: curl.
-    pub fetch: Program,
+    /// What fetches a manifest, its signature and the list of Rust's
+    /// manifests: the one HTTPS client, by the driver's policy
+    /// ([`atomos_http_agent::policy::DRIVER`]).
+    pub client: atomos_https::Client,
     /// What verifies one.
     pub verifier: Verifier,
     /// The distribution server of the releases, below which
@@ -223,7 +226,7 @@ impl Sources {
     #[must_use]
     pub fn rust(verifier: Verifier) -> Self {
         Self {
-            fetch: Program::new("curl"),
+            client: atomos_https::Client::new(atomos_http_agent::policy::DRIVER),
             verifier,
             releases: RELEASES.to_owned(),
             candidates: CANDIDATES.to_owned(),
@@ -565,9 +568,9 @@ pub fn candidate(place: &Path) -> Option<Release> {
     recorded(place, &mut Vec::new())
 }
 
-/// The manifest at `url` and its signature, fetched into `into` with
-/// `sources` and verified: the release it is of; none where the server
-/// says it publishes none (404).
+/// The manifest at `url` and its signature, fetched into `into` by
+/// `sources`' client and verified: the release it is of; none where the
+/// server says it publishes none (404).
 fn published(
     sources: &Sources,
     verifier: &Program,
@@ -580,40 +583,22 @@ fn published(
         (url.to_owned(), &manifest),
         (format!("{url}.asc"), &signature),
     ] {
-        let said = sources
-            .fetch
-            .clone()
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "120",
-                "--max-filesize",
-                &LARGEST_MANIFEST.to_string(),
-                "--write-out",
-                "%{http_code}",
-                "--output",
-            ])
-            .arg(to)
-            .arg(&from)
-            .output(REFRESHING)
-            .map_err(|source| Error::Fetched {
-                what: "a release's manifest",
-                source,
-            })?;
-        if !said.exit.success() {
-            return Err(Error::Refused {
-                what: "a release's manifest",
-                said: last(&said.errors),
-            });
-        }
-        match String::from_utf8_lossy(&said.output).trim() {
-            "200" => {}
-            "404" if *to == manifest => return Ok(None),
+        let got = fetched(
+            &sources.client,
+            &Fetch::new(&from, FETCHING, LARGEST_MANIFEST),
+            Body::File(to),
+        )
+        .map_err(|source| Error::Unfetched {
+            what: "a release's manifest",
+            address: from.clone(),
+            source,
+        })?;
+        match got.status {
+            200 => {}
+            404 if *to == manifest => return Ok(None),
             // A manifest published without its signature is no release
             // believed, never one that is not there.
-            "404" => {
+            404 => {
                 return Err(Error::Unbelieved(format!(
                     "{url} is published without its signature, {from}: it is not believed"
                 )));
@@ -911,28 +896,46 @@ fn removed(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
+
+    use atomos_testkit::http::{Answer, Asked, Cut};
 
     use super::{
         ATTENTION, BELIEVED, GATED, INSTALLED, INSTALLED_FROM, NEXT, Release, Sources, Verifier,
         as_recorded, believed, differing, next_of, read, refresh,
     };
+    use crate::fetch::tests::World;
     use crate::process::Program;
     use crate::snapshot::{Error, STABLE, STAMP};
 
-    /// curl as the tests' own: the file the address names below the
-    /// server's directory, `ATOMOS_FIXTURE_SERVER`, written where it is
-    /// asked and answered 200, or 404 where there is none; a file of the
-    /// name with `.down` beside it, a network that is down; with `.status`,
-    /// that status.
-    const CURL: &str = r#"#!/bin/bash
-while [ $# -gt 1 ]; do [ "$1" = --output ] && output=$2; shift; done
-file="$ATOMOS_FIXTURE_SERVER/${1#https://}"
-[ -e "$file.down" ] && { echo "curl: (6) Could not resolve host" >&2; exit 6; }
-[ -e "$file.status" ] && { cat "$file.status"; exit 0; }
-[ -e "$file" ] || { printf 404; exit 0; }
-cp "$file" "$output" && printf 200
-"#;
+    /// What the tests' servers answer by.
+    type Served = Box<dyn Fn(&Asked<'_>) -> Answer + Send + Sync>;
+
+    /// The answer of the tests' servers to `asked`, from the files below
+    /// `server`, each under the path the request asks for: the file, `200`;
+    /// none, `404`; a file of its name and `.status` beside it, that
+    /// status; one with `.down`, a connection lost on the way -- the
+    /// answer's head, then the connection closed before its body.
+    fn served(server: &Path, asked: &Asked<'_>) -> Answer {
+        let file = server.join(asked.request().target().trim_start_matches('/'));
+        let beside = |suffix: &str| {
+            let mut name = file.clone().into_os_string();
+            name.push(suffix);
+            PathBuf::from(name)
+        };
+        if beside(".down").exists() {
+            return Answer::new(200)
+                .with_body(vec![0; 8])
+                .cut_after(0, Cut::Closed);
+        }
+        if let Ok(status) = std::fs::read_to_string(beside(".status")) {
+            return Answer::new(status.trim().parse().expect("a status"));
+        }
+        std::fs::read(&file).map_or_else(
+            |_| Answer::new(404),
+            |bytes| Answer::new(200).with_body(bytes),
+        )
+    }
 
     /// The verifier as the tests' own: a manifest whose signature says
     /// `signed` is believed, and said as it is -- the server's manifests
@@ -954,18 +957,24 @@ echo '{"reason":"build-script-executed"}'
 printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"executable":"%s"}\n' "$ATOMOS_FIXTURE_VERIFIER"
 "#;
 
-    /// A server, a place and the programs, in a directory of the test's
-    /// own.
+    /// The servers' files, a place and the programs, in a directory of the
+    /// test's own; the servers, a world of HTTPS on the loopback answering
+    /// from the files ([`served`]): the releases' below `/static.test`, the
+    /// candidates' below `/dev-static.test`.
     struct Fixture {
         directory: tempfile::TempDir,
+        world: World<Served>,
     }
 
     impl Fixture {
         fn new() -> Self {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let server = directory.path().join("server");
+            let answer: Served = Box::new(move |asked: &Asked<'_>| served(&server, asked));
             let fixture = Self {
-                directory: tempfile::tempdir().expect("a directory of the test's own"),
+                directory,
+                world: World::start(answer),
             };
-            atomos_testkit::executable::write(fixture.path("curl"), CURL, 0o755);
             atomos_testkit::executable::write(fixture.path("verifier"), VERIFIER, 0o755);
             atomos_testkit::executable::write(fixture.path("cargo"), CARGO, 0o755);
             fixture
@@ -979,17 +988,39 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             self.path("place")
         }
 
+        /// The releases' distribution server.
+        fn releases(&self) -> String {
+            self.world.url("/static.test")
+        }
+
+        /// The candidates' distribution server.
+        fn candidates(&self) -> String {
+            self.world.url("/dev-static.test")
+        }
+
         fn sources(&self) -> Sources {
             Sources {
-                fetch: Program::new(self.path("curl"))
-                    .env("ATOMOS_FIXTURE_SERVER", self.path("server")),
+                client: self.world.client.clone(),
                 verifier: Verifier::Built(Program::new(self.path("verifier"))),
-                releases: "https://static.test".to_owned(),
-                candidates: "https://dev-static.test".to_owned(),
+                releases: self.releases(),
+                candidates: self.candidates(),
             }
         }
 
-        /// `text` served at `address`, below `https://`.
+        /// `said` with the servers' addresses written as the tests name
+        /// them, `https://static.test` and `https://dev-static.test`.
+        fn named(&self, said: &str) -> String {
+            said.replace(&self.candidates(), "https://dev-static.test")
+                .replace(&self.releases(), "https://static.test")
+        }
+
+        /// Each of `said`, [`named`](Self::named).
+        fn named_all(&self, said: &[String]) -> Vec<String> {
+            said.iter().map(|line| self.named(line)).collect()
+        }
+
+        /// `text` served at `address`: its host's name the first part of
+        /// its path, `static.test/dist/...`.
         fn serve(&self, address: &str, text: &str) {
             let path = self.path("server").join(address);
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
@@ -1019,7 +1050,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             let said = refresh(&self.place(), &self.sources())
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             self.listed();
-            said
+            self.named_all(&said)
         }
 
         /// What the snapshot's own refresh does after this part
@@ -1037,7 +1068,9 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         }
 
         fn refused(&self) -> String {
-            atomos_error::said(&refresh(&self.place(), &self.sources()).expect_err("refused"))
+            self.named(&atomos_error::said(
+                &refresh(&self.place(), &self.sources()).expect_err("refused"),
+            ))
         }
 
         fn recorded(&self) -> Option<Release> {
@@ -1125,7 +1158,8 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         let fixture = Fixture::new();
         let stable = release("1.100.1", 's');
         fixture.publish(STABLE_AT, &stable, true);
-        let said = refresh(&fixture.place(), &fixture.sources()).expect("refreshed");
+        let said =
+            fixture.named_all(&refresh(&fixture.place(), &fixture.sources()).expect("refreshed"));
         assert_eq!(said[0], NO_POINT);
         assert_eq!(
             said[1],
@@ -1324,10 +1358,10 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     }
 
     /// Verifies: REQ-CI-15. Technique: error guessing -- the stable
-    /// release unsigned, unpublished, of no version, out of reach, answered
-    /// with a server's error, said as no record; the verifier and curl not
-    /// there; a candidate out of reach, a record that does not read, a
-    /// train at its end. Oracle: specification -- the stable release fails
+    /// release unsigned, unpublished, of no version, answered with a
+    /// server's error, said as no record, its connection lost on the way,
+    /// its server answering nobody; the verifier not there; a candidate's
+    /// connection lost, a record that does not read, a train at its end. Oracle: specification -- the stable release fails
     /// the refresh and leaves the snapshot as it was; nothing about a
     /// candidate fails it.
     #[test]
@@ -1360,20 +1394,28 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             "https://static.test/dist/channel-rust-stable.toml was answered with HTTP status 503"
         );
         fixture.serve(&format!("{STABLE_AT}.down"), "");
-        assert_eq!(
-            fixture.refused(),
-            "a release's manifest could not be fetched: curl: (6) Could not resolve host"
+        let refused = fixture.refused();
+        assert!(
+            refused.starts_with(
+                "a release's manifest could not be fetched from \
+                 https://static.test/dist/channel-rust-stable.toml: its answer was not read"
+            ),
+            "{refused}"
         );
+        // A server nobody answers at: a port held bound and never
+        // listening, which refuses for as long as it is held.
+        let (_held, refusing) = atomos_testkit::listening::refusing();
         let nowhere = Sources {
-            fetch: Program::new(fixture.path("none")),
+            releases: format!("https://localhost:{}", refusing.port()),
             ..fixture.sources()
         };
-        let refused = refresh(&fixture.place(), &nowhere).expect_err("no curl");
+        let refused = refresh(&fixture.place(), &nowhere).expect_err("nobody answers");
         assert!(
             matches!(
-                refused,
-                Error::Fetched {
+                &refused,
+                Error::Unfetched {
                     what: "a release's manifest",
+                    source: crate::fetch::Unfetched::Unanswered(_),
                     ..
                 }
             ),
@@ -1407,12 +1449,13 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             "{said:?}"
         );
         assert_eq!(said[1], NO_POINT);
-        assert_eq!(
-            said[2],
-            format!(
+        assert!(
+            said[2].starts_with(&format!(
                 "{ATTENTION} the candidate of Rust 1.101.0 is not taken: a release's manifest could \
-                 not be fetched: curl: (6) Could not resolve host; none is recorded"
-            )
+                 not be fetched from https://dev-static.test/dist/channel-rust-1.101.0.toml: its \
+                 answer was not read"
+            )) && said[2].ends_with("; none is recorded"),
+            "{said:?}"
         );
         assert_eq!(said.len(), 3, "{said:?}");
     }
@@ -1488,7 +1531,11 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         };
         let said = refresh(&fixture.place(), &built)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(said[0], NO_POINT, "the stable release, 1.100.1, believed");
+        assert_eq!(
+            fixture.named(&said[0]),
+            NO_POINT,
+            "the stable release, 1.100.1, believed"
+        );
         let unbuilt = Sources {
             verifier: Verifier::Checkout(cargo.env("ATOMOS_FIXTURE_UNBUILT", "1")),
             ..fixture.sources()
@@ -1605,7 +1652,113 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             .join()
             .expect("the refresh's thread")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = fixture.named_all(&said);
         assert_eq!(said.first().map(String::as_str), Some(NO_POINT), "{said:?}");
+    }
+
+    /// The list of Rust's manifests as its server writes it
+    /// (`manifests.txt`): two stable releases, a series' manifest and a
+    /// nightly's, which the snapshot keeps none of.
+    const LIST: &str = "static.rust-lang.org/dist/2025-12-11/channel-rust-1.92.0.toml\n\
+                        static.rust-lang.org/dist/2025-12-11/channel-rust-1.92.toml\n\
+                        static.rust-lang.org/dist/2025-10-30/channel-rust-1.91.0.toml\n\
+                        static.rust-lang.org/dist/2025-12-12/channel-rust-nightly.toml\n";
+
+    /// Where the list is served.
+    const LIST_AT: &str = "static.test/manifests.txt";
+
+    /// Verifies: REQ-CI-15. Technique: equivalence partitions over the
+    /// servers' answers, the whole of the toolchain's refresh -- the stable
+    /// release believed and the list served; the list answered with a
+    /// server's error, its connection lost on the way, and one that lists
+    /// no release, each after the stable release was believed. Oracle:
+    /// specification -- every stable release kept with its day, the
+    /// candidate looked for, the stamp written once the list is kept, and
+    /// a list not had failing the refresh, saying why, with no stamp and no
+    /// releases kept (roadmap M0.279).
+    #[test]
+    fn the_stable_releases_are_kept_with_their_days_and_a_list_not_had_fails_the_refresh() {
+        use crate::snapshot::Kind;
+        use crate::snapshot::adopted::Given;
+        let fixture = Fixture::new();
+        fixture.publish(STABLE_AT, &release("1.92.0", 's'), true);
+        let place = fixture.place();
+        let refreshed = || {
+            crate::snapshot::refresh(
+                Kind::Toolchain,
+                Some(&place),
+                &Given::Recorded,
+                &fixture.sources(),
+            )
+            .map(|said| fixture.named_all(&said))
+            .map_err(|refused| fixture.named(&atomos_error::said(&refused)))
+        };
+        let failures = [
+            (
+                None,
+                "the list of Rust's manifests could not be fetched: https://static.test/manifests.txt \
+                 was answered with HTTP status 404",
+            ),
+            (
+                Some((format!("{LIST_AT}.down"), String::new())),
+                "the list of Rust's manifests could not be fetched from \
+                 https://static.test/manifests.txt: its answer was not read",
+            ),
+            (
+                Some((LIST_AT.to_owned(), "<html>moved</html>\n".to_owned())),
+                "the list of Rust's manifests names no stable release",
+            ),
+        ];
+        for (served, wanted) in failures {
+            if let Some((at, text)) = &served {
+                fixture.serve(at, text);
+            }
+            let why = refreshed().expect_err("no list");
+            assert!(why.contains(wanted), "{wanted}: {why}");
+            assert!(
+                !place.join(STAMP).exists() && !place.join(STABLE).exists(),
+                "{wanted}: nothing kept of the list, nothing stamped"
+            );
+            if let Some((at, _)) = served {
+                fixture.unpublish(&at);
+            }
+        }
+        fixture.serve(LIST_AT, LIST);
+        let said = refreshed().unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(
+            std::fs::read_to_string(place.join(STABLE)).expect("kept"),
+            "1.91.0 2025-10-30\n1.92.0 2025-12-11\n"
+        );
+        let last = said.last().expect("the stamp said");
+        assert!(
+            last.starts_with("the toolchain snapshot refreshed at ")
+                && last.ends_with(": 2 stable releases, the newest 1.92.0 2025-12-11"),
+            "{said:?}"
+        );
+        assert!(place.join(STAMP).is_file());
+        assert!(
+            said.iter().any(|line| line
+                == "no candidate of Rust 1.93.0 is published on https://dev-static.test"),
+            "{said:?}"
+        );
+        let asked: Vec<String> = fixture.world.server.record(|record| {
+            record
+                .exchanges
+                .iter()
+                .map(|exchange| exchange.request.target().to_owned())
+                .collect()
+        });
+        for wanted in [
+            "/static.test/dist/channel-rust-stable.toml",
+            "/static.test/dist/channel-rust-stable.toml.asc",
+            "/dev-static.test/dist/channel-rust-1.93.0.toml",
+            "/static.test/manifests.txt",
+        ] {
+            assert!(
+                asked.iter().any(|path| path == wanted),
+                "{wanted}: {asked:?}"
+            );
+        }
     }
 
     /// The record the snapshot in `place` keeps of `version`, where it
@@ -1635,6 +1788,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         // no `channel-rust-1.100.1.toml`, so a fetch would have failed.
         let (record, said) =
             believed(&place, &fixture.sources(), "1.100.1").expect("the record kept");
+        let said = fixture.named(&said);
         assert_eq!(record, stable);
         assert_eq!(
             said,
@@ -1647,6 +1801,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         let older = release("1.99.0", 'o');
         fixture.publish("static.test/dist/channel-rust-1.99.0.toml", &older, true);
         let (record, said) = believed(&place, &fixture.sources(), "1.99.0").expect("believed");
+        let said = fixture.named(&said);
         assert_eq!(record, older);
         assert_eq!(
             said,
@@ -1663,7 +1818,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
                 .map(|(record, _)| record)
                 .expect_err("refused");
             assert_eq!(kept(&place, version), None, "{version}");
-            atomos_error::said(&why)
+            fixture.named(&atomos_error::said(&why))
         };
         fixture.publish(
             "static.test/dist/channel-rust-1.98.0.toml",
@@ -1733,6 +1888,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         ] {
             std::fs::write(&path, wrong).expect("written");
             let (record, said) = believed(&place, &fixture.sources(), "1.95.0").expect("believed");
+            let said = fixture.named(&said);
             assert_eq!(record, point);
             assert_eq!(
                 said,
@@ -2053,5 +2209,81 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             "{said:?}"
         );
         assert_eq!(fixture.recorded(), Some(recorded));
+    }
+
+    /// Verifies: REQ-CI-590 (CONTRIBUTING.md §5d rule 38). Technique:
+    /// boundary values of the list of Rust's manifests' bound, the longest
+    /// list taken and a byte past it (`atomos_testkit::bound::holds`):
+    /// one release's line, then empty lines to the length. Oracle: one as
+    /// long as the bound is fetched whole and names its release, and one a
+    /// byte longer is refused for its length.
+    #[test]
+    fn a_list_of_manifests_longer_than_any_is_refused() {
+        let fixture = Fixture::new();
+        let sources = fixture.sources();
+        let line = "static.rust-lang.org/dist/2025-12-11/channel-rust-1.92.0.toml\n";
+        let releases = atomos_testkit::bound::holds(
+            crate::snapshot::LARGEST_LIST,
+            |length| {
+                let length = usize::try_from(length).expect("a size");
+                fixture.serve(
+                    &format!("static.test/{}", crate::snapshot::MANIFESTS),
+                    &format!("{line}{}", "\n".repeat(length - line.len())),
+                );
+                crate::snapshot::stable_releases(&sources)
+            },
+            |error| {
+                matches!(
+                    error,
+                    Error::Unfetched {
+                        source: crate::fetch::Unfetched::Unread(
+                            atomos_http_agent::Unread::Oversized { .. }
+                        ),
+                        ..
+                    }
+                )
+            },
+        );
+        assert_eq!(crate::snapshot::said(&releases), "1.92.0 2025-12-11\n");
+    }
+
+    /// Verifies: REQ-CI-637 (CONTRIBUTING.md §5d rule 38). Technique:
+    /// boundary values of a manifest's bound, the largest manifest taken
+    /// and a byte past it (`atomos_testkit::bound::holds`). Oracle: one as
+    /// long as the bound is fetched whole and handed to the verifier --
+    /// which says it is no release, as it is none -- and one a byte longer
+    /// is refused for its length, the verifier never asked.
+    #[test]
+    fn a_manifest_longer_than_any_is_refused_before_it_is_verified() {
+        let fixture = Fixture::new();
+        let sources = fixture.sources();
+        let manifest = "static.test/dist/channel-rust-1.90.0.toml";
+        fixture.serve(&format!("{manifest}.asc"), "signed");
+        atomos_testkit::bound::holds(
+            super::LARGEST_MANIFEST,
+            |length| {
+                let length = usize::try_from(length).expect("a size");
+                fixture.serve(manifest, &"a".repeat(length));
+                match believed(&fixture.place(), &sources, "1.90.0") {
+                    Err(Error::Unfit(why))
+                        if why.starts_with("the verifier said no release of ") =>
+                    {
+                        Ok(())
+                    }
+                    other => other.map(|_| ()),
+                }
+            },
+            |error| {
+                matches!(
+                    error,
+                    Error::Unfetched {
+                        source: crate::fetch::Unfetched::Unread(
+                            atomos_http_agent::Unread::Oversized { .. }
+                        ),
+                        ..
+                    }
+                )
+            },
+        );
     }
 }

@@ -81,7 +81,7 @@ pub use exceptions::{EXCEPTIONS, Exceptions, Unread};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
-pub use uninterrupted::{Socket, Uninterrupted};
+pub use uninterrupted::{HEARD, Socket, Stopped, Uninterrupted};
 
 /// The groups a client of atomos's offers a server it does not know to be
 /// atomos's, as OpenSSL's list says them: the policy's

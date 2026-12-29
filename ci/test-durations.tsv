@@ -661,6 +661,7 @@ crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial a
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named
 crates/atomos-ci/src/snapshot/adopted.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a wait for the refresh's lock that another holds past it: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(300)	a deadline the program is to run past, which ends its group: the subject of the test
+crates/atomos-ci/src/fetch.rs	Duration::from_millis(500)	the whole time a fetch of a stalled server is given, which ends it: the subject of the test
 crates/atomos-ci/src/bench/host.rs	Duration::from_secs(10)	a run's wall time, which its processor seconds are divided by
 crates/atomos-ci/src/bench/tests.rs	Duration::from_millis(300)	a run's deadline, which the planted run is to overrun: the subject of the test
 crates/atomos-ci/src/admission/tests.rs	Duration::from_secs(60)	the deadline a line of the run's input names, 60 seconds, read back
