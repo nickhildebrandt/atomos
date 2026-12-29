@@ -8,9 +8,9 @@
 //! A part whose source is not built has no type here: the document never
 //! states as present what is not built, and it carries no list of what is
 //! planned (decision 0314 §1). The parts of the ledger (LED), the key
-//! register (KEY), the device directory (DIR), the plane's observations
-//! (OBS) and the compliance mappings (MAP) are each a variant of [`Part`]
-//! their own block adds, beside its collector; the observed part (Q-358)
+//! register (KEY), the device directory (DIR) and the plane's observations
+//! (OBS) are each a variant of [`Part`] their own block adds, beside its
+//! collector; the observed part (Q-358)
 //! is a member of [`Document`] the observations' block adds with its
 //! digest.
 //!
@@ -32,7 +32,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::element::{
     Applicability, Definitions, Element, List, Listing, Text, choice, enumeration, record,
 };
-use crate::scalar::{Count, Language, Level, Sha512};
+use crate::scalar::{Count, Language, Level, SecurityLevel, Sha512, TargetSecurityLevel};
 
 /// The identifier of the schema the model is an instance of, written in
 /// its member `schema` (decision 0314 §4).
@@ -175,6 +175,10 @@ pub enum Part {
     /// Chapter 25, the risk analysis: the project's scale, each machine's
     /// level and its findings with their answers (ANA, decision 0154).
     RiskAnalysis(Applicability<RiskAnalysis>),
+    /// Chapter 26, the compliance mappings: each framework's requirements
+    /// and how atomos stands to them, the security level each zone is
+    /// capable of, and the GDPR's measures as a view (MAP, decision 0088).
+    ComplianceMappings(Applicability<ComplianceMappings>),
     /// Chapter 28, the software inventory: each image's bill of materials
     /// (SBOM, decision 0046).
     SoftwareInventory(Applicability<SoftwareInventory>),
@@ -188,9 +192,10 @@ pub enum Part {
 
 impl Part {
     /// Every variant's word, the table of contents' order.
-    pub const WORDS: [&str; 5] = [
+    pub const WORDS: [&str; 6] = [
         "system_context",
         "risk_analysis",
+        "compliance_mappings",
         "software_inventory",
         "test_evidence",
         "emergency_contacts",
@@ -207,9 +212,10 @@ impl Part {
         match self {
             Self::SystemContext(_) => 0,
             Self::RiskAnalysis(_) => 1,
-            Self::SoftwareInventory(_) => 2,
-            Self::TestEvidence(_) => 3,
-            Self::EmergencyContacts(_) => 4,
+            Self::ComplianceMappings(_) => 2,
+            Self::SoftwareInventory(_) => 3,
+            Self::TestEvidence(_) => 4,
+            Self::EmergencyContacts(_) => 5,
         }
     }
 }
@@ -283,6 +289,10 @@ impl Element for Part {
                 (
                     "risk_analysis",
                     Applicability::<RiskAnalysis>::schema(definitions),
+                ),
+                (
+                    "compliance_mappings",
+                    Applicability::<ComplianceMappings>::schema(definitions),
                 ),
                 (
                     "software_inventory",
@@ -648,6 +658,405 @@ impl Element for Acknowledgement {
                 ("signers", Listing::<Text>::schema(definitions)),
                 ("until", Applicability::<Text>::schema(definitions)),
                 ("reason", Text::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// The compliance mappings of the project's version: every framework's
+/// requirements and how atomos stands to each, the security level each of
+/// the project's zones is capable of beside the one its asset owner set,
+/// and the GDPR's technical measures as a view of Annex A's rows -- the one
+/// data set of `atomos-compliance` (decision 0088), rendered for the
+/// project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComplianceMappings {
+    /// Each framework's mapping, in the data set's order.
+    pub frameworks: List<FrameworkMapping>,
+    /// Each zone's security levels by IEC 62443-3-3, or why the project has
+    /// none.
+    pub zones: Listing<Zone>,
+    /// The points of the GDPR's Article 32(1), each by the controls of
+    /// Annex A that answer it.
+    pub privacy: List<PrivacyMeasure>,
+}
+
+impl Element for ComplianceMappings {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("compliance_mappings", |definitions| {
+            record(vec![
+                ("frameworks", List::<FrameworkMapping>::schema(definitions)),
+                ("zones", Listing::<Zone>::schema(definitions)),
+                ("privacy", List::<PrivacyMeasure>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// One framework's requirements, each with how atomos stands to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameworkMapping {
+    /// The framework, as a reader knows it.
+    pub framework: Text,
+    /// How its requirements were read to map them.
+    pub reading: Reading,
+    /// Its requirements, a row each, in its own order.
+    pub rows: List<MappingRow>,
+}
+
+impl Element for FrameworkMapping {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("framework_mapping", |definitions| {
+            record(vec![
+                ("framework", Text::schema(definitions)),
+                ("reading", Reading::schema(definitions)),
+                ("rows", List::<MappingRow>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// How a framework's requirements were read to map them (decision 0088).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reading {
+    /// By each requirement's text.
+    Text,
+    /// By each requirement's title alone: its text is paid, and a row says
+    /// what atomos does toward the title, not a reading of the clause.
+    TitleOnly,
+}
+
+impl Reading {
+    /// Every value.
+    pub const ALL: [Self; 2] = [Self::Text, Self::TitleOnly];
+
+    /// The word it is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::TitleOnly => "title_only",
+        }
+    }
+}
+
+impl Element for Reading {
+    fn schema(_: &mut Definitions) -> Value {
+        enumeration(&Self::ALL.map(Self::word))
+    }
+}
+
+/// One requirement and how atomos stands to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MappingRow {
+    /// The identifier its framework gives it: `8.24`, `SR 5.1`.
+    pub id: Text,
+    /// Its title as the data set holds it -- the published one for ISO/IEC's
+    /// and IEC's requirements, atomos's short name for NIS2's measures -- or
+    /// why the document holds none.
+    pub title: Applicability<Text>,
+    /// The national law's points that transpose it -- `§ 30 (2) no. 1
+    /// BSIG` for NIS2's 21(2)(a) -- or why none is named.
+    pub transposed_by: Listing<Text>,
+    /// How atomos stands to it.
+    pub standing: Standing,
+}
+
+impl Element for MappingRow {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("mapping_row", |definitions| {
+            record(vec![
+                ("id", Text::schema(definitions)),
+                ("title", Applicability::<Text>::schema(definitions)),
+                ("transposed_by", Listing::<Text>::schema(definitions)),
+                ("standing", Standing::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// How atomos stands to a requirement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    /// atomos carries it whole.
+    Implemented(Carried),
+    /// atomos carries part of it, and the rest is a gap.
+    Partial(PartlyCarried),
+    /// The operator's organisation answers it, with what atomos supplies,
+    /// or why it supplies nothing.
+    Organisational(Applicability<Carried>),
+    /// It does not apply to what atomos is, and why.
+    NotApplicable(Text),
+}
+
+impl Element for Standing {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("standing", |definitions| {
+            choice(vec![
+                ("implemented", Carried::schema(definitions)),
+                ("partial", PartlyCarried::schema(definitions)),
+                (
+                    "organisational",
+                    Applicability::<Carried>::schema(definitions),
+                ),
+                ("not_applicable", Text::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// What atomos carries of a requirement, or supplies to it: how, and by
+/// what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carried {
+    /// How, in atomos's words.
+    pub how: Text,
+    /// What carries it, or why nothing is named.
+    pub by: Listing<Carrier>,
+}
+
+impl Element for Carried {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("carried", |definitions| {
+            record(vec![
+                ("how", Text::schema(definitions)),
+                ("by", Listing::<Carrier>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// What atomos carries of a requirement in part, and the gap.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartlyCarried {
+    /// What it carries.
+    pub carried: Carried,
+    /// What is missing, in atomos's words.
+    pub gap: Text,
+    /// The rows of the roadmap that close the gap, or why none is named.
+    pub closed_by: Listing<Text>,
+}
+
+impl Element for PartlyCarried {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("partly_carried", |definitions| {
+            record(vec![
+                ("carried", Carried::schema(definitions)),
+                ("gap", Text::schema(definitions)),
+                ("closed_by", Listing::<Text>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// One thing that carries a requirement, by its kind (decision 0088: the
+/// decision, the rule, the code and the test) and the claims a machine is
+/// held to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Carrier {
+    /// A decision of atomos's, by its four digits: `0309`.
+    Decision(Text),
+    /// A requirement of atomos's specification: `REQ-FIREWALL-3`.
+    Rule(Text),
+    /// A crate of atomos's: `atomos-ruleset`.
+    Code(Text),
+    /// A test, by the name a run of tests knows it by.
+    Test(Text),
+    /// The stem of a claim a built machine is held to: `firewall:port/`.
+    Claim(Text),
+}
+
+impl Element for Carrier {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("carrier", |definitions| {
+            choice(vec![
+                ("decision", Text::schema(definitions)),
+                ("rule", Text::schema(definitions)),
+                ("code", Text::schema(definitions)),
+                ("test", Text::schema(definitions)),
+                ("claim", Text::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A zone of the project -- one of its networks -- and its security levels
+/// by IEC 62443-3-3: those of the project's machines on it and of its
+/// boundary, a device of another maker on it counted neither for nor
+/// against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Zone {
+    /// The network, by its name.
+    pub network: Text,
+    /// The level it is capable of for each foundational requirement (SL-C).
+    pub capability: Capability,
+    /// The level its asset owner set for it (SL-T), or why none is.
+    pub target: Applicability<TargetSecurityLevel>,
+    /// Each foundational requirement whose level is below the target, or
+    /// why none is.
+    pub short_of: Listing<Shortfall>,
+}
+
+impl Element for Zone {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("zone", |definitions| {
+            record(vec![
+                ("network", Text::schema(definitions)),
+                ("capability", Capability::schema(definitions)),
+                (
+                    "target",
+                    Applicability::<TargetSecurityLevel>::schema(definitions),
+                ),
+                ("short_of", Listing::<Shortfall>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// The security level a zone is capable of for each of IEC 62443-3-3's
+/// seven foundational requirements: one each, by construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capability {
+    /// FR 1.
+    pub identification_and_authentication_control: SecurityLevel,
+    /// FR 2.
+    pub use_control: SecurityLevel,
+    /// FR 3.
+    pub system_integrity: SecurityLevel,
+    /// FR 4.
+    pub data_confidentiality: SecurityLevel,
+    /// FR 5.
+    pub restricted_data_flow: SecurityLevel,
+    /// FR 6.
+    pub timely_response_to_events: SecurityLevel,
+    /// FR 7.
+    pub resource_availability: SecurityLevel,
+}
+
+impl Element for Capability {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("capability", |definitions| {
+            record(
+                Foundational::ALL
+                    .iter()
+                    .map(|foundational| (foundational.word(), SecurityLevel::schema(definitions)))
+                    .collect(),
+            )
+        })
+    }
+}
+
+/// A foundational requirement of IEC 62443-3-3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Foundational {
+    /// FR 1.
+    IdentificationAndAuthenticationControl,
+    /// FR 2.
+    UseControl,
+    /// FR 3.
+    SystemIntegrity,
+    /// FR 4.
+    DataConfidentiality,
+    /// FR 5.
+    RestrictedDataFlow,
+    /// FR 6.
+    TimelyResponseToEvents,
+    /// FR 7.
+    ResourceAvailability,
+}
+
+impl Foundational {
+    /// Every foundational requirement, FR 1 to FR 7.
+    pub const ALL: [Self; 7] = [
+        Self::IdentificationAndAuthenticationControl,
+        Self::UseControl,
+        Self::SystemIntegrity,
+        Self::DataConfidentiality,
+        Self::RestrictedDataFlow,
+        Self::TimelyResponseToEvents,
+        Self::ResourceAvailability,
+    ];
+
+    /// The word it is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::IdentificationAndAuthenticationControl => {
+                "identification_and_authentication_control"
+            }
+            Self::UseControl => "use_control",
+            Self::SystemIntegrity => "system_integrity",
+            Self::DataConfidentiality => "data_confidentiality",
+            Self::RestrictedDataFlow => "restricted_data_flow",
+            Self::TimelyResponseToEvents => "timely_response_to_events",
+            Self::ResourceAvailability => "resource_availability",
+        }
+    }
+}
+
+impl Element for Foundational {
+    fn schema(_: &mut Definitions) -> Value {
+        enumeration(&Self::ALL.map(Self::word))
+    }
+}
+
+/// A foundational requirement a zone is capable of less than its target
+/// for: its level, and the system requirements that hold it there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shortfall {
+    /// The foundational requirement.
+    pub requirement: Foundational,
+    /// The level the zone is capable of for it.
+    pub level: SecurityLevel,
+    /// Its system requirements the zone is capable of less than the target
+    /// for: `SR 1.7`.
+    pub held_by: List<Text>,
+}
+
+impl Element for Shortfall {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("shortfall", |definitions| {
+            record(vec![
+                ("requirement", Foundational::schema(definitions)),
+                ("level", SecurityLevel::schema(definitions)),
+                ("held_by", List::<Text>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A point of the GDPR's Article 32(1) and the controls of Annex A that
+/// answer it: a view of their rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrivacyMeasure {
+    /// The point: `32(1)(a)`.
+    pub point: Text,
+    /// Its short name.
+    pub title: Text,
+    /// The controls of Annex A whose rows answer it: `8.24`.
+    pub controls: List<Text>,
+}
+
+impl Element for PrivacyMeasure {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("privacy_measure", |definitions| {
+            record(vec![
+                ("point", Text::schema(definitions)),
+                ("title", Text::schema(definitions)),
+                ("controls", List::<Text>::schema(definitions)),
             ])
         })
     }

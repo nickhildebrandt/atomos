@@ -22,8 +22,10 @@
 //! - [`Document::design_digest`]: the SHA-512 of the design part, which the
 //!   plan the approvers sign will carry (Q-358) once roadmap M9.16 builds
 //!   that plan.
-//! - [`Count`], [`Level`], [`Language`] and [`Sha512`]: the values narrower
-//!   than a text or an integer, each holding only what its kind admits.
+//! - [`Count`], [`Level`], [`SecurityLevel`], [`TargetSecurityLevel`],
+//!   [`Language`] and [`Sha512`]:
+//!   the values narrower than a text or an integer, each holding only what
+//!   its kind admits.
 //!
 //! It is pure: no file, no process, no clock. Its collectors -- each a
 //! function from a source to its part -- are the command line's, which
@@ -79,15 +81,17 @@ mod scalar;
 use atomos_json::canonical;
 
 pub use document::{
-    Acknowledgement, Answer, Bill, Breaker, Claim, Contact, Control, Design, Disordered, Document,
-    EmergencyContacts, Factor, Finding, Instances, Machine, MachineClaims, MachineRisk, Part,
-    Parts, Reach, RiskAnalysis, SCHEMA, Scale, Severity, Site, SoftwareInventory, SystemContext,
-    TestEvidence, Tier,
+    Acknowledgement, Answer, Bill, Breaker, Capability, Carried, Carrier, Claim,
+    ComplianceMappings, Contact, Control, Design, Disordered, Document, EmergencyContacts, Factor,
+    Finding, Foundational, FrameworkMapping, Instances, Machine, MachineClaims, MachineRisk,
+    MappingRow, Part, PartlyCarried, Parts, PrivacyMeasure, Reach, Reading, RiskAnalysis, SCHEMA,
+    Scale, Severity, Shortfall, Site, SoftwareInventory, Standing, SystemContext, TestEvidence,
+    Tier, Zone,
 };
 pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Text};
 pub use scalar::{
     Count, LANGUAGE_PATTERN, Language, Level, Negative, NotADigest, NotALanguage, SHA512_PATTERN,
-    Sha512, is_language_tag,
+    SecurityLevel, Sha512, TargetSecurityLevel, is_language_tag,
 };
 
 /// The identifier of the JSON Schema dialect the schema is written in.

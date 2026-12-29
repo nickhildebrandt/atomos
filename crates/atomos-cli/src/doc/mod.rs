@@ -20,6 +20,7 @@
 //! named -- is not in the model, and nothing in it names the absence.
 
 mod collect;
+mod mappings;
 
 use std::path::{Path, PathBuf};
 
