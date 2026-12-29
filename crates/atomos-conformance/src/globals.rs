@@ -73,7 +73,7 @@ use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct_of, is_rust, is_test, within_crate};
 use crate::test_code::TestCode;
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Construction, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-GLOBALS-1";
@@ -989,7 +989,11 @@ pub(crate) const RULE: Rule = Rule {
     // A construction (decision 0279): the runtime's state, read through the
     // view's context, is the one way a view reads, and no global bypasses
     // it.
-    class: Class::Construction,
+    class: Class::Construction(&[Construction::Item("atomos_view::view::ViewContext")]),
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     // Which crates are read rests on their manifests, and a static's type
     // on what the rest of its crate defines.
