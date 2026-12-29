@@ -3321,7 +3321,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 |---|---|---|
 | `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
 | `keys::violations(&application, &table)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable, reserved or doubled key |
-| `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
+| `layout::conditions(&ui, &Breakpoint::ALL)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
 | `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten, not listed, or not `desktop/<app>`, in the manual's desktop directory. That the manual's desktop part lists the directory whole, every page of it claimed by a desktop machine, is not this check's: atomos-config's test `schema::desktop::the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once` holds it |
@@ -3669,8 +3669,13 @@ cleared -- so that the target's later tests do not pay for it.
   its `width-request` and `height-request` -- no exception (the owner,
   2026-12-20): content taller than 294 scrolls below what must stay in
   sight, or folds into a compact form. It rearranges only at three
-  widths, in `sp`, the kit's
-  `atomos_desktop_kit::layout`, each a breakpoint written in a template:
+  widths, the one table of `atomos_layout::Breakpoint`, each a
+  breakpoint written in a template. The widths are written in `sp`,
+  libadwaita's unit, which a text-size setting would scale. The desktop
+  has no such setting (decision 0393), so an `sp` is one logical pixel.
+  The unit stays only because libadwaita's templates read it until the
+  last app is ported. Conditions are on width alone: a height
+  condition is added when an app needs one.
 
   | Name | Condition | What happens there |
   |---|---|---|
@@ -3701,8 +3706,8 @@ cleared -- so that the target's later tests do not pay for it.
     shown, the focus where it was. A window shows one pane over its content
     at a time, and no split view of its own (`utility_pane::violations`).
     Beside the content a pane is between 280 and 360 `sp` wide, a quarter of
-    the width (`layout::PANE_MINIMUM_WIDTH`, `PANE_MAXIMUM_WIDTH`,
-    `PANE_WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
+    the width (`utility_pane::MINIMUM_WIDTH`, `MAXIMUM_WIDTH`,
+    `WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
     which its tests measure. Its key (`F9` for the pane that affects the
     main view, R23.9) and its toggle in the header (R23.1) run the action it
     makes, whose state is whether it shows. Its content is the app's; the

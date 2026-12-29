@@ -165,6 +165,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-programs",
  "atomos-syscall-process",
@@ -433,6 +434,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-programs",
  "atomos-shell-interface",
@@ -496,6 +498,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-qr",
@@ -763,6 +766,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-palette",
  "atomos-places",
@@ -1278,6 +1282,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-motion",
  "atomos-mounts",
@@ -1313,6 +1318,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
@@ -1466,6 +1472,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-scanner-interface",
  "atomos-syscall-process",
@@ -1797,6 +1804,7 @@ dependencies = [
  "atomos-files-thumbnailer",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-programs",
@@ -2585,6 +2593,14 @@ dependencies = [
  "proptest",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-layout"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -4517,6 +4533,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-sound-recorder-model",
@@ -4658,6 +4675,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-syscall-process",
  "atomos-system-monitor-model",
@@ -4699,6 +4717,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-picture",
  "atomos-picture-loader",
@@ -4995,6 +5014,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-shell-interface",
@@ -5444,6 +5464,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-places",
  "atomos-shell-interface",

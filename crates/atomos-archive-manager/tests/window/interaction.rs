@@ -112,8 +112,8 @@ fn narrowest() {
     assert_eq!(
         (window.width_request(), window.height_request()),
         (
-            atomos_desktop_kit::layout::MINIMUM_WIDTH,
-            atomos_desktop_kit::layout::MINIMUM_HEIGHT
+            atomos_layout::MINIMUM_SIZE.width,
+            atomos_layout::MINIMUM_SIZE.height
         )
     );
     narrowest_of(&window, "empty");
@@ -133,7 +133,11 @@ fn narrowest() {
 #[track_caller]
 fn narrowest_of(window: &Window, topic: &str) {
     assert_eq!(
-        layout::fits(window, 360, 294),
+        layout::fits(
+            window,
+            atomos_layout::MINIMUM_SIZE.width,
+            atomos_layout::MINIMUM_SIZE.height
+        ),
         Vec::<String>::new(),
         "{topic}"
     );

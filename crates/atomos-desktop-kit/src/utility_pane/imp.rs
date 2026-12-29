@@ -8,8 +8,7 @@ use std::cell::{Cell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
-use super::Presentation;
-use crate::layout;
+use super::{MAXIMUM_WIDTH, MINIMUM_WIDTH, Presentation, WIDTH_FRACTION};
 
 /// The name of the layout of a split view: beside the content, or over it.
 const BESIDE_LAYOUT: &str = "beside";
@@ -109,10 +108,9 @@ impl ObjectSubclass for UtilityPane {
 impl ObjectImpl for UtilityPane {
     fn constructed(&self) {
         self.parent_constructed();
-        self.split.set_min_sidebar_width(layout::PANE_MINIMUM_WIDTH);
-        self.split.set_max_sidebar_width(layout::PANE_MAXIMUM_WIDTH);
-        self.split
-            .set_sidebar_width_fraction(layout::PANE_WIDTH_FRACTION);
+        self.split.set_min_sidebar_width(MINIMUM_WIDTH);
+        self.split.set_max_sidebar_width(MAXIMUM_WIDTH);
+        self.split.set_sidebar_width_fraction(WIDTH_FRACTION);
         self.split.set_sidebar_width_unit(adw::LengthUnit::Sp);
         // What libadwaita's own widgets change by themselves -- Escape, a
         // click on the dimmed content, a swipe -- is the pane's state too.
