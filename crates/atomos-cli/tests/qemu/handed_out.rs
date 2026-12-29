@@ -9,11 +9,14 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::common::fixtures::edited;
-use crate::{NEIGHBOURS, PASSPHRASE, atomos_test_told, with_its_vault};
+use crate::{
+    NEIGHBOURS, PASSPHRASE, atomos_test_told, both_tests_of_a_router_and_its_neighbour,
+    with_its_vault,
+};
 
 /// The address the desk is written at on `lan`, outside the router's run
 /// of addresses: a machine of the project needs no DHCP to be addressed.
@@ -71,6 +74,9 @@ fn validated(project: &Path) -> (String, bool) {
 /// its own address with its name answered there.
 #[test]
 fn two_dhcp_servers_of_one_project_are_refused_and_with_one_left_out_it_boots() {
+    // The router, the project's plane, and the desk and the prober beside it,
+    // in either's test, both tests at once.
+    let _machines = qemu::declared(both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     let project = with_its_vault(
         NEIGHBOURS,

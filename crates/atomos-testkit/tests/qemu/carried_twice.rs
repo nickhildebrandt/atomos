@@ -29,7 +29,9 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self as kit, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self as kit, Machine, Machines, booted_from, declared, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, FOR_THE_SHARE, drivers_of};
@@ -37,7 +39,7 @@ use super::setup::every_image_s_uki;
 use super::setup_entry::{ACT, ACT_VARIABLES, last_try_broken, root_probing_the_entries};
 use super::stick::stamped_at;
 use super::{
-    Parts, VERSION, firmware, guid, handed_over_with, reported, root_of, slot_disk,
+    GUEST_MEMORY, Parts, VERSION, firmware, guid, handed_over_with, reported, root_of, slot_disk,
     the_shipped_init_starting_with, uki_of, utf_16,
 };
 
@@ -152,7 +154,7 @@ fn started_beside(at: &Path, system: &Path, beside: machine::Disk, before: bool)
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks,
             ..described(at)
         },
@@ -234,6 +236,12 @@ fn kept_on_its_own(said: &str, other: &str, named: Option<bool>) {
 /// this start -- and the bytes of the other carrier, which nothing writes.
 #[test]
 fn a_disk_carrying_the_esp_s_guid_is_never_the_machine_s_esp_whichever_port_it_is_on() {
+    // One machine at a time: each ended before the next starts.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let wanted: Vec<&str> = FOR_THE_INITRAMFS
@@ -332,7 +340,7 @@ fn counted_start(at: &Path, system: &Path, carrier: Option<&Path>, act: &str) ->
         &firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks,
             ..described(at)
         },
@@ -350,6 +358,12 @@ fn counted_start(at: &Path, system: &Path, carrier: Option<&Path>, act: &str) ->
 #[test]
 fn a_counted_start_beside_a_disk_carrying_the_esp_s_guid_is_marked_good_on_the_machine_s_esp() {
     use atomos_image::entries::{self, Kind, Version};
+    // One machine at a time: each ended before the next starts.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");

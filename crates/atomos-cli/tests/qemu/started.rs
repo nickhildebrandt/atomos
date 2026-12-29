@@ -10,11 +10,18 @@
 //! (measurement 0380). The suites themselves are
 //! [`crate::acceptance::starts`].
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::desktop::{DesktopMachine, a_desktop_machine};
+use crate::acceptance::desktop::{self, DesktopMachine, a_desktop_machine};
 use crate::acceptance::starts;
+
+/// The desktop's one machine, as `a_desktop_machine` starts it: its
+/// hardware, on a VGA card.
+fn the_desktop_on_its_screen() -> Machines {
+    Machines::of(1, desktop::MEMORY, Display::Vga)
+}
 
 /// Verifies: M22.32 (desktop-quality ST-5). Technique: state transition --
 /// an app started and crashed a hundred times; a breaker. Oracle:
@@ -28,6 +35,7 @@ fn a_hundred_crashes_of_an_app_leave_the_compositor_holding_what_it_held() {
     // the first, within two descriptors and a MiB, read after a dispatch of
     // its own that followed the crash; and three clients held beside it
     // found as a leak by the same reading.
+    let _machines = qemu::declared(the_desktop_on_its_screen());
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -52,6 +60,7 @@ fn the_desktop_s_apps_starts_measured_warm_cold_and_under_load() {
     // breaker's processor time against the first app's; and SP-7's starts
     // under two workers a processor in the system's services, the person's
     // background and another app's unit, against the quiet median.
+    let _machines = qemu::declared(the_desktop_on_its_screen());
     let at = workspace();
     let DesktopMachine {
         mut machine,

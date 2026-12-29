@@ -35,9 +35,12 @@ use std::path::{Path, PathBuf};
 use atomos_backup_moment::keeping::SETTINGS;
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT};
 use atomos_modules::backup::programs::SOURCES;
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
+use crate::acceptance::atomos_test::{
+    PLANE, atomos_test_told, held_when_first_told, image_at_most, prober,
+};
 use crate::acceptance::projects::BACKED_UP;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 
@@ -410,6 +413,13 @@ fn a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_
     // where it does. The rest of the project's claims are asked as every
     // `atomos test` asks them; their breakers are the other test's
     // (`a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole`).
+    // The hub, which runs the plane, and the machine it pulls, held to no
+    // floor, booted beside it by `atomos test`, and the prober.
+    let _machines = qemu::declared(
+        Machines::of(1, PLANE, Display::OF_A_MACHINE)
+            .and(Machines::of(1, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     let at = workspace();
     let project = tested_at(&at.join("backed-up"));
     let (said, passed) = atomos_test_told(

@@ -59,13 +59,13 @@ use atomos_syscall_process::netdevice::{
     InterfaceFlags, interface_flags, interface_mtu, name_to_index, set_interface_flags,
 };
 use atomos_testkit::elf::with_their_libraries;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
 use super::ppp::FOR_PPP;
 use super::radios::{guest, name_of};
-use super::{Parts, firmware, uki_of, vm_disk};
+use super::{Parts, SMALL_GUEST_MEMORY, firmware, uki_of, vm_disk};
 
 /// The modules of the guest's card, a virtio network card as QEMU makes
 /// every card, below the kernel's `kernel/` directory, in the order each
@@ -236,6 +236,12 @@ fn times(seen: &[String], what: &str) -> usize {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn line_lab(test: &str, proof: Proof, hang_up: bool) -> (String, Vec<String>) {
+    // The lab's one machine, the concentrator a process of the test's own.
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let concentrator = Concentrator::start(
@@ -253,7 +259,7 @@ fn line_lab(test: &str, proof: Proof, hang_up: bool) -> (String, Vec<String>) {
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             cards: vec![machine::Card {

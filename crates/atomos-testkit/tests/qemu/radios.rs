@@ -31,12 +31,12 @@ use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::system::{ModuleFlags, RebootCommand, finit_module, reboot};
 use atomos_testkit::elf::with_their_libraries;
 use atomos_testkit::oracle::ENVIRONMENT;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::run::command;
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
-use super::{Parts, firmware, uki_of, vm_disk};
+use super::{GUEST_MEMORY, Parts, firmware, uki_of, vm_disk};
 
 /// The simulated radios' modules, below the kernel's `kernel/` directory,
 /// in the order each needs the ones before (Debian 13's `modules.dep`):
@@ -76,6 +76,11 @@ pub(super) const IW: &str = "usr/sbin/iw";
 /// rules -- each as `iw list`, `iw dev` and `iw reg get` say them.
 #[test]
 fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, found_in_the_guest);
     }
@@ -99,7 +104,7 @@ pub(super) fn verdict_of(at: &Path, image: &[u8], said: &str) -> String {
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             ..described(at)

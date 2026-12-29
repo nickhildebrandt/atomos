@@ -35,7 +35,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wi
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported, tail};
@@ -115,6 +115,10 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
     };
     on_wires_alone(&[&world_described, &router_described]);
 
+    // The world and the router beside it, as they are described.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described).and(Machines::like(1, &router_described)),
+    );
     let world = Machine::start(
         &enrolled_firmware(&world_at.join("keys"), &world_at),
         &world_at,

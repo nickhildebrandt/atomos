@@ -11,6 +11,8 @@
 //! rejoin back in its cluster with what it was handed. Boots a machine of
 //! `acceptance::slots`.
 
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::report::Rejoin;
 
@@ -49,6 +51,12 @@ const OUTSIDE: (&str, &str) = (
 /// only with a client of its etcd made of k3s's own files.
 #[test]
 fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_is_named() {
+    // The member, as `atomos test` gives one at most (k3s beside the system).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::member_at_most(),
+        Display::OF_A_MACHINE,
+    ));
     let at = atomos_testkit::qemu::workspace();
     let update = updated_braked(&at, (&MEMBER, Laying::ByTheInstaller), &Braking::default());
     let Started { mut machine, port } = update.started_on_its_line(&at, &[OUTSIDE]);

@@ -20,7 +20,8 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::{Machine, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machine, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::desktop::{a_desktop_machine_on_the_road, as_ada, until_logged_in};
@@ -148,6 +149,11 @@ fn in_order(which: &str, opening: &AppOpening) {
 
 #[test]
 fn an_app_is_opened_by_typing_its_name_as_a_person_does_and_again_once_it_ended() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::desktop::MEMORY,
+        Display::Vga,
+    ));
     let at = workspace();
     let mut desktop = a_desktop_machine_on_the_road(&at).session();
     until_logged_in(&desktop.machine, desktop.port, &desktop.key);

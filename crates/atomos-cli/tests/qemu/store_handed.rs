@@ -32,7 +32,8 @@ use atomos_journal::message::login::{
     LOGIN_STORE_KEY_RESEALED,
 };
 use atomos_login::server::{NOT_HANDED, PREVIOUS, PREVIOUS_WRONG, stays_locked};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
@@ -310,6 +311,12 @@ fn store_lockout_counter(at: &Path) -> u32 {
 /// changed password and the typo: two failures, and nothing else.
 #[test]
 fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_password() {
+    // The seated desktop, as `acceptance::desktop` gives its machine.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::desktop::MEMORY,
+        Display::Vga,
+    ));
     let at = workspace();
     let guest = store_guest_built(&at);
     let mut seated = a_seated_desktop(&at);
@@ -444,6 +451,12 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
 /// whichever they are.
 #[test]
 fn the_machine_s_offline_tries_hold_a_guess_across_a_restart_until_one_comes_back() {
+    // The seated desktop, as `acceptance::desktop` gives its machine.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::desktop::MEMORY,
+        Display::Vga,
+    ));
     let at = workspace();
     let guest = store_guest_built(&at);
     let seated = a_seated_desktop(&at);

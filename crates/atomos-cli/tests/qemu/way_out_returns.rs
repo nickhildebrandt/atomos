@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
@@ -89,6 +89,10 @@ fn a_router_s_resolver_answers_within_the_probe_s_delay_of_its_way_out_s_return(
     };
     on_wires_alone(&[&world_described, &router_described]);
 
+    // The world and the router beside it, as they are described.
+    let _machines = qemu::declared(
+        Machines::like(1, &world_described).and(Machines::like(1, &router_described)),
+    );
     let world = Machine::start(
         &enrolled_firmware(&world_at.join("keys"), &world_at),
         &world_at,

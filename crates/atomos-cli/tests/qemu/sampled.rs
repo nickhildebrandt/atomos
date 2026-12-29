@@ -4,8 +4,12 @@
 //! router, each named from its machine ID and told apart by the router's
 //! answers ([`super`]).
 
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines};
+
+use super::acceptance::atomos_test::{image_at_most, prober};
 use super::acceptance::projects::SAMPLED;
-use super::{PASSPHRASE, atomos_test_told, with_its_vault, workspace};
+use super::{PASSPHRASE, atomos_test_told, the_plane, with_its_vault, workspace};
 
 #[test]
 fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
@@ -17,6 +21,12 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // router the name of each address: two names, and neither missing --
     // a name both had would be the last lease's, and the other desk's
     // address would be answered by none, whichever asked first.
+    // The router, the project's plane, both desks and the prober.
+    let _machines = qemu::declared(
+        the_plane()
+            .and(Machines::of(2, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     let at = workspace();
     // The router's clock is served over NTS from the instance's CA (Q-263).
     let project = with_its_vault(
