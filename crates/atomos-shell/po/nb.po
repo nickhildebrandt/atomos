@@ -96,14 +96,8 @@ msgstr "Volum"
 msgid "Open menu"
 msgstr "Åpne meny"
 
-msgid "Sound Output"
-msgstr "Lydutgang"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Lydinngang"
 
 msgid "Brightness"
 msgstr "Lysstyrke"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "«%s» svarer ikke"
 
-msgid "Mute"
-msgstr "Demp"
-
-msgid "Unmute"
-msgstr "Opphev demping"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Hold våken er slått på i hurtiginnstillingene"
@@ -330,3 +318,17 @@ msgstr "Ikke tillatt på denne datamaskinen"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Datamaskinen svarte ikke"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Utgangsenhet"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Inngangsenhet"
+
+msgid "Mute"
+msgstr "Demp"
+
+msgid "Unmute"
+msgstr "Opphev demping"

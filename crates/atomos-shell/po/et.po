@@ -104,16 +104,8 @@ msgstr "Helivaljus"
 msgid "Open menu"
 msgstr "Ava menüü"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Sound Output"
-msgstr "Heliväljund"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Sound Input"
-msgstr "Helisisend"
 
 msgid "Brightness"
 msgstr "Heledus"
@@ -332,14 +324,6 @@ msgid "“%s” Is Not Responding"
 msgstr "„%s“ ei reageeri"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Mute"
-msgstr "Vaigista"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Unmute"
-msgstr "Taasta heli"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Ärkvelhoidmine on kiirseadetes sisse lülitatud"
 
@@ -352,3 +336,19 @@ msgstr "Selles arvutis pole lubatud"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Arvuti ei vastanud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Output Device"
+msgstr "Väljundseade"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Input Device"
+msgstr "Sisendseade"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Mute"
+msgstr "Vaigista"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unmute"
+msgstr "Taasta heli"

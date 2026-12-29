@@ -368,7 +368,7 @@ mod tests {
             let player = super::Player::new(crate::devices::Devices {
                 source: crate::devices::microphone,
                 sink: silent,
-                provider: "",
+                server: atomos_microphones::socket,
             });
             let playbin = player.playbin().expect("the playbin");
             let failed = Rc::new(Cell::new(0));
@@ -496,7 +496,7 @@ mod tests {
             let player = super::Player::new(crate::devices::Devices {
                 source: crate::devices::microphone,
                 sink: silent,
-                provider: "",
+                server: atomos_microphones::socket,
             });
             let playbin = player.playbin().expect("the playbin");
             playbin.set_property("uri", glib::filename_to_uri(&path, None).expect("its URI"));
@@ -561,7 +561,7 @@ mod tests {
             let player = super::Player::new(crate::devices::Devices {
                 source: crate::devices::microphone,
                 sink: silent,
-                provider: "",
+                server: atomos_microphones::socket,
             });
             let bus = player
                 .playbin()

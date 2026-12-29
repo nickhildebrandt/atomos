@@ -503,9 +503,13 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr "Meklēt"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Ievades ierīce"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "System Default"
-msgstr "Sistēmas noklusējums"
+msgid "Default Microphone"
+msgstr "Noklusējuma mikrofons"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

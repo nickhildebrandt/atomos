@@ -6,10 +6,13 @@
 //! answers a client as PipeWire 1.6's daemon and `WirePlumber` answer one:
 //! the core's and the client's information and the globals once the client
 //! asks for the registry, a node's information once it is bound and its
-//! `Props` as it enumerates them, the `default` metadata's keys once it is
-//! bound, a `Done` for each `Sync`; a `Props` set taken and the node's
-//! information told again with the parameter's serial turned, as a node
-//! tells a parameter changed, and a default set taken into both the
+//! `Props` as it enumerates them, a card's information once it is bound and
+//! its profiles and routes as it enumerates them, as ACP lays out a card of
+//! one profile, the `default` metadata's keys once it is bound, a `Done` for
+//! each `Sync`; a `Props` set taken and the node's information told again
+//! with the parameter's serial turned, as a node tells a parameter changed,
+//! a `Route` set taken as the port of its device and the card's
+//! information told again so, and a default set taken into both the
 //! configured key and the one in force, as the session manager does.
 //!
 //! The messages are read and written with `atomos-pipewire`'s message and
@@ -30,7 +33,7 @@ use std::thread::JoinHandle;
 
 use atomos_pipewire::message::{self, Footer, Message};
 use atomos_pipewire::param::Props;
-use atomos_pipewire::pod::{Text, Value};
+use atomos_pipewire::pod::{Elements, Object as Pod, Property, Text, Value};
 use atomos_pipewire::sound::channels::{from_linear, to_linear};
 use atomos_syscall::event::{PollFd, PollFlags};
 
@@ -42,6 +45,20 @@ pub(crate) const SOCKET: &str = "pipewire-0";
 
 /// `SPA_PARAM_Props`.
 const PROPS: u32 = 2;
+
+/// `SPA_PARAM_EnumProfile`, `_Profile`, `_EnumRoute` and `_Route`: a
+/// card's parameters.
+const ENUM_PROFILE: u32 = 8;
+const PROFILE: u32 = 9;
+const ENUM_ROUTE: u32 = 12;
+const ROUTE: u32 = 13;
+
+/// `SPA_TYPE_OBJECT_ParamProfile` and `_ParamRoute`.
+const OBJECT_PROFILE: u32 = 0x4_0007;
+const OBJECT_ROUTE: u32 = 0x4_0009;
+
+/// The index of a card's one profile, which every route of it is on.
+const ONE_PROFILE: i32 = 1;
 
 /// `SPA_PARAM_INFO_SERIAL`, `_READ` and `_WRITE`.
 const SERIAL: i32 = 1;
@@ -71,10 +88,18 @@ pub(crate) struct Node {
     pub(crate) muted: bool,
     /// Its `device.form-factor`, where it says one.
     pub(crate) form_factor: Option<String>,
+    /// The card it is a device of, by its place among the graph's cards;
+    /// none for a device of no card's.
+    pub(crate) card: Option<usize>,
+    /// Its ports, each a route of its card.
+    pub(crate) ports: Vec<Jack>,
+    /// The name of its active port.
+    pub(crate) port: Option<String>,
 }
 
 impl Node {
-    /// A device of two channels at `percent` of the norm, unmuted.
+    /// A device of two channels at `percent` of the norm, unmuted, of no
+    /// card.
     pub(crate) fn stereo(name: &str, description: &str, percent: u32) -> Self {
         Self {
             name: name.to_owned(),
@@ -82,8 +107,48 @@ impl Node {
             volumes: vec![NORM * percent / 100; 2],
             muted: false,
             form_factor: None,
+            card: None,
+            ports: Vec::new(),
+            port: None,
         }
     }
+}
+
+/// A port of a device: a route of its card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Jack {
+    /// Its name (`analog-output-headphones`).
+    pub(crate) name: String,
+    /// What a person is shown.
+    pub(crate) description: String,
+    /// Whether something is plugged in, as SPA numbers it: 0 unknown, 1
+    /// not, 2 so.
+    pub(crate) available: u32,
+}
+
+impl Jack {
+    /// A port of `name`, described as `description`, that cannot tell
+    /// whether something is plugged in.
+    pub(crate) fn new(name: &str, description: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            available: 0,
+        }
+    }
+}
+
+/// A sound card of the graph: a device of the class `Audio/Device`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Card {
+    /// Its `device.name`.
+    pub(crate) name: String,
+    /// Its `device.description`.
+    pub(crate) description: String,
+    /// Its `device.form-factor`, where it says one.
+    pub(crate) form_factor: Option<String>,
+    /// Its `device.bus-path`, where it says one.
+    pub(crate) bus_path: Option<String>,
 }
 
 /// What the daemon holds, and how it behaves.
@@ -97,6 +162,8 @@ pub(crate) struct Graph {
     pub(crate) outputs: Vec<Node>,
     /// Its sources.
     pub(crate) inputs: Vec<Node>,
+    /// Its cards, which its devices name by their place.
+    pub(crate) cards: Vec<Card>,
     /// The default sink's name.
     pub(crate) output: Option<String>,
     /// The default source's name.
@@ -140,6 +207,204 @@ impl Graph {
             input: Some("microphone".to_owned()),
             ..Self::default()
         }
+    }
+
+    /// The desktop's fixture of sound devices, `machine`, as PipeWire's
+    /// daemon has it: its sinks and sources but the monitors, which are
+    /// ports of the sinks and no sources here, on their cards, each port a
+    /// route, the defaults its own.
+    pub(crate) fn of(machine: &atomos_desktop_testkit::sound::Machine) -> Self {
+        let nodes: Vec<(bool, Node)> = machine
+            .outputs
+            .iter()
+            .map(|device| (false, device))
+            .chain(
+                machine
+                    .inputs
+                    .iter()
+                    .filter(|device| !device.monitor)
+                    .map(|device| (true, device)),
+            )
+            .map(|(input, device)| {
+                let node = Node {
+                    name: device.name.clone(),
+                    description: device.description.clone(),
+                    volumes: device.volumes.clone(),
+                    muted: device.muted,
+                    form_factor: device.form_factor.clone(),
+                    card: device.card.and_then(|index| {
+                        machine.cards.iter().position(|card| card.index == index)
+                    }),
+                    ports: device
+                        .ports
+                        .iter()
+                        .map(|port| Jack {
+                            name: port.name.clone(),
+                            description: port.description.clone(),
+                            available: atomos_desktop_testkit::sound::spa_availability(port),
+                        })
+                        .collect(),
+                    port: device.port.clone(),
+                };
+                (input, node)
+            })
+            .collect();
+        let (inputs, outputs): (Vec<_>, Vec<_>) = nodes.into_iter().partition(|(input, _)| *input);
+        Self {
+            outputs: outputs.into_iter().map(|(_, node)| node).collect(),
+            inputs: inputs.into_iter().map(|(_, node)| node).collect(),
+            cards: machine
+                .cards
+                .iter()
+                .map(|card| Card {
+                    name: card.name.clone(),
+                    description: card.description.clone(),
+                    form_factor: card.form_factor.clone(),
+                    bus_path: card.bus_path.clone(),
+                })
+                .collect(),
+            output: machine.defaults.output.clone(),
+            input: machine.defaults.input.clone(),
+            ..Self::default()
+        }
+    }
+}
+
+/// A route of a card, as the fake lays its devices' ports out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Routed {
+    /// Its index on the card.
+    index: i32,
+    /// Whether it records.
+    input: bool,
+    /// The device it is a port of, by its name.
+    node: String,
+    /// The device of the card's profile that device is.
+    device: i32,
+    /// The port.
+    jack: Jack,
+    /// Whether it is its device's active port.
+    active: bool,
+}
+
+/// The devices of the card at `card`, each its direction, its name, and
+/// the device of the profile it is -- its place among them --, in order.
+fn devices_of(graph: &Graph, card: usize) -> Vec<(bool, &Node, i32)> {
+    [(false, &graph.outputs), (true, &graph.inputs)]
+        .into_iter()
+        .flat_map(|(input, nodes)| nodes.iter().map(move |node| (input, node)))
+        .filter(|(_, node)| node.card == Some(card))
+        .zip(0..)
+        .map(|((input, node), device)| (input, node, device))
+        .collect()
+}
+
+/// The routes of the card at `card`: each port of each of its devices, in
+/// order.
+fn routes_of(graph: &Graph, card: usize) -> Vec<Routed> {
+    let mut routes = Vec::new();
+    for (input, node, device) in devices_of(graph, card) {
+        for jack in &node.ports {
+            routes.push(Routed {
+                index: i32::try_from(routes.len()).expect("few"),
+                input,
+                node: node.name.clone(),
+                device,
+                jack: jack.clone(),
+                active: node.port.as_ref() == Some(&jack.name),
+            });
+        }
+    }
+    routes
+}
+
+/// A property of a parameter's object.
+fn property(key: u32, value: Value) -> Property {
+    Property {
+        key,
+        flags: 0,
+        value,
+    }
+}
+
+/// The card's one profile, of `sinks` and `sources`, available: the
+/// enumerated one (`SPA_PARAM_EnumProfile`) or, `active`, the one in force
+/// (`SPA_PARAM_Profile`).
+fn one_profile(sinks: usize, sources: usize, active: bool) -> Value {
+    if active {
+        return Value::Object(Pod {
+            kind: OBJECT_PROFILE,
+            id: PROFILE,
+            properties: vec![property(1, Value::Int(ONE_PROFILE))],
+        });
+    }
+    let class = |name: &str, count: usize| {
+        Value::Struct(vec![
+            string(name),
+            Value::Int(i32::try_from(count).expect("few")),
+        ])
+    };
+    Value::Object(Pod {
+        kind: OBJECT_PROFILE,
+        id: ENUM_PROFILE,
+        properties: vec![
+            property(1, Value::Int(ONE_PROFILE)),
+            property(2, string("output:analog-stereo+input:analog-stereo")),
+            property(3, string("Analog Stereo Duplex")),
+            property(4, Value::Int(100)),
+            property(5, Value::Id(2)),
+            property(
+                7,
+                Value::Struct(vec![
+                    Value::Int(2),
+                    class("Audio/Sink", sinks),
+                    class("Audio/Source", sources),
+                ]),
+            ),
+        ],
+    })
+}
+
+/// `route` as its parameter: enumerated (`SPA_PARAM_EnumRoute`) or, where
+/// `active`, in force on its device (`SPA_PARAM_Route`), its volumes left
+/// to its node.
+fn route_value(route: &Routed, active: bool) -> Value {
+    let mut properties = vec![
+        property(1, Value::Int(route.index)),
+        property(2, Value::Id(u32::from(!route.input))),
+        property(4, string(&route.jack.name)),
+        property(5, string(&route.jack.description)),
+        property(7, Value::Id(route.jack.available)),
+        property(9, Value::Array(Elements::Int(vec![ONE_PROFILE]))),
+        property(11, Value::Array(Elements::Int(vec![route.device]))),
+    ];
+    if active {
+        properties.push(property(3, Value::Int(route.device)));
+    }
+    Value::Object(Pod {
+        kind: OBJECT_ROUTE,
+        id: if active { ROUTE } else { ENUM_ROUTE },
+        properties,
+    })
+}
+
+/// The values of the parameter `id` of the card at `card`.
+fn card_params(graph: &Graph, card: usize, id: u32) -> Vec<Value> {
+    let devices = devices_of(graph, card);
+    let count = |input: bool| devices.iter().filter(|(is, ..)| *is == input).count();
+    match id {
+        ENUM_PROFILE => vec![one_profile(count(false), count(true), false)],
+        PROFILE => vec![one_profile(0, 0, true)],
+        ENUM_ROUTE => routes_of(graph, card)
+            .iter()
+            .map(|route| route_value(route, false))
+            .collect(),
+        ROUTE => routes_of(graph, card)
+            .iter()
+            .filter(|route| route.active)
+            .map(|route| route_value(route, true))
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -245,6 +510,8 @@ enum Object {
     Metadata,
     /// A sink (`false`) or source (`true`), by its name.
     Device(bool, String),
+    /// A card, by its place among the graph's.
+    Card(usize),
     /// A recording, by its place among them.
     Recording(usize),
 }
@@ -500,24 +767,34 @@ impl Daemon<'_> {
                 client.proxies.insert(proxy, global);
                 self.bound(proxy, global)
             }
-            // Node::EnumParams of `Props`.
+            // Node::EnumParams of `Props`, Device::EnumParams of a card's
+            // profiles and routes: each value, in order.
             (proxy, 2, Some(global)) => {
                 client.enumerated = true;
                 let sequence = fields.first().cloned().unwrap_or(Value::Int(0));
-                match (fields.get(1), self.props(global)) {
-                    (Some(Value::Id(PROPS)), Some(props)) => vec![event(
-                        proxy,
-                        1,
-                        vec![
-                            sequence,
-                            Value::Id(PROPS),
-                            Value::Int(0),
-                            Value::Int(1),
-                            props,
-                        ],
-                    )],
-                    _ => Vec::new(),
-                }
+                let Some(Value::Id(id)) = fields.get(1).cloned() else {
+                    return Vec::new();
+                };
+                (0..)
+                    .zip(self.params(global, id))
+                    .map(|(index, value)| {
+                        event(
+                            proxy,
+                            1,
+                            vec![
+                                sequence.clone(),
+                                Value::Id(id),
+                                Value::Int(index),
+                                Value::Int(index + 1),
+                                value,
+                            ],
+                        )
+                    })
+                    .collect()
+            }
+            // Device::SetParam of a card's `Route`: a port chosen.
+            (proxy, 3, Some(global)) if self.card_at(global).is_some() => {
+                self.set_route(message.sequence, proxy, global, fields.get(2))
             }
             // Node::SetParam.
             (proxy, 3, Some(global)) => match fields.get(2).map(Props::of) {
@@ -542,6 +819,9 @@ impl Daemon<'_> {
             let next = FIRST_NODE + u32::try_from(self.ids.len()).expect("few");
             *self.ids.entry(key).or_insert(next)
         };
+        for (at, card) in graph.cards.iter().enumerate() {
+            objects.push((named(format!("card {}", card.name)), Object::Card(at)));
+        }
         for (input, nodes) in [(false, &graph.outputs), (true, &graph.inputs)] {
             for node in nodes {
                 let id = named(format!("{input} {}", node.name));
@@ -572,7 +852,7 @@ impl Daemon<'_> {
         }
         for (id, object) in &objects {
             if client.told.insert(*id) {
-                let (kind, properties) = described(&graph, object);
+                let (kind, properties) = described(&graph, object, &self.ids);
                 told.push(event(
                     registry,
                     0,
@@ -650,8 +930,26 @@ impl Daemon<'_> {
                     key("default.audio.source", graph.input.as_ref()),
                 ]
             }
+            Some((_, object @ Object::Card(_))) => {
+                let (_, properties) = described(&graph, object, &self.ids);
+                let flags = Value::Int(READWRITE | serial);
+                let mut params = vec![Value::Int(4)];
+                for id in [ENUM_PROFILE, PROFILE, ENUM_ROUTE, ROUTE] {
+                    params.extend([Value::Id(id), flags.clone()]);
+                }
+                vec![event(
+                    proxy,
+                    0,
+                    vec![
+                        Value::Int(global.cast_signed()),
+                        Value::Long(0b11),
+                        dictionary(&properties),
+                        Value::Struct(params),
+                    ],
+                )]
+            }
             Some((_, object)) => {
-                let (_, properties) = described(&graph, object);
+                let (_, properties) = described(&graph, object, &self.ids);
                 vec![event(
                     proxy,
                     0,
@@ -689,7 +987,7 @@ impl Daemon<'_> {
                 (node.volumes.clone(), node.muted)
             }
             Object::Recording(_) => (vec![NORM; 2], false),
-            Object::Metadata => return None,
+            Object::Metadata | Object::Card(_) => return None,
         };
         let map = if volumes.len() == 1 {
             vec![2]
@@ -705,6 +1003,86 @@ impl Daemon<'_> {
             }
             .value(),
         )
+    }
+
+    /// The values of the parameter `id` of `global`: a node's `Props`, a
+    /// card's profiles and routes.
+    fn params(&mut self, global: u32, id: u32) -> Vec<Value> {
+        if let Some(card) = self.card_at(global) {
+            let graph = self.graph.lock().expect("the graph");
+            return card_params(&graph, card, id);
+        }
+        if id != PROPS {
+            return Vec::new();
+        }
+        self.props(global).into_iter().collect()
+    }
+
+    /// The place among the graph's cards of the card `global`, where it is
+    /// one.
+    fn card_at(&mut self, global: u32) -> Option<usize> {
+        match self.objects().into_iter().find(|(id, _)| *id == global)? {
+            (_, Object::Card(at)) => Some(at),
+            _ => None,
+        }
+    }
+
+    /// The route `value` sets on the card `global` through `proxy`, by the
+    /// message of `sequence`: its port made its device's active one, and
+    /// the card's information told again, or the refusal.
+    fn set_route(
+        &mut self,
+        sequence: u32,
+        proxy: u32,
+        global: u32,
+        value: Option<&Value>,
+    ) -> Vec<Message> {
+        let Some(card) = self.card_at(global) else {
+            return vec![refusal(sequence)];
+        };
+        let key = |key: u32| match value {
+            Some(Value::Object(object)) => object
+                .properties
+                .iter()
+                .find(|property| property.key == key)
+                .and_then(|property| match property.value {
+                    Value::Int(number) => Some(number),
+                    _ => None,
+                }),
+            _ => None,
+        };
+        let (Some(index), Some(device)) = (key(1), key(3)) else {
+            return vec![refusal(sequence)];
+        };
+        {
+            let mut graph = self.graph.lock().expect("the graph");
+            if graph.refusing {
+                return vec![refusal(sequence)];
+            }
+            let Some(route) = routes_of(&graph, card)
+                .into_iter()
+                .find(|route| route.index == index && route.device == device)
+            else {
+                return vec![refusal(sequence)];
+            };
+            if let Some(node) = listed_mut(&mut graph, route.input)
+                .iter_mut()
+                .find(|node| node.name == route.node)
+            {
+                node.port = Some(route.jack.name.clone());
+            }
+            let said = format!(
+                "port {} {} {}",
+                side(route.input),
+                route.node,
+                route.jack.name
+            );
+            graph.changes.push(said);
+        }
+        if let Some(client) = &mut self.client {
+            *client.serials.entry(global).or_default() ^= SERIAL;
+        }
+        self.bound(proxy, global)
     }
 
     /// `props` set on the node `global` through `proxy`, by the message of
@@ -799,8 +1177,13 @@ fn whole(client: &mut Client) -> Option<Message> {
     Some(message::read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
 }
 
-/// The interface and properties of `object`.
-fn described(graph: &Graph, object: &Object) -> (&'static str, Vec<(String, String)>) {
+/// The interface and properties of `object`, the cards' globals among
+/// `ids`.
+fn described(
+    graph: &Graph,
+    object: &Object,
+    ids: &BTreeMap<String, u32>,
+) -> (&'static str, Vec<(String, String)>) {
     let pairs = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
         pairs
             .iter()
@@ -828,7 +1211,37 @@ fn described(graph: &Graph, object: &Object) -> (&'static str, Vec<(String, Stri
             if let Some(form_factor) = node.and_then(|node| node.form_factor.as_deref()) {
                 properties.extend(pairs(&[("device.form-factor", form_factor)]));
             }
+            // Its card, and the device of the card's profile it is.
+            if let Some((card, at)) = node.and_then(|node| {
+                let at = node.card?;
+                Some((graph.cards.get(at)?, at))
+            }) && let Some(global) = ids.get(&format!("card {}", card.name))
+                && let Some((.., device)) = devices_of(graph, at)
+                    .into_iter()
+                    .find(|(is, listed, _)| *is == *input && listed.name == *name)
+            {
+                properties.extend([
+                    ("device.id".to_owned(), global.to_string()),
+                    ("card.profile.device".to_owned(), device.to_string()),
+                ]);
+            }
             ("PipeWire:Interface:Node", properties)
+        }
+        Object::Card(at) => {
+            let mut properties = pairs(&[("media.class", "Audio/Device")]);
+            if let Some(card) = graph.cards.get(*at) {
+                properties.extend(pairs(&[
+                    ("device.name", &card.name),
+                    ("device.description", &card.description),
+                ]));
+                if let Some(form_factor) = &card.form_factor {
+                    properties.extend(pairs(&[("device.form-factor", form_factor)]));
+                }
+                if let Some(place) = &card.bus_path {
+                    properties.extend(pairs(&[("device.bus-path", place)]));
+                }
+            }
+            ("PipeWire:Interface:Device", properties)
         }
         Object::Recording(at) => {
             let recorder = RECORDER.to_string();

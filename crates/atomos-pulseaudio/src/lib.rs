@@ -7,7 +7,9 @@
 //! the quick settings' volume speaks to (roadmap M22.12, M22.19); each
 //! brings the connection of its own event loop, and this crate owns only
 //! the bytes -- and where the server listens ([`socket`]), the one path
-//! both reach it by.
+//! both reach it by -- and the one list of the devices a person chooses
+//! among, each entry named as the desktop names a sound device
+//! ([`choices`]), so that both show one device alike.
 //!
 //! A packet is a descriptor of five big-endian 32-bit words -- the
 //! payload's length, its channel, two offsets and flags -- and a payload;
@@ -39,6 +41,7 @@
 
 pub mod cards;
 pub mod channels;
+pub mod choices;
 pub mod streams;
 
 use std::collections::BTreeMap;
@@ -159,7 +162,8 @@ pub mod command {
 }
 
 /// What a subscription asks to be told of, a mask of the protocol's
-/// (`pa_subscription_mask_t`): [`Events::DEVICES`], and with them
+/// (`pa_subscription_mask_t`): [`Events::DEVICES`], or [`Events::SOURCES`]
+/// where a client follows the inputs alone, and with them
 /// [`Events::RECORDINGS`] where a client follows what records,
 /// [`Events::PLAYBACKS`] what plays and [`Events::CARDS`] the cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +173,10 @@ impl Events {
     /// The sinks, the sources and the server's defaults
     /// (`PA_SUBSCRIPTION_MASK_SINK | SOURCE | SERVER`).
     pub const DEVICES: Self = Self(0x0001 | 0x0002 | 0x0080);
+
+    /// The sources and the server's defaults, no sink: an output's volume
+    /// moved says nothing (`PA_SUBSCRIPTION_MASK_SOURCE | SERVER`).
+    pub const SOURCES: Self = Self(0x0002 | 0x0080);
 
     /// The source outputs: a recording begun or ended
     /// (`PA_SUBSCRIPTION_MASK_SOURCE_OUTPUT`).
@@ -269,6 +277,17 @@ pub enum Direction {
     Output,
     /// A source: a microphone.
     Input,
+}
+
+impl From<Direction> for atomos_device_presentation::sound::Direction {
+    /// The direction as the desktop's presentation of a sound device names
+    /// it: a sink is an output, a source an input.
+    fn from(direction: Direction) -> Self {
+        match direction {
+            Direction::Output => Self::Output,
+            Direction::Input => Self::Input,
+        }
+    }
 }
 
 /// A request the client sends.
@@ -1318,6 +1337,9 @@ mod tests {
             1,
         );
         assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 0x8b]));
+        // PA_SUBSCRIPTION_MASK_SOURCE | SERVER | CARD.
+        let sent = packet(&Request::Subscribe(Events::SOURCES.and(Events::CARDS)), 1);
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0x02, 0x82]));
     }
 
     #[test]

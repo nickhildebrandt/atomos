@@ -25,6 +25,10 @@ version = "636312669359ad271317248032734f688c822da2"
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The desktop's one presentation of a sound device: the volume's icon and
+# the nouns of devices, the same as the quick settings' (clarity round 3,
+# root D1).
+atomos-device-presentation = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.

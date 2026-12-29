@@ -57,6 +57,7 @@
 
 mod imp;
 
+use atomos_device_presentation::sound;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_POWER_MENU_ENTRIES;
 use atomos_shell_model::quick_settings::{self, Device, Direction, Item, Span};
@@ -347,11 +348,9 @@ impl QuickSettingsMenu {
                     Direction::Output => model.output_muted(),
                     Direction::Input => model.input_muted(),
                 };
-                let label = messages::text(if muted {
-                    &messages::UNMUTE
-                } else {
-                    &messages::MUTE
-                });
+                // What pressing it does, as every volume's button says it
+                // (gnome-shell's `iconLabel` words).
+                let label = messages::text(&sound::Press::of(muted).label());
                 menu.mute_button(direction)
                     .update_property(&[gtk::accessible::Property::Label(&label)]);
             }

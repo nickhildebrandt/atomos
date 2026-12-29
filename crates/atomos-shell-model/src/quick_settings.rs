@@ -19,9 +19,10 @@
 //! - [`battery_icon`] and [`power_icon`] are the battery's and the
 //!   indicator's icons.
 //! - [`Sound`] is what the settings daemon says of the sound, each
-//!   [`Direction`]'s [`Stream`] -- its level, its muting, its devices --,
-//!   [`level_icon`] a level's icon and [`scrolled`] the level a scroll over
-//!   the top bar's volume reaches.
+//!   [`Direction`]'s [`Stream`] -- its level, its muting, its devices, its
+//!   icon the desktop's one icon of a volume (`atomos_device_presentation`)
+//!   --, and [`scrolled`] the level a scroll over the top bar's volume
+//!   reaches.
 //! - [`Answer`] -- gnome-session's `ActionAvailability`, atomos-dbus's
 //!   one definition, or why there is none --, [`Hindrance`], [`Action`] and
 //!   [`PowerMenu`] decide which of the power menu's actions are offered,
@@ -39,6 +40,7 @@
 
 use atomos_dbus::availability::ActionAvailability;
 use atomos_dbus::errors::Word;
+use atomos_device_presentation::sound;
 use atomos_programs::Program;
 
 /// The grid's columns (`N_QUICK_SETTINGS_COLUMNS`, `js/ui/panel.js`).
@@ -630,39 +632,14 @@ impl Direction {
         }
     }
 
-    /// Its level's icons, from muted to high (`StreamSlider._icons`). The
-    /// output's fifth, overamplified, is never reached: the settings
-    /// daemon's level ends at the norm, 100.
-    const fn icons(self) -> [&'static str; 4] {
+    /// The desktop's presentation of its devices: their icon, their
+    /// nouns.
+    #[must_use]
+    pub const fn presented(self) -> sound::Direction {
         match self {
-            Self::Output => [
-                "audio-volume-muted-symbolic",
-                "audio-volume-low-symbolic",
-                "audio-volume-medium-symbolic",
-                "audio-volume-high-symbolic",
-            ],
-            Self::Input => [
-                "microphone-sensitivity-muted-symbolic",
-                "microphone-sensitivity-low-symbolic",
-                "microphone-sensitivity-medium-symbolic",
-                "microphone-sensitivity-high-symbolic",
-            ],
+            Self::Output => sound::Direction::Output,
+            Self::Input => sound::Direction::Input,
         }
-    }
-}
-
-/// The icon of a level of `direction`, `volume` in percent, `muted` or not
-/// (`StreamSlider.getIcon`): muted or at nought the first; else the third
-/// of the range the level is in, rounded up -- `ceil(3 * volume / 100)` --,
-/// low to 33, medium to 66, high above.
-#[must_use]
-pub const fn level_icon(direction: Direction, volume: u8, muted: bool) -> &'static str {
-    let [silent, low, medium, high] = direction.icons();
-    match (muted, volume) {
-        (true, _) | (false, 0) => silent,
-        (false, 1..=33) => low,
-        (false, 34..=66) => medium,
-        (false, _) => high,
     }
 }
 
@@ -750,11 +727,13 @@ impl Stream {
     }
 
     /// The person presses the slider's icon (`icon-clicked`): the muting to
-    /// ask, the opposite of what is shown, with its asking's ticket; none
-    /// where there is no device.
+    /// ask, the desktop's one act of a volume's button
+    /// ([`sound::Press`]) -- the opposite of what is shown, a silent device
+    /// muted too --, with its asking's ticket; none where there is no
+    /// device.
     pub fn ask_muted(&mut self) -> Option<(u32, bool)> {
         self.volume?;
-        let on = !self.muted.shown();
+        let on = sound::Press::of(self.muted.shown()).muted();
         let ticket = self.muted.ask(on)?;
         self.retold();
         Some((ticket, on))
@@ -782,12 +761,14 @@ impl Stream {
         self.muted.shown()
     }
 
-    /// Its level's icon ([`level_icon`]): none where there is no device.
+    /// Its level's icon, the desktop's one icon of a volume
+    /// ([`sound::icon`]): muted apart from silent; none where there is no
+    /// device.
     #[must_use]
     pub(crate) fn icon(&self, direction: Direction) -> Option<&'static str> {
         let muted = self.muted();
         self.volume
-            .map(|volume| level_icon(direction, volume, muted))
+            .map(|volume| sound::icon(direction.presented(), volume, muted))
     }
 
     /// The default device's name, empty where there is none.
@@ -828,8 +809,6 @@ pub struct Sound {
     pub output: Stream,
     /// The input.
     pub input: Stream,
-    /// Whether the default output is headphones.
-    pub headphones: bool,
     /// Whether an app records from an input.
     pub recording: bool,
 }
@@ -864,16 +843,13 @@ impl Sound {
     }
 
     /// The icon of the slider of `direction`, the button that mutes it:
-    /// the output's the headphones' where the default output is headphones,
-    /// else the speakers' (`_updateSliderIcon`); the input's the
-    /// microphone's.
+    /// its level's, as Settings' button shows it -- where gnome-shell's
+    /// shows the kind of device alone (`_updateSliderIcon`), the same at
+    /// any level and muted (clarity round 3, root D1); none where there is
+    /// no device.
     #[must_use]
-    pub const fn slider_icon(&self, direction: Direction) -> &'static str {
-        match direction {
-            Direction::Output if self.headphones => "audio-headphones-symbolic",
-            Direction::Output => "audio-speakers-symbolic",
-            Direction::Input => "audio-input-microphone-symbolic",
-        }
+    pub fn slider_icon(&self, direction: Direction) -> Option<&'static str> {
+        self.stream(direction).icon(direction)
     }
 
     /// The top bar's icon of the volume: the output's level, while its
@@ -890,7 +866,6 @@ impl Sound {
     pub fn forgotten(&mut self) {
         self.output.forgotten();
         self.input.forgotten();
-        self.headphones = false;
         self.recording = false;
     }
 }
@@ -902,7 +877,7 @@ mod tests {
 
     use super::{
         Action, Answer, Device, Direction, Hindrance, Item, PowerMenu, Slider, Sound, Span, Stream,
-        Toggle, battery_icon, level_icon, percent, power_icon, rows, scrolled, submenu, written,
+        Toggle, battery_icon, percent, power_icon, rows, scrolled, submenu, written,
     };
 
     #[test]
@@ -1335,46 +1310,41 @@ mod tests {
     }
 
     #[test]
-    fn a_level_s_icon_is_the_third_it_is_in_rounded_up() {
-        // Requirement: M22.12, the volume shown as GNOME shows it.
-        // Technique: boundary values (0, 1, 33, 34, 66, 67, 100; muted).
-        // Oracle: StreamSlider.getIcon -- ceil(3 * volume / norm), muted or
-        // nought the first icon.
-        let output =
-            [0, 1, 33, 34, 66, 67, 100].map(|volume| level_icon(Direction::Output, volume, false));
+    fn a_stream_s_icon_is_the_desktop_s_one_icon_of_its_level_and_muting() {
+        // Requirement: clarity round 3, root D1: one volume, one look in the
+        // quick settings and in Settings. Technique: partition (no device,
+        // silent, muted, each direction). Oracle: the icon theme's level
+        // names, muted apart from silent.
+        let mut sound = Sound::default();
+        assert_eq!(sound.slider_icon(Direction::Output), None, "no device");
+        for direction in Direction::ALL {
+            let stream = sound.stream_mut(direction);
+            stream.told_volume(0);
+            stream.told_muted(false);
+        }
         assert_eq!(
-            output,
+            Direction::ALL.map(|direction| sound.slider_icon(direction)),
             [
-                "audio-volume-muted-symbolic",
-                "audio-volume-low-symbolic",
-                "audio-volume-low-symbolic",
-                "audio-volume-medium-symbolic",
-                "audio-volume-medium-symbolic",
-                "audio-volume-high-symbolic",
-                "audio-volume-high-symbolic",
-            ]
+                Some("audio-volume-low-symbolic"),
+                Some("microphone-sensitivity-low-symbolic")
+            ],
+            "silent is the lowest level's"
         );
-        let input =
-            [0, 1, 33, 34, 66, 67, 100].map(|volume| level_icon(Direction::Input, volume, false));
+        for direction in Direction::ALL {
+            sound.stream_mut(direction).told_volume(50);
+            sound.stream_mut(direction).told_muted(true);
+        }
         assert_eq!(
-            input,
+            Direction::ALL.map(|direction| sound.slider_icon(direction)),
             [
-                "microphone-sensitivity-muted-symbolic",
-                "microphone-sensitivity-low-symbolic",
-                "microphone-sensitivity-low-symbolic",
-                "microphone-sensitivity-medium-symbolic",
-                "microphone-sensitivity-medium-symbolic",
-                "microphone-sensitivity-high-symbolic",
-                "microphone-sensitivity-high-symbolic",
-            ]
+                Some("audio-volume-muted-symbolic"),
+                Some("microphone-sensitivity-muted-symbolic")
+            ],
+            "muted at any level is muted"
         );
         assert_eq!(
-            level_icon(Direction::Output, 100, true),
-            "audio-volume-muted-symbolic"
-        );
-        assert_eq!(
-            level_icon(Direction::Input, 50, true),
-            "microphone-sensitivity-muted-symbolic"
+            Direction::ALL.map(Direction::presented),
+            atomos_device_presentation::sound::Direction::ALL
         );
         assert_eq!(
             Direction::ALL.map(Direction::word),
@@ -1451,6 +1421,20 @@ mod tests {
         stream.told_volume(70);
         stream.answered_write();
         assert_eq!(stream.level(), Some(70));
+        // A silent device not muted shows the lowest level's icon, and its
+        // icon mutes it, as Settings' button does (the coordinator's ruling
+        // on finding 4 of the soundnames review).
+        stream.told_volume(0);
+        assert_eq!(
+            stream.icon(Direction::Output),
+            Some("audio-volume-low-symbolic")
+        );
+        let (ticket, on) = stream.ask_muted().unwrap_or_else(|| panic!("not asked"));
+        assert!(on, "a silent device is muted, not raised");
+        stream.told_muted(true);
+        stream.answered_muted(ticket);
+        stream.told_muted(false);
+        stream.told_volume(70);
         // A value outside the range is none.
         stream.told_volume(101);
         assert_eq!(stream.level(), None);
@@ -1480,10 +1464,10 @@ mod tests {
     #[test]
     fn the_input_s_slider_shows_only_while_an_app_records() {
         // Requirement: M22.12, the volume's sliders and the top bar's
-        // indicator. Technique: decision table (a device, recording,
-        // headphones). Oracle: volume.js -- _maybeShowInput, the output's
-        // slider icon by its kind, OutputIndicator's icon while the output
-        // is shown, no input indicator (the privacy indicator's).
+        // indicator. Technique: decision table (a device, recording).
+        // Oracle: volume.js -- _maybeShowInput, OutputIndicator's icon
+        // while the output is shown, no input indicator (the privacy
+        // indicator's); each slider's icon its level's, as Settings'.
         let mut sound = Sound::default();
         assert!(!sound.shown(Direction::Output) && !sound.shown(Direction::Input));
         assert_eq!(sound.indicator(), None);
@@ -1498,12 +1482,10 @@ mod tests {
         assert_eq!(sound.stream(Direction::Output).level(), Some(67));
         assert_eq!(
             Direction::ALL.map(|direction| sound.slider_icon(direction)),
-            ["audio-speakers-symbolic", "audio-input-microphone-symbolic"]
-        );
-        sound.headphones = true;
-        assert_eq!(
-            sound.slider_icon(Direction::Output),
-            "audio-headphones-symbolic"
+            [
+                Some("audio-volume-high-symbolic"),
+                Some("microphone-sensitivity-medium-symbolic")
+            ]
         );
         sound.forgotten();
         assert_eq!(sound, Sound::default());

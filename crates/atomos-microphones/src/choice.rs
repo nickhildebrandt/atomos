@@ -9,14 +9,14 @@
 //! The person chooses in the preferences: the system's default, which
 //! the recording follows wherever the session moves it, or one of the
 //! sound server's sources by its name. The program reads the sources the
-//! sound server has -- each one's name, its description, its channels,
-//! whether it is the default and whether it is a monitor of an output --
-//! and asks this module three things:
+//! sound server has -- each one's name, the name the desktop shows it by,
+//! its channels, whether it is the default and whether it is a monitor of
+//! an output -- and asks this module four things:
 //!
 //! - which of them the person may choose ([`offered`]): every source but
 //!   a monitor, which records what the machine plays, not a microphone, in
-//!   the order of their descriptions, whatever order the sound server
-//!   listed them in;
+//!   the order of the names they are shown by, whatever order the sound
+//!   server listed them in;
 //! - what a recording captures ([`capture`]): the chosen source where it
 //!   is connected, else the default -- a recording is never lost to a
 //!   microphone unplugged since it was chosen, and the program says that
@@ -26,6 +26,11 @@
 //!   captured for a microphone, though a person may have named one; and
 //!   before the sound server's sources are read, nothing says the chosen
 //!   one is not connected, so it is asked for by its name;
+//! - what the preferences offer ([`items`]): the default first, then each
+//!   source offered, by the name its active port has in the desktop's one
+//!   list of devices, then the one chosen where it is not connected, by the
+//!   name it was chosen by ([`labels`]: the nouns and forms of
+//!   `atomos_device_presentation`, the same in both apps);
 //! - whether a recording can be made at all ([`unavailable`]): not where
 //!   the sources are read and none is a microphone, nor where they cannot
 //!   be read, since no sound server answers -- the Sound Recorder's
@@ -33,14 +38,18 @@
 //!   disabled, with the reason said. Before the sources are read, nothing says there is none, and
 //!   a recording may start, as upstream's always could.
 
+use atomos_device_presentation::sound::messages;
+use atomos_gettext::Message;
+
 /// A source of the sound server, as the program read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Source<'a> {
     /// Its name, which the sound server knows it by and a recording asks
     /// for: stable across starts for the same device.
     pub name: &'a str,
-    /// Its description, which a person reads.
-    pub description: &'a str,
+    /// The name the desktop shows it by: its active port's in the
+    /// desktop's one list of devices.
+    pub label: &'a str,
     /// Its channels, where the sound server says them.
     pub channels: Option<u32>,
     /// Whether it is the session's default source.
@@ -64,12 +73,12 @@ pub struct Capture<'a> {
 /// What the program knows of the sound server's sources.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Listing<'a> {
-    /// Not read yet: the device provider is starting.
+    /// Not read yet: the sound server has not answered.
     Pending,
     /// Read: the sources the sound server has, monitors among them.
     Listed(&'a [Source<'a>]),
-    /// Not to be read: the device provider could not start, as where no
-    /// sound server answers or `GStreamer` lacks the protocol's plugin.
+    /// Not to be read: the sound server could not be followed, as where
+    /// none answers, it refuses the client or it ended the connection.
     Unlistable,
 }
 
@@ -98,9 +107,9 @@ pub fn unavailable(listing: Listing<'_>) -> Option<Unavailable> {
     }
 }
 
-/// The sources a person may choose from, by their descriptions in the
-/// desktop's one order of names ([`atomos_matching::compare_names`],
-/// decision 0205) and then by their names: every one but the monitors.
+/// The sources a person may choose from, by the names they are shown by
+/// in the desktop's one order of names ([`atomos_matching::compare_names`],
+/// decision 0205) and then the server's: every one but the monitors.
 #[must_use]
 pub fn offered<'a>(sources: &[Source<'a>]) -> Vec<Source<'a>> {
     let mut offered: Vec<Source<'a>> = sources
@@ -109,7 +118,7 @@ pub fn offered<'a>(sources: &[Source<'a>]) -> Vec<Source<'a>> {
         .copied()
         .collect();
     offered.sort_by(|one, other| {
-        atomos_matching::compare_names(one.description, other.description)
+        atomos_matching::compare_names(one.label, other.label)
             .then_with(|| one.name.cmp(other.name))
     });
     offered
@@ -150,4 +159,96 @@ pub fn capture<'a>(chosen: &'a str, sources: Option<&[Source<'a>]>) -> Capture<'
             .and_then(|source| source.channels),
         missing: !chosen.is_empty(),
     }
+}
+
+/// An item of the preferences' choice of microphone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Item<'a> {
+    /// The session's default, which a recording follows wherever the
+    /// session moves it.
+    Default,
+    /// A source offered ([`offered`]).
+    Offered(Source<'a>),
+    /// The source chosen, by its name and the name it was shown by as it
+    /// was chosen, where it is not connected.
+    Gone {
+        /// Its name.
+        name: &'a str,
+        /// The name it was shown by as it was chosen.
+        description: &'a str,
+    },
+}
+
+impl Item<'_> {
+    /// The name the item chooses: empty for the default.
+    #[must_use]
+    pub const fn name(&self) -> &str {
+        match self {
+            Self::Default => "",
+            Self::Offered(source) => source.name,
+            Self::Gone { name, .. } => name,
+        }
+    }
+
+    /// The name the item is shown by, kept as it is chosen: empty for the
+    /// default.
+    #[must_use]
+    pub const fn description(&self) -> &str {
+        match self {
+            Self::Default => "",
+            Self::Offered(source) => source.label,
+            Self::Gone { description, .. } => description,
+        }
+    }
+}
+
+/// The preferences' items where the person chose the source named `chosen`
+/// -- empty for the default -- by the name `described` it was shown by, and the
+/// sources `sources` are connected: the default, each source offered
+/// ([`offered`]), and the chosen one where it is none of them; with the
+/// place of the chosen one.
+#[must_use]
+pub fn items<'a>(
+    chosen: &'a str,
+    described: &'a str,
+    sources: &[Source<'a>],
+) -> (Vec<Item<'a>>, usize) {
+    let mut items = vec![Item::Default];
+    items.extend(offered(sources).into_iter().map(Item::Offered));
+    if !items.iter().any(|item| item.name() == chosen) {
+        items.push(Item::Gone {
+            name: chosen,
+            description: described,
+        });
+    }
+    let place = items
+        .iter()
+        .position(|item| item.name() == chosen)
+        .unwrap_or_default();
+    (items, place)
+}
+
+/// What a person reads of `items`, in the app's language by `translated`:
+/// the default's one name, each source by the name the desktop shows it by,
+/// and the one not connected by the name it was chosen by, said so.
+#[must_use]
+pub fn labels(items: &[Item<'_>], translated: impl Fn(Message) -> String) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| match item {
+            Item::Default => translated(messages::DEFAULT_MICROPHONE),
+            Item::Offered(source) => source.label.to_owned(),
+            Item::Gone { description, .. } => {
+                atomos_gettext::filled(&translated(messages::NOT_CONNECTED), &[description])
+            }
+        })
+        .collect()
+}
+
+/// What the toast says where the source chosen by the name `described` is
+/// not connected as a recording starts, in the app's language by
+/// `translated`.
+#[must_use]
+pub fn missing(described: &str, translated: impl Fn(Message) -> String) -> String {
+    atomos_gettext::filled(&translated(messages::MICROPHONE_MISSING), &[described])
 }

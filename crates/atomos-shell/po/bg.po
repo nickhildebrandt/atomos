@@ -96,14 +96,8 @@ msgstr "Сила на звука"
 msgid "Open menu"
 msgstr "Отваряне на меню"
 
-msgid "Sound Output"
-msgstr "Аудио изход"
-
 msgid "Microphone"
 msgstr "Микрофон"
-
-msgid "Sound Input"
-msgstr "Аудио вход"
 
 msgid "Brightness"
 msgstr "Яркост"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "Програмата „%s“ не отговаря"
 
-msgid "Mute"
-msgstr "Заглушаване"
-
-msgid "Unmute"
-msgstr "Със звук"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "„Без приспиване“ е включено от бързите настройки"
@@ -330,3 +318,17 @@ msgstr "Не е позволено на този компютър"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Компютърът не отговори"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Изходно устройство"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Входно устройство"
+
+msgid "Mute"
+msgstr "Заглушаване"
+
+msgid "Unmute"
+msgstr "Със звук"

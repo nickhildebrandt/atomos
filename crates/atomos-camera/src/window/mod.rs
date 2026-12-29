@@ -228,7 +228,7 @@ impl Window {
     /// portal's dialog as the machine's person, `camera-path`) knows the
     /// asking from its start, not only once it is answered.
     pub fn open(&self) {
-        self.imp().microphones.start(self.devices().microphones);
+        self.imp().microphones.start((self.devices().microphones)());
         let Some(connection) = self
             .application()
             .and_then(|application| application.dbus_connection())

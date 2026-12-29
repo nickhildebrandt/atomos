@@ -227,7 +227,7 @@ Window AtomosCameraWindow [named]
                                                     ComboBox AdwComboRow [named] [described]
                                                       Generic GtkBox
                                                         Generic GtkBox
-                                                          Label GtkLabel "_Microphone" [named]
+                                                          Label GtkLabel "_Input Device" [named]
                                                         Generic GtkBox
                                                           List GtkListView
                                                             ListItem GtkListItemWidget

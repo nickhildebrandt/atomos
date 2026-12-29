@@ -4,32 +4,35 @@
 //! order whatever order the sound server lists them in, and the chosen one
 //! captured where it is connected, the default where it is not.
 
+use atomos_gettext::Message;
 use atomos_microphones::choice::{
-    Capture, Listing, Source, Unavailable, capture, offered, unavailable,
+    Capture, Item, Listing, Source, Unavailable, capture, items, labels, missing, offered,
+    unavailable,
 };
 use proptest::prelude::*;
 
-/// The sources of a laptop with a headset plugged in: the default is the
-/// laptop's own array of two microphones, the headset's is mono, and the
-/// speakers' monitor records what the machine plays.
+/// The sources of a laptop with a headset plugged in, each by the name the
+/// desktop shows it by: the default is the laptop's own array of two
+/// microphones, the headset's is mono, and the speakers' monitor records
+/// what the machine plays.
 const SOURCES: [Source<'static>; 3] = [
     Source {
         name: "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor",
-        description: "Monitor of Built-in Audio",
+        label: "Monitor of Built-in Audio",
         channels: Some(2),
         default: false,
         monitor: true,
     },
     Source {
         name: "alsa_input.usb-headset.mono-fallback",
-        description: "USB Headset",
+        label: "Microphone \u{2013} USB Headset",
         channels: Some(1),
         default: false,
         monitor: false,
     },
     Source {
         name: "alsa_input.pci-0000_00_1f.3.analog-stereo",
-        description: "Built-in Audio",
+        label: "Internal Microphone",
         channels: Some(2),
         default: true,
         monitor: false,
@@ -40,9 +43,12 @@ const SOURCES: [Source<'static>; 3] = [
 fn a_monitor_is_no_microphone_and_the_rest_are_ordered() {
     let names: Vec<&str> = offered(&SOURCES)
         .iter()
-        .map(|source| source.description)
+        .map(|source| source.label)
         .collect();
-    assert_eq!(names, ["Built-in Audio", "USB Headset"]);
+    assert_eq!(
+        names,
+        ["Internal Microphone", "Microphone \u{2013} USB Headset"]
+    );
     assert_eq!(offered(&[]), Vec::new());
 }
 
@@ -51,9 +57,9 @@ fn a_monitor_is_no_microphone_and_the_rest_are_ordered() {
 /// letters).
 #[test]
 fn the_microphones_are_offered_in_the_desktops_one_order_of_names() {
-    let source = |name: &'static str, description: &'static str| Source {
+    let source = |name: &'static str, label: &'static str| Source {
         name,
-        description,
+        label,
         channels: None,
         default: false,
         monitor: false,
@@ -67,7 +73,7 @@ fn the_microphones_are_offered_in_the_desktops_one_order_of_names() {
     ];
     let offered: Vec<(&str, &str)> = offered(&sources)
         .iter()
-        .map(|source| (source.description, source.name))
+        .map(|source| (source.label, source.name))
         .collect();
     assert_eq!(
         offered,
@@ -182,6 +188,87 @@ fn a_recording_needs_a_microphone_and_a_sound_server_to_list_it() {
     );
     // Not read yet: nothing says there is none.
     assert_eq!(unavailable(Listing::Pending), None);
+}
+
+/// `message` as the apps' German catalogues say it.
+fn german(message: Message) -> String {
+    match message.identifier {
+        "Default Microphone" => "Standardmikrofon",
+        "%s (not connected)" => "%s (nicht verbunden)",
+        "\"%s\" is not connected: recording from the default microphone" => {
+            "\u{bb}%s\u{ab} ist nicht verbunden: Aufnahme mit dem Standardmikrofon"
+        }
+        other => other,
+    }
+    .to_owned()
+}
+
+#[test]
+fn the_preferences_offer_the_default_the_sources_and_the_chosen_one_gone() {
+    // Requirement: clarity round 4, K6: the Camera and the Sound Recorder
+    // offer and name their microphones alike. Technique: partition (the
+    // default chosen, a source connected, one gone). Oracle: the desktop's
+    // one name of the default, its form of one not connected, and each
+    // source by the name the desktop shows it by, in English and German.
+    let (listed, place) = items("", "", &SOURCES);
+    assert_eq!(place, 0);
+    assert_eq!(
+        listed,
+        [
+            Item::Default,
+            Item::Offered(SOURCES[2]),
+            Item::Offered(SOURCES[1])
+        ]
+    );
+    let english = |message: Message| message.identifier.to_owned();
+    assert_eq!(
+        labels(&listed, english),
+        [
+            "Default Microphone",
+            "Internal Microphone",
+            "Microphone \u{2013} USB Headset"
+        ]
+    );
+    let (listed, place) = items(SOURCES[1].name, SOURCES[1].label, &SOURCES);
+    assert_eq!((listed.len(), place), (3, 2));
+    assert_eq!(listed[place].name(), SOURCES[1].name);
+    // A microphone chosen and since unplugged: last, said so.
+    let (listed, place) = items("alsa_input.gone", "Yeti Stereo Microphone", &SOURCES[..1]);
+    assert_eq!(
+        listed,
+        [
+            Item::Default,
+            Item::Gone {
+                name: "alsa_input.gone",
+                description: "Yeti Stereo Microphone"
+            }
+        ]
+    );
+    assert_eq!(place, 1);
+    assert_eq!((listed[0].name(), listed[0].description()), ("", ""));
+    assert_eq!(listed[1].description(), "Yeti Stereo Microphone");
+    assert_eq!(
+        labels(&listed, english),
+        [
+            "Default Microphone",
+            "Yeti Stereo Microphone (not connected)"
+        ]
+    );
+    assert_eq!(
+        labels(&listed, german),
+        [
+            "Standardmikrofon",
+            "Yeti Stereo Microphone (nicht verbunden)"
+        ]
+    );
+    assert_eq!(
+        missing("Yeti Stereo Microphone", german),
+        "\u{bb}Yeti Stereo Microphone\u{ab} ist nicht verbunden: Aufnahme mit dem Standardmikrofon"
+    );
+    assert_eq!(
+        missing("Yeti Stereo Microphone", english),
+        "\"Yeti Stereo Microphone\" is not connected: recording from the default microphone"
+    );
 }
 
 proptest! {
