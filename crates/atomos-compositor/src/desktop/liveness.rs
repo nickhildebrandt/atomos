@@ -30,8 +30,8 @@
 //!
 //! - **a component of the shell** -- a client the grant judged one of
 //!   `atomos_programs::SHELL_PARTS` by its unit (`shell::grant`) -- is
-//!   ended at once, as Force Quit ends an application
-//!   ([`Desktop::end_client`]), through the pidfd the kernel named as it
+//!   ended at once, its process alone ([`Desktop::end_client`],
+//!   [`super::termination`]), through the pidfd the kernel named as it
 //!   connected; its unit, which starts it again whenever it ends by itself
 //!   and counts a `SIGKILL` as such an end (`Restart=on-failure`), starts
 //!   it again with its backoff, as a component that crashed is (the
@@ -46,7 +46,10 @@
 //!   dialog comes back only once that question too went unanswered for the
 //!   bound -- never on a timer alone, which showed gnome-shell's dialog
 //!   over an app that had answered (gnome-shell#7110). Force Quit ends the
-//!   app ([`Desktop::end_client`]), at the person's word alone
+//!   app ([`Desktop::end_client`]) -- its app's whole unit, by the control
+//!   group the kernel named for its process as it connected, where it ran
+//!   in one, its process alone where its unit holds more than the app
+//!   ([`super::termination`]) --, at the person's word alone
 //!   ([`Desktop::force_quit`]). The dialog takes the keyboard only
 //!   while its window has the focus, and covers only its window: another
 //!   window keeps its keys (mutter#434, gnome-shell#5781).
@@ -72,9 +75,6 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING,
     COMPOSITOR_CLIENT_WAITED_FOR, COMPOSITOR_SHELL_PART_ENDED,
 };
-use atomos_syscall::process::pidfd_send_signal;
-use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{self, Access, ClientAccess};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::naming::{ClientName, ForeignName};
@@ -83,6 +83,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, Resource as _};
 use atomos_wayland_server::{ClientId, DisconnectReason};
 
+use super::termination::{Extent, Termination};
 use super::{Changed, Desktop, Placed, ShellSurface, WindowNumber, translucent};
 
 /// How long a client has to answer a ping, in microseconds: 5 s, mutter's
@@ -312,7 +313,7 @@ impl Desktop {
         for (client, handle, named) in expired {
             match kind_of(&handle) {
                 Kind::Part(role) => {
-                    let ended = self.end_client(&handle);
+                    let ended = self.end_client(&handle, Extent::Process);
                     self.said.push((
                         ended.priority(Priority::Warning),
                         &COMPOSITOR_SHELL_PART_ENDED,
@@ -520,8 +521,9 @@ impl Desktop {
     }
 
     /// The person chose, in the close dialog, to end the program of the
-    /// window numbered `number`, through the pidfd its connection carries.
-    /// A number other than the dialog's, or a client that answered
+    /// window numbered `number`: its app's whole unit, where the process
+    /// its connection carries runs in one, else that process alone. A
+    /// number other than the dialog's, or a client that answered
     /// meanwhile, is ignored: a program that answers is never ended so.
     pub fn force_quit(&mut self, number: WindowNumber) {
         let Some((handle, named)) = self
@@ -530,7 +532,7 @@ impl Desktop {
         else {
             return;
         };
-        let ended = self.end_client(&handle);
+        let ended = self.end_client(&handle, Extent::App);
         self.said.push((
             ended.priority(Priority::Notice),
             &COMPOSITOR_CLIENT_ENDED,
@@ -538,16 +540,18 @@ impl Desktop {
         ));
     }
 
-    /// Ends `client`, which does not answer: the process the kernel named
-    /// as it connected is sent `SIGKILL` through its pidfd, never by a bare
-    /// process number, and the connection is closed, so that windows held by
-    /// a process it forked go too (mutter#1822).
-    fn end_client(&self, client: &Client) -> Ended {
-        let signalled = client.get_data::<ClientAccess>().and_then(|data| {
-            data.process()
-                .map(|process| pidfd_send_signal(process, Signal::KILL))
-        });
-        let ended = Ended::of(signalled);
+    /// Ends `client`, which does not answer, to `extent`
+    /// ([`Termination`]): the run of its app's unit it connected from, as
+    /// read then, or its process, and its connection closed, so that
+    /// windows held by a process it forked go too (mutter#1822).
+    fn end_client(&self, client: &Client, extent: Extent) -> Termination {
+        let access = client.get_data::<ClientAccess>();
+        let ended = Termination::end(
+            access.and_then(ClientAccess::process),
+            access.and_then(ClientAccess::placed),
+            extent,
+            &self.unit_placing.groups,
+        );
         // The xdg_wm_base it was asked on names the display, whether or not
         // a window of it is shown.
         self.xdg
@@ -670,71 +674,13 @@ pub(super) struct Unanswered {
     pub(super) wanted: Vec<ClientId>,
 }
 
-/// How a client that does not answer was ended ([`Desktop::end_client`]).
-#[derive(Debug)]
-enum Ended {
-    /// `SIGKILL` sent through its process's pidfd, and its connection
-    /// closed.
-    Signalled,
-    /// Its connection closed; no process was named for it.
-    Unnamed,
-    /// Its connection closed; its process had ended already (`ESRCH`).
-    Gone,
-    /// Its connection closed; the signal was refused.
-    Failed(Errno),
-}
-
-impl Ended {
-    /// What the signal's answer, where one was sent, says of the end: a
-    /// process already gone is no failure, any other refusal -- `EPERM` --
-    /// is.
-    fn of(signalled: Option<Result<(), Errno>>) -> Self {
-        match signalled {
-            Some(Ok(())) => Self::Signalled,
-            Some(Err(Errno::SRCH)) => Self::Gone,
-            Some(Err(error)) => Self::Failed(error),
-            None => Self::Unnamed,
-        }
-    }
-
-    /// How grave it is: `done` where it went as asked, an error where the
-    /// process may be left running.
-    const fn priority(&self, done: Priority) -> Priority {
-        match self {
-            Self::Signalled | Self::Unnamed | Self::Gone => done,
-            Self::Failed(_) => Priority::Error,
-        }
-    }
-
-    /// What was done, as a line says it.
-    fn said(&self) -> String {
-        match self {
-            Self::Signalled => "SIGKILL sent through the pidfd of its process, and its \
-                               connection closed"
-                .to_owned(),
-            Self::Unnamed => {
-                "its connection closed; no process was named for it, so none is signalled"
-                    .to_owned()
-            }
-            Self::Gone => "its connection closed; its process had ended already".to_owned(),
-            Self::Failed(error) => format!(
-                "its connection closed; SIGKILL could not be sent through the pidfd of its \
-                 process: {}",
-                atomos_error::said(error)
-            ),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
-    use atomos_syscall_process::Errno;
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
     use proptest::prelude::*;
 
-    use super::{ANSWER_BOUND_US, Answer, Ended, Kind, Liveness, kind_of_access};
+    use super::{ANSWER_BOUND_US, Answer, Kind, Liveness, kind_of_access};
 
     /// Requirement: only a client the grant judged a part of the shell --
     /// one of `atomos_programs::SHELL_PARTS` -- is ever ended for not
@@ -771,31 +717,6 @@ mod tests {
             assert_eq!(kind_of_access(&Access::Shell(role)), Kind::Privileged(role));
         }
         assert_eq!(kind_of_access(&Access::Public), Kind::Application);
-    }
-
-    /// Requirement: a part whose process is already gone is no failure;
-    /// any other refusal of the signal -- `EPERM` -- is an error the
-    /// journal says. Technique: equivalence partitioning of the signal's
-    /// answer. Oracle: `pidfd_send_signal(2)`'s errors.
-    #[test]
-    fn a_signal_refused_is_an_error_and_a_process_already_gone_is_not() {
-        let done = Priority::Warning;
-        let sent = Ended::of(Some(Ok(())));
-        assert_eq!(sent.priority(done), done);
-        assert!(sent.said().starts_with("SIGKILL sent"));
-        let gone = Ended::of(Some(Err(Errno::SRCH)));
-        assert_eq!(gone.priority(done), done);
-        assert!(gone.said().ends_with("had ended already"));
-        let refused = Ended::of(Some(Err(Errno::PERM)));
-        assert_eq!(refused.priority(done), Priority::Error);
-        assert!(
-            refused.said().contains("could not be sent"),
-            "{}",
-            refused.said()
-        );
-        let unnamed = Ended::of(None);
-        assert_eq!(unnamed.priority(done), done);
-        assert!(unnamed.said().contains("no process was named"));
     }
 
     #[test]

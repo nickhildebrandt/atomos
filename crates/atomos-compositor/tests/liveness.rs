@@ -2,9 +2,12 @@
 
 //! A client that stops answering: pinged where the person reaches it, never
 //! on an idle timer (R22.5), marked at the bound, darkened and named to the
-//! close dialog, which waits for it or ends it through the pidfd its
-//! connection names -- and a client that answers within the bound, however
-//! late, never marked.
+//! close dialog, which waits for it or ends it -- its app's whole unit, by
+//! the control group the kernel names for the process its connection
+//! names, or that process alone where its unit holds more than the app --
+//! and a client that answers within the bound, however late, never marked.
+//! The processes are the test's own, placed in units by files of the
+//! test's own ([`Places`]): nothing of the machine's manager is reached.
 
 mod common;
 
@@ -12,6 +15,7 @@ use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 
@@ -57,16 +61,6 @@ const CHILD: &str = "ATOMOS_LIVENESS_CHILD";
 fn application(world: &mut World) -> Window {
     let _seat = world.seat();
     world.shown(100, 80, WHITE)
-}
-
-/// [`application`]'s window, titled `title` and no identifier set: named by
-/// its empty claim and its title, quoted (`atomos_wayland::naming`), as
-/// a title is the app's own words.
-fn application_titled(world: &mut World, title: &str) -> Window {
-    let window = application(world);
-    window.toplevel.set_title(common::wire(title));
-    world.pump();
-    window
 }
 
 /// The close dialog's component, with a keyboard and its
@@ -303,7 +297,7 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
 /// An application's window, its ping out at a press and unanswered past
 /// the bound: the warning said of it, the serial it is to answer, and the
 /// world's `xdg_wm_base` it answers on.
-fn unanswered(world: &mut World) -> (String, u32, xdg_wm_base::XdgWmBase) {
+fn ping_unanswered(world: &mut World) -> (String, u32, xdg_wm_base::XdgWmBase) {
     world.told.silent = true;
     let (serial, due) = pressed(world);
     reached(world, due + 1);
@@ -332,7 +326,7 @@ fn an_app_id_at_the_quota_names_its_window_whole_and_one_past_it_claims_nothing(
         let window = application(&mut world);
         window.toplevel.set_app_id(common::wire(app_id));
         world.pump();
-        let (said, _, _) = unanswered(&mut world);
+        let (said, _, _) = ping_unanswered(&mut world);
         assert_eq!(
             said,
             format!("{client} did not answer a ping within 5000 ms: shown as not responding"),
@@ -354,7 +348,7 @@ fn an_app_that_answers_after_its_window_closed_is_named_by_who_it_is() {
         .toplevel
         .set_app_id(common::wire("org.example.Closing"));
     world.pump();
-    let (said, serial, wm_base) = unanswered(&mut world);
+    let (said, serial, wm_base) = ping_unanswered(&mut world);
     assert!(
         said.starts_with(r#"claimed="org.example.Closing" (window 1) did not answer"#),
         "{said}"
@@ -426,9 +420,175 @@ fn held_still() -> bool {
 
 /// Whether `child` ended by `SIGKILL`, waited for within an answer's
 /// bound.
-fn killed(mut child: std::process::Child) -> bool {
-    atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited")
+fn killed(child: &mut std::process::Child) -> bool {
+    atomos_testkit::run::ended(child, Timeout::Answer).expect("waited")
         && child.wait().expect("its status").signal() == Some(9)
+}
+
+/// Where the session places its clients' processes and ends their apps'
+/// units: files of the test's own, never the machine's (CONTRIBUTING
+/// §7) -- each process's `cgroup` as the kernel writes it under `/proc`,
+/// and each unit's group a directory with its `cgroup.kill`, as the
+/// unified hierarchy has it. What only a running machine shows, the
+/// kernel's end of a whole group, is the desktop's QEMU test's
+/// (`desktop_force_quit`).
+struct Places {
+    processes: tempfile::TempDir,
+    groups: tempfile::TempDir,
+}
+
+impl Places {
+    /// Empty places, handed to the session of `world`.
+    fn of(world: &mut World) -> Self {
+        let places = Self {
+            processes: tempfile::tempdir().expect("a directory of processes"),
+            groups: tempfile::tempdir().expect("a directory of groups"),
+        };
+        world
+            .session
+            .desktop_mut()
+            .place_units_under(atomos_compositor::desktop::Placing {
+                processes: places.processes.path().to_owned(),
+                groups: places.groups.path().to_owned(),
+            });
+        places
+    }
+
+    /// The group of `unit`, in the apps' slice of the person's manager,
+    /// made, with its `cgroup.kill` where `killable`; the file, written by
+    /// nobody yet.
+    fn group(&self, unit: &str, killable: bool) -> PathBuf {
+        let group = self
+            .groups
+            .path()
+            .join(unit_group(unit).trim_start_matches('/'));
+        std::fs::create_dir_all(&group).expect("the unit's group");
+        let kill = group.join("cgroup.kill");
+        if killable {
+            std::fs::write(&kill, "").expect("its file");
+        }
+        kill
+    }
+
+    /// The process `child` placed in `unit`, as the kernel says it is.
+    fn place(&self, child: &std::process::Child, unit: &str) {
+        atomos_testkit::peers::placed(self.processes.path(), child.id(), &unit_group(unit));
+    }
+}
+
+/// The control group of `unit`, in the apps' slice of the person's
+/// manager -- the test's own user's, as the session's.
+fn unit_group(unit: &str) -> String {
+    atomos_peer::group_of(
+        atomos_testkit::peers::own_uid(),
+        &atomos_peer::UserUnit {
+            slice: atomos_peer::unit::APP_SLICE,
+            name: unit,
+        },
+    )
+}
+
+/// What a group's `cgroup.kill` holds: `1` once killed, nothing before.
+fn written(kill: &Path) -> String {
+    std::fs::read_to_string(kill).expect("the group's file")
+}
+
+/// What an application's window says it is.
+#[derive(Clone, Copy)]
+enum WindowSays<'a> {
+    /// An app ID.
+    AppId(&'a str),
+    /// A title alone, as a program started in a terminal may say.
+    Title(&'a str),
+}
+
+/// An application whose process is `process`, connected on a socket pair
+/// of the test's own, its window 100 x 80 and white, saying what `says` says,
+/// left silent.
+fn application_of(world: &mut World, process: OwnedFd, says: WindowSays<'_>) -> Guest {
+    let (near, far) = UnixStream::pair().expect("a socket pair");
+    world.session.accept(Accepted::Client {
+        stream: far,
+        process: Some(process),
+    });
+    let mut app = world.guest_on(near);
+    world.as_guest(&mut app, |world| {
+        let _seat = world.seat();
+        let window = world.window();
+        match says {
+            WindowSays::AppId(app_id) => window.toplevel.set_app_id(common::wire(app_id)),
+            WindowSays::Title(title) => window.toplevel.set_title(common::wire(title)),
+        }
+        world.show(&window.surface, 100, 80, WHITE);
+    });
+    app.told.silent = true;
+    app
+}
+
+/// The close dialog shown over `app`'s window: the dialog's component
+/// connected, a key pressed to the app and its ping unanswered to the
+/// bound. The component, its window, its `atomos_desktop_shell_v1`, and the
+/// number of the app's window.
+fn unanswered(
+    world: &mut World,
+    app: &mut Guest,
+) -> (
+    Guest,
+    Window,
+    atomos_desktop_shell_v1::AtomosDesktopShellV1,
+    u32,
+) {
+    let (mut dialog, dialog_window, shell) = close_dialog(world);
+    let number = world
+        .session
+        .desktop()
+        .active_window()
+        .expect("the application's window active")
+        .number
+        .0;
+    let (_serial, due) = world.as_guest(app, pressed);
+    reached(world, due);
+    let told = told_shell(world, &mut dialog);
+    assert!(told.contains(&format!("close dialog {number}")), "{told:?}");
+    let _said = world.session.take_said();
+    (dialog, dialog_window, shell, number)
+}
+
+/// The window numbered `number` gone with its connection, and the close
+/// dialog with it.
+fn gone_with_its_connection(world: &mut World, dialog: &mut Guest, app: &mut Guest, number: u32) {
+    let told = told_shell(world, dialog);
+    assert!(
+        told.contains(&format!("closed {number}")) && told.contains(&"close dialog 0".to_owned()),
+        "{told:?}"
+    );
+    world.as_guest(app, |world| {
+        world.until(|told| told.ended, "the connection closed");
+    });
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .all(|held| held.number.0 != number)
+        },
+        "the window gone",
+    );
+}
+
+/// Force Quit chosen for the window numbered `number` of `app`, shown
+/// with the close dialog `dialog` and its `shell`: its window gone with
+/// its connection; the line the session said.
+fn force_quit(
+    world: &mut World,
+    (dialog, shell): (&mut Guest, &atomos_desktop_shell_v1::AtomosDesktopShellV1),
+    app: &mut Guest,
+    number: u32,
+) -> Vec<(Priority, &'static str, String)> {
+    shell.force_quit_window(number);
+    gone_with_its_connection(world, dialog, app, number);
+    liveness_said(world)
 }
 
 /// A window's title that would break a journal line said as it came: a line
@@ -440,34 +600,33 @@ const BREAKING_TITLE: &str = "Notes\n\x1b[2J\u{202e}";
 /// Oracle: specification (the window named by its client's empty claim and
 /// its title, quoted, in each line).
 #[test]
-fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names() {
+fn the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_is_no_app_s() {
+    const TEST: &str =
+        "the_person_waits_for_an_application_or_ends_its_process_alone_where_its_unit_is_no_app_s";
     if held_still() {
         return;
     }
     // State transitions of the close dialog's choices (atomos-desktop-shell-v1.xml:
     // wait_for_window, force_quit_window): Wait hides the dialog and asks
-    // again; Force Quit sends SIGKILL through the pidfd the kernel named
-    // at the connection, and closes the connection. A number not the
-    // dialog's, or a choice from another component, ends nothing.
+    // again; Force Quit ends the app. A number not the dialog's, or a
+    // choice from another component, ends nothing. Its process runs in a
+    // unit of the person's manager named as no app's (systemd's "XDG Unit
+    // Naming Convention for Apps"): Force Quit sends its process alone
+    // SIGKILL through the pidfd the kernel named at the connection, and
+    // closes the connection; its unit's group is not killed -- the breaker
+    // of the whole unit's end, the same group judged by the same reading.
     let mut world = World::new(60_000);
-    let (mut process, pidfd) = a_process(
-        "the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names",
+    let places = Places::of(&mut world);
+    let named = "atomos-liveness.scope";
+    let kill = places.group(named, true);
+    let (mut process, pidfd) = a_process(TEST);
+    places.place(&process, named);
+    let mut app = application_of(
+        &mut world,
+        Arc::into_inner(pidfd).expect("the one pidfd"),
+        WindowSays::Title(BREAKING_TITLE),
     );
-    let (near, far) = UnixStream::pair().expect("a socket pair");
-    world.session.accept(Accepted::Client {
-        stream: far,
-        process: Some(Arc::into_inner(pidfd).expect("the one pidfd")),
-    });
-    let mut app = world.guest_on(near);
-    let _window = world.as_guest(&mut app, |world| application_titled(world, BREAKING_TITLE));
-    app.told.silent = true;
-    let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
-    let number = active_number(&world);
-    let (_serial, due) = world.as_guest(&mut app, pressed);
-    reached(&mut world, due);
-    let told = told_shell(&mut world, &mut dialog);
-    assert!(told.contains(&format!("close dialog {number}")), "{told:?}");
-    let _said = world.session.take_said();
+    let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
     // A number other than the dialog's is ignored.
     shell.wait_for_window(number + 1);
     shell.force_quit_window(number + 1);
@@ -514,39 +673,221 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         process.try_wait().expect("its state").is_none(),
         "the process ended"
     );
-    // Force Quit: SIGKILL through its pidfd, and the connection closed --
-    // its window gone with it, and the dialog with the window.
-    shell.force_quit_window(number);
-    let told = told_shell(&mut world, &mut dialog);
-    assert!(
-        told.contains(&format!("closed {number}")) && told.contains(&"close dialog 0".to_owned()),
-        "{told:?}"
-    );
+    // Force Quit: SIGKILL through its pidfd to its process alone, and the
+    // connection closed -- its window gone with it, and the dialog with
+    // the window.
     assert_eq!(
-        liveness_said(&mut world),
+        force_quit(&mut world, (&mut dialog, &shell), &mut app, number),
         [(
             Priority::Notice,
             COMPOSITOR_CLIENT_ENDED.name,
             format!(
                 "the person ended claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
-                 (window {number}): SIGKILL sent through the pidfd of its process, and its \
+                 (window {number}): its process alone, \
+                 as its unit app.slice/{named} is no app's own: SIGKILL sent through the pidfd \
+                 of its process, and its connection closed"
+            )
+        )]
+    );
+    assert!(killed(&mut process), "not ended by SIGKILL");
+    assert_eq!(written(&kill), "");
+}
+
+#[test]
+fn force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it() {
+    const TEST: &str = "force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it";
+    if held_still() {
+        return;
+    }
+    // Requirement: Force Quit ends the app's whole unit, in one write to
+    // its group's `cgroup.kill`, read from the control group the kernel
+    // names for the client's process, never from what the client says:
+    // its window says it is another app, whose unit beside it is not
+    // touched. Technique: the client's process placed in an app's unit by
+    // its `cgroup` file, the other app's group beside it. Oracle: the
+    // groups' files -- the kernel kills a group so written, every process
+    // of it and of the groups below it (cgroups(7); a thousand, flooded,
+    // measurement 0423; the desktop's QEMU test) -- and the client's
+    // process ended by `SIGKILL`.
+    let mut world = World::new(60_000);
+    let places = Places::of(&mut world);
+    let own = "app-de.ts13.atomos.Storm-4c1d.scope";
+    let beside = "app-de.ts13.atomos.Neighbour.service";
+    let [kill, neighbours] = [own, beside].map(|unit| places.group(unit, true));
+    let (mut process, pidfd) = a_process(TEST);
+    places.place(&process, own);
+    let mut app = application_of(
+        &mut world,
+        Arc::into_inner(pidfd).expect("the one pidfd"),
+        WindowSays::AppId("de.ts13.atomos.Neighbour"),
+    );
+    let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
+    assert_eq!(
+        force_quit(&mut world, (&mut dialog, &shell), &mut app, number),
+        [(
+            Priority::Notice,
+            COMPOSITOR_CLIENT_ENDED.name,
+            format!(
+                "the person ended claimed=\"de.ts13.atomos.Neighbour\" \
+                 (window {number}): its app's unit \
+                 {own} killed whole through its control group; SIGKILL sent through the pidfd \
+                 of its process, and its connection closed"
+            )
+        )]
+    );
+    assert_eq!(written(&kill), "1");
+    assert!(killed(&mut process), "not ended by SIGKILL");
+    // Nothing beside it: the app it said it is.
+    assert_eq!(written(&neighbours), "");
+}
+
+#[test]
+fn force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_an_error() {
+    const TEST: &str =
+        "force_quit_of_an_app_whose_group_cannot_be_killed_ends_its_process_and_says_an_error";
+    if held_still() {
+        return;
+    }
+    // Breaker of the whole unit's end: its group's `cgroup.kill` is not
+    // there to write -- a hierarchy not bound into the compositor's
+    // namespace, the person's manager started anew under it. Requirement:
+    // its process still ends, alone, and the journal says, as an error,
+    // that the unit could not be killed. Oracle: the group's file, never
+    // made, and the process ended by `SIGKILL`.
+    let mut world = World::new(60_000);
+    let places = Places::of(&mut world);
+    let own = "app-de.ts13.atomos.Storm.service";
+    let kill = places.group(own, false);
+    let (mut process, pidfd) = a_process(TEST);
+    places.place(&process, own);
+    let mut app = application_of(
+        &mut world,
+        Arc::into_inner(pidfd).expect("the one pidfd"),
+        WindowSays::AppId("de.ts13.atomos.Storm"),
+    );
+    let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
+    let said = force_quit(&mut world, (&mut dialog, &shell), &mut app, number);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Error, COMPOSITOR_CLIENT_ENDED.name)
+    );
+    assert!(
+        said[0].2.starts_with(&format!(
+            "the person ended claimed=\"de.ts13.atomos.Storm\" \
+             (window {number}): its app's unit {own} \
+             could not be killed through its control group: "
+        )) && said[0].2.ends_with(
+            "; its process alone: SIGKILL sent through the pidfd of its process, and its \
+             connection closed"
+        ),
+        "{said:?}"
+    );
+    assert!(killed(&mut process), "not ended by SIGKILL");
+    assert!(!kill.exists());
+}
+
+#[test]
+fn force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_and_ended() {
+    const TEST: &str =
+        "force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_and_ended";
+    if held_still() {
+        return;
+    }
+    // Requirement: an app whose process connected, handed its connection
+    // to a process it forked and ended (mutter#1822) is still ended whole:
+    // the unit it ran in is read once, as it connected, and its run is
+    // killed at Force Quit, though no process of the connection's is left
+    // to read. Technique: the client's process placed in an app's unit,
+    // ended once connected, its connection held on -- by the test, as by
+    // a forked child. Oracle: the group's `cgroup.kill` written, and the
+    // signal said to find its process ended already.
+    let mut world = World::new(60_000);
+    let places = Places::of(&mut world);
+    let own = "app-de.ts13.atomos.Forking.service";
+    let kill = places.group(own, true);
+    let (mut process, pidfd) = a_process(TEST);
+    places.place(&process, own);
+    let mut app = application_of(
+        &mut world,
+        Arc::into_inner(pidfd).expect("the one pidfd"),
+        WindowSays::AppId("de.ts13.atomos.Forking"),
+    );
+    // The process that connected ends; its connection lives on.
+    drop(process.stdin.take());
+    assert!(
+        atomos_testkit::run::ended(&process, Timeout::Answer).expect("waited")
+            && process.wait().expect("its status").success(),
+        "the connecting process did not end by itself"
+    );
+    let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
+    assert_eq!(
+        force_quit(&mut world, (&mut dialog, &shell), &mut app, number),
+        [(
+            Priority::Notice,
+            COMPOSITOR_CLIENT_ENDED.name,
+            format!(
+                "the person ended claimed=\"de.ts13.atomos.Forking\" \
+                 (window {number}): its app's unit {own} \
+                 killed whole through its control group; its process had ended already, and its \
                  connection closed"
             )
         )]
     );
-    assert!(killed(process), "not ended by SIGKILL");
-    world.as_guest(&mut app, |world| {
-        world.until(|told| told.ended, "the connection closed");
-    });
-    world.until_session(
-        |session| {
-            session
-                .desktop()
-                .windows()
-                .iter()
-                .all(|held| held.number.0 != number)
-        },
-        "the window gone",
+    assert_eq!(written(&kill), "1");
+}
+
+#[test]
+fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
+    const TEST: &str = "a_program_of_a_terminal_ends_alone_and_its_shell_stays";
+    if held_still() {
+        return;
+    }
+    // Requirement: a program started from a terminal runs in its shell's
+    // unit, which other programs share: Force Quit ends the program's
+    // process alone, and the shell and its unit run on. Technique: the
+    // program and its shell placed in a unit named as the Console's host
+    // names a shell's (`atomos_peer::unit::TERMINAL_PREFIX`). Oracle: the
+    // program ended by `SIGKILL`, the shell running, and the unit's
+    // `cgroup.kill` unwritten.
+    let mut world = World::new(60_000);
+    let places = Places::of(&mut world);
+    let named = format!("{}{:032x}.service", atomos_peer::unit::TERMINAL_PREFIX, 7);
+    let kill = places.group(&named, true);
+    let (mut shell_process, _shells) = a_process(TEST);
+    let (mut program, pidfd) = a_process(TEST);
+    places.place(&shell_process, &named);
+    places.place(&program, &named);
+    let mut app = application_of(
+        &mut world,
+        Arc::into_inner(pidfd).expect("the one pidfd"),
+        WindowSays::Title("vim"),
+    );
+    let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
+    assert_eq!(
+        force_quit(&mut world, (&mut dialog, &shell), &mut app, number),
+        [(
+            Priority::Notice,
+            COMPOSITOR_CLIENT_ENDED.name,
+            format!(
+                "the person ended claimed=\"\" titled \"vim\" \
+                 (window {number}): its process alone, as its unit \
+                 {named} is a terminal's shell, which other programs share: SIGKILL sent through \
+                 the pidfd of its process, and its connection closed"
+            )
+        )]
+    );
+    assert!(killed(&mut program), "not ended by SIGKILL");
+    // Its shell runs on, and its unit is not killed.
+    assert!(
+        shell_process.try_wait().expect("its state").is_none(),
+        "the shell ended"
+    );
+    assert_eq!(written(&kill), "");
+    drop(shell_process.stdin.take());
+    assert!(
+        atomos_testkit::run::ended(&shell_process, Timeout::Answer).expect("waited"),
+        "the shell did not end with its input"
     );
 }
 
@@ -598,7 +939,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
     let test = "a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd";
     let mut world = World::new(60_000);
     let _window = application(&mut world);
-    let (overview_process, pidfd) = a_process(test);
+    let (mut overview_process, pidfd) = a_process(test);
     let mut overview = silent_component(&mut world, ShellRole::Overview, Some(pidfd));
     world.tap(KEY_LEFTMETA);
     world.as_guest(&mut overview, |world| {
@@ -626,7 +967,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
                 .to_owned()
         )]
     );
-    assert!(killed(overview_process), "not ended by SIGKILL");
+    assert!(killed(&mut overview_process), "not ended by SIGKILL");
     world.as_guest(&mut overview, |world| {
         world.until(|told| told.ended, "the connection closed");
     });
@@ -655,8 +996,8 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         [(
             Priority::Warning,
             COMPOSITOR_SHELL_PART_ENDED.name,
-            "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
-             closed; its process had ended already"
+            "the desktop shell's panel did not answer a ping within 5000 ms: its process had ended \
+             already, and its connection closed"
                 .to_owned()
         )]
     );
@@ -682,8 +1023,8 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         [(
             Priority::Warning,
             COMPOSITOR_SHELL_PART_ENDED.name,
-            "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
-             closed; no process was named for it, so none is signalled"
+            "the desktop shell's panel did not answer a ping within 5000 ms: no process was named \
+             for it, so none is signalled, and its connection closed"
                 .to_owned()
         )]
     );
@@ -746,7 +1087,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
         "a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_answer";
     let mut world = World::new(60_000);
     let _window = application(&mut world);
-    let (overview_process, pidfd) = a_process(test);
+    let (mut overview_process, pidfd) = a_process(test);
     let mut overview = hidden_component(&mut world, ShellRole::Overview, Some(pidfd));
     world.tap(KEY_LEFTMETA);
     assert!(world.session.desktop().is_overview_shown());
@@ -762,14 +1103,14 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
                 .to_owned()
         )]
     );
-    assert!(killed(overview_process), "not ended by SIGKILL");
+    assert!(killed(&mut overview_process), "not ended by SIGKILL");
     world.as_guest(&mut overview, |world| {
         world.until(|told| told.ended, "the connection closed");
     });
     world.tap(KEY_LEFTMETA);
     // The close dialog's component, hidden until told, asked as it is told
     // the window of an application that does not answer.
-    let (dialog_process, pidfd) = a_process(test);
+    let (mut dialog_process, pidfd) = a_process(test);
     let mut dialog = hidden_component(&mut world, ShellRole::CloseDialog, Some(pidfd));
     world.told.silent = true;
     let (_serial, due) = pressed(&mut world);
@@ -788,7 +1129,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
                 .to_owned()
         )]
     );
-    assert!(killed(dialog_process), "not ended by SIGKILL");
+    assert!(killed(&mut dialog_process), "not ended by SIGKILL");
     world.as_guest(&mut dialog, |world| {
         world.until(|told| told.ended, "the connection closed");
     });
@@ -872,8 +1213,9 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
     assert_eq!(said[0].1, COMPOSITOR_CLIENT_NOT_RESPONDING.name);
     assert_eq!(
         said[0].2,
-        "claimed=\"org.example.Kiosk\" (window 1) did not answer a ping within 5000 ms; a \
-         kiosk shows its program as it is",
+        "claimed=\"org.example.Kiosk\" (window 1) did not answer a ping within 5000 ms; \
+         a kiosk shows its \
+         program as it is",
     );
     assert_eq!(kiosk.session.desktop().close_dialog_window(), None);
     let (x, y) = location(&kiosk, &window).expect("placed");

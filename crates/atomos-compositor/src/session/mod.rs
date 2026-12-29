@@ -1160,12 +1160,19 @@ impl<S: Screen> Session<S> {
     }
 
     /// What a socket brought, a client served with the access `access`
-    /// makes, and the process the kernel named as it connected: what the
-    /// person's Force Quit ends (`desktop::liveness`).
+    /// makes, the process the kernel named as it connected, and where that
+    /// process runs, read once now: what the person's Force Quit ends
+    /// (`desktop::liveness`, `desktop::termination`).
     fn accept_as(&mut self, accepted: Accepted, access: impl FnOnce() -> ClientAccess) {
         match accepted {
             Accepted::Client { stream, process } => {
-                self.serve(stream, access().with_process(process.map(Arc::new)));
+                let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
+                self.serve(
+                    stream,
+                    access()
+                        .with_process(process.map(Arc::new))
+                        .with_placed(placed),
+                );
             }
             Accepted::Resumed(said)
             | Accepted::Shut(said)
@@ -1241,7 +1248,12 @@ impl<S: Screen> Session<S> {
         let connected_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
         // A client of the public socket, as every client of the kiosk's
         // is; what the display holds of it says once it left.
-        let access = Arc::new(ClientAccess::public().with_process(process.map(Arc::new)));
+        let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
+        let access = Arc::new(
+            ClientAccess::public()
+                .with_process(process.map(Arc::new))
+                .with_placed(placed),
+        );
         match self.clients.insert(
             &mut self.display.handle(),
             stream,
