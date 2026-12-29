@@ -239,7 +239,7 @@ pub(crate) fn lay(
             ));
             made.push((
                 laid::taken(root, pin).map_err(laid::Unlaid::from)?,
-                pin.step_key,
+                pin.step_address,
             ));
             continue;
         };
@@ -266,7 +266,7 @@ pub(crate) fn lay(
         .map(|(pin, (made, key))| Made {
             pin,
             made,
-            step_key: *key,
+            step_address: *key,
         })
         .collect();
     laid::lay(root, &laying)?;
@@ -341,7 +341,7 @@ pub(crate) fn pin(
         .map(|(pin, made)| Made {
             pin,
             made,
-            step_key: pin.step_key,
+            step_address: pin.step_address,
         })
         .collect();
     laid::lay(root, &laying)?;
@@ -354,7 +354,7 @@ pub(crate) fn pin(
             "pinned {} {} under {}: {} paths",
             pin.component,
             pin.version,
-            hex::encode(pin.step_key),
+            hex::encode(pin.step_address),
             pin.entries.len()
         ));
     }
@@ -750,7 +750,7 @@ mod tests {
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let [zfs, own] = &pins;
         assert_eq!(
-            (zfs.component.as_str(), zfs.version.as_str(), zfs.step_key),
+            (zfs.component.as_str(), zfs.version.as_str(), zfs.step_address),
             ("openzfs", atomos_modules::zfs::VERSION, KEY),
             "the pin names the step key its result was made under"
         );
@@ -930,7 +930,7 @@ mod tests {
             &output,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(read_pin(&workspace).step_key, PINNED);
+        assert_eq!(read_pin(&workspace).step_address, PINNED);
 
         // The pin's bytes are in the store under the pin's key: a recipe
         // that cannot build is served them, and they are laid.
