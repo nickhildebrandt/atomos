@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations and settings, on GTK 4 and libadwaita"
+description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -24,6 +24,12 @@ name = "kit"
 [[test]]
 harness = false
 name = "help"
+
+# What an app copies as a secret, and a password entry's copy and cut, on
+# its own display.
+[[test]]
+harness = false
+name = "clipboard"
 
 # The operations indicator, with the work an app runs, on its own display.
 [[test]]
@@ -122,6 +128,10 @@ atomos-syscall-process = { workspace = true }
 atomos-textdomain = { workspace = true }
 # The version and commit the about dialog shows (decision 0068).
 atomos-version = { workspace = true }
+# The mark of a copied secret, the one constant the compositor reads it
+# by (decision 0303, item 7); no client or server side of the protocols,
+# but `wayland-backend` (and `wayland-sys` under it) comes with it.
+atomos-wayland-protocols = { workspace = true }
 # The channel a worker sends what it finds to the main thread through
 # (the worker module, decision 0104, amended 2026-12-22).
 futures-channel = { workspace = true }

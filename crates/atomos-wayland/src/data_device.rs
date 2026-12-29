@@ -727,7 +727,7 @@ where
     ) {
         match request {
             wl_data_source::Request::Offer { mime_type } => {
-                let marks = mime_type.as_str() == selection::SECRET_MARK;
+                let marks = mime_type.as_str() == atomos_wayland_protocols::selection::SECRET_MARK;
                 let seat = {
                     let mut held = locked(&data.inner);
                     let _kept = held

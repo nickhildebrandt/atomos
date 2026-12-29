@@ -1846,7 +1846,7 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | D-20261224-1434-10; M7.81 | in force | maintainability.analysability | major | test: state-transition, boundary, scenario |
+  | D-20261224-1434-10; M7.81; M22.446 | in force | maintainability.analysability | major | test: state-transition, boundary, scenario |
 - **R16.5** [A] *(the owner, 2026-12-24, D-20261224-1434-10; roadmap
   M7.81)* When an app's main loop has not returned for 250 ms after the
   kit marked work of it -- input reaching a window, a frame's drawing, a
@@ -3187,16 +3187,32 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `x-kde-passwordManagerHint`, or its client set it from a field
   `TextState::is_sensitive` names -- is never offered to it. Every
   atomos program that copies a secret from anything but such a field
-  offers `x-kde-passwordManagerHint` with the value `secret`.
-
-  | Source | Status | Quality | Level | Verified by |
-  | --- | --- | --- | --- | --- |
-  | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection | *Amended
+  offers `x-kde-passwordManagerHint` with the value `secret`. *Amended
+  2026-12-26 (the owner's clip-1, D-20261226-2101; decision 0303's
+  amendment of that day):* an atomos program marks each copy of a
+  secret it makes, from a field too, through the kit's one place
+  (`atomos_desktop_kit::clipboard`: `copy_secret`, and `guard` on every
+  password entry's Copy and Cut). The mark is the type's presence: the
+  value `secret` is offered within the program alone, since GTK serves
+  another program none of a type's bytes without a `/`, and no reader
+  needs it. *Amended 2026-12-27 (clip-1 answered again,
+  D-20261227-1526-43; decision 0303's amendment of that day):* the
+  desktop's own browser marks the passwords it copies the same way and
+  offers a password field's selection to the primary selection never;
+  today's Chromium marks nothing on Linux and is named as such, with no
+  work-around, until that browser stands (D-20261227-1526-16). The
+  system clears a copied secret after two minutes, once for every
+  program, and no program keeps a timer of its own (D-20261227-2253-3;
+  built by `03-secretselectionend`). *Amended
   2026-12-27 (the coordinator's ruling):* the clipboard history's surfaces
   are excluded from every capture as the trusted surfaces are -- screen
   sharing and pictures never show what somebody copied --, by a question
   of its own asked of each role (`ShellRole::is_left_out_of_captures`);
   the history is no trusted surface otherwise.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection |
 - **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI

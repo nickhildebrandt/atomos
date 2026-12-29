@@ -313,7 +313,7 @@ where
     ) {
         match request {
             zwp_primary_selection_source_v1::Request::Offer { mime_type } => {
-                let marks = mime_type.as_str() == selection::SECRET_MARK;
+                let marks = mime_type.as_str() == atomos_wayland_protocols::selection::SECRET_MARK;
                 let seat = {
                     let mut held = locked(&data.inner);
                     let _kept = held.offer(state.retained(), client, handle, mime_type);
