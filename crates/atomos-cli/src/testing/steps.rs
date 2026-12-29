@@ -690,7 +690,7 @@ impl Booted<'_> {
     fn broken(&mut self, id: &str, speaker: Speaker) -> Result<Broken, Error> {
         let Lines { image, prober, .. } = self.machines.lines();
         let prober = prober.filter(|_| speaker == Speaker::Prober);
-        breaking::broken_and_mended(image, prober, id)
+        breaking::broken_and_mended(image, prober.map(|prober| (prober, None)), id)
     }
 }
 
@@ -1362,13 +1362,13 @@ mod tests {
         let mut image = Scripted::saying(&["TESTD ok tests:t/1 [o]\n"]);
         let line = super::asked_of(&mut image, None, "tests:t/1").expect("answered");
         assert_eq!(line, "TESTD ok tests:t/1 [o]");
-        assert_eq!(image.told, ["ask tests:t/1"]);
+        assert_eq!(image.done, ["ask tests:t/1"]);
         let elsewhere = "TESTD elsewhere tests:t/2 [o]\tasked from a network\n";
         let mut image = Scripted::saying(&[elsewhere]);
         let mut prober = Scripted::saying(&["TESTD probed failed tests:t/2 [o]\tclosed\n"]);
         let line = super::asked_of(&mut image, Some(&mut prober), "tests:t/2").expect("answered");
         assert_eq!(line, "TESTD probed failed tests:t/2 [o]\tclosed");
-        assert_eq!(prober.told, ["ask tests:t/2"]);
+        assert_eq!(prober.done, ["ask tests:t/2"]);
         let mut image = Scripted::saying(&[elsewhere]);
         let line = super::asked_of(&mut image, None, "tests:t/2").expect("answered");
         assert!(line.starts_with("TESTD elsewhere"), "{line}");
@@ -1384,7 +1384,7 @@ mod tests {
         use crate::testing::disturbing::tests::Scripted;
         let mut image = Scripted::saying(&["TESTD marked\n"]);
         super::marked_by(&mut image).expect("marked");
-        assert_eq!(image.told, ["mark"]);
+        assert_eq!(image.done, ["mark"]);
         let mut image = Scripted::saying(&["TESTD marked\tno journal\n"]);
         let refused = super::marked_by(&mut image).expect_err("not marked");
         let refused = atomos_error::said(refused.as_ref());
@@ -1394,7 +1394,7 @@ mod tests {
             super::restarted_by(&mut image, "readings.service").expect("restarted"),
             Done::Acted { settled: false }
         );
-        assert_eq!(image.told, ["restart readings.service"]);
+        assert_eq!(image.done, ["restart readings.service"]);
         let mut image = Scripted::saying(&["TESTD restarted readings.service\tno such unit\n"]);
         assert_eq!(
             super::restarted_by(&mut image, "readings.service").expect("said"),
@@ -1652,6 +1652,13 @@ mod tests {
                 .map(str::to_owned)
                 .ok_or_else(|| anyhow!("{line}: not answered"))
         }
+
+        fn now(&self) -> std::time::Instant {
+            std::time::Instant::now()
+        }
+
+        /// The disk answers at once: a pause leaves it no while.
+        fn pause(&mut self, _: Duration) {}
     }
 
     impl Pair for Disk {
