@@ -221,9 +221,9 @@ const LIST: &str = include_str!("../data/list.yaml");
 const COMPONENT_LISTS: [(&str, &str); 1] =
     [("ffmpeg", include_str!("../data/components/ffmpeg.yaml"))];
 
-/// How many libraries the programs of atomos's that ship need of which
-/// the list's sources provide, but no recipe of the line ships yet -- a
-/// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
+/// How many libraries the programs of atomos's that ship need that no
+/// recipe of the line ships yet -- a plan's, or one a replacement still to
+/// stand takes away ([`RecipeList::unbuilt`]) --, counted once
 /// across the programs the effect stage builds (rule C-RECIPES-1). The
 /// number may only fall (roadmap M24.8, the coordinator's ruling of
 /// 2026-12-27): the effect stage fails where the programs need more, and
