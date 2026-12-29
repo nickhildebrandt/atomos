@@ -51,6 +51,10 @@ harness = false
 name = "greeter"
 
 [dependencies]
+# An app's ID, the one type that tells an app (decision 0239): a window's,
+# the focused app's and an ended app's, read of its unit's name; and each
+# program the clipboard's history keeps nothing of, in its tests.
+atomos-app-id = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;

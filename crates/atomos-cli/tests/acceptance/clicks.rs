@@ -144,7 +144,7 @@ fn heard_by(
     identifier: &str,
     opening: &str,
 ) {
-    let unit = atomos_peer::unit::app_unit(identifier);
+    let unit = atomos_app_id::app_unit(identifier);
     // Every app stopped, so that the app is alone on the screen; opened
     // with libwayland's record of what it hears, and waited for until its
     // window's first configure is acknowledged, then pointed at.

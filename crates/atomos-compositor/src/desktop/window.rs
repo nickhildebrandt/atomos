@@ -19,7 +19,7 @@
 //! version 2); a full-screen one the output, above the top bar. The work
 //! area is the output less the top bar.
 
-use atomos_peer::unit::AppId;
+use atomos_app_id::AppId;
 use atomos_wayland::access;
 use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
