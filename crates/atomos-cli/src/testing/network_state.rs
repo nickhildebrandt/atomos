@@ -118,6 +118,7 @@ mod tests {
     use std::time::Duration;
 
     use anyhow::{Error, bail};
+    use atomos_monotonic::{Clock, Moved};
 
     use super::super::qemu::Asked;
     use super::super::telling::Counting;
@@ -128,6 +129,9 @@ mod tests {
     struct Line {
         told: Vec<String>,
         answers: bool,
+        /// Its time: asking the prober's state leaves the machine no
+        /// while, so nothing moves it.
+        clock: Moved,
     }
 
     impl Asked for Line {
@@ -164,6 +168,10 @@ mod tests {
             assert!(!answered("TESTD network tracked 3 131072"));
             Ok("TESTD network done".to_owned())
         }
+
+        fn clock(&self) -> &dyn Clock {
+            &self.clock
+        }
     }
 
     #[test]
@@ -180,6 +188,7 @@ mod tests {
         let mut image = Line {
             told: Vec::new(),
             answers: true,
+            clock: Moved::new(),
         };
         let mut console = String::from(
             "TESTD probed ok firewall:routes/private->dmz [firewall.routes.from:53]\t\
@@ -209,6 +218,7 @@ mod tests {
         let mut image = Line {
             told: Vec::new(),
             answers: false,
+            clock: Moved::new(),
         };
         let first = "TESTD probed failed firewall:routes/voice->dmz [firewall.routes.from:54]\t\
                      no\tfrom=voice\ttook=2030\n";
