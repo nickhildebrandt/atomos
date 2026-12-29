@@ -32,9 +32,12 @@ fn exercise(data: &[u8]) {
         return;
     };
     let inclusive = match first % 3 {
-        0 => Inclusive::default(),
-        1 => Inclusive::parsed("#default"),
-        _ => Inclusive::parsed("p q"),
+        0 => Ok(Inclusive::default()),
+        1 => Inclusive::parsed("#default", &BOUNDS),
+        _ => Inclusive::parsed("p q", &BOUNDS),
+    };
+    let Ok(inclusive) = inclusive else {
+        return;
     };
     let whole = Subset {
         apex: None,
