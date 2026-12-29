@@ -297,11 +297,7 @@ fn shaped<T: for<'de> Deserialize<'de>>(
 /// longer: its end marked by an ellipsis within the bound.
 fn cut(mut text: String) -> String {
     if text.len() > LONGEST_TEXT {
-        let mut end = LONGEST_TEXT - ELLIPSIS.len_utf8();
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
+        text.truncate(text.floor_char_boundary(LONGEST_TEXT - ELLIPSIS.len_utf8()));
         text.push(ELLIPSIS);
     }
     text
@@ -420,8 +416,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, INTERFACE, LONGEST_TEXT, LONGEST_WAIT, MOST_NOTES, Note, NoteKind, Prompt,
-        PromptStyle, Refusal, Reply, Request, Step, Unreadable, read,
+        Asked, ELLIPSIS, INTERFACE, LONGEST_TEXT, LONGEST_WAIT, MOST_NOTES, Note, NoteKind, Prompt,
+        PromptStyle, Refusal, Reply, Request, Step, Unreadable, cut, read,
     };
     use crate::people::{LONGEST_ACCOUNT, MOST_PEOPLE, Person};
 
@@ -754,6 +750,30 @@ mod tests {
             let read = answered(Asked::Begin, json!({"step": {"notes": [{"kind": "error", "text": text}]}}));
             let carried = matches!(read, Ok(Reply::Step(Step { ref notes, .. })) if notes[0].text == text);
             prop_assert!(carried);
+        }
+
+        /// A text longer than the bound keeps the longest beginning of it
+        /// that is whole characters and leaves room for the ellipsis after
+        /// it; one within the bound is kept whole. Technique: property,
+        /// texts about as long as the bound ending in any characters.
+        /// Oracle: invariant.
+        #[test]
+        fn a_long_text_keeps_the_longest_whole_characters_before_its_ellipsis(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let text = format!("{}{tail}", "t".repeat(LONGEST_TEXT - short));
+            let made = cut(text.clone());
+            prop_assert!(made.len() <= LONGEST_TEXT);
+            if text.len() <= LONGEST_TEXT {
+                prop_assert_eq!(made, text);
+            } else {
+                let kept = made.strip_suffix(ELLIPSIS).expect("an ellipsis");
+                let room = LONGEST_TEXT - ELLIPSIS.len_utf8();
+                prop_assert!(text.starts_with(kept));
+                let next = text[kept.len()..].chars().next();
+                prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
+            }
         }
     }
 }

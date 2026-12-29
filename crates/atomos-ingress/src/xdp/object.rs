@@ -6,6 +6,10 @@
 //! generic definition of ELF and the kernel's own description of BPF
 //! objects (`Documentation/bpf/llvm_reloc.rst`).
 //!
+//! Its file header and its sections are read by the one reader of ELF,
+//! `atomos_elf::relocatable`; the rest -- symbols, relocations, the maps
+//! and the programs -- by what BPF's objects alone say, here.
+//!
 //! What the loader needs of it, and no more: each program -- an executable
 //! section, one function -- with its instructions and the map each of its
 //! map references names (`R_BPF_64_64` on a 64-bit immediate load); the
@@ -21,14 +25,8 @@
 
 use std::collections::BTreeMap;
 
-/// `ET_REL`: a relocatable file.
-const RELOCATABLE: u16 = 1;
 /// `EM_BPF`.
 const MACHINE_BPF: u16 = 247;
-/// The bytes of an ELF-64 file's header.
-const HEADER: usize = 64;
-/// The bytes of an ELF-64 section header.
-const SECTION_HEADER: usize = 64;
 /// The bytes of an ELF-64 symbol.
 const SYMBOL: usize = 24;
 /// The bytes of an ELF-64 relocation without an addend.
@@ -46,8 +44,6 @@ const PROGBITS: u32 = 1;
 const SYMTAB: u32 = 2;
 /// `SHT_STRTAB`.
 const STRTAB: u32 = 3;
-/// `SHT_NOBITS`: a section of no bytes in the file.
-const NOBITS: u32 = 8;
 /// `SHT_REL`.
 const REL: u32 = 9;
 /// `SHT_LLVM_ADDRSIG`: LLVM's list of the symbols whose address is taken,
@@ -70,11 +66,12 @@ const LICENCE: &str = "license";
 /// What is no object the loader can load.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// Not an ELF-64 relocatable file of little-endian BPF.
+    /// Not an ELF-64 relocatable file of little-endian BPF, or one whose
+    /// sections cannot be read, as the one reader of ELF says.
     #[error(
-        "the object is no little-endian ELF-64 relocatable file for BPF: its {0} says otherwise"
+        "the object is no little-endian ELF-64 relocatable file for BPF whose sections can be read"
     )]
-    Kind(&'static str),
+    Elf(#[source] atomos_elf::Error),
     /// A header, section, symbol or string past the file's end, or out of
     /// its own section.
     #[error("the object's {0} lies outside the file")]
@@ -252,7 +249,15 @@ fn string(table: &[u8], at: u32, what: &'static str) -> Result<String, Error> {
         } else {
             Error::Bounds(what)
         })?;
-    String::from_utf8(rest[..end].to_vec()).map_err(|_| Error::Name(what))
+    named(&rest[..end], what)
+}
+
+/// The name `name` as text: UTF-8, of [`NAME`] bytes at the most.
+fn named(name: &[u8], what: &'static str) -> Result<String, Error> {
+    if name.len() > NAME {
+        return Err(Error::Name(what));
+    }
+    String::from_utf8(name.to_vec()).map_err(|_| Error::Name(what))
 }
 
 /// A number of the file as a place in it.
@@ -260,77 +265,21 @@ fn place(number: u64, what: &'static str) -> Result<usize, Error> {
     usize::try_from(number).map_err(|_| Error::Bounds(what))
 }
 
-/// The section headers of `data`, each with its name and its bytes.
+/// The sections of `data`, each with its name and its bytes, as the one
+/// reader of ELF reads a relocatable object for BPF.
 fn sections(data: &[u8]) -> Result<Vec<Section<'_>>, Error> {
-    let header = data.get(..HEADER).ok_or(Error::Kind("length"))?;
-    if header[..4] != *b"\x7fELF" {
-        return Err(Error::Kind("magic number"));
-    }
-    if header[4] != 2 {
-        return Err(Error::Kind("class"));
-    }
-    if header[5] != 1 {
-        return Err(Error::Kind("byte order"));
-    }
-    if header[6] != 1 || u32_at(header, 20) != Some(1) {
-        return Err(Error::Kind("version"));
-    }
-    if u16_at(header, 16) != Some(RELOCATABLE) {
-        return Err(Error::Kind("type"));
-    }
-    if u16_at(header, 18) != Some(MACHINE_BPF) {
-        return Err(Error::Kind("machine"));
-    }
-    if u16_at(header, 58).map(usize::from) != Some(SECTION_HEADER) {
-        return Err(Error::Kind("section header size"));
-    }
-    let table = place(u64_at(header, 40).unwrap_or(0), "section headers")?;
-    let count = usize::from(u16_at(header, 60).unwrap_or(0));
-    let names = usize::from(u16_at(header, 62).unwrap_or(0));
-    let headers = table
-        .checked_add(
-            count
-                .checked_mul(SECTION_HEADER)
-                .ok_or(Error::Bounds("section headers"))?,
-        )
-        .and_then(|end| data.get(table..end))
-        .ok_or(Error::Bounds("section headers"))?;
-    let mut raw = Vec::with_capacity(count);
-    for each in headers.as_chunks::<SECTION_HEADER>().0 {
-        let kind = u32_at(each, 4).unwrap_or(0);
-        let offset = place(u64_at(each, 24).unwrap_or(0), "section")?;
-        let size = place(u64_at(each, 32).unwrap_or(0), "section")?;
-        let content = if kind == NULL || kind == NOBITS {
-            &[][..]
-        } else {
-            offset
-                .checked_add(size)
-                .and_then(|end| data.get(offset..end))
-                .ok_or(Error::Bounds("section"))?
-        };
-        raw.push((
-            u32_at(each, 0).unwrap_or(0),
-            kind,
-            u64_at(each, 8).unwrap_or(0),
-            u32_at(each, 40).unwrap_or(0),
-            u32_at(each, 44).unwrap_or(0),
-            content,
-        ));
-    }
-    let name_table = raw
-        .get(names)
-        .filter(|section| section.1 == STRTAB)
-        .ok_or(Error::Bounds("section names"))?
-        .5;
-    raw.into_iter()
-        .map(|(name, kind, flags, link, info, data)| {
+    atomos_elf::relocatable(data, MACHINE_BPF)
+        .map_err(Error::Elf)?
+        .into_iter()
+        .map(|section| {
             Ok(Section {
-                name: string(name_table, name, "section names")?,
-                kind,
-                flags,
-                link,
-                info,
-                data,
+                name: named(section.name, "section names")?,
+                kind: section.kind,
+                flags: section.flags,
+                link: section.link,
+                info: section.info,
+                // The reader read every section's bytes from the file.
+                data: section.bytes.unwrap_or_default(),
             })
         })
         .collect()
@@ -583,6 +532,7 @@ fn referenced(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use atomos_elf::Error as ElfError;
     use proptest::prelude::*;
 
     use super::{Error, MapDefinition, Program, Reference, Unresolved, read};
@@ -846,28 +796,58 @@ pub(crate) mod tests {
     fn what_is_no_bpf_relocatable_file_is_refused_by_what_it_is() {
         let good = Built::new().bytes();
         for (at, byte, said) in [
-            (0, b'x', "magic number"),
-            (4, 1, "class"),
-            (5, 2, "byte order"),
-            (6, 2, "version"),
-            (16, 2, "type"),
-            (58, 40, "section header size"),
+            (0, b'x', ElfError::NotElf),
+            (4, 1, ElfError::Not64Bit),
+            (5, 2, ElfError::BigEndian),
+            (6, 2, ElfError::NotCurrentVersion),
+            (20, 2, ElfError::NotCurrentVersion),
+            (16, 2, ElfError::NotRelocatable),
+            (58, 40, ElfError::SectionHeaderSize),
         ] {
             let mut bytes = good.clone();
             bytes[at] = byte;
-            assert_eq!(read(&bytes), Err(Error::Kind(said)), "{said}");
+            assert_eq!(read(&bytes), Err(Error::Elf(said)), "{said}");
         }
         let mut built = Built::new();
         built.machine = 62;
-        assert_eq!(read(&built.bytes()), Err(Error::Kind("machine")));
-        assert_eq!(read(&good[..63]), Err(Error::Kind("length")));
+        assert_eq!(
+            read(&built.bytes()),
+            Err(Error::Elf(ElfError::OtherMachine))
+        );
+        assert_eq!(read(&good[..63]), Err(Error::Elf(ElfError::HeaderCut)));
         assert_eq!(
             read(&good[..good.len() - 1]),
-            Err(Error::Bounds("section headers"))
+            Err(Error::Elf(ElfError::SectionsOutside))
         );
         let mut far = good.clone();
         far[40..48].copy_from_slice(&u64::MAX.to_le_bytes());
-        assert_eq!(read(&far), Err(Error::Bounds("section headers")));
+        assert_eq!(read(&far), Err(Error::Elf(ElfError::SectionsOutside)));
+        // A section's bytes past the file.
+        // The size of `license`, the fourth header from the end.
+        let mut past = good.clone();
+        let at = past.len() - 4 * 64 + 32;
+        past[at..at + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(read(&past), Err(Error::Elf(ElfError::SectionOutside)));
+    }
+
+    /// A section's name is held to what the kernel keeps of a name, as a
+    /// symbol's is: UTF-8, of 511 bytes at the most.
+    #[test]
+    fn a_section_s_name_is_held_to_what_the_kernel_keeps_of_a_name() {
+        let mut built = Built::new();
+        built.section(".text").0 = "t".repeat(511);
+        assert_eq!(read(&built.bytes()), read(&Built::new().bytes()));
+        let mut built = Built::new();
+        built.section(".text").0 = "t".repeat(512);
+        assert_eq!(read(&built.bytes()), Err(Error::Name("section names")));
+        let mut bytes = Built::new().bytes();
+        let at = bytes
+            .windows(6)
+            .position(|window| window == b"\0.text")
+            .expect("the name in the table of names")
+            + 1;
+        bytes[at] = 0xff;
+        assert_eq!(read(&bytes), Err(Error::Name("section names")));
     }
 
     #[test]
@@ -1059,13 +1039,18 @@ pub(crate) mod tests {
     #[test]
     fn each_refusal_says_what_the_object_is_not() {
         assert_eq!(
-            Error::Kind("machine").to_string(),
-            "the object is no little-endian ELF-64 relocatable file for BPF: its machine says \
-             otherwise"
+            Error::Elf(ElfError::OtherMachine).to_string(),
+            "the object is no little-endian ELF-64 relocatable file for BPF whose sections can be \
+             read"
         );
         assert_eq!(
-            Error::Bounds("section").to_string(),
-            "the object's section lies outside the file"
+            atomos_error::said(&Error::Elf(ElfError::OtherMachine)),
+            "the object is no little-endian ELF-64 relocatable file for BPF whose sections can be \
+             read: it is not for the machine asked for"
+        );
+        assert_eq!(
+            Error::Bounds("relocations").to_string(),
+            "the object's relocations lies outside the file"
         );
         assert_eq!(
             Error::Section(".BTF".to_owned()).to_string(),

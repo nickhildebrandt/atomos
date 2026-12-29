@@ -432,11 +432,10 @@ fn strongest(written: &str) -> Result<Integrity, Refusal> {
 /// writes a hash, read exactly: padded, and written back the same.
 fn decoded<const N: usize>(token: &str, encoded: &str) -> Result<[u8; N], Refusal> {
     let malformed = || Refusal::MalformedHash(token.to_owned());
-    let bytes = atomos_cryptography::base64::decode(encoded).map_err(|_| malformed())?;
-    if atomos_cryptography::base64::encode(&bytes) != encoded {
-        return Err(malformed());
-    }
-    bytes.try_into().map_err(|_| malformed())
+    atomos_cryptography::base64::decode_exact(encoded)
+        .map_err(|_| malformed())?
+        .try_into()
+        .map_err(|_| malformed())
 }
 
 #[cfg(test)]

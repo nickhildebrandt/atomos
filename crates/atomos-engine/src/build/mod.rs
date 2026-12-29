@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_config::expectations;
 use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_image::disk::OwnedSystem;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
@@ -130,7 +131,7 @@ pub struct Built {
     pub root: u64,
     /// The system image and its verity partition, for slot A of a disk and
     /// for the files beside the image (decision 0061).
-    pub system: System,
+    pub system: OwnedSystem,
     /// How large the file a machine boots is.
     pub bytes: u64,
     /// The cryptographic material the operator has to keep, which the caller
@@ -866,7 +867,7 @@ fn packed_and_signed(
     assembled: &mut Assembled,
     (ingredients, kernel, booting): (deliver::Ingredients, &deliver::Kernel, (String, Vec<u8>)),
     (delivery, at): (&Delivery<'_>, &At),
-) -> Result<(u64, System, Vec<u8>, u64), Error> {
+) -> Result<(u64, OwnedSystem, Vec<u8>, u64), Error> {
     let (watching, steps) = (delivery.progress, assembled.plan.len());
     let tree_bytes = assembled.rootfs.file_bytes();
     let packing = image_action(delivery.beside, steps, PACKED)?;
@@ -1002,7 +1003,7 @@ fn held(
         written.elapsed()
     );
     // The system for a slot is recorded beside them; the caller writes it.
-    files.extend(system.recorded());
+    files.extend(recorded(&system));
 
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
@@ -1045,51 +1046,20 @@ fn what_was_written(files: &[manifest::Output]) -> String {
         .join(", ")
 }
 
-/// The system a build made, for its slot (decision 0061): the packed root
-/// filesystem, padded to whole verity blocks, its verity partition, the
-/// version it is, and the boot loader that starts it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct System {
-    /// The system image.
-    pub image: Vec<u8>,
-    /// Its verity partition, and what it holds the image to.
-    pub verity: atomos_image::verity::Written,
-    /// The version: the moment of the build's inputs, to the minute
-    /// (Q-325, amended 2026-12-23), as its `os-release` and its UKI's
-    /// `.osrel` say it.
-    pub version: String,
-    /// systemd-boot, signed where the UKI is.
-    pub loader: Vec<u8>,
-}
-
-impl System {
-    /// The system image, its verity partition and its boot loader as the
-    /// record names them, files the caller writes beside the image (decision
-    /// 0061): the first two by their partition's type.
-    fn recorded(&self) -> [manifest::Output; 3] {
-        [
-            ("root", self.image.as_slice()),
-            ("root-verity", self.verity.partition.as_slice()),
-            ("loader", self.loader.as_slice()),
-        ]
-        .map(|(format, bytes)| manifest::Output {
-            format,
-            bytes: bytes.len() as u64,
-            sha256: manifest::digest(bytes),
-        })
-    }
-
-    /// The system as a disk's slot A carries it.
-    #[must_use]
-    pub fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
-        atomos_image::disk::System {
-            image: &self.image,
-            verity: &self.verity.partition,
-            held: self.verity.verity,
-            version: &self.version,
-            loader: &self.loader,
-        }
-    }
+/// The system image, its verity partition and its boot loader of `system`
+/// as the record names them, files the caller writes beside the image
+/// (decision 0061): the first two by their partition's type.
+fn recorded(system: &OwnedSystem) -> [manifest::Output; 3] {
+    [
+        ("root", system.image.as_slice()),
+        ("root-verity", system.verity.partition.as_slice()),
+        ("loader", system.loader.as_slice()),
+    ]
+    .map(|(format, bytes)| manifest::Output {
+        format,
+        bytes: bytes.len() as u64,
+        sha256: manifest::digest(bytes),
+    })
 }
 
 /// The root filesystem packed into the system image and held to its verity
@@ -1104,7 +1074,7 @@ fn packed(
     assembled: &mut Assembled,
     cache: &Cache,
     booting: (String, Vec<u8>),
-) -> Result<(u64, System), Error> {
+) -> Result<(u64, OwnedSystem), Error> {
     // Dated as the build stamped every program it ran (Q-277).
     let dated = atomos_config::debian::image_date(assembled.upstream.epoch());
     let tree = bootstrap::tree(&assembled.rootfs, dated)?;
@@ -1133,7 +1103,7 @@ fn bootable(
     config: &Config,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
-    system: &System,
+    system: &OwnedSystem,
 ) -> Result<Vec<u8>, Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
@@ -1172,7 +1142,7 @@ fn slotted(
     config: &Config,
     mut image: Vec<u8>,
     (version, loader): (String, Vec<u8>),
-) -> Result<System, Error> {
+) -> Result<OwnedSystem, Error> {
     use atomos_image::verity;
     image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
     let salt =
@@ -1180,7 +1150,7 @@ fn slotted(
     let verity = verity::write(&image, salt)?;
     atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
         .map_err(Error::Slot)?;
-    Ok(System {
+    Ok(OwnedSystem {
         image,
         verity,
         version,

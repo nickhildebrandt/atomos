@@ -51,6 +51,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::random::Seeded;
 use atomos_error::said;
 use atomos_statistics::{Level, Sample};
+use atomos_terminal_text::Foreign;
 use atomos_testd::wayland_log::{Frames, Message};
 
 /// What begins every line the subcommand says, so that the harness finds
@@ -480,7 +481,7 @@ impl Machine {
         } else {
             Err(format!(
                 "the graphical session of {person} is {}",
-                one_line(&ran.said)
+                quoted_said(&ran.said)
             ))
         }
     }
@@ -492,7 +493,7 @@ impl Machine {
         if ran.worked {
             Ok(())
         } else {
-            Err(format!("{APPS} not stopped: {}", one_line(&ran.said)))
+            Err(format!("{APPS} not stopped: {}", quoted_said(&ran.said)))
         }
     }
 
@@ -653,7 +654,7 @@ fn service_started(unit: &str, round: u32, machine: &Machine) -> Result<String, 
     if let Err(why) = stopped(unit, machine) {
         return Ok(format!(
             "ready\tservice:{unit}\t{round}\t0\tfailed: {}\t-",
-            one_line(&why)
+            quoted_said(&why)
         ));
     }
     machine.drop_caches()?;
@@ -662,9 +663,9 @@ fn service_started(unit: &str, round: u32, machine: &Machine) -> Result<String, 
     let read = difference(&before, &machine.devices()?);
     let (took, outcome) = match started {
         Ok((Some(status), took, _)) if status.success() => (took, "ready".to_owned()),
-        Ok((Some(_), took, words)) => (took, format!("failed: {}", one_line(&words))),
+        Ok((Some(_), took, words)) => (took, format!("failed: {}", quoted_said(&words))),
         Ok((None, took, _)) => (took, "timed-out".to_owned()),
-        Err(why) => (Duration::ZERO, format!("failed: {}", one_line(&why))),
+        Err(why) => (Duration::ZERO, format!("failed: {}", quoted_said(&why))),
     };
     Ok(format!(
         "ready\tservice:{unit}\t{round}\t{}\t{outcome}\t{read}",
@@ -828,7 +829,7 @@ fn told(seen: Result<Seen, std::sync::mpsc::RecvTimeoutError>) -> String {
     match seen {
         Ok(Seen::Frame) => "ready".to_owned(),
         Ok(Seen::Ended(words)) if words.trim().is_empty() => "ended".to_owned(),
-        Ok(Seen::Ended(words)) => format!("ended: {}", one_line(&words)),
+        Ok(Seen::Ended(words)) => format!("ended: {}", quoted_said(&words)),
         Err(RecvTimeoutError::Timeout) => "timed-out".to_owned(),
         Err(RecvTimeoutError::Disconnected) => {
             "failed: the reader of its log ended without a word".to_owned()
@@ -836,11 +837,26 @@ fn told(seen: Result<Seen, std::sync::mpsc::RecvTimeoutError>) -> String {
     }
 }
 
-/// What a program said, on one field of the report: as a claim's failure
-/// says it ([`crate::answer::complaint`]: its lines joined, kept short),
-/// its tabs as spaces.
-fn one_line(text: &str) -> String {
-    crate::answer::complaint(text).replace('\t', " ")
+/// The most bytes of what a program said that a field of the report
+/// carries, as a claim's failure keeps a complaint to a few lines of a
+/// report ([`crate::answer::complaint`]).
+const LONGEST_SAID: usize = 240;
+
+/// What a program said, in a field of the report: its white space at either
+/// end taken away, cut before it is quoted to at most [`LONGEST_SAID`]
+/// bytes at a character's boundary, and one quoted value
+/// (`Foreign::quoted`) -- its tabs, its line ends and every other control
+/// escaped, so that the field is one and the line one, nothing of it acts
+/// on the terminal the console is shown on, and `unquoted` reads it back as
+/// it was said. Cut before it is quoted, not after: a quoted value cut
+/// could end inside an escape or without its closing quote.
+fn quoted_said(text: &str) -> String {
+    let text = text.trim();
+    Foreign::from(
+        text.get(..text.floor_char_boundary(LONGEST_SAID))
+            .unwrap_or_default(),
+    )
+    .quoted()
 }
 
 /// The random reads: the tree walked, the pages drawn, the cache dropped,
@@ -1137,8 +1153,8 @@ mod tests {
 
     use super::{
         Asked, MARK, Machine, PAGE, SPAN, Seen, Start, difference, drawn, maps_paths, meminfo,
-        of_the_system, pages, reached, regular_files, reported, service_started, stat, summary,
-        told, window_shown,
+        of_the_system, pages, quoted_said, reached, regular_files, reported, service_started, stat,
+        summary, told, window_shown,
     };
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
@@ -1776,7 +1792,7 @@ mod tests {
         std::fs::write(at.path().join("asleep/asleep"), "").expect("the session down");
         assert!(
             run(&asleep, &["window:ada:/bin/true"], "1").is_err_and(|why| {
-                why == "not settled after 1.5s: the graphical session of ada is inactive"
+                why == "not settled after 1.5s: the graphical session of ada is \"inactive\""
             })
         );
 
@@ -1850,6 +1866,32 @@ mod tests {
         [1.020] {Default Queue} wl_callback#31.done(10)\n\
         [1.021] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#34)\n";
 
+    // Requirement: what a program said is one field of the report, every
+    // control of it escaped, and reads back as it was said (§6b); a text
+    // past the bound is cut before it is quoted, at a character's boundary.
+    // Technique: partition (a tab, a line feed, an escape and a letter
+    // beyond ASCII; a text past the bound whose 240th byte is inside a
+    // letter). Oracle: the quoted form's grammar (`\t`, `\n`, `\x1b`), and
+    // the arithmetic of the bound -- 240 bytes, an `a` with diaeresis two.
+    #[test]
+    fn what_a_program_said_is_one_quoted_field_that_reads_back_whole() {
+        let said = "Z\u{e4}hler\tkaputt\nok\u{1b}[2J";
+        let field = quoted_said(&format!("{said}\n"));
+        assert_eq!(field, "\"Z\u{e4}hler\\tkaputt\\nok\\x1b[2J\"");
+        assert!(!field.contains(['\t', '\n', '\u{1b}']), "{field}");
+        assert_eq!(
+            atomos_terminal_text::unquoted(&field),
+            Some(said.as_bytes().to_vec())
+        );
+        let long = format!("x{}", "\u{e4}".repeat(200));
+        let field = quoted_said(&long);
+        let read = atomos_terminal_text::unquoted(&field).expect("a quoted value");
+        assert_eq!(
+            String::from_utf8(read).expect("whole characters"),
+            format!("x{}", "\u{e4}".repeat(119))
+        );
+    }
+
     // Requirement: a window's start says how it came out, and a reader of
     // its log that ended without a word is said as such, never taken for a
     // start that timed out. Technique: partition (a frame; an end without
@@ -1865,7 +1907,7 @@ mod tests {
             told(Ok(Seen::Ended(
                 "cannot open display: wayland-0\n".to_owned()
             ))),
-            "ended: cannot open display: wayland-0"
+            "ended: \"cannot open display: wayland-0\""
         );
         assert_eq!(told(Err(RecvTimeoutError::Timeout)), "timed-out");
         assert_eq!(
@@ -1943,7 +1985,7 @@ mod tests {
         let line = window_shown(("ada", &[complains]), (0, 1), &machine).expect("measured");
         assert_eq!(
             line.split('\t').nth(4),
-            Some("ended: cannot open display: wayland-0"),
+            Some("ended: \"cannot open display: wayland-0\""),
             "{line}"
         );
         // A session not yet up: no start is asked of it.
@@ -1951,7 +1993,7 @@ mod tests {
         let line =
             window_shown(("ada", std::slice::from_ref(&ends)), (0, 2), &machine).expect("measured");
         assert!(
-            line.ends_with("\tunstartable: the graphical session of ada is inactive\t-"),
+            line.ends_with("\tunstartable: the graphical session of ada is \"inactive\"\t-"),
             "{line}"
         );
         std::fs::remove_file(at.path().join("asleep")).expect("the session up again");
@@ -1972,7 +2014,7 @@ mod tests {
         let line =
             window_shown(("bob", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
         assert!(
-            line.ends_with("\tunstartable: app-*.service not stopped: Access denied\t-"),
+            line.ends_with("\tunstartable: app-*.service not stopped: \"Access denied\"\t-"),
             "{line}"
         );
 
@@ -1990,7 +2032,7 @@ mod tests {
         let line = window_shown(("ada", &[spoils]), (0, 1), &machine).expect("measured");
         assert_eq!(
             line.split('\t').nth(4),
-            Some("ready, not stopped: app-*.service not stopped: Access denied"),
+            Some("ready, not stopped: app-*.service not stopped: \"Access denied\""),
             "{line}"
         );
         std::fs::remove_file(&refuse).expect("the refusal taken back");
@@ -2053,13 +2095,13 @@ mod tests {
         let line = service_started("broken.service", 1, &machine).expect("measured");
         assert_eq!(
             line.split('\t').nth(4),
-            Some("failed: Job for broken.service failed."),
+            Some("failed: \"Job for broken.service failed.\""),
             "{line}"
         );
         // Not stopped, active again, its state unread: not started, and
         // nothing read.
         for (unit, why) in [
-            ("stuck", "not stopped: Job for stuck.service failed."),
+            ("stuck", "not stopped: Job for stuck.service\\tfailed."),
             ("respawning", "still active after its stop"),
             (
                 "unreadable",
@@ -2074,7 +2116,7 @@ mod tests {
                     &format!("service:{unit}.service"),
                     "1",
                     "0",
-                    &format!("failed: {why}"),
+                    &format!("failed: \"{why}\""),
                     "-"
                 ],
                 "{line}"

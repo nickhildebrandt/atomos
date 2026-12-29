@@ -24,7 +24,7 @@
 //!   finding; with a signature, or anything at its front or its end, it
 //!   holds that, or something unknown ([`Holds::Unpartitioned`]);
 //! - a table whose ESP holds an atomos machine's ID
-//!   ([`crate::install::ID_ON_THE_ESP`], as every disk's of an installation
+//!   ([`atomos_init::esp::ID_FILE`], as every disk's of an installation
 //!   holds it), or a partition of atomos's pool member's type: an atomos
 //!   installation ([`Holds::Atomos`]): its table's own GUID, which atomos
 //!   draws from the machine and the disk's serial; whether its ESP holds
@@ -460,7 +460,7 @@ fn installation(
         Ok(volume) => volume,
         Err(error) => return unless_the_disk(error),
     };
-    let id = match volume.file(crate::install::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST) {
+    let id = match volume.file(atomos_init::esp::ID_FILE, atomos_init::esp::ID_LONGEST) {
         Ok(id) => id,
         Err(error) => return unless_the_disk(error),
     };

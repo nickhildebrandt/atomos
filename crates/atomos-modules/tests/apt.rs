@@ -19,6 +19,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_error::said;
 use atomos_test_harness::{Failed, Threads, Trial};
 
 mod common;
@@ -56,7 +57,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_error::said(&error));
+                eprintln!("{}", said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -298,21 +299,8 @@ fn laid_or_said(
     what: &str,
 ) -> Option<atomos_modulekit::rootfs::Rootfs> {
     outcome
-        .map_err(|error| println!("FAILED: {what}{}", why(&error)))
+        .map_err(|error| println!("FAILED: {what}{}", said(&error)))
         .ok()
-}
-
-/// An error and everything it says caused it: a claim that failed says why
-/// down to what the programs printed, not only which step it was.
-fn why(error: &dyn std::error::Error) -> String {
-    let mut said = error.to_string();
-    let mut cause = error.source();
-    while let Some(next) = cause {
-        said.push_str(": ");
-        said.push_str(&next.to_string());
-        cause = next.source();
-    }
-    said
 }
 
 /// The same request again, on the same tree, on the same day.
@@ -396,7 +384,7 @@ fn what_dpkg_unpacks(
     );
     if let Err(error) = installed {
         claims.push((
-            format!("installing a package atomos built: {}", why(&error)),
+            format!("installing a package atomos built: {}", said(&error)),
             false,
         ));
         return claims;
@@ -481,7 +469,7 @@ fn whose_policy_names_the_supplicant(
         Ok(image) => image,
         Err(error) => {
             return vec![(
-                format!("installing the wifi image's packages: {}", why(&error)),
+                format!("installing the wifi image's packages: {}", said(&error)),
                 false,
             )];
         }
@@ -501,7 +489,7 @@ fn whose_policy_names_the_supplicant(
             },
         ) {
             return vec![(
-                format!("the wifi image's drivers' step: {}", why(&error)),
+                format!("the wifi image's drivers' step: {}", said(&error)),
                 false,
             )];
         }
@@ -567,7 +555,7 @@ fn what_scripts_decide(
                 found.is_none(),
             ));
         }
-        Err(error) => claims.push((format!("installing dbus: {}", why(&error)), false)),
+        Err(error) => claims.push((format!("installing dbus: {}", said(&error)), false)),
     }
 
     // A package that enables a *user* unit. §12a says whether a shipped unit
@@ -588,7 +576,7 @@ fn what_scripts_decide(
                     .entry("/usr/lib/systemd/user/pipewire.socket")
                     .is_some(),
         )),
-        Err(error) => claims.push((format!("installing pipewire: {}", why(&error)), false)),
+        Err(error) => claims.push((format!("installing pipewire: {}", said(&error)), false)),
     }
     claims
 }
@@ -796,7 +784,7 @@ fn siblings_kept(
         (&std::collections::BTreeMap::new(), ROOM),
     );
     if let Err(error) = ran {
-        return (false, format!("refused: {}", why(&error)));
+        return (false, format!("refused: {}", said(&error)));
     }
     let said = |path: &str| match tree.entry(path).map(|entry| &entry.content) {
         Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
@@ -833,7 +821,7 @@ fn provenance_kept(
         (&std::collections::BTreeMap::new(), ROOM),
     );
     if let Err(error) = ran {
-        return (false, format!("refused: {}", why(&error)));
+        return (false, format!("refused: {}", said(&error)));
     }
     let uid = match crashed
         .entry("/said/orphan.said")
@@ -895,7 +883,7 @@ fn who_the_answers_say(
     if let Err(error) = sandbox.run(&mut image, &commands, (&environment, ROOM)) {
         return vec![
             orphaned,
-            (format!("asking who is who: {}", why(&error)), false),
+            (format!("asking who is who: {}", said(&error)), false),
         ];
     }
     let said = |path: &str| match image.entry(path).map(|entry| &entry.content) {
@@ -1032,7 +1020,7 @@ fn what_owners_debian_gives(
             return vec![(
                 format!(
                     "installing dbus, ssl-cert, man-db and fping: {}",
-                    why(&error)
+                    said(&error)
                 ),
                 false,
             )];
@@ -1163,7 +1151,7 @@ fn the_trigger_reads_the_switch(
         Err(error) => (
             format!(
                 "installing tcpdump with /{SWITCH} taken out: {}",
-                why(&error)
+                said(&error)
             ),
             false,
         ),
@@ -1357,7 +1345,7 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
         Ok(tree) => tree,
         Err(error) => {
             return vec![(
-                format!("installing {}: {}", asked.join(", "), why(&error)),
+                format!("installing {}: {}", asked.join(", "), said(&error)),
                 false,
             )];
         }
@@ -1669,7 +1657,7 @@ fn through_the_cache(
                     )
                 }
                 Err(error) => (
-                    format!("installing without the cache: {}", why(&error)),
+                    format!("installing without the cache: {}", said(&error)),
                     false,
                 ),
             },
@@ -1679,7 +1667,7 @@ fn through_the_cache(
             .filter_map(Result::err)
             .map(|error| {
                 (
-                    format!("installing through the cache: {}", why(&error)),
+                    format!("installing through the cache: {}", said(&error)),
                     false,
                 )
             })

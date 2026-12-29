@@ -173,16 +173,15 @@ impl Verity {
 /// that does not say it as a build of atomos does.
 #[must_use]
 pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
-    let (root, salt) = rooted(cmdline)?;
-    let options = options_of(cmdline)?;
-    let data_blocks = option(options, "data-blocks")?.parse().ok()?;
-    let parity_at: u64 = option(options, "fec-offset")?.parse().ok()?;
+    let root = atomos_init::verity::read(cmdline).ok()??;
+    let (hash, salt) = digests(&root)?;
+    let (parity_at, _) = root.parity();
     let hash_blocks = (parity_at / BLOCK as u64).checked_sub(1)?;
     let parity_blocks = (partition.len() / BLOCK) as u64;
     Some(Verity {
-        root,
+        root: hash,
         salt,
-        data_blocks,
+        data_blocks: root.data_blocks(),
         hash_blocks,
         parity_blocks: parity_blocks.checked_sub(1 + hash_blocks)?,
     })
@@ -194,34 +193,19 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
 /// partition is made again with ([`write()`]) -- as atomos Setup makes it for
 /// the disks it installs, from the system it started (roadmap M8.29).
 /// Nothing for a line that names no root, or one that does not say it as a
-/// build of atomos does.
+/// build of atomos does. Both read as PID 1 reads the line it verifies the
+/// root by ([`atomos_init::verity::read`]).
 #[must_use]
 pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
-    let root: [u8; DIGEST] = cmdline
-        .split_ascii_whitespace()
-        .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|text| hex::decode(text).ok())?
-        .try_into()
-        .ok()?;
-    let salt: [u8; SALT] = hex::decode(option(options_of(cmdline)?, "salt")?)
-        .ok()?
-        .try_into()
-        .ok()?;
-    Some((root, salt))
+    digests(&atomos_init::verity::read(cmdline).ok()??)
 }
 
-/// The options the line gives the system's verity, as a build writes them.
-fn options_of(cmdline: &str) -> Option<&str> {
-    cmdline
-        .split_ascii_whitespace()
-        .find_map(|word| word.strip_prefix("systemd.verity_root_options="))
-}
-
-/// The option `name` of `options`, parted by commas, as `name=value`.
-fn option<'a>(options: &'a str, name: &str) -> Option<&'a str> {
-    options
-        .split(',')
-        .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
+/// The root hash and the salt of `root`, as bytes.
+fn digests(root: &atomos_init::verity::Root) -> Option<([u8; DIGEST], [u8; SALT])> {
+    let (mut hash, mut salt) = ([0; DIGEST], [0; SALT]);
+    hex::decode_to_slice(root.root_hash(), &mut hash).ok()?;
+    hex::decode_to_slice(root.salt(), &mut salt).ok()?;
+    Some((hash, salt))
 }
 
 /// A verity partition, made: what it holds the image to, and its contents.
@@ -619,6 +603,16 @@ mod tests {
             Some((written.verity.root, written.verity.salt))
         );
         assert_eq!(super::rooted("quiet"), None);
+        // A root hash said twice is the one PID 1 verifies by, the last.
+        let zeros = "0".repeat(64);
+        assert_eq!(
+            super::rooted(&format!("roothash={zeros} {line}")),
+            Some((written.verity.root, written.verity.salt))
+        );
+        assert_eq!(
+            super::rooted(&format!("{line} roothash={zeros}")),
+            Some(([0; 32], written.verity.salt))
+        );
         assert_eq!(
             super::rooted(&line.replace("salt=04", "salt=4")),
             None,

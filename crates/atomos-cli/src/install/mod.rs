@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_installer::install::{Destination, ID_ON_THE_ESP, SETTINGS_ON_THE_ESP, Target};
+use atomos_installer::install::{Destination, SETTINGS_ON_THE_ESP, Target};
 use atomos_installer::installation::{Disks, FrontEnd, Here, Image, Settings};
 use atomos_output::Output;
 

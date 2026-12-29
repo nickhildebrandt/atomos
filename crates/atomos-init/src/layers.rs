@@ -10,49 +10,26 @@
 //! of `/proc/meminfo`'s `MemTotal` and lays it over the two slices for this
 //! boot alone, under `/run`, where the image carries them -- in the text of
 //! two drop-ins the unit module wrote, whose numbers alone this fills in
-//! ([`Memory::filled`]):
+//! ([`filled`]).
 //!
-//! - **the floor**, `MemoryMin=` of the base: an eighth of the memory, never
-//!   less than [`FLOOR_LEAST`] nor more than [`FLOOR_MOST`], and never more
-//!   than a quarter of a small machine's memory;
-//! - **the workload's swap**, `MemorySwapMax=`: an eighth of the memory, a
-//!   quarter of the compressed swap an image keeps in half of it -- the rest
-//!   is the base's, and what the workload swaps there is memory no slice is
-//!   charged for;
-//! - **the room kept** for the kernel and whatever is in neither slice: a
-//!   twentieth of the memory, or [`HEADROOM_LEAST`] or a quarter of it,
-//!   whichever of those is less, if that is more -- and the workload's swap
-//!   whole: what the compressed swap holds of it takes as much of the memory
-//!   as it held, where the workload chose what does not compress;
-//! - **what the image's other slices keep** ([`kept`]): every floor
-//!   (`MemoryMin=`) and protection (`MemoryLow=`) the image declares for a
-//!   top-level slice beside the base and the workload, as its own drop-ins
-//!   say them -- on a machine with a seat session, the services' guarantee
-//!   in `system.slice` and the logins' protection in `user.slice`. A
-//!   protection the workload's bound does not leave room for is none: a
-//!   kiosk of 1.25 GiB whose workload filled its bound lost its browser to
-//!   the kernel's killer in 18 boots of 24, and its base stalled for memory
-//!   (measurement 0412);
-//! - **the workload's bound**, `MemoryMax=`: the memory less the floor, the
-//!   room and what the other slices keep, where the kernel kills inside the
-//!   workload and nowhere else -- one rule, which on a machine whose slices
-//!   keep nothing beside the base gives what it gave before;
-//! - **and its throttle**, `MemoryHigh=`: a twentieth of the memory below its
-//!   bound, so that a workload filling the memory is reclaimed and slowed
-//!   before anything is killed;
-//! - **the workload's tasks**, `TasksMax=`: as many processes as half of
-//!   its throttle holds, at what one process of a fork bomb was measured to
-//!   cost ([`PROCESS_COST`]), so that a bomb that fills it stays below the
-//!   throttle and its processes die when they are ended.
-//!
-//! Measurement 0140 placed them so: with the bound half the room above
-//! where the throttle is now, a workload holding the kernel's memory in
-//! sockets ran the whole machine out of it in two runs of three, and the
-//! base lost answers; placed so, in none.
+//! The numbers are decision 0152's rule, [`atomos_layer_memory::of`]: the
+//! base's floor, the room kept, and the workload's swap, bound, throttle and
+//! tasks, written once for PID 1, the build's requirements, the claims and
+//! the kubelet alike. What this crate adds is the machine's own part of it:
+//! its memory, and **what the image's other slices keep** ([`kept`]) --
+//! every floor (`MemoryMin=`) and protection (`MemoryLow=`) the image
+//! declares for a top-level slice beside the base and the workload, as its
+//! own drop-ins say them; on a machine with a seat session, the services'
+//! guarantee in `system.slice` and the logins' protection in `user.slice`.
+//! A protection the workload's bound does not leave room for is none: a
+//! kiosk of 1.25 GiB whose workload filled its bound lost its browser to
+//! the kernel's killer in 18 boots of 24, and its base stalled for memory
+//! (measurement 0412).
 //!
 //! The claims `layers:floor` and `layers:workload_bounded` work the same
-//! numbers out on the machine, and a test holds these constants to
-//! `atomos_config::layers`'s.
+//! numbers out on the machine, from the same constants.
+
+use atomos_layer_memory::{Memory, of};
 
 /// The text of the drop-in over the base's slice, under the image's root,
 /// as the unit module writes it: its floor left for this to fill in. An
@@ -69,52 +46,6 @@ pub const BASE_MEMORY: &str = "run/systemd/system/base.slice.d/50-atomos-memory.
 
 /// Where the workload's bounds are laid, under the root.
 pub const WORKLOAD_MEMORY: &str = "run/systemd/system/workload.slice.d/50-atomos-memory.conf";
-
-/// The least the floor is, in bytes.
-pub const FLOOR_LEAST: u64 = 128 << 20;
-
-/// The most the floor is, in bytes.
-pub const FLOOR_MOST: u64 = 1 << 30;
-
-/// The floor is one part of the memory in this many.
-pub const FLOOR_PARTS: u64 = 8;
-
-/// The room kept is at least one part of the memory in this many.
-pub const HEADROOM_PARTS: u64 = 20;
-
-/// The room kept is at least this, or a quarter of the memory, whichever
-/// is less.
-pub const HEADROOM_LEAST: u64 = 1 << 30;
-
-/// The workload's swap is one part of the memory in this many: a quarter of
-/// the compressed swap, half of the memory, that the image keeps.
-pub const SWAP_PARTS: u64 = 8;
-
-/// The workload is throttled one part of the memory in this many below its
-/// bound.
-pub const THROTTLE_PARTS: u64 = 20;
-
-/// What one process of a fork bomb holds of the workload's memory, in
-/// bytes: its kernel stack, page tables and private pages, and its part of
-/// the shared files' structures -- measured as the workload's
-/// `memory.current` over its tasks at a storm's height: 259 KiB on the base
-/// of 2026-12-26 (6.96 GB over 26,213 tasks) and 273 KiB on memorystall's
-/// (5.93 GB over 21,182), at 16 GiB and one processor (measurement 0432),
-/// held here at 280 KiB. A thread costs less, 41 kB
-/// (`exhaustion:thread_bomb`): processes are the bound's case. The machine
-/// test that fills the workload with a fork bomb measures it again and
-/// fails above it.
-pub const PROCESS_COST: u64 = 280 << 10;
-
-/// The workload's bound of tasks holds as many processes as one part in
-/// this many of its throttle does, each at [`PROCESS_COST`]: a fork bomb
-/// that fills the bound stays below `memory.high`, with the other half
-/// for what runs beside it, so that its processes die at once when they
-/// are ended. Above the throttle, 21,000 of them stayed for minutes after
-/// `cgroup.kill`, PID 1 ended them one at a time, a line on the console
-/// each, and the machine's watchdog ran out (16 GiB, the breakwaits
-/// review). No floor: the bound is the memory's.
-pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 
 /// Where the image declares its units and the drop-ins over them, under its
 /// root: the slices' floors and protections [`kept`] reads among them.
@@ -237,27 +168,6 @@ pub enum Unkept {
     Above(u64),
 }
 
-/// The memory of the layers on one machine, in bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Memory {
-    /// What the machine has.
-    pub total: u64,
-    /// The base's floor.
-    pub floor: u64,
-    /// What the image's other slices keep ([`kept`]).
-    pub kept: u64,
-    /// Where the workload is throttled.
-    pub high: u64,
-    /// Where the workload is stopped.
-    pub most: u64,
-    /// What the workload may swap.
-    pub swap: u64,
-    /// The most tasks the workload may hold: as many processes as half of
-    /// its throttle holds, each at [`PROCESS_COST`], and one where that is
-    /// none, as systemd ignores a `TasksMax=` of 0 and bounds nothing.
-    pub tasks: u64,
-}
-
 /// Why the memory of the layers could not be worked out.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unworked {
@@ -289,73 +199,42 @@ pub fn memory(meminfo: &str, kept: u8) -> Result<Memory, Unworked> {
     Ok(of(total, kept))
 }
 
-/// The memory of the layers on a machine of `total` bytes, whose image's
-/// other slices keep `kept` percent of it ([`kept`]).
-#[must_use]
-pub fn of(total: u64, kept: u8) -> Memory {
-    let quarter = total / 4;
-    let floor = (total / FLOOR_PARTS)
-        .clamp(FLOOR_LEAST, FLOOR_MOST)
-        .min(quarter);
-    let swap = total / SWAP_PARTS;
-    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
-    // A hundredth of the memory at a time, so that no product overflows.
-    let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
-    let most = total
-        .saturating_sub(floor)
-        .saturating_sub(room)
-        .saturating_sub(kept);
-    let high = most.saturating_sub(total / THROTTLE_PARTS);
-    Memory {
-        total,
-        floor,
-        kept,
-        high,
-        most,
-        swap,
-        // One at the least: systemd reads `TasksMax=0` as no bound at all.
-        tasks: (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1),
-    }
-}
-
-impl Memory {
-    /// `text`, a drop-in the image carries ([`BASE_MEMORY_TEXT`],
-    /// [`WORKLOAD_MEMORY_TEXT`]), with this machine's number given to each
-    /// of its directives of memory that says none: `MemoryMin=` the floor,
-    /// `MemoryHigh=` the throttle, `MemoryMax=` the bound, `MemorySwapMax=`
-    /// the swap, and `TasksMax=` the workload's tasks. Every other line is
-    /// as the image wrote it: the text is the unit module's, and the numbers
-    /// alone are this machine's.
-    ///
-    /// # Errors
-    ///
-    /// [`Unfilled`], naming a directive that says no value and is none of
-    /// those, which no number here is for.
-    pub fn filled(&self, text: &str) -> Result<String, Unfilled> {
-        let mut out = String::with_capacity(text.len() + 64);
-        for line in text.lines() {
-            out.push_str(line);
-            if let Some(directive) = line.strip_suffix('=')
-                && !directive.starts_with('#')
-            {
-                let value = match directive {
-                    "MemoryMin" => self.floor,
-                    "MemoryHigh" => self.high,
-                    "MemoryMax" => self.most,
-                    "MemorySwapMax" => self.swap,
-                    "TasksMax" => self.tasks,
-                    _ => return Err(Unfilled(directive.to_owned())),
-                };
-                out.push_str(&value.to_string());
-            }
-            out.push('\n');
+/// `text`, a drop-in the image carries ([`BASE_MEMORY_TEXT`],
+/// [`WORKLOAD_MEMORY_TEXT`]), with this machine's number of `memory` given
+/// to each of its directives of memory that says none: `MemoryMin=` the
+/// floor, `MemoryHigh=` the throttle, `MemoryMax=` the bound,
+/// `MemorySwapMax=` the swap, and `TasksMax=` the workload's tasks. Every
+/// other line is as the image wrote it: the text is the unit module's, and
+/// the numbers alone are this machine's.
+///
+/// # Errors
+///
+/// [`Unfilled`], naming a directive that says no value and is none of
+/// those, which no number here is for.
+pub fn filled(memory: &Memory, text: &str) -> Result<String, Unfilled> {
+    let mut out = String::with_capacity(text.len() + 64);
+    for line in text.lines() {
+        out.push_str(line);
+        if let Some(directive) = line.strip_suffix('=')
+            && !directive.starts_with('#')
+        {
+            let value = match directive {
+                "MemoryMin" => memory.floor,
+                "MemoryHigh" => memory.high,
+                "MemoryMax" => memory.most,
+                "MemorySwapMax" => memory.swap,
+                "TasksMax" => memory.tasks,
+                _ => return Err(Unfilled(directive.to_owned())),
+            };
+            out.push_str(&value.to_string());
         }
-        Ok(out)
+        out.push('\n');
     }
+    Ok(out)
 }
 
 /// A directive of a drop-in the image carries that says no value, and is
-/// none [`Memory::filled`] gives one.
+/// none [`filled`] gives one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}= says no value, and no number of the memory's is for it")]
 pub struct Unfilled(pub String);
@@ -404,7 +283,7 @@ pub enum Unlaid {
 
 /// Lay this machine's memory over the two slices of the image under `root`,
 /// whose `/proc/meminfo` read `meminfo`: each drop-in's text the image
-/// carries filled in ([`Memory::filled`]) and written where systemd reads it
+/// carries filled in ([`filled`]) and written where systemd reads it
 /// for this boot alone ([`BASE_MEMORY`], [`WORKLOAD_MEMORY`]).
 ///
 /// `None` for an image that carries no layers; otherwise the memory laid,
@@ -426,7 +305,7 @@ pub fn lay(
         // Both filled before either is laid, so that a text that cannot be
         // read or filled lays neither half of the rule; a write that fails
         // after the first is said, as every failure here is.
-        let mut filled = Vec::with_capacity(2);
+        let mut laid = Vec::with_capacity(2);
         for (path, text) in [
             (BASE_MEMORY, BASE_MEMORY_TEXT),
             (WORKLOAD_MEMORY, WORKLOAD_MEMORY_TEXT),
@@ -437,17 +316,17 @@ pub fn lay(
                 path: named(),
                 source,
             })?;
-            let text = memory.filled(&written).map_err(|source| Unlaid::Unfilled {
+            let text = filled(&memory, &written).map_err(|source| Unlaid::Unfilled {
                 path: named(),
                 source,
             })?;
-            filled.push((path, text));
+            laid.push((path, text));
         }
-        for (path, filled) in filled {
+        for (path, text) in laid {
             let path = root.join(path);
             path.parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(&path, filled))
+                .and_then(|()| std::fs::write(&path, text))
                 .map_err(|source| Unlaid::Unwritten {
                     path: path.display().to_string(),
                     source,
@@ -485,139 +364,25 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
 #[cfg(test)]
 mod tests {
     use super::{
-        BASE_MEMORY, BASE_MEMORY_TEXT, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, UNITS,
-        Unfilled, Unkept, Unworked, WORKLOAD_MEMORY, WORKLOAD_MEMORY_TEXT, kept, lay, memory, of,
-        told,
+        BASE_MEMORY, BASE_MEMORY_TEXT, UNITS, Unfilled, Unkept, Unworked, WORKLOAD_MEMORY,
+        WORKLOAD_MEMORY_TEXT, filled, kept, lay, memory, of, told,
     };
 
     const GIB: u64 = 1 << 30;
     const MIB: u64 = 1 << 20;
 
-    /// Verifies: REQ-BOOT-210. Technique: boundary. Oracle: specification,
-    /// the breakwaits review's figures.
-    ///
-    /// Moves the machine from 1.25 to 64 GiB, with and without a seat's
-    /// share, and to none: a 1.25 GiB seat machine holds 163 tasks, a
-    /// 16 GiB one 9,586, and one whose throttle is nothing one.
-    #[test]
-    fn the_workload_holds_the_processes_half_of_its_throttle_holds() {
-        for gibibytes in [5_u64, 8, 12, 16, 24, 32, 64, 256] {
-            let total = gibibytes * GIB / 4;
-            for kept in [0, 38] {
-                let laid = of(total, kept);
-                assert_eq!(
-                    laid.tasks,
-                    laid.high / super::TASKS_OF_THE_THROTTLE / super::PROCESS_COST,
-                    "{total}, {kept}%"
-                );
-                assert!(laid.tasks > 0, "{total}, {kept}%");
-                // A bomb that fills it stays below the throttle, with half
-                // of it left beside.
-                assert!(
-                    laid.tasks * super::PROCESS_COST <= laid.high / 2,
-                    "{total}, {kept}%"
-                );
-            }
-        }
-        assert_eq!(of(5 * GIB / 4, 38).tasks, 163);
-        assert_eq!(of(16 * GIB, 38).tasks, 9_586);
-        assert_eq!(of(16 * GIB, 0).tasks, 20_971);
-        // No floor but the one systemd needs to read a bound at all: a
-        // machine whose throttle is nothing holds one task there.
-        assert_eq!(of(0, 0).tasks, 1);
-        assert_eq!(of(16 * GIB, 100).tasks, 1);
-        let filled = of(16 * GIB, 0)
-            .filled("[Slice]\nTasksMax=\n")
-            .expect("filled");
-        assert_eq!(filled, "[Slice]\nTasksMax=20971\n");
-    }
-
-    #[test]
-    fn a_machine_of_one_gibibyte_keeps_its_least_floor_and_a_quarter_as_room() {
-        let one = of(GIB, 0);
-        assert_eq!(one.floor, FLOOR_LEAST);
-        assert_eq!(one.swap, GIB / 8);
-        assert_eq!(one.most, GIB - FLOOR_LEAST - GIB / 4 - GIB / 8);
-        assert_eq!(one.high, one.most - GIB / 20);
-    }
-
-    #[test]
-    fn the_floor_is_an_eighth_between_its_least_and_its_most() {
-        assert_eq!(of(4 * GIB, 0).floor, 512 * MIB);
-        assert_eq!(of(4 * GIB, 0).most, 4 * GIB - 512 * MIB - GIB - 512 * MIB);
-        assert_eq!(of(16 * GIB, 0).floor, FLOOR_MOST);
-        assert_eq!(of(256 * GIB, 0).floor, FLOOR_MOST);
-        // The room is a twentieth where that is more than a gibibyte.
-        assert_eq!(
-            of(256 * GIB, 0).most,
-            256 * GIB - GIB - 256 * GIB / 20 - 32 * GIB
-        );
-    }
-
-    #[test]
-    fn a_machine_too_small_for_the_least_floor_gives_the_base_a_quarter() {
-        let small = of(256 * MIB, 0);
-        assert_eq!(small.floor, 64 * MIB);
-        assert_eq!(small.most, 256 * MIB - 64 * MIB - 64 * MIB - 32 * MIB);
-        assert_eq!(
-            of(0, 0),
-            Memory {
-                total: 0,
-                floor: 0,
-                kept: 0,
-                high: 0,
-                most: 0,
-                swap: 0,
-                tasks: 1
-            }
-        );
-    }
-
-    #[test]
-    fn whatever_the_memory_the_floor_and_the_workload_s_bound_fit_in_it() {
-        for total in [
-            0,
-            1,
-            MIB,
-            300 * MIB,
-            GIB,
-            3 * GIB,
-            64 * GIB,
-            u64::MAX / 2,
-            u64::MAX,
-        ] {
-            for kept in [0, 38, 100] {
-                let memory = of(total, kept);
-                assert!(memory.floor <= total / 4, "{memory:?}");
-                assert!(memory.high <= memory.most, "{memory:?}");
-                assert!(memory.kept <= total, "{memory:?}");
-                assert!(
-                    memory.floor + memory.most + memory.swap <= total,
-                    "the base's floor and the workload's most exceed {total}: {memory:?}"
-                );
-                assert!(
-                    memory.most
-                        <= total
-                            .saturating_sub(memory.floor)
-                            .saturating_sub(memory.swap)
-                            .saturating_sub(memory.kept),
-                    "the workload's most leaves no room for what the other slices keep: \
-                     {memory:?}"
-                );
-                assert!(HEADROOM_LEAST.min(total / 4) <= total - memory.floor - memory.most);
-            }
-        }
-    }
-
     #[test]
     fn the_drop_ins_are_given_their_numbers_and_nothing_else() {
         let memory = of(4 * GIB, 0);
         assert_eq!(
-            memory.filled("# The floor.\nMemoryMin=\n"),
+            filled(&memory, "# The floor.\nMemoryMin=\n"),
             Ok(format!("# The floor.\nMemoryMin={}\n", 512 * MIB))
         );
         assert_eq!(
-            memory.filled("MemoryHigh=\nMemoryMax=\nMemorySwapMax=\nCPUWeight=100\n"),
+            filled(
+                &memory,
+                "MemoryHigh=\nMemoryMax=\nMemorySwapMax=\nCPUWeight=100\n"
+            ),
             Ok(format!(
                 "MemoryHigh={}\nMemoryMax={}\nMemorySwapMax={}\nCPUWeight=100\n",
                 memory.high,
@@ -626,13 +391,13 @@ mod tests {
             ))
         );
         // A comment that ends in `=` is a comment.
-        assert_eq!(memory.filled("# a=\n"), Ok("# a=\n".to_owned()));
+        assert_eq!(filled(&memory, "# a=\n"), Ok("# a=\n".to_owned()));
         assert_eq!(
-            memory.filled("TasksMax=\n"),
+            filled(&memory, "TasksMax=\n"),
             Ok(format!("TasksMax={}\n", memory.tasks))
         );
         assert_eq!(
-            memory.filled("CPUQuota=\n"),
+            filled(&memory, "CPUQuota=\n"),
             Err(Unfilled("CPUQuota".to_owned()))
         );
         assert_eq!(

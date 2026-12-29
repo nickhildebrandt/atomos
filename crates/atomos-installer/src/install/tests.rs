@@ -797,10 +797,6 @@ fn every_esp_carries_the_machine_s_id_its_settings_and_its_members_list() {
             atomos_image::disk::MEMBERS_FILE
         ]
     );
-    assert!(
-        super::ID_ON_THE_ESP.eq_ignore_ascii_case(atomos_init::esp::ID_FILE),
-        "where atomos-init reads it"
-    );
     assert_eq!(files[1].contents, b"hostname: gw\n");
 }
 

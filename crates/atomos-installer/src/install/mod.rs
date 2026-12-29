@@ -42,12 +42,9 @@ use crate::serial::{Identification, Reader, Sources};
 /// what a disk opened is, whatever name it was reached by.
 pub const DEVICES: &str = "/sys/dev/block";
 
-/// Where on every disk's ESP the machine's ID and its settings go: eight and
-/// three, as atomos's FAT writer writes, and where `atomos-init` reads the ID
-/// (`EFI/atomos/machine.id`, in whichever case).
-pub const ID_ON_THE_ESP: &str = "EFI/ATOMOS/MACHINE.ID";
-
-/// And the copy of the machine's settings.
+/// Where on every disk's ESP the copy of the machine's settings goes, beside
+/// its ID ([`atomos_init::esp::ID_FILE`]): eight and three, as atomos's FAT
+/// writer writes.
 pub const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
 
 /// One disk to install: the pool it is of and which member of it, counted
@@ -500,7 +497,7 @@ pub fn beside<'a>(
 ) -> [atomos_fat::write::File<'a>; 3] {
     [
         atomos_fat::write::File {
-            path: ID_ON_THE_ESP,
+            path: atomos_init::esp::ID_FILE,
             contents: id.as_bytes(),
         },
         atomos_fat::write::File {

@@ -34,6 +34,8 @@ thiserror = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The version a provider says to `GetInfo`, which a test holds it to.
+atomos-version = { workspace = true }
 # Its reader held to any input, and every family written read back (§7);
 # the afl target is fuzz/targets/read_metrics_record.rs.
 proptest = { workspace = true }

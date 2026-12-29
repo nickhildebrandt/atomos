@@ -1,0 +1,9 @@
+0atomos-report
+project office
+machine gw
+version 20261213T1200Z
+root-hash abababababababababababababababababababababababababababababababab
+boot on-trial
+minimum unread
+admission held "not within 240 s: count\tbroken\nok\x1b[2J"
+rejoin short "\u{202e}0 of the 2"

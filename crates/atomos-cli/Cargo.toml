@@ -194,6 +194,9 @@ atomos-https = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
+# Which root a UKI's command line names, as PID 1 reads it: the one
+# reading of the build's words for it (§5d rule 28).
+atomos-image-names = { workspace = true }
 # What PID 1 reads, named once on both sides (§5): where efivarfs is and
 # the variable of the entry systemd-boot started, the most of a machine ID
 # read off the ESP, the sealed SSH host key's files, and the field of
@@ -207,6 +210,9 @@ atomos-json = { workspace = true }
 # checkpoint's composite key, made from a seed the vault keeps, and the
 # verifier the register is read with (decisions 0307 and 0379).
 atomos-ledger = { workspace = true }
+# A project's directory and the sources a coverage run measures, made
+# lexically normal as every crate makes a path (§5d rule 28): a leaf.
+atomos-lexical-path = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 # The monotonic clock a wait is counted on (§5d rule 28): a publication's
@@ -265,6 +271,13 @@ atomos-settings = { workspace = true }
 atomos-syscall = { workspace = true }
 # And beneath it the process's own calls.
 atomos-syscall-process = { workspace = true }
+# Another's text on a line, in atomos's one quoted form (§6b): a refusal's
+# words a machine sent and a test's words in a TAP line; and a client's
+# name the compositor's attribution of frames says, read back whole from
+# that form (roadmap M22.616); and a transcript of a page read into its
+# commands, their statuses and their output where the notation is read
+# (CONTRIBUTING §8).
+atomos-terminal-text = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }
@@ -393,11 +406,6 @@ atomos-synthetic = { workspace = true }
 # The crashes of a power cut, injected at each step of the project's
 # name written by the one replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
-# A client's name the compositor's attribution of frames says, read back
-# whole from atomos's one quoted form of another's text (roadmap M22.616);
-# and a transcript of a page read into its commands, their statuses and
-# their output where the notation is read (CONTRIBUTING §8).
-atomos-terminal-text = { workspace = true }
 # The harness of the `harness = false` target that boots the pairwise
 # variants, a test each, made from their rows as it runs (decision 0104,
 # roadmap M3.224): a development dependency only (§5d rule 3).

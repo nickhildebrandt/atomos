@@ -354,6 +354,38 @@ pub struct System<'a> {
     pub loader: &'a [u8],
 }
 
+/// The system for a disk's first slot, owned: what [`System`] borrows, held
+/// once for whoever holds one -- the build that made it, atomos Setup that
+/// read it back from the system the machine started, the command line tool
+/// that read what a build wrote beside its UKI. Owned and borrowed, as
+/// std's `OwnedFd` and `BorrowedFd` are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnedSystem {
+    /// The system image, a whole number of verity blocks.
+    pub image: Vec<u8>,
+    /// Its verity partition, and what it holds the image to.
+    pub verity: crate::verity::Written,
+    /// The version, the moment of its build's inputs (Q-325, amended
+    /// 2026-12-23), as its `os-release` and its UKI's `.osrel` say it.
+    pub version: String,
+    /// systemd-boot, signed as the UKI is.
+    pub loader: Vec<u8>,
+}
+
+impl OwnedSystem {
+    /// The system as a disk's slot A carries it.
+    #[must_use]
+    pub fn in_its_slot(&self) -> System<'_> {
+        System {
+            image: &self.image,
+            verity: &self.verity.partition,
+            held: self.verity.verity,
+            version: &self.version,
+            loader: &self.loader,
+        }
+    }
+}
+
 /// What goes on the disk.
 #[derive(Debug, Clone)]
 pub struct Layout<'a> {
@@ -919,8 +951,28 @@ pub fn beside(
 
 #[cfg(test)]
 mod tests {
-    use super::derived;
+    use super::{OwnedSystem, derived};
     use crate::gpt::Guid;
+
+    #[test]
+    fn a_system_owned_is_borrowed_for_its_slot_part_for_part() {
+        // Requirement: one system for a slot, held once and borrowed for the
+        // disk (decision 0061). Technique: example. Oracle: the parts it
+        // owns.
+        let image = vec![3; 2 * crate::verity::BLOCK];
+        let owned = OwnedSystem {
+            verity: crate::verity::write(&image, [4; 32]).expect("whole blocks"),
+            image,
+            version: "20261228T1200Z".to_owned(),
+            loader: b"systemd-boot".to_vec(),
+        };
+        let slot = owned.in_its_slot();
+        assert_eq!(slot.image, owned.image.as_slice());
+        assert_eq!(slot.verity, owned.verity.partition.as_slice());
+        assert_eq!(slot.held, owned.verity.verity);
+        assert_eq!(slot.version, "20261228T1200Z");
+        assert_eq!(slot.loader, b"systemd-boot");
+    }
 
     #[test]
     fn an_identifier_derived_for_a_disk_is_its_own_kind_of_digest() {

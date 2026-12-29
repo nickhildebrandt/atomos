@@ -1,10 +1,12 @@
 # 0290 -- One reader of the account databases: `atomos-accounts`
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
-in the review of block kitdedup (fix round 1, finding 2), the stricter
-readings and the writer's refusal as stated here (the polkit agent's
-review and architecture review r1, A12) · **Paragraphs:** §5, §5a, §5d
-rules 17 and 28, §7
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the
+coordinator in the review of block kitdedup (fix round 1, finding 2), the
+stricter readings and the writer's refusal as stated here (the polkit
+agent's review and architecture review r1, A12) · **Paragraphs:** §5,
+§5a, §5d rules 17 and 28, §7 · **Amended by:** the coordinator's ruling
+of 2026-12-28 in the review of block owncopies (fix round 1, finding 5):
+the published rules beside the reader, [below](#amended-2026-12-28-the-published-rules-beside-the-reader)
 
 ## Context
 
@@ -52,7 +54,8 @@ reads the lines, as text and without opening a file:
   `/etc/gshadow` alike, by `group::joined`, the rule of `members`.
 - What a caller keeps of the entries -- the persons' range of ids, the
   shells that refuse a login, the account names a helper may be given --
-  stays the caller's rule.
+  stays the caller's rule (*amended 2026-12-28*: the published rules a
+  caller chooses from live beside the reader, below).
 
 Every site reads through it: the polkit agent's model, the login daemon
 (its persons and the greeter's uid), the System Monitor's model, the
@@ -105,3 +108,22 @@ that holds one, naming the file, the line's number and that it is to be
 corrected or removed; a member list `a,,b` is written back as `a,b` when
 a group in `/etc/group` or `/etc/gshadow` is joined, both by group(5)'s
 rule (`group::joined`).
+
+## Amended 2026-12-28: the published rules beside the reader
+
+The coordinator's ruling of 2026-12-28 in the review of block owncopies
+(fix round 1, finding 5). Which names an account may have and whose
+account is a person's were written again in each caller -- Debian's
+`NAME_REGEX` and `SYS_NAME_REGEX`, systemd's `valid_user_group_name`,
+Debian's `UID_MIN` to `UID_MAX` and systemd's count with the homes of
+`systemd-homed` -- and the copies disagreed at their edges. The published
+rules now live beside the reader, each written once (§5d rule 28):
+`name::Rule::{Person, System, Systemd}` with `admits(name)`, and
+`person::Rule::{Debian, Systemd}` with `first`, `last` and `counts(id)`.
+The reader applies none of them: `passwd::read` still reads any name and
+id a line holds. The choice stays the caller's -- each caller names at its
+call the rule its place asks, as the configuration's account schema, the
+login daemon's persons, the printing daemon's directory and the hardware
+harness do; a rule of atomos's own that is none of the published ones
+(the shells that refuse a login, a helper's account names) stays where it
+is decided.

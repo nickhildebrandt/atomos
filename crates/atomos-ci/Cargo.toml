@@ -83,11 +83,19 @@ atomos-frametrace = { workspace = true }
 # (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
+# Which image a bench's machine runs, by the root hash its command line
+# names as PID 1 reads it: a leaf that depends on nothing, so that the
+# driver still builds while the product does not (§5d rule 28).
+atomos-image-names = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which the release tier judges
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
 atomos-intake = { workspace = true }
 atomos-json = { workspace = true }
+# A path joined from a directory and the words a file names, its `.` and
+# `..` resolved by its words alone, as every crate resolves one (§5d rule
+# 28): a leaf.
+atomos-lexical-path = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
@@ -113,6 +121,10 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# What an upstream wrote, kept in the watch's files and said as one quoted
+# value on a line -- the one form of another's text (§6b) -- and read back:
+# a pure leaf, so that the driver still builds while the product does not.
+atomos-terminal-text = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,
 # counted and held to their consoles (`cargo xtask claims`, roadmap

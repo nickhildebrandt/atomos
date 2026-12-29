@@ -51,6 +51,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Error};
 use atomos_monotonic::{Clock, Monotonic};
 use atomos_output::Output;
+use atomos_terminal_text::Foreign;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::{OnQuorum, Verdict};
 use atomos_update::report::{Admission, Boot, Rejoin, Report};
@@ -471,12 +472,17 @@ fn pushed(
             "{machine} says it wrote {version}, and {} was pushed",
             hop.version
         ),
-        Verdict::Refused { said } => {
-            anyhow::bail!("{machine} refused {}: {said}", hop.version)
-        }
-        Verdict::Failed { said } => {
-            anyhow::bail!("{machine} could not write {}: {said}", hop.version)
-        }
+        // The writer's words, as every text of another is shown (§6b).
+        Verdict::Refused { said } => anyhow::bail!(
+            "{machine} refused {}: {}",
+            hop.version,
+            Foreign::new(said.as_bytes()).quoted()
+        ),
+        Verdict::Failed { said } => anyhow::bail!(
+            "{machine} could not write {}: {}",
+            hop.version,
+            Foreign::new(said.as_bytes()).quoted()
+        ),
     }
 }
 
@@ -2012,7 +2018,10 @@ mod tests {
             "{:#}",
             project.published(&image, &misnamed).expect_err("refused")
         );
-        assert!(refused.contains("gw refused 20240101t0000z: "), "{refused}");
+        assert!(
+            refused.contains("gw refused 20240101t0000z: \""),
+            "{refused}"
+        );
         assert_eq!(misnamed.written(), []);
         // And a key the project does not admit signs nothing.
         let stranger = Project {
@@ -2286,7 +2295,7 @@ mod tests {
         .expect_err("failed");
         let said = atomos_error::said(failed.as_ref());
         assert!(
-            said.contains("gw could not write 20240201t0000z: the slot is gone"),
+            said.contains("gw could not write 20240201t0000z: \"the slot is gone\""),
             "{said}"
         );
         // A writer that says it wrote another version than it was pushed.

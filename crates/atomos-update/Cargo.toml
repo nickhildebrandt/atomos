@@ -46,6 +46,9 @@ atomos-hardware = { workspace = true }
 # of a version's partitions and UKI: written once, for the build, the
 # installer and this (§5d rule 28).
 atomos-image = { workspace = true }
+# The root hash a UKI's command line names, as PID 1 reads it: the one
+# reading of the build's words for it (§5d rule 28).
+atomos-image-names = { workspace = true }
 # What systemd-boot's variables say, read as PID 1 reads them.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
@@ -79,6 +82,10 @@ atomos-setting-lines = { workspace = true }
 # by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A writer's verdict carries its words as one quoted value, the one form of
+# another's text on a line (§6b), and the administrator's command reads them
+# back whole: a pure leaf.
+atomos-terminal-text = { workspace = true }
 # The one wait for the clock, beside the time service's record (decision
 # 0207) -- a leaf, never the time service's program (§5d rule 4): what the
 # check of the minimum waits by, in its own process, where its verdict needs

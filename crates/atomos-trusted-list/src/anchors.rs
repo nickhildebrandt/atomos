@@ -999,8 +999,17 @@ fn name(text: &str) -> Result<String, Problem> {
 /// A certificate, its DER written in base64: read, and its key's digest
 /// taken.
 fn identity(text: &str) -> Result<Identity, Problem> {
-    let der = atomos_cryptography::base64::decode(text).map_err(|_| Problem::Base64)?;
-    if der.is_empty() || atomos_cryptography::base64::encode(&der) != text {
+    // Read as the one text an encoder writes of its bytes; where it is
+    // not, OpenSSL's lenient reading tells base64 written otherwise from
+    // none at all.
+    let der = atomos_cryptography::base64::decode_exact(text).map_err(|_| {
+        if atomos_cryptography::base64::decode(text).is_ok() {
+            Problem::Written
+        } else {
+            Problem::Base64
+        }
+    })?;
+    if der.is_empty() {
         return Err(Problem::Written);
     }
     Identity::new(der).map_err(|_| Problem::Certificate)

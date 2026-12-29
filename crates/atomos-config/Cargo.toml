@@ -130,6 +130,11 @@ atomos-kernel-modules = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
+# The memory of the layers on a machine of a given size (decision 0152),
+# which the requirements reckon the least memory and tasks by and the
+# claims work out again on the machine from: the rule atomos-init lays,
+# written once, a leaf.
+atomos-layer-memory = { workspace = true }
 # What multicast DNS sent on a link is held to (RFC 6762), the one
 # judgement the reflector holds what it passes on to as well (decision
 # 0284), which a machine's own multicast DNS is classified by

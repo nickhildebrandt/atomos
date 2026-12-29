@@ -20,6 +20,7 @@
 
 pub mod identifier;
 
+use atomos_image_names::{ROOT_HASH, parameter};
 use atomos_journal::Priority;
 
 /// The size of a block of the image and of the tree, the one size atomos
@@ -140,8 +141,8 @@ pub fn load_implementations(
     )
 }
 
-/// The command line's words for the root.
-const ROOT_HASH: &str = "roothash";
+/// The command line's word for the root's parameters, beside its hash
+/// ([`atomos_image_names::ROOT_HASH`]).
 const OPTIONS: &str = "systemd.verity_root_options";
 
 /// The options atomos writes the same for every image
@@ -225,15 +226,7 @@ pub fn system(cmdline: &str) -> Result<Root, Error> {
 /// [`Error`] for a line that names a root hash and says the rest wrong: a
 /// machine never starts from a root it was told of only in part.
 pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
-    let mut words = std::collections::BTreeMap::new();
-    for word in cmdline.split_ascii_whitespace() {
-        if let Some((name, value)) = word.split_once('=')
-            && [ROOT_HASH, OPTIONS].contains(&name)
-        {
-            words.insert(name, value);
-        }
-    }
-    let Some(root_hash) = words.get(ROOT_HASH) else {
+    let Some(named) = parameter(cmdline, ROOT_HASH) else {
         return Ok(None);
     };
     let digest = |text: &str, what| {
@@ -241,9 +234,9 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
             .then(|| text.to_ascii_lowercase())
             .ok_or(Error::Value(what))
     };
-    let options = words.get(OPTIONS).ok_or(Error::Missing(OPTIONS))?;
+    let options = parameter(cmdline, OPTIONS).ok_or(Error::Missing(OPTIONS))?;
     let mut root = Root {
-        hash: digest(root_hash, "the root hash")?,
+        hash: digest(named, "the root hash")?,
         salt: String::new(),
         data_blocks: 0,
         hash_offset: 0,
@@ -581,6 +574,22 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     fn root() -> Root {
         read(WRITTEN).expect("read").expect("a verified root")
+    }
+
+    #[test]
+    fn a_root_hash_said_twice_is_verified_as_said_last() {
+        // Requirement: the root is verified against the hash every other
+        // program reads a line to name (`atomos_image_names::parameter`).
+        // Technique: the hash said twice, each order. Oracle: the last.
+        let first = "0".repeat(64);
+        assert_eq!(
+            read(&format!("roothash={first} {WRITTEN}")),
+            Ok(Some(root()))
+        );
+        let last = read(&format!("{WRITTEN} roothash={first}"))
+            .expect("read")
+            .expect("a verified root");
+        assert_eq!(last.root_hash(), first);
     }
 
     #[test]

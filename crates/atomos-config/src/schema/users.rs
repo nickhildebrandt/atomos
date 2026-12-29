@@ -360,8 +360,11 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     )
 }
 
+/// That `group` is a group's name by Debian's rule for a system account or
+/// group (`SYS_NAME_REGEX`): the groups a person joins are the image's own,
+/// base-passwd's or a package's, made by that rule -- `_ssh` among them.
 fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), Error> {
-    if is_login_name(&group.value) {
+    if atomos_accounts::name::Rule::System.admits(&group.value) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -374,16 +377,6 @@ fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), Error> {
         remedy: "give the group name, not a numeric id".to_owned(),
     }
     .at())
-}
-
-fn is_login_name(value: &str) -> bool {
-    let mut chars = value.chars();
-    let first_ok = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c == '_');
-    first_ok
-        && value.len() <= 32
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
 /// Key types a person signs in with: Ed25519, on a FIDO2 security key or
@@ -561,4 +554,34 @@ fn truncate(value: &str, limit: usize) -> String {
     }
     let head: String = value.chars().take(limit).collect();
     format!("{head}...")
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_text_location::Location;
+    use atomos_yaml::Spanned;
+
+    use super::validate_group;
+
+    // Technique: the names the rule's texts name and its length's boundary;
+    // oracle: Debian's `SYS_NAME_REGEX` (adduser.conf(5)), as
+    // `atomos_accounts::name::Rule::System` writes it.
+
+    /// A group a person joins is named by Debian's rule for a system
+    /// group: `_apt` and `nobody` are names, and so are 32 bytes, 33 not.
+    #[test]
+    fn a_group_s_name_is_debian_s_for_a_system_group() {
+        let group = |name: &str| Spanned::new(name.to_owned(), Location::UNKNOWN);
+        let longest = "a".repeat(32);
+        for name in ["_apt", "nobody", longest.as_str()] {
+            assert!(validate_group("p", &group(name)).is_ok(), "{name}");
+        }
+        for name in [
+            format!("a{longest}"),
+            "Sudo".to_owned(),
+            "2wheel".to_owned(),
+        ] {
+            assert!(validate_group("p", &group(&name)).is_err(), "{name}");
+        }
+    }
 }
