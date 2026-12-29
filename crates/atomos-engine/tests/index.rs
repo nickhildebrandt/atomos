@@ -406,7 +406,8 @@ const INIT_CRATES: [[&str; 4]; 3] = [
 /// character, of the workspace's crates alone -- the object, and the
 /// manual's tree of two files.
 fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
-    use atomos_engine::manifest::{Crate, Kind, Laid, LaidFile, Scope};
+    use atomos_concordance::Kind;
+    use atomos_engine::manifest::{Crate, Laid, LaidFile, Scope};
     let file = |path: &str, sha256: &str| LaidFile {
         path: path.to_owned(),
         sha256: sha256.repeat(32),

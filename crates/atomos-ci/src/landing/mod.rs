@@ -21,7 +21,9 @@
 //! each job passed, or failed by failures its run classified alone, each
 //! named; a job two runs ran must be accepted by both or by neither; a
 //! check that did not run proves nothing. Where the runs are parts of a stage, they are one
-//! division of it, each part once ([`crate::partition::parts_judged`]).
+//! division of it, each part once, and their images one build of what they
+//! share, each part's record of them whole beside its events (decision
+//! 0318; [`crate::partition::parts_judged`]).
 //!
 //! The exit code: 0 the tree is proven; [`crate::task::CLASSIFIED`] it is
 //! proven, every failure classified and named; 1 it is not, each red named
@@ -88,7 +90,9 @@ impl std::fmt::Debug for Landing<'_> {
 ///   it planned, and exited 0, 2 or 4 ([`evidence::each_judged`]);
 /// - every run ran `tree`, in the feature tier, unnarrowed; a whole run's
 ///   jobs are the tier's plan on its machine;
-/// - runs of parts of a stage make one division of it, each part once;
+/// - runs of parts of a stage make one division of it, each part once,
+///   and their images one build of what they share, each part's record of
+///   them whole beside its events (decision 0318);
 /// - the jobs ended by the runs of `tree` in the feature tier cover the
 ///   tier's plan on every machine they name, as they all record it;
 /// - every run judged its change against `landing.onto`, the commit the

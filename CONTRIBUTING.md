@@ -2250,6 +2250,7 @@ can test.
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
+| `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words and prefixes; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 
@@ -5027,7 +5028,7 @@ Builds instrumented for coverage, fuzzing, mutation or sanitizers are
 tools of the tests and are never laid into an image that ships. What ships
 or is shown -- a release, a stage-3 run, the test laptop's preview -- is
 built from a named commit, never from a tree with uncommitted changes.
-**Enforcement:** `atomos_engine::carried::Concordance`, made only from
+**Enforcement:** `atomos_concordance::Concordance`, made only from
 images' records in which one thing at one version is the same bytes from
 the same origin -- a program or an object wherever it is laid, in the
 system or the initramfs; a package atomos built and signed, among the
@@ -5042,7 +5043,11 @@ own outside a run): each build enters what its image carries before it
 reads what the others entered, so of two builds of one thing the later
 fails, naming the image that carries the other. The images `atomos test`
 builds of a configuration itself -- the pairwise variants, the project
-test's machines -- leave no record and join none yet (roadmap M15.130). The
+test's machines -- leave no record and join none yet (roadmap M15.130). A
+stage run as parts on several machines is held as one run: each part's run
+names the images its tests entered in its events, and `cargo xtask parts
+verdict` reads every part's beside them and holds them all to one
+concordance, a part without its record no pass (roadmap M15.150). The
 refusal of a build from uncommitted changes where it ships or is shown is
 planned (REQ-BUILD-5).
 **atomos's own programs are built by one command**, `cargo xtask release
@@ -5251,8 +5256,10 @@ and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
 manifest, the lock and the members), `atomos-checksum` (the non-cryptographic checksums and hashes: the CRCs and the one FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
 `atomos-toolchain-file`, `atomos-epoch`, `atomos-unit-file` (systemd's
-unit files), and `atomos-intake`, a leaf of the same kind the driver
-links (roadmap M24.9); the calendar is `jiff`'s,
+unit files), `atomos-intake`, a leaf of the same kind the driver links
+(roadmap M24.9), and `atomos-concordance` (what images carry and their one
+concordance, decision 0318, by which the driver judges a stage's parts'
+images: roadmap M15.150); the calendar is `jiff`'s,
 the workspace's one library of time. A leaf that is wanted and
 not there yet is added to 0200's table in the change that needs it, with
 its reason -- never a copy in the driver beside the product's own.

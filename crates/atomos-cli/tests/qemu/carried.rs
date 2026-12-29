@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_engine::carried::{Carried, Concordance, Identity, ProjectKey};
+use atomos_concordance::{Carried, Concordance, Identity};
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{built, db_certificate, the_project_keys_of};
@@ -19,8 +19,9 @@ use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 fn carried_by(at: &Path) -> Carried {
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
-    let key = ProjectKey::of_certificate(&db_certificate(&at.join("keys")));
-    Carried::read(&record, &key).unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
+    let key = atomos_engine::carried::project_key(&db_certificate(&at.join("keys")));
+    atomos_engine::carried::read(&record, &key)
+        .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
 }
 
 /// A store of recipe results of the build into `at`'s own, made before the

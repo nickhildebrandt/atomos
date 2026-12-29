@@ -339,6 +339,10 @@ atomos-cargo-workspace = { workspace = true }
 # one definition's reader, the fluidity harness's (FL-15, roadmap
 # M22.401), as the laptop's prepared run reads them.
 atomos-compositor-interface = { workspace = true }
+# One build in every image (decision 0318): every image the acceptance
+# tests build themselves joined to its run's concordance, and two machines
+# of one project held to one build of what they share.
+atomos-concordance = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
 # The table of budgets read, as every program that judges against it reads
