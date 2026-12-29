@@ -280,7 +280,7 @@ mod greeted;
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
 // Every library a shipped program of atomos's needs, provided by the
-// base's recipes (roadmap M24.8).
+// base's recipes on the image that carries it (roadmap M24.8, M24.97).
 #[path = "qemu/provided.rs"]
 mod provided;
 // The Management Plane's machine below its floor and on it (Q-513).

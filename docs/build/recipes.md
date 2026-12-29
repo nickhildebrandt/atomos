@@ -2537,14 +2537,24 @@ Four checks hold the list to the rest of the repository:
   (`crates/atomos-cli/tests/qemu/provided.rs`) reads every program of
   atomos's table that an image carries or a machine's test runs -- the
   programs the stage builds, as they ship -- by the one ELF reader, and
-  fails naming each program and each library the base lacks -- before
-  an image is laid without it -- and where the count of those only planned
-  or awaited from a replacement is not `UNBUILT`. A `module` library is provided and not
-  counted: it is built today, from its pin, and the number is what still
-  comes from Debian. The entry's libraries are held equal to the sysroot's
-  pin of its recipe (`crates/atomos-base-line/tests/list.rs`), which
-  `atomos_sysroot::laid::lay` holds to what the recipe builds; the stage
-  judges by program, not by image;
+  fails naming each program and each library the base lacks on the image
+  that carries it -- before an image is laid without it -- and where the
+  count of those only planned or awaited from a replacement is not
+  `UNBUILT`. A `module` library is provided only on an image the module
+  its recipe is registered with is on (`atomos_base_line::module_recipes`),
+  which lays it, and is not counted: it is built today, from its pin, and
+  the number is what still comes from Debian. So the stage judges by
+  image, not by program (`RecipeList::unprovided`): the images are the
+  examples' machines, each with the programs its modules run, the atomos
+  Desktop's it shows and the init, and the modules its build works out
+  (`atomos_engine::plan::Answers::modules`); a program no example's image
+  carries -- one a machine's test runs, or one of a module no example
+  turns on -- is judged on an image of no module; every other source's library is
+  asked of the base as a whole, on every image alike, until images are
+  laid from the line's recipes (M24.29). The entry's libraries are held
+  equal to the sysroot's pin of its recipe
+  (`crates/atomos-base-line/tests/list.rs`), which
+  `atomos_sysroot::laid::lay` holds to what the recipe builds;
 - **C-RECIPES-2, the hosts' list**
   (`crates/atomos-xtask/tests/recipe_list.rs`): every `-dev` package of
   `ci/tools.tsv`, as Debian Policy 8.4 names a development package, is one

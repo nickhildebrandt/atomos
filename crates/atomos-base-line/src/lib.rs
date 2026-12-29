@@ -447,10 +447,11 @@ pub fn list() -> Result<RecipeList, list::Refused> {
 }
 
 /// The recipes of the build's modules a `module` entry of the list may
-/// name, each by its release's pin: OpenZFS's, which the `zfs` module
-/// builds in the build sandbox from the release atomos pins
-/// ([`atomos_zfs_model::pin`], decision 0054) and lays on every machine
-/// with a pool.
+/// name, each with the module that builds and lays it and its release's
+/// pin: OpenZFS's, which the `zfs` module builds in the build sandbox from
+/// the release atomos pins ([`atomos_zfs_model::pin`], decision 0054) and
+/// lays on every machine with a pool -- its libraries provided only on an
+/// image that module is on ([`RecipeList::unprovided`]).
 ///
 /// # Errors
 ///
@@ -458,6 +459,7 @@ pub fn list() -> Result<RecipeList, list::Refused> {
 pub fn module_recipes() -> Result<Vec<ModuleRecipe>, atomos_recipe::value::Malformed> {
     Ok(vec![ModuleRecipe::new(
         "openzfs",
+        "zfs",
         atomos_zfs_model::pin::SHA256,
     )?])
 }

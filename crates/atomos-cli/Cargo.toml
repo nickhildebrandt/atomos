@@ -416,6 +416,11 @@ atomos-pppoe = { workspace = true }
 # as the unit writer, the claims and the test daemon say them: the QEMU
 # tests of enforced profiles and of k3s's containerd read them there.
 atomos-program-manifest = { workspace = true }
+# The recipe list's type, whose answer of what an image lacks -- a module's
+# library only where the module is on the image -- the effect stage's
+# check of every shipped program's DT_NEEDED says by image
+# (tests/qemu/provided.rs): a development dependency only (§5d rule 3).
+atomos-recipe = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,
