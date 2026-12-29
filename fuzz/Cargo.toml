@@ -3590,3 +3590,11 @@ path = "targets/read_printer_raster.rs"
 [[bin]]
 name = "judge_parts_evidence"
 path = "targets/judge_parts_evidence.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"

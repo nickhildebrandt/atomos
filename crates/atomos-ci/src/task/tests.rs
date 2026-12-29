@@ -1073,6 +1073,43 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
+/// Verifies: REQ-CI-6094. Technique: equivalence partitioning (the job of
+/// the programs' hardening, in a repository that is no workspace of
+/// cargo's). Oracle: specification -- the driver's own job
+/// `package/hardening` judges the repository it runs in, and one whose
+/// resolution cargo cannot say is refused, saying why in its log.
+#[test]
+fn the_hardening_job_judges_the_repository_it_runs_in() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().join("repository");
+    std::fs::create_dir_all(&root).expect("made");
+    let within = super::Within {
+        tier: Tier::Release,
+        strict: true,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
+        base: None,
+    };
+    let log = directory.path().join("log");
+    let (outcome, counted) = super::ran(
+        &plan::Work::Hardening,
+        &root,
+        std::fs::File::create(&log).expect("made"),
+        &within,
+    );
+    assert_eq!(counted, None);
+    let why = outcome.failure().expect("refused");
+    assert!(
+        why.starts_with(
+            "program hardening: cargo metadata could not say what the workspace resolves"
+        ),
+        "{why}"
+    );
+    let said = std::fs::read_to_string(&log).expect("its log");
+    assert!(said.contains("  FAIL  program hardening: "), "{said}");
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words
