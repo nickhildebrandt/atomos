@@ -28,6 +28,10 @@ atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The workspace's version read and ordered by the workspace's one reader of
+# a version, by which the list of known reds holds no landed red from 1.0
+# on (decision 0438): a leaf of jiff and thiserror.
+atomos-intake = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
 atomos-lexical-path = { workspace = true }

@@ -59,6 +59,10 @@ pub struct Manifest {
     /// `[workspace]`'s `exclude` as written: directories no pattern of
     /// `members` takes a member from.
     pub excluded: Vec<String>,
+    /// `[workspace.package]`'s `version` as written: the version every
+    /// member takes by `version.workspace = true`, and every release's
+    /// (`docs/releases.md`). The root manifest's alone has it.
+    pub version: Option<String>,
     /// The package's name, `[package]`'s `name`: none for the workspace's
     /// own manifest.
     pub name: Option<String>,
@@ -187,7 +191,8 @@ impl Refusals<'_> {
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
 /// for a `path` or `package` that is no string, for a package's or a
 /// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
-/// no list of strings, and for a program's fact outside
+/// no list of strings, for `[workspace.package]`'s `version` that is no
+/// string, and for a program's fact outside
 /// `[package.metadata.atomos]` -- in another table under it than the
 /// crate's origin, `[package.metadata.atomos.origin]` and its
 /// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
@@ -575,6 +580,14 @@ fn workspace(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusal
             }
         }
     }
+    if let Some((key, value)) =
+        table_at(workspace, "package").and_then(|package| entry(package, "version"))
+    {
+        match value.get_ref().as_str() {
+            Some(version) => manifest.version = Some(version.to_owned()),
+            None => refusals.refuse(key.span().start, "a version that is no string"),
+        }
+    }
     let Some(dependencies) = table_at(workspace, "dependencies") else {
         return;
     };
@@ -799,6 +812,31 @@ mod tests {
         assert_eq!(workspace.members, ["crates/a", "crates/*/atomos-*"]);
         assert_eq!(workspace.excluded, ["fuzz"]);
         assert_eq!(workspace.name, None);
+        assert_eq!(workspace.version, None);
+    }
+
+    /// Requirement: the workspace's version is `[workspace.package]`'s
+    /// `version`, which every member takes and every release is named by
+    /// (`docs/releases.md`), and the landing rule until 1.0 ends by
+    /// (decision 0438). Technique: equivalence classes -- the version in
+    /// its table, a package's own version and a version under another
+    /// table beside it, and none. Oracle: Cargo's reference, "The
+    /// `[workspace.package]` table".
+    #[test]
+    fn the_workspace_s_version_is_its_package_table_s_and_no_other() {
+        let manifest = read_whole(
+            "[package]\nname = \"a\"\nversion = \"9.9.9\"\n\n\
+             [workspace]\nmembers = []\n\n\
+             [workspace.package]\nedition = \"2024\"\nversion = \"1.0.0\"\n\n\
+             [workspace.metadata.other]\nversion = \"8\"\n",
+        );
+        assert_eq!(manifest.version.as_deref(), Some("1.0.0"));
+        let dotted = read_whole("[workspace]\npackage.version = \"0.1.0\"\n");
+        assert_eq!(dotted.version.as_deref(), Some("0.1.0"));
+        assert_eq!(
+            read_whole("[workspace.package]\nedition = \"2024\"\n").version,
+            None
+        );
     }
 
     /// Requirement: a library's fence of the features only the fuzz targets,
@@ -1102,7 +1140,8 @@ mod tests {
     }
 
     /// Requirement: the workspace's members and what it excludes are each a
-    /// list of strings, or the manifest is refused by its line.
+    /// list of strings, and its version a string, or the manifest is
+    /// refused by its line.
     #[test]
     fn a_workspace_s_members_or_exclude_of_another_form_is_refused() {
         for (text, line, form) in [
@@ -1115,6 +1154,11 @@ mod tests {
                 "[workspace]\nmembers = [\"crates/*\"]\nexclude = \"fuzz\"\n",
                 3,
                 "an exclude that is no list of strings",
+            ),
+            (
+                "[workspace.package]\nedition = \"2024\"\nversion = 1\n",
+                3,
+                "a version that is no string",
             ),
         ] {
             assert_eq!(
