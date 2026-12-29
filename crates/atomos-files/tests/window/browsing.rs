@@ -93,6 +93,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             "browsing_opens_the_context_menus_and_selects_all",
             context_menus,
         ),
+        Test::new(
+            "browsing_opens_the_place_s_menu_over_an_empty_folder",
+            empty_folder_menu,
+        ),
         Test::new("browsing_shows_loading_only_past_a_second", loading),
         Test::new("browsing_writes_dates_relative_to_now", dates),
         Test::new(
@@ -1265,6 +1269,8 @@ fn context_menus() {
     let window = window_in(project.path());
     let grid: gtk::GridView = part(&window, "grid");
     let view: gtk::Widget = grid.clone().upcast();
+    let slot = window.slot().unwrap_or_else(|| panic!("no tab"));
+    assert_eq!(slot.menu_owner(), view);
     act(&window, "win.context-menu", None);
     let menu = super::popover(&window);
     points_into(&menu, &view);
@@ -1284,13 +1290,7 @@ fn context_menus() {
         ["<Control>o", "<Control>x", "<Control>c", "F2", "Delete"]
     );
     super::menu_closed(&menu, &window);
-    let click = grid
-        .observe_controllers()
-        .iter::<glib::Object>()
-        .flatten()
-        .find_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
-        .filter(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
-        .unwrap_or_else(|| panic!("no secondary click on the grid"));
+    let click = secondary_click(&view).unwrap_or_else(|| panic!("no secondary click on the grid"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
     let menu = super::popover(&window);
     points_into(&menu, &view);
@@ -1304,6 +1304,83 @@ fn context_menus() {
     points_into(&menu, &list);
     super::menu_closed(&menu, &window);
     window.destroy();
+}
+
+/// The place's context menu over the page of an empty folder, by a
+/// secondary click and by the action, as over the grid, and the same
+/// click on the page of a read still running: it offers what
+/// applies to an empty place -- a new folder, the paste -- and nothing of
+/// a selection; Select All is there but off, as there is nothing to
+/// select (the owner, 2026-12-29 11:25: a right click in an empty folder
+/// opened nothing).
+fn empty_folder_menu() {
+    let folder = scratch("empty-folder-menu");
+    let window = window_in(folder.path());
+    assert_eq!(page(&window), "empty");
+    let empty: gtk::Widget = part::<adw::StatusPage>(&window, "empty_page").upcast();
+    until("the empty page is laid out", || empty.height() > 0);
+    // The page of a read still running takes the same click.
+    let loading: gtk::Widget = part::<adw::StatusPage>(&window, "loading_page").upcast();
+    assert!(secondary_click(&loading).is_some());
+    let click = secondary_click(&empty)
+        .unwrap_or_else(|| panic!("no secondary click on the empty folder's page"));
+    click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
+    let menu = super::popover(&window);
+    points_into(&menu, &empty);
+    let offered = actions_of(&menu.menu_model().unwrap_or_else(|| panic!("no model")));
+    for action in ["win.new-folder", "win.paste", "win.select-all"] {
+        assert!(
+            offered.iter().any(|name| name == action),
+            "{action} not in {offered:?}"
+        );
+    }
+    let (selection, _) = window.own_menus();
+    assert!(
+        actions_of(&selection)
+            .iter()
+            .all(|action| action == "win.select-all" || !offered.contains(action)),
+        "a selection's item in {offered:?}"
+    );
+    assert!(enabled(&window, "win.new-folder"));
+    assert!(!enabled(&window, "win.select-all"));
+    super::menu_closed(&menu, &window);
+    // From the keyboard's action, pointing at the page shown, not at the
+    // grid it stands in for, which lies in the same place.
+    let slot = window.slot().unwrap_or_else(|| panic!("no tab"));
+    assert_eq!(slot.menu_owner(), empty);
+    act(&window, "win.context-menu", None);
+    let menu = super::popover(&window);
+    points_into(&menu, &empty);
+    super::menu_closed(&menu, &window);
+    window.destroy();
+}
+
+/// The click on `widget` that opens a context menu, if it has one.
+fn secondary_click(widget: &gtk::Widget) -> Option<gtk::GestureClick> {
+    widget
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+        .find(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+}
+
+/// The actions `menu`'s items run, depth first.
+fn actions_of(menu: &gio::MenuModel) -> Vec<String> {
+    let mut actions = Vec::new();
+    for index in 0..menu.n_items() {
+        if let Some(action) = menu
+            .item_attribute_value(index, gio::MENU_ATTRIBUTE_ACTION, None)
+            .and_then(|value| value.str().map(str::to_owned))
+        {
+            actions.push(action);
+        }
+        let links = menu.iterate_item_links(index);
+        while let Some((_, linked)) = links.next() {
+            actions.extend(actions_of(&linked));
+        }
+    }
+    actions
 }
 
 /// The keys `menu`'s items show, in the order of the items; an item

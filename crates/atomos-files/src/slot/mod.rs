@@ -37,6 +37,10 @@ use crate::window::Window;
 /// and `~` typed in a view.
 pub const TYPED_KEYS: &str = "typed-keys";
 
+/// The name of the page that says why a place shows no items, in the
+/// template's stack of pages.
+const EMPTY_PAGE: &str = "empty";
+
 glib::wrapper! {
     /// A tab of Files's window.
     pub struct Slot(ObjectSubclass<imp::Slot>)
@@ -193,7 +197,7 @@ impl Slot {
                 imp.empty_page.set_icon_name(Some(icon));
                 imp.empty_page.set_title(&title);
                 imp.empty_page.set_description(description.as_deref());
-                imp.pages.set_visible_child_name("empty");
+                imp.pages.set_visible_child_name(EMPTY_PAGE);
             }
         }
         self.placed();
@@ -312,10 +316,19 @@ impl Slot {
     }
 
     /// The context menus, on a secondary click: the selection's on an
-    /// item, the place's on the background.
+    /// item, the place's on the background -- and on the pages shown in the
+    /// views' place, the one that says why a place shows no items and the
+    /// one of a read still running, which are that place's background too:
+    /// a folder with nothing in it is where a person makes the first folder
+    /// or pastes the first file.
     fn menus(&self) {
         let imp = self.imp();
-        for view in [imp.grid.upcast_ref::<gtk::Widget>(), imp.list.upcast_ref()] {
+        for view in [
+            imp.grid.upcast_ref::<gtk::Widget>(),
+            imp.list.upcast_ref(),
+            imp.empty_page.upcast_ref(),
+            imp.loading_page.upcast_ref(),
+        ] {
             let click = gtk::GestureClick::builder()
                 .button(gtk::gdk::BUTTON_SECONDARY)
                 .build();
@@ -409,6 +422,19 @@ impl Slot {
         match View::of(&self.settings()) {
             View::Grid => imp.grid.clone().upcast(),
             View::List => imp.list.clone().upcast(),
+        }
+    }
+
+    /// What a context menu asked for from the keyboard points at: the view
+    /// shown, or the page that says why the place shows no items where
+    /// that page is shown in its place.
+    #[must_use]
+    pub fn menu_owner(&self) -> gtk::Widget {
+        let imp = self.imp();
+        if imp.pages.visible_child_name().as_deref() == Some(EMPTY_PAGE) {
+            imp.empty_page.clone().upcast()
+        } else {
+            self.view_widget()
         }
     }
 

@@ -242,7 +242,13 @@ every item selected is a folder), "Cu_t", "_Copy", "Rena_me", "Mo_ve to Trash",
 it does not apply -- upstream's "Open in New _Tab" takes "a", as "Cu_t" holds
 "t" in the same menu and every access key is unique within its menu
 (R9.5); on the background -- "New _Folder", "_Paste",
-"Select _All". Upstream's other items wait for their rows (§8).
+"Select _All" --, and on the page that says why a place shows no items
+(an empty folder, a search that found nothing, a place that cannot be
+read) and on the page of a read still running the background's menu as
+well, each page being that place's background (the owner, 2026-12-29: a right click in an empty folder
+opened nothing; M22.739). Upstream's other items wait for their rows
+(§8); [the table of context menus](../context-menus.md) holds Files's
+places with the rest.
 
 Main menu: "New _Window", "New _Tab", "Show All Ta_bs" · "_Undo", "_Redo"
 · then the kit's standard group, added when the window is realized:

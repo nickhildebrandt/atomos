@@ -334,7 +334,9 @@ why.
 Select files and press Ctrl+C to copy them or Ctrl+X to cut them, go to
 another folder and press Ctrl+V to paste them there. Cut and pasted files
 are moved. **New Folder**, or Shift+Ctrl+N, makes a folder, and
-**Rename**, or F2, renames the file selected. The dialog that asks for
+**Rename**, or F2, renames the file selected. A right click in a
+folder, beside its files or in an empty folder, opens the folder's menu
+with **New Folder** and **Paste**. The dialog that asks for
 the name refuses a name with a `/`, the names `.` and `..`, a name longer
 than 255 bytes and a name already in the folder, and warns that a name
 starting with a dot hides the file.
