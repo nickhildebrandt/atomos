@@ -697,3 +697,52 @@ fn a_stranger_s_entry_naming_a_head_beyond_the_register_is_not_judged_and_no_lag
         "{said}"
     );
 }
+
+#[test]
+fn red2_an_entry_by_a_stranger_naming_a_huge_head_stops_neither_judging_nor_the_writer() {
+    // Red-before breaker of F1 (old API): a stranger's entry naming
+    // u64::MAX, then Anna's: the second should still be judged, and the
+    // writer should still open.
+    let root = tempfile::tempdir().expect("a directory");
+    let office = Office::founded("2026-12-20");
+    let (writer, anna) = begun(root.path(), &office);
+    let state = writer.state().clone();
+    drop(writer);
+    let mut entry = entry_on(&state, TODAY, fields(Kind::IncidentRecord));
+    entry.register = Seen {
+        size: u64::MAX,
+        root: office.head().root,
+    };
+    let stranger = common::key();
+    let mut later = entry_on(&state, TODAY, fields(Kind::IncidentRecord));
+    later.body = Body::Fields {
+        kind: Kind::IncidentRecord,
+        fields: vec![atomos_statement::Field::new("event", "after").expect("a field")],
+    };
+    let mut log = Log::open(
+        Directory::open(&root.path().join("ledger")).expect("a store"),
+        signer_of(1),
+        ORIGIN,
+    )
+    .expect("the log");
+    log.append(
+        &[
+            signed(&entry, &[&stranger]).as_slice(),
+            signed(&later, &[&anna]).as_slice(),
+        ],
+        None,
+    )
+    .expect("the engine takes any bytes");
+    let held = trust(log.reader().note());
+    drop(log);
+    let replica = Replica::open(root.path(), &held, office.read()).expect("it opens");
+    assert_eq!(
+        replica.entries().len(),
+        2,
+        "the entry after it was not judged"
+    );
+    assert!(
+        Writer::open(root.path(), signer_of(1), &held, office.read()).is_ok(),
+        "the writer is blocked"
+    );
+}

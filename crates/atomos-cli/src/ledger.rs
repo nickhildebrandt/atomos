@@ -592,6 +592,64 @@ mod tests {
         crate::register::held(file)
     }
 
+    /// The vault's file with every line of an entry named `prefix` taken
+    /// out by hand: its seal no longer holds.
+    fn edited_out(file: &Path, prefix: &str) {
+        let path = vault::beside(file);
+        let text = fs::read_to_string(&path).expect("the vault");
+        let kept: String = text
+            .lines()
+            .filter(|line| !line.starts_with(prefix))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_ne!(kept, text);
+        fs::write(&path, kept).expect("edited");
+    }
+
+    #[test]
+    fn red2_names_edited_out_of_the_vault_and_the_replica_deleted_is_refused() {
+        // Red-before breaker of F2 (old API).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, anna) = project(directory.path(), true);
+        edited_out(&file, "ledger_");
+        fs::remove_dir_all(replica_of(&file)).expect("deleted");
+        let said = verdict(&file, &asking(&anna), &Output::new(false));
+        assert!(said.is_err(), "read as never begun: {said:?}");
+    }
+
+    #[test]
+    fn red2_a_replica_without_its_head_is_lost_and_without_a_tile_does_not_hold() {
+        // Red-before breaker of F4 (old API).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, anna) = project(directory.path(), true);
+        let head = replica_of(&file).join("ledger/checkpoint");
+        let kept = fs::read(&head).expect("the head");
+        fs::remove_file(&head).expect("gone");
+        let refused = verdict(&file, &asking(&anna), &Output::new(false)).expect_err("lost");
+        assert!(refused.downcast_ref::<Lost>().is_some(), "{refused:?}");
+        fs::write(&head, kept).expect("put back");
+        let tile = replica_of(&file).join("ledger/tile/entries/000.p/3");
+        fs::remove_file(&tile).expect("gone");
+        let said = verdict(&file, &asking(&anna), &Output::new(false));
+        assert!(matches!(said, Ok(Verdict::Fails)), "{said:?}");
+    }
+
+    #[test]
+    fn red2_the_list_asks_nothing_and_verify_without_a_key_does_not_wait() {
+        // Red-before breakers of the passphrase rule (old API).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, _anna) = project(directory.path(), true);
+        let listed = command(
+            &Ledgers::List {
+                project: Some(directory.path().to_owned()),
+            },
+            &Asking::new(false),
+        );
+        assert!(listed.is_ok(), "the list asked: {listed:?}");
+        let said = verdict(&file, &Asking::new(false), &Output::new(false));
+        assert!(matches!(said, Ok(Verdict::Unverifiable)), "{said:?}");
+    }
+
     #[test]
     fn the_list_says_every_entry_in_order_with_the_register_and_who_signed_it() {
         // Technique: example; oracle: research `project-store.md` §6.14 --
