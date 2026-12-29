@@ -24,6 +24,8 @@
 //! - [`service`]: when MET is asked, what is answered to whom, and the
 //!   journal the service says it in, the messages of
 //!   `atomos_journal::message::forecasts`.
+//! - [`journal`]: the messages more than one place of the service says,
+//!   each by one function.
 //! - [`program`]: the socket, a thread for each connection, and the end once
 //!   idle.
 
@@ -35,6 +37,7 @@ pub mod cache;
 pub mod cell;
 pub mod fetch;
 pub mod interface;
+pub mod journal;
 pub mod program;
 pub mod service;
 pub mod state;

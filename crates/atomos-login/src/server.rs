@@ -27,7 +27,6 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tpm::Lockout;
 use atomos_event_loop::EventLoop;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
@@ -600,7 +599,7 @@ impl Connection<'_> {
     #[track_caller]
     fn record(
         &self,
-        (priority, message): (Priority, &'static Message),
+        (priority, message): (Priority, &'static atomos_catalogue::Entry),
         text: &str,
         account: &str,
         more: &[(FieldName, &str)],
@@ -934,12 +933,7 @@ impl Connection<'_> {
                  answers, where the one password opens it",
                 secrets.len()
             );
-            self.record(
-                (Priority::Warning, &LOGIN_STORE_KEY_NOT_OPENED),
-                &text,
-                &account,
-                &[],
-            );
+            self.store_key_not_opened(Priority::Warning, &text, &account);
             return self.opened(account, None, notes);
         };
         let now = (self.daemon.clock)();
@@ -1240,15 +1234,21 @@ impl Connection<'_> {
 
     /// That the store key of `account` was neither opened nor made, said.
     fn not_opened(&self, account: &str, error: &store_key::Error) {
-        self.record(
-            (Priority::Error, &LOGIN_STORE_KEY_NOT_OPENED),
+        self.store_key_not_opened(
+            Priority::Error,
             &format!(
                 "the store key of {account} could not be opened or made: {}",
                 atomos_error::said(error)
             ),
             account,
-            &[],
         );
+    }
+
+    /// That the store key of `account` is not opened, `text` saying why, at
+    /// `priority`: the one place this connection says it.
+    #[track_caller]
+    fn store_key_not_opened(&self, priority: Priority, text: &str, account: &str) {
+        self.record((priority, &LOGIN_STORE_KEY_NOT_OPENED), text, account, &[]);
     }
 
     /// The user id of `account`, a person of the machine's.
@@ -1560,7 +1560,7 @@ mod tests {
         // minute.
         assert_eq!(
             judged.said(),
-            [LOGIN_CONNECTION_NOT_ANSWERED.name],
+            [LOGIN_CONNECTION_NOT_ANSWERED.id],
             "{judged:?}"
         );
         // A descriptor the kernel names nobody by: said, at info, with how
@@ -1579,7 +1579,7 @@ mod tests {
             ),
             Caller::Other
         );
-        assert_eq!(journal.said(), [LOGIN_CONNECTION_NOT_ANSWERED.name]);
+        assert_eq!(journal.said(), [LOGIN_CONNECTION_NOT_ANSWERED.id]);
         let said = &journal.entries[0];
         assert_eq!(said.priority, Priority::Info);
         assert_eq!(

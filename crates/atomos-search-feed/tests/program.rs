@@ -17,7 +17,6 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Output, Stdio};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::search_feed::{
     SEARCH_FEED_CONNECTION_NOT_SERVED, SEARCH_FEED_NOT_STARTED,
 };
@@ -55,12 +54,12 @@ fn ended(program: Child) -> Output {
 
 /// The one entry `out` said on its standard error, asserted of `message`
 /// at the priority `level`: its text.
-fn said_once(out: &Output, level: u8, message: &Message) -> String {
+fn said_once(out: &Output, level: u8, message: &atomos_catalogue::Entry) -> String {
     let said = String::from_utf8_lossy(&out.stderr);
     let text = said
-        .strip_prefix(&format!("<{level}>[{}] ", message.name))
+        .strip_prefix(&format!("<{level}>[{}] ", message.id))
         .and_then(|text| text.strip_suffix('\n'))
-        .unwrap_or_else(|| panic!("one entry of {}: {said}", message.name));
+        .unwrap_or_else(|| panic!("one entry of {}: {said}", message.id));
     assert!(!text.contains('\n'), "{said}");
     text.to_owned()
 }

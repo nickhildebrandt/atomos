@@ -9,9 +9,6 @@
 //! size and whether it is maximised are the compositor's to keep, as every
 //! window's (decision 0361).
 
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
-
 /// The schema's identifier: the application's.
 pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("SystemSettings");
 
@@ -33,17 +30,11 @@ pub mod keys {
 
 /// Says to `journal` a panel that could not be kept as the last shown.
 pub fn written(result: Result<(), glib::BoolError>, journal: &mut dyn atomos_journal::Journal) {
-    if let Err(error) = result {
-        journal.say(
-            Priority::Warning,
-            &APP_SETTING_NOT_WRITTEN,
-            format_args!(
-                "the last panel could not be kept ({}): {}",
-                keys::LAST_PANEL,
-                atomos_error::said(&error)
-            ),
-        );
-    }
+    atomos_journal::desktop::setting_not_written(
+        journal,
+        result,
+        format_args!("the last panel could not be kept ({})", keys::LAST_PANEL),
+    );
 }
 
 #[cfg(test)]

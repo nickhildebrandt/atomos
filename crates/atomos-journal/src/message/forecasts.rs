@@ -8,15 +8,16 @@
 //! program's are: [`super::journal::CONNECTION_NOT_ACCEPTED`] and
 //! [`super::journal::ACCEPTING_AGAIN`].
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not start serving its socket.
-    FORECASTS_SERVICE_NOT_STARTED = Message {
-        id: 0x7a64_f709_4a22_4093_ac10_fad2_8e78_cc86,
-        name: "forecasts-service-not-started",
-        subject: "The forecasts service could not start",
+    FORECASTS_SERVICE_NOT_STARTED = {
+        id: "forecasts-service-not-started",
+        message_id: 0x7a64_f709_4a22_4093_ac10_fad2_8e78_cc86,
+        kind: Operational,
+        category: Reliability,
+        title: "The forecasts service could not start",
         explanation: "atomos-forecasts is started by systemd for its socket, \
                       atomos-forecasts.socket, with the cache directory systemd \
                       makes for it, reads the machine's accounts, whose \
@@ -36,10 +37,12 @@ messages! {
 
     /// A connection was answered `TooMany` and closed: its caller could not
     /// be named, or no thread could be started for it.
-    FORECASTS_CONNECTION_TURNED_AWAY = Message {
-        id: 0xa76c_6ea8_a508_42dd_b0ca_2387_e956_dadf,
-        name: "forecasts-connection-turned-away",
-        subject: "A connection to the forecasts service was turned away",
+    FORECASTS_CONNECTION_TURNED_AWAY = {
+        id: "forecasts-connection-turned-away",
+        message_id: 0xa76c_6ea8_a508_42dd_b0ca_2387_e956_dadf,
+        kind: Operational,
+        category: Reliability,
+        title: "A connection to the forecasts service was turned away",
         explanation: "The forecasts service answers each connection on a \
                       thread of its own, for the user the kernel names as its \
                       peer. A connection was answered TooMany and closed, for \
@@ -53,10 +56,12 @@ messages! {
     };
 
     /// The start's sweep took forecasts no longer needed away.
-    FORECASTS_SWEPT = Message {
-        id: 0x0336_3ca7_f051_409e_8ad1_d996_ff0e_3aa2,
-        name: "forecasts-swept",
-        subject: "Forecasts no longer needed were taken away",
+    FORECASTS_SWEPT = {
+        id: "forecasts-swept",
+        message_id: 0x0336_3ca7_f051_409e_8ad1_d996_ff0e_3aa2,
+        kind: Operational,
+        category: Reliability,
+        title: "Forecasts no longer needed were taken away",
         explanation: "Each start of the forecasts service sweeps its cache \
                       before it answers anything, so that nothing of a person \
                       outlives its need: a forecast its person last asked for \
@@ -69,10 +74,12 @@ messages! {
     };
 
     /// The start's sweep of the cache failed, whole or in part.
-    FORECASTS_CACHE_NOT_SWEPT = Message {
-        id: 0x35d3_51f1_c1f9_43ca_9bc0_2266_7a0a_3f06,
-        name: "forecasts-cache-not-swept",
-        subject: "The forecasts service could not sweep its cache",
+    FORECASTS_CACHE_NOT_SWEPT = {
+        id: "forecasts-cache-not-swept",
+        message_id: 0x35d3_51f1_c1f9_43ca_9bc0_2266_7a0a_3f06,
+        kind: Operational,
+        category: Reliability,
+        title: "The forecasts service could not sweep its cache",
         explanation: "Each start of the forecasts service sweeps its cache, \
                       taking away what no person needs any more. The cache \
                       directory, or an entry of it, could not be read or \
@@ -87,10 +94,12 @@ messages! {
 
     /// The state kept did not read, so that MET is asked nothing for an
     /// hour.
-    FORECASTS_STATE_UNREAD = Message {
-        id: 0x02fd_476f_44b6_446f_b9f7_3ca9_1801_317f,
-        name: "forecasts-state-unread",
-        subject: "The forecasts service's state could not be read",
+    FORECASTS_STATE_UNREAD = {
+        id: "forecasts-state-unread",
+        message_id: 0x02fd_476f_44b6_446f_b9f7_3ca9_1801_317f,
+        kind: Operational,
+        category: Reliability,
+        title: "The forecasts service's state could not be read",
         explanation: "The forecasts service keeps what its limits are judged \
                       by -- the cells asked of MET Norway in the last hour, \
                       each one's wait after a failure, and MET's own request \
@@ -107,10 +116,12 @@ messages! {
     };
 
     /// A change of the state could not be kept.
-    FORECASTS_STATE_NOT_KEPT = Message {
-        id: 0x4a67_9bae_87a1_4288_8efb_af58_e520_91e0,
-        name: "forecasts-state-not-kept",
-        subject: "The forecasts service's state could not be kept",
+    FORECASTS_STATE_NOT_KEPT = {
+        id: "forecasts-state-not-kept",
+        message_id: 0x4a67_9bae_87a1_4288_8efb_af58_e520_91e0,
+        kind: Operational,
+        category: Reliability,
+        title: "The forecasts service's state could not be kept",
         explanation: "The forecasts service keeps each change of its state -- \
                       a cell asked, a wait, MET Norway's request to wait -- \
                       before it asks MET, so that a start does not forget a \
@@ -125,10 +136,12 @@ messages! {
     };
 
     /// A forecast held for a person could not be read.
-    FORECASTS_FORECAST_UNREAD = Message {
-        id: 0xf57d_9e49_b178_4183_89ba_7bcc_8cc8_1ff7,
-        name: "forecasts-forecast-unread",
-        subject: "A forecast held for a person could not be read",
+    FORECASTS_FORECAST_UNREAD = {
+        id: "forecasts-forecast-unread",
+        message_id: 0xf57d_9e49_b178_4183_89ba_7bcc_8cc8_1ff7,
+        kind: Operational,
+        category: Reliability,
+        title: "A forecast held for a person could not be read",
         explanation: "The forecasts service holds each person's forecasts in \
                       a file of the person's own in its cache. One could not \
                       be read, for the reason the entry says by the file's \
@@ -144,10 +157,12 @@ messages! {
     };
 
     /// A forecast fetched could not be kept, or one held not marked asked.
-    FORECASTS_FORECAST_NOT_WRITTEN = Message {
-        id: 0xbdc3_f884_f153_4b24_bff7_545f_7d61_acd3,
-        name: "forecasts-forecast-not-written",
-        subject: "A forecast held for a person could not be written",
+    FORECASTS_FORECAST_NOT_WRITTEN = {
+        id: "forecasts-forecast-not-written",
+        message_id: 0xbdc3_f884_f153_4b24_bff7_545f_7d61_acd3,
+        kind: Operational,
+        category: Reliability,
+        title: "A forecast held for a person could not be written",
         explanation: "The forecasts service writes a person's forecast to the \
                       person's file in its cache when MET Norway gives it -- \
                       said as an error where that fails: the forecast is \
@@ -163,10 +178,12 @@ messages! {
     };
 
     /// A forecast was not fetched: past the service's bounds of requests.
-    FORECASTS_FETCH_REFUSED = Message {
-        id: 0x2e57_a068_2fa8_43f0_912d_0c8a_029b_1418,
-        name: "forecasts-fetch-refused",
-        subject: "A forecast was not fetched, past the service's bounds",
+    FORECASTS_FETCH_REFUSED = {
+        id: "forecasts-fetch-refused",
+        message_id: 0x2e57_a068_2fa8_43f0_912d_0c8a_029b_1418,
+        kind: Operational,
+        category: Reliability,
+        title: "A forecast was not fetched, past the service's bounds",
         explanation: "The forecasts service asks MET Norway for at most 60 \
                       cells in a rolling hour, and for at most 40 distinct \
                       cells of one user's, so that no program on the machine \
@@ -181,10 +198,12 @@ messages! {
     };
 
     /// MET Norway gave a forecast, or said the one held is still current.
-    FORECASTS_FETCHED = Message {
-        id: 0x616a_5c82_ac87_44ff_941f_9cfd_5025_3096,
-        name: "forecasts-fetched",
-        subject: "MET Norway gave a forecast",
+    FORECASTS_FETCHED = {
+        id: "forecasts-fetched",
+        message_id: 0x616a_5c82_ac87_44ff_941f_9cfd_5025_3096,
+        kind: Information,
+        category: Build,
+        title: "MET Norway gave a forecast",
         explanation: "The forecasts service asked MET Norway for a cell's \
                       forecast, and was given one -- 200, or 203 for a \
                       product MET deprecated -- or told that the one held is \
@@ -197,10 +216,12 @@ messages! {
 
     /// A request of MET's gave no forecast, and the cell is asked again
     /// later.
-    FORECASTS_NOT_FETCHED = Message {
-        id: 0xa35b_ee19_5609_4002_8c25_7e89_730f_e053,
-        name: "forecasts-not-fetched",
-        subject: "MET Norway gave no forecast",
+    FORECASTS_NOT_FETCHED = {
+        id: "forecasts-not-fetched",
+        message_id: 0xa35b_ee19_5609_4002_8c25_7e89_730f_e053,
+        kind: Operational,
+        category: Reliability,
+        title: "MET Norway gave no forecast",
         explanation: "The forecasts service asked MET Norway for a cell's \
                       forecast and was given none: the network or MET failed, \
                       MET answered with what is no forecast, or said a \
@@ -216,10 +237,12 @@ messages! {
     };
 
     /// MET Norway asked to wait: no request for a while.
-    FORECASTS_MET_PAUSED = Message {
-        id: 0x96ae_d0c7_3267_4666_a675_8b20_1f8b_5ba8,
-        name: "forecasts-met-paused",
-        subject: "MET Norway asked the forecasts service to wait",
+    FORECASTS_MET_PAUSED = {
+        id: "forecasts-met-paused",
+        message_id: 0x96ae_d0c7_3267_4666_a675_8b20_1f8b_5ba8,
+        kind: Operational,
+        category: Reliability,
+        title: "MET Norway asked the forecasts service to wait",
         explanation: "MET Norway answered 429, too many requests, or 403, \
                       refused, as its terms say it does to a client that asks \
                       too often or identifies itself wrongly. The forecasts \
@@ -234,10 +257,12 @@ messages! {
     };
 
     /// MET Norway said its product is deprecated.
-    FORECASTS_PRODUCT_DEPRECATED = Message {
-        id: 0x7e77_d750_53c7_4d41_a09d_493f_36a8_dcff,
-        name: "forecasts-product-deprecated",
-        subject: "MET Norway deprecated the forecast product the service asks",
+    FORECASTS_PRODUCT_DEPRECATED = {
+        id: "forecasts-product-deprecated",
+        message_id: 0x7e77_d750_53c7_4d41_a09d_493f_36a8_dcff,
+        kind: Operational,
+        category: Reliability,
+        title: "MET Norway deprecated the forecast product the service asks",
         explanation: "MET Norway answered 203: the product the forecasts \
                       service asks for, locationforecast 2.0, is deprecated, \
                       and will be withdrawn. The forecast it gave is read and \

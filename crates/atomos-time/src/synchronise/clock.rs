@@ -11,10 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
-use atomos_journal::message::time::{
-    CLOCK_FOUND_SET, NTS_KEYS_AGREED_AGAIN, SAVED_TIME_FAILED, STEERER_NOT_ASKED,
-    STEERER_UNANSWERED,
-};
+use atomos_journal::message::time::{CLOCK_FOUND_SET, STEERER_NOT_ASKED, STEERER_UNANSWERED};
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
 use atomos_ntp::configuration::SourceId;
@@ -22,7 +19,7 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
-use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN, said_of_server};
+use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN};
 use crate::hypervisor::Reads;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
@@ -68,9 +65,8 @@ impl Synchroniser {
             }
             self.system
                 .handle_source_remove(SourceId(u32::try_from(index).unwrap_or(u32::MAX)));
-            said_of_server(
+            crate::journal::keys_agreed_again(
                 journal,
-                (Priority::Info, &NTS_KEYS_AGREED_AGAIN),
                 &server.name,
                 format_args!(
                     "the clock is set: keys are agreed with {} again, its certificate judged by \
@@ -189,9 +185,8 @@ impl Synchroniser {
         journal: &mut dyn Journal,
     ) {
         let saved = saved.unwrap_or_else(|error| {
-            journal.say(
-                Priority::Warning,
-                &SAVED_TIME_FAILED,
+            crate::journal::saved_time_failed(
+                journal,
                 format_args!(
                     "the time the clock was saved at is not raised to: {}",
                     said(&error)
@@ -764,7 +759,7 @@ mod tests {
             Outcome::NotMade
         );
         assert!(alone.steered.is_none());
-        assert_eq!(said(&journal), [STEERER_NOT_ASKED.name]);
+        assert_eq!(said(&journal), [STEERER_NOT_ASKED.id]);
         assert_eq!(journal.entries[0].priority, Priority::Error);
 
         let behind = Arc::new(Mutex::new(0));

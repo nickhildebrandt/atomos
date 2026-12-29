@@ -11,7 +11,6 @@ use std::time::Duration;
 use atomos_encoding::recording::{Chosen, ROWS};
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::scene::{PERIOD_US, Scene};
-use atomos_journal::message::Message;
 use atomos_journal::message::camera::{
     CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_FRAME_PATH, CAMERA_FRAMES_COUNTED,
     CAMERA_PORTAL_ABSENT, CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
@@ -320,7 +319,7 @@ const BROKEN: &str = "the journal broke off";
 
 /// A batch that breaks the journal off.
 fn broken() -> Vec<Said> {
-    vec![said(CAMERA_WINDOW_STATE, BROKEN, 0)]
+    vec![said(&CAMERA_WINDOW_STATE, BROKEN, 0)]
 }
 
 /// The journal broken off: its wait interrupted.
@@ -349,7 +348,7 @@ fn holds(error: &Error, words: &str) {
 }
 
 /// `message` said `text` at `at_us`.
-fn said(message: Message, text: &str, at_us: u64) -> Said {
+fn said(message: &'static atomos_catalogue::Entry, text: &str, at_us: u64) -> Said {
     Said {
         message,
         text: text.to_owned(),
@@ -359,7 +358,7 @@ fn said(message: Message, text: &str, at_us: u64) -> Said {
 
 /// The window come to `word` at `at_us`.
 fn came(word: &str, at_us: u64) -> Said {
-    said(CAMERA_WINDOW_STATE, &said_window_state(word), at_us)
+    said(&CAMERA_WINDOW_STATE, &said_window_state(word), at_us)
 }
 
 /// The scene's blank `index`, in microseconds.
@@ -373,7 +372,7 @@ fn opened_at_the_first_blank() -> Vec<Said> {
     vec![
         came(state::OPENING, blank_us(0) - 500_000),
         said(
-            CAMERA_FRAME_PATH,
+            &CAMERA_FRAME_PATH,
             "YUYV from the camera, converted by the graphics processor",
             blank_us(0) - 1_000,
         ),
@@ -450,7 +449,7 @@ fn sent_by(at_us: u64) -> u64 {
 /// `sent`, said at `at_us`.
 fn viewed_count(sent: u64, at_us: u64) -> Said {
     said(
-        CAMERA_FRAMES_COUNTED,
+        &CAMERA_FRAMES_COUNTED,
         &said_frames(Counted::Viewed { sent }),
         at_us,
     )
@@ -655,7 +654,7 @@ fn a_session_without_a_camera_portal_is_unmet_and_names_its_row() {
         String::new(),
         vec![vec![
             said(
-                CAMERA_PORTAL_ABSENT,
+                &CAMERA_PORTAL_ABSENT,
                 "org.freedesktop.portal.Desktop is not served",
                 1,
             ),
@@ -683,7 +682,7 @@ fn a_camera_held_by_another_program_fails_the_claim() {
     let held = vec![vec![
         came(state::OPENING, 1),
         said(
-            CAMERA_FAILED,
+            &CAMERA_FAILED,
             "the camera's stream failed: Device or resource busy",
             2,
         ),
@@ -781,7 +780,7 @@ fn a_viewfinder_short_of_the_frames_the_camera_sent_fails_by_their_count() {
             vec![opened_at_the_first_blank(), Vec::new()],
             Some(vec![
                 said(
-                    CAMERA_FRAMES_COUNTED,
+                    &CAMERA_FRAMES_COUNTED,
                     &said_frames(Counted::Recorded { sent: 1, taken: 1 }),
                     at_us,
                 ),
@@ -1061,7 +1060,7 @@ const VIDEO_FRAMES: u64 = 600;
 /// by its encoder.
 fn video_count(sent: u64, taken: u64) -> Said {
     said(
-        CAMERA_FRAMES_COUNTED,
+        &CAMERA_FRAMES_COUNTED,
         &said_frames(Counted::Recorded { sent, taken }),
         12,
     )
@@ -1075,7 +1074,7 @@ fn recording(chosen: &str) -> Vec<Vec<Said>> {
     vec![
         vec![
             viewed_count(60, 5),
-            said(CAMERA_VIDEO_ENCODER_CHOSEN, chosen, 10),
+            said(&CAMERA_VIDEO_ENCODER_CHOSEN, chosen, 10),
             came(state::RECORDING, blank_us(0)),
         ],
         Vec::new(),
@@ -1214,7 +1213,7 @@ fn no_encoder_of_video_fails_the_claim() {
     let (record, drive, heard) = record_of(
         vec![String::new()],
         vec![vec![said(
-            CAMERA_CAPTURE_FAILED,
+            &CAMERA_CAPTURE_FAILED,
             "video-failed: no encoder of video is on the machine",
             10,
         )]],
@@ -1246,11 +1245,11 @@ fn an_encoder_that_gave_way_is_said_and_both_its_files_are_removed() {
     let mut batches = recording(&on_the_card());
     batches[0].extend([
         said(
-            CAMERA_VIDEO_ENCODER_FAILED,
+            &CAMERA_VIDEO_ENCODER_FAILED,
             "a video by vah264lpenc failed before its first frame (not negotiated): it is recorded by vp9enc instead",
             11,
         ),
-        said(CAMERA_VIDEO_ENCODER_CHOSEN, &processor, 12),
+        said(&CAMERA_VIDEO_ENCODER_CHOSEN, &processor, 12),
     ]);
     let given_way = "/home/p/Videos/Camera/Video from 2026-12-30.mp4";
     let recorded = "/home/p/Videos/Camera/Video from 2026-12-30.webm";
@@ -1284,7 +1283,7 @@ fn a_recording_that_ends_before_its_shutter_fails_and_is_not_pressed_again() {
     let mut batches = recording(&on_the_card());
     batches[1] = vec![
         said(
-            CAMERA_CAPTURE_FAILED,
+            &CAMERA_CAPTURE_FAILED,
             "video-failed: the encoder stopped",
             20,
         ),
@@ -1654,7 +1653,7 @@ fn the_camera_s_entries_are_told_by_unit_and_message() {
             .collect(),
         unread: Vec::new(),
     };
-    let id = CAMERA_WINDOW_STATE.id();
+    let id = atomos_journal::message::id(&CAMERA_WINDOW_STATE);
     let its = entry(&[
         ("MESSAGE_ID", id.as_str()),
         ("MESSAGE", "the window's state: viewing"),

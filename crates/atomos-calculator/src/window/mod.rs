@@ -52,8 +52,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, MOST_TABS, Worksheet};
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 use gtk::gdk::Key;
 
 use crate::messages::{self, translated};
@@ -886,14 +884,9 @@ fn titled(tab_view: &adw::TabView, page: &adw::TabPage) {
 
 /// Says in the journal the setting `key` where it could not be written.
 fn written(key: &str, result: Result<(), glib::BoolError>) {
-    if let Err(error) = result {
-        atomos_journal::say(
-            Priority::Warning,
-            &APP_SETTING_NOT_WRITTEN,
-            format_args!(
-                "the setting {key} could not be written: {}",
-                atomos_error::said(&error)
-            ),
-        );
-    }
+    atomos_journal::desktop::setting_not_written(
+        &mut atomos_journal::Process,
+        result,
+        format_args!("the setting {key} could not be written"),
+    );
 }

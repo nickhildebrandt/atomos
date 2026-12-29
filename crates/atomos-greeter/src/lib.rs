@@ -29,6 +29,7 @@
 
 pub mod clock;
 pub mod greeter;
+pub mod journal;
 pub mod messages;
 pub mod power;
 pub mod program;

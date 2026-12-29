@@ -150,22 +150,25 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
              journalctl -x.\n# Changes here are replaced on the next build; change the \
              configuration instead.\n{}",
             atomos_journal::message::catalogue()
+                .expect("every message is one the catalogue can say")
         )
     );
 }
 
-/// The journal's messages are the operational kind of the one catalogue of
-/// findings (decision 0154, decision 0256), and an identifier names one
-/// entry of it: no message of the journal is named as an entry of the
-/// configuration's catalogue is (technique: equivalence over every name of
-/// both; the oracle is the uniqueness of an identifier, CONTRIBUTING §6a).
+/// The journal's messages are entries of the one catalogue (decision 0154,
+/// decision 0256 as amended 2026-12-29), and an identifier names one entry
+/// of it: no message of the journal is named as another entry of the
+/// configuration's catalogue is -- a runtime check a program says as it is
+/// is that very entry (technique: equivalence over every name of both; the
+/// oracle is the uniqueness of an identifier, CONTRIBUTING §6a).
 #[test]
 fn each_message_of_the_journal_is_named_apart_from_every_finding() {
     for (_, message) in atomos_journal::message::all() {
         assert!(
-            atomos_config::warnings::entry(message.name).is_none(),
+            atomos_config::warnings::entry(message.id)
+                .is_none_or(|found| std::ptr::eq(found, message)),
             "{} names a finding of the configuration's catalogue too",
-            message.name
+            message.id
         );
     }
 }
@@ -178,11 +181,11 @@ fn each_message_of_the_journal_is_named_apart_from_every_finding() {
 #[test]
 fn each_finding_a_message_names_is_an_entry_of_the_configuration_s_catalogue() {
     for (_, message) in atomos_journal::message::all() {
-        if let Some(finding) = message.finding {
+        if let Some(finding) = message.logged.and_then(|logged| logged.finding) {
             assert!(
                 atomos_config::warnings::entry(finding).is_some(),
                 "{} names {finding}, which is no finding of the configuration's catalogue",
-                message.name
+                message.id
             );
         }
     }

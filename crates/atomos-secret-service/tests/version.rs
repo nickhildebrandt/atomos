@@ -4,7 +4,6 @@
 //! program says, through `atomos_version::Identity` (decision 0068) -- and
 //! what it says of an argument it does not take.
 
-use atomos_journal::message::Message;
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
 };
@@ -15,9 +14,9 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-secret-service");
 /// Whether `stderr`, what the program wrote where no journal listens, is
 /// one entry of `message` at error: the message's name on the stream, as
 /// a person or a test reads it (decision 0256).
-fn said_once_at_error(stderr: &[u8], message: &Message) -> bool {
+fn said_once_at_error(stderr: &[u8], message: &atomos_catalogue::Entry) -> bool {
     let said = String::from_utf8_lossy(stderr);
-    said.lines().count() == 1 && said.starts_with(&format!("<3>[{}] ", message.name))
+    said.lines().count() == 1 && said.starts_with(&format!("<3>[{}] ", message.id))
 }
 
 #[test]

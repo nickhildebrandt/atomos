@@ -50,7 +50,6 @@
 
 use std::sync::OnceLock;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::gstreamer::GSTREAMER_NOT_STARTED;
 use glib::prelude::*;
 
@@ -113,7 +112,7 @@ pub fn started() -> Result<(), glib::Error> {
 /// [`GSTREAMER_NOT_STARTED`].
 fn started_by(
     init: impl FnOnce() -> Result<(), glib::Error>,
-    say: impl FnOnce(atomos_journal::Priority, &'static Message, String),
+    say: impl FnOnce(atomos_journal::Priority, &'static atomos_catalogue::Entry, String),
 ) -> Result<(), glib::Error> {
     let started = init();
     match &started {
@@ -158,7 +157,8 @@ mod tests {
         let ended = super::started_by(
             || Err(refused.clone()),
             |priority, message, line| {
-                said.borrow_mut().push((priority, message.id(), line));
+                said.borrow_mut()
+                    .push((priority, atomos_journal::message::id(message), line));
             },
         )
         .err()
@@ -167,7 +167,7 @@ mod tests {
             said.into_inner(),
             [(
                 atomos_journal::Priority::Error,
-                super::GSTREAMER_NOT_STARTED.id(),
+                atomos_journal::message::id(&super::GSTREAMER_NOT_STARTED),
                 "GStreamer could not start: a test refuses".to_owned()
             )]
         );

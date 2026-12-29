@@ -45,7 +45,7 @@ fn the_keyring_with_no_vault_says_why_at_once() {
         assert!(
             lines[0].starts_with(&format!(
                 "<6>[{}] the keyring keeps the periods an image ships",
-                KEYRING_PERIODS.name
+                KEYRING_PERIODS.id
             )),
             "{words:?}: {said}"
         );
@@ -53,7 +53,7 @@ fn the_keyring_with_no_vault_says_why_at_once() {
             lines[1].starts_with(&format!(
                 "<2>[{}] the vault did not open at this start: what it is kept as cannot be \
                  read, or is damaged: the vault at {} cannot be read",
-                KEYRING_VAULT_NOT_OPENED.name,
+                KEYRING_VAULT_NOT_OPENED.id,
                 atomos_keyring::VAULT
             )),
             "{words:?}: {said}"
@@ -62,7 +62,7 @@ fn the_keyring_with_no_vault_says_why_at_once() {
             said.ends_with(&format!(
                 "<2>[{}] the socket at /run/atomos-keyring/keep cannot be made: No such file or \
                  directory (os error 2)\n",
-                KEYRING_STOPPED.name
+                KEYRING_STOPPED.id
             )),
             "{words:?}: {said}"
         );

@@ -10,10 +10,10 @@
 
 use std::num::NonZeroU32;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::specified::{ACCESS_DENIED, FAILED, NAME_HAS_NO_OWNER};
 use atomos_dbus::value::Value;
-use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::portal::{PORTAL_ENDED, PORTAL_MESSAGES_LET_GO};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Client, Scripted};
@@ -54,7 +54,7 @@ fn ended(run: Run) -> (Option<i32>, String) {
 /// `message` at `level` -- a stream shows it as `<level>[name] text` --
 /// that names `data`.
 fn entry(said: &str, message: &Catalogued, level: u8, data: &str) -> bool {
-    let start = format!("<{level}>[{}] ", message.name);
+    let start = format!("<{level}>[{}] ", message.id);
     said.lines()
         .any(|line| line.starts_with(&start) && line.contains(data))
 }
@@ -137,7 +137,7 @@ fn the_program_without_a_home_says_so_and_ends() {
             said.ends_with(&format!(
                 "<3>[{}] the person's files have no place: \
                  neither XDG_CONFIG_HOME nor HOME names an absolute path\n",
-                PORTAL_ENDED.name
+                PORTAL_ENDED.id
             )),
             "{home:?}: {said}"
         );

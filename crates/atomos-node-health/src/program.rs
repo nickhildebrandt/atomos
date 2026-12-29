@@ -32,7 +32,6 @@ use std::time::Duration;
 
 use atomos_hardware::inventory::Unread;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     HEALTH_MOMENT_NOT_KEPT, HEALTH_MOMENT_UNREAD, HEALTH_STOPPED,
 };
@@ -267,7 +266,12 @@ fn record(journal: &mut dyn Journal, said: &Said) {
 /// program cannot go on, or was started with words it does not take, or
 /// what it keeps between its starts could not be read or kept.
 #[track_caller]
-pub fn say(journal: &mut dyn Journal, priority: Priority, message: &'static Message, text: &str) {
+pub fn say(
+    journal: &mut dyn Journal,
+    priority: Priority,
+    message: &'static atomos_catalogue::Entry,
+    text: &str,
+) {
     let text = format!("atomos-node-health: {text}");
     journal.record(&Entry::new(priority, message, &text));
 }

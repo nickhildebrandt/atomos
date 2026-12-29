@@ -17,7 +17,6 @@ use std::process::{Child, Stdio};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::value::Value;
-use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_NOT_ENTITLED, REALTIME_SERVICE_FAILED, REALTIME_UNGUARDED,
 };
@@ -148,8 +147,8 @@ fn heads(said: &str) -> Vec<&str> {
 
 /// The head of a line of `message` at the priority `level`, as
 /// [`heads`] reads it.
-fn said_as(level: u8, message: &Message) -> String {
-    format!("<{level}>[{}", message.name)
+fn said_as(level: u8, message: &atomos_catalogue::Entry) -> String {
+    format!("<{level}>[{}", message.id)
 }
 
 #[test]

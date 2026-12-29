@@ -47,7 +47,7 @@ static SEALED_BY_THE_STAND_IN: LazyLock<String> =
 static SEAL_WRITTEN: LazyLock<String> = LazyLock::new(|| {
     format!(
         "[{}] the vault's seal is written on ",
-        TEST_SETUP_KEPT_WRITTEN.name
+        TEST_SETUP_KEPT_WRITTEN.id
     )
 });
 
@@ -335,7 +335,7 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     let stays = format!(
         "[{}] the version that runs is on trial, its boot did not complete, and no version on \
          the ESP has a try left",
-        TRIAL_NO_TRY_LEFT.name
+        TRIAL_NO_TRY_LEFT.id
     );
     // And systemd's word on the last try's gate, which the console writes
     // as systemd says it, the updater's as its stream hands it on: either

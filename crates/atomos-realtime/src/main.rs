@@ -14,8 +14,6 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
-use atomos_journal::Priority;
-use atomos_journal::message::realtime::REALTIME_SERVICE_FAILED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_peer::Roots;
 use atomos_realtime::canary::Watch;
@@ -35,11 +33,7 @@ fn main() -> ExitCode {
     let address = match address::of_the_process(Bus::System) {
         Ok(address) => address,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &REALTIME_SERVICE_FAILED,
-                atomos_error::said(&error),
-            );
+            atomos_realtime::journal::service_failed(atomos_error::said(&error));
             return ExitCode::FAILURE;
         }
     };
@@ -64,11 +58,7 @@ fn main() -> ExitCode {
         // the unit's end.
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &REALTIME_SERVICE_FAILED,
-                atomos_error::said(&error),
-            );
+            atomos_realtime::journal::service_failed(atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

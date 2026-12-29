@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod journal;
 pub mod objects;
 pub mod portal;
 pub mod program;

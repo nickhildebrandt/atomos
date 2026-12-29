@@ -30,9 +30,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_journal::message::sound_recorder::{
-    SOUND_RECORDER_DURATION_NOT_FOUND, SOUND_RECORDER_RECORDINGS_NOT_LISTED,
-    SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ, SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN,
-    SOUND_RECORDER_WAVEFORM_NOT_DECODED,
+    SOUND_RECORDER_DURATION_NOT_FOUND, SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_sound_recorder_model::deletions::Deletions;
@@ -243,9 +241,9 @@ impl RecordingList {
         let made = self.shared.places.recordings().to_owned();
         let making = move || std::fs::create_dir_all(made).map_err(Error::Directory);
         if let Err(error) = joined(gio::spawn_blocking(making).await) {
-            atomos_journal::say(
+            crate::journal::recordings_not_listed(
+                &mut atomos_journal::Process,
                 Priority::Error,
-                &SOUND_RECORDER_RECORDINGS_NOT_LISTED,
                 format_args!(
                     "the recordings could not be watched: {}",
                     atomos_error::said(&error)
@@ -504,9 +502,9 @@ impl RecordingList {
                 self.shared.decoding.replace(Some(decoding));
             }
             Err(error) => {
-                atomos_journal::say(
+                crate::journal::waveform_not_decoded(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SOUND_RECORDER_WAVEFORM_NOT_DECODED,
                     format_args!(
                         "the waveform of {} could not be decoded: {}",
                         recording.path().display(),
@@ -587,9 +585,9 @@ impl RecordingList {
                 self.read(recording, peaks);
             }
             MessageView::Error(failure) => {
-                atomos_journal::say(
+                crate::journal::waveform_not_decoded(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SOUND_RECORDER_WAVEFORM_NOT_DECODED,
                     format_args!(
                         "the waveform of {} could not be decoded: {}",
                         recording.path().display(),
@@ -645,9 +643,9 @@ impl RecordingList {
                     .map_err(Error::Cache)
             };
             if let Err(error) = joined(gio::spawn_blocking(writing).await) {
-                atomos_journal::say(
+                crate::journal::waveform_cache_not_written(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN,
                     format_args!(
                         "a waveform's cache could not be written: {}",
                         atomos_error::said(&error)
@@ -928,9 +926,9 @@ fn listing_ended(journal: &mut dyn Journal, result: Result<(), glib::Error>) -> 
             false
         }
         Err(error) => {
-            journal.say(
+            crate::journal::recordings_not_listed(
+                journal,
                 Priority::Error,
-                &SOUND_RECORDER_RECORDINGS_NOT_LISTED,
                 format_args!(
                     "the recordings could not be listed: {}",
                     atomos_error::said(&error)
@@ -947,9 +945,9 @@ fn tidied(what: &str, result: Result<(), Error>) {
     match result {
         Err(Error::Cache(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::waveform_cache_not_written(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN,
                 format_args!("{what}: {}", atomos_error::said(&error)),
             );
         }
@@ -1000,7 +998,7 @@ mod tests {
         assert_eq!(journal.said(), Vec::<&str>::new());
         let refused = glib::Error::new(gio::IOErrorEnum::PermissionDenied, "a test refuses");
         assert!(!listing_ended(&mut journal, Err(refused)));
-        assert_eq!(journal.said(), [SOUND_RECORDER_RECORDINGS_NOT_LISTED.name]);
+        assert_eq!(journal.said(), [SOUND_RECORDER_RECORDINGS_NOT_LISTED.id]);
         let said = journal.of(&SOUND_RECORDER_RECORDINGS_NOT_LISTED);
         assert_eq!(said[0].priority, Priority::Error);
         assert!(said[0].text.ends_with(": a test refuses"), "{said:?}");

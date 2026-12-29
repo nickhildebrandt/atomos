@@ -36,7 +36,7 @@ fn refuses(words: &[&str]) {
         String::from_utf8_lossy(&out.stderr),
         format!(
             "<3>[{}] {}\n",
-            atomos_journal::message::ingress::INGRESS_ASKED_WRONGLY.name,
+            atomos_journal::message::ingress::INGRESS_ASKED_WRONGLY.id,
             atomos_ingress::program::Asked::Usage
         )
     );

@@ -7,15 +7,16 @@
 //! program that ends with its work, decision 0256 §1), so that its entries
 //! carry their message by name.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The search feed was started with an argument, and ended.
-    SEARCH_FEED_NOT_STARTED = Message {
-        id: 0x6de4_3943_18b6_4102_b76b_68de_fb53_8a48,
-        name: "search-feed-not-started",
-        subject: "The search feed was started with an argument and ended",
+    SEARCH_FEED_NOT_STARTED = {
+        id: "search-feed-not-started",
+        message_id: 0x6de4_3943_18b6_4102_b76b_68de_fb53_8a48,
+        kind: Operational,
+        category: Build,
+        title: "The search feed was started with an argument and ended",
         explanation: "atomos-search-feed is started by its socket unit, one \
                       instance for each connection, which it is handed as its \
                       standard input, and takes no argument but --version. It \
@@ -28,10 +29,12 @@ messages! {
     };
 
     /// The search feed did not serve the connection it was started for.
-    SEARCH_FEED_CONNECTION_NOT_SERVED = Message {
-        id: 0xf4af_df0c_66ff_4f84_b140_721e_738b_8ef5,
-        name: "search-feed-connection-not-served",
-        subject: "The search feed did not serve its connection",
+    SEARCH_FEED_CONNECTION_NOT_SERVED = {
+        id: "search-feed-connection-not-served",
+        message_id: 0xf4af_df0c_66ff_4f84_b140_721e_738b_8ef5,
+        kind: Operational,
+        category: Reliability,
+        title: "The search feed did not serve its connection",
         explanation: "An instance of the search feed serves the one \
                       connection on its standard input: it answers the \
                       person's search service's grant and, where the home is \

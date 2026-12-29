@@ -1196,7 +1196,7 @@ pub(crate) fn catalogued(recording: &Recording) {
         assert!(
             atomos_journal::message::all().any(|(_, catalogued)| catalogued == message),
             "{} is not in the catalogue",
-            message.name
+            message.id
         );
         for (field, value) in &entry.fields {
             let held = match field.as_str() {
@@ -1212,7 +1212,7 @@ pub(crate) fn catalogued(recording: &Recording) {
             assert!(
                 held && FIELDS.iter().any(|name| name.word() == field),
                 "{} says {field}={value}",
-                message.name
+                message.id
             );
         }
     }

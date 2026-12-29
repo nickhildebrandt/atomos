@@ -22,7 +22,7 @@ fn started(arguments: &[&str]) -> (Option<i32>, String) {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let said = String::from_utf8_lossy(&out.stderr);
     let text = said
-        .strip_prefix(&format!("<3>[{}] ", FORECASTS_SERVICE_NOT_STARTED.name))
+        .strip_prefix(&format!("<3>[{}] ", FORECASTS_SERVICE_NOT_STARTED.id))
         .and_then(|text| text.strip_suffix('\n'))
         .unwrap_or_else(|| panic!("one error of the start: {said}"));
     assert!(!text.contains('\n'), "{said}");

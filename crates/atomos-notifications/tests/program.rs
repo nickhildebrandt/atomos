@@ -127,21 +127,15 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// What begins a line the daemon says on its standard error as an entry of
 /// `message` at `priority`, `<6>[notifications-serving] `: how its entries
 /// are read, by their identity, never by their prose (decision 0256).
-fn entry_of(priority: Priority, message: &atomos_journal::message::Message) -> String {
-    format!("<{}>[{}] ", priority.level(), message.name)
+fn entry_of(priority: Priority, message: &atomos_catalogue::Entry) -> String {
+    format!("<{}>[{}] ", priority.level(), message.id)
 }
 
 /// Holds `line` an entry of `message` at `priority`; what it says after.
 #[track_caller]
-fn said_as(line: &str, priority: Priority, message: &atomos_journal::message::Message) -> String {
+fn said_as(line: &str, priority: Priority, message: &atomos_catalogue::Entry) -> String {
     line.strip_prefix(&entry_of(priority, message))
-        .unwrap_or_else(|| {
-            panic!(
-                "no entry of {} at {}: {line}",
-                message.name,
-                priority.word()
-            )
-        })
+        .unwrap_or_else(|| panic!("no entry of {} at {}: {line}", message.id, priority.word()))
         .to_owned()
 }
 

@@ -27,7 +27,6 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PANEL_UNKNOWN;
 use atomos_shell_interface::search::{self, Activate, Answer, Call, Initial, Launch, Subsearch};
 use atomos_shell_model::provided::Meta;
@@ -60,9 +59,8 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application)
         .inspect_err(|error| {
-            atomos_journal::say(
-                Priority::Error,
-                &APP_SEARCH_PROVIDER_NOT_SERVED,
+            atomos_journal::desktop::search_provider_not_served(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the search provider could not be served: {}",
                     atomos_error::said(error)

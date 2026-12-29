@@ -60,6 +60,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The session bus of the namespaced test's own, on which the person's
 # search serves its provider as the shell asks it (decision 0150).
 atomos-dbus = { workspace = true }

@@ -55,12 +55,10 @@ use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
     NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
-    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
-    TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
+    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_STATUS_UNREADABLE,
 };
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
@@ -281,7 +279,7 @@ impl Kind {
     /// The catalogue's message its lines are instances of: one each, but
     /// for the two ways a key exchange is closed as it comes.
     #[must_use]
-    pub fn message(self) -> &'static Message {
+    pub fn message(self) -> &'static atomos_catalogue::Entry {
         match self {
             Self::Dropped => &NTP_DATAGRAM_DROPPED,
             Self::Refused => &NTS_REQUEST_REFUSED,
@@ -494,9 +492,7 @@ pub fn run(
     match ready {
         Ok((sockets, server, keys)) => serve(sockets, server, keys, record, journal),
         Err(error) => {
-            journal
-                .locked()
-                .say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
+            crate::journal::not_started(&mut **journal.locked(), said(&error));
             ExitCode::FAILURE
         }
     }
@@ -550,9 +546,8 @@ pub fn serve(
     };
     for socket in sockets.datagrams {
         let address = local(socket.local_addr());
-        journal.locked().say(
-            Priority::Info,
-            &TIME_SERVING_STARTED,
+        crate::journal::serving_started(
+            &mut **journal.locked(),
             format_args!("answering NTP at {address}, {how}"),
         );
         let (keys, journal, ended) = (Arc::clone(&keys), Arc::clone(journal), ended.clone());
@@ -569,9 +564,8 @@ pub fn serve(
     if let Some(exchanges) = &exchanges {
         for listener in streams {
             let address = local(listener.local_addr());
-            journal.locked().say(
-                Priority::Info,
-                &TIME_SERVING_STARTED,
+            crate::journal::serving_started(
+                &mut **journal.locked(),
                 format_args!("agreeing NTS keys at {address}"),
             );
             let exchanges = exchanges.clone();
@@ -584,9 +578,8 @@ pub fn serve(
     }
     drop(ended);
     let newest = keys.read().unwrap_or_else(PoisonError::into_inner).newest();
-    journal.locked().say(
-        Priority::Info,
-        &TIME_SERVING_STARTED,
+    crate::journal::serving_started(
+        &mut **journal.locked(),
         format_args!(
             "serving the time {} records, its precision 2^{precision} s; cookies sealed under \
              key {newest}",
@@ -597,17 +590,12 @@ pub fn serve(
     loop {
         match ends.recv_timeout(due.saturating_duration_since(Instant::now())) {
             Ok(why) => {
-                journal.locked().say(
-                    Priority::Error,
-                    &TIME_SERVICE_ENDED,
-                    format_args!("{why}; serving ends"),
-                );
+                crate::journal::ended(&mut **journal.locked(), format_args!("{why}; serving ends"));
                 return ExitCode::FAILURE;
             }
             Err(RecvTimeoutError::Disconnected) => {
-                journal.locked().say(
-                    Priority::Error,
-                    &TIME_SERVICE_NOT_STARTED,
+                crate::journal::not_started(
+                    &mut **journal.locked(),
                     "systemd handed it no socket to serve",
                 );
                 return ExitCode::FAILURE;
@@ -1451,7 +1439,7 @@ mod tests {
             ),
         ] {
             assert_eq!(kind.priority(), priority, "{kind:?}");
-            assert_eq!(kind.message().name, message.name, "{kind:?}");
+            assert_eq!(kind.message().id, message.id, "{kind:?}");
         }
         assert_eq!(journal.told(Kind::Unsent, "x", Ok::<u8, Errno>(3)), Some(3));
         assert_eq!(format!("{journal:?}"), "Journal { .. }");
@@ -1609,7 +1597,7 @@ mod tests {
         assert_eq!(recorded.at(later, &fresh), None);
         assert_eq!(
             heard.recording().said(),
-            [TIME_STATUS_UNREADABLE.name],
+            [TIME_STATUS_UNREADABLE.id],
             "{:?}",
             heard.recording()
         );

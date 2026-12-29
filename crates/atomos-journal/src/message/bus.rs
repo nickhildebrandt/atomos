@@ -8,16 +8,17 @@
 //! line of the other's comes between its parts; journald files both under
 //! the launcher's unit.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The launcher or the broker was started otherwise than by what
     /// starts it, and ended at once.
-    BUS_STARTED_WRONGLY = Message {
-        id: 0xd001_a671_02d7_4e67_8513_2a80_45a4_77d4,
-        name: "bus-started-wrongly",
-        subject: "The bus's launcher or broker was started wrongly",
+    BUS_STARTED_WRONGLY = {
+        id: "bus-started-wrongly",
+        message_id: 0xd001_a671_02d7_4e67_8513_2a80_45a4_77d4,
+        kind: Operational,
+        category: Build,
+        title: "The bus's launcher or broker was started wrongly",
         explanation: "The launcher is started by the bus's unit, with the \
                       bus it serves as its arguments and the socket systemd \
                       hands it; the broker is started by its launcher alone, \
@@ -33,10 +34,12 @@ messages! {
 
     /// The machine's processes are hidden from the launcher, which judges
     /// each connection by its process's unit.
-    BUS_PROCESSES_HIDDEN = Message {
-        id: 0x4369_0ab7_7ef1_4de9_b524_778b_bb65_5e1f,
-        name: "bus-processes-hidden",
-        subject: "The machine's processes are hidden from the bus's launcher",
+    BUS_PROCESSES_HIDDEN = {
+        id: "bus-processes-hidden",
+        message_id: 0x4369_0ab7_7ef1_4de9_b524_778b_bb65_5e1f,
+        kind: Operational,
+        category: Reliability,
+        title: "The machine's processes are hidden from the bus's launcher",
         explanation: "The launcher reads the unit of every connection's \
                       process, any user's, from /proc/<pid>/cgroup, and could \
                       not read even the service manager's: /proc is mounted \
@@ -50,10 +53,12 @@ messages! {
     };
 
     /// The broker could not be started or told the bus it serves.
-    BUS_NOT_STARTED = Message {
-        id: 0x296c_cede_7db7_4c59_9474_9d2d_7d9b_a833,
-        name: "bus-not-started",
-        subject: "The bus could not be started",
+    BUS_NOT_STARTED = {
+        id: "bus-not-started",
+        message_id: 0x296c_cede_7db7_4c59_9474_9d2d_7d9b_a833,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus could not be started",
         explanation: "The launcher could not start its broker confined, or \
                       could not tell it the bus to serve -- its listening \
                       socket, its identifier and its policy --, or the broker \
@@ -67,10 +72,12 @@ messages! {
     };
 
     /// The bus is served by its broker.
-    BUS_SERVED = Message {
-        id: 0xe8ff_8346_0146_4649_a8cf_9bdc_e201_e656,
-        name: "bus-served",
-        subject: "The bus is served by its broker",
+    BUS_SERVED = {
+        id: "bus-served",
+        message_id: 0xe8ff_8346_0146_4649_a8cf_9bdc_e201_e656,
+        kind: Information,
+        category: Build,
+        title: "The bus is served by its broker",
         explanation: "The launcher started its broker confined and told it \
                       the bus, the system's or a person's, and how its \
                       connections are monitored: the bus is served from now \
@@ -82,10 +89,12 @@ messages! {
 
     /// The bus stopped as asked: its launcher was stopped, or the broker's
     /// launcher ended.
-    BUS_STOPPED = Message {
-        id: 0x4222_3ce6_827e_4b6b_a926_2df2_d880_5da3,
-        name: "bus-stopped",
-        subject: "The bus stopped",
+    BUS_STOPPED = {
+        id: "bus-stopped",
+        message_id: 0x4222_3ce6_827e_4b6b_a926_2df2_d880_5da3,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus stopped",
         explanation: "The bus's unit was stopped and its launcher ended the \
                       broker with it, or the broker saw its launcher end and \
                       ended too: the launcher and the broker are one program \
@@ -97,10 +106,12 @@ messages! {
     };
 
     /// The broker ended while the launcher served the bus.
-    BUS_BROKER_ENDED = Message {
-        id: 0xac8e_4237_0a8f_4d93_baff_f584_3ef8_c999,
-        name: "bus-broker-ended",
-        subject: "The bus's broker ended",
+    BUS_BROKER_ENDED = {
+        id: "bus-broker-ended",
+        message_id: 0xac8e_4237_0a8f_4d93_baff_f584_3ef8_c999,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus's broker ended",
         explanation: "The broker's process ended while it served the bus -- \
                       it failed, or was killed -- and the launcher ended with \
                       status 70, so that the bus's unit starts the bus again. \
@@ -114,10 +125,12 @@ messages! {
     };
 
     /// The broker's loop failed, and the bus stopped.
-    BUS_LOOP_FAILED = Message {
-        id: 0x0e6c_4e78_6b07_4216_b09b_1663_1029_31b8,
-        name: "bus-loop-failed",
-        subject: "The bus's loop failed",
+    BUS_LOOP_FAILED = {
+        id: "bus-loop-failed",
+        message_id: 0x0e6c_4e78_6b07_4216_b09b_1663_1029_31b8,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus's loop failed",
         explanation: "The loop that serves the bus's connections failed: \
                       the kernel refused the wait on its sockets, or the \
                       listening socket said it is none. The broker ended, its \
@@ -130,10 +143,12 @@ messages! {
     };
 
     /// The broker and its launcher could not talk over their controller.
-    BUS_CONTROLLER_FAILED = Message {
-        id: 0xcf6c_edde_d793_4820_9826_1ddd_1c89_a1b7,
-        name: "bus-controller-failed",
-        subject: "The bus's broker and its launcher could not talk",
+    BUS_CONTROLLER_FAILED = {
+        id: "bus-controller-failed",
+        message_id: 0xcf6c_edde_d793_4820_9826_1ddd_1c89_a1b7,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus's broker and its launcher could not talk",
         explanation: "The broker and its launcher talk over one socket pair, \
                       their controller, by a fixed set of messages. One of \
                       them could not write to it, read a message of no kind \
@@ -149,10 +164,12 @@ messages! {
     };
 
     /// The bus refused a call for access.
-    BUS_CALL_REFUSED = Message {
-        id: 0x2826_b2a3_a6a5_46ab_a382_0b81_51cb_f71c,
-        name: "bus-call-refused",
-        subject: "The bus refused a call for access",
+    BUS_CALL_REFUSED = {
+        id: "bus-call-refused",
+        message_id: 0x2826_b2a3_a6a5_46ab_a382_0b81_51cb_f71c,
+        kind: Operational,
+        category: Security,
+        title: "The bus refused a call for access",
         explanation: "A connection to the bus asked for something its policy \
                       does not grant it -- to own a name, to send to one, to \
                       receive -- and the bus answered AccessDenied. The entry \
@@ -168,10 +185,12 @@ messages! {
     };
 
     /// The bus ended a connection.
-    BUS_CONNECTION_ENDED = Message {
-        id: 0xc825_33c4_bb32_4b18_a418_b500_cb5c_a44d,
-        name: "bus-connection-ended",
-        subject: "The bus ended a connection",
+    BUS_CONNECTION_ENDED = {
+        id: "bus-connection-ended",
+        message_id: 0xc825_33c4_bb32_4b18_a418_b500_cb5c_a44d,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus ended a connection",
         explanation: "The bus ended one connection, alone, never the bus: it \
                       broke the protocol, sent more than its share, was not \
                       judged in time, or its process could not be named. The \
@@ -185,10 +204,12 @@ messages! {
 
     /// The bus let a connection go for how it was closed, the client's own
     /// hang-up aside.
-    BUS_CONNECTION_CLOSED = Message {
-        id: 0xc222_604e_4ed1_4589_a35f_8c22_b303_84b9,
-        name: "bus-connection-closed",
-        subject: "The bus closed a connection",
+    BUS_CONNECTION_CLOSED = {
+        id: "bus-connection-closed",
+        message_id: 0xc222_604e_4ed1_4589_a35f_8c22_b303_84b9,
+        kind: Operational,
+        category: Reliability,
+        title: "The bus closed a connection",
         explanation: "The bus closed one connection, alone, never the bus, \
                       because a read or a write of it failed: the client shut \
                       its reading while the bus had something to write it, \
@@ -207,10 +228,12 @@ messages! {
     };
 
     /// The bus refused a connection its user had no room for.
-    BUS_CONNECTION_REFUSED = Message {
-        id: 0xc910_14c4_0910_43c6_adcb_c6a5_149c_9b30,
-        name: "bus-connection-refused",
-        subject: "The bus refused a connection",
+    BUS_CONNECTION_REFUSED = {
+        id: "bus-connection-refused",
+        message_id: 0xc910_14c4_0910_43c6_adcb_c6a5_149c_9b30,
+        kind: Operational,
+        category: Security,
+        title: "The bus refused a connection",
         explanation: "The bus refused one connection as it came, alone, never \
                       the bus: its user held as many connections as one user \
                       may, or its share of the bus's descriptors left no room \
@@ -225,10 +248,12 @@ messages! {
     };
 
     /// A name the bus may start was asked for, and its unit is started.
-    BUS_NAME_STARTING = Message {
-        id: 0xaa74_4a8b_426e_4667_bcba_86a3_3c66_07a8,
-        name: "bus-name-starting",
-        subject: "A name of the bus is started by its unit",
+    BUS_NAME_STARTING = {
+        id: "bus-name-starting",
+        message_id: 0xaa74_4a8b_426e_4667_bcba_86a3_3c66_07a8,
+        kind: Information,
+        category: Build,
+        title: "A name of the bus is started by its unit",
         explanation: "A call waited for a name nobody owned that the bus may \
                       start, and the launcher asked the service manager to \
                       start the unit its service file names. What waits for \
@@ -238,10 +263,12 @@ messages! {
     };
 
     /// The unit of a name the bus may start started.
-    BUS_NAME_STARTED = Message {
-        id: 0xa3dc_c8b6_9d32_493a_a600_c47a_725a_1777,
-        name: "bus-name-started",
-        subject: "The unit that owns a name of the bus started",
+    BUS_NAME_STARTED = {
+        id: "bus-name-started",
+        message_id: 0xa3dc_c8b6_9d32_493a_a600_c47a_725a_1777,
+        kind: Information,
+        category: Build,
+        title: "The unit that owns a name of the bus started",
         explanation: "The unit the launcher started for a name ran to its \
                       start; what waited for the name waits on for its owner \
                       to take it.",
@@ -251,10 +278,12 @@ messages! {
     };
 
     /// A name the bus may start could not be started.
-    BUS_NAME_NOT_STARTED = Message {
-        id: 0xcc69_d2f7_f961_42f5_a632_e20f_2bef_3c0e,
-        name: "bus-name-not-started",
-        subject: "A name of the bus could not be started",
+    BUS_NAME_NOT_STARTED = {
+        id: "bus-name-not-started",
+        message_id: 0xcc69_d2f7_f961_42f5_a632_e20f_2bef_3c0e,
+        kind: Operational,
+        category: Reliability,
+        title: "A name of the bus could not be started",
         explanation: "The launcher asked the service manager to start the \
                       unit a name's service file names, and the start failed: \
                       every call that waited for the name is refused with the \
@@ -267,10 +296,12 @@ messages! {
     };
 
     /// What compiling the names the bus may start left out.
-    BUS_NAMES_LEFT_OUT = Message {
-        id: 0xaeb0_2591_7961_430a_850b_4578_e74a_004a,
-        name: "bus-names-left-out",
-        subject: "A name the bus may start was left out",
+    BUS_NAMES_LEFT_OUT = {
+        id: "bus-names-left-out",
+        message_id: 0xaeb0_2591_7961_430a_850b_4578_e74a_004a,
+        kind: Operational,
+        category: Reliability,
+        title: "A name the bus may start was left out",
         explanation: "The launcher reads the service files of the names the \
                       bus may start as it starts and as its policy is \
                       compiled again. One was left out -- it does not read, \
@@ -285,10 +316,12 @@ messages! {
     };
 
     /// The bus's policy was compiled again and handed to the broker.
-    BUS_POLICY_COMPILED_AGAIN = Message {
-        id: 0x82b0_3239_7998_421f_8871_09dd_f404_9470,
-        name: "bus-policy-compiled-again",
-        subject: "The bus's policy was compiled again",
+    BUS_POLICY_COMPILED_AGAIN = {
+        id: "bus-policy-compiled-again",
+        message_id: 0x82b0_3239_7998_421f_8871_09dd_f404_9470,
+        kind: Operational,
+        category: Security,
+        title: "The bus's policy was compiled again",
         explanation: "A caller asked the bus to read its configuration again \
                       (ReloadConfig, or SIGHUP to the launcher), and the \
                       launcher compiled the policy and the names the bus may \
@@ -299,10 +332,12 @@ messages! {
     };
 
     /// A rule of the bus's configuration was read and set aside.
-    BUS_POLICY_SET_ASIDE = Message {
-        id: 0x487e_c307_14f7_40d8_8244_4aeb_1534_3cce,
-        name: "bus-policy-set-aside",
-        subject: "A rule of the bus's configuration was set aside",
+    BUS_POLICY_SET_ASIDE = {
+        id: "bus-policy-set-aside",
+        message_id: 0x487e_c307_14f7_40d8_8244_4aeb_1534_3cce,
+        kind: Operational,
+        category: Security,
+        title: "A rule of the bus's configuration was set aside",
         explanation: "The launcher compiles the bus's policy from its \
                       configuration files as it starts and as it is asked to \
                       read them again. A rule it read does not hold on this \
@@ -319,10 +354,12 @@ messages! {
 
     /// The bus's policy, compiled again, did not compile, and the bus kept
     /// the one it had.
-    BUS_POLICY_NOT_TAKEN = Message {
-        id: 0x58a3_8800_43ed_4b8a_8c97_22e7_6e93_a43d,
-        name: "bus-policy-not-taken",
-        subject: "The bus's policy, compiled again, was not taken",
+    BUS_POLICY_NOT_TAKEN = {
+        id: "bus-policy-not-taken",
+        message_id: 0x58a3_8800_43ed_4b8a_8c97_22e7_6e93_a43d,
+        kind: Operational,
+        category: Security,
+        title: "The bus's policy, compiled again, was not taken",
         explanation: "A caller asked the bus to read its configuration again, \
                       and the policy did not compile, for the reason the entry \
                       says. The bus keeps the policy it had, and the caller is \

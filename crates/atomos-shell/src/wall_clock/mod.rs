@@ -17,7 +17,6 @@ mod imp;
 use std::time::Duration;
 
 use atomos_desktop_kit::translation;
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
 use atomos_journal::{Journal, Priority};
 use atomos_shell_model::clock::{self, Format};
@@ -205,12 +204,15 @@ pub fn format_of(settings: Option<&gio::Settings>) -> Format {
 /// failed: a timer the kernel refused, the zone not followed, or the zone's
 /// reader's panic, as every app's work's.
 fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
-    let (priority, message) = match fault {
-        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &SHELL_CLOCK_TIMER_FAILED),
-        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &SHELL_ZONE_NOT_FOLLOWED),
-        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    let message = match fault {
+        Fault::Arm(_) | Fault::Read(_) => &SHELL_CLOCK_TIMER_FAILED,
+        Fault::Unwatched(_) | Fault::Zone(_) => &SHELL_ZONE_NOT_FOLLOWED,
+        Fault::Panicked => {
+            atomos_journal::desktop::work_panicked(journal, atomos_error::said(fault));
+            return;
+        }
     };
-    journal.say(priority, message, atomos_error::said(fault));
+    journal.say(Priority::Warning, message, atomos_error::said(fault));
 }
 
 #[cfg(test)]
@@ -281,10 +283,10 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                SHELL_CLOCK_TIMER_FAILED.name,
-                SHELL_CLOCK_TIMER_FAILED.name,
-                SHELL_ZONE_NOT_FOLLOWED.name,
-                APP_WORK_PANICKED.name
+                SHELL_CLOCK_TIMER_FAILED.id,
+                SHELL_CLOCK_TIMER_FAILED.id,
+                SHELL_ZONE_NOT_FOLLOWED.id,
+                APP_WORK_PANICKED.id
             ]
         );
         let cause = refused().to_string();

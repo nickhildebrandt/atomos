@@ -8,16 +8,17 @@
 //! label or the app and by the program that asked, never the secret --
 //! said whole however many there are (decision 0256 §3).
 
-use super::Message;
 use super::declaration::messages;
 use crate::entry::FieldName;
 
 messages! {
     /// The provider was started with arguments it does not take.
-    SECRET_SERVICE_ARGUMENTS_REFUSED = Message {
-        id: 0xfadc_5fb2_5c7d_4215_971c_91c0_3de7_c643,
-        name: "secret-service-arguments-refused",
-        subject: "The Secret Service was started with arguments it does not take",
+    SECRET_SERVICE_ARGUMENTS_REFUSED = {
+        id: "secret-service-arguments-refused",
+        message_id: 0xfadc_5fb2_5c7d_4215_971c_91c0_3de7_c643,
+        kind: Operational,
+        category: Build,
+        title: "The Secret Service was started with arguments it does not take",
         explanation: "The person's Secret Service takes no argument but \
                       `--version`, and was given others: it did not start, \
                       and no program of the person's session can keep or \
@@ -29,10 +30,12 @@ messages! {
 
     /// The provider could not start: its places, its store or its key, the
     /// session bus, its name or its socket.
-    SECRET_SERVICE_NOT_STARTED = Message {
-        id: 0x0b85_bf25_be69_4f4f_8def_10e7_d7a6_313a,
-        name: "secret-service-not-started",
-        subject: "The person's Secret Service could not start",
+    SECRET_SERVICE_NOT_STARTED = {
+        id: "secret-service-not-started",
+        message_id: 0x0b85_bf25_be69_4f4f_8def_10e7_d7a6_313a,
+        kind: Operational,
+        category: Reliability,
+        title: "The person's Secret Service could not start",
         explanation: "The provider of the person's secrets did not start, \
                       and no program of the session can keep or read a \
                       secret until it does. The entry says why: the session \
@@ -51,10 +54,12 @@ messages! {
     };
 
     /// The provider serves the person's secrets.
-    SECRET_SERVICE_SERVING = Message {
-        id: 0x5b47_7ea4_6963_4d02_8667_2843_bea1_3922,
-        name: "secret-service-serving",
-        subject: "The person's Secret Service serves their secrets",
+    SECRET_SERVICE_SERVING = {
+        id: "secret-service-serving",
+        message_id: 0x5b47_7ea4_6963_4d02_8667_2843_bea1_3922,
+        kind: Operational,
+        category: Security,
+        title: "The person's Secret Service serves their secrets",
         explanation: "The provider opened the person's store with the \
                       session's key, took `org.freedesktop.secrets` on the \
                       session bus and listens on its own socket in the \
@@ -66,10 +71,12 @@ messages! {
 
     /// The provider stopped serving: its session bus went away, or its
     /// loop could not wait.
-    SECRET_SERVICE_ENDED = Message {
-        id: 0x86d2_2dd2_7212_4e8c_a794_2df4_6676_edfc,
-        name: "secret-service-ended",
-        subject: "The person's Secret Service stopped serving",
+    SECRET_SERVICE_ENDED = {
+        id: "secret-service-ended",
+        message_id: 0x86d2_2dd2_7212_4e8c_a794_2df4_6676_edfc,
+        kind: Operational,
+        category: Reliability,
+        title: "The person's Secret Service stopped serving",
         explanation: "The provider ended: the session bus it served on went \
                       away, or its loop could not wait on the bus and its \
                       socket. No secret can be kept or read until it starts \
@@ -84,10 +91,12 @@ messages! {
 
     /// A connection to the provider's socket did not authenticate as D-Bus
     /// asks.
-    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED = Message {
-        id: 0x7677_af1c_9a96_4869_9342_b22f_71d3_31ac,
-        name: "secret-service-connection-not-authenticated",
-        subject: "A connection to the Secret Service's socket did not authenticate",
+    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED = {
+        id: "secret-service-connection-not-authenticated",
+        message_id: 0x7677_af1c_9a96_4869_9342_b22f_71d3_31ac,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the Secret Service's socket did not authenticate",
         explanation: "A process of the person's connected to the provider's \
                       own socket and did not complete D-Bus's authentication \
                       in time, or said something else: it was let go, and \
@@ -100,10 +109,12 @@ messages! {
 
     /// A change a caller asked for could not be kept on disk, and was
     /// undone.
-    SECRET_SERVICE_CHANGE_UNDONE = Message {
-        id: 0x6e11_1f0a_26af_44e1_a5a1_f265_7e9a_2788,
-        name: "secret-service-change-undone",
-        subject: "A change of the person's secrets could not be kept, and was undone",
+    SECRET_SERVICE_CHANGE_UNDONE = {
+        id: "secret-service-change-undone",
+        message_id: 0x6e11_1f0a_26af_44e1_a5a1_f265_7e9a_2788,
+        kind: Operational,
+        category: Reliability,
+        title: "A change of the person's secrets could not be kept, and was undone",
         explanation: "A program asked the provider to change the person's \
                       store -- keep a secret, delete one, make a collection \
                       -- and the store could not be written on disk: the \
@@ -117,10 +128,12 @@ messages! {
     };
 
     /// An audit record: secrets were handed out to a program.
-    SECRET_SERVICE_SECRET_GIVEN = Message {
-        id: 0xb92c_82de_4042_4b4e_a687_d6ac_7268_9436,
-        name: "secret-service-secret-given",
-        subject: "A secret of the person's was given to a program",
+    SECRET_SERVICE_SECRET_GIVEN = {
+        id: "secret-service-secret-given",
+        message_id: 0xb92c_82de_4042_4b4e_a687_d6ac_7268_9436,
+        kind: Operational,
+        category: Security,
+        title: "A secret of the person's was given to a program",
         explanation: "The provider handed a secret out of the person's store \
                       to the program the entry names, told by the unit its \
                       process runs in, on the connection it names. The entry \
@@ -136,10 +149,12 @@ messages! {
     };
 
     /// An audit record: a secret was kept for a program.
-    SECRET_SERVICE_SECRET_KEPT = Message {
-        id: 0x3ac4_be18_9a27_48b9_accd_ff08_de85_b6cc,
-        name: "secret-service-secret-kept",
-        subject: "A secret was kept for a program",
+    SECRET_SERVICE_SECRET_KEPT = {
+        id: "secret-service-secret-kept",
+        message_id: 0x3ac4_be18_9a27_48b9_accd_ff08_de85_b6cc,
+        kind: Operational,
+        category: Security,
+        title: "A secret was kept for a program",
         explanation: "The provider kept a secret in the person's store -- a \
                       new item, or a new secret of one -- for the program \
                       the entry names, told by the unit its process runs in, \
@@ -154,10 +169,12 @@ messages! {
 
     /// An audit record: the Secret portal's back end refused a caller that
     /// is not its front end.
-    SECRET_SERVICE_PORTAL_REFUSED = Message {
-        id: 0x864f_e051_5b3f_43d1_9be1_b665_f95b_2881,
-        name: "secret-service-portal-refused",
-        subject: "The Secret portal's back end refused a program that is not its front end",
+    SECRET_SERVICE_PORTAL_REFUSED = {
+        id: "secret-service-portal-refused",
+        message_id: 0x864f_e051_5b3f_43d1_9be1_b665_f95b_2881,
+        kind: Operational,
+        category: Security,
+        title: "The Secret portal's back end refused a program that is not its front end",
         explanation: "A program asked the provider's back end of the Secret \
                       portal for an app's secret, and is not the portal's \
                       front end, `atomos-portal.service`: it was refused, \
@@ -171,10 +188,12 @@ messages! {
 
     /// An audit record: the provider refused a call of a process it does
     /// not serve.
-    SECRET_SERVICE_CALLER_REFUSED = Message {
-        id: 0xd919_219f_7d71_49e7_8bce_791c_7942_a7fc,
-        name: "secret-service-caller-refused",
-        subject: "The person's Secret Service refused a program it does not serve",
+    SECRET_SERVICE_CALLER_REFUSED = {
+        id: "secret-service-caller-refused",
+        message_id: 0xd919_219f_7d71_49e7_8bce_791c_7942_a7fc,
+        kind: Operational,
+        category: Security,
+        title: "The person's Secret Service refused a program it does not serve",
         explanation: "A process called the provider on the session bus that \
                       is not the person's -- the bus named another user's, \
                       root's among them, or could not say whose it is --: \
@@ -192,10 +211,12 @@ messages! {
     };
 
     /// An audit record: the Secret portal's back end made an app's secret.
-    SECRET_SERVICE_PORTAL_SECRET_MADE = Message {
-        id: 0xd075_c2d3_40ec_423e_ad88_939c_b49a_823a,
-        name: "secret-service-portal-secret-made",
-        subject: "The Secret portal made an app's secret",
+    SECRET_SERVICE_PORTAL_SECRET_MADE = {
+        id: "secret-service-portal-secret-made",
+        message_id: 0xd075_c2d3_40ec_423e_ad88_939c_b49a_823a,
+        kind: Operational,
+        category: Security,
+        title: "The Secret portal made an app's secret",
         explanation: "The portal's front end asked for the secret of the app \
                       the entry names, which had none: the provider made one \
                       at random and kept it in the person's store, to give \
@@ -206,10 +227,12 @@ messages! {
 
     /// An audit record: the Secret portal's back end handed an app its
     /// secret.
-    SECRET_SERVICE_PORTAL_SECRET_HANDED = Message {
-        id: 0xe272_89ce_a8eb_4ff5_8b20_f3cd_8c5d_21c0,
-        name: "secret-service-portal-secret-handed",
-        subject: "The Secret portal handed an app its secret",
+    SECRET_SERVICE_PORTAL_SECRET_HANDED = {
+        id: "secret-service-portal-secret-handed",
+        message_id: 0xe272_89ce_a8eb_4ff5_8b20_f3cd_8c5d_21c0,
+        kind: Operational,
+        category: Security,
+        title: "The Secret portal handed an app its secret",
         explanation: "The provider wrote the secret of the app the entry \
                       names into the descriptor the portal's front end \
                       handed over, for that app to read. It is an audit \
@@ -220,10 +243,12 @@ messages! {
 
     /// An audit record: an app's secret could not be written into the
     /// descriptor the portal handed over.
-    SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED = Message {
-        id: 0x2e47_9cc6_333d_4906_a56a_f1d3_930d_d741,
-        name: "secret-service-portal-secret-not-handed",
-        subject: "The Secret portal could not hand an app its secret",
+    SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED = {
+        id: "secret-service-portal-secret-not-handed",
+        message_id: 0x2e47_9cc6_333d_4906_a56a_f1d3_930d_d741,
+        kind: Operational,
+        category: Security,
+        title: "The Secret portal could not hand an app its secret",
         explanation: "The provider could not write the secret of the app the \
                       entry names into the descriptor the portal's front end \
                       handed over -- the app closed its end, or did not read \

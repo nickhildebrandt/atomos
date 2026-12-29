@@ -50,9 +50,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
-use atomos_journal::message::text_editor::TEXT_EDITOR_IGNORE_RULES_NOT_READ;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 use atomos_text_editor_model::gitignore::{self, Ignores, Rules};
 use gtk::prelude::*;
 
@@ -422,9 +420,8 @@ impl Directory {
         if let Some(error) = ignores.refusal()
             && self.ignores.borrow().refusal() != Some(error)
         {
-            atomos_journal::say(
-                Priority::Warning,
-                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+            crate::journal::ignore_rules_not_read(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the .gitignore file of {} was not taken into the rules in force: {}",
                     self.file.uri(),
@@ -507,9 +504,8 @@ fn answered<T>(
     journal: &mut dyn Journal,
 ) -> Option<T> {
     weighed.unwrap_or_else(|_| {
-        journal.say(
-            Priority::Error,
-            &APP_WORK_PANICKED,
+        atomos_journal::desktop::work_panicked(
+            journal,
             "a weighing of a folder's entries against its .gitignore files panicked",
         );
         None
@@ -567,9 +563,8 @@ fn rules_of(
         Ok(Some(Ok(rules))) => Some(rules),
         Ok(None) => None,
         Ok(Some(Err(error))) => {
-            journal.say(
-                Priority::Warning,
-                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+            crate::journal::ignore_rules_not_read(
+                journal,
                 format_args!(
                     "the .gitignore file of {directory} was not read as rules: {}",
                     atomos_error::said(&error)
@@ -578,9 +573,8 @@ fn rules_of(
             None
         }
         Err(error) => {
-            journal.say(
-                Priority::Warning,
-                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+            crate::journal::ignore_rules_not_read(
+                journal,
                 format_args!(
                     "the .gitignore file of {directory} could not be read: {}",
                     atomos_error::said(&error)
@@ -801,7 +795,7 @@ mod tests {
             None,
             "panicked"
         );
-        assert_eq!(journal.said(), [APP_WORK_PANICKED.name]);
+        assert_eq!(journal.said(), [APP_WORK_PANICKED.id]);
         assert_eq!(journal.entries[0].priority, Priority::Error);
     }
 }

@@ -52,12 +52,12 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
 use atomos_ingress_definition::protected;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::ingress::{
-    CARD_ABSENT, INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT,
-    NETWORK_PROTECTED, NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
+    CARD_ABSENT, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT, NETWORK_PROTECTED, NETWORK_UNMADE,
+    NETWORK_UNPROTECTED, NETWORK_UNSERVED,
 };
 
+use crate::journal;
 use crate::program::{Asked, Context, Kernel, Unprotected, arrivals};
 use crate::xdp::ports;
 
@@ -74,7 +74,7 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 /// entry's text begins with -- what a claim finds it by.
 #[must_use]
 pub fn missing(name: &str) -> String {
-    format!("[{}] {name}: ", NETWORK_ABSENT.name)
+    atomos_journal::message::ingress::network_absent_named(name)
 }
 
 /// What the assessment found of one network.
@@ -269,7 +269,7 @@ pub fn run<K: Kernel>(
     let attachments = match asked(words) {
         Ok(attachments) => attachments,
         Err(why) => {
-            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&why));
+            journal::asked_wrongly(journal, said(&why));
             return 2;
         }
     };
@@ -282,50 +282,53 @@ pub fn run<K: Kernel>(
     let mut faulted = Vec::new();
     for (attachment, found) in &found {
         let interface = &attachment.interface;
-        let (priority, message, text): (Priority, &'static Message, String) = match found {
-            Assessed::Protected(port) => (
-                Priority::Info,
-                &NETWORK_PROTECTED,
-                format!("the ingress program protects {interface} on the port {port}"),
-            ),
-            Assessed::Absent(sockets) => (
-                Priority::Critical,
-                &NETWORK_ABSENT,
-                if sockets.is_empty() {
-                    format!(
-                        "{interface}: no interface here, and the machine's binding names none of \
+        let (priority, message, text): (Priority, &'static atomos_catalogue::Entry, String) =
+            match found {
+                Assessed::Protected(port) => (
+                    Priority::Info,
+                    &NETWORK_PROTECTED,
+                    format!("the ingress program protects {interface} on the port {port}"),
+                ),
+                Assessed::Absent(sockets) => (
+                    Priority::Critical,
+                    &NETWORK_ABSENT,
+                    if sockets.is_empty() {
+                        format!(
+                            "{interface}: no interface here, and the machine's binding names none of \
                          its sockets"
-                    )
-                } else {
+                        )
+                    } else {
+                        format!(
+                            "{interface}: no interface here, and none of its sockets is ({})",
+                            sockets.join(", ")
+                        )
+                    },
+                ),
+                Assessed::Unmade(there) => (
+                    Priority::Error,
+                    &NETWORK_UNMADE,
                     format!(
-                        "{interface}: no interface here, and none of its sockets is ({})",
-                        sockets.join(", ")
-                    )
-                },
-            ),
-            Assessed::Unmade(there) => (
-                Priority::Error,
-                &NETWORK_UNMADE,
-                format!(
-                    "{interface} has no interface here, though {} it arrives on is",
-                    there.join(", ")
+                        "{interface} has no interface here, though {} it arrives on is",
+                        there.join(", ")
+                    ),
                 ),
-            ),
-            Assessed::Unprotected(why) => (
-                Priority::Error,
-                &NETWORK_UNPROTECTED,
-                format!("the ingress program does not protect {interface}, which is there: {why}"),
-            ),
-            Assessed::Unserved(port) => (
-                Priority::Error,
-                &NETWORK_UNSERVED,
-                format!(
-                    "the ingress program protects {interface} on the port {port}, and its Kea \
+                Assessed::Unprotected(why) => (
+                    Priority::Error,
+                    &NETWORK_UNPROTECTED,
+                    format!(
+                        "the ingress program does not protect {interface}, which is there: {why}"
+                    ),
+                ),
+                Assessed::Unserved(port) => (
+                    Priority::Error,
+                    &NETWORK_UNSERVED,
+                    format!(
+                        "the ingress program protects {interface} on the port {port}, and its Kea \
                      holds no socket on it within {} s",
-                    patience.as_secs()
+                        patience.as_secs()
+                    ),
                 ),
-            ),
-        };
+            };
         journal.say(priority, message, text);
         if found.faults_the_version() {
             faulted.push(interface.as_str());
@@ -383,7 +386,6 @@ mod tests {
     use std::time::Duration;
 
     use atomos_ingress_definition::attachment::read;
-    use atomos_journal::message::Message;
     use atomos_journal::message::ingress::{
         CARD_ABSENT, INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT,
         NETWORK_PROTECTED, NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
@@ -517,7 +519,11 @@ mod tests {
 
     /// The texts of the entries of `message` in `journal`, each asserted
     /// said at `priority`.
-    fn texts(journal: &Recording, message: &Message, priority: Priority) -> Vec<String> {
+    fn texts(
+        journal: &Recording,
+        message: &atomos_catalogue::Entry,
+        priority: Priority,
+    ) -> Vec<String> {
         journal
             .of(message)
             .into_iter()

@@ -49,7 +49,7 @@ static SEALED_BY_THE_STAND_IN: LazyLock<String> =
 static KEY_MADE: LazyLock<String> = LazyLock::new(|| {
     format!(
         "[{}] {}",
-        TEST_SETUP_KEY_MADE.name,
+        TEST_SETUP_KEY_MADE.id,
         atomos_test_world::DEVICE_KEY_MADE
     )
 });

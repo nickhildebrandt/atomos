@@ -13,7 +13,6 @@ use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_CONNECTION_NOT_ANSWERED,
     LOGIN_ENDING, LOGIN_NOT_SERVING, LOGIN_SERVING,
@@ -27,9 +26,9 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
 /// `line`, as atomos-journal writes an entry on a stream, read: the text
 /// after its priority and its message's name, where it is an entry of
 /// `message` at `level`; a failure naming the line otherwise.
-fn text_of<'a>(line: &'a str, level: u8, message: &Message) -> &'a str {
-    line.strip_prefix(&format!("<{level}>[{}] ", message.name))
-        .unwrap_or_else(|| panic!("not an entry of {} at {level}: {line}", message.name))
+fn text_of<'a>(line: &'a str, level: u8, message: &atomos_catalogue::Entry) -> &'a str {
+    line.strip_prefix(&format!("<{level}>[{}] ", message.id))
+        .unwrap_or_else(|| panic!("not an entry of {} at {level}: {line}", message.id))
 }
 
 /// What the attempts' file is when the program starts.

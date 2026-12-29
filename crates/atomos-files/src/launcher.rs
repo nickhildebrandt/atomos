@@ -32,8 +32,6 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
 use atomos_files_model::listing::{self, Kind};
-use atomos_journal::Priority;
-use atomos_journal::message::files::FILES_SEARCH_RESULT_NOT_OPENED;
 
 use crate::browser;
 use crate::item::Item;
@@ -167,11 +165,10 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
     let path = match path_of(home, uri) {
         Ok(path) => path,
         Err(refusal) => {
-            atomos_journal::say(
-                Priority::Warning,
-                &FILES_SEARCH_RESULT_NOT_OPENED,
-                format_args!("{uri:?} is not opened: {}", atomos_error::said(&refusal)),
-            );
+            crate::journal::search_result_not_opened(format_args!(
+                "{uri:?} is not opened: {}",
+                atomos_error::said(&refusal)
+            ));
             return;
         }
     };
@@ -188,26 +185,18 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
             Some((_, bus_name)) => {
                 let uris = [uri.to_owned()];
                 if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
-                    atomos_journal::say(
-                        Priority::Warning,
-                        &FILES_SEARCH_RESULT_NOT_OPENED,
-                        format_args!(
-                            "{uri:?} could not be opened: {}",
-                            atomos_error::said(&error)
-                        ),
-                    );
+                    crate::journal::search_result_not_opened(format_args!(
+                        "{uri:?} could not be opened: {}",
+                        atomos_error::said(&error)
+                    ));
                 }
             }
-            None => atomos_journal::say(
-                Priority::Warning,
-                &FILES_SEARCH_RESULT_NOT_OPENED,
-                format_args!("{uri:?} is not opened: no app opens {content_type}"),
-            ),
+            None => crate::journal::search_result_not_opened(format_args!(
+                "{uri:?} is not opened: no app opens {content_type}"
+            )),
         },
-        None => atomos_journal::say(
-            Priority::Warning,
-            &FILES_SEARCH_RESULT_NOT_OPENED,
-            format_args!("{uri:?} is not opened: the file is gone"),
-        ),
+        None => crate::journal::search_result_not_opened(format_args!(
+            "{uri:?} is not opened: the file is gone"
+        )),
     }
 }

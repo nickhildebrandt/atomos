@@ -73,6 +73,9 @@ gtk = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one catalogue, whose entries are the messages the tests find the
+# program's journal entries by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The compositor the greeter runs on, a headless session of it on a thread
 # of the test's: the window told it is suspended and back, as greeter mode
 # serves it.

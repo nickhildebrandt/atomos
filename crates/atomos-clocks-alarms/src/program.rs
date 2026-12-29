@@ -9,11 +9,6 @@ use std::path::Path;
 use atomos_clocks_interface::{files, interface, messages};
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
-use atomos_journal::Priority;
-use atomos_journal::message::clocks_alarms::{
-    ALARMS_SERVICE_NOT_STARTED, ALARMS_ZONE_NOT_FOLLOWED,
-};
-use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use gio::prelude::*;
 use jiff::tz::TimeZone;
 
@@ -43,9 +38,8 @@ pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
 /// messages stay English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = atomos_textdomain::bind(messages::DOMAIN, directory) {
-        atomos_journal::say(
-            Priority::Warning,
-            &APP_TRANSLATIONS_NOT_BOUND,
+        atomos_journal::desktop::translations_not_bound(
+            &mut atomos_journal::Process,
             format_args!("the translations could not be bound: {}", said(&error)),
         );
     }
@@ -56,9 +50,8 @@ pub fn translate_from(directory: &Path) {
 #[must_use]
 pub fn zone_or_utc(read: Result<TimeZone, jiff::Error>) -> TimeZone {
     read.unwrap_or_else(|error| {
-        atomos_journal::say(
-            Priority::Warning,
-            &ALARMS_ZONE_NOT_FOLLOWED,
+        crate::journal::zone_not_followed(
+            &mut atomos_journal::Process,
             format_args!(
                 "the machine's zone could not be read, so UTC is taken: {}",
                 said(&error)
@@ -76,9 +69,8 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
     let clocks = match clocks {
         Ok(clocks) => clocks,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &ALARMS_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                &mut atomos_journal::Process,
                 format_args!("the clocks could not be watched: {}", said(&error)),
             );
             return glib::ExitCode::FAILURE;
@@ -88,9 +80,8 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
     let state = match directories.base(Base::State) {
         Ok(state) => state,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &ALARMS_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                &mut atomos_journal::Process,
                 format_args!(
                     "there is no place to keep the alarms and timers: {}",
                     said(&error)

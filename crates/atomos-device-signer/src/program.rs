@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_journal::message::device_signer::DEVICE_SIGNER_NOT_SERVING;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 
+use crate::journal::not_serving;
 use crate::operations::Machine;
 use crate::serving::{self, Signer};
 
@@ -33,9 +33,8 @@ pub fn run(
     let admissions = match serving::admissions(admissions) {
         Ok(admissions) => admissions,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &DEVICE_SIGNER_NOT_SERVING,
+            not_serving(
+                journal,
                 format!("its admissions could not be read: {}", said(&error)),
             );
             return 1;
@@ -44,9 +43,8 @@ pub fn run(
     let listener = match socket {
         Ok(socket) => UnixListener::from(socket),
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &DEVICE_SIGNER_NOT_SERVING,
+            not_serving(
+                journal,
                 format!("systemd's socket is not there: {}", said(&error)),
             );
             return 1;
@@ -58,9 +56,8 @@ pub fn run(
     }) {
         Ok(()) => 0,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &DEVICE_SIGNER_NOT_SERVING,
+            not_serving(
+                journal,
                 format!("its socket could not be waited on: {}", said(&error)),
             );
             1
@@ -111,7 +108,7 @@ mod tests {
             .map(|entry| {
                 (
                     entry.priority,
-                    entry.message.map_or("-", |message| message.name),
+                    entry.message.map_or("-", |message| message.id),
                     entry.text,
                 )
             })

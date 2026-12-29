@@ -2,16 +2,17 @@
 
 //! The messages of atomos-hotplug, which admits the devices plugged in.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// `atomos-hotplug open` opened every gate, as the service could not
     /// run.
-    USB_GATES_OPENED = Message {
-        id: 0x249e_c0a3_222a_4268_867f_befd_a531_6eca,
-        name: "usb-gates-opened",
-        subject: "Every USB device is admitted, as the USB service could not run",
+    USB_GATES_OPENED = {
+        id: "usb-gates-opened",
+        message_id: 0x249e_c0a3_222a_4268_867f_befd_a531_6eca,
+        kind: Operational,
+        category: Security,
+        title: "Every USB device is admitted, as the USB service could not run",
         explanation: "The service that decides which USB device gets a driver, and when, \
                       failed to start again and again, and systemd ran \
                       `atomos-hotplug open` in its place: every USB device, plugged in \
@@ -28,10 +29,12 @@ messages! {
 
     /// `atomos-hotplug open` opened nothing: a device may have ended the
     /// service.
-    USB_GATES_KEPT = Message {
-        id: 0xe015_dc27_3eb1_4504_9805_d44a_ed2e_bdd3,
-        name: "usb-gates-kept",
-        subject: "No new USB device is admitted, as one may have ended the USB service",
+    USB_GATES_KEPT = {
+        id: "usb-gates-kept",
+        message_id: 0xe015_dc27_3eb1_4504_9805_d44a_ed2e_bdd3,
+        kind: Operational,
+        category: Security,
+        title: "No new USB device is admitted, as one may have ended the USB service",
         explanation: "The service that decides which USB device gets a driver could not \
                       run, and the mark it writes before it lets a driver near a device \
                       was found -- or the marks could not be read -- so a device may have \
@@ -46,10 +49,12 @@ messages! {
 
     /// The service started and found the mark of a device it was admitting
     /// when it last ended.
-    USB_DEVICE_ENDED_THE_SERVICE = Message {
-        id: 0xe54e_b57c_9fe2_4b44_9ae2_278f_02e5_0408,
-        name: "usb-device-ended-the-service",
-        subject: "A USB device ended the USB service, and is refused",
+    USB_DEVICE_ENDED_THE_SERVICE = {
+        id: "usb-device-ended-the-service",
+        message_id: 0xe54e_b57c_9fe2_4b44_9ae2_278f_02e5_0408,
+        kind: Operational,
+        category: Security,
+        title: "A USB device ended the USB service, and is refused",
         explanation: "The service that decides which USB device gets a driver ended \
                       while it admitted the USB device whose mark the entry names: the \
                       device's driver, or the device itself, took the service down. The \
@@ -61,10 +66,12 @@ messages! {
     };
 
     /// `atomos-hotplug` was started with words it does not take.
-    USB_SERVICE_WORDS_REFUSED = Message {
-        id: 0x71b4_f80c_04ef_41bd_a0bd_1cfa_beec_ac79,
-        name: "usb-service-words-refused",
-        subject: "The USB service was started with words it does not take",
+    USB_SERVICE_WORDS_REFUSED = {
+        id: "usb-service-words-refused",
+        message_id: 0x71b4_f80c_04ef_41bd_a0bd_1cfa_beec_ac79,
+        kind: Operational,
+        category: Build,
+        title: "The USB service was started with words it does not take",
         explanation: "atomos-hotplug is run as `atomos-hotplug serve`, `atomos-hotplug serve \
                       --seat <seat>` or `atomos-hotplug open`, and was started otherwise. It \
                       ended at once with status 2, and decided nothing.",
@@ -75,10 +82,12 @@ messages! {
 
     /// The kernel's announcements of its devices cannot be listened to, or
     /// were no longer read: the service ends.
-    USB_ANNOUNCEMENTS_UNHEARD = Message {
-        id: 0x0dd5_6acf_2eca_42f4_bc33_c6c9_ffee_e83d,
-        name: "usb-announcements-unheard",
-        subject: "The kernel's announcements of its devices cannot be heard",
+    USB_ANNOUNCEMENTS_UNHEARD = {
+        id: "usb-announcements-unheard",
+        message_id: 0x0dd5_6acf_2eca_42f4_bc33_c6c9_ffee_e83d,
+        kind: Operational,
+        category: Security,
+        title: "The kernel's announcements of its devices cannot be heard",
         explanation: "The service hears that a USB device came by the kernel's \
                       announcements (a netlink socket of uevents), which the kernel \
                       refused, or which failed while they were read, as the entry says. \
@@ -91,10 +100,12 @@ messages! {
 
     /// The running kernel's release could not be read, so its modules are
     /// not found.
-    KERNEL_RELEASE_UNKNOWN = Message {
-        id: 0x1f91_0cfc_9f71_423f_aeff_633a_c96b_069e,
-        name: "usb-kernel-release-unknown",
-        subject: "The running kernel's release is not known",
+    KERNEL_RELEASE_UNKNOWN = {
+        id: "usb-kernel-release-unknown",
+        message_id: 0x1f91_0cfc_9f71_423f_aeff_633a_c96b_069e,
+        kind: Operational,
+        category: Reliability,
+        title: "The running kernel's release is not known",
         explanation: "The service finds the kernel's modules and their tables by the \
                       running kernel's release, which the kernel answers by uname(2), and it \
                       answered none, or one that names no directory. \
@@ -105,10 +116,12 @@ messages! {
     };
 
     /// The kernel's tables of its modules are not of their form.
-    MODULE_TABLES_UNFORMED = Message {
-        id: 0x458e_870a_2bcf_4bbe_a5e8_1ada_ac0e_059c,
-        name: "usb-module-tables-unformed",
-        subject: "The kernel's tables of its modules are not read",
+    MODULE_TABLES_UNFORMED = {
+        id: "usb-module-tables-unformed",
+        message_id: 0x458e_870a_2bcf_4bbe_a5e8_1ada_ac0e_059c,
+        kind: Operational,
+        category: Reliability,
+        title: "The kernel's tables of its modules are not read",
         explanation: "The service reads the running kernel's tables of its modules \
                       (modules.alias and its siblings, in the directory the entry names) \
                       to know which driver would take an interface, and one of them could \
@@ -122,10 +135,12 @@ messages! {
     };
 
     /// The service's runtime directory cannot be used: it does not start.
-    USB_RUNTIME_DIRECTORY_UNUSABLE = Message {
-        id: 0x9468_0b1e_5b78_456f_8952_b959_b6b1_8d3b,
-        name: "usb-runtime-directory-unusable",
-        subject: "The USB service cannot use its runtime directory",
+    USB_RUNTIME_DIRECTORY_UNUSABLE = {
+        id: "usb-runtime-directory-unusable",
+        message_id: 0x9468_0b1e_5b78_456f_8952_b959_b6b1_8d3b,
+        kind: Operational,
+        category: Reliability,
+        title: "The USB service cannot use its runtime directory",
         explanation: "The service keeps the marks of the devices that ended it, what came \
                       while the machine was locked and what was there at the lock in its \
                       runtime directory, which the entry names, and could not make or \
@@ -139,10 +154,12 @@ messages! {
 
     /// What the service remembers of the lock in its runtime directory
     /// could not be read, written or removed.
-    USB_MEMORY_NOT_KEPT = Message {
-        id: 0x923e_e1b8_8e72_47cc_9c78_7b52_b9f5_b416,
-        name: "usb-memory-not-kept",
-        subject: "The USB service could not keep what it remembers of the lock",
+    USB_MEMORY_NOT_KEPT = {
+        id: "usb-memory-not-kept",
+        message_id: 0x923e_e1b8_8e72_47cc_9c78_7b52_b9f5_b416,
+        kind: Operational,
+        category: Security,
+        title: "The USB service could not keep what it remembers of the lock",
         explanation: "The service keeps in its runtime directory what was there when the \
                       machine was locked and what came while it was locked, so that a \
                       restart forgets none of it; one of these could not be read, written \
@@ -158,10 +175,12 @@ messages! {
 
     /// The mark that refuses a device should its driver end the service
     /// could not be written: the device is held.
-    USB_MARK_NOT_WRITTEN = Message {
-        id: 0x713a_2ce2_c851_4796_8344_3883_f9cf_86cd,
-        name: "usb-mark-not-written",
-        subject: "A USB device is held, as its mark could not be written",
+    USB_MARK_NOT_WRITTEN = {
+        id: "usb-mark-not-written",
+        message_id: 0x713a_2ce2_c851_4796_8344_3883_f9cf_86cd,
+        kind: Operational,
+        category: Security,
+        title: "A USB device is held, as its mark could not be written",
         explanation: "Before a device is admitted the service writes its mark in its \
                       runtime directory, so that a device whose driver ends the service \
                       is refused once it starts again. The mark of the device \
@@ -175,10 +194,12 @@ messages! {
 
     /// The mark of a device decided could not be removed: it is refused
     /// once the service starts again.
-    USB_MARK_NOT_REMOVED = Message {
-        id: 0xcd9c_197b_96af_4ea5_a5a9_d4a1_dfb7_9a14,
-        name: "usb-mark-not-removed",
-        subject: "A USB device's mark could not be removed",
+    USB_MARK_NOT_REMOVED = {
+        id: "usb-mark-not-removed",
+        message_id: 0xcd9c_197b_96af_4ea5_a5a9_d4a1_dfb7_9a14,
+        kind: Operational,
+        category: Security,
+        title: "A USB device's mark could not be removed",
         explanation: "The device ATOMOS_USB_NAME names was decided, and the mark the service \
                       wrote before it could not be removed: should the service start again \
                       before the mark is gone, it takes the device as one that ended it and \
@@ -191,10 +212,12 @@ messages! {
 
     /// The latch on the session's lock, kept by a run before, could not be
     /// read.
-    PRESENCE_LATCH_UNREADABLE = Message {
-        id: 0xab2c_a438_f598_4bd9_9ee2_c00f_9c19_24e2,
-        name: "usb-presence-latch-unreadable",
-        subject: "The latch on the session's lock could not be read",
+    PRESENCE_LATCH_UNREADABLE = {
+        id: "usb-presence-latch-unreadable",
+        message_id: 0xab2c_a438_f598_4bd9_9ee2_c00f_9c19_24e2,
+        kind: Operational,
+        category: Security,
+        title: "The latch on the session's lock could not be read",
         explanation: "The USB service keeps a latch on what logind said of the person's lock \
                       in its runtime directory, so that a restart does not forget a lock it \
                       heard, and could not read it as it started, for the reason the entry \
@@ -206,10 +229,12 @@ messages! {
     };
 
     /// The latch on the session's lock could not be kept.
-    PRESENCE_LATCH_NOT_KEPT = Message {
-        id: 0x92c3_4d2e_43e0_4cdf_a5a9_4e9f_d89f_bfe4,
-        name: "usb-presence-latch-not-kept",
-        subject: "The latch on the session's lock could not be kept",
+    PRESENCE_LATCH_NOT_KEPT = {
+        id: "usb-presence-latch-not-kept",
+        message_id: 0x92c3_4d2e_43e0_4cdf_a5a9_4e9f_d89f_bfe4,
+        kind: Operational,
+        category: Security,
+        title: "The latch on the session's lock could not be kept",
         explanation: "The USB service keeps a latch on what logind said of the person's lock \
                       in its runtime directory, so that a restart does not forget a lock it \
                       heard, and could not write it, for the reason the entry gives: a \
@@ -221,10 +246,12 @@ messages! {
     };
 
     /// logind lets nothing delay the sleep.
-    SLEEP_DELAY_REFUSED = Message {
-        id: 0xd937_156e_5506_4425_a592_8076_92da_2e51,
-        name: "usb-sleep-delay-refused",
-        subject: "logind refused the USB service a delay of the sleep",
+    SLEEP_DELAY_REFUSED = {
+        id: "usb-sleep-delay-refused",
+        message_id: 0xd937_156e_5506_4425_a592_8076_92da_2e51,
+        kind: Operational,
+        category: Security,
+        title: "logind refused the USB service a delay of the sleep",
         explanation: "Before the machine sleeps, the service remembers which devices are \
                       plugged in, so that one that comes back as the machine wakes is \
                       admitted as what was there; it asks logind for a `delay` inhibitor \
@@ -239,10 +266,12 @@ messages! {
     };
 
     /// Signals of logind's were lost to a full connection.
-    LOGIND_SIGNALS_LOST = Message {
-        id: 0x38b3_0ab9_effc_499d_80fd_4694_a537_954b,
-        name: "usb-logind-signals-lost",
-        subject: "Signals of logind's were lost",
+    LOGIND_SIGNALS_LOST = {
+        id: "usb-logind-signals-lost",
+        message_id: 0x38b3_0ab9_effc_499d_80fd_4694_a537_954b,
+        kind: Operational,
+        category: Security,
+        title: "Signals of logind's were lost",
         explanation: "logind's signals of the session's lock and the machine's sleep came \
                       faster than the USB service read them, and the bus dropped as many \
                       as ATOMOS_SIGNALS_LOST counts. As a lost one may have been a lock, \
@@ -254,10 +283,12 @@ messages! {
     };
 
     /// logind cannot be reached: nobody counts as present.
-    LOGIND_UNREACHABLE = Message {
-        id: 0x719d_451d_4e68_4e08_a61f_1f80_ec14_eb05,
-        name: "usb-logind-unreachable",
-        subject: "logind cannot be reached, so nobody counts as present",
+    LOGIND_UNREACHABLE = {
+        id: "usb-logind-unreachable",
+        message_id: 0x719d_451d_4e68_4e08_a61f_1f80_ec14_eb05,
+        kind: Operational,
+        category: Security,
+        title: "logind cannot be reached, so nobody counts as present",
         explanation: "The USB service asks logind whether a person is at the seat, and \
                       could not reach it on the system bus, for the reason the entry \
                       gives. Until it can, the machine counts as locked: a new USB device \
@@ -269,10 +300,12 @@ messages! {
     };
 
     /// logind can no longer be heard: nobody counts as present.
-    LOGIND_LOST = Message {
-        id: 0x3519_f2c0_54d3_4106_a4da_7bf5_4cd8_7c08,
-        name: "usb-logind-lost",
-        subject: "logind can no longer be heard, so nobody counts as present",
+    LOGIND_LOST = {
+        id: "usb-logind-lost",
+        message_id: 0x3519_f2c0_54d3_4106_a4da_7bf5_4cd8_7c08,
+        kind: Operational,
+        category: Security,
+        title: "logind can no longer be heard, so nobody counts as present",
         explanation: "The USB service heard logind, and its connection failed, or logind \
                       answered in a form systemd's logind does not, as the entry says. \
                       Until logind is reached again, the machine counts as locked: a new \
@@ -285,10 +318,12 @@ messages! {
 
     /// A USB controller's interfaces could not be held: the round
     /// configures nothing.
-    USB_CONTROLLER_NOT_HELD = Message {
-        id: 0x9dbb_cbf8_0c33_4a30_8ab1_c271_b3dd_b130,
-        name: "usb-controller-not-held",
-        subject: "A USB controller's interfaces could not be held",
+    USB_CONTROLLER_NOT_HELD = {
+        id: "usb-controller-not-held",
+        message_id: 0x9dbb_cbf8_0c33_4a30_8ab1_c271_b3dd_b130,
+        kind: Operational,
+        category: Security,
+        title: "A USB controller's interfaces could not be held",
         explanation: "Before a device is configured, the service makes its controller \
                       hold each new interface until it is decided \
                       (interface_authorized_default), and the kernel refused that, as the \
@@ -301,10 +336,12 @@ messages! {
     };
 
     /// The service saw the machine locked or unlocked.
-    USB_STATE_SEEN = Message {
-        id: 0x9264_b9b2_9060_4076_880b_753f_feba_f7e3,
-        name: "usb-state-seen",
-        subject: "The USB service sees the machine locked or unlocked",
+    USB_STATE_SEEN = {
+        id: "usb-state-seen",
+        message_id: 0x9264_b9b2_9060_4076_880b_753f_feba_f7e3,
+        kind: Operational,
+        category: Security,
+        title: "The USB service sees the machine locked or unlocked",
         explanation: "The service decides each USB device by whether the machine is \
                       locked -- nobody present at its seat, or a machine without one -- or \
                       unlocked, and saw that change, or saw it first. ATOMOS_USB_STATE says \
@@ -314,10 +351,12 @@ messages! {
     };
 
     /// A USB device could not be configured.
-    USB_DEVICE_NOT_CONFIGURED = Message {
-        id: 0xc3b1_6403_d7b2_4148_bf1f_925e_9d8f_72ae,
-        name: "usb-device-not-configured",
-        subject: "A USB device could not be configured",
+    USB_DEVICE_NOT_CONFIGURED = {
+        id: "usb-device-not-configured",
+        message_id: 0xc3b1_6403_d7b2_4148_bf1f_925e_9d8f_72ae,
+        kind: Operational,
+        category: Reliability,
+        title: "A USB device could not be configured",
         explanation: "The service allows each USB device the configuration it asks for, so \
                       that its interfaces are made and decided, and the kernel refused it \
                       for the device ATOMOS_USB_NAME names, for the reason the entry \
@@ -330,10 +369,12 @@ messages! {
     };
 
     /// A USB interface decided admitted could not be.
-    USB_INTERFACE_NOT_ADMITTED = Message {
-        id: 0xabd9_d9e6_6a7f_4035_bc22_56b5_5d0c_3a1d,
-        name: "usb-interface-not-admitted",
-        subject: "A USB interface could not be admitted",
+    USB_INTERFACE_NOT_ADMITTED = {
+        id: "usb-interface-not-admitted",
+        message_id: 0xabd9_d9e6_6a7f_4035_bc22_56b5_5d0c_3a1d,
+        kind: Operational,
+        category: Security,
+        title: "A USB interface could not be admitted",
         explanation: "The service decided to admit the USB interface ATOMOS_USB_NAME names, and \
                       the kernel refused to let a driver take it, for the reason the entry \
                       gives. The interface stays without its driver; the service tries \
@@ -344,10 +385,12 @@ messages! {
     };
 
     /// A USB interface was admitted: it gets its driver.
-    USB_ADMITTED = Message {
-        id: 0xebc1_38bc_4bfb_4d04_8c35_3c24_6d79_2243,
-        name: "usb-admitted",
-        subject: "A USB device's interface gets its driver",
+    USB_ADMITTED = {
+        id: "usb-admitted",
+        message_id: 0xebc1_38bc_4bfb_4d04_8c35_3c24_6d79_2243,
+        kind: Operational,
+        category: Security,
+        title: "A USB device's interface gets its driver",
         explanation: "The service admitted the USB interface ATOMOS_USB_NAME names while \
                       the machine was as ATOMOS_USB_STATE says: everything while it is \
                       unlocked; while it is locked, a hub, a keyboard, mouse or screen no \
@@ -359,10 +402,12 @@ messages! {
     };
 
     /// A USB interface was held: it gets no driver for now.
-    USB_HELD = Message {
-        id: 0x7765_f3fa_80c9_4695_8983_b33b_719e_a05a,
-        name: "usb-held",
-        subject: "A USB device's interface is held without its driver",
+    USB_HELD = {
+        id: "usb-held",
+        message_id: 0x7765_f3fa_80c9_4695_8983_b33b_719e_a05a,
+        kind: Operational,
+        category: Security,
+        title: "A USB device's interface is held without its driver",
         explanation: "The service held the USB interface ATOMOS_USB_NAME names while the \
                       machine was as ATOMOS_USB_STATE says: a device new while the machine \
                       is locked gets no driver until it is unlocked, one that came while \
@@ -376,10 +421,12 @@ messages! {
     };
 
     /// A USB device or interface was refused.
-    USB_REFUSED = Message {
-        id: 0xd24b_fa28_e513_4038_8bd5_ab9f_7c3c_7a71,
-        name: "usb-refused",
-        subject: "A USB device or interface is refused",
+    USB_REFUSED = {
+        id: "usb-refused",
+        message_id: 0xd24b_fa28_e513_4038_8bd5_ab9f_7c3c_7a71,
+        kind: Operational,
+        category: Security,
+        title: "A USB device or interface is refused",
         explanation: "The service refused the USB device or interface ATOMOS_USB_NAME names \
                       while the machine was as ATOMOS_USB_STATE says: it says it is a hub \
                       or an input device while a driver of another kind would take it -- \
