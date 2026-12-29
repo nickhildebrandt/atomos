@@ -406,6 +406,10 @@ atomos-program-manifest = { workspace = true }
 atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
+# The one paused accept, atomos-serving's, by which a test's own broker of
+# the host's memory accepts its client as every listener does (decision
+# 0381).
+atomos-serving = { workspace = true }
 atomos-signer = { workspace = true }
 # The statistics a measurement of the desktop is said in (decision 0343):
 # its time from the kernel's start to the compositor serving (measurement
