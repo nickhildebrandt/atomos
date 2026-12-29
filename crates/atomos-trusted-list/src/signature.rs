@@ -29,8 +29,10 @@
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{Algorithm, Certificate, Unverifiable};
 use atomos_cryptography::digest::{Sha2, SignatureFormat};
-use atomos_xml::canonical::{Inclusive, Subset, exclusive};
+use atomos_xml::canonical::{Inclusive, Overlong, Subset, exclusive};
 use atomos_xml::document::{Document, ElementNode};
+
+use crate::list::BOUNDS;
 
 /// XML Signature's namespace.
 pub const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
@@ -89,6 +91,10 @@ pub enum Error {
     /// element of the document.
     #[error("{0} has no canonical form in the document")]
     Canonical(&'static str),
+    /// An `InclusiveNamespaces` `PrefixList` of more prefixes than the
+    /// list's bounds hold declared in scope.
+    #[error("the signature's canonicalisation")]
+    Prefixes(#[from] Overlong),
     /// Base64 that is none.
     #[error("the signature's {0} is no base64")]
     Base64(&'static str),
@@ -209,7 +215,9 @@ impl<'d> View<'d> {
             [] => Ok(Inclusive::default()),
             [list] => Ok(list
                 .attribute("PrefixList")
-                .map_or_default(Inclusive::parsed)),
+                .map(|prefixes| Inclusive::parsed(prefixes, &BOUNDS))
+                .transpose()?
+                .unwrap_or_default()),
             ref many => Err(Error::Repeated("InclusiveNamespaces", many.len())),
         }
     }
