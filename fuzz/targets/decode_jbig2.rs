@@ -79,8 +79,10 @@ fn exercise(data: &[u8]) {
     assert_eq!(budget.drawn(Resource::Bytes), 0, "every byte given back");
 }
 
-/// What a run may allocate beyond the budget's bytes: the fixed small
-/// amounts REQ-PDF-17 leaves unreserved, the input itself, and AFL's maps.
+/// What a run may allocate beyond the budget's bytes and what the process
+/// holds at its first input, which counts AFL's maps and that input
+/// already: the fixed small amounts REQ-PDF-17 leaves unreserved, and a
+/// later input's buffer grown past the first's, at most AFL's 1 MB.
 const SLACK_BYTES: u64 = 64 << 20;
 
 /// Limits the process's address space to what it holds now, the budget's
