@@ -2,13 +2,8 @@
 
 Virtual machines: the one machine type of decision 0063 built for the target `vm` -- slots and verity, firmware that enrols the project's keys, a vTPM that opens the vault -- and the disk the installer writes for it, one sparse raw image with a flat VMDK descriptor beside it that QEMU and libvirt, Proxmox VE and VMware import (decision 0141, `atomos-image`'s `sparse.rs`, `raw.rs` and `vmdk.rs`); the configuration's checks of a virtual machine's pools (`atomos-config`'s coherence); the platforms atomos supports and what it takes from their metadata (Q-425, Q-426); and atomos on atomos, KubeVirt guests prepared by their host (Q-424, M11.11, M11.18). The hypervisor credential of Q-120 and Q-123 stays in force until M20.4 removes it; the two-halves key of decision 0079 and the Podman-era rows are kept superseded. Its rows run from minor (the manual's word on confidential VMs) through major (pool shapes, consoles, disk formats, live migration) to critical. The critical rows are those where a guest's boot path, vTPM, firmware keys or vault credential decide whether a machine runs only the signed image and keeps its secrets, or where the installer could overwrite a file that is not its own.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-VM-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-VM-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,7 +27,7 @@ levels of the modules that implement it are the README's.
 | REQ-VM-18 | Where a virtual machine's vault opens by `hypervisor`, its credential `atomos.vault` shall hold the vault's passphrase and never its master key. | Q-123; [0031](../decisions/0031-the-vault-opened-at-boot.md), amended 2026-12-22 | in force until M20.4; then superseded by Q-405, REQ-VAULT-86 | security.confidentiality | critical | test: partition, syntax |
 | REQ-VM-19 | Every image of a virtual machine shall be specialized, and its virtual machine shall meet the image's hardware specification. | Q-424; M8.17 | in force; not met until M8.17 | flexibility.installability | major | test: decision-table |
 | REQ-VM-20 | When an atomos host runs an atomos guest, the host (`atomos-prepare@<guest>`) shall prepare the guest before its first start, automatically and with no CA contact -- its variable store with the project's keys, its vTPM's EK certificate from the node's swtpm CA and its KubeVirt objects. | Q-424; M11.11 | in force; not met until M11.11 | security.authenticity | critical | test: scenario, fault-injection, decision-table |
-| REQ-VM-21 | The command line `atomos` and every image shall talk to no cloud provider's API -- no publishing to a cloud, no `atomos machine install` or `machine prepare`, no provider's serial console API. | Q-425 | in force | security.resistance | major | inspection: review of every network client in the code base; analysis: the hosts guard of URL literals |
+| REQ-VM-21 | The command line `atomos` and every image shall talk to no cloud provider's API -- no publishing to a cloud, no command `machine install` or `machine prepare`, no provider's serial console API. | Q-425 | in force | security.resistance | major | inspection: review of every network client in the code base; analysis: the hosts guard of URL literals |
 | REQ-VM-22 | The disk the installer writes for a virtual machine shall start when imported by hand with a vTPM into QEMU and libvirt, Proxmox VE and VMware, VMware reading it through its flat VMDK descriptor. | Q-425; Q-427; [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md), amended 2026-12-22; M11.7; M11.12 | in force; not met until M11.7 | compatibility.interoperability | major | test: scenario, differential |
 | REQ-VM-23 | The platforms `docs/requirements.md` and the manual name shall be only those that start their machines under Secure Boot with the project's own keys -- QEMU and libvirt, Proxmox VE, VMware, rented servers and atomos on atomos -- and never Hyper-V. | Q-425 | in force | security.authenticity | major | inspection: review of `docs/requirements.md` and the manual's platforms |
 | REQ-VM-24 | Where atomos supports Azure, every image built for Azure shall accept no trust-on-first-use residual. | Q-425 | in force | security.authenticity | critical | inspection: review of any support of Azure before it lands |

@@ -73,10 +73,10 @@ every snapshot of the last hour, one for each quarter of an hour of the
 last day, and one for each day of the last fourteen. The local history
 reaches two weeks back, for data that was damaged rather than lost.
 
-`atomos validate` prints, for each workload with such a
-volume, the most it can lose and how long it is away for each disruption,
-and `atomos status` the values achieved: the age of the newest complete
-copy on each machine and the time the last send took. An alert is raised
+`atomos validate` prints, for each workload with such a volume, the most
+it can lose and how long it is away for each disruption, and the
+machine's status, once built, the values achieved: the age of the newest
+complete copy on each machine and the time the last send took. An alert is raised
 when a copy falls behind by half the recovery point.
 
 ## Failover, by topology
@@ -88,7 +88,7 @@ takes a volume over, and who decides, follows from the topology:
 | --- | --- | --- |
 | One machine | nothing takes over: there is nowhere to go. The hub's backups remain, and the machine's own snapshots if it returns | -- |
 | One site, three or more machines | a copy on another machine of the site takes over by itself | Kubernetes declares the machine lost; the Lease lets exactly one copy take over |
-| Two sites | in each site, as with one site; between the sites, only by command | an administrator, who states with `atomos site promote` that the other site is off; the command says it cannot check |
+| Two sites | in each site, as with one site; between the sites, only by command | an administrator, who states by a command, planned, that the other site is off; the command says it cannot check |
 | Three or more sites | in each site, as with one site; between the sites, by themselves | the majority of the sites; a site cut off from it stops its movable services |
 
 A site switch moves every movable service at once: the standby's

@@ -36,6 +36,9 @@
 //!   (`fuzzing-only`, C-CRYPTO-3): an error left there would be taken for
 //!   the next call's own (archreview-r75 R75-1).
 //!
+//! The peer is anybody who reaches a TLS port of atomos's, or answers its
+//! connections.
+//!
 //! Its seeds are recorded handshakes of these two ends: a client's
 //! flights, a server's answer to them, and each cut short; and, between
 //! the ends, a session no change lands in and one whose ServerHello is

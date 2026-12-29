@@ -9,7 +9,9 @@
 //! split refuses them or holds them apart -- never a crash; the statement
 //! is the bytes before the signatures, and no line of it begins one; the
 //! signatures are no longer than their bound and, written out again, are
-//! held apart from nothing the same.
+//! held apart from nothing the same. The bytes come from whoever hands the
+//! machine a version -- the administrator's `atomos publish`, or whoever
+//! stands between it and the machine (decisions 0067, 0098).
 //!
 //! Checksums: none: the split checks no signature, which the verifier does
 //! after it (`read_update_manifest` applies it).

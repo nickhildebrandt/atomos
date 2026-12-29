@@ -17,7 +17,12 @@
 //! the frame's bytes and within its layer's length, at most three tags, an
 //! IPv4 header of 20 to 60 bytes, a fragment's offset a multiple of eight,
 //! a TCP header's options within its length, and a fragment read no
-//! further than its network layer. Never a panic.
+//! further than its network layer. Never a panic; every anomaly the engine
+//! judges is an event.
+//!
+//! Its seeds are a SYN with options, a double-tagged UDP query behind a
+//! kernel's tag, an IPv4 first fragment with a source route, and an IPv6
+//! fragment behind hop-by-hop and destination options.
 //!
 //! Checksums: IPv4's header checksum is read and an event said where it
 //! does not add up; the frame is read on either way, as a target reads

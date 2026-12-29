@@ -2,14 +2,16 @@
 
 //! A page of Markdown read as `CommonMark` reads it, by `pulldown-cmark`,
 //! with the extensions GitHub renders: its headings, its links, the
-//! references no line defines and its reference definitions, each with its
-//! line; and a table's row split into its cells. The one reader of pages
+//! references no line defines, its reference definitions and the code it
+//! shows, each with its line; and a table's row split into its cells. The one reader of pages
 //! the rules of the documents and the register of technology choices share
 //! (`technology_register`), which reaches no other module of the crate.
 
 use std::collections::BTreeSet;
 
-use pulldown_cmark::{BrokenLink, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{
+    BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
+};
 
 /// A heading of a page: its level, its text as a reader sees it, and where
 /// it starts.
@@ -35,9 +37,51 @@ pub(crate) struct Link {
     pub(crate) span: std::ops::Range<usize>,
 }
 
+/// Code a page shows: an inline code span, or a fenced block's body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Code {
+    /// What it holds, as `CommonMark` reads it: a span's text, its
+    /// backticks gone; a block's lines.
+    pub(crate) text: String,
+    /// Its first byte: a span's first backtick, a block's first line.
+    pub(crate) start: usize,
+    /// For a fenced block, the first word of its info string -- `sh` of
+    /// ```` ```sh ````, empty where it names none; for a span, nothing.
+    pub(crate) fence: Option<String>,
+    /// Whether it stands in a block quote: words quoted as another wrote
+    /// them.
+    pub(crate) quoted: bool,
+}
+
+impl Code {
+    /// A block fenced with `info`, opened at `start`, its lines to come.
+    fn fenced(info: &str, start: usize, quoted: bool) -> Self {
+        Self {
+            text: String::new(),
+            start,
+            fence: Some(
+                info.split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            quoted,
+        }
+    }
+
+    /// The block with `words` read at `at` after what it holds: its first
+    /// line's start where they are its first.
+    fn took(&mut self, words: &str, at: usize) {
+        if self.text.is_empty() {
+            self.start = at;
+        }
+        self.text.push_str(words);
+    }
+}
+
 /// A page read as `CommonMark` reads it: its headings, its links, the
-/// references no line defines and its reference definitions, with the
-/// starts of its lines to tell each one's line.
+/// references no line defines, its reference definitions and its code,
+/// with the starts of its lines to tell each one's line.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Page {
     /// Its headings, in order.
@@ -51,6 +95,9 @@ pub(crate) struct Page {
     /// Each reference definition `CommonMark` takes -- the first of a label's
     /// -- by its destination and its first byte, in the order of the page.
     pub(crate) definitions: Vec<(String, usize)>,
+    /// Its inline code and its fenced blocks, in order; an indented block,
+    /// which names no language, is none of them.
+    pub(crate) code: Vec<Code>,
     /// The first byte of each line.
     starts: Vec<usize>,
 }
@@ -112,9 +159,18 @@ pub(crate) fn read(text: &str) -> Page {
     definitions.sort_by_key(|(_, start)| *start);
     let mut headings = Vec::new();
     let mut links = Vec::new();
+    let mut code = Vec::new();
     let mut open: Option<Heading> = None;
+    let mut block: Option<Code> = None;
+    let mut quotes = 0_usize;
     for (event, span) in parser.into_offset_iter() {
         match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                block = Some(Code::fenced(&info, span.start, quotes > 0));
+            }
+            Event::Start(Tag::BlockQuote(_)) => quotes += 1,
+            Event::End(TagEnd::BlockQuote(_)) => quotes -= 1,
+            Event::End(TagEnd::CodeBlock) => code.extend(block.take()),
             Event::Start(Tag::Heading { level, .. }) => {
                 open = Some(Heading {
                     level,
@@ -122,9 +178,22 @@ pub(crate) fn read(text: &str) -> Page {
                     start: span.start,
                 });
             }
-            Event::End(pulldown_cmark::TagEnd::Heading(_)) => headings.extend(open.take()),
-            Event::Text(words) | Event::Code(words) => {
+            Event::End(TagEnd::Heading(_)) => headings.extend(open.take()),
+            Event::Code(words) => {
                 if let Some(heading) = open.as_mut() {
+                    heading.text.push_str(&words);
+                }
+                code.push(Code {
+                    text: words.to_string(),
+                    start: span.start,
+                    fence: None,
+                    quoted: quotes > 0,
+                });
+            }
+            Event::Text(words) => {
+                if let Some(open_block) = block.as_mut() {
+                    open_block.took(&words, span.start);
+                } else if let Some(heading) = open.as_mut() {
                     heading.text.push_str(&words);
                 }
             }
@@ -163,6 +232,7 @@ pub(crate) fn read(text: &str) -> Page {
             .map(|(at, label)| (label, at))
             .collect(),
         definitions,
+        code,
         starts,
     }
 }

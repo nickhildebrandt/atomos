@@ -14,7 +14,10 @@
 //! writes the rest as OpenZFS writes a token of it -- compressed with zlib,
 //! the first word of its Fletcher-4 and its length -- and reads that, so
 //! that the fuzzer reaches the list's walk itself, which a mutated token's
-//! checksums seldom let through.
+//! checksums seldom let through. Its seeds are tokens as OpenZFS writes
+//! them -- a raw incremental, a raw whole send, a plain one, a redacted one
+//! -- and each one's list for the packed mode. The copy at another site
+//! that hands it may be compromised.
 //!
 //! Checksums: the Fletcher-4 word and zlib's Adler-32, recomputed by
 //! `token_of`.

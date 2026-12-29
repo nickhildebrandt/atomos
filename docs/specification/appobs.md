@@ -5,13 +5,13 @@ M5.167 to M5.171): the folder, the generated dashboard and the data sources
 every workload gets from its declaration, the people's dashboards kept as
 files of the repository and checked as hostile input, the scrape of a
 workload's own metrics, and the workload's row on the Service page, each
-once, with a stable identifier that is never reused (decision 0259: the
-test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-APPOBS-<n>`. A dashboard file is input from a person, read
-by every viewer's browser through Grafana, and a workload's data source is
-the one wall between two workloads' series, so the requirements on what a
-file may name and what a data source answers for are critical.
+once, with a stable identifier that is never reused (decision 0259: the test
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-APPOBS-<n>`. A dashboard file is input from a person, read by every
+viewer's browser through Grafana, and a workload's data source is the one
+wall between two workloads' series, so the requirements on what a file may
+name and what a data source answers for are critical.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
