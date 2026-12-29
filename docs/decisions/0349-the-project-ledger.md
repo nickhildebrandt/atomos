@@ -67,8 +67,9 @@ no four eyes, one signature an entry)
 >   theirs that does. An administrator is named by the register's person.
 > - **Every entry names the register's head it was judged against**, a
 >   third field of the envelope, `register <size> <root>`, after `after`:
->   a prefix of the project's register, never older than the head the
->   entry before it named. The entry's actor is judged by the register
+>   a prefix of the project's register, ~~never older than the head the
+>   entry before it named~~ (struck 2026-12-29, below: an older one is
+>   judged at the newer head as well). The entry's actor is judged by the register
 >   as it stood there, and by the register its day cannot have missed --
 >   its first acts, each logged two days or more before the entry's day,
 >   up to the first logged later, though one after it reads an older day
@@ -116,10 +117,11 @@ no four eyes, one signature an entry)
 >   seal that does not verify. An entry whose signatures do not verify, or
 >   that carries a second, is refused whatever register head it names,
 >   never left to wait. A register held here that
->   lags behind the ledger is said, never a verdict (0379 item 8): the
+>   lags behind the ledger is said, never a verdict (0379 item 8): ~~the
 >   entries before the first that names a head it does not hold yet are
 >   verified, the rest wait until it does, and the command exits 3; a
->   replica's writer and a ledger received stop there too. A machine's
+>   replica's writer and a ledger received stop there too~~ (struck
+>   2026-12-29, below: what waits is set aside, and nothing stops). A machine's
 >   journal is a part only where one machine is named, by its file or
 >   its name, so that a project's verdict is the same however many
 >   machines it has.
@@ -300,13 +302,84 @@ rotation's digest of the uses -- are not needed in the ledger.
 a fork.** The replica lies beside the project's file, its name the file's
 with the ending `store` (`atomos.project.store` beside
 `atomos.project.yaml`), never under `.atomos/`: `ledger/`, the log's store;
-`ledger.trust`, the log's origin and the keys whose checkpoints it takes;
-`ledger.verified`, the last checkpoint it verified. Opened, it verifies the
+~~`ledger.trust`, the log's origin and the keys whose checkpoints it takes;
+`ledger.verified`, the last checkpoint it verified~~ (struck 2026-12-29:
+the project's vault keeps both, below). Opened, it verifies the
 whole ledger; appended to, the entry at its position before it is written;
 shown another's ledger, the consistency of its head with its own and every
 entry beyond. A ledger shorter than the checkpoint verified last is refused
 as put back; one that does not extend it -- two appends after one
 checkpoint -- as a fork.
+
+> *Amended 2026-12-29 (the coordinator's rulings on the findings of two
+> security reads): what a replica is held to is the project's vault's,
+> never its own directory's, which whoever rewrites it would rewrite with
+> it. `ledger.trust` and `ledger.verified` are gone, not kept as a second
+> source: the vault keeps, beside the register's seeds, `ledger_checkpoint`,
+> the seed of the ledger's checkpoint key; `ledger_checkpoint_origin`, the
+> log's origin `atomos-project/<name>` the key is made under, kept there
+> rather than read from the project's file, which anyone who commits
+> writes; and `ledger_checkpoint_held`, the highest checkpoint its writer
+> kept, which a rollback and a fork are refused against. The vault's
+> commands refuse to change any of them, as they refuse the register's. A
+> replica whose head another key signed, or of another log, is refused
+> with what differs. That a ledger was begun is the vault's
+> `ledger_checkpoint`, as D-20261225-0413-3 rules the register's: its
+> replica or its log not there after that is a ledger lost, refused, and a
+> tile of it gone is a ledger that does not hold (exit 4); a project whose
+> vault keeps none never began one.*
+>
+> *Only `atomos journal verify` holds a replica to that trust. It opens the
+> vault where the project keeps one, asking the passphrase once and never
+> a second time, as holding a replica to its trust needs the vault opened,
+> and reads whether a ledger was begun from the
+> vault it opened, whose seal a name edited out breaks, refused. With no
+> terminal, no `--yes` and no key open it waits on nobody: it verifies what
+> can be without the key -- the log as the tree its head names, every
+> entry, the register -- says that this is not held to the vault's trust,
+> and exits 3. `atomos ledger list` shows and does not judge that trust: it
+> never asks, checks what it can without the key, says in one line that
+> what it read is not held to the vault's trust and that `atomos journal
+> verify` holds it, and where the names a vault keeps in the clear keep no
+> seed and no replica is there, says it cannot tell a ledger never begun
+> from a name taken out, naming `atomos journal verify`.*
+>
+> *No entry stops the judging or the writer (option B): an entry that
+> names a register head beyond the register held here -- one whose signer
+> the register here knows and allows waits for a register that lags; any
+> other is "not judged: who signed it is unknown here" -- or that depends
+> on one such, a version or a publication, or that would be refused once
+> one such holds -- a publication after a publication set aside, an entry
+> dated before one, a copy of one -- is set aside where it stands (the
+> writer appends none such, naming the entry it waits on, who signed it,
+> its day and the register head that settles it; and one whose signer is
+> unknown here, dated more than a day after today here, is refused for its
+> day, never set aside -- the coordinator, 2026-12-30):
+> named and counted, never counted as holding, never called forged, its
+> effects not taken, and the entries after it judged on. At that head,
+> once the register here holds it, a signer still unknown is refused. A
+> replica's writer opens and appends past it, and a ledger received is
+> taken with it set aside. `atomos journal verify` and `atomos ledger
+> list` name what is set aside and exit 3 for it. No bound on the size an
+> entry names is drawn from the velocity brake, which lets a `full`
+> administrator acting alone past every limit (D-20261224-1452), and whose
+> limits the register does not log. So that a register put back from a
+> backup stops nothing, the register head an entry names may be older than
+> one an entry before it named: its actor is then judged at that newer
+> head as well, and the register an entry is judged against still never
+> goes back. A register restored from a backup, a clock behind or ahead,
+> and a brake limit raised and lowered again stop nothing.*
+>
+> *What this leaves: the seed of the ledger's checkpoint key is one for
+> the project, shared by every administrator the vault is encrypted to, and
+> cannot be rotated yet: one removed who kept a copy of the vault can sign
+> checkpoints every replica takes until its rotation is built (block
+> keykinds). An entry its actor signs and the register judges: one removed
+> signs an entry that holds only dated by the day after the removal, and
+> only until an entry names a register head that holds the removal -- the
+> day between, above.
+> `atomos admin remove` names it, and the register's seeds, among what
+> cannot be rotated yet.*
 
 > *Amended 2026-12-27 (above): the whole ledger is verified by `atomos
 > journal verify`, never `atomos ledger verify`.*
