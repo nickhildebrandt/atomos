@@ -248,7 +248,13 @@ fn sent_or_passed(world: &World<Planes>, within: Duration) {
 
 /// A move of the pointer by `dx`, `dy`, its input at `time_us`.
 fn moved(world: &mut World<Planes>, time_us: i64, dx: f64, dy: f64) {
-    world.input(Event::Motion { time_us, dx, dy });
+    world.input(Event::Motion {
+        time_us,
+        dx,
+        dy,
+        dx_unaccelerated: dx,
+        dy_unaccelerated: dy,
+    });
     settle(world);
 }
 
@@ -310,6 +316,8 @@ fn told_before_the_dispatch(session: &mut Session<Planes>) -> (i64, Option<i64>)
             time_us: now,
             dx: 10.0,
             dy: 5.0,
+            dx_unaccelerated: 10.0,
+            dy_unaccelerated: 5.0,
         },
         now,
     );
@@ -369,6 +377,8 @@ fn the_pointer_the_planes_show_is_drawn_into_no_frame() {
             time_us: 2,
             dx: 1.0,
             dy: 1.0,
+            dx_unaccelerated: 1.0,
+            dy_unaccelerated: 1.0,
         });
         settle(&mut world);
         // Something else drawn, so that a frame is drawn whole enough.
