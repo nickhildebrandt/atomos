@@ -2,13 +2,17 @@
 
 //! Where the watch reads upstreams from: what it asks of a source
 //! ([`Upstreams`]), and the network's answer to it ([`Network`]) --
-//! crates.io's sparse index and its downloads fetched with `curl`, as the
-//! toolchain's snapshot fetches Rust's manifests, a repository kept as a
-//! bare clone of Git's own between runs, and an archive read in memory by
-//! atomos's own tar reader within its bounds and never unpacked
-//! ([`super::archive`]); every file's SHA-256 atomos's one, taken in the
-//! driver ([`atomos_ci::digest`]) of the bytes the archive held, in the form
-//! `ci/adopted/` keeps them in, nothing of an archive written to disk.
+//! crates.io's sparse index and its downloads, the requests that brought a
+//! commit asked of its forge's REST interface, GitLab's or GitHub's, by the
+//! repository's host ([`FORGES`]), and where a repository answers from,
+//! fetched through the one HTTPS client by the driver's policy
+//! ([`atomos_ci::fetch`]), as the toolchain's snapshot fetches Rust's
+//! manifests; a repository kept as a bare clone of Git's own between runs,
+//! and an archive read in memory by atomos's own tar reader within its
+//! bounds and never unpacked ([`super::archive`]); every file's SHA-256
+//! atomos's one, taken in the driver ([`atomos_ci::digest`]) of the bytes
+//! the archive held, in the form `ci/adopted/` keeps them in, nothing of an
+//! archive written to disk.
 //!
 //! What a run fetched is kept for the next (the clarity round 54, A54-1
 //! (3)): a `.crate`, whose bytes the index's checksum fixes, by that
@@ -19,20 +23,17 @@
 //! did not change answers 304 and sends nothing. A run that read every
 //! source keeps only what it asked ([`Network::pruned`]).
 //!
-//! The requests that brought a commit are asked of its forge's REST
-//! interface, GitLab's or GitHub's, by the repository's host ([`FORGES`]).
-//!
-//! The driver starts each program through its one module that starts
-//! programs ([`atomos_ci::process`]) and links no network client of its own
-//! (decision 0200): until a fetch of the product's own reaches the driver
-//! (decision 0200's bridge, block cirust7), these are its fetches.
+//! The watch starts Git through the driver's one module that starts
+//! programs ([`atomos_ci::process`]) (decision 0200).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_ci::fetch::{Body, Fetch};
 use atomos_ci::process::Program;
+use atomos_https::Client;
 use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use super::archive::{self, Contents, Packing};
@@ -137,8 +138,8 @@ pub fn requests_address(host: &Host, path: &str, commit: &str) -> String {
     }
 }
 
-/// How long one fetch of a page or a file may take.
-const FETCH: Duration = Duration::from_mins(3);
+/// How long one fetch of a page or a file may take, its body included.
+const FETCH: Duration = Duration::from_secs(150);
 
 /// How long one fetch of a repository may take: a first clone of a large
 /// one among them.
@@ -278,6 +279,7 @@ pub fn wanted(path: &str, units: &[String]) -> bool {
 /// The network as the watch reads it.
 #[derive(Debug)]
 pub struct Network {
+    client: Client,
     index: String,
     downloads: String,
     repositories: PathBuf,
@@ -323,15 +325,16 @@ fn is_validator(text: &str) -> bool {
 }
 
 impl Network {
-    /// The network, crates.io at `index` and `downloads`, what it keeps
-    /// between runs in `state`: the bare clones of repositories in
-    /// [`super::REPOSITORIES`], the `.crate` files in [`ARCHIVES`] and the
-    /// index's answers in [`ANSWERS`].
+    /// The network asked through `client` -- one of the driver's policy,
+    /// `atomos_http_agent::policy::DRIVER` -- crates.io at `index` and
+    /// `downloads`, what it keeps between runs in `state`: the bare clones
+    /// of repositories in [`super::REPOSITORIES`], the `.crate` files in
+    /// [`ARCHIVES`] and the index's answers in [`ANSWERS`].
     ///
     /// # Errors
     ///
     /// [`Unread`]: a place could not be made, or no scratch directory.
-    pub fn new(index: &str, downloads: &str, state: &Path) -> Result<Self, Unread> {
+    pub fn new(client: Client, index: &str, downloads: &str, state: &Path) -> Result<Self, Unread> {
         let repositories = state.join(super::REPOSITORIES);
         let (archives, answers) = (state.join(ARCHIVES), state.join(ANSWERS));
         let made = [&repositories, &archives, &answers]
@@ -356,6 +359,7 @@ impl Network {
             }
         };
         Ok(Self {
+            client,
             index: index.trim_end_matches('/').to_owned(),
             downloads: downloads.trim_end_matches('/').to_owned(),
             repositories,
@@ -411,41 +415,31 @@ impl Network {
     }
 
     /// `url` fetched into `to`, asked by `validator` where one is kept:
-    /// what the server answered.
-    fn get(url: &str, to: &Path, validator: Option<&str>) -> Result<Answered, Unread> {
-        let mut program = Program::new("curl")
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "150",
-            ])
-            // No answer larger than a feed is read at all.
-            .args(["--max-filesize", &super::feeds::MAX_FEED.to_string()])
-            .args([
-                "--user-agent",
-                AGENT,
-                "--write-out",
-                "%{http_code}\\t%header{etag}",
-                "--output",
-            ])
-            .arg(to);
+    /// what the server answered. No answer larger than a feed is read at
+    /// all.
+    fn get(&self, url: &str, to: &Path, validator: Option<&str>) -> Result<Answered, Unread> {
+        let most = u64::try_from(super::feeds::MAX_FEED).unwrap_or(u64::MAX);
+        let mut fetch = Fetch::new(url, FETCH, most).agent(AGENT);
         if let Some(validator) = validator {
-            program = program.args(["--header", &format!("If-None-Match: {validator}")]);
+            fetch = fetch.validated(validator);
         }
-        let said = program.arg(url).output(FETCH).map_err(unread_by(url))?;
-        let written = String::from_utf8_lossy(&said.output);
-        let (code, tag) = written.split_once('\t').unwrap_or((written.as_ref(), ""));
-        match (said.exit.success(), code.trim()) {
-            (true, "200") => Ok(Answered::Held(
-                Some(tag.trim().to_owned()).filter(|tag| is_validator(tag)),
-            )),
-            (true, "304") => Ok(Answered::Unchanged),
-            (true, "404" | "410") => Ok(Answered::Nothing),
-            (true, other) => Err(Unread::new(url, format!("the server answered {other}"))),
-            (false, _) => Err(Unread::new(url, last(&said.errors))),
+        let fetched = atomos_ci::fetch::fetched(&self.client, &fetch, Body::File(to))
+            .map_err(unread_by(url))?;
+        if fetched.held() {
+            return Ok(Answered::Held(
+                fetched.validator.filter(|tag| is_validator(tag)),
+            ));
         }
+        if fetched.unchanged() {
+            return Ok(Answered::Unchanged);
+        }
+        if fetched.absent() {
+            return Ok(Answered::Nothing);
+        }
+        Err(Unread::new(
+            url,
+            format!("the server answered {}", fetched.status),
+        ))
     }
 
     /// The kept file `path`, asked this run: kept by [`Network::pruned`].
@@ -556,7 +550,7 @@ impl Upstreams for Network {
             .filter(|(entries, _)| entries.is_file())
             .and_then(|(_, validator)| std::fs::read_to_string(validator).ok())
             .filter(|validator| is_validator(validator));
-        let bytes = match Self::get(&url, &to, validator.as_deref())? {
+        let bytes = match self.get(&url, &to, validator.as_deref())? {
             Answered::Nothing => return Ok(None),
             Answered::Unchanged => match (&kept, &validator) {
                 (Some((entries, _)), Some(_)) => std::fs::read(entries).map_err(unread_by(&url))?,
@@ -610,10 +604,10 @@ impl Upstreams for Network {
             packed
         } else {
             let to = self.scratch(&file);
-            if Self::get(&url, &to, None)? == Answered::Nothing {
+            if self.get(&url, &to, None)? == Answered::Nothing {
                 return Err(Unread::new(&url, "the server holds no such file"));
             }
-            // No larger than a feed: what `curl` fetches no more of.
+            // No larger than a feed: what a fetch reads no more of.
             let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
             if atomos_ci::digest::of_bytes(&packed) != checksum {
                 return Err(Unread::new(
@@ -722,7 +716,7 @@ impl Upstreams for Network {
             })?;
         let address = requests_address(host, path, commit);
         let to = self.scratch(&format!("requests-{commit}"));
-        if Self::get(&address, &to, None)? == Answered::Nothing {
+        if self.get(&address, &to, None)? == Answered::Nothing {
             return Err(Unread::new(&address, "the forge knows no such commit"));
         }
         let bytes = std::fs::read(&to).map_err(unread_by(&address))?;
@@ -777,29 +771,15 @@ impl Upstreams for Network {
     }
 
     fn answers_at(&self, url: &str) -> Result<String, Unread> {
-        let said = Program::new("curl")
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "150",
-            ])
-            .args([
-                "--user-agent",
-                AGENT,
-                "--write-out",
-                "%{url_effective}",
-                // Where it answers from, not what: the page is read by no
-                // one and kept nowhere, however long a host makes it.
-                "--output",
-                "/dev/null",
-            ])
-            .arg(url)
-            .output(FETCH)
-            .map_err(unread_by(url))?;
-        let output = succeeded(said, url)?;
-        Ok(String::from_utf8_lossy(&output).trim().to_owned())
+        // Where it answers from, not what: the page is read by no one and
+        // kept nowhere, however long a host makes it.
+        atomos_ci::fetch::fetched(
+            &self.client,
+            &Fetch::new(url, FETCH, 0).agent(AGENT),
+            Body::Unread,
+        )
+        .map(|fetched| fetched.at)
+        .map_err(unread_by(url))
     }
 
     fn comparisons(&self) -> Option<&Comparisons> {
@@ -927,21 +907,22 @@ pub fn index_path(name: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     //! The network as the watch reads it, against stand-ins of the test's
-    //! own: crates.io's index and downloads served over HTTP on the
-    //! loopback, and a Git repository by its `file://` URL -- the programs
-    //! the watch starts (`curl`, Git) run for real, and nothing
-    //! leaves the machine. A `.crate` is written by the
-    //! workspace's tar writer and compressed by its one encoder, as Cargo
-    //! packs one.
+    //! own: crates.io's index and downloads and the forges' interfaces
+    //! served over HTTPS on the loopback by a server the test's client
+    //! alone trusts ([`World`]), and a Git repository by
+    //! its `file://` URL -- the one fetch and Git run for real, and nothing
+    //! leaves the machine. A `.crate` is written by the workspace's tar
+    //! writer and compressed by its one encoder, as Cargo packs one.
 
     use std::collections::BTreeMap;
-    use std::io::{BufRead as _, BufReader, Write as _};
-    use std::net::TcpListener;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
 
     use atomos_archive::tar::Header;
     use atomos_ci::process::Program;
+    use atomos_cryptography::tls;
+    use atomos_http_agent::policy;
+    use atomos_testkit::http::{self, Answer, Greeting, Origin, Settings};
 
     use super::{
         ANSWERS, ARCHIVES, Files, Forge, Host, Network, Upstreams, VALIDATOR_BYTES, clone_name,
@@ -974,7 +955,9 @@ pub(crate) mod tests {
 
     /// The stand-in server: what it answers, by path -- a status and a
     /// body, or a `Location` it moves the asker to; 404 for the rest.
-    pub(crate) fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
+    pub(crate) fn server(
+        answers: BTreeMap<String, (u16, Vec<u8>)>,
+    ) -> World<impl Fn(&http::Asked<'_>) -> Answer + Send + Sync + 'static> {
         served(answers).0
     }
 
@@ -982,58 +965,88 @@ pub(crate) mod tests {
     /// SHA-256 as its validator (`ETag`), but on a path that names itself
     /// `untagged`; asked by it again (`If-None-Match`), it answers 304 and
     /// sends nothing, as crates.io's index does.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
-    pub(crate) fn served(answers: BTreeMap<String, (u16, Vec<u8>)>) -> (String, Asked) {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = format!("http://{}", listener.local_addr().expect("its address"));
+    pub(crate) fn served(
+        answers: BTreeMap<String, (u16, Vec<u8>)>,
+    ) -> (
+        World<impl Fn(&http::Asked<'_>) -> Answer + Send + Sync + 'static>,
+        Asked,
+    ) {
         let asked: Asked = Arc::default();
         let kept = Arc::clone(&asked);
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
-                let _ = reader.read_line(&mut line);
-                let mut validator = None;
-                loop {
-                    let mut header = String::new();
-                    if reader.read_line(&mut header).unwrap_or(0) <= 2 {
-                        break;
-                    }
-                    if let Some((name, value)) = header.split_once(':')
-                        && name.eq_ignore_ascii_case("if-none-match")
-                    {
-                        validator = Some(value.trim().to_owned());
-                    }
+        let world = World::start(move |question: &http::Asked<'_>| {
+            let request = question.request();
+            let path = request.target().to_owned();
+            let validator = request
+                .fields()
+                .get("If-None-Match")
+                .map(|value| String::from_utf8_lossy(value).trim().to_owned());
+            kept.lock()
+                .expect("asked")
+                .push((path.clone(), validator.clone()));
+            let (status, body) = answers.get(&path).cloned().unwrap_or((404, Vec::new()));
+            let tag = format!("\"{}\"", atomos_ci::digest::of_bytes(&body));
+            match status {
+                301 => {
+                    Answer::new(status).with("Location", String::from_utf8_lossy(&body).as_ref())
                 }
-                let path = line.split(' ').nth(1).unwrap_or("").to_owned();
-                kept.lock()
-                    .expect("asked")
-                    .push((path.clone(), validator.clone()));
-                let (status, body) = answers.get(&path).cloned().unwrap_or((404, Vec::new()));
-                let tag = format!("\"{}\"", atomos_ci::digest::of_bytes(&body));
-                let (status, body, headers) = match status {
-                    301 => (
-                        status,
-                        Vec::new(),
-                        format!("Location: {}\r\n", String::from_utf8_lossy(&body)),
-                    ),
-                    200 if path.contains("untagged") => (status, body, String::new()),
-                    200 if validator.as_ref() == Some(&tag) => (304, Vec::new(), String::new()),
-                    200 => (status, body, format!("ETag: {tag}\r\n")),
-                    _ => (status, body, String::new()),
-                };
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = stream.write_all(&body);
+                200 if path.contains("untagged") => Answer::new(status).with_body(body),
+                200 if validator.as_ref() == Some(&tag) => Answer::new(304),
+                200 => Answer::new(status).with("ETag", &tag).with_body(body),
+                _ => Answer::new(status).with_body(body),
             }
         });
-        (address, asked)
+        (world, asked)
+    }
+
+    /// A server over TLS whose answers `answer` gives, as atomos-ci's fetch
+    /// tests stand one up: the watch's fetches are that fetch's.
+    pub(crate) struct Tls<F> {
+        tls: Arc<tls::Server>,
+        answer: F,
+    }
+
+    impl<F: Fn(&http::Asked<'_>) -> Answer + Send + Sync + 'static> Origin for Tls<F> {
+        fn answer(&self, asked: &http::Asked<'_>) -> Answer {
+            (self.answer)(asked)
+        }
+
+        fn greeting(&self) -> Greeting {
+            Greeting::Tls(Arc::clone(&self.tls))
+        }
+    }
+
+    /// A world of HTTPS on the loopback: its server, and a client of the
+    /// driver's policy trusting the server's certificate alone.
+    pub(crate) struct World<F: Fn(&http::Asked<'_>) -> Answer + Send + Sync + 'static> {
+        pub(crate) server: http::Server<Tls<F>>,
+        pub(crate) client: atomos_https::Client,
+    }
+
+    impl<F: Fn(&http::Asked<'_>) -> Answer + Send + Sync + 'static> World<F> {
+        /// A world whose server answers as `answer` says, its connections
+        /// kept, as the hosts the watch asks keep them.
+        pub(crate) fn start(answer: F) -> Self {
+            let tls = tls::Server::self_certified("localhost").expect("a server");
+            let pem = tls.certificate().to_owned();
+            let server = http::Server::start(
+                Tls {
+                    tls: Arc::new(tls),
+                    answer,
+                },
+                Settings {
+                    persistent: true,
+                    ..Settings::closing("the watch's fetches' world")
+                },
+            );
+            let client = atomos_https::Client::trusting_only(policy::DRIVER, &pem)
+                .expect("a client trusting the world");
+            Self { server, client }
+        }
+
+        /// The address of `path` in it.
+        pub(crate) fn url(&self, path: &str) -> String {
+            format!("https://localhost:{}{path}", self.server.address().port())
+        }
     }
 
     /// A `.crate` of `members` as crates.io serves one -- a gzip of a tar
@@ -1067,7 +1080,7 @@ pub(crate) mod tests {
         let entry = format!(
             "{{\"name\":\"lib\",\"vers\":\"1.0.0\",\"cksum\":\"{checksum}\",\"yanked\":false,\"pubtime\":\"2026-12-20T10:00:00Z\"}}\n"
         );
-        let address = server(
+        let world = server(
             [
                 ("/3/l/lib".to_owned(), (200, entry.into_bytes())),
                 ("/3/b/bad".to_owned(), (200, b"[".to_vec())),
@@ -1082,7 +1095,9 @@ pub(crate) mod tests {
             ]
             .into(),
         );
+        let address = world.url("");
         let network = Network::new(
+            world.client.clone(),
             &address,
             &format!("{address}/crates/"),
             &scratch.path().join("repositories"),
@@ -1102,7 +1117,7 @@ pub(crate) mod tests {
                 .index("err")
                 .expect_err("unread")
                 .why
-                .contains("answered 500")
+                .contains("the server answered 500")
         );
         assert!(network.index("bad").is_err());
         let files = network.release("lib", "1.0.0", &checksum).expect("read");
@@ -1175,7 +1190,7 @@ pub(crate) mod tests {
             "{{\"name\":\"lib\",\"vers\":\"1.0.0\",\"cksum\":\"{checksum}\",\"yanked\":false}}\n"
         );
         let untagged = entry.replace("\"lib\"", "\"untagged\"");
-        let (address, asked) = served(
+        let (world, asked) = served(
             [
                 ("/3/l/lib".to_owned(), (200, entry.clone().into_bytes())),
                 ("/un/ta/untagged".to_owned(), (200, untagged.into_bytes())),
@@ -1183,9 +1198,11 @@ pub(crate) mod tests {
             ]
             .into(),
         );
+        let address = world.url("");
         let state = scratch.path().join("state");
         let downloads = format!("{address}/crates/");
-        let first = Network::new(&address, &downloads, &state).expect("ready");
+        let first =
+            Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
         let read = (
             first.index("lib").expect("read"),
             first.release("lib", "1.0.0", &checksum).expect("read"),
@@ -1204,7 +1221,8 @@ pub(crate) mod tests {
         let archive = state.join(ARCHIVES).join(format!("{checksum}.crate"));
         assert!(archive.is_file());
         asked.lock().expect("asked").clear();
-        let second = Network::new(&address, &downloads, &state).expect("ready");
+        let second =
+            Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
         assert_eq!(
             (
                 second.index("lib").expect("read"),
@@ -1217,7 +1235,8 @@ pub(crate) mod tests {
         // A kept archive that is not the file its name says is fetched again.
         std::fs::write(&archive, b"another file").expect("written");
         asked.lock().expect("asked").clear();
-        let third = Network::new(&address, &downloads, &state).expect("ready");
+        let third =
+            Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
         assert_eq!(
             third.release("lib", "1.0.0", &checksum).expect("read"),
             read.1
@@ -1229,7 +1248,8 @@ pub(crate) mod tests {
         // An answer of no validator is kept, and asked whole again.
         asked.lock().expect("asked").clear();
         for _ in 0..2 {
-            let fourth = Network::new(&address, &downloads, &state).expect("ready");
+            let fourth =
+                Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
             assert!(fourth.index("untagged").expect("read").is_some());
             fourth.pruned().expect("pruned");
         }
@@ -1267,19 +1287,21 @@ pub(crate) mod tests {
                 "0".repeat(64)
             )
         };
-        let (address, _asked) = served(
+        let (world, _asked) = served(
             [
                 ("/3/l/lib".to_owned(), (200, entry("lib").into_bytes())),
                 ("/3/a/a.b".to_owned(), (200, entry("a.b").into_bytes())),
             ]
             .into(),
         );
+        let address = world.url("");
         let state = scratch.path().join("state");
         let downloads = format!("{address}/crates/");
         std::fs::create_dir_all(state.join(super::COMPARED)).expect("made");
-        assert!(Network::new(&address, &downloads, &state).is_err());
+        assert!(Network::new(world.client.clone(), &address, &downloads, &state).is_err());
         std::fs::remove_dir(state.join(super::COMPARED)).expect("removed");
-        let network = Network::new(&address, &downloads, &state).expect("ready");
+        let network =
+            Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
         assert!(network.index("a.b").expect("read").is_some());
         assert_eq!(
             std::fs::read_dir(state.join(ANSWERS))
@@ -1311,9 +1333,15 @@ pub(crate) mod tests {
     #[test]
     fn an_answer_of_unchanged_needs_a_question_by_a_validator() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let address = server([("/3/l/lib".to_owned(), (304, Vec::new()))].into());
-        let network =
-            Network::new(&address, &address, &scratch.path().join("state")).expect("ready");
+        let world = server([("/3/l/lib".to_owned(), (304, Vec::new()))].into());
+        let address = world.url("");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("state"),
+        )
+        .expect("ready");
         assert!(
             network
                 .index("lib")
@@ -1423,8 +1451,9 @@ pub(crate) mod tests {
         ran(&upstream, "git", &["tag", "v1.1"]);
         let url = format!("file://{}", upstream.display());
         let network = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1469,7 +1498,6 @@ pub(crate) mod tests {
         assert_eq!(files["lib/quirc.c"].bytes, b"q2\n");
         assert!(network.tree(&url, "v9", &[]).is_err());
         assert!(network.commits(&url, &"0".repeat(40)).is_err());
-        assert_eq!(network.answers_at(&url).expect("answered"), url);
         let nowhere = format!("file://{}", scratch.path().join("nowhere").display());
         assert!(network.tags(&nowhere).is_err());
         // A second network over the same place fetches the clone it keeps.
@@ -1479,8 +1507,9 @@ pub(crate) mod tests {
         ran(&upstream, "git", &["commit", "--quiet", "-m", "lib: alone"]);
         ran(&upstream, "git", &["tag", "bare"]);
         let again = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1489,21 +1518,30 @@ pub(crate) mod tests {
     }
 
     /// Verifies: REQ-DEP-272, REQ-DEP-274.
-    /// Technique: partition -- a page that moved answers from where it
-    /// moved to, its page kept nowhere; a server that does not answer,
-    /// unread; a place for the
-    /// repositories that cannot be made, refused.
+    /// Technique: partition -- a page that moved twice answers from where
+    /// it moved to last, its page kept nowhere; one that moves to a plain
+    /// HTTP address, unread; a server that does not answer, unread; a place
+    /// for the repositories that cannot be made, refused.
     #[test]
     fn where_a_page_answers_from_is_followed_through_its_moves() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let address = server(
+        let world = server(
             [
-                ("/old".to_owned(), (301, b"/new".to_vec())),
+                ("/old".to_owned(), (301, b"/older".to_vec())),
+                ("/older".to_owned(), (301, b"/new".to_vec())),
                 ("/new".to_owned(), (200, b"here".to_vec())),
+                ("/plain".to_owned(), (301, b"http://localhost/new".to_vec())),
             ]
             .into(),
         );
-        let network = Network::new(&address, &address, &scratch.path().join("r")).expect("ready");
+        let address = world.url("");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready");
         assert_eq!(
             network
                 .answers_at(&format!("{address}/old"))
@@ -1517,16 +1555,79 @@ pub(crate) mod tests {
                 .count(),
             0
         );
+        assert!(
+            network
+                .answers_at(&format!("{address}/plain"))
+                .expect_err("a move to plain HTTP")
+                .why
+                .contains("no HTTPS one")
+        );
         // A port held bound and never listening: it refuses for as long as
         // it is held.
         let (_held, refusing) = atomos_testkit::listening::refusing();
-        let nobody = format!("http://{refusing}/");
+        let nobody = format!("https://localhost:{}/", refusing.port());
         assert!(network.answers_at(&nobody).is_err());
         assert!(network.index("lib").is_ok());
-        let unread = Network::new(&nobody, &nobody, &scratch.path().join("r2")).expect("ready");
+        let unread = Network::new(
+            world.client.clone(),
+            &nobody,
+            &nobody,
+            &scratch.path().join("r2"),
+        )
+        .expect("ready");
         assert!(unread.index("lib").is_err());
         std::fs::write(scratch.path().join("file"), "").expect("written");
-        assert!(Network::new(&address, &address, &scratch.path().join("file/r")).is_err());
+        assert!(
+            Network::new(
+                world.client.clone(),
+                &address,
+                &address,
+                &scratch.path().join("file/r")
+            )
+            .is_err()
+        );
+    }
+
+    /// Verifies: REQ-DEP-274 (CONTRIBUTING.md §5d rule 38).
+    /// Technique: boundary values of the bound a page or a file of the
+    /// watch is read within, a feed's largest and one byte past it
+    /// (`atomos_testkit::bound::holds`). Oracle: the one fetch's rule -- an
+    /// answer as long as the bound is read whole, one a byte longer is
+    /// refused and said for its length, nothing of it kept.
+    #[test]
+    fn a_page_longer_than_a_feed_is_not_read() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let length = Arc::new(AtomicUsize::new(0));
+        let served = Arc::clone(&length);
+        let world = World::start(move |_: &http::Asked<'_>| {
+            Answer::new(200).with_body(vec![b'a'; served.load(Ordering::SeqCst)])
+        });
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let address = world.url("");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready");
+        let to = scratch.path().join("page");
+        let most = u64::try_from(super::super::feeds::MAX_FEED).expect("a size");
+        let read = atomos_testkit::bound::holds(
+            most,
+            |bytes| {
+                length.store(usize::try_from(bytes).expect("a size"), Ordering::SeqCst);
+                network.get(&world.url("/page"), &to, None)
+            },
+            |unread| {
+                unread
+                    .why
+                    .contains(&format!("is longer than the {most} bytes it may be"))
+                    && !to.exists()
+            },
+        );
+        assert_eq!(read, super::Answered::Held(None));
     }
 
     /// Verifies: REQ-DEP-279.
@@ -1574,8 +1675,9 @@ pub(crate) mod tests {
         commit("src/c.c", "c: later on the default branch");
         let url = format!("file://{}", upstream.display());
         let network = Network::new(
-            "http://unused",
-            "http://unused",
+            atomos_https::Client::new(policy::DRIVER),
+            "https://unused.invalid",
+            "https://unused.invalid",
             &scratch.path().join("repositories"),
         )
         .expect("ready");
@@ -1643,7 +1745,7 @@ pub(crate) mod tests {
     #[test]
     fn the_requests_that_brought_a_commit_are_asked_of_its_forge() {
         let commit = "0123456789abcdef0123456789abcdef01234567";
-        let address = server(
+        let world = server(
             [
                 (
                     format!("/gl/projects/GNOME%2Fapp/repository/commits/{commit}/merge_requests"),
@@ -1663,21 +1765,27 @@ pub(crate) mod tests {
             ]
             .into(),
         );
+        let address = world.url("");
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let network = Network::new(&address, &address, &scratch.path().join("r"))
-            .expect("ready")
-            .with_forges(vec![
-                Host {
-                    host: "gitlab.test".to_owned(),
-                    forge: Forge::GitLab,
-                    api: format!("{address}/gl"),
-                },
-                Host {
-                    host: "github.test".to_owned(),
-                    forge: Forge::GitHub,
-                    api: format!("{address}/gh"),
-                },
-            ]);
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r"),
+        )
+        .expect("ready")
+        .with_forges(vec![
+            Host {
+                host: "gitlab.test".to_owned(),
+                forge: Forge::GitLab,
+                api: format!("{address}/gl"),
+            },
+            Host {
+                host: "github.test".to_owned(),
+                forge: Forge::GitHub,
+                api: format!("{address}/gh"),
+            },
+        ]);
         assert_eq!(
             network.requests("https://gitlab.test/GNOME/app.git", commit),
             Ok(vec![Request {
@@ -1702,7 +1810,13 @@ pub(crate) mod tests {
         assert!(why("elsewhere").contains("names no host and path"));
         // The table the job reads holds every forge the manifests' ported
         // upstreams are served from.
-        let network = Network::new(&address, &address, &scratch.path().join("r2")).expect("ready");
+        let network = Network::new(
+            world.client.clone(),
+            &address,
+            &address,
+            &scratch.path().join("r2"),
+        )
+        .expect("ready");
         assert!(
             network
                 .forges

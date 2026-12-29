@@ -374,7 +374,7 @@ pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     does: "refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing",
     work: Work::Refresh(Kind::Toolchain),
     schedule: Schedule::Every { hours: 6 },
-    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program",
+    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, and the verifier the install lays beside the task program",
     place: Place::GateMachines,
     units: Some(job_units::TOOLCHAIN),
 };
@@ -392,7 +392,7 @@ pub const UPSTREAM_WATCH: Job = Job {
     does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it, and of a ported crate what its upstream changed after the point it follows in the files its `ATTRIBUTION.md` names -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule, a port's security fix by upstream's own markers its own item two days out and the port's other changes upkeep with no date (roadmap M22.34); each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask schedule read-item` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask schedule units upstream-watch <directory>`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: WATCH_HOURS },
-    needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run",
+    needs: "the network to crates.io and the upstreams' Git hosts; Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run",
     place: Place::RouterVm,
     units: Some(job_units::WATCH),
 };
@@ -500,11 +500,13 @@ pub fn table() -> String {
 /// host's tools and its setup (`tools`) are of it as well: what a job of a
 /// stage installs before it builds, and the release it builds under, are
 /// read from the checkout's list and pin by them. The driver's shared
-/// modules the schedule's code calls (starting a program, the task's exit
-/// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
-/// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`,
-/// `atomos-directories`, where a person's directories are, and the readers
+/// modules the schedule's code calls (starting a program, fetching over the
+/// network through the one HTTPS client, the task's exit codes, the model of
+/// the stages, the toolchain's stage, JSON, Git, today's date) and the crates
+/// beneath every program of the driver (`atomos-error`, `atomos-json`,
+/// `atomos-output`, `atomos-syscall-process`, the one HTTPS client and its
+/// driver, `atomos-https` and `atomos-http-agent`, `atomos-directories`,
+/// where a person's directories are, and the readers
 /// of the machine's own files the setup looks with, dpkg's status by
 /// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
 /// schedule's own: a change to them renews no machine's program. Nor is the

@@ -50,6 +50,12 @@ atomos-conformance = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }
+# Every fetch of the watch's -- crates.io's index and downloads, the forges'
+# interfaces, where a repository answers from -- through the one HTTPS
+# client by the driver's policy, as the driver's own (`atomos_ci::fetch`;
+# decision 0200, amended 2026-12-29).
+atomos-http-agent = { workspace = true }
+atomos-https = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which each release is due.
 atomos-intake = { workspace = true }
 atomos-json = { workspace = true }
@@ -77,6 +83,9 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The one FNV-1a, the digest a test's file stands for in the survey's
 # tests.
 atomos-checksum = { workspace = true }
+# The tests' own server over TLS on the loopback, certified by its own key,
+# which the watch's client is told to trust alone.
+atomos-cryptography = { workspace = true }
 # A repository of the test's own and a listener that refuses, and the
 # property tests' one configuration.
 atomos-testkit = { workspace = true }

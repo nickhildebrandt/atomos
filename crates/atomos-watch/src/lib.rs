@@ -752,8 +752,12 @@ pub fn run(
     period: SignedDuration,
 ) -> Result<Report, Error> {
     let state = home.join(STATE);
-    let network =
-        upstreams::Network::new(upstreams::CRATES_INDEX, upstreams::CRATES_DOWNLOADS, &state)?;
+    let network = upstreams::Network::new(
+        atomos_https::Client::new(atomos_http_agent::policy::DRIVER),
+        upstreams::CRATES_INDEX,
+        upstreams::CRATES_DOWNLOADS,
+        &state,
+    )?;
     let report = watch(root, &state, &network, now, period)?;
     // What a run that read every source did not ask is needed no more; a
     // run that could not read one keeps what that source asked before.
@@ -1569,8 +1573,18 @@ mod tests {
 
     /// The checkout at `root` made to follow `lib` 1.0.0 as the stand-in
     /// crates.io serves it, the generated crate taken out: the server's
-    /// address, and what it is asked.
-    fn served_world(root: &Path) -> (String, super::upstreams::tests::Asked) {
+    /// world, and what it is asked.
+    fn served_world(
+        root: &Path,
+    ) -> (
+        super::upstreams::tests::World<
+            impl Fn(&atomos_testkit::http::Asked<'_>) -> atomos_testkit::http::Answer
+            + Send
+            + Sync
+            + 'static,
+        >,
+        super::upstreams::tests::Asked,
+    ) {
         use atomos_archive::tar::Header;
 
         use super::archive::tests::file;
@@ -1646,10 +1660,12 @@ mod tests {
             directory.path().join("checkout"),
             directory.path().join("state"),
         );
-        let (address, asked) = served_world(&root);
+        let (world, asked) = served_world(&root);
+        let address = world.url("");
         let downloads = format!("{address}/crates/");
         let ran = || {
-            let network = Network::new(&address, &downloads, &state).expect("ready");
+            let network =
+                Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
             let report = watch(&root, &state, &network, now(TODAY), PERIOD).expect("ran");
             assert!(report.whole(), "{:?}", report.lines());
             network.ended(true).expect("ended");

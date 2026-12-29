@@ -7,6 +7,7 @@
 
 use std::fmt;
 use std::io::{self, Read};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -132,6 +133,7 @@ impl Client {
             steps: None,
             whole: None,
             accepted: None,
+            stop: None,
         }
     }
 }
@@ -411,6 +413,7 @@ pub struct Request<'a, M> {
     steps: Option<Steps>,
     whole: Option<Duration>,
     accepted: Option<Accepted>,
+    stop: Option<Arc<AtomicBool>>,
 }
 
 impl<M: fmt::Debug> fmt::Debug for Request<'_, M> {
@@ -471,6 +474,16 @@ impl<M> Request<'_, M> {
         self
     }
 
+    /// The same, ended once `stop` is set -- heard within each step, its
+    /// connection, TLS's handshake, its sending, its answer and its body's
+    /// reads, as [`Failure::Stopped`] -- whatever was left of its time: a
+    /// job asked to end ends its request at once.
+    #[must_use]
+    pub fn until(mut self, stop: Arc<AtomicBool>) -> Self {
+        self.stop = Some(stop);
+        self
+    }
+
     /// When its steps end, from now.
     fn times(&self) -> Times {
         let policy = self.client.policy;
@@ -478,6 +491,7 @@ impl<M> Request<'_, M> {
             self.whole.unwrap_or(policy.deadline()),
             self.steps.unwrap_or(policy.step_times()),
         )
+        .heeding(self.stop.clone())
     }
 
     /// Its address, read, where its host is one its policy reaches.
@@ -519,7 +533,7 @@ impl<M> Request<'_, M> {
                     fields: self.headers,
                     body,
                 },
-                times,
+                &times,
                 bound,
             )
             .map(|answer| answer.accepting(accepted))

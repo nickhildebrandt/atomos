@@ -195,6 +195,10 @@ pub enum Failure {
     /// sent.
     #[error("the body could not be coded")]
     Uncoded(#[source] io::Error),
+    /// Its caller asked it to end ([`crate::Request::until`]): heard
+    /// within each step, whatever was left of the step's time.
+    #[error("it was asked to stop")]
+    Stopped,
 }
 
 impl Failure {
@@ -567,6 +571,7 @@ mod tests {
                 Failure::Unbounded,
                 "the device's answer says no end of its content, and a link never closes",
             ),
+            (Failure::Stopped, "it was asked to stop"),
         ] {
             assert_eq!(atomos_error::said(&failure), expected);
         }

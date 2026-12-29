@@ -30,7 +30,9 @@ stops no landing by itself, D-20261226-1633 and 0424);
 each run's events bound to its tree, the parts proven by the landing's
 verdict; a skip's exit code of its own, 4);
 [0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28
-(a test that starts a process runs in a process of its own)
+(a test that starts a process runs in a process of its own);
+the amendment of 2026-12-29 below (every fetch through the one HTTPS
+client)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
@@ -73,7 +75,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site`, `oracles` and `claims` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125); every fetch over the network, through the one HTTPS client (amendment of 2026-12-29) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-http`, `atomos-http-agent`, `atomos-https`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-fnmatch`, `atomos-uri`; `thiserror`, `toml` |
@@ -104,11 +106,11 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-checksum` | the CRCs and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs, the flakes' seed and the synthetic project's fingerprint are hashed by (amendments of 2026-12-26 and 2026-12-29) | nothing |
-| `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29); its JOSE read and written by atomos's one JSON, a refusal placed by the one place type, its members by serde (amendment of 2026-12-31, roadmap M6.7) | `atomos-error`, `atomos-hexadecimal`, `atomos-json`, `atomos-openssl`, `atomos-secret`, `atomos-text-location`; `serde`, `thiserror`, `tss-esapi` |
+| `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29); its JOSE read and written by atomos's one JSON, a refusal placed by the one place type, its members by serde (amendment of 2026-12-31, roadmap M6.7); the one TLS client and the machine's trust store, which the one HTTPS client connects with (decision 0074); `Uninterrupted`, which the bench's archive reads each socket through (§5d rule 38) | `atomos-error`, `atomos-hexadecimal`, `atomos-json`, `atomos-openssl`, `atomos-secret`, `atomos-text-location`; `serde`, `thiserror`, `tss-esapi` behind its feature tpm, which the driver does not turn on |
 | `atomos-tree-digest` | the one content digest of a tree (roadmap M15.77), by which C-ORIGIN-1 holds a record's line of upstream's bytes to the files below it (amendment of 2026-12-30, CONTRIBUTING §5d rule 47) | `atomos-cryptography` |
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-foreign`, `atomos-secret`; `bitflags`, `libc`, `thiserror` |
 | `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here | `thiserror` |
-| `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
+| `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory, and never printed (decision 0156): a proxy's credentials, a key | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
@@ -126,10 +128,16 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-namespace` | the one namespace every name atomos coins is in (decision 0319), whose names the table of programs is spelled with | nothing |
 | `atomos-openapi` | the one reader of an API's OpenAPI document, by which the API Standard's lint reads every document of the workspace (Q-355) | `atomos-ecmascript-pattern`, `atomos-error`, `atomos-json`; `serde`, `thiserror` |
 | `atomos-ecmascript-pattern` | the workspace's one matcher of ECMA-262's patterns, which an OpenAPI document's examples are held to | `thiserror` |
-| `atomos-uri` | RFC 3986's URI references, their authority, their query and percent-encoding, read once, by which the archive bench takes an address, the workspace's reader the repository's URL a manifest's origin declares, and the repository's rules the address an attribution says a mend was offered at ([decision 0366](0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29) | `thiserror` |
+| `atomos-uri` | RFC 3986's URI references, their authority, their query and percent-encoding, read once, by which the archive bench takes an address, the workspace's reader the repository's URL a manifest's origin declares, and the repository's rules the address an attribution says a mend was offered at, and the one HTTPS client a redirect's `Location` and a proxy's credentials ([decision 0366](0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29) | `thiserror` |
 | `atomos-hexadecimal` | bytes written and read as hexadecimal, the one codec ([decision 0053](0053-hex.md), amended 2026-12-27), by which the driver, the rules and the one SHA-256 write a digest's text (amendment of 2026-12-30, M3.236) | `thiserror` |
 | `atomos-fnmatch` | the one matcher of shell patterns, `fnmatch(3)`'s as the GNU C library reads them, which the driver's skips, members and rules' places are matched by as the product's presets, filters and aliases are (amendment of 2026-12-28) | nothing |
 | `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext`, `thiserror` |
+| `atomos-https` | the one HTTPS client (Q-237): the one client's driver over its own TCP and atomos-cryptography's TLS, the machine's trust store, through the proxies it is handed -- every fetch of the driver's (amendment of 2026-12-29) | `atomos-cryptography`, `atomos-http`, `atomos-http-agent`, `atomos-ip-address`, `atomos-secret`, `atomos-syscall`, `atomos-syscall-process`, `atomos-uri`; `thiserror` |
+| `atomos-http-agent` | the one client's driver ([decision 0405](0405-the-one-https-client-drives-atomos-http-s-client-machine.md)): its policies, every one in the register, the bounded read of an answer's body and its failures | `atomos-archive-decoder`, `atomos-archive-encoder`, `atomos-http`, `atomos-secret`, `atomos-uri`; `jiff`, `thiserror` |
+| `atomos-http` | HTTP/1.1 read and written without input or output (decisions 0336 and [0395](0395-http-1-1-s-messages-adopted-from-ureq-proto.md)): the server machine the bench's archive answers by, and the one reader of a request's range | `atomos-archive-decoder`, `atomos-archive-encoder`, `atomos-archive-methods`, `atomos-uri`; `memchr`, `thiserror` |
+| `atomos-syscall` | the kernel's interface as atomos calls it: the machine's resolver and the socket options of the one client's connections (decision 0125) | `atomos-syscall-process`; `bitflags`, `libc`, `thiserror` |
+| `atomos-ip-address` | an IP address's prefix and scope, said one way (decision 0364): a `no_proxy` network | `serde`, `thiserror` |
+| `atomos-archive-encoder` | each compression a stream is written in, by Debian's libraries and the `brotli` crate, each a feature of its own, and nothing that decodes: a body the one HTTPS client codes, beneath `atomos-http`'s content codings (amendment of 2026-12-29) | `atomos-archive-methods`; `brotli`, `bzip2`, `flate2`, `liblzma`, `zstd` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -1343,6 +1351,74 @@ with the leaf; and systemd-boot's grammar, which reads no complement and
 no class and matches nothing past a set never closed, stays the reader
 of boot entries' own reading (`atomos-image`), which writes the shell
 pattern of the same meaning for the leaf to match.
+
+## Amendment of 2026-12-29: every fetch of the driver's through the one HTTPS client (block cifetch)
+
+The owner's one HTTP library (D-20261225-0902) and his "each core
+technology exists once" (D-20261226-2153) reach the driver: by the
+coordinator's ruling of 2026-12-26 (coretech-r1, ruling 12), the driver
+links `atomos-https` -- and through it `atomos-http-agent`, `atomos-http`
+and `atomos-cryptography`'s TLS -- as leaves beneath it and the product
+both, by this decision's own reasoning of 2026-12-26 for what both sides
+need (D-20261224-0250). Six invocations of `curl`, each its own --
+the lists of compromised passwords' sources, the list of Rust's manifests,
+a release's manifest and its signature, the bench's copy of Debian's
+archive, and the watch's index, downloads and where a repository answers
+from -- become one fetch, `atomos_ci::fetch`, over the one client by two
+policies of its register, `atomos_http_agent::policy::DRIVER` (HTTPS
+alone, a redirect followed to HTTPS alone, as curl's `--proto-redir =https`
+did for one of them and none of the others) and `BENCH_ARCHIVE` (Debian's
+archive over plain HTTP, as every build asks it, no redirect). The status,
+the address an answer came from after its redirects, a bound of the body
+and a time for the whole are each fetch's own; a `404` and a `410` are
+answers, told apart from a fetch that failed. The bench's archive reads
+each request and writes each answer by `atomos-http`'s server machine,
+and a request's range by its one reader, where it read and wrote them by
+hand, each socket through `atomos-cryptography`'s `Uninterrupted` within
+five minutes of silence (§5d rule 38), where no timeout bounded a client
+that said nothing. A fetch is stopped as curl was by its job's end: the
+one client hears a stop handed to its request within each step it waits
+in -- connecting, the handshake, sending, the answer and the body -- each
+wait cut to 50 milliseconds while a stop is held, for every user of the
+client (the coordinator's ruling on the review of block cifetch, decision
+1 (a)); and since a job killed outright cleans nothing up, the lists'
+job removes a fetch an earlier run left, under its lock, before it takes
+the sources. The driver starts `curl` nowhere; `ci/tools.tsv` keeps the package
+for Vale's installer and the test daemon's oracle groups alone.
+
+**The cost, named.** The table above is the driver's closure, and grows
+by nine crates: `atomos-https`, `atomos-http-agent`, `atomos-http`,
+`atomos-cryptography`, `atomos-openssl`, `atomos-secret`,
+`atomos-syscall`, `atomos-ip-address` and `atomos-uri`. A change of any of
+them that does not build stops the driver -- the commit-msg hook among
+its users -- as a broken leaf it linked already did; they are foundation
+crates, which the whole product builds on, so the driver builds whenever
+the one client does. So a commit that leaves `atomos-syscall` or
+`atomos-cryptography` broken no longer passes the hook: what the review of
+2026-12-21 (finding 3) won is narrowed to the product beyond these nine
+(REQ-CI-348), and the hook's test breaks `atomos-journal`,
+`atomos-config` and `atomos-engine` where it broke `atomos-syscall` and
+`atomos-cryptography` beside `atomos-journal`. The driver now links OpenSSL's libraries through
+`atomos-openssl`, which decision 0261 keeps beneath `atomos-cryptography`
+alone, and compiles them cold once. This takes back the amendment of
+2026-12-26's "linking `atomos-cryptography` ... is what this decision
+took out of the driver" for the one client's sake, as the amendment
+above of the same day took it back for the driver's SHA-256, which went
+onto `atomos-cryptography`'s digest by the owner's answer
+(D-20261227-1526-10). It takes back as well the
+reason the moves of `openat2` and of the replacement's calls into
+`atomos-syscall-process` gave -- "the driver links no `atomos-syscall`, so
+that it builds while `atomos-syscall` does not": the one client links it,
+and the driver with it; the moves stand for their own sake, every caller
+replacing a file one way. A machine builds the driver with OpenSSL's
+headers and libraries (`libssl-dev`, `ci/tools.tsv`) beside Git, a C
+compiler and rustup, which it did not need before: the bootstrap's one
+command names the package (`docs/host-tools.md`).
+
+Since `atomos-http` codes and decodes a body's content codings (its
+`coding`), it links `atomos-archive-encoder` beside the decoder the
+driver linked already, and the driver with it: a tenth crate, the one
+encoder of each compression, whose C libraries are the decoder's own.
 
 ## Amendment of 2026-12-30: the one seeded generator beneath the driver (M0.517, block codeonce)
 

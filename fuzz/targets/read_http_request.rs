@@ -8,13 +8,17 @@
 //! in a request, a refusal, or a wait for more, never a panic; a reading
 //! takes no more bytes than were given, and content lies within the bytes
 //! taken; the bytes read in two pieces read as the same requests, the same
-//! content and the same end as read whole; and a request read writes a
-//! head that reads back as itself.
+//! content and the same end as read whole; a request read writes a head
+//! that reads back as itself; and the range of bytes a request asks for,
+//! where it names one, is a span within every representation it is held
+//! to, or none (RFC 9110 section 14).
 //!
 //! Checksums: none.
 
 use atomos_http::server::{After, Heard, Next, Receiving, Responded};
-use atomos_http::{Framing, Head, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
+use atomos_http::{
+    Framing, Head, Limits, MessageLimits, Request, Response, Scheme, StatusLine, range,
+};
 
 /// What the server is held to: the standard head, small contents.
 const LIMITS: MessageLimits = MessageLimits {
@@ -75,6 +79,7 @@ fn served(pieces: &[&[u8]]) -> Reading {
         assert!(
             matches!(&again, Ok(Some(whole)) if whole.head == head && whole.length == written.len())
         );
+        ranged(&head);
         held.drain(..arrival.taken);
         let mut content = Vec::new();
         let answer = match arrival.next {
@@ -125,6 +130,30 @@ fn served(pieces: &[&[u8]]) -> Reading {
         match done.next() {
             After::Next(next) => receiving = next,
             After::Close(_) | After::Discarding(_) => return (requests, 0),
+        }
+    }
+}
+
+/// The range `head` asks for, where it names one, held to representations
+/// of no byte, one, a hundred and the most there are: a span that lies
+/// within each, the whole of one of no byte, or none; and the range a
+/// server takes of the request, where it takes one, the same.
+fn ranged(head: &Request) {
+    let Some(asked) = head.fields().get("Range").and_then(range::asked) else {
+        return;
+    };
+    assert!(
+        range::taken(head).is_none_or(|taken| taken == asked),
+        "a range taken is the one its field asks for"
+    );
+    for complete in [0, 1, 100, u64::MAX] {
+        match asked.of(complete) {
+            range::Held::Part(span) => {
+                assert!(span.first() <= span.last() && span.last() < complete);
+                assert_eq!(span.length(), span.last() - span.first() + 1);
+            }
+            range::Held::Whole => assert_eq!(complete, 0, "the whole of a representation of none"),
+            range::Held::Unsatisfied => {}
         }
     }
 }
