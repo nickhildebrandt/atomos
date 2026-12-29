@@ -13,7 +13,7 @@ use std::{cmp, mem, net::SocketAddr};
 
 use atomos_cryptography::random;
 
-use super::{Connection, ConnectionSide, paths::PathData, randomness, timer::Timer};
+use super::{Connection, paths::PathData, randomness, timer::Timer};
 use crate::{
     Instant, TransportError, packet::SpaceId, shared::EndpointEventInner, token::ResetToken,
 };
@@ -59,7 +59,6 @@ impl Connection {
         let prev_pto = self.pto(SpaceId::Data);
 
         let mut prev = mem::replace(&mut self.path, new_path);
-        self.datagrams().drop_oversized();
         // Don't clobber the original path if the previous one hasn't been validated yet
         if prev.challenge.is_none() {
             prev.challenge = Some(prev_challenge);
@@ -106,13 +105,7 @@ impl Connection {
         // An atomos endpoint's own IDs are never empty
         // (`ConnectionIdGenerator::cid_len`), so it always has some to issue.
         // Subtract 1 to account for the CID we supplied while handshaking
-        let mut count = self.peer_params.issue_cids_limit().saturating_sub(1);
-        if let ConnectionSide::Server { server_config } = &self.side
-            && server_config.has_preferred_address()
-        {
-            // We also sent a CID in the transport parameters
-            count = count.saturating_sub(1);
-        }
+        let count = self.peer_params.issue_cids_limit().saturating_sub(1);
         self.endpoint_events
             .push_back(EndpointEventInner::NeedIdentifiers(now, count));
     }

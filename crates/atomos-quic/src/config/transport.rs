@@ -4,7 +4,7 @@
 //! path MTU discovery off on the link, and the settings nothing sets removed.
 //!
 //! The transport's settings for each connection: flow control windows,
-//! timeouts, congestion control, datagrams and path MTU discovery.
+//! timeouts, congestion control and path MTU discovery.
 
 use std::{fmt, sync::Arc};
 
@@ -42,14 +42,11 @@ pub struct TransportConfig {
     pub(crate) min_mtu: u16,
     pub(crate) mtu_discovery_config: Option<MtuDiscoveryConfig>,
     pub(crate) pad_to_mtu: bool,
-    pub(crate) ack_frequency_config: Option<AckFrequencyConfig>,
 
     pub(crate) persistent_congestion_threshold: u32,
     pub(crate) keep_alive_interval: Option<Duration>,
     pub(crate) crypto_buffer_size: usize,
     pub(crate) allow_spin: bool,
-    pub(crate) datagram_receive_buffer_size: Option<usize>,
-    pub(crate) datagram_send_buffer_size: usize,
     #[cfg(test)]
     pub(crate) deterministic_packet_numbers: bool,
 
@@ -204,19 +201,6 @@ impl TransportConfig {
         self
     }
 
-    /// Specifies the ACK frequency config (see [`AckFrequencyConfig`] for details)
-    ///
-    /// The provided configuration will be ignored if the peer does not support the acknowledgement
-    /// frequency QUIC extension.
-    ///
-    /// Defaults to `None`, which disables controlling the peer's acknowledgement frequency. Even
-    /// if set to `None`, the local side still supports the acknowledgement frequency QUIC
-    /// extension and may use it in other ways.
-    pub fn ack_frequency_config(&mut self, value: Option<AckFrequencyConfig>) -> &mut Self {
-        self.ack_frequency_config = value;
-        self
-    }
-
     /// Period of inactivity before sending a keep-alive packet
     ///
     /// Keep-alive packets prevent an inactive but otherwise healthy connection from timing out.
@@ -226,32 +210,6 @@ impl TransportConfig {
     /// peers to be effective.
     pub fn keep_alive_interval(&mut self, value: Option<Duration>) -> &mut Self {
         self.keep_alive_interval = value;
-        self
-    }
-
-    /// Maximum number of incoming application datagram bytes to buffer, or None to disable
-    /// incoming datagrams
-    ///
-    /// The peer is forbidden to send single datagrams larger than this size. If the aggregate size
-    /// of all datagrams that have been received from the peer but not consumed by the application
-    /// exceeds this value, old datagrams are dropped until it is no longer exceeded.
-    ///
-    /// The amount of payload data buffered may be smaller than `value` due to overhead.
-    pub fn datagram_receive_buffer_size(&mut self, value: Option<usize>) -> &mut Self {
-        self.datagram_receive_buffer_size = value;
-        self
-    }
-
-    /// Maximum number of outgoing application datagram bytes to buffer
-    ///
-    /// While datagrams are sent ASAP, it is possible for an application to generate data faster
-    /// than the link, or even the underlying hardware, can transmit them. This limits the amount of
-    /// memory that may be consumed in that case. When the send buffer is full and a new datagram is
-    /// sent, older datagrams are dropped until sufficient space is available.
-    ///
-    /// The amount of payload data buffered may be smaller than `value` due to overhead.
-    pub fn datagram_send_buffer_size(&mut self, value: usize) -> &mut Self {
-        self.datagram_send_buffer_size = value;
         self
     }
 
@@ -306,14 +264,11 @@ impl Default for TransportConfig {
             min_mtu: INITIAL_MTU,
             mtu_discovery_config: Some(MtuDiscoveryConfig::default()),
             pad_to_mtu: false,
-            ack_frequency_config: None,
 
             persistent_congestion_threshold: 3,
             keep_alive_interval: None,
             crypto_buffer_size: 16 * 1024,
             allow_spin: true,
-            datagram_receive_buffer_size: Some(STREAM_RWND as usize),
-            datagram_send_buffer_size: 1024 * 1024,
             #[cfg(test)]
             deterministic_packet_numbers: false,
 
@@ -341,13 +296,10 @@ impl fmt::Debug for TransportConfig {
             min_mtu,
             mtu_discovery_config,
             pad_to_mtu,
-            ack_frequency_config,
             persistent_congestion_threshold,
             keep_alive_interval,
             crypto_buffer_size,
             allow_spin,
-            datagram_receive_buffer_size,
-            datagram_send_buffer_size,
             #[cfg(test)]
                 deterministic_packet_numbers: _,
             congestion_controller_factory: _,
@@ -369,7 +321,6 @@ impl fmt::Debug for TransportConfig {
             .field("min_mtu", min_mtu)
             .field("mtu_discovery_config", mtu_discovery_config)
             .field("pad_to_mtu", pad_to_mtu)
-            .field("ack_frequency_config", ack_frequency_config)
             .field(
                 "persistent_congestion_threshold",
                 persistent_congestion_threshold,
@@ -377,89 +328,10 @@ impl fmt::Debug for TransportConfig {
             .field("keep_alive_interval", keep_alive_interval)
             .field("crypto_buffer_size", crypto_buffer_size)
             .field("allow_spin", allow_spin)
-            .field("datagram_receive_buffer_size", datagram_receive_buffer_size)
-            .field("datagram_send_buffer_size", datagram_send_buffer_size)
             // congestion_controller_factory not debug
             .field("enable_segmentation_offload", enable_segmentation_offload);
 
         s.finish_non_exhaustive()
-    }
-}
-
-/// Parameters for controlling the peer's acknowledgement frequency
-///
-/// The parameters provided in this config will be sent to the peer at the beginning of the
-/// connection, so it can take them into account when sending acknowledgements (see each parameter's
-/// description for details on how it influences acknowledgement frequency).
-///
-/// Quinn's implementation follows the fourth draft of the
-/// [QUIC Acknowledgement Frequency extension](https://datatracker.ietf.org/doc/html/draft-ietf-quic-ack-frequency-04).
-/// The defaults produce behavior slightly different than the behavior without this extension,
-/// because they change the way reordered packets are handled (see
-/// [`AckFrequencyConfig::reordering_threshold`] for details).
-#[derive(Debug, Clone)]
-pub struct AckFrequencyConfig {
-    pub(crate) ack_eliciting_threshold: VarInt,
-    pub(crate) max_ack_delay: Option<Duration>,
-    pub(crate) reordering_threshold: VarInt,
-}
-
-impl AckFrequencyConfig {
-    /// The ack-eliciting threshold we will request the peer to use
-    ///
-    /// This threshold represents the number of ack-eliciting packets an endpoint may receive
-    /// without immediately sending an ACK.
-    ///
-    /// The remote peer should send at least one ACK frame when more than this number of
-    /// ack-eliciting packets have been received. A value of 0 results in a receiver immediately
-    /// acknowledging every ack-eliciting packet.
-    ///
-    /// Defaults to 1, which sends ACK frames for every other ack-eliciting packet.
-    pub fn ack_eliciting_threshold(&mut self, value: VarInt) -> &mut Self {
-        self.ack_eliciting_threshold = value;
-        self
-    }
-
-    /// The `max_ack_delay` we will request the peer to use
-    ///
-    /// This parameter represents the maximum amount of time that an endpoint waits before sending
-    /// an ACK when the ack-eliciting threshold hasn't been reached.
-    ///
-    /// The effective `max_ack_delay` will be clamped to be at least the peer's `min_ack_delay`
-    /// transport parameter, and at most the greater of the current path RTT or 25ms.
-    ///
-    /// Defaults to `None`, in which case the peer's original `max_ack_delay` will be used, as
-    /// obtained from its transport parameters.
-    pub fn max_ack_delay(&mut self, value: Option<Duration>) -> &mut Self {
-        self.max_ack_delay = value;
-        self
-    }
-
-    /// The reordering threshold we will request the peer to use
-    ///
-    /// This threshold represents the amount of out-of-order packets that will trigger an endpoint
-    /// to send an ACK, without waiting for `ack_eliciting_threshold` to be exceeded or for
-    /// `max_ack_delay` to be elapsed.
-    ///
-    /// A value of 0 indicates out-of-order packets do not elicit an immediate ACK. A value of 1
-    /// immediately acknowledges any packets that are received out of order (this is also the
-    /// behavior when the extension is disabled).
-    ///
-    /// It is recommended to set this value to the packet threshold of loss detection minus one.
-    /// Since that threshold is 3 (RFC 9002 section 6.1.1), this value defaults to 2.
-    pub fn reordering_threshold(&mut self, value: VarInt) -> &mut Self {
-        self.reordering_threshold = value;
-        self
-    }
-}
-
-impl Default for AckFrequencyConfig {
-    fn default() -> Self {
-        Self {
-            ack_eliciting_threshold: VarInt(1),
-            max_ack_delay: None,
-            reordering_threshold: VarInt(2),
-        }
     }
 }
 

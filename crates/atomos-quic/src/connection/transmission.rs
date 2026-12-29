@@ -14,19 +14,18 @@ use std::{cmp, mem, net::SocketAddr};
 use bytes::Bytes;
 
 use super::{
-    Connection, ConnectionStats, Event, State,
+    Connection, ConnectionStats, State,
     packet_builder::PacketBuilder,
     spaces::{PacketSpace, SendableFrames, ThinRetransmits},
     state,
-    streams::StreamsState,
     timer::Timer,
 };
 use crate::{
     Duration, Instant, MAX_CID_SIZE, MIN_INITIAL_SIZE, TIMER_GRANULARITY, Transmit,
     TransportErrorCode, VarInt,
     coding::WriteCoded,
-    frame::{self, Datagram, FrameStruct, NewConnectionId, StreamMetaVec},
-    packet::{PacketNumber, SpaceId},
+    frame::{self, FrameStruct, NewConnectionId, StreamMetaVec},
+    packet::SpaceId,
     shared::EcnCodepoint,
     transport_parameters::TransportParameters,
 };
@@ -81,9 +80,7 @@ impl Connection {
 
         // If we need to send a probe, make sure we have something to send.
         for space in SpaceId::iter() {
-            let request_immediate_ack =
-                space == SpaceId::Data && self.peer_supports_ack_frequency();
-            self.spaces[space].maybe_queue_probe(request_immediate_ack, &self.streams);
+            self.spaces[space].maybe_queue_probe(&self.streams);
         }
 
         // Check whether we need to send a close message
@@ -104,15 +101,6 @@ impl Connection {
             _ => false,
         };
 
-        // Check whether we need to send an ACK_FREQUENCY frame
-        if let Some(config) = &self.config.ack_frequency_config {
-            self.spaces[SpaceId::Data].pending.ack_frequency = self
-                .ack_frequency
-                .should_send_ack_frequency(self.path.rtt.get(), config, &self.peer_params)
-                && self.highest_space == SpaceId::Data
-                && self.peer_supports_ack_frequency();
-        }
-
         // Reserving capacity can provide more capacity than we asked for. However, we are not
         // allowed to write more than `segment_size`. Therefore the maximum capacity is tracked
         // separately.
@@ -131,28 +119,17 @@ impl Connection {
         // This loop will potentially spend multiple iterations in the same `SpaceId`,
         // so we cannot trivially rewrite it to take advantage of `SpaceId::iter()`.
         while let Some(&space_id) = spaces.get(space_index) {
-            // Number of bytes available for frames if this is a 1-RTT packet. We're guaranteed to
-            // be able to send an individual frame at least this large in the next 1-RTT
-            // packet. This could be generalized to support every space, but it's only needed to
-            // handle large fixed-size frames, which only exist in 1-RTT (application datagrams). We
-            // don't account for coalesced packets potentially occupying space because frames can
-            // always spill into the next datagram.
-            let next_number = self.packet_number_filter.peek(&self.spaces[SpaceId::Data]);
-            let frame_space_1rtt =
-                segment_size.saturating_sub(self.predict_1rtt_overhead(Some(next_number)));
-
             // Is there data or a close message to send in this space?
-            let can_send = self.space_can_send(space_id, frame_space_1rtt);
+            let can_send = self.space_can_send(space_id);
             if can_send.is_empty() && (!close || self.spaces[space_id].crypto.is_none()) {
                 space_index += 1;
                 continue;
             }
 
             let mut ack_eliciting = !self.spaces[space_id].pending.is_empty(&self.streams)
-                || self.spaces[space_id].ping_pending
-                || self.spaces[space_id].immediate_ack_pending;
+                || self.spaces[space_id].ping_pending;
             if space_id == SpaceId::Data {
-                ack_eliciting |= self.can_send_1rtt(frame_space_1rtt);
+                ack_eliciting |= self.can_send_1rtt();
             }
 
             pad_datagram_to_mtu |= space_id == SpaceId::Data && self.config.pad_to_mtu;
@@ -276,29 +253,17 @@ impl Connection {
 
                     if num_datagrams == 1 {
                         // Set the segment size for this GSO batch to the size of the first UDP
-                        // datagram in the batch. Larger data that cannot be fragmented
-                        // (e.g. application datagrams) will be included in a future batch. When
-                        // sending large enough volumes of data for GSO to be useful, we expect
-                        // packet sizes to usually be consistent, e.g. populated by max-size STREAM
-                        // frames or uniformly sized datagrams.
+                        // datagram in the batch. Every frame the transport writes can be split
+                        // across packets, so a first datagram is shorter than its capacity
+                        // only where its last packet wrote all its space had, and coalescing
+                        // took the next space into it: one that is followed by another holds
+                        // a full packet, of the path's MTU or the least one, and the segment
+                        // is never too small for a packet (quinn 2c575013's case, a DATAGRAM
+                        // frame too large for the rest, does not arise).
                         segment_size = buffer.len();
                         // Clip the unused capacity out of the buffer so future packets don't
                         // overrun
                         buffer_capacity = buffer.len();
-
-                        // Check whether the data we planned to send will fit in the reduced segment
-                        // size. If not, bail out and leave it for the next GSO batch so we don't
-                        // end up trying to send an empty packet. We can't easily compute the right
-                        // segment size before the original call to `space_can_send`, because at
-                        // that time we haven't determined whether we're going to coalesce with the
-                        // first datagram or potentially pad it to `min_mtu`.
-                        if space_id == SpaceId::Data {
-                            let frame_space_1rtt = segment_size
-                                .saturating_sub(self.predict_1rtt_overhead(Some(next_number)));
-                            if self.space_can_send(space_id, frame_space_1rtt).is_empty() {
-                                break;
-                            }
-                        }
                     }
                 }
 
@@ -402,13 +367,7 @@ impl Connection {
             }
 
             let builder = builder_storage.insert(builder);
-            let sent = self.populate_packet(
-                now,
-                space_id,
-                buffer,
-                builder.max_size,
-                builder.exact_number,
-            );
+            let sent = self.populate_packet(now, space_id, buffer, builder.max_size);
 
             // ACK-only packets should only be sent when explicitly allowed. If we write them due to
             // any other reason, there is a bug which leads to one component announcing write
@@ -416,15 +375,17 @@ impl Connection {
             // only checked if the full MTU is available and when potentially large fixed-size
             // frames aren't queued, so that lack of space in the datagram isn't the reason for just
             // writing ACKs.
-            debug_assert!(
-                !(sent.is_ack_only(&self.streams)
-                    && !can_send.acks
-                    && can_send.other
-                    && (buffer_capacity - builder.datagram_start)
-                        == usize::from(self.path.current_mtu())
-                    && self.datagrams.outgoing.is_empty()),
-                "SendableFrames was {can_send:?}, but only ACKs have been written"
-            );
+            #[cfg(debug_assertions)]
+            {
+                let full = buffer_capacity - builder.datagram_start
+                    == usize::from(self.path.current_mtu());
+                let only_acks =
+                    full && sent.is_ack_only(&self.streams) && !can_send.acks && can_send.other;
+                assert!(
+                    !only_acks,
+                    "SendableFrames was {can_send:?}, but only ACKs have been written"
+                );
+            }
             pad_datagram |= sent.requires_padding;
 
             if sent.largest_acked.is_some() {
@@ -464,8 +425,15 @@ impl Connection {
 
         self.app_limited = buffer.is_empty() && !congestion_blocked;
 
-        // Send MTU probe if necessary
-        if buffer.is_empty() && self.state.is_established() && self.write_mtu_probe(now, buffer) {
+        // An MTU probe where one is due: on a validated path alone, as a probe
+        // passes the anti-amplification check above and a path not validated
+        // needs its budget for PATH_CHALLENGE (RFC 9000 section 8; quinn
+        // aea1e538, after 0.11.19).
+        if buffer.is_empty()
+            && self.state.is_established()
+            && self.path.validated
+            && self.write_mtu_probe(now, buffer)
+        {
             num_datagrams = 1;
         }
 
@@ -625,12 +593,6 @@ impl Connection {
         buffer.write(frame::FrameType::PING);
         self.stats.frame_tx.ping += 1;
 
-        // If supported by the peer, we want no delays to the probe's ACK
-        if self.peer_supports_ack_frequency() {
-            buffer.write(frame::FrameType::IMMEDIATE_ACK);
-            self.stats.frame_tx.immediate_ack += 1;
-        }
-
         builder.pad_to(probe_size);
         let sent_frames = SentFrames {
             non_retransmits: true,
@@ -700,14 +662,14 @@ impl Connection {
     }
 
     /// Indicate what types of frames are ready to send for the given space
-    fn space_can_send(&self, space_id: SpaceId, frame_space_1rtt: usize) -> SendableFrames {
+    fn space_can_send(&self, space_id: SpaceId) -> SendableFrames {
         if self.spaces[space_id].crypto.is_none() {
             // No keys available for this space
             return SendableFrames::empty();
         }
         let mut can_send = self.spaces[space_id].can_send(&self.streams);
         if space_id == SpaceId::Data {
-            can_send.other |= self.can_send_1rtt(frame_space_1rtt);
+            can_send.other |= self.can_send_1rtt();
         }
         can_send
     }
@@ -728,13 +690,13 @@ impl Connection {
     /// Otherwise, we risk bundling another ACK before the peer has even had a chance
     /// to acknowledge the previous one, which is a waste of remote peer's resources.
     fn next_bundled_ack_delay(&self) -> Duration {
-        self.path.rtt.get() + self.ack_frequency.peer_max_ack_delay + TIMER_GRANULARITY
+        self.path.rtt.get() + self.peer_max_ack_delay + TIMER_GRANULARITY
     }
 
     /// Writes the frames owed in `space_id` into one packet, `buffer` up to
     /// `max_size`, in RFC 9000's order of what matters most: control frames
-    /// first, then the path's, the handshake's, connection IDs, datagrams
-    /// and stream data; answers what the packet carries.
+    /// first, then the path's, the handshake's, connection IDs and stream
+    /// data; answers what the packet carries.
     #[expect(
         clippy::too_many_lines,
         reason = "one frame type after another into one packet, the space borrowed throughout; \
@@ -746,7 +708,6 @@ impl Connection {
         space_id: SpaceId,
         buffer: &mut Vec<u8>,
         max_size: usize,
-        number: u64,
     ) -> SentFrames {
         let mut sent = SentFrames::default();
         let space = &mut self.spaces[space_id];
@@ -770,13 +731,6 @@ impl Connection {
             self.stats.frame_tx.ping += 1;
         }
 
-        // IMMEDIATE_ACK
-        if mem::replace(&mut space.immediate_ack_pending, false) {
-            buffer.write(frame::FrameType::IMMEDIATE_ACK);
-            sent.non_retransmits = true;
-            self.stats.frame_tx.immediate_ack += 1;
-        }
-
         // ACK
         if space.pending_acks.can_send() {
             Self::try_populate_acks(
@@ -788,34 +742,6 @@ impl Connection {
                 &mut self.stats,
                 max_size,
             );
-        }
-
-        // ACK_FREQUENCY: queued only where a configuration asks for it
-        // (`poll_transmit`).
-        if mem::replace(&mut space.pending.ack_frequency, false)
-            && let Some(config) = self.config.ack_frequency_config.as_ref()
-        {
-            let sequence_number = self.ack_frequency.next_sequence_number();
-
-            // Ensure the delay is within bounds to avoid a PROTOCOL_VIOLATION error
-            let max_ack_delay = self.ack_frequency.candidate_max_ack_delay(
-                self.path.rtt.get(),
-                config,
-                &self.peer_params,
-            );
-
-            frame::AckFrequency {
-                sequence: sequence_number,
-                ack_eliciting_threshold: config.ack_eliciting_threshold,
-                request_max_ack_delay: max_ack_delay.as_micros().try_into().unwrap_or(VarInt::MAX),
-                reordering_threshold: config.reordering_threshold,
-            }
-            .encode(buffer);
-
-            sent.retransmits.get_or_create().ack_frequency = true;
-
-            self.ack_frequency.ack_frequency_sent(number, max_ack_delay);
-            self.stats.frame_tx.ack_frequency += 1;
         }
 
         // PATH_CHALLENGE
@@ -917,21 +843,6 @@ impl Connection {
             self.stats.frame_tx.retire_connection_id += 1;
         }
 
-        // DATAGRAM
-        let mut sent_datagrams = false;
-        while buffer.len() + Datagram::SIZE_BOUND < max_size
-            && space_id == SpaceId::Data
-            && self.datagrams.write(buffer, max_size)
-        {
-            sent_datagrams = true;
-            sent.non_retransmits = true;
-            self.stats.frame_tx.datagram += 1;
-        }
-        if self.datagrams.send_blocked && sent_datagrams {
-            self.events.push_back(Event::DatagramsUnblocked);
-            self.datagrams.send_blocked = false;
-        }
-
         // STREAM
         if space_id == SpaceId::Data {
             sent.stream_frames =
@@ -1013,7 +924,7 @@ impl Connection {
     /// Whether we have 1-RTT data to send
     ///
     /// See also `self.space(SpaceId::Data).can_send()`
-    fn can_send_1rtt(&self, max_size: usize) -> bool {
+    fn can_send_1rtt(&self) -> bool {
         self.streams.can_send_stream_data()
             || self.path.challenge_pending
             || self
@@ -1021,39 +932,6 @@ impl Connection {
                 .as_ref()
                 .is_some_and(|(_, previous)| previous.challenge_pending)
             || !self.path_responses.is_empty()
-            || self.datagrams.outgoing.can_send_1rtt(max_size)
-    }
-
-    /// Size of non-frame data for a 1-RTT packet
-    ///
-    /// Quantifies space consumed by the QUIC header and AEAD tag. All other bytes in a packet are
-    /// frames. Changes if the length of the remote connection ID changes, which is expected to be
-    /// rare. If `number` is specified, may additionally change unpredictably due to variations in
-    /// latency and packet loss.
-    pub(super) fn predict_1rtt_overhead(&self, number: Option<u64>) -> usize {
-        let number_len = match number {
-            Some(number) => PacketNumber::new(
-                number,
-                self.spaces[SpaceId::Data].largest_acked_packet.unwrap_or(0),
-            )
-            .len(),
-            // Upper bound
-            None => 4,
-        };
-
-        // 1 byte for flags
-        1 + self.rem_cids.active().len() + number_len + self.tag_len_1rtt()
-    }
-
-    /// The length of a 1-RTT packet's tag: the provider's, before its keys
-    /// came too.
-    fn tag_len_1rtt(&self) -> usize {
-        self.spaces[SpaceId::Data]
-            .crypto
-            .as_ref()
-            .map_or(atomos_cryptography::quic::TAG_LENGTH, |crypto| {
-                crypto.packet.local.tag_len()
-            })
     }
 }
 
@@ -1092,8 +970,10 @@ pub(super) struct SentFrames {
 }
 
 impl SentFrames {
-    /// Returns whether the packet contains only ACKs
-    fn is_ack_only(&self, streams: &StreamsState) -> bool {
+    /// Returns whether the packet contains only ACKs: a debug build's check
+    /// alone asks.
+    #[cfg(debug_assertions)]
+    fn is_ack_only(&self, streams: &super::streams::StreamsState) -> bool {
         self.largest_acked.is_some()
             && !self.non_retransmits
             && self.stream_frames.is_empty()

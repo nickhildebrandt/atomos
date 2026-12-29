@@ -462,7 +462,7 @@ impl ShouldTransmit {
 
 /// A stream that has not been opened, or was finished or reset already.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Error)]
-#[error("closed stream")]
+#[error("the stream is not open: never opened, or finished or reset already")]
 pub struct ClosedStream {
     _private: (),
 }

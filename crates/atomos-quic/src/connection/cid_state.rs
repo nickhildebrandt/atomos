@@ -10,7 +10,7 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use crate::{Duration, Instant, TransportError, shared::IssuedCid};
+use crate::{Duration, Instant, TransportError, shared::IssuedCid, transport_error::reason};
 
 /// Local connection ID management
 pub(super) struct CidState {
@@ -164,9 +164,7 @@ impl CidState {
         // so `issued` itself names none; quinn-proto refused only those above
         // it.
         if sequence >= self.issued {
-            return Err(TransportError::PROTOCOL_VIOLATION(
-                "RETIRE_CONNECTION_ID for unissued sequence number",
-            ));
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::RETIRE_UNISSUED));
         }
         self.active_seq.remove(&sequence);
         // Consider a scenario where peer A has active remote cid 0,1,2.

@@ -43,6 +43,10 @@ atomos-secret = { workspace = true }
 # connection ID's length -- are made from, seeded by the cryptography's
 # randomness (decision 0382; CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# A peer's reason for closing a connection, another's text, shown quoted on
+# one line by the one classification and escape of what others wrote, so
+# that it cannot forge a line of a log or drive a terminal (archreview R26-9).
+atomos-terminal-text = { workspace = true }
 # The buffers a datagram and a stream's data are shared in without a copy,
 # as quinn-proto hands them (the adoption's record).
 bytes = { workspace = true }
