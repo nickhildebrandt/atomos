@@ -214,7 +214,10 @@ is refused as two answers in one file; to `/etc/os-release` always.
 **A login banner of your own** goes beside atomos's, in
 `/etc/issue.d/<name>.issue`, which `agetty` shows after `/etc/issue`; a copy
 that replaces `/etc/issue` itself says `replaces_atomos: true`, and the
-machine then makes no `identity:issue` claim.
+machine then makes no `identity:issue` claim. The build holds that copy as a
+[`conflict-displacement`](../warnings/conflict-displacement.md) about
+`path:/etc/issue` until the machine's file acknowledges it with why (decision
+0276, CD-F1 (a)).
 
 **`target` is a closed list.** `installation` or `vm`; anything else is
 refused when the file is read:

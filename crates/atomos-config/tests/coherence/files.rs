@@ -36,7 +36,12 @@ fn a_file_written_under_a_mount_point_is_rejected() {
               - name: srv
                 path: /srv
     "});
-    assert!(c.problem.contains("covered by a mount"), "{}", c.problem);
+    assert!(
+        c.problem
+            .contains("takes effect over the copy to /srv/app/config at path:/srv/app/config"),
+        "{}",
+        c.problem
+    );
     assert_eq!(c.related[0].field, "pools.datasets.path");
 }
 
@@ -76,7 +81,9 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
     for to in ["/run/app.conf", "/tmp/seed", "/proc/x", "/sys/y", "/dev/z"] {
         let c = expect_contradiction(&format!("files:\n  - from: ./f\n    to: {to}\n"));
         assert!(
-            c.problem.contains("covered by a mount at boot"),
+            c.problem.contains(&format!(
+                ", mounted fresh at every boot takes effect over the copy to {to}"
+            )),
             "for {to}: {}",
             c.problem
         );
@@ -113,23 +120,33 @@ fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
                 path: /srv/media
     "});
     let kernel = expect_contradiction("files:\n  - from: ./x\n    to: /run/x\n");
-    for (refused, field, remedy) in [
+    for (refused, to, field, remedy) in [
         (
             &identity,
+            "/srv/media/x",
             Some("mounts.path"),
             "onto the filesystem that is mounted there",
         ),
         (
             &dataset,
+            "/srv/media/x",
             Some("pools.datasets.path"),
             "create it at first boot",
         ),
-        (&kernel, None, "tmpfiles rule"),
+        (&kernel, "/run/x", None, "tmpfiles rule"),
     ] {
+        // One relation, one text: the conflict's, the copy displaced.
+        assert!(
+            refused.problem.contains(&format!(
+                " takes effect over the copy to {to} at path:{to}, which is displaced -- why: the \
+                 copy to {to} (files.to, line 3) claims path:{to}, and "
+            )),
+            "{refused:?}"
+        );
         assert!(
             refused
-                .problem
-                .ends_with("is written into the image and then covered by a mount at boot"),
+                .remedy
+                .contains("the running system would never see it"),
             "{refused:?}"
         );
         assert_eq!(refused.primary.field, "files.to");
@@ -166,7 +183,10 @@ fn two_copies_to_one_file_by_two_spellings_are_two_copies_to_it() {
             to: /usr/bin/tool
             mode: '0755'
     "});
-    assert!(c.problem.starts_with("two files are copied to"), "{c:?}");
+    assert!(
+        c.problem.contains(" both claim path:/usr/bin/tool"),
+        "{c:?}"
+    );
     assert_eq!(c.related.len(), 1);
 }
 

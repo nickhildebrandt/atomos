@@ -1019,9 +1019,9 @@ fn held(
         tree_bytes: Some(tree_bytes),
         ..the_record(
             (config, moment, &system.version),
-            &assembled,
+            (&assembled.upstream, &assembled.plan, &assembled.report),
             &said,
-            delivery,
+            (delivery.builder, delivery.variables),
             (&bootable, &system.verity.verity),
             files.clone(),
             &release,
@@ -1177,9 +1177,9 @@ fn slotted(
 )]
 fn the_record(
     (config, moment, version): (&Config, std::time::SystemTime, &str),
-    assembled: &Assembled,
+    (upstream, plan, report): (&Asked, &plan::Plan, &run::Report),
     said: &[Said],
-    delivery: &Delivery<'_>,
+    (builder, variables): (&manifest::Builder, &[manifest::Variable]),
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
@@ -1191,22 +1191,15 @@ fn the_record(
     ),
 ) -> Manifest {
     Manifest {
-        commit: delivery.builder.commit.clone(),
-        toolchain: delivery.builder.toolchain.clone(),
+        commit: builder.commit.clone(),
+        toolchain: builder.toolchain.clone(),
         release: release.to_owned(),
-        archive: manifest::Archive::of(&assembled.upstream),
-        variables: delivery.variables.to_vec(),
-        steps: assembled
-            .plan
+        archive: manifest::Archive::of(upstream),
+        variables: variables.to_vec(),
+        steps: plan
             .steps
             .iter()
-            .zip(
-                assembled
-                    .report
-                    .outcomes
-                    .iter()
-                    .zip(&assembled.report.costs),
-            )
+            .zip(report.outcomes.iter().zip(&report.costs))
             .map(|(planned, (outcome, cost))| manifest::Step {
                 module: planned.module.word(),
                 summary: planned.step.summary.clone(),
@@ -1221,6 +1214,7 @@ fn the_record(
         copied,
         accounts,
         warnings: recorded_warnings(said),
+        conflicts: atomos_config::conflicts::recorded(config, &report.taken_over),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
     .writing()
@@ -1240,6 +1234,7 @@ fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
             text: said.warning.text.clone(),
             subject: said.warning.subject.clone(),
             acknowledged: said.because.clone(),
+            digest: said.warning.digest(),
             said_alone: said.warning.said_alone,
         })
         .collect()
@@ -1894,27 +1889,32 @@ fn held_ahead(
 /// a named mirror behind; the lock list behind the archive and the indexes
 /// unread; the record's; the steps kept under an unchecked state; what the
 /// packages' scripts enabled; each process a program left running in the
-/// sandbox (`left`); and each directory laying the packages made below a
-/// link that names nothing.
+/// sandbox (`left`); each directory laying the packages made below a
+/// link that names nothing; and each file of atomos's a copy took over, a
+/// conflict held until acknowledged (decision 0276, CD-F1 (a)).
 fn warned(
     (config, registry): (&Config, &Registry),
-    (supply, reach): (&crate::supply::Supply, &reach::Reach),
+    (upstream, passed_over, reach): (&Asked, &[crate::mirror::PassedOver], &reach::Reach),
     (behind, unread, left): (Option<Warning>, Option<Warning>, Vec<Warning>),
     recorded: Option<&crate::recorded::Recorded>,
     (plan, report, rootfs): (&plan::Plan, &run::Report, &Rootfs),
 ) -> Result<Vec<Warning>, Error> {
     Ok(atomos_config::warnings::of_the_configuration(config)
         .into_iter()
-        .chain(supply.upstream.warning())
-        .chain(crate::mirror::passed_over_warning(&supply.passed_over))
-        .chain(reach.behind(&supply.upstream))
+        .chain(upstream.warning())
+        .chain(crate::mirror::passed_over_warning(passed_over))
+        .chain(reach.behind(upstream))
         .chain(behind)
         .chain(unread)
         .chain(crate::recorded::warning(recorded))
-        .chain(unchecked(plan, report, &supply.upstream))
+        .chain(unchecked(plan, report, upstream))
         .chain(crate::disabled::notices(config, plan, registry, rootfs)?)
         .chain(left)
         .chain(crate::bootstrap::implied(&report.implied))
+        .chain(atomos_config::conflicts::of_the_build(
+            config,
+            &report.taken_over,
+        ))
         .collect())
 }
 
@@ -2052,7 +2052,7 @@ fn assembled(
 
     let said = (supply.behind.take(), supply.unread.take(), left);
     let built = (&plan, &report, &rootfs);
-    let reached = (&supply, &reach);
+    let reached = (&supply.upstream, supply.passed_over.as_slice(), &reach);
     let warnings: Vec<Warning> =
         warned((config, registry), reached, said, recorded.as_ref(), built)?
             .into_iter()
