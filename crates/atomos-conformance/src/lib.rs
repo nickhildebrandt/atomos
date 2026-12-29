@@ -80,6 +80,7 @@ pub mod formal_models;
 pub mod formats;
 pub mod generated;
 mod generated_code;
+mod globals;
 mod gtk;
 mod hardening;
 mod helpers;
@@ -487,7 +488,9 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, no secret printed, the desktop's one motion, the specification of
+    /// program, no secret printed, the desktop's one motion, no global with interior
+    /// mutability in the user interface library's crates, the crates on its
+    /// runtime and their components', the specification of
     /// requirements, no conflict's marker, every type the configuration's
     /// reader reads reached from a file a person writes, an index's id naming
     /// one row, a text format's refusal naming its place, the one table of
@@ -626,6 +629,7 @@ pub const RULES: &[Rule] = &[
     transient::RULE,
     secrets::PRINTED,
     motion::RULE,
+    globals::RULE,
     specification::pages::RULE,
     specification::sources::RULE,
     specification::levels::RULE,
@@ -1179,6 +1183,7 @@ mod tests {
         "C-PROCESS-3",
         "C-SECRET-1",
         "C-MOTION-1",
+        "C-GLOBALS-1",
         "C-SPEC-1",
         "C-SPEC-2",
         "C-SPEC-3",

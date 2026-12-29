@@ -15,6 +15,12 @@
 //! it ([`Rerun`]), and a debug build runs each view function twice to find
 //! one that is no function of its props and its reads ([`Checking`]).
 //!
+//! A handle -- a [`Model`], a [`NodeId`] -- is `Clone` and not `Copy`: it
+//! holds its runtime's identity, an allocation the runtime and its handles
+//! share, so that a runtime refuses another's handle and no later runtime
+//! takes the address over while a handle lives, with no global of the
+//! process to count runtimes (CONTRIBUTING §5d rule 54).
+//!
 //! What it does not hold: the retained nodes themselves, their layout and
 //! drawing, events beyond a handler's dispatch, the clock and the lists --
 //! the library's next blocks (design §5).
@@ -57,7 +63,7 @@
 //!
 //! // The button pressed: the handler counts, the view runs again, and the
 //! // one change is the label's.
-//! assert!(runtime.dispatch(*node, Activate, &())?);
+//! assert!(runtime.dispatch(node, Activate, &())?);
 //! let flushed = runtime.flush()?;
 //! assert!(matches!(flushed.changes.as_slice(), [Change::Set { .. }]));
 //! assert!(matches!(flushed.reruns[0].cause, Cause::Selected { .. }));
