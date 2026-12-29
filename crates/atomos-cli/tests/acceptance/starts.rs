@@ -412,37 +412,29 @@ pub(crate) fn app_started(
     });
     if let Some(phases) = phases(&trace, pid, at) {
         println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
-        let lines = as_root(
+        let diagnosed = as_root(
             port,
             root,
             &format!(
-                "sleep 3; journalctl -b -q --no-pager -o cat --cursor-file=/root/scratch-records.cursor \
-                 _EXE=/usr/lib/atomos/atomos-compositor --identifier={} MESSAGE_ID={}",
-                super::compositor::IDENTIFIER,
-                atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.id()
+                "journalctl -b -q --no-pager -o short-monotonic --cursor-file=/root/scratch-records.cursor \
+                 _EXE=/usr/lib/atomos/atomos-compositor MESSAGE_ID={} | head -n 40",
+                atomos_journal::message::compositor::COMPOSITOR_FRAME_DIAGNOSED.id()
             ),
         );
-        match atomos_compositor_interface::frame_record::read(&lines) {
-            Ok(records) => {
-                for record in records.iter().filter(|record| record.dispatch_us >= exec) {
-                    println!(
-                        "{MEASURED} scratch frame: {} {}: frame {} dispatched {:.1} ms from spawn \
-                         (late {:.1}), cpu {:.1} ms, gpu {:?}, submitted {:?}, drawn {:?}, presented {}",
-                        app.name,
-                        cache.word(),
-                        record.frame,
-                        (record.dispatch_us - exec) as f64 / 1000.0,
-                        record.lateness_us as f64 / 1000.0,
-                        record.cpu_us as f64 / 1000.0,
-                        record.gpu_us,
-                        record.submit_us.map(|us| (us - exec) / 1000),
-                        record.drawn_us.map(|us| (us - exec) / 1000),
-                        record.presented.is_some(),
-                    );
-                }
-            }
-            Err(error) => println!("{MEASURED} scratch frame: unread: {}", atomos_error::said(&error)),
-        }
+        println!(
+            "{MEASURED} scratch drawn: {} {}: spawn at {:.6} s, its last message {:?} ms and the atomic commit {:?} ms after execve; exec at {:.6} s:\n{diagnosed}",
+            app.name,
+            cache.word(),
+            exec as f64 / 1e6,
+            phases.sends.last(),
+            phases.atomic,
+            trace
+                .lines()
+                .filter(|line| line.contains("sched_process_exec:") && line.contains(&format!(" pid={pid} ")))
+                .filter_map(|line| line.split(": sched_").next()?.split_whitespace().last()?.parse::<f64>().ok())
+                .last()
+                .unwrap_or(0.0),
+        );
         println!(
             "{MEASURED} scratch running: {} {}: {}",
             app.name,
