@@ -1648,10 +1648,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "each bound of the check's stack and the one past it, in one sequence of depths"
-    )]
     fn a_file_at_every_bound_is_read_on_the_check_s_stack_and_past_one_is_refused() {
         // The file, the function's body and its parameters' group are
         // three; the rest are the body's parentheses, each after the most
@@ -1722,16 +1718,13 @@ mod tests {
             "//! Users.\n",
         );
         // The places the rules of one place find absent otherwise: the
-        // programs that write the journal on their standard error, the unit
-        // module's baseline and its page, and the unit writers' exceptions,
-        // each Rust file with the docs \u{a7}5d rules 5 and 13 ask of it.
+        // programs that write the journal on their standard error, and the
+        // unit module's baseline and its page, each Rust file with the docs
+        // \u{a7}5d rules 5 and 13 ask of it.
         for program in ["dyndns", "keyring", "login"] {
             tree.insert(format!("crates/atomos-{program}/src/say.rs"), "//! Say.\n");
         }
-        for (path, text) in crate::hardening::WRITTEN_AND_SAID
-            .iter()
-            .chain(&crate::hardening::EXCEPTIONS)
-        {
+        for (path, text) in &crate::hardening::WRITTEN_AND_SAID {
             if is_rust(path) {
                 let documented = text.replace("pub const", "/// A unit.\npub const");
                 tree.insert(*path, format!("//! A module.\n\n{documented}"));

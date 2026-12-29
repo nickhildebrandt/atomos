@@ -168,7 +168,7 @@ print("ATOMOS_FIXTURE_DIRTY=0")
 
 /// A list of the host's tools every machine has: `/dev/null`, declared as
 /// every list of `ci/` is (CONTRIBUTING §10, C-LISTS-1).
-const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
                      device\t/dev/null\t-\tall\tci/host-setup.sh\tthe tests' one need\n";
 
 /// The pin of a repository the contract stage passes: a concrete stable
@@ -270,7 +270,7 @@ impl Fixture {
             (
                 "ci/formats.tsv",
                 "# No format owned.\n# kind: data\n\
-                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
+                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n",
             ),
             // The table of test kinds, which the deps fixture adds its
             // crates' rows to (\u{a7}7 test kinds).
@@ -1175,7 +1175,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     fixture.conformant();
     fixture.write(
         "crates/atomos-xtask/src/lib.rs",
-        "pub fn f() -> &'static str {\n    \"StartTransientUnit\"\n}\n",
+        "pub fn f(byte: u8) -> String {\n    format!(\"{byte:02x}\")\n}\n",
     );
     // A module, where the modules' rules read.
     fixture.write(
@@ -1187,9 +1187,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
-        all.contains(
-            "crates/atomos-xtask/src/lib.rs:2:5: names the service manager's StartTransientUnit"
-        ),
+        all.contains("crates/atomos-xtask/src/lib.rs:2:13: writes bytes as hexadecimal by hand"),
         "{all}"
     );
     // The summary names what failed, as the rules said it (decision 0154).

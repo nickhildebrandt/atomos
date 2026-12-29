@@ -528,7 +528,7 @@ fn the_root_s_script_refuses_a_row_short_of_the_list_s_columns() {
             ci,
         )
     };
-    let header = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n";
+    let header = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n";
     let (status, said, ci) = run(&format!(
         "{header}package\tgit\t-\tall\tcrates/a/src/lib.rs\tthe tree\n\n\
          package\tsystemd\t-\ttests\twhy\n"
@@ -549,7 +549,7 @@ fn the_root_s_script_refuses_a_row_short_of_the_list_s_columns() {
     if !root {
         let (status, said, _) = run(&format!(
             "{header}package\tgit\t-\tall\tcrates/a/src/lib.rs\tthe tree\n\
-             package\tsystemd\t-\ttests\tcrates/a/src/lib.rs\twhy\towner: a\n"
+             package\tsystemd\t-\ttests\tcrates/a/src/lib.rs\towner: a\twhy\n"
         ));
         assert_eq!(status, Some(1), "{said}");
         assert!(

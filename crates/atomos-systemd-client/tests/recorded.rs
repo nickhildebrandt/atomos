@@ -319,6 +319,10 @@ fn a_process_s_unit_and_the_name_s_owner_are_sd_bus_s_calls_and_read() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the client's start of a transient unit, asked of a real manager and recorded (ci/owners.tsv)"
+)]
 fn a_transient_unit_s_start_its_job_s_end_and_its_main_process_s_end_are_read() {
     // The unit's program ends at once: its start job ends `done`, and of
     // its Service interface's changes the one that says its main process
