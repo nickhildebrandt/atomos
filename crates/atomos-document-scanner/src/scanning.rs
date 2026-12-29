@@ -20,12 +20,12 @@ use std::io::{self, BufWriter, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_desktop_kit::journal;
 use atomos_document_scanner_model::export::{self, Kind, Saving};
 use atomos_document_scanner_model::page::Page;
 use atomos_document_scanner_model::pixels::{Colour, Pixels, Undecodable};
 use atomos_document_scanner_model::scanner::{Capabilities, Request, Scanner};
 use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_WORKER_ENDED;
 use atomos_scanner_interface::service::{self, Scan, Scanned, Service, Stopper};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
@@ -285,7 +285,11 @@ pub fn joined<T>(worked: Result<T, Box<dyn Any + Send + 'static>>) -> Result<T, 
             .or_else(|| panic.downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "a panic without a message".to_owned());
         let panicked = Panicked { said };
-        journal::failed(Priority::Error, "a worker of the window ended", &panicked);
+        atomos_journal::say(
+            Priority::Error,
+            &DOCUMENT_SCANNER_WORKER_ENDED,
+            atomos_journal::failure("a worker of the window ended", &panicked),
+        );
         panicked
     })
 }

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::{journal, worker};
+use atomos_desktop_kit::worker;
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -32,6 +32,7 @@ use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash;
 use atomos_journal::Priority;
+use atomos_journal::message::files::FILES_TRASH_NOT_LISTED;
 use atomos_trash::Trash;
 
 use crate::item::Item;
@@ -682,10 +683,10 @@ fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
     // A disk whose trash cannot be listed is passed over, the rest shown,
     // the view said to be incomplete (R12.2), and why to the journal.
     for error in &contents.unlisted {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "a trash of another file system was not listed",
-            error,
+            &FILES_TRASH_NOT_LISTED,
+            atomos_journal::failure("a trash of another file system was not listed", error),
         );
     }
     let incomplete = !contents.unlisted.is_empty();
