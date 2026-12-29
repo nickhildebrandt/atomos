@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use atomos_error::said;
-use atomos_journal::message::time::{HYPERVISOR_CLOCK_AWAITED, HYPERVISOR_CLOCK_UNREAD};
+use atomos_journal::message::time::HYPERVISOR_CLOCK_AWAITED;
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::configuration::{SourceConfiguration, SourceId};
 use atomos_ntp::packet::NtpLeapIndicator;
@@ -58,9 +58,8 @@ impl Synchroniser {
                     } else {
                         "the clock is kept from its servers alone"
                     };
-                    journal.say(
-                        Priority::Warning,
-                        &HYPERVISOR_CLOCK_UNREAD,
+                    crate::journal::hypervisor_clock_unread(
+                        journal,
                         format_args!("the hypervisor's clock is not there, and {kept}: {reason}"),
                     );
                 }
@@ -85,9 +84,8 @@ impl Synchroniser {
             Err(error) => {
                 let reason = said(&error);
                 if guest.reason.as_deref() != Some(reason.as_str()) {
-                    journal.say(
-                        Priority::Warning,
-                        &HYPERVISOR_CLOCK_UNREAD,
+                    crate::journal::hypervisor_clock_unread(
+                        journal,
                         format_args!("the hypervisor's clock could not be read: {reason}"),
                     );
                 }

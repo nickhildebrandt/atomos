@@ -15,11 +15,10 @@ use std::process::ExitCode;
 
 use atomos_console_host::command_line::COMMAND_LINE;
 use atomos_console_host::inspect::Kernel;
+use atomos_console_host::journal;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
 use atomos_dbus::address::{self, Bus, SYSTEM_BUS};
-use atomos_journal::Priority;
-use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 
 fn main() -> ExitCode {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
@@ -29,11 +28,7 @@ fn main() -> ExitCode {
     let address = match address::of_the_process(Bus::Session) {
         Ok(address) => address,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &CONSOLE_HOST_ENDED,
-                atomos_error::said(&error),
-            );
+            journal::ended(atomos_error::said(&error));
             return ExitCode::FAILURE;
         }
     };
@@ -52,11 +47,7 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &CONSOLE_HOST_ENDED,
-                atomos_error::said(&error),
-            );
+            journal::ended(atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

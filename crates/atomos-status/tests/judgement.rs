@@ -360,6 +360,8 @@ static COMMANDING: Entry = Entry {
     title: "The tests' check that names a command",
     impact: None,
     check: Some(&COMMANDING_CHECK),
+    message_id: None,
+    logged: None,
 };
 
 /// [`COMMANDING`]'s check.

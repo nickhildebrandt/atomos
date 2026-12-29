@@ -97,6 +97,9 @@ adw = { workspace = true }
 # The one reader of command lines, whose tree of an app the kit's Program
 # names (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The one catalogue, whose entries are the messages the kit says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }

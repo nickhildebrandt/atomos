@@ -2,15 +2,16 @@
 
 //! The messages of atomos-reflect, the multicast DNS reflector.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The reflector could not start: the signals, its table or a socket.
-    REFLECTOR_NOT_STARTED = Message {
-        id: 0xb67c_1ef9_6d0e_4897_aaee_4203_edc4_1a03,
-        name: "reflector-not-started",
-        subject: "The reflector could not start",
+    REFLECTOR_NOT_STARTED = {
+        id: "reflector-not-started",
+        message_id: 0xb67c_1ef9_6d0e_4897_aaee_4203_edc4_1a03,
+        kind: Operational,
+        category: Reliability,
+        title: "The reflector could not start",
         explanation: "The reflector of multicast DNS or SSDP could not start, and ended with \
                       status 1, for the reason the entry gives: the signals it ends by could \
                       not be waited for, its table -- which the build writes from the \
@@ -25,10 +26,12 @@ messages! {
     };
 
     /// A network's card is not there: nothing is reflected to or from it.
-    REFLECTOR_CARD_ABSENT = Message {
-        id: 0x14ba_1159_9bec_4b6e_8110_8b0e_52d4_40af,
-        name: "reflector-card-absent",
-        subject: "A network the reflector serves has no card",
+    REFLECTOR_CARD_ABSENT = {
+        id: "reflector-card-absent",
+        message_id: 0x14ba_1159_9bec_4b6e_8110_8b0e_52d4_40af,
+        kind: Operational,
+        category: Reliability,
+        title: "A network the reflector serves has no card",
         explanation: "The table names the network ATOMOS_REFLECT_NETWORK, and its card was \
                       not there as the reflector started: nothing is reflected to or from \
                       that network until the card appears, which starts the reflector \
@@ -40,10 +43,12 @@ messages! {
     };
 
     /// What one pair of networks reflects, said as the reflector starts.
-    REFLECTION_IN_FORCE = Message {
-        id: 0xdd65_1a51_f47b_43ff_8562_396a_482d_2e2f,
-        name: "reflection-in-force",
-        subject: "What the reflector passes from one network into another",
+    REFLECTION_IN_FORCE = {
+        id: "reflection-in-force",
+        message_id: 0xdd65_1a51_f47b_43ff_8562_396a_482d_2e2f,
+        kind: Operational,
+        category: Security,
+        title: "What the reflector passes from one network into another",
         explanation: "As it starts, the reflector says each pair of its table: what \
                       ATOMOS_REFLECT_PROTOCOL announces on the network ATOMOS_REFLECT_FROM is \
                       re-sent into ATOMOS_REFLECT_INTO, record by record, as far as the \
@@ -56,10 +61,12 @@ messages! {
     };
 
     /// The reflector's loop failed: it ends.
-    REFLECTOR_LOOP_FAILED = Message {
-        id: 0x6d29_3334_75db_4b40_b4f6_526f_9e09_eead,
-        name: "reflector-loop-failed",
-        subject: "The reflector's loop failed",
+    REFLECTOR_LOOP_FAILED = {
+        id: "reflector-loop-failed",
+        message_id: 0x6d29_3334_75db_4b40_b4f6_526f_9e09_eead,
+        kind: Operational,
+        category: Reliability,
+        title: "The reflector's loop failed",
         explanation: "The loop the reflector waits on its sockets, its timer and its signals \
                       in failed, for the reason the entry gives, and the reflector ended \
                       with status 1; systemd starts it again.",
@@ -71,10 +78,12 @@ messages! {
 
     /// A card appeared, vanished or was numbered anew: the reflector starts
     /// again.
-    REFLECTOR_CARDS_CHANGED = Message {
-        id: 0x96fe_7a4f_bd5f_4b28_beda_748d_711a_1bd9,
-        name: "reflector-cards-changed",
-        subject: "A network's card changed, and the reflector starts again",
+    REFLECTOR_CARDS_CHANGED = {
+        id: "reflector-cards-changed",
+        message_id: 0x96fe_7a4f_bd5f_4b28_beda_748d_711a_1bd9,
+        kind: Information,
+        category: Build,
+        title: "A network's card changed, and the reflector starts again",
         explanation: "The card of the network ATOMOS_REFLECT_NETWORK appeared, vanished or \
                       was numbered anew since the reflector started, so the sockets bound to \
                       the cards are no longer the machine's. The reflector ends with status \
@@ -85,10 +94,12 @@ messages! {
     };
 
     /// What the reflector counted since it last said.
-    REFLECTOR_COUNTS = Message {
-        id: 0x38c5_46a2_13d9_4778_bbce_eb43_f233_7d18,
-        name: "reflector-counts",
-        subject: "What the reflector heard and sent",
+    REFLECTOR_COUNTS = {
+        id: "reflector-counts",
+        message_id: 0x38c5_46a2_13d9_4778_bbce_eb43_f233_7d18,
+        kind: Operational,
+        category: Build,
+        title: "What the reflector heard and sent",
         explanation: "Once a minute where anything was counted, and as it ends, the \
                       reflector says what it did since it last said: datagrams heard \
                       (ATOMOS_REFLECT_HEARD), sent (ATOMOS_REFLECT_SENT) and not sent \

@@ -39,7 +39,6 @@ use std::fmt::Display;
 
 use atomos_journal::Priority;
 use atomos_journal::foreign::Coded;
-use atomos_journal::message::Message;
 
 /// `error` and every cause under it, as one line for the journal:
 /// `atomos_journal::foreign::said`, which says each error of GLib's by its
@@ -60,7 +59,7 @@ pub fn said(error: &(dyn Error + 'static)) -> String {
 pub fn failed_if<T, E: Error + 'static>(
     outcome: &Result<T, E>,
     priority: Priority,
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     what: impl Display,
 ) {
     if let Err(error) = outcome {

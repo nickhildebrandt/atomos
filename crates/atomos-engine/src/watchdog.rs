@@ -623,16 +623,19 @@ impl Watch<'_> {
             spent,
             threads,
         };
-        atomos_journal::event!(
-            Error,
-            &atomos_journal::message::build::STAGE_OVERRAN,
-            "{overran}"
+        // The overrun, then each of the build's threads as it stood: one
+        // message, said at one place (C-WARNINGS-2).
+        let lines = std::iter::once(overran.to_string()).chain(
+            overran
+                .threads
+                .iter()
+                .map(|thread| format!("as it overran, the build's {thread}")),
         );
-        for thread in &overran.threads {
+        for line in lines {
             atomos_journal::event!(
                 Error,
                 &atomos_journal::message::build::STAGE_OVERRAN,
-                "as it overran, the build's {thread}"
+                "{line}"
             );
         }
         self.state().overran = Some(overran.clone());

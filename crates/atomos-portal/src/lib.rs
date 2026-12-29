@@ -44,6 +44,8 @@
 //! the person's `atomos-portal.service` in `session.slice`, the unit the
 //! compositor's privileged interfaces (roadmap M22.10) let ask for a
 //! picture of the screen.
+//! What it says that more than one place says, it says through
+//! [`journal`].
 //!
 //! Its command line's tree, by which `main` reads its words, is
 //! [`command_line`].
@@ -57,6 +59,7 @@ pub mod dconf;
 pub mod gvariant;
 pub mod gvdb;
 pub mod handle;
+pub mod journal;
 pub mod request;
 pub mod schemas;
 pub mod service;

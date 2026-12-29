@@ -17,10 +17,9 @@ use std::process::ExitCode;
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::command_line::COMMAND_LINE;
+use atomos_forecasts::journal;
 use atomos_forecasts::program::{SERVING, run};
 use atomos_forecasts::service::Journal;
-use atomos_journal::Priority;
-use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 use atomos_revocation::machine::Machine;
 
 fn main() -> ExitCode {
@@ -42,9 +41,8 @@ fn main() -> ExitCode {
     let listener = match inherited {
         Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
         Err(error) => {
-            journal.lock().say(
-                Priority::Error,
-                &FORECASTS_SERVICE_NOT_STARTED,
+            journal::not_started(
+                &journal,
                 format_args!(
                     "what systemd handed it could not be taken: {}",
                     atomos_error::said(&error)
@@ -61,11 +59,7 @@ fn main() -> ExitCode {
     let machine = match Machine::open() {
         Ok(machine) => machine,
         Err(unopened) => {
-            journal.lock().say(
-                Priority::Error,
-                &FORECASTS_SERVICE_NOT_STARTED,
-                atomos_error::said(&unopened),
-            );
+            journal::not_started(&journal, atomos_error::said(&unopened));
             return ExitCode::from(1);
         }
     };

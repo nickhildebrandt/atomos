@@ -4,16 +4,17 @@
 //! table and the SYN proxy's thresholds for the machine's memory at every
 //! start.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The connection table could not be sized for the machine's memory:
     /// the machine keeps the least table the build wrote.
-    CONNECTION_TABLE_LEAST = Message {
-        id: 0x4d80_b3bc_cb45_4b35_94c3_d2dd_94ea_f087,
-        name: "connection-table-least",
-        subject: "The connection table keeps its least size",
+    CONNECTION_TABLE_LEAST = {
+        id: "connection-table-least",
+        message_id: 0x4d80_b3bc_cb45_4b35_94c3_d2dd_94ea_f087,
+        kind: Operational,
+        category: Reliability,
+        title: "The connection table keeps its least size",
         explanation: "At every start, before the kernel's settings are \
                       applied and the firewall's ruleset is loaded, the \
                       connection table and the SYN proxy's thresholds are \

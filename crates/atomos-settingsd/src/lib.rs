@@ -33,6 +33,7 @@ pub mod command_line;
 pub mod idle;
 pub mod idling;
 pub mod interface;
+mod journal;
 pub mod logind;
 pub mod notices;
 pub mod power;
