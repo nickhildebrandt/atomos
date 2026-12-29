@@ -143,11 +143,7 @@ impl std::fmt::Display for Line {
 #[must_use]
 pub fn head(message: &str) -> &str {
     let end = message.find([':', '\n']).unwrap_or(message.len());
-    let mut end = end.min(LONGEST_HEAD);
-    while !message.is_char_boundary(end) {
-        end -= 1;
-    }
-    &message[..end]
+    &message[..message.floor_char_boundary(end.min(LONGEST_HEAD))]
 }
 
 /// A line's entries in the interval that runs.

@@ -3,21 +3,15 @@
 //! The people who may log in at the machine's screen: the image's own
 //! accounts of persons, as `/etc/passwd` holds them -- every account in
 //! Debian's range for persons (`UID_MIN` 1000 to `UID_MAX` 59999, as
-//! `/etc/login.defs` sets them), with a name a person's account can have
-//! (Debian's `NAME_REGEX`) and a shell to log in with. Service accounts
-//! (below 1000, or `nobody`'s 65534) and accounts without a login shell
-//! are never listed and never authenticated.
+//! `/etc/login.defs` sets them: `atomos_accounts::person::Rule::Debian`),
+//! with a name a person's account can have (Debian's `NAME_REGEX`:
+//! `atomos_accounts::name::Rule::Person`) and a shell to log in with.
+//! Service accounts (below 1000, or `nobody`'s 65534) and accounts without
+//! a login shell are never listed and never authenticated.
 
-use atomos_accounts::passwd;
-use atomos_password_policy::throttle::is_account_name;
+use atomos_accounts::{name, passwd, person};
 
 use crate::protocol::Person;
-
-/// The first id of a person's account (`UID_MIN`).
-pub const FIRST: u32 = 1000;
-
-/// The last id of a person's account (`UID_MAX`).
-pub const LAST: u32 = 59_999;
 
 /// The shells that refuse a login.
 const REFUSING: [&str; 4] = [
@@ -56,11 +50,12 @@ pub fn read(passwd: &str) -> Vec<Account> {
 /// name and a shell that lets it log in.
 fn account(line: &str) -> Option<Account> {
     let entry = passwd::read(line).ok()?;
-    let person = (FIRST..=LAST).contains(&entry.uid)
-        && is_account_name(entry.name)
+    // Debian's rules of a person's account, its id's and its name's.
+    let a_person_s = person::Rule::Debian.counts(entry.uid)
+        && name::Rule::Person.admits(entry.name)
         && !entry.shell.is_empty()
         && !REFUSING.contains(&entry.shell);
-    person.then(|| Account {
+    a_person_s.then(|| Account {
         person: Person {
             account: entry.name.to_owned(),
             name: entry.full_name().unwrap_or(entry.name).to_owned(),
@@ -71,7 +66,9 @@ fn account(line: &str) -> Option<Account> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Account, is_account_name, read};
+    use atomos_accounts::{name, person};
+
+    use super::{Account, read};
     use crate::protocol::Person;
 
     fn account(account: &str, name: &str, uid: u32) -> Account {
@@ -103,6 +100,29 @@ mod tests {
                 account("alice", "alice", 1000),
                 account("bob", "bob", 1002),
                 account("zoe", "Zoe Example", 1001),
+            ]
+        );
+    }
+
+    /// Debian's rules for a person, asked at the call: `_apt`'s name is a
+    /// system account's, `nobody`'s id 65534 lies above the persons' range,
+    /// and a name of 32 bytes is a person's, one of 33 none.
+    #[test]
+    fn apt_and_nobody_are_no_persons_and_a_32_byte_name_is_one() {
+        let longest = "a".repeat(32);
+        let passwd = format!(
+            "_apt:x:1000:1000::/home/apt:/bin/bash\n\
+             nobody:x:65534:65534::/home/nobody:/bin/bash\n\
+             {longest}:x:1001:1001::/home/l:/bin/bash\n\
+             a{longest}:x:1002:1002::/home/m:/bin/bash\n\
+             last:x:59999:59999::/home/last:/bin/bash\n\
+             past:x:60000:60000::/home/past:/bin/bash\n"
+        );
+        assert_eq!(
+            read(&passwd),
+            [
+                account(&longest, &longest, 1001),
+                account("last", "last", 59_999)
             ]
         );
     }
@@ -144,8 +164,8 @@ mod tests {
         #[test]
         fn any_line_is_read_as_a_person_or_not(line in "[a-z0-9:,/ \u{a0}\u{3000}-]{0,60}") {
             for read in read(&line) {
-                proptest::prop_assert!(is_account_name(&read.person.account));
-                proptest::prop_assert!((super::FIRST..=super::LAST).contains(&read.uid));
+                proptest::prop_assert!(name::Rule::Person.admits(&read.person.account));
+                proptest::prop_assert!(person::Rule::Debian.counts(read.uid));
                 proptest::prop_assert!(read.person.name.chars().any(|c| !c.is_whitespace()));
             }
         }

@@ -290,10 +290,7 @@ impl Answer {
             }
             Self::Refused(why) => {
                 record.push(1);
-                let mut end = why.len().min(LARGEST_FIELD);
-                while !why.is_char_boundary(end) {
-                    end -= 1;
-                }
+                let end = why.floor_char_boundary(LARGEST_FIELD);
                 field(&mut record, &why.as_bytes()[..end], LARGEST_FIELD)?;
             }
         }
@@ -568,6 +565,26 @@ mod tests {
             };
             let record = answer.encoded().expect("encoded");
             prop_assert_eq!(Answer::read(&record, operation), Ok(answer));
+        }
+
+        /// Verifies: REQ-TPM-7. Technique: property, boundary. Oracle: invariant.
+        /// A reason about as long as its field, ending in any characters,
+        /// is carried as the longest beginning of it that is whole
+        /// characters within the field.
+        #[test]
+        fn a_reason_keeps_the_longest_whole_characters_its_field_holds(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let why = format!("{}{tail}", "w".repeat(super::LARGEST_FIELD - short));
+            let record = Answer::Refused(why.clone()).encoded().expect("encoded");
+            let Ok(Answer::Refused(kept)) = Answer::read(&record, Operation::SignBootStart) else {
+                panic!("a refusal");
+            };
+            prop_assert!(why.starts_with(&kept));
+            prop_assert!(kept.len() <= super::LARGEST_FIELD);
+            let next = why[kept.len()..].chars().next();
+            prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > super::LARGEST_FIELD));
         }
 
         /// Verifies: REQ-TPM-7. Technique: property. Oracle: invariant.

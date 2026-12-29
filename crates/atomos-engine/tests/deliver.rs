@@ -36,9 +36,7 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
             .to_vec(),
     )
     .expect("text");
-    let root = cmdline
-        .split(' ')
-        .find_map(|word| word.strip_prefix("roothash="))
+    let root = atomos_image_names::parameter(&cmdline, atomos_image_names::ROOT_HASH)
         .expect("a root hash");
     assert_eq!(root, expected.root_hash(), "{cmdline}");
     assert!(cmdline.contains(&expected.cmdline()), "{cmdline}");

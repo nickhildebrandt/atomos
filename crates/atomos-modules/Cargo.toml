@@ -320,6 +320,10 @@ atomos-json = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
+# The memory of the layers atomos-init lays over the module's slices, which
+# the claims' own arithmetic and systemd's reading of them are held to
+# (decision 0152).
+atomos-layer-memory = { workspace = true }
 # Where a link's engine's socket is and the limits the engine sets itself,
 # which the engines' units name by constants of their own, held here to
 # the program's (roadmap M21.6).

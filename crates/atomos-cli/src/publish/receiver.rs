@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Error};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Pin, Pinned, Stream, Uninterrupted};
+use atomos_terminal_text::Foreign;
 use atomos_update::push::{self, Conversation, Files, Verdict};
 use atomos_vault::administrator::PrivateKey;
 
@@ -178,11 +179,16 @@ impl Link for Receiver<'_> {
         anyhow::ensure!(!said.is_empty(), "{} said no report", self.machine);
         // A machine that carries another's publication refuses this one at
         // once, in the one line a refusal is said in (decision 0098,
-        // amended 2026-12-26): said as it is, never read as a report.
+        // amended 2026-12-26): its words shown as every text of another is
+        // (§6b), never read as a report.
         if let Some(Verdict::Refused { said }) =
             std::str::from_utf8(&said).ok().and_then(Verdict::read)
         {
-            anyhow::bail!("{} refused {principal}: {said}", self.machine);
+            anyhow::bail!(
+                "{} refused {principal}: {}",
+                self.machine,
+                Foreign::new(said.as_bytes()).quoted()
+            );
         }
         Ok(said)
     }
@@ -334,8 +340,8 @@ mod tests {
         assert_eq!(
             refused.map_err(|error| error.to_string()),
             Err(
-                "gw refused report:gw: a publication ada began is under way on gw, which takes \
-                 one at a time: ask again once it has ended"
+                "gw refused report:gw: \"a publication ada began is under way on gw, which takes \
+                 one at a time: ask again once it has ended\""
                     .to_owned()
             )
         );
@@ -352,7 +358,7 @@ mod tests {
     fn a_push_is_answered_until_the_verdict_and_a_line_of_nothing_asked_is_said() {
         let key = PrivateKey::generate().expect("a key");
         let (port, pin) = machine(&key, |mut tls| {
-            tls.write_all(b"refused on trial\n").expect("said");
+            tls.write_all(b"refused \"on trial\"\n").expect("said");
             let _ = tls.flush();
             tls.close();
         });

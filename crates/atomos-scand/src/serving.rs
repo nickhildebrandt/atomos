@@ -436,13 +436,7 @@ pub fn converse<D: Discovery>(
         connection: Connection::new(stream, LIMIT, Descriptors::Refused),
         patience: service.patience(),
     };
-    let info = Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-scand".to_owned(),
-        version: atomos_version::Identity::of("atomos-scand").to_string(),
-        url: atomos_namespace::website!().to_owned(),
-        interfaces: vec![interface::DEFINITION],
-    };
+    let info = Info::of("atomos-scand", &[interface::DEFINITION]);
     loop {
         let Some(received) = conversation.connection.received()? else {
             match conversation.connection.fill()? {

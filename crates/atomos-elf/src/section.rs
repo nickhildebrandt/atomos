@@ -13,7 +13,10 @@
 //! writes and `modinfo(8)` reads, LLVM's coverage counters, which make a
 //! program one built for measuring, and what a linker reads of a shared
 //! library through them -- each section's alignment and where its dynamic
-//! tables lie ([`crate::interface()`]).
+//! tables lie ([`crate::interface()`]) -- and every section of a
+//! relocatable object for another machine, which a loader of its own
+//! reads whole: the XDP ingress program's BPF object
+//! ([`crate::relocatable`]).
 
 use super::Error;
 use super::dynamic::{slice, u16_at, u32_at, u64_at};
@@ -22,31 +25,55 @@ use super::dynamic::{slice, u16_at, u32_at, u64_at};
 /// first section's header holds it instead.
 const SHN_XINDEX: u32 = 0xffff;
 
+/// The type of the first section header, which stands for no section
+/// (`SHT_NULL`): its other fields say nothing of bytes in the file -- the
+/// first one's size and link count the others where the file header
+/// cannot.
+const SHT_NULL: u32 = 0;
+
 /// A section's type that holds no bytes in the file (`SHT_NOBITS`), as
 /// `.bss` does.
 pub(super) const SHT_NOBITS: u32 = 8;
 
-/// One section, as its header says it: its name, out of the table of
-/// names, its type, and where in the file its bytes lie and how many.
-pub(super) struct Section<'a> {
-    pub(super) name: &'a [u8],
-    pub(super) kind: u32,
-    pub(super) offset: u64,
-    pub(super) size: u64,
+/// One section, as its header says it (the System V gABI, "Sections"):
+/// its name, out of the table of names, its type, its flags, the two
+/// fields another section is named by, and its bytes in the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Section<'a> {
+    /// Its name (`sh_name`), up to its NUL, as the table of names holds
+    /// it: bytes, as the gABI names a section by.
+    pub name: &'a [u8],
+    /// Its type (`sh_type`): `SHT_PROGBITS`, `SHT_SYMTAB` and the rest.
+    pub kind: u32,
+    /// Its flags (`sh_flags`): `SHF_WRITE`, `SHF_ALLOC`, `SHF_EXECINSTR`
+    /// and the rest.
+    pub flags: u64,
+    /// The section it is linked to (`sh_link`), as its type reads it: of
+    /// a symbol table, the table of its symbols' names.
+    pub link: u32,
+    /// What its type says more (`sh_info`): of relocations, the section
+    /// they change.
+    pub info: u32,
+    /// Its bytes in the file: empty for a section that holds none there
+    /// (`SHT_NULL`, `SHT_NOBITS`); `None` where its header places them
+    /// past the file.
+    pub bytes: Option<&'a [u8]>,
 }
 
 /// A section header: its name, as an offset into the table of names, its
-/// type, its address, where in the file the section lies and how long it
-/// is, the field another section is named by, and its alignment
-/// (`sh_addralign`).
+/// type, its flags, its address, where in the file the section lies and
+/// how long it is, the two fields another section is named by, and its
+/// alignment (`sh_addralign`).
 #[derive(Clone, Copy)]
 pub(super) struct Header {
     name: u32,
     pub(super) kind: u32,
+    flags: u64,
     pub(super) address: u64,
     pub(super) offset: u64,
     pub(super) size: u64,
     pub(super) link: u32,
+    info: u32,
     pub(super) alignment: u64,
 }
 
@@ -89,7 +116,11 @@ pub(super) fn headers(binary: &[u8]) -> Result<Option<(Vec<Header>, u32)>, Error
 /// Every section of `binary`, an ELF64 file whose file header is whole, in
 /// the order of their headers: none for a file that has no section
 /// headers, as a stripped-down one may not, and none for sections without
-/// a table of their names (`SHN_UNDEF`), which name nothing.
+/// a table of their names (`SHN_UNDEF`), which name nothing. A name ends
+/// at the first NUL of the table at or after its start, or at the table's
+/// end: each end is found among the table's NULs, counted once, so that
+/// however many names point into one long string the reading stays
+/// linear in the file.
 ///
 /// # Errors
 ///
@@ -109,6 +140,11 @@ pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
         .and_then(|index| headers.get(index))
         .and_then(|header| slice(binary, header.offset, header.size))
         .ok_or(Error::SectionNamesOutside)?;
+    let ends: Vec<usize> = names
+        .iter()
+        .enumerate()
+        .filter_map(|(at, byte)| (*byte == 0).then_some(at))
+        .collect();
     headers
         .iter()
         .map(|header| {
@@ -116,14 +152,24 @@ pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
                 .ok()
                 .filter(|start| *start < names.len())
                 .ok_or(Error::SectionNamesOutside)?;
+            let end = ends
+                .get(ends.partition_point(|end| *end < start))
+                .copied()
+                .unwrap_or(names.len());
+            // None of the file's bytes, at its start: a slice of the
+            // file still, as every section's bytes are.
+            let bytes = if header.kind == SHT_NULL || header.kind == SHT_NOBITS {
+                binary.get(..0)
+            } else {
+                slice(binary, header.offset, header.size)
+            };
             Ok(Section {
-                name: names[start..]
-                    .split(|byte| *byte == 0)
-                    .next()
-                    .unwrap_or_default(),
+                name: &names[start..end],
                 kind: header.kind,
-                offset: header.offset,
-                size: header.size,
+                flags: header.flags,
+                link: header.link,
+                info: header.info,
+                bytes,
             })
         })
         .collect()
@@ -148,10 +194,12 @@ fn header(binary: &[u8], offset: u64, size: u64, index: u64) -> Result<Header, E
     Ok(Header {
         name: u32_at(header, 0).ok_or(outside)?,
         kind: u32_at(header, 4).ok_or(outside)?,
+        flags: u64_at(header, 8).ok_or(outside)?,
         address: u64_at(header, 16).ok_or(outside)?,
         offset: u64_at(header, 24).ok_or(outside)?,
         size: u64_at(header, 32).ok_or(outside)?,
         link: u32_at(header, 40).ok_or(outside)?,
+        info: u32_at(header, 44).ok_or(outside)?,
         alignment: u64_at(header, 48).ok_or(outside)?,
     })
 }
@@ -160,7 +208,10 @@ fn header(binary: &[u8], offset: u64, size: u64, index: u64) -> Result<Header, E
 mod tests {
     use atomos_testkit::elf::{Builder, SHT_NOBITS, SHT_PROGBITS as PROGBITS};
 
-    use crate::{Error, section};
+    use crate::{Error, MAGIC, Section, is_elf, relocatable, section};
+
+    /// A section's name, kind, flags, link, information and bytes.
+    type Fields<'a> = (&'a [u8], u32, u64, u32, u32, Option<&'a [u8]>);
 
     /// A relocatable object holding `sections`, each a name, a type and its
     /// bytes, as the one writer of a test's ELF files lays them.
@@ -300,6 +351,196 @@ mod tests {
         }
         for length in 0..module.len() {
             let _ = section(&module[..length], b".modinfo");
+        }
+    }
+
+    /// `EM_BPF`, the machine of the XDP ingress program's object.
+    const BPF: u16 = 247;
+
+    /// A relocatable object holding `sections` for BPF, of ELF's version
+    /// 1 in its identification and its header, as clang writes one.
+    fn bpf(sections: &[(&str, u32, &[u8])]) -> Vec<u8> {
+        let built = object(sections);
+        let versioned = with(&with(&built, 6, &[1]), 0x14, &1u32.to_le_bytes());
+        with(&versioned, 0x12, &BPF.to_le_bytes())
+    }
+
+    /// Verifies: REQ-IMAGE-325, REQ-FIREWALL-153. Technique: partition.
+    /// Oracle: specification (the gABI's section header).
+    /// A relocatable object for the machine asked for is read whole: every
+    /// section in the order of its header -- the first, empty one too --
+    /// with its name, type, flags, link and info, and its bytes, none for a
+    /// section of `SHT_NOBITS` or `SHT_NULL`.
+    #[test]
+    fn a_relocatable_object_s_sections_are_read_whole_with_their_fields_and_bytes() {
+        let plain = bpf(&[
+            (".text", PROGBITS, b"\x95\0\0\0\0\0\0\0"),
+            (".bss", SHT_NOBITS, b"0123"),
+        ]);
+        let text = headers(&plain) + 64;
+        // `.text` executable and allocated, linked to the third section,
+        // saying the second.
+        let fielded = with(
+            &with(
+                &with(&plain, text + 8, &6u64.to_le_bytes()),
+                text + 40,
+                &3u32.to_le_bytes(),
+            ),
+            text + 44,
+            &2u32.to_le_bytes(),
+        );
+        let sections = relocatable(&fielded, BPF).expect("an object");
+        let fields: Vec<Fields<'_>> = sections
+            .iter()
+            .map(|each| {
+                (
+                    each.name, each.kind, each.flags, each.link, each.info, each.bytes,
+                )
+            })
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                (&b""[..], 0, 0, 0, 0, Some(&b""[..])),
+                (
+                    &b".text"[..],
+                    PROGBITS,
+                    6,
+                    3,
+                    2,
+                    Some(&b"\x95\0\0\0\0\0\0\0"[..])
+                ),
+                (&b".bss"[..], SHT_NOBITS, 0, 0, 0, Some(&b""[..])),
+                (
+                    &b".shstrtab"[..],
+                    3,
+                    0,
+                    0,
+                    0,
+                    Some(&b"\0.text\0.bss\0.shstrtab\0"[..])
+                ),
+            ]
+        );
+        assert_eq!(
+            sections[1],
+            Section {
+                name: &b".text"[..],
+                kind: PROGBITS,
+                flags: 6,
+                link: 3,
+                info: 2,
+                bytes: Some(&b"\x95\0\0\0\0\0\0\0"[..]),
+            }
+        );
+        // No section headers, as a stripped-down object: no section.
+        assert_eq!(
+            relocatable(&with(&plain, 0x28, &[0; 8]), BPF),
+            Ok(Vec::new())
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-325, REQ-FIREWALL-153. Technique: boundary.
+    /// Oracle: specification (the gABI's identification and file header).
+    /// What is no ELF64 little-endian relocatable object of ELF's version 1
+    /// for the machine asked for, and an object whose sections cannot be
+    /// read, are refused, each for what it is; every truncation is an
+    /// answer, never a panic.
+    #[test]
+    fn what_is_no_relocatable_object_for_the_machine_is_refused_for_what_it_is() {
+        let object = bpf(&[(".text", PROGBITS, b"\x95\0\0\0\0\0\0\0")]);
+        let first = headers(&object) + 64;
+        for (binary, why) in [
+            (object[..3].to_vec(), Error::Short),
+            (with(&object, 0, b"\x7fELG"), Error::NotElf),
+            (object[..0x3f].to_vec(), Error::HeaderCut),
+            (with(&object, 4, &[1]), Error::Not64Bit),
+            (with(&object, 5, &[2]), Error::BigEndian),
+            (with(&object, 0x10, &[2, 0]), Error::NotRelocatable),
+            (with(&object, 0x10, &[3, 0]), Error::NotRelocatable),
+            (with(&object, 6, &[0]), Error::NotCurrentVersion),
+            (
+                with(&object, 0x14, &2u32.to_le_bytes()),
+                Error::NotCurrentVersion,
+            ),
+            (
+                with(&object, 0x12, &62u16.to_le_bytes()),
+                Error::OtherMachine,
+            ),
+            (with(&object, 0x3a, &[32, 0]), Error::SectionHeaderSize),
+            (with(&object, 0x28, &[0xff; 8]), Error::SectionsOutside),
+            (with(&object, 0x3e, &[7, 0]), Error::SectionNamesOutside),
+            (
+                with(&object, first + 0x20, &[0xff; 8]),
+                Error::SectionOutside,
+            ),
+        ] {
+            assert_eq!(relocatable(&binary, BPF), Err(why), "{why}");
+        }
+        // The object for x86-64 the writer makes, asked as one for BPF.
+        let x86 = with(&object, 0x12, &62u16.to_le_bytes());
+        assert_eq!(relocatable(&x86, 62).map(|sections| sections.len()), Ok(3));
+        for length in 0..object.len() {
+            let _ = relocatable(&object[..length], BPF);
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-325. Technique: boundary. Oracle: specification.
+    /// A name is its table's bytes from its start to the next NUL, or to the
+    /// table's end where none follows: the last name's NUL made another
+    /// byte, that name runs to the end of the table.
+    #[test]
+    fn a_name_without_its_nul_runs_to_the_end_of_its_table() {
+        let module = object(&[(".modinfo", PROGBITS, b"name=a\0")]);
+        // The table of names is the last section: its bytes' last is the
+        // NUL after `.shstrtab`.
+        let table = headers(&module) + 2 * 64;
+        let at = |field: usize| {
+            usize::try_from(u64::from_le_bytes(
+                module[table + field..table + field + 8]
+                    .try_into()
+                    .expect("eight bytes"),
+            ))
+            .expect("a place")
+        };
+        let last = at(0x18) + at(0x20) - 1;
+        assert_eq!(module[last], 0);
+        let unended = with(&module, last, b"x");
+        assert_eq!(
+            section(&unended, b".shstrtabx"),
+            Ok(Some(&b"\0.modinfo\0.shstrtabx"[..]))
+        );
+        assert_eq!(section(&unended, b".modinfo"), Ok(Some(&b"name=a\0"[..])));
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification
+    /// (the gABI's `ELFMAG`).
+    /// Bytes begin as an ELF file by `\x7fELF` alone, whatever follows: a
+    /// program, a relocatable object, BPF's object and the magic alone do;
+    /// a script, a static library, a Windows program, three bytes of the
+    /// four and nothing do not -- the files the build's readers sort by
+    /// their first bytes.
+    #[test]
+    fn bytes_begin_as_an_elf_file_by_its_magic_alone() {
+        assert_eq!(&MAGIC, b"\x7fELF");
+        let mut program = Builder::new();
+        program.file_type(2).statically_linked();
+        for elf in [
+            program.bytes(),
+            object(&[(".modinfo", PROGBITS, b"name=a\0")]),
+            bpf(&[]),
+            MAGIC.to_vec(),
+        ] {
+            assert!(is_elf(&elf));
+        }
+        for other in [
+            &b"#!/bin/sh\n"[..],
+            b"!<arch>\n",
+            b"MZ\x90\0",
+            b"\x7fEL",
+            b"\x7felf",
+            b"",
+        ] {
+            assert!(!is_elf(other), "{other:?}");
         }
     }
 }

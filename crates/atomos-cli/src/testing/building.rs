@@ -36,7 +36,7 @@ pub(super) struct Prober {
     /// The system its build wrote beside its UKI, for slot A of the disk it
     /// is started from: laid out around its test image as a virtual
     /// machine's disk is (decision 0141).
-    pub(super) system: crate::slot::Slot,
+    pub(super) system: atomos_image::disk::OwnedSystem,
     /// The UKI of the image made from it for a test, signed with the run's
     /// key its firmware trusts: what its disk is started with in place of
     /// the one it ships.
@@ -274,7 +274,11 @@ fn another_prober(lock: &Path, inputs: &BuiltFrom) -> Result<(), Error> {
 /// `fitted` signed by a key of the run's own, on firmware that enrolls that
 /// key's certificate beside the db certificate of its own `keys` -- as any
 /// machine whose keys are named is tested (`super::enrolling`).
-fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Result<Prober, Error> {
+fn under_its_own(
+    system: atomos_image::disk::OwnedSystem,
+    fitted: &[u8],
+    keys: &Path,
+) -> Result<Prober, Error> {
     let enrolled = super::enrolling::enrolled(Some(keys), "the prober")?;
     Ok(Prober {
         system,
@@ -1590,14 +1594,13 @@ pub(super) mod tests {
     }
 
     /// The prober's system, as its build wrote it beside its UKI in `at`.
-    fn a_prober_s_system(at: &Path) -> crate::slot::Slot {
+    fn a_prober_s_system(at: &Path) -> atomos_image::disk::OwnedSystem {
         let root = vec![7; atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&root, [1; 32]).expect("held");
         std::fs::write(at.join("prober.root.raw"), &root).expect("written");
         std::fs::write(at.join("prober.root-verity.raw"), &written.partition).expect("written");
         crate::slot::tests::booted_beside(at, "prober", (b"MZ uki", &written.verity));
-        crate::slot::Slot::beside(&at.join("prober.efi"), &written.verity.cmdline())
-            .expect("its system")
+        crate::slot::beside(&at.join("prober.efi"), &written.verity.cmdline()).expect("its system")
     }
 
     /// A prober built in `at`: [`a_prober_s_system`], started from a test image
@@ -1625,7 +1628,7 @@ pub(super) mod tests {
         let image = crate::testing::enrolling::tests::an_image();
         let system = || a_prober_s_system(temporary.path());
         let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
-        assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
+        assert_eq!(prober.system.loader, b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
         let (_, certificate) = crate::material::secure_boot(&keys, String::new).expect("a db key");
         let own = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())

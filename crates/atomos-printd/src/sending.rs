@@ -19,6 +19,7 @@ use std::fs::File;
 use std::sync::Arc;
 use std::time::Instant;
 
+use atomos_http_agent::Unread;
 use atomos_ipp::client;
 use atomos_ipp::job::State as Remote;
 use atomos_ipp::status::Status;
@@ -198,7 +199,8 @@ fn failed(error: &client::Error) -> Failed {
         {
             Failed::Wait(Wait::Busy, why)
         }
-        client::Error::Unreachable(_) | client::Error::Truncated => {
+        client::Error::Unreachable(_)
+        | client::Error::Unread(Unread::Late { .. } | Unread::CutShort | Unread::Broken(_)) => {
             match printers::refused(error) {
                 Standing::KeyChanged { .. } => {
                     Failed::Abort(printers::refused(error).hindrance().unwrap_or(why))

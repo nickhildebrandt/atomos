@@ -847,7 +847,8 @@ fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
 /// it says what the kernel never writes there -- never what it says, so
 /// that nothing read beside the fact, a serial among it, is in its reason.
 fn fact<T>(path: &Path, reader: impl Fn(&str) -> Option<T>) -> Result<T, Box<str>> {
-    let said = crate::inventory::text(path).map_err(|unread| recordable(&unread.said()))?;
+    let said =
+        crate::inventory::text(path).map_err(|unread| recordable(&atomos_error::said(&unread)))?;
     reader(&said).ok_or_else(|| {
         recordable(&format!(
             "{} says what no kernel of 6.12 or 7.3 writes there",
@@ -858,7 +859,7 @@ fn fact<T>(path: &Path, reader: impl Fn(&str) -> Option<T>) -> Result<T, Box<str
 
 /// A directory of the kernel's that could not be listed, as a reason.
 fn unlisted<T>(unread: &Unread) -> Reading<T> {
-    Reading::Unread(recordable(&unread.said()))
+    Reading::Unread(recordable(&atomos_error::said(unread)))
 }
 
 /// The directories above the disk at `at` under `root`, as sysfs nests its

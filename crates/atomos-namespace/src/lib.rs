@@ -25,6 +25,12 @@
 //! [`qualified_name!`] and held to Kubernetes' grammar as it is compiled
 //! (decision 0386).
 //!
+//! A name a program reads where no constant is -- off a bus, from a
+//! module's claim -- is held to the D-Bus specification's grammar of a bus
+//! name in [`bus`], here once beside the bound [`LONGEST`] it shares with
+//! a reverse-domain name, which every reader of a bus name asks (the
+//! D-Bus client's and the owned objects'; CONTRIBUTING.md §5d rule 28).
+//!
 //! ```
 //! use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName, Standard};
 //!
@@ -53,6 +59,8 @@
 //! ```
 
 #![forbid(unsafe_code)]
+
+pub mod bus;
 
 use std::fmt;
 

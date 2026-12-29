@@ -21,7 +21,7 @@ use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_escl_simulator::{self as simulator, Device, Faults};
 use atomos_http_agent::policy::{self, Policy};
-use atomos_http_agent::{Failure, Step};
+use atomos_http_agent::{Failure, Step, Unread};
 use atomos_https::Client;
 use atomos_testkit::timeout::Timeout;
 
@@ -244,7 +244,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
                 read => read.map(|_| ()),
             }
         },
-        |error| matches!(error, Error::Oversized),
+        |error| matches!(error, Error::Unread(Unread::Oversized { most: 1_048_576 })),
     );
     let simulated =
         simulator::Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
@@ -870,7 +870,10 @@ fn a_page_cut_off_is_said_truncated() {
             .next(&job, &mut sink, &endless())
             .expect_err("cut off");
         assert!(
-            matches!(error, Error::Truncated),
+            matches!(
+                error,
+                Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))
+            ),
             "{}",
             atomos_error::said(&error)
         );
@@ -984,7 +987,7 @@ fn a_page_in_flight_is_ended_by_a_cancel_from_another_thread() {
     assert_eq!(first, b"012");
     said(scanner.cancel(&job));
     match scanning.join().expect("the scan's thread") {
-        Err(Error::Truncated) => {}
+        Err(Error::Unread(Unread::CutShort | Unread::Broken(Failure::Other(_)))) => {}
         Err(error) => panic!("{}", atomos_error::said(&error)),
         Ok(page) => panic!("a page whole: {page:?}"),
     }
@@ -999,15 +1002,10 @@ fn every_error_says_what_went_wrong() {
             "the scanner answered with status 503",
         ),
         (
-            Error::Oversized,
-            "the scanner's answer is longer than it may be",
-        ),
-        (
             Error::Condition(Condition::Down),
             "the scanner is out of service; switch it off and on again, then scan again",
         ),
         (Error::Cancelled, "the scan was cancelled"),
-        (Error::Truncated, "the scanner's answer ended early"),
     ] {
         assert_eq!(error.to_string(), said);
     }
@@ -1015,6 +1013,18 @@ fn every_error_says_what_went_wrong() {
     assert_eq!(
         atomos_error::said(&unreachable),
         "the scanner could not be reached: no connection could be made"
+    );
+    let oversized = Error::Unread(Unread::Oversized { most: 1_048_576 });
+    assert_eq!(
+        atomos_error::said(&oversized),
+        "the scanner's answer could not be read whole within its bound: the answer is longer \
+         than the 1048576 bytes it may be"
+    );
+    let cut = Error::Unread(Unread::CutShort);
+    assert_eq!(
+        atomos_error::said(&cut),
+        "the scanner's answer could not be read whole within its bound: the answer was cut \
+         short"
     );
     let late = Error::Unreachable(Failure::Late(Step::Answer));
     assert_eq!(

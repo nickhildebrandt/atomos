@@ -33,6 +33,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_image::disk::OwnedSystem;
 use atomos_image::verity;
 
 /// Where the kernel lists its block devices, each device-mapper device's
@@ -178,15 +179,13 @@ impl Origin {
     }
 }
 
-/// What the machine started from.
+/// What the machine started from: the UKI, the entry it was started as, and
+/// the system for a disk's slot A.
 #[derive(Debug)]
 pub(crate) struct Started {
     uki: (PathBuf, Vec<u8>),
     entry: String,
-    image: Vec<u8>,
-    verity: verity::Written,
-    version: String,
-    loader: Vec<u8>,
+    system: OwnedSystem,
 }
 
 impl Started {
@@ -223,10 +222,12 @@ impl Started {
         Ok(Self {
             uki: (uki_at, uki),
             entry,
-            image,
-            verity,
-            version,
-            loader,
+            system: OwnedSystem {
+                image,
+                verity,
+                version,
+                loader,
+            },
         })
     }
 
@@ -244,13 +245,7 @@ impl Started {
 
     /// The system, as a disk's slot A carries it.
     pub(crate) fn system(&self) -> atomos_image::disk::System<'_> {
-        atomos_image::disk::System {
-            image: &self.image,
-            verity: &self.verity.partition,
-            held: self.verity.verity,
-            version: &self.version,
-            loader: &self.loader,
-        }
+        self.system.in_its_slot()
     }
 }
 
@@ -337,14 +332,13 @@ fn uki_naming(images: &Path, hash: &str) -> Result<(PathBuf, Vec<u8>, String), E
     }
 }
 
-/// Whether the command line `line` names the root hash `hash`, in whichever
-/// case it is written.
+/// Whether the command line `line` names the root hash `hash`, as PID 1
+/// reads it ([`atomos_image_names::parameter`]), in whichever case it is
+/// written.
 fn named(line: &str, hash: &str) -> bool {
     !hash.is_empty()
-        && line
-            .split_ascii_whitespace()
-            .filter_map(|word| word.strip_prefix("roothash="))
-            .any(|root| root.eq_ignore_ascii_case(hash))
+        && atomos_image_names::parameter(line, atomos_image_names::ROOT_HASH)
+            .is_some_and(|root| root.eq_ignore_ascii_case(hash))
 }
 
 /// The boot loader that started the machine: the file on the ESP at `esp`
@@ -643,6 +637,9 @@ pub(crate) mod tests {
         assert!(!named("roothash=ab123", "ab12"));
         assert!(!named("xroothash=ab12", "ab12"));
         assert!(!named("roothash=", ""));
+        // Said twice, the hash said last is the one named, as PID 1 reads it.
+        assert!(named("roothash=00ff quiet roothash=ab12", "ab12"));
+        assert!(!named("roothash=ab12 quiet roothash=00ff", "ab12"));
     }
 
     proptest::proptest! {

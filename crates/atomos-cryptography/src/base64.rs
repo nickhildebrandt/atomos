@@ -32,6 +32,25 @@ pub fn decode(text: &str) -> Result<Vec<u8>, Malformed> {
     atomos_openssl::base64::decode_block(text).map_err(|_| Malformed)
 }
 
+/// The bytes `text` writes in standard base64, read exactly: padded, only
+/// the alphabet of RFC 4648 section 4, no white space, and the bits the
+/// padding leaves over zero -- the one text [`encode`] writes of the bytes,
+/// so that no two texts are read as the same bytes: a format that names its
+/// bytes by their text (a signature's property, a key's line, a hash of
+/// Subresource Integrity, an OpenPGP armour's body) reads them so.
+///
+/// # Errors
+///
+/// [`Malformed`], for any other text.
+pub fn decode_exact(text: &str) -> Result<Vec<u8>, Malformed> {
+    let bytes = decode(text)?;
+    if encode(&bytes) == text {
+        Ok(bytes)
+    } else {
+        Err(Malformed)
+    }
+}
+
 /// [`decode`], for a secret: the bytes in [`atomos_secret::Bytes`], and the copy
 /// they were decoded into wiped.
 ///
@@ -100,7 +119,7 @@ pub fn decode_url(text: &str) -> Result<Vec<u8>, Malformed> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Malformed, decode, decode_secret, decode_url, encode, encode_url};
+    use super::{Malformed, decode, decode_exact, decode_secret, decode_url, encode, encode_url};
 
     #[test]
     fn rfc_4648_s_examples_are_written_and_read_back() {
@@ -115,7 +134,27 @@ mod tests {
         ] {
             assert_eq!(encode(bytes), text);
             assert_eq!(decode(text).as_deref(), Ok(bytes));
+            assert_eq!(decode_exact(text).as_deref(), Ok(bytes));
         }
+    }
+
+    /// Technique: error guessing -- what OpenSSL's reader takes beyond the
+    /// one form: a padding left off or doubled, white space, bits the
+    /// padding leaves over that are not zero, a character outside the
+    /// alphabet. Oracle: RFC 4648 sections 3.2, 3.3, 3.5 and 4.
+    #[test]
+    fn a_text_outside_the_one_form_is_refused_when_read_exactly() {
+        for text in [
+            "Zg", "Zg=", "Zg===", "Z===", "Zh==", "Zm9", "Zm 9v", "Zm9v\n", " Zm9v", "Zm9-",
+            "Zm9v!A==", "Zm8=Zm8=",
+        ] {
+            assert_eq!(decode_exact(text), Err(Malformed), "{text:?}");
+        }
+        // The last two characters of the alphabet, at the end of a group.
+        assert_eq!(
+            decode_exact("+/+/").as_deref(),
+            Ok(&[0xfb_u8, 0xff, 0xbf][..])
+        );
     }
 
     #[test]
@@ -162,6 +201,15 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Technique: property. Oracle: relation, the one text a writer
+        /// writes reads back as its bytes.
+        #[test]
+        fn any_bytes_are_read_back_exactly_from_their_text(
+            bytes in proptest::collection::vec(any::<u8>(), 0..96),
+        ) {
+            prop_assert_eq!(decode_exact(&encode(&bytes)), Ok(bytes));
+        }
 
         /// Verifies: REQ-ACME-3. Technique: property. Oracle: relation.
         #[test]
