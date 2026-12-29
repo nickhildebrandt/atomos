@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one data set across its frameworks: a requirement in one row, every
-//! decision a row names recorded, every claim a row names asked of a
-//! machine of a reference project or of a fixture, every gap said and carried by an open
-//! row of the roadmap, and every row's words atomos's own.
+//! decision a row names recorded, every claim a row names asked of a machine
+//! of a reference project or of a fixture, every rule, crate and test a row
+//! names in its registry, every gap said and carried by an open row of the
+//! roadmap, and every row's words atomos's own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
 use atomos_compliance::{
-    Carrying, Claim, Decision, Framework, Requirement, RoadmapRow, Row, Standing, annex_a,
-    grundschutz, rows,
+    Carrying, Claim, Crate, Decision, Framework, Requirement, RoadmapRow, Row, Rule, Standing,
+    Test, annex_a, grundschutz, iec62443, nis2, rows,
 };
 
 /// The decisions' records and their index.
@@ -29,12 +30,7 @@ const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 /// What atomos carries of `row`, or supplies to it; none for a row that
 /// does not apply.
 fn carrying(row: &Row) -> Option<&Carrying> {
-    match &row.standing {
-        Standing::Implemented(carrying)
-        | Standing::Partial { carrying, .. }
-        | Standing::Organisational(carrying) => Some(carrying),
-        Standing::NotApplicable { .. } => None,
-    }
+    row.standing.carrying()
 }
 
 /// Verifies: REQ-COMPLIANCE-2. Technique: property (every row of every
@@ -60,10 +56,23 @@ fn every_requirement_is_in_one_row_of_the_one_data_set() {
         }
     }
     assert_eq!(frameworks, Framework::ALL);
-    assert_eq!(seen.len(), annex_a::ROWS.len() + grundschutz::ROWS.len());
+    assert_eq!(
+        seen.len(),
+        annex_a::ROWS.len()
+            + grundschutz::ROWS.len()
+            + iec62443::SYSTEM_ROWS.len()
+            + iec62443::ZONE_ROWS.len()
+            + nis2::ROWS.len()
+    );
     assert_eq!(
         Framework::ALL.map(Framework::word),
-        ["ISO/IEC 27001:2022 Annex A", "BSI Grundschutz++"]
+        [
+            "ISO/IEC 27001:2022 Annex A",
+            "BSI Grundschutz++",
+            "IEC 62443-3-3:2013",
+            "IEC 62443-3-2:2020",
+            "NIS2 Article 21(2) and § 30 BSIG"
+        ]
     );
 }
 
@@ -124,6 +133,51 @@ fn roadmap() -> BTreeMap<String, u8> {
             Some((format!("M{}", cells.first()?.trim()), done))
         })
         .collect()
+}
+
+/// Verifies: REQ-COMPLIANCE-23, REQ-COMPLIANCE-6. Technique: exhaustive
+/// (every row whose words name a row of the roadmap) and partition (ZCR 3,
+/// whose conduits wait). Oracle: specification -- decision 0314: the
+/// release document never states as present what is not built, so what a
+/// row says waits names the row of the roadmap that brings it, not yet done.
+///
+/// Class: P.
+#[test]
+fn what_a_row_says_waits_names_its_open_row_of_the_roadmap() {
+    let roadmap = roadmap();
+    let mut waiting = Vec::new();
+    for row in rows() {
+        let Some(carrying) = carrying(row) else {
+            continue;
+        };
+        for (_, after) in carrying
+            .how
+            .match_indices("roadmap M")
+            .map(|(at, _)| carrying.how.split_at(at + "roadmap ".len()))
+        {
+            let id: String = after
+                .chars()
+                .take_while(|character| character.is_ascii_alphanumeric() || *character == '.')
+                .collect();
+            let id = id.trim_end_matches('.');
+            let done = roadmap.get(id).unwrap_or_else(|| {
+                panic!(
+                    "{}: {id} is no row of the roadmap",
+                    row.requirement.identifier()
+                )
+            });
+            assert!(
+                *done < 100,
+                "{}: {id} is done",
+                row.requirement.identifier()
+            );
+            waiting.push((row.requirement.identifier(), id.to_owned()));
+        }
+    }
+    assert!(
+        waiting.contains(&("ZCR 3".to_owned(), "M4.288".to_owned())),
+        "ZCR 3's conduits wait on their row: {waiting:?}"
+    );
 }
 
 /// Verifies: REQ-COMPLIANCE-6. Technique: exhaustive (every row carried in
@@ -355,6 +409,21 @@ fn every_claim_a_row_names_is_asked_of_a_reference_or_fixture_machine() {
         .flat_map(|carrying| carrying.claims.iter().copied())
         .collect();
     assert!(named.len() > 50, "{named:?}");
+    // And every claim a mechanism of IEC 62443 is shown by in a zone.
+    let named: BTreeSet<Claim> = named
+        .into_iter()
+        .chain(
+            iec62443::Mechanism::ALL
+                .into_iter()
+                .filter_map(|mechanism| match mechanism.evidence() {
+                    iec62443::Evidence::Claimed(claim)
+                    | iec62443::Evidence::EveryPool(claim)
+                    | iec62443::Evidence::UnlessWireless(claim) => Some(claim),
+                    iec62443::Evidence::Provided | iec62443::Evidence::Attached => None,
+                })
+                .chain([iec62443::POOL]),
+        )
+        .collect();
     let unasked: Vec<&str> = named
         .iter()
         .filter(|claim| !ASKED.iter().any(|id| claim.names(id)))
@@ -424,7 +493,11 @@ fn every_row_says_in_sentences_what_its_standing_asks() {
                 "partial"
             }
             Standing::Organisational(carrying) => {
-                let supplies = !carrying.decisions.is_empty() || !carrying.claims.is_empty();
+                let supplies = !carrying.decisions.is_empty()
+                    || !carrying.claims.is_empty()
+                    || !carrying.rules.is_empty()
+                    || !carrying.code.is_empty()
+                    || !carrying.tests.is_empty();
                 assert!(
                     carrying.how.is_empty() && !supplies || sentence(carrying.how),
                     "{id}: {:?}",
@@ -446,6 +519,13 @@ fn every_row_says_in_sentences_what_its_standing_asks() {
                 "{id}"
             );
         }
+        // A title where the data set may hold one, and none of the
+        // Grundschutz++ catalogue's licensed text (REQ-COMPLIANCE-9).
+        assert_eq!(
+            row.requirement.title().is_none(),
+            row.requirement.framework() == Framework::GrundschutzPlusPlus,
+            "{id}"
+        );
     }
     assert!(
         standings.contains_key(&(Framework::Iso27001AnnexA, "implemented")),
@@ -454,5 +534,173 @@ fn every_row_says_in_sentences_what_its_standing_asks() {
     assert!(
         standings.contains_key(&(Framework::GrundschutzPlusPlus, "partial")),
         "{standings:?}"
+    );
+}
+
+/// The specification's pages.
+const SPECIFICATION: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/specification");
+
+/// The workspace's manifest, which names its members.
+const WORKSPACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
+
+/// The workspace's crates, a directory each.
+const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
+
+/// Every rule, crate and test the rows name, each kind's own.
+fn named<T: Ord + Copy + 'static>(of: impl Fn(&Carrying) -> &'static [T]) -> BTreeSet<T> {
+    rows()
+        .filter_map(carrying)
+        .flat_map(|carrying| of(carrying).iter().copied())
+        .collect()
+}
+
+/// The requirements `docs/specification` states, by identifier, as the
+/// specification's one reader reads them
+/// (`atomos_conformance::specification::requirements`).
+fn specified() -> BTreeSet<String> {
+    let pages = std::fs::read_dir(Path::new(SPECIFICATION))
+        .unwrap_or_else(|error| panic!("the specification: {}", atomos_error::said(&error)));
+    let mut tree = atomos_conformance::Tree::new();
+    for page in pages {
+        let path = page.expect("a page").path();
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        let name = path.file_name().expect("a page's name").to_string_lossy();
+        tree.insert(format!("docs/specification/{name}"), bytes);
+    }
+    atomos_conformance::specification::requirements(&tree)
+        .into_iter()
+        .map(|requirement| requirement.id)
+        .collect()
+}
+
+/// The workspace's members by their packages' names, found as Cargo finds
+/// them (`atomos_cargo_workspace::members`) and each named by its manifest.
+fn members() -> BTreeSet<String> {
+    let read = |path: &Path| {
+        let text = std::fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        atomos_cargo_workspace::manifest::read(&text)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
+    };
+    let root = Path::new(CRATES)
+        .parent()
+        .expect("the members' folder is beneath the root");
+    let workspace = read(Path::new(WORKSPACE));
+    atomos_cargo_workspace::members::found(root, &workspace)
+        .unwrap_or_else(|error| panic!("the members: {}", atomos_error::said(&error)))
+        .into_iter()
+        .filter_map(|member| read(&root.join(member).join("Cargo.toml")).name)
+        .collect()
+}
+
+/// Verifies: REQ-COMPLIANCE-26. Technique: exhaustive (every rule a row
+/// names). Oracle: specification -- `docs/specification`, decision 0259's
+/// one place a requirement of atomos is stated, by its identifier.
+///
+/// Class: P.
+#[test]
+fn every_rule_a_row_names_is_a_requirement_of_the_specification() {
+    let specified = specified();
+    assert!(
+        specified.contains("REQ-COMPLIANCE-1"),
+        "{}",
+        specified.len()
+    );
+    let named = named(|carrying| carrying.rules);
+    assert!(!named.is_empty());
+    for Rule(rule) in named {
+        assert!(specified.contains(rule), "{rule} is stated nowhere");
+    }
+}
+
+/// Verifies: REQ-COMPLIANCE-26. Technique: exhaustive (every crate a row
+/// names). Oracle: specification -- the workspace's members as Cargo
+/// finds them, each its package by name.
+///
+/// Class: P.
+#[test]
+fn every_crate_a_row_names_is_a_member_of_the_workspace() {
+    let members = members();
+    assert!(members.contains("atomos-compliance"), "{members:?}");
+    let named = named(|carrying| carrying.code);
+    assert!(!named.is_empty());
+    for Crate(name) in named {
+        assert!(members.contains(name), "{name} is no member");
+    }
+}
+
+/// The file of a test named `<crate>/<lib|test>/<target>/<its full name>`
+/// and the function's name: `tests/<target>.rs` for a test target, and for
+/// the library the module its path names up to its `tests` module.
+fn test_file(name: &str) -> (std::path::PathBuf, &str) {
+    let mut parts = name.splitn(4, '/');
+    let (Some(package), Some(kind), Some(target), Some(full)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        panic!("{name} is no test's name");
+    };
+    let crate_directory = Path::new(CRATES).join(package);
+    let path: Vec<&str> = full.split("::").collect();
+    let function = path.last().copied().expect("a function");
+    let file = match kind {
+        "test" => crate_directory.join("tests").join(format!("{target}.rs")),
+        "lib" => {
+            let modules: Vec<&str> = path
+                .iter()
+                .copied()
+                .take_while(|segment| *segment != "tests")
+                .collect();
+            let stem = crate_directory.join("src").join(modules.join("/"));
+            let flat = stem.with_extension("rs");
+            if modules.is_empty() {
+                crate_directory.join("src").join("lib.rs")
+            } else if flat.is_file() {
+                flat
+            } else {
+                stem.join("mod.rs")
+            }
+        }
+        other => panic!("{name}: no kind {other}"),
+    };
+    (file, function)
+}
+
+/// Verifies: REQ-COMPLIANCE-26. Technique: exhaustive (every test a row
+/// names). Oracle: specification -- decision 0259: a test names the
+/// requirement it verifies on a `Verifies:` line of its doc comment.
+///
+/// Class: P.
+#[test]
+fn every_test_a_row_names_is_a_test_that_names_what_it_verifies() {
+    let named = named(|carrying| carrying.tests);
+    assert!(!named.is_empty());
+    for Test(name) in named {
+        let (file, function) = test_file(name);
+        let text = std::fs::read_to_string(&file).unwrap_or_else(|error| {
+            panic!("{name}: {}: {}", file.display(), atomos_error::said(&error))
+        });
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines
+            .iter()
+            .position(|line| line.trim_start().starts_with(&format!("fn {function}(")))
+            .unwrap_or_else(|| panic!("{name}: no fn {function} in {}", file.display()));
+        let comment: Vec<&str> = lines[..at]
+            .iter()
+            .rev()
+            .map(|line| line.trim_start())
+            .skip_while(|line| line.starts_with("#["))
+            .take_while(|line| line.starts_with("///") || line.starts_with("#["))
+            .collect();
+        assert!(
+            comment
+                .iter()
+                .any(|line| line.starts_with("/// Verifies: ")),
+            "{name}: no Verifies: line"
+        );
+    }
+    assert_eq!(
+        test_file("atomos-ruleset/test/proof/the_router_as_written_is_proved").1,
+        "the_router_as_written_is_proved"
     );
 }
