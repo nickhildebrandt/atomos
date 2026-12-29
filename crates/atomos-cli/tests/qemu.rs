@@ -89,6 +89,11 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// The compositor started headless on a GPU Mesa has no driver for: the
+// render node a software rasteriser draws on named, none told its clients
+// (M22.467).
+#[path = "qemu/headless_node.rs"]
+mod headless_node;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
