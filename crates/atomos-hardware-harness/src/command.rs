@@ -80,6 +80,8 @@ pub enum Claim {
     /// two and three fingers, a press beside a resting thumb, a press of
     /// two fingers -- played through libinput.
     Clicks,
+    /// A mouse's relative motions played through libinput.
+    PointerMotions,
     /// The overview opens at the display rate.
     Overview,
     /// The window switcher's popup fades out at the display rate.
@@ -151,7 +153,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -162,6 +164,7 @@ impl Claim {
         Self::TouchpadLatency,
         Self::Gestures,
         Self::Clicks,
+        Self::PointerMotions,
         Self::Overview,
         Self::WindowSwitcher,
         Self::FilesResize,
@@ -203,6 +206,7 @@ impl Claim {
             Self::TouchpadLatency => "touchpad-latency",
             Self::Gestures => "gestures",
             Self::Clicks => crate::claims::clicks::CLAIM,
+            Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
             Self::FilesResize => "files-resize",
@@ -278,6 +282,7 @@ impl Claim {
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
             Self::Gestures => &["gestures-played"],
             Self::Clicks => &["clicks-played"],
+            Self::PointerMotions => &["motions-played"],
             Self::Overview
             | Self::WindowSwitcher
             | Self::FilesResize

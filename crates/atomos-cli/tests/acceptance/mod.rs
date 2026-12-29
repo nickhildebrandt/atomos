@@ -66,6 +66,7 @@ pub(crate) mod natives;
 pub(crate) mod pacing;
 pub(crate) mod pod_image;
 pub(crate) mod pointer;
+pub(crate) mod pointer_lock;
 pub(crate) mod pooled;
 pub(crate) mod pooled_lost;
 pub(crate) mod pooled_states;

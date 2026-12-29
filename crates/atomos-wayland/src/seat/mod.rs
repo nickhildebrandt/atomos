@@ -34,6 +34,12 @@
 //!   ([`PointerGesturesState`]): a swipe, a pinch or a hold goes to the
 //!   client the pointer's focus is on, and ends for it, cancelled, when the
 //!   focus leaves, before it is told the pointer left.
+//! - **So are its constraints and its relative motion**
+//!   ([`PointerConstraintsState`], [`RelativePointerState`]): a lock or a
+//!   confinement holds only for the surface with the pointer's focus whose
+//!   window has the keyboard's, decided by the seat at every move of either
+//!   focus, so that no move of the compositor's leaves one holding; and a
+//!   device's motion as it moved goes to the client the pointer is over.
 //! - **The selections and a drag are the seat's**
 //!   ([`crate::selection`], [`crate::data_device`]): the clipboard and the
 //!   primary selection are offered by the same move of the keyboard's
@@ -46,9 +52,11 @@
 //!   `atomos_keyboard_v1` immediately before its `wl_keyboard.key`, so that
 //!   a client reads keys without a keymap of its own.
 
+mod constraints;
 mod gestures;
 mod keyboard;
 mod pointer;
+mod relative;
 mod resolved;
 mod touch;
 
@@ -56,6 +64,7 @@ use std::sync::{Arc, Mutex};
 
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::AtomosKeyboardV1;
+use atomos_wayland_protocols::relative_pointer::server::zwp_relative_pointer_v1::ZwpRelativePointerV1;
 use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
 use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
@@ -71,13 +80,22 @@ use crate::locking::locked;
 use crate::quota;
 use crate::selection::Selections;
 use crate::serial::{Serial, SerialCounter};
+use pointer::frame as pointer_frame;
 
+pub(crate) use constraints::Constraint;
+pub use constraints::{
+    ConstraintData, ConstraintState, Hold, POINTER_CONSTRAINTS_VERSION, PointerConstraintsData,
+    PointerConstraintsState,
+};
 pub use gestures::{
     Gesture, GestureData, GestureUpdate, POINTER_GESTURES_VERSION, PointerGesturesData,
     PointerGesturesState,
 };
 pub use keyboard::{KeyboardData, KeymapFile, Modifiers, Repeat};
 pub use pointer::{AxisFrame, AxisValue, CursorImage, PointerData};
+pub use relative::{
+    RELATIVE_POINTER_VERSION, RelativeMotion, RelativePointerData, RelativePointerState,
+};
 pub use resolved::{KEYS_VERSION, KeysData, ResolvedKey, ResolvingData};
 
 /// The version of `wl_seat`, `wl_keyboard` and `wl_pointer` served: 9,
@@ -92,6 +110,13 @@ pub trait SeatHandler {
     /// the pointer's: its surface, or none. Asked by a client without the
     /// focus, or with a serial of an older entry, it is not told.
     fn cursor_image(&mut self, image: CursorImage);
+
+    /// The client of `surface` let go of the lock it held there, having
+    /// said its cursor is at `at` of the surface, in its logical pixels --
+    /// a point of the lock's effective region: the pointer is put there,
+    /// as the protocol allows (`zwp_locked_pointer_v1`), with no relative
+    /// motion told of it.
+    fn unlocked_at(&mut self, surface: &WlSurface, at: (f64, f64));
 }
 
 /// Where the keyboard's focus is, and what the client there was told.
@@ -134,6 +159,17 @@ pub(crate) struct Inner {
     pointer: PointerFocus,
     /// The swipe, pinch and hold objects, and the gesture under way.
     gestures: gestures::Gestures,
+    /// The relative pointers, of every client.
+    relative: Vec<ZwpRelativePointerV1>,
+    /// A device's motion not yet told: told in the frame of the pointer's
+    /// motion of the same event, or in one of its own at its end
+    /// ([`SeatState::relative_motion`]).
+    relative_pending: Option<RelativeMotion>,
+    /// The surface whose lock or confinement holds the pointer now.
+    held: Option<WlSurface>,
+    /// The effective region a confined motion walks, kept from motion to
+    /// motion so that its memory serves them all.
+    cells: constraints::Cells,
     /// The clipboard, the primary selection and a drag.
     pub(crate) selections: Selections,
 }
@@ -165,12 +201,18 @@ impl Drop for SeatState {
             keyboard,
             pointer,
             gestures: gesturing,
+            relative,
+            relative_pending: _,
+            held,
+            cells: _,
             selections,
         } = &mut *locked(&self.inner);
         seats.clear();
         keyboards.clear();
         resolving.clear();
         pointers.clear();
+        relative.clear();
+        *held = None;
         *keyboard = KeyboardFocus::default();
         *pointer = PointerFocus::default();
         *gesturing = gestures::Gestures::default();
@@ -211,6 +253,10 @@ impl SeatState {
             keyboard: KeyboardFocus::default(),
             pointer: PointerFocus::default(),
             gestures: gestures::Gestures::default(),
+            relative: Vec::new(),
+            relative_pending: None,
+            held: None,
+            cells: constraints::Cells::default(),
             selections: Selections::default(),
         }));
         let _global = display.create_global::<D, WlSeat, SeatData>(
@@ -289,12 +335,14 @@ fn of_client<'a, R: Resource>(
 }
 
 /// Whether `client` holds as many of the seat's objects as it may: seats,
-/// keyboards, pointers and their gesture objects together.
+/// keyboards, pointers, their gesture objects and their relative pointers
+/// together.
 fn is_full(inner: &Inner, client: &ClientId) -> bool {
     of_client(&inner.seats, client).count()
         + of_client(&inner.keyboards, client).count()
         + of_client(&inner.pointers, client).count()
         + inner.gestures.of_client(client)
+        + of_client(&inner.relative, client).count()
         >= quota::SEAT_OBJECTS
 }
 
