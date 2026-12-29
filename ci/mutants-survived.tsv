@@ -365,7 +365,7 @@ crates/atomos-dyndns/src/tsig.rs	replace + with - in verify	1	192:28	2026-12-10	
 crates/atomos-dyndns/src/tsig.rs	replace < with <= in sign	1	114:22	2026-12-10	cbcbf3c4
 crates/atomos-dyndns/src/tsig.rs	replace > with >= in verify	1	243:29	2026-12-10	cbcbf3c4
 crates/atomos-dyndns/src/tsig.rs	replace | with ^ in verify	1	241:46	2026-12-10	cbcbf3c4
-crates/atomos-engine/src/audit.rs	replace && with || in holds_a_private_key	1	111:42	2026-12-10	cbcbf3c4
+crates/atomos-engine/src/audit/mod.rs	replace && with || in holds_a_private_key	1	111:42	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/deb.rs	replace + with - in members	1	72:31	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/deliver.rs	delete match arm Content::File(_) in start	1	851:13	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/deliver.rs	replace loadable -> Result<(), Error> with Ok(())	1	577:5	2026-12-10	cbcbf3c4
