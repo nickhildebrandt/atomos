@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_dns::name::Name;
 
 use super::world::{certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has};
-use super::{KEEPING, Prober, RUN, run};
+use super::{KEEPING, Prober, RUN};
 use crate::answer::{Answer, start, value};
 
 impl Prober {
@@ -39,15 +39,8 @@ impl Prober {
         };
         let zone = the_world_s_zone()?;
         let directory = Path::new(RUN).join("provider");
-        std::fs::create_dir_all(&directory).map_err(|error| atomos_error::said(&error))?;
-        run(&["chmod", "0700", &directory.to_string_lossy()])?;
-        let written = |name: &str, contents: &str| {
-            let path = directory.join(name);
-            std::fs::write(&path, contents)
-                .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))?;
-            run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
-        };
-        written(crate::provider::TERMS, handed)?;
+        crate::restricted::directory(&directory)?;
+        crate::restricted::file(&directory.join(crate::provider::TERMS), handed.as_bytes())?;
         let _ = std::fs::remove_file(directory.join(crate::provider::RECORD));
         let rfc2136 = matches!(terms.update, crate::provider::Update::Rfc2136 { .. });
         let myself = std::env::current_exe()

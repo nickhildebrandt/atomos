@@ -347,13 +347,10 @@ pub(super) fn certified_apart(
     let key_at = certified
         .find("-----BEGIN PRIVATE KEY-----")
         .ok_or_else(|| format!("{what} was handed no certificate and key"))?;
-    std::fs::create_dir_all(directory).map_err(|error| said(&error))?;
-    run(&["chmod", "0700", &directory.to_string_lossy()])?;
+    crate::restricted::directory(directory)?;
     let written = |name: &str, contents: &str| {
         let path = directory.join(name);
-        std::fs::write(&path, contents)
-            .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
-        run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
+        crate::restricted::file(&path, contents.as_bytes()).map(|()| path)
     };
     Ok((
         written(CERTIFICATE, &certified[..key_at])?,
