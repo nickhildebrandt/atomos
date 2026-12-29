@@ -23,7 +23,7 @@
 //! - **`OutputHeadphones`** (`b`, read): whether the default output is
 //!   headphones ([`super::headphones`]).
 //! - **`Recording`** (`b`, read): whether an application records
-//!   ([`super::Snapshot::recording`]), which shows the input's slider.
+//!   ([`super::recording`]), which shows the input's slider.
 //!
 //! Every change is announced by `PropertiesChanged`; `Get`, `GetAll`, `Set`,
 //! `Introspect` and `Ping` are answered as the D-Bus Specification has every
@@ -41,7 +41,7 @@ use atomos_dbus::specified::{
 };
 use atomos_dbus::value::{self, Array, Value};
 use atomos_namespace::ReverseDomainName;
-use atomos_pulseaudio::Direction;
+use atomos_pipewire::sound::Direction;
 
 use super::{Change, Published, Refusal, Side};
 use crate::interface::Error;

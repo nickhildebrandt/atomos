@@ -2998,6 +2998,7 @@ dependencies = [
 name = "atomos-pipewire"
 version = "0.1.0"
 dependencies = [
+ "atomos-json",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",
@@ -3778,7 +3779,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
- "atomos-pulseaudio",
+ "atomos-pipewire",
  "atomos-quantity-notation",
  "atomos-syscall",
  "atomos-syscall-process",
