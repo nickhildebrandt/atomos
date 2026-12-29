@@ -9,6 +9,8 @@
 
 pub mod animation;
 pub mod app_memory;
+pub mod app_searches;
+pub mod app_starts;
 pub mod boot_authority;
 pub mod camera;
 pub mod clicks;
@@ -42,7 +44,28 @@ use crate::record::Record;
 /// headline ([`Claim::headline`]).
 #[must_use]
 pub fn run(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
-    asked(claim, machine, settings).led_by(claim.headline())
+    // What a run of `app-starts` that is gone left in tracefs is taken away
+    // first: its probes would keep the frame claims' from being set.
+    let swept = app_starts::swept(machine, &app_starts::Kernel);
+    let mut record = asked(claim, machine, settings).led_by(claim.headline());
+    record.evidence.extend(swept_said(swept));
+    record
+}
+
+/// What the sweep before a claim came to, said where it took something
+/// away or failed; nothing where nothing was left.
+fn swept_said(swept: Result<Vec<u32>, app_starts::Error>) -> Option<String> {
+    match swept {
+        Ok(runs) if runs.is_empty() => None,
+        Ok(runs) => Some(format!(
+            "the tracing that app-starts' runs {runs:?}, gone, left was taken away before the \
+             claim"
+        )),
+        Err(error) => Some(format!(
+            "the tracing that app-starts' gone runs left was not taken away before the claim: {}",
+            atomos_error::said(&error)
+        )),
+    }
 }
 
 /// `claim` asked of `machine` with `settings`, its measures in the order
@@ -81,6 +104,9 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
+        Claim::AppStarts => app_starts::run(machine, settings),
+        Claim::AppStartsUncached => app_starts::run_uncached(machine, settings),
+        Claim::AppSearches => app_searches::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
         Claim::SealOpening => opening::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
@@ -127,6 +153,9 @@ mod tests {
             (Claim::IdleBlanked, include_str!("power.rs")),
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
+            (Claim::AppStarts, include_str!("app_starts/mod.rs")),
+            (Claim::AppStartsUncached, include_str!("app_starts/mod.rs")),
+            (Claim::AppSearches, include_str!("app_searches.rs")),
             (Claim::Storm, include_str!("storm.rs")),
             (Claim::SealOpening, include_str!("opening.rs")),
             (Claim::RestoreRate, include_str!("restore.rs")),
@@ -196,5 +225,51 @@ mod tests {
             );
             assert!(!record.evidence.is_empty(), "{record:?}");
         }
+    }
+
+    /// Verifies: what a run of `app-starts` that is gone left in tracefs
+    /// is taken away before any claim, and said; a sweep that fails is
+    /// said and the claim still asked; nothing left, nothing said.
+    /// Technique: partition (left, not left, unreadable). Oracle:
+    /// specification -- the coordinator's finding on the test laptop,
+    /// 2026-12-29 (a killed run's probes kept the frame claims' from being
+    /// set).
+    #[test]
+    fn what_a_gone_run_left_in_tracefs_is_taken_away_before_any_claim() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        let events = machine.path(super::app_starts::KPROBE_EVENTS);
+        std::fs::create_dir_all(events.parent().expect("a parent")).expect("laid out");
+        std::fs::write(
+            &events,
+            "p:atomos_harness_starts_4141/start_send __x64_sys_sendmsg fd=+112(%di):s32\n",
+        )
+        .expect("written");
+        let settings = Settings::default();
+        let said = "the tracing that app-starts' runs [4141], gone, left was taken away before the \
+                    claim";
+        let record = run(Claim::Thermal, &machine, &settings);
+        assert_eq!(record.evidence.last().map(String::as_str), Some(said));
+        assert!(
+            std::fs::read_to_string(&events)
+                .expect("read")
+                .ends_with("-:atomos_harness_starts_4141/start_send\n")
+        );
+        // The kernel lists what is left: nothing.
+        std::fs::write(&events, "").expect("written");
+        let record = run(Claim::Thermal, &machine, &settings);
+        assert!(
+            !record.evidence.iter().any(|line| line.contains("tracing")),
+            "{record:?}"
+        );
+        std::fs::remove_file(&events).expect("removed");
+        std::fs::create_dir(&events).expect("refusing");
+        let record = run(Claim::Thermal, &machine, &settings);
+        assert!(
+            record.evidence.last().is_some_and(|line| line.starts_with(
+                "the tracing that app-starts' gone runs left was not taken away before the claim: "
+            )),
+            "{record:?}"
+        );
     }
 }
