@@ -15040,10 +15040,23 @@ library's crates and the apps on it, is entered by the block that builds
 the runtime (uiview1, roadmap M22.498), as each of the library's crates
 enters the direction table with its block (the desktop's rulebook R3.1).
 
-The build runs **linearly** to begin with. Parallelism arrives only when a
+A machine's steps run **linearly**, one at a time on its one tree
+([decision 0022](docs/decisions/0022-the-order-is-worked-out.md): program
+steps keep their barrier semantics). Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
-Linearly within one build. **Builds of different configurations run on one
+**The machines of one project are built at once** ([decision
+0275](docs/decisions/0275-resources-every-change-a-typed-declaration.md)
+point 6; roadmap M15.50 and M15.79 -- the study's replay of the office
+project, 259 to 262 s cold one machine after another and 141.6 s as one
+graph on 64 threads, is the evidence, M15.50's measurement of the build
+itself the step's own): each on a thread of its own, their steps started by one run's list
+(`atomos_engine::actions`, on `atomos-graph`'s scheduler, never a second
+one) -- every plan said before any step starts, one node per step key so
+that no key is built twice, the first failure stopping every start, and
+each machine's tree its own chain's bytes however the steps were timed
+([the plan](docs/build/plan.md#the-machines-of-a-project-at-once)).
+**Builds of different configurations run on one
 machine at once**, sharing the downloads — Debian's packages and container
 images — and nothing else: each build's working area is its own, and what
 a build takes from the shared caches is its own copy, never a hard link, so

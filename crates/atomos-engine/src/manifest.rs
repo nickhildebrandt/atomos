@@ -71,6 +71,13 @@ pub struct Manifest {
     pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
+    /// The bytes of the files the tree held when it was packed: the memory
+    /// the build held it in, which a run that builds several machines at
+    /// once counts for this one the next time (roadmap M15.79). Like
+    /// `durations`, how the build ran and nothing of what went into the
+    /// image; none for a record laid down without a build.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tree_bytes: Option<u64>,
     /// How long each step of the build took, the command's own -- reading
     /// the configuration, opening the cache -- and the plan's and the
     /// packing's alike, in its route's order: the times its
@@ -792,6 +799,7 @@ impl Manifest {
             archive: None,
             variables: Vec::new(),
             steps: Vec::new(),
+            tree_bytes: None,
             durations: Vec::new(),
             packages: Vec::new(),
             tooling: Tooling::default(),

@@ -8,8 +8,24 @@ use std::path::Path;
 use atomos_image::uki::Section;
 
 use super::running::lines_of;
-use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
+use super::{Declared, Report, a_configuration, paired, prober_doubts_itself, testable};
 use crate::command_line::arguments::ReportFormat;
+
+/// Verifies: REQ-BUILD-741. Technique: partition. Oracle: specification.
+///
+/// What `atomos test` built of a project's machines at once, each by its
+/// name in the project's order; a build that failed pairs nothing and is
+/// what the command says.
+#[test]
+fn each_machine_built_at_once_is_paired_with_its_name_and_a_failed_build_with_none() {
+    assert_eq!(
+        paired(vec!["gw", "files"], Ok(vec![1, 2])).expect("built"),
+        [("gw", 1), ("files", 2)]
+    );
+    let failed = paired(vec!["gw"], Err::<Vec<u8>, _>(anyhow::anyhow!("gw failed")))
+        .expect_err("a build failed");
+    assert_eq!(failed.to_string(), "gw failed");
+}
 
 /// An image that carries `networks` and `claims` and is wired by
 /// `wires`, and nothing else: a UKI of no bytes.

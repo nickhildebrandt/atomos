@@ -53,8 +53,8 @@
 //! be measured before admission relies on it (roadmap M15.107).
 
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_syscall_process::control_group::{Group, Hierarchy};
@@ -222,6 +222,10 @@ pub struct Unmeasured {
 /// the process's ID and a count.
 static NAMED: AtomicU64 = AtomicU64::new(0);
 
+/// Held while a build of this process lays its group out
+/// ([`Accounting::of_this_process`]).
+static LAYING: Mutex<()> = Mutex::new(());
+
 impl Accounting {
     /// This process's: its steps' programs measured as the sandbox reaps
     /// them, and their memory beneath the group it is in where that group
@@ -231,6 +235,10 @@ impl Accounting {
     /// over would say a step's programs spent nothing.
     #[must_use]
     pub(crate) fn of_this_process() -> Self {
+        // One build of the process at a time lays its group out: the
+        // machines of one run are made beside each other, and the second
+        // finds what the first laid ([`ENGINE`]) rather than half of it.
+        let _laying = LAYING.lock().unwrap_or_else(PoisonError::into_inner);
         Self::in_hierarchy(&Hierarchy::system(), std::process::id())
     }
 
