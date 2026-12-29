@@ -1,6 +1,7 @@
 # 0005 — atomos writes squashfs itself, in Rust
 
-**Date:** 2026-09-20 · **Status:** accepted — supersedes
+**Date:** 2026-09-20 · **Status:** amended 2026-12-29 by 0306 (a pack's
+runs); accepted — supersedes
 [0004](0004-squashfs-writer.md) · **Paragraphs:** §3, §4, §7, §13; master
 prompt sections 4.1 and 17 · **Evidence:** [measurement
 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md), and
@@ -8,7 +9,25 @@ prompt sections 4.1 and 17 · **Evidence:** [measurement
 0004](../measurements/0004-squashfs-writer-against-mksquashfs.md), which
 tests requirements 1 and 5 below against `mksquashfs` on a real Debian root
 filesystem and finds both met · **Supersedes:**
-[0004](0004-squashfs-writer.md)
+[0004](0004-squashfs-writer.md) · **Amended by:**
+[0306](0306-image-native-packs.md) (2026-12-29: the writer's blocks are
+also a pack's runs, at the release's level, the pack's reader beside it)
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): **a pack's runs are this writer's
+> own data blocks.** The release publishes each component as a pack
+> (`atomos_image::squashfs::pack`): one run per distinct file content,
+> each 64 KiB block compressed alone by the writer's one `squeeze` -- kept
+> uncompressed where compressing does not shrink it, the file's tail a
+> short block of its own, no fragment shared -- at the release's zstd-19,
+> through the one block form of atomos-archive-encoder. A person's build
+> will lay those runs where this writer would have written the same
+> blocks, writing the tables itself (roadmap M15.103, which gives this
+> writer its mode without fragments), so that the composed image is the
+> one this writer writes from the same tree in that mode. There
+> is no second writer of squashfs's blocks; the pack's table of contents
+> is read by its own reader in the same module, fuzzed, beside the
+> round-trip reader of requirement 4.
 
 ## Context
 
