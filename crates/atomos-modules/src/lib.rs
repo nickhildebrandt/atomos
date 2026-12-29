@@ -42,7 +42,6 @@ pub mod layers;
 pub mod limits;
 pub mod locale;
 pub mod machine_unique;
-pub mod manuals;
 pub mod media;
 pub mod memory;
 pub mod network_engines;
@@ -117,7 +116,6 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(hardening::Hardening),
             Box::new(users::Users),
             Box::new(packages::Packages),
-            Box::new(manuals::Manuals),
             Box::new(bus::Bus),
             Box::new(nss::Nss),
             Box::new(memory::Memory),

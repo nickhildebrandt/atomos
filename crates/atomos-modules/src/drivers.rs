@@ -561,8 +561,7 @@ const GRAPHICS: &[&str] = &[
     // Vulkan: the loader, and RADV and ANV behind it.
     "libvulkan1",
     "mesa-vulkan-drivers",
-    // And what answers "does any of this work" at a console, which is the same
-    // argument that puts the manual pages in the image (Q-055): `vulkaninfo`,
+    // And what answers "does any of this work" at a console: `vulkaninfo`,
     // which asks the drivers without a display server.
     "vulkan-tools",
 ];

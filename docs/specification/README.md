@@ -817,10 +817,10 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/expectations/hardening/command_line.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); Q-267 | the claims that the running kernel took the image's command line, each word the last of its name |
 | crates/atomos-config/src/expectations/hardening/io_uring.rs | critical | REQ-SEC-251 | the claims that the kernel refuses io_uring to root's process and to one without privileges, by its switch; a missing claim lets an image pass that hands every process io_uring |
 | crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126; REQ-PERM-265; REQ-SEC-243; REQ-SEC-251 | the confinement claims on every image |
+| crates/atomos-config/src/expectations/help.rs | major | REQ-IMAGE-366; REQ-IMAGE-380 | the claims that an image carries no manual and no `man`, that its programs answer `--help` and that a package's licence is kept, and why `atomos validate` refuses `man-db`; a fault passes an image with a manual or without its licences |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | critical | REQ-LOGIN-141; REQ-OBSERVE-15; REQ-OBSERVE-202; REQ-OBSERVE-203 | asks a booted machine for no log file but the journal's and `wtmp.db`; it implements critical requirements |
 | crates/atomos-config/src/expectations/kernel_settings.rs | critical | REQ-SEC-234 | the kernel settings every image holds, which the hardening module writes and the claims ask for |
-| crates/atomos-config/src/expectations/manuals.rs | major | REQ-IMAGE-352 | the claim that every image's manual pages read, formatted |
 | crates/atomos-config/src/expectations/socket_started.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the claims of a unit held under a ceiling that its socket starts: its socket active and listening where it is to |
 | crates/atomos-config/src/expectations/ssh.rs | critical | REQ-LOGIN-89; REQ-LOGIN-92; REQ-LOGIN-111 | the claims asked of a booted machine |
 | crates/atomos-config/src/expectations/state.rs | critical | REQ-PERM-155 | the claim's reads and writes in a kept place, as its owner and never root |
@@ -1960,7 +1960,6 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/limits.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md) | how long each kind of step may take |
 | crates/atomos-modules/src/locale.rs | major | CONTRIBUTING §11c | /etc/locale.conf |
 | crates/atomos-modules/src/machine_unique.rs | critical | Q-128 | replaces what a maintainer script made for one machine, keys and identities, with what each machine makes itself; a fault ships one machine's keys to every machine |
-| crates/atomos-modules/src/manuals.rs | major | CONTRIBUTING §8a | the manual pages kept in the image |
 | crates/atomos-modules/src/media.rs | major | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md); M22.21 | the sound and media stack |
 | crates/atomos-modules/src/memory.rs | major | Q-229; REQ-LOGIN-132 | zRAM and the bound on what a login may hold |
 | crates/atomos-modules/src/network_engines.rs | critical | M21.6; REQ-PERM-267 | the units a link's engine runs under: its socket, the reconciler's alone, and its template's second wall; an error hands a parser of a link's traffic a capability, the network or a call its own filter never needed |

@@ -141,15 +141,6 @@ const PLACES: &[(&str, &[&str])] = &[
     ("ucf", &["var/lib/ucf"]),
 ];
 
-/// The triggers taking the tooling out sets off whose work no image keeps:
-/// dpkg would run them, and nothing is lost where it cannot.
-const WORK_NOT_KEPT: &[&str] = &[
-    // man-db's index of the manual pages, which no image carries: the
-    // package facility empties /var/cache/man after every install, and man
-    // finds a page without it.
-    "/usr/share/man",
-];
-
 /// The relations a package cannot be installed without: what dpkg holds a
 /// removal to.
 const DEPENDS: &[&str] = &["Pre-Depends", "Depends"];
@@ -957,10 +948,9 @@ fn triggered(
     // the tooling left -- ldconfig's -- needs no dpkg, where that builder
     // runs in the image (`crate::image_caches`).
     let done_elsewhere = |trigger: &str| {
-        WORK_NOT_KEPT.contains(&trigger)
-            || crate::image_caches::DONE_AGAIN
-                .iter()
-                .any(|(again, by)| *again == trigger && by.runs_in(image))
+        crate::image_caches::DONE_AGAIN
+            .iter()
+            .any(|(again, by)| *again == trigger && by.runs_in(image))
     };
     match set_off
         .into_iter()
@@ -1346,9 +1336,10 @@ mod tests {
         image
             .link("/var/log/dpkg.log", "/dev/null")
             .expect("linked");
-        // The triggers removing them sets off: the linker's cache, which
-        // the image's ldconfig makes again once the tooling is out, and
-        // man-db's index, which no image keeps.
+        // The trigger removing them sets off: the linker's cache, which
+        // the image's ldconfig makes again once the tooling is out. No
+        // package of an image watches a path theirs name (`File` holds a
+        // line dpkg would not write, which is passed over).
         image
             .write("/usr/sbin/ldconfig", b"a program", 0o755)
             .expect("written");
@@ -1370,11 +1361,7 @@ mod tests {
             .write("/var/lib/dpkg/triggers/ldconfig", b"libc6\n", 0o644)
             .expect("written");
         image
-            .write(
-                "/var/lib/dpkg/triggers/File",
-                b"/usr/share/man man-db/noawait\nbroken\n",
-                0o644,
-            )
+            .write("/var/lib/dpkg/triggers/File", b"broken\n", 0o644)
             .expect("written");
         image
             .write("/var/lib/dpkg/triggers/Unincorp", b"\n", 0o644)

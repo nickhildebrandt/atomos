@@ -67,7 +67,7 @@ build:
         conditional: WITH_TESTS
       - without: docbook
         verified_in: [configure.ac:467-505]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: WITH_DISTRIBUTABLE_MANPAGE
       - with: arc4random-buf
         verified_in: [configure.ac:257-288, lib/xmlparse.c:1149-1151]
@@ -131,8 +131,8 @@ outputs:
       mode: "0644"
     - directory: /usr/lib/cmake/expat-2.11.0
     # Installed unconditionally, lib/Makefile.am:105-110 (no switch omits
-    # them); never shipped, documentation being on the web only
-    # (D-20261223-0309).
+    # them); never shipped, as no image carries a manual
+    # (D-20261227-2253-5).
     - file: /usr/share/doc/expat/AUTHORS
       mode: "0644"
     - file: /usr/share/doc/expat/changelog

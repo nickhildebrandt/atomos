@@ -13,8 +13,8 @@
 # libtool's check, `whether to build static libraries`.
 # FORMAT GAP: scmp_sys_resolver (tools/Makefile.am:23, bin_PROGRAMS) and
 # the manual pages (doc/Makefile.am:19-) are installed with no switch to
-# leave them out; no consumer needs the program, and the documentation is
-# on the web only (D-20261223-0309). The format has no part for
+# leave them out; no consumer needs the program, and no image carries a
+# manual page (D-20261227-2253-5). The format has no part for
 # "installed, shipped by none": they are listed under development.
 # Host tool: configure stops without gperf (configure.ac:126-129: "please
 # install gperf"), although the release ships src/syscalls.perf.c

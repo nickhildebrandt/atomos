@@ -15031,44 +15031,45 @@ ours beside it — an additive file, a drop-in, a `.wants` link that is not ther
 What dpkg is told not to unpack is no removal: dpkg's own `path-exclude`
 filters, written before any package arrives, keep a path from ever being
 unpacked, and only what is decided, with its reason in the file, is named
-there -- lintian's overrides, the help of desktops no image runs, the
-kernel modules every image blocks (§12), a package's bus policy for a name
-whose policy atomos writes whole (`wpasupplicant`'s, decision 0243), which
-the bus would read beside atomos's and widen it; a package's units, with
-the helpers only they run, where a module runs the service under a unit of
-its own: one description per program makes its unit, and an image holds
-one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
-System V script with them ([unbound](docs/modules/unbound.md#hardening));
-units no module runs, of work atomos does another way (the coordinator,
-2026-12-23) -- man-db's, OpenZFS's scrub and trim;
-and the scripts of packages that stay which no atomos machine runs: the
-SysV init scripts, the message of the day's and the X session's (no shell
-program ships, the owner, D-20261223-0745); and the files of packages that
-stay which no atomos machine runs, or whose work atomos does itself, each
-proven by a test of real dpkg (the owner, D-20261226-1707) -- pppd's hooks,
-those of ifupdown, ifplugd and pm-utils, `wg-quick`, networkd, systemd's
-System V compatibility and its debug shell, the example scripts of the packages'
-documentation, helpers nothing calls, pam_namespace's script, man-db's
-cron jobs and reportbug's hooks
+there -- lintian's overrides, the help of desktops no image runs, every
+manual page, info manual and package's documentation but its copyright file,
+which stays with its programs (no manual on an image, `--help` alone: the
+owner, D-20261227-2253-5), the kernel modules every image blocks (§12), a
+package's bus policy for a name whose policy atomos writes whole
+(`wpasupplicant`'s, decision 0243), which the bus would read beside atomos's
+and widen it; a package's units, with the helpers only they run, where a
+module runs the service under a unit of its own: one description per program
+makes its unit, and an image holds one unit of it (the owner, 2026-12-23
+07:20) -- Unbound's today, its System V script with them
+([unbound](docs/modules/unbound.md#hardening)); units no module runs, of
+work atomos does another way (the coordinator, 2026-12-23) -- OpenZFS's
+scrub and trim; and the scripts of packages that stay which no atomos
+machine runs: the SysV init scripts, the message of the day's and the X
+session's (no shell program ships, the owner, D-20261223-0745); and the
+files of packages that stay which no atomos machine runs, or whose work
+atomos does itself, each proven by a test of real dpkg (the owner,
+D-20261226-1707) -- pppd's hooks, those of ifupdown, ifplugd and pm-utils,
+`wg-quick`, networkd, systemd's System V compatibility and its debug shell,
+helpers nothing calls, pam_namespace's script and reportbug's hooks
 ([apt](docs/modules/apt.md#what-dpkg-leaves-out)); and OpenSSL's
 configuration and Debian's link to it, which atomos writes whole from the
 cryptography standard ([openssl](docs/modules/openssl.md), roadmap M4.25),
 so that no package's copy lies beside it or stands as the conffile in its
-place. One exception waits: Kea's own
-units, still unpacked and left disabled beside the unit of each network's
-Kea that atomos writes, until atomos's own DHCP server takes Kea's place
-(roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
-programs no caller on any image has, with their manual pages and PAM
-services (decision 0325). And what atomos already does itself may leave
-the image, each proven by a check (the owner, 2026-12-26 17:07):
-NetworkManager's script runner, with its unit, the bus's files for it and
-its manual page, as no package the modules install gives it a script to
-run ([networkmanager](docs/modules/networkmanager.md#prerequisites)), and
+place. One exception waits:
+Kea's own units, still unpacked and left disabled beside the unit of each
+network's Kea that atomos writes, until atomos's own DHCP server takes Kea's
+place (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
+programs no caller on any image has, with their PAM services (decision
+0325). And what atomos already does itself may leave the image, each proven
+by a check (the owner, 2026-12-26 17:07): NetworkManager's script runner,
+with its unit and the bus's files for it, as no package the modules install
+gives it a script to run
+([networkmanager](docs/modules/networkmanager.md#prerequisites)), and
 alsa-utils' udev rule and its two units of a stored mixer state an atomos
 machine never keeps, whose work the drivers module's own rule does
 ([drivers](docs/modules/drivers.md#sound-cards-set-to-their-initial-state-as-they-appear),
-roadmap M4.165, measurement 0405); Q-598, which asked the owner for that
-one item, yields to the same decision (D-20261226-1707). Every package's
+roadmap M4.165, measurement 0405); Q-598, which asked the owner for that one
+item, yields to the same decision (D-20261226-1707). Every package's
 translations are kept (the owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or

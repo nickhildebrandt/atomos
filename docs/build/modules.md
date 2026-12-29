@@ -444,16 +444,17 @@ first install; the root is now laid from Debian's packages and carries none
 of them ([measurement
 0091](../measurements/0091-a-root-from-debians-packages.md)).
 
-**The manual pages and the documentation stay.** An atomos machine is one
-where `man nft` works for somebody sitting at the console at three in the
-morning with no network and no second machine — which also means the reader
-is installed, by [its own module](../modules/README.md), and that nothing
-rebuilds its index nightly. **So do every package's translations** (the
-owner, 2026-12-20): a machine speaks its locale's language, and the atomos
-Desktop is always fully translated. What is excluded is what no machine
-reads -- lintian's and linda's overrides and the help of desktops it does
-not run -- and the kernel modules every image blocks, which are not shipped
-at all ([apt](../modules/apt.md#what-dpkg-leaves-out)).
+**No manual stays** (the owner, D-20261227-2253-5 and D-20261227-1912-7):
+no manual page, no info manual, none of the packages' documentation and no
+`man`. The help of every program in the terminal, atomos's and every other,
+is its `--help`, in English, and the documentation is English and on the
+web. Each package's licence stays with its programs, its copyright file
+(Debian Policy 12.5). **Every package's translations stay** (the owner,
+2026-12-20): a machine speaks its locale's language, and the atomos
+Desktop is always fully translated. What is excluded besides is what no
+machine reads -- lintian's and linda's overrides and the help of desktops
+it does not run -- and the kernel modules every image blocks, which are not
+shipped at all ([apt](../modules/apt.md#what-dpkg-leaves-out)).
 
 ## Debian's units are Debian's
 

@@ -26,8 +26,26 @@ status-logger "systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null"
 path-exclude /usr/share/lintian/overrides/*
 path-exclude /usr/share/linda/*
 
+# No manual on any image: no manual page, no info manual and none of the
+# packages' documentation, nor the registrations of that documentation. The
+# help of every program in the terminal, atomos's and every other, is its
+# --help, in English, and the documentation is English and on the web (the
+# owner, D-20261227-2253-5 and D-20261227-1912-7). The example scripts in
+# the documentation go with it, which no atomos machine runs: no shell
+# program ships (the owner, D-20261223-0745). Each package's licence stays
+# with its programs (Debian Policy 12.5): its copyright file, which the last
+# filter that matches keeps. With it dpkg keeps every directory and link
+# whose path begins with /usr/share/doc, the inclusion's way in, an empty
+# one too (dpkg(1)). The info manuals' directory goes as well: base-files'
+# script writes their index into it, /usr/share/info/dir, wherever it is.
+path-exclude /usr/share/man/*
+path-exclude /usr/share/info
+path-exclude /usr/share/info/*
+path-exclude /usr/share/doc/*
+path-include /usr/share/doc/*/copyright
+path-exclude /usr/share/doc-base/*
+
 # Documentation for desktops this image does not have.
-path-exclude /usr/share/doc/kde/HTML/*/*
 path-exclude /usr/share/gnome/help/*/*
 path-exclude /usr/share/omf/*/*-*.emf
 
@@ -83,12 +101,9 @@ path-exclude /etc/X11/xinit/*
 
 # Units no module runs, of work atomos does another way: not unpacked, rather
 # than unpacked and left disabled by the image's preset (the coordinator,
-# 2026-12-23). man-db's index is made with the image, and nothing changes the
-# pages of a read-only one after; a pool is scrubbed and trimmed by atomos's
-# own timers, atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are
-# only in an image with pools, the one its package goes into.
-path-exclude /usr/lib/systemd/system/man-db.service
-path-exclude /usr/lib/systemd/system/man-db.timer
+# 2026-12-23). A pool is scrubbed and trimmed by atomos's own timers,
+# atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are only in an
+# image with pools, the one its package goes into.
 path-exclude /usr/lib/systemd/system/zfs-scrub@.service
 path-exclude /usr/lib/systemd/system/zfs-scrub-weekly@.timer
 path-exclude /usr/lib/systemd/system/zfs-scrub-monthly@.timer
@@ -124,8 +139,7 @@ path-exclude /etc/ppp/ipv6-*
 # NetworkManager brings every link up, and the service manager suspends --
 # with every package's hook in them (wpasupplicant's, chrony's), and
 # wpasupplicant's roaming of ifupdown behind its hooks: the scripts they
-# run, the library those read and the program only they call, with its
-# manual page.
+# run, the library those read and the program only they call.
 path-exclude /etc/network/if-*.d
 path-exclude /etc/network/if-*.d/*
 path-exclude /etc/ifplugd
@@ -136,26 +150,23 @@ path-exclude /etc/wpa_supplicant/ifupdown.sh
 path-exclude /etc/wpa_supplicant/action_wpa.sh
 path-exclude /etc/wpa_supplicant/functions.sh
 path-exclude /usr/sbin/wpa_action
-path-exclude /usr/share/man/*/wpa_action.8.gz
 
-# wireguard-tools' wg-quick, a bash script, with its units, its manual
-# page and its completion: a tunnel is NetworkManager's connection. No
+# wireguard-tools' wg-quick, a bash script, with its units and its
+# completion: a tunnel is NetworkManager's connection. No
 # product image installs wireguard-tools; the prober's image, the test
 # world's device, does and runs only wg.
 path-exclude /usr/bin/wg-quick
 path-exclude /usr/lib/systemd/system/wg-quick@.service
 path-exclude /usr/lib/systemd/system/wg-quick.target
-path-exclude /usr/share/man/*/wg-quick.8.gz
 path-exclude /usr/share/bash-completion/completions/wg-quick
 
 # systemd-networkd, its generator and its wait, which no image starts:
 # NetworkManager configures every link (decisions 0032 and 0121). Their
 # programs and units, networkd's client, bus and polkit files, its settings
-# and the networks Debian ships for it, with their manual pages and
-# completions, go; with the units, the credentials they would import
-# (decision 0337). The links udev reads beside them (*.link) stay, and so
-# do networkd's account and its runtime directories, which systemd's own
-# script makes at the install.
+# and the networks Debian ships for it, with their completions, go; with
+# the units, the credentials they would import (decision 0337). The links
+# udev reads beside them (*.link) stay, and so do networkd's account and
+# its runtime directories, which systemd's own script makes at the install.
 path-exclude /usr/lib/systemd/systemd-network*
 path-exclude /usr/lib/systemd/system/systemd-network*
 path-exclude /usr/lib/systemd/network/*.network
@@ -166,19 +177,6 @@ path-exclude /usr/share/dbus-1/system.d/org.freedesktop.network1.conf
 path-exclude /usr/share/dbus-1/system-services/org.freedesktop.network1.service
 path-exclude /usr/share/polkit-1/actions/org.freedesktop.network1.policy
 path-exclude /usr/share/polkit-1/rules.d/systemd-networkd.rules
-path-exclude /usr/share/man/*/networkctl.1.gz
-path-exclude /usr/share/man/*/systemd-networkd.8.gz
-path-exclude /usr/share/man/*/systemd-networkd.service.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online.service.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online@.service.8.gz
-path-exclude /usr/share/man/*/systemd-network-generator.8.gz
-path-exclude /usr/share/man/*/systemd-network-generator.service.8.gz
-path-exclude /usr/share/man/*/networkd.conf.5.gz
-path-exclude /usr/share/man/*/networkd.conf.d.5.gz
-path-exclude /usr/share/man/*/systemd.network.5.gz
-path-exclude /usr/share/man/*/systemd.netdev.5.gz
-path-exclude /usr/share/man/*/org.freedesktop.network1.5.gz
 path-exclude /usr/share/bash-completion/completions/networkctl
 path-exclude /usr/share/zsh/vendor-completions/_networkctl
 
@@ -187,7 +185,6 @@ path-exclude /usr/share/zsh/vendor-completions/_networkctl
 # script (above).
 path-exclude /usr/lib/systemd/system-generators/systemd-sysv-generator
 path-exclude /usr/lib/systemd/systemd-sysv-install
-path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 
 # systemd's debug shell, a root shell on tty9 without a password, which no
 # atomos machine starts: the unit's file goes, and the hardening's mask of
@@ -195,63 +192,16 @@ path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 # 2026-12-26). A mask needs no file of the unit to hold.
 path-exclude /usr/lib/systemd/system/debug-shell.service
 
-# The example scripts of the packages' documentation -- each file whose
-# first line names its interpreter, by its path or by a pattern that names
-# such files alone in its package -- which teach how to set a machine up
-# by hand, where an atomos machine is set up by its project. The rest of
-# each package's documentation stays, its other examples too: nftables'
-# rulesets and chrony's settings are read, not run.
-path-exclude /usr/share/doc/adduser/examples/adduser.local
-path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm
-path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules
-path-exclude /usr/share/doc/mawk/examples/*
-path-exclude /usr/share/doc/nftables/examples/ct_helpers.nft
-path-exclude /usr/share/doc/nftables/examples/load_balancing.nft
-path-exclude /usr/share/doc/nftables/examples/nat.nft
-path-exclude /usr/share/doc/nftables/examples/overview.nft
-path-exclude /usr/share/doc/nftables/examples/secmark.nft
-path-exclude /usr/share/doc/nftables/examples/sets_and_maps.nft
-path-exclude /usr/share/doc/nftables/examples/sysvinit/nftables.init
-path-exclude /usr/share/doc/nftables/examples/workstation.nft
-path-exclude /usr/share/doc/passwd/examples/passwd.expire.cron
-path-exclude /usr/share/doc/ppp/examples/popp
-path-exclude /usr/share/doc/ppp/examples/scripts/autopppd
-path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-down.sample
-path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-up.sample
-path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_dump
-path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_exporter
-path-exclude /usr/share/doc/ppp/examples/scripts/plog
-path-exclude /usr/share/doc/ppp/examples/scripts/poff
-path-exclude /usr/share/doc/ppp/examples/scripts/pon
-path-exclude /usr/share/doc/ppp/examples/userscripts-down
-path-exclude /usr/share/doc/ppp/examples/userscripts-up
-path-exclude /usr/share/doc/smartmontools/examples/Example*
-path-exclude /usr/share/doc/socat/examples/*
-path-exclude /usr/share/doc/util-linux/examples/getopt-example.bash
-path-exclude /usr/share/doc/wireguard-tools/examples/dns-hatchet/apply.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/extract-handshakes/extract-handshakes.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/json/wg-json
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client-quick.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/server.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/reresolve-dns/reresolve-dns.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-client.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-server.sh
-
 # Helpers no program of an image calls. OpenSSH's session clean-up, which
-# only the example unit of its documentation runs; OpenSSL's Perl scripts of a certificate
-# authority and a timestamp client, with their manual pages; libgcrypt's
-# clean-up of stale libraries, which its package runs at an upgrade alone,
-# and an image is installed whole (Q-319); groff's font generator, run by
-# the makefile beside it when the PostScript fonts are made anew.
+# only the example unit of its documentation ran; OpenSSL's Perl scripts of
+# a certificate authority and a timestamp client; libgcrypt's clean-up of
+# stale libraries, which its package runs at an upgrade alone, and an image
+# is installed whole (Q-319).
 path-exclude /usr/lib/openssh/ssh-session-cleanup
 path-exclude /usr/lib/ssl/misc
 path-exclude /usr/lib/ssl/misc/*
-path-exclude /usr/share/man/*/CA.pl.1ssl.gz
-path-exclude /usr/share/man/*/tsget.1ssl.gz
 path-exclude /usr/share/libgcrypt20
 path-exclude /usr/share/libgcrypt20/*
-path-exclude /usr/share/groff/*/font/devps/generate/afmname
 
 # pam_namespace's script and its helper with the helper's unit: the module
 # runs the script only for a directory its settings do not mark `noinit`,
@@ -261,11 +211,6 @@ path-exclude /usr/share/groff/*/font/devps/generate/afmname
 path-exclude /etc/security/namespace.init
 path-exclude /usr/sbin/pam_namespace_helper
 path-exclude /usr/lib/systemd/system/pam_namespace.service
-
-# man-db's cron jobs, where no image has cron: its index is made with the
-# image, as above.
-path-exclude /etc/cron.daily/man-db
-path-exclude /etc/cron.weekly/man-db
 
 # The packages' hooks of reportbug, which no image carries.
 path-exclude /usr/share/bug
@@ -306,11 +251,6 @@ path-exclude /usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.serv
 path-exclude /usr/lib/systemd/systemd-storagetm
 path-exclude /usr/lib/systemd/system/systemd-storagetm.service
 path-exclude /usr/lib/systemd/system/storage-target-mode.target
-
-# And what is deliberately **kept**, against the answer of Docker's slim
-# images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
-# where `man nft` works for somebody sitting at the console at three in the
-# morning, and a few megabytes is not a reason to take that away.
 
 # Kernel modules no atomos machine loads are not shipped either: dpkg leaves
 # their files out of the kernel's package, and the kernel's postinst runs
@@ -422,32 +362,22 @@ path-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf
 # systemd does not start, GStreamer's PTP clock. No file an image keeps
 # raises a privilege; the build lays every other without the bits.
 path-exclude /usr/bin/su
-path-exclude /usr/share/man/*/su.1.gz
 path-exclude /usr/share/bash-completion/completions/su
 path-exclude /etc/pam.d/su
 path-exclude /etc/pam.d/su-l
 path-exclude /usr/bin/passwd
-path-exclude /usr/share/man/*/passwd.1.gz
 path-exclude /etc/pam.d/passwd
 path-exclude /usr/bin/chfn
-path-exclude /usr/share/man/*/chfn.1.gz
 path-exclude /etc/pam.d/chfn
 path-exclude /usr/bin/chsh
-path-exclude /usr/share/man/*/chsh.1.gz
 path-exclude /etc/pam.d/chsh
 path-exclude /usr/bin/gpasswd
-path-exclude /usr/share/man/*/gpasswd.1.gz
 path-exclude /usr/bin/chage
-path-exclude /usr/share/man/*/chage.1.gz
 path-exclude /usr/bin/expiry
-path-exclude /usr/share/man/*/expiry.1.gz
 path-exclude /usr/bin/newgrp
-path-exclude /usr/share/man/*/newgrp.1.gz
 path-exclude /usr/share/bash-completion/completions/newgrp
 path-exclude /usr/bin/sg
-path-exclude /usr/share/man/*/sg.1.gz
 path-exclude /usr/lib/openssh/ssh-keysign
-path-exclude /usr/share/man/*/ssh-keysign.8.gz
 path-exclude /usr/lib/dbus-1.0/dbus-daemon-launch-helper
 path-exclude /usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper
 
@@ -468,7 +398,7 @@ path-exclude /etc/init.d/unbound
 path-exclude /etc/insserv.conf.d/unbound
 
 # NetworkManager's script runner, nm-dispatcher, with its unit, the system
-# bus's file that starts it by its name, its bus policy and its manual page:
+# bus's file that starts it by its name and its bus policy:
 # it runs, as root, the scripts packages put in NetworkManager's
 # dispatcher.d, and no package the modules install puts one there -- the
 # last were chrony's, and atomos keeps the time itself. NetworkManager asks
@@ -480,7 +410,6 @@ path-exclude /usr/libexec/nm-dispatcher
 path-exclude /usr/lib/systemd/system/NetworkManager-dispatcher.service
 path-exclude /usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service
 path-exclude /usr/share/dbus-1/system.d/nm-dispatcher.conf
-path-exclude /usr/share/man/*/NetworkManager-dispatcher.8.gz
 
 # AppArmor's own package, on an image where a system service's profile is
 # enforced (roadmap M4.9; the coordinator, 2026-12-29): the parser, which a

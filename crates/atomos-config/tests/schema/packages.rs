@@ -48,6 +48,43 @@ fn a_bad_package_name_names_the_line_it_is_on() {
     );
 }
 
+/// Verifies: REQ-IMAGE-380. Technique: partition -- man-db alone, among
+/// others, and the names that only begin like it. Oracle: the owner's
+/// D-20261227-2253-5, no manual on any image, and the coordinator's ruling
+/// (manualsout fix round 1) that `atomos validate` refuses man-db with it.
+#[test]
+fn man_db_is_refused_at_its_entry_with_its_reason() {
+    for (source, line) in [
+        ("packages:\n  - man-db\n", 2),
+        ("packages:\n  - vim\n  - man-db\n  - curl\n", 3),
+    ] {
+        let invalid = expect_invalid(source);
+        assert_eq!(invalid.field, "packages", "{source:?}");
+        assert_eq!(invalid.location.line, line, "{source:?}");
+        assert_eq!(
+            invalid.problem,
+            format!(
+                "man-db, the reader of manual pages: {}",
+                atomos_config::expectations::NO_MANUAL_TO_READ
+            )
+        );
+        assert!(
+            invalid.problem.contains("D-20261227-2253-5"),
+            "{}",
+            invalid.problem
+        );
+        assert_eq!(invalid.expected, "a package that is not man-db");
+        assert_eq!(
+            invalid.remedy,
+            "leave out man-db: a program's own --help says how it is used"
+        );
+    }
+    for near in ["man-dbx", "manpages", "groff-base", "mandoc"] {
+        alone(&format!("packages:\n  - {near}\n"))
+            .unwrap_or_else(|error| panic!("{near}: {}", atomos_error::said(&error)));
+    }
+}
+
 #[test]
 fn udisks_beside_polkit_s_daemon_is_refused_at_the_entry_that_makes_the_pair() {
     // Decision 0203, the coordinator's ruling of 2026-12-24: udisks asks

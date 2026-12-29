@@ -609,8 +609,8 @@ switch --enable-threaded-resolver -- m4/curl-confopts.m4:34-70@curl-8_24_0 confi
 switch --disable-ares -- m4/curl-confopts.m4:75-100,460@curl-8_24_0 -- row M24.18 -- held: define USE_ARES not defined
 switch --enable-unix-sockets -- configure.ac:4608-4632@curl-8_24_0 -- row M24.18 -- held: define USE_UNIX_SOCKETS 1
 switch --enable-symbol-hiding -- m4/curl-confopts.m4:198-236,383@curl-8_24_0 -- row M24.18 -- held: conditional DOING_CURL_SYMBOL_HIDING true
-switch --disable-docs -- configure.ac:1155-1173,4269@curl-8_24_0 -- decision D-20261223-0309 -- held: conditional BUILD_DOCS false
-switch --disable-manual -- configure.ac:1132-1146,4280@curl-8_24_0 -- decision D-20261223-0309 -- held: conditional USE_MANUAL false
+switch --disable-docs -- configure.ac:1155-1173,4269@curl-8_24_0 -- decision D-20261227-2253-5 -- held: conditional BUILD_DOCS false
+switch --disable-manual -- configure.ac:1132-1146,4280@curl-8_24_0 -- decision D-20261227-2253-5 -- held: conditional USE_MANUAL false
 switch --disable-static -- m4/ltoptions.m4:214-245@curl-8_24_0 configure.ac:5167-5168@curl-8_24_0 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1796798847
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
@@ -767,7 +767,7 @@ release flags -O2 -- configure:5294,5300@R_2_11_0
 switch --without-xmlwf -- configure.ac:211-215@R_2_11_0 -- row M24.18 -- held: conditional WITH_XMLWF false
 switch --without-examples -- configure.ac:217-221@R_2_11_0 -- row M24.18 -- held: conditional WITH_EXAMPLES false
 switch --without-tests -- configure.ac:223-230@R_2_11_0 Makefile.am:43-45@R_2_11_0 tests/Makefile.am:39-40@R_2_11_0 -- decision D-20261225-0414-8 -- held: conditional WITH_TESTS false
-switch --without-docbook -- configure.ac:467-505@R_2_11_0 -- decision D-20261223-0309 -- held: conditional WITH_DISTRIBUTABLE_MANPAGE false
+switch --without-docbook -- configure.ac:467-505@R_2_11_0 -- decision D-20261227-2253-5 -- held: conditional WITH_DISTRIBUTABLE_MANPAGE false
 switch --with-arc4random-buf -- configure.ac:257-288@R_2_11_0 lib/xmlparse.c:1149-1151@R_2_11_0 -- row M24.18 -- held: define HAVE_ARC4RANDOM_BUF 1
 switch --without-arc4random -- configure.ac:249-255@R_2_11_0 configure.ac:288-305@R_2_11_0 -- row M24.18 -- held: define HAVE_ARC4RANDOM not defined
 switch --without-getentropy -- configure.ac:312-348@R_2_11_0 -- row M24.18 -- held: define HAVE_GETENTROPY not defined
@@ -2397,7 +2397,7 @@ effective /effective/switches read from /build/meson-info/intro-buildoptions.jso
 tuning: kept -- no level of its project's own: its configure discards Autoconf's -O2, which the line names; no measurement has been made for this recipe
 release flags -O2 -- configure:5276,5282@v3.8.3 configure.ac:36-48@v3.8.3
 switch --enable-exec-static-tramp -- configure.ac:404-423@v3.8.3 src/tramp.c:188-209@v3.8.3 -- row M24.18 -- held: define FFI_EXEC_STATIC_TRAMP 1
-switch --disable-docs -- configure.ac:345-349@v3.8.3 Makefile.am:11-19@v3.8.3 -- decision D-20261223-0309 -- held: conditional BUILD_DOCS false
+switch --disable-docs -- configure.ac:345-349@v3.8.3 Makefile.am:11-19@v3.8.3 -- decision D-20261227-2253-5 -- held: conditional BUILD_DOCS false
 switch --disable-static -- configure.ac:58@v3.8.3 m4/ltoptions.m4:214-245@v3.8.3 -- row M24.18 -- held: checked whether to build static libraries no
 switch --enable-symvers -- acinclude.m4:255-281@v3.8.3 acinclude.m4:379-381@v3.8.3 -- row M24.18 -- held: conditional LIBFFI_BUILD_VERSIONED_SHLIB_GNU true
 environment SOURCE_DATE_EPOCH=1796390073
@@ -2432,7 +2432,7 @@ effective /effective/switches read from /source/config.log, autoconf's config.lo
 == libgcrypt 1.12.5 (libgcrypt-1.12.5, autotools build)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
 release flags -O2 -- configure:4952,4958,6136,6142@libgcrypt-1.12.5
-switch --disable-doc -- configure.ac:4568-4573@libgcrypt-1.12.5 -- decision D-20261223-0309 -- held: conditional BUILD_DOC false
+switch --disable-doc -- configure.ac:4568-4573@libgcrypt-1.12.5 -- decision D-20261227-2253-5 -- held: conditional BUILD_DOC false
 switch --enable-aesni-support -- configure.ac:622-628@libgcrypt-1.12.5 configure.ac:3597-3600@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AESNI_SUPPORT 1
 switch --enable-shaext-support -- configure.ac:630-636@libgcrypt-1.12.5 configure.ac:3601-3604@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_SHAEXT_SUPPORT 1
 switch --enable-pclmul-support -- configure.ac:638-644@libgcrypt-1.12.5 configure.ac:3605-3608@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_PCLMUL_SUPPORT 1
@@ -2561,7 +2561,7 @@ effective /effective/switches read from /source/config.log, autoconf's config.lo
 tuning: kept -- its project's release: meson's buildtype release; no measurement is named for it
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
 switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-5,51@0.23.3 -- row M24.18 -- held: builtin true
-switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261223-0309 -- held: docs false
+switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261227-2253-5 -- held: docs false
 switch -Dtests=false -- meson_options.txt:21-22@0.23.3 meson.build:186-189@0.23.3 tests/meson.build:23-46@0.23.3 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1786727419
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
@@ -3805,7 +3805,7 @@ switch --enable-widec -- configure.in:900-905@v6_6 configure.in:910-920@v6_6 acl
 switch --with-termlib -- configure.in:390-395@v6_6 configure.in:2234-2245@v6_6 -- row M24.18 -- held: checked if you want to build a separate terminfo library yes
 switch --enable-pc-files -- aclocal.m4:2254-2275@v6_6 misc/Makefile.in:143-150@v6_6 -- row M24.18 -- held: checked if we should install .pc files for /usr/bin/pkg-config yes
 switch --with-pkg-config-libdir=/usr/lib/pkgconfig -- aclocal.m4:9847-9875@v6_6 misc/Makefile.in:75,86@v6_6 -- row M24.18 -- held: checked for /usr/bin/pkg-config library directory /usr/lib/pkgconfig
-switch --without-manpages -- configure.in:164-169@v6_6 aclocal.m4:8450-8452@v6_6 -- decision D-20261223-0309 -- held: checked if you want to install manpages no
+switch --without-manpages -- configure.in:164-169@v6_6 aclocal.m4:8450-8452@v6_6 -- decision D-20261227-2253-5 -- held: checked if you want to install manpages no
 switch --without-gpm -- aclocal.m4:9425-9445@v6_6 -- row M24.18 -- held: define HAVE_LIBGPM not defined
 switch --without-pcre2 -- aclocal.m4:9783-9801@v6_6 -- row M24.18 -- held: define HAVE_LIB_PCRE2 not defined
 switch --disable-stripping -- aclocal.m4:4235-4250@v6_6 progs/Makefile.in:83@v6_6 -- row M24.18 -- held: checked if you want to install stripped executables no
@@ -3947,7 +3947,7 @@ switch no-bf -- Configure:441@openssl-3.5.10 -- decision D-20261223-0206 -- held
 switch no-camellia -- Configure:448@openssl-3.5.10 -- decision D-20261223-0206 -- held: camellia disabled
 switch no-cast -- Configure:451@openssl-3.5.10 -- decision D-20261223-0206 -- held: cast disabled
 switch no-comp -- Configure:456@openssl-3.5.10 -- decision 0261 -- held: comp disabled
-switch no-docs -- Configure:468@openssl-3.5.10 -- decision D-20261223-0309 -- held: docs disabled
+switch no-docs -- Configure:468@openssl-3.5.10 -- decision D-20261227-2253-5 -- held: docs disabled
 switch no-ec2m -- Configure:474@openssl-3.5.10 -- decision D-20261223-0206 -- held: ec2m disabled
 switch no-engine -- Configure:480@openssl-3.5.10 README-ENGINES.md:10-13@openssl-3.5.10 -- decision D-20261223-0206 -- held: engine disabled
 switch no-gost -- Configure:490@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: gost disabled
@@ -5200,7 +5200,7 @@ switch --disable-lzmadec -- configure.ac:507-512@v5.8.5 -- decision D-20261223-0
 switch --disable-lzmainfo -- configure.ac:514-519@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMAINFO false
 switch --disable-lzma-links -- configure.ac:521-524@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMALINKS false
 switch --disable-scripts -- configure.ac:526-530@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_SCRIPTS false
-switch --disable-doc -- configure.ac:532-538@v5.8.5 -- decision D-20261223-0309 -- held: conditional COND_DOC false
+switch --disable-doc -- configure.ac:532-538@v5.8.5 -- decision D-20261227-2253-5 -- held: conditional COND_DOC false
 switch --disable-microlzma -- configure.ac:301-315@v5.8.5 -- row M24.18 -- held: conditional COND_MICROLZMA false
 switch --enable-lzip-decoder -- configure.ac:323-336@v5.8.5 -- row M12.29 -- held: conditional COND_LZIP_DECODER true
 switch --enable-threads -- configure.ac:431-460@v5.8.5 configure.ac:670-685@v5.8.5 -- row M24.18 -- held: define MYTHREAD_POSIX 1

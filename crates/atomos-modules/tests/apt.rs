@@ -21,7 +21,7 @@ use std::process::ExitCode;
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PROGRAM_WROTE};
+use atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT;
 use atomos_test_harness::{Failed, Threads, Trial};
 
 mod common;
@@ -320,11 +320,40 @@ fn install_again(
     install_of(entries, sandbox, PACKAGES)
 }
 
+/// What the root keeps of its packages, as dpkg configured them under the
+/// filters: coreutils' translations, its licence and no manual page; and no
+/// index of the info manuals, which base-files' script writes into their
+/// directory wherever it is.
+fn what_the_root_keeps(base: &atomos_modulekit::rootfs::Rootfs) -> Vec<(String, bool)> {
+    vec![
+        (
+            "a package of the root keeps its translations: coreutils' German messages".to_owned(),
+            base.exists("/usr/share/locale/de/LC_MESSAGES/coreutils.mo"),
+        ),
+        (
+            "a package of the root keeps its licence and no manual: coreutils' copyright file, \
+             and not ls(1)"
+                .to_owned(),
+            base.exists("/usr/share/doc/coreutils/copyright")
+                && !base.exists("/usr/share/man/man1/ls.1.gz"),
+        ),
+        (
+            "nor an index of the info manuals: base-files' script, which writes one into \
+             their directory where it is, found none"
+                .to_owned(),
+            !base.exists("/usr/share/info/dir") && !base.exists("/usr/share/info"),
+        ),
+    ]
+}
+
 /// What dpkg leaves out of a package and what it keeps, by the filters the
 /// module writes, from real dpkg: every package's translations reach the
-/// image (the owner, 2026-12-20) -- coreutils' in the root, and a catalogue
-/// of a package atomos built -- and a blocked kernel module does not, while
-/// one beside it does.
+/// image (the owner, 2026-12-20) -- coreutils' in the root
+/// ([`what_the_root_keeps`]), and a catalogue of a package atomos built --
+/// and a blocked kernel module does not, while one beside it does; and no
+/// manual page, info manual or documentation reaches it but each package's
+/// copyright file (D-20261227-2253-5) -- coreutils' in the root, and the
+/// pages, the manual and the file of a package atomos built.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test installs a package atomos built, as the OpenZFS module does (§7a rule 17), into a tree it lays as the package manager does, systemd's directories open to it (ci/owners.tsv)"
@@ -338,14 +367,16 @@ fn what_dpkg_unpacks(
     use atomos_modulekit::sources::Sources;
     use atomos_modules::deb::{Control, Scripts};
 
-    let mut claims = vec![(
-        "a package of the root keeps its translations: coreutils' German messages".to_owned(),
-        base.exists("/usr/share/locale/de/LC_MESSAGES/coreutils.mo"),
-    )];
+    let mut claims = what_the_root_keeps(base);
     let release = "6.12.0-atomos-test";
     let mut tree = atomos_modulekit::rootfs::Rootfs::new();
     for path in [
         "/usr/share/locale/de/LC_MESSAGES/atomos-test.mo".to_owned(),
+        "/usr/share/man/man1/atomos-test.1.gz".to_owned(),
+        "/usr/share/man/de/man1/atomos-test.1.gz".to_owned(),
+        "/usr/share/info/atomos-test.info.gz".to_owned(),
+        "/usr/share/doc/atomos-test-filters/README".to_owned(),
+        "/usr/share/doc/atomos-test-filters/copyright".to_owned(),
         format!("/usr/lib/modules/{release}/kernel/fs/hfs/hfs.ko.xz"),
         format!("/usr/lib/modules/{release}/kernel/fs/hfsplus/hfsplus.ko.xz"),
         format!("/usr/lib/modules/{release}/kernel/sound/firewire/snd-firewire-lib.ko.xz"),
@@ -353,6 +384,7 @@ fn what_dpkg_unpacks(
     ] {
         tree.write(&path, b"shipped", 0o644).expect("written");
     }
+    lay_ways_in(&mut tree);
     let local = atomos_modules::apt::Local::written(
         (
             &Control {
@@ -407,8 +439,98 @@ fn what_dpkg_unpacks(
             "and unpacks the module beside them that is not blocked".to_owned(),
             image.exists(&format!("{under}/fs/squashfs/squashfs.ko.xz")),
         ),
+        (
+            "dpkg unpacks no manual page, in any language, and no info manual".to_owned(),
+            !image.exists("/usr/share/man/man1/atomos-test.1.gz")
+                && !image.exists("/usr/share/man/de/man1/atomos-test.1.gz")
+                && !image.exists("/usr/share/info/atomos-test.info.gz"),
+        ),
+        (
+            "and of the package's documentation its copyright file alone".to_owned(),
+            image.exists("/usr/share/doc/atomos-test-filters/copyright")
+                && !image.exists("/usr/share/doc/atomos-test-filters/README"),
+        ),
+        ways_in_held(&image),
     ]);
     claims
+}
+
+/// What a package holds below the documentation's and the manuals'
+/// directories, by its kind.
+#[derive(Clone, Copy)]
+enum Laid {
+    Directory,
+    File,
+    Link(&'static str),
+}
+
+/// What the package atomos builds in [`what_dpkg_unpacks`] holds there
+/// besides its files, each of a kind known as it is laid: a directory of
+/// the documentation left empty, links into it -- one to a file the filters
+/// leave out -- a registration's directory and its entry, a link and an
+/// empty directory of the manual pages. What dpkg keeps of each is held to
+/// the module's model (`apt::left_out`, `apt::reincluded`), its kind known
+/// from the package, not read from what dpkg laid.
+const DOCUMENTATION_S_WAYS_IN: [(&str, Laid); 7] = [
+    (
+        "/usr/share/doc/atomos-test-filters/examples",
+        Laid::Directory,
+    ),
+    (
+        "/usr/share/doc/atomos-test-filters/README.gz",
+        Laid::Link("README"),
+    ),
+    (
+        "/usr/share/doc/atomos-test-filters-common",
+        Laid::Link("atomos-test-filters"),
+    ),
+    ("/usr/share/doc-base/atomos-test-filters", Laid::Directory),
+    ("/usr/share/doc-base/atomos-test-filters/entry", Laid::File),
+    (
+        "/usr/share/man/man1/atomos-alias.1.gz",
+        Laid::Link("atomos-test.1.gz"),
+    ),
+    ("/usr/share/man/man7", Laid::Directory),
+];
+
+/// [`DOCUMENTATION_S_WAYS_IN`] laid into the tree a package is made of.
+fn lay_ways_in(tree: &mut atomos_modulekit::rootfs::Rootfs) {
+    for (path, laid) in DOCUMENTATION_S_WAYS_IN {
+        match laid {
+            Laid::Directory => tree
+                .directory(path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory"),
+            Laid::File => tree.write(path, b"shipped", 0o644).expect("written"),
+            Laid::Link(target) => tree.link(path, target).expect("linked"),
+        }
+    }
+}
+
+/// Whether dpkg kept, of [`DOCUMENTATION_S_WAYS_IN`], what the module says
+/// it keeps and nothing else: a file where the filters keep it, a directory
+/// or a link also where dpkg keeps it for an inclusion.
+fn ways_in_held(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
+    let wrong: Vec<String> = DOCUMENTATION_S_WAYS_IN
+        .iter()
+        .filter_map(|&(path, laid)| {
+            let a_way_in = !matches!(laid, Laid::File);
+            let kept = !atomos_modules::apt::left_out(path)
+                || (a_way_in && atomos_modules::apt::reincluded(path));
+            (image.entry(path).is_some() != kept).then(|| {
+                format!(
+                    "{path}: the module says {}, dpkg did not",
+                    if kept { "kept" } else { "left out" }
+                )
+            })
+        })
+        .collect();
+    (
+        format!(
+            "of a package's entries of known kinds below the documentation and the manual \
+             pages, dpkg keeps what the module says and nothing else: {wrong:?}"
+        ),
+        wrong.is_empty(),
+    )
 }
 
 /// Where the system bus reads its policies: a package's, and the machine's.
@@ -1116,10 +1238,12 @@ const ANSWERS: &[(&str, &str, &str)] = &[
 ///   private directory to enter: `root:ssl-cert 0710` -- the key it would
 ///   generate there is not made (`machine_unique`);
 /// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
-///   `man`: every directory in it is `man:man` -- and it writes the switch
-///   its trigger reads, `/var/lib/man-db/auto-update`, which the manuals
-///   module takes out -- and, with it taken out, a later install's trigger
-///   builds no index ([`the_trigger_reads_the_switch`]);
+///   `man`: everything in it is `man:man`, the directory and the
+///   `CACHEDIR.TAG` mandb writes there, as it has no page to index under
+///   the filters -- a maintainer script that
+///   drops to its own account as it works, a property of the sandbox,
+///   which man-db shows plainly though no image carries it
+///   (D-20261227-2253-5);
 /// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
 ///   makes it set-user-ID only where that fails: it did not fail, and the
 ///   image holds the program without the capability (decision 0325).
@@ -1160,10 +1284,7 @@ fn what_owners_debian_gives(
     let cache: Vec<_> = tree
         .entries()
         .iter()
-        .filter(|(path, entry)| {
-            (path.as_str() == "var/cache/man" || path.starts_with("var/cache/man/"))
-                && matches!(entry.content, atomos_modulekit::rootfs::Content::Directory)
-        })
+        .filter(|(path, _)| path.as_str() == "var/cache/man" || path.starts_with("var/cache/man/"))
         .collect();
     vec![
         (
@@ -1207,18 +1328,12 @@ fn what_owners_debian_gives(
             }),
         ),
         (
-            // The switch the manuals module takes out, so that no later
-            // install's trigger builds the index again: a man-db that
-            // decides that another way would build it after every install
-            // again, unseen.
-            "man-db's script writes /var/lib/man-db/auto-update, the switch its trigger reads"
-                .to_owned(),
-            tree.entry("/var/lib/man-db/auto-update").is_some(),
-        ),
-        (
             format!(
-                "every directory of man-db's cache is man:man, written as man ({} of them)",
-                cache.len()
+                "everything in man-db's cache is man:man, written as man: {:?}",
+                cache
+                    .iter()
+                    .map(|(path, _)| path.as_str())
+                    .collect::<Vec<_>>()
             ),
             man.0.is_some()
                 && cache.len() > 1
@@ -1226,48 +1341,7 @@ fn what_owners_debian_gives(
                     .iter()
                     .all(|(_, entry)| (Some(entry.owner.uid), Some(entry.owner.gid)) == man),
         ),
-        the_trigger_reads_the_switch(&tree, sandbox),
     ]
-}
-
-/// The other half of what the manuals module rests on: with the switch man-db
-/// writes taken out, as the module takes it out, the trigger a later install
-/// sets off builds no index, and says so. A man-db that went on writing the
-/// file and stopped reading it would bring back an index built after every
-/// install, unseen: the package module empties `/var/cache/man` after each, so
-/// only the trigger's own line tells.
-fn the_trigger_reads_the_switch(
-    tree: &atomos_modulekit::rootfs::Rootfs,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
-) -> (String, bool) {
-    const SWITCH: &str = "var/lib/man-db/auto-update";
-    const NOT_BUILT: &str = "Not building database; man-db/auto-update is not 'true'.";
-    let mut entries = tree.entries().clone();
-    let taken = entries.remove(SWITCH).is_some();
-    let log = atomos_testkit::heard::listen();
-    // tcpdump brings a manual page, so its install sets the trigger off.
-    let installed = install_of(entries, sandbox, &["tcpdump"]);
-    let triggered: Vec<String> = log
-        .of(&PROGRAM_WROTE)
-        .into_iter()
-        .filter(|line| line.contains("man-db") || line.contains("database"))
-        .collect();
-    match installed {
-        Ok(_) => (
-            format!(
-                "with /{SWITCH} taken out, a later install's trigger builds no index of \
-                 manual pages: {triggered:?}"
-            ),
-            taken && triggered.iter().any(|line| line.trim() == NOT_BUILT),
-        ),
-        Err(error) => (
-            format!(
-                "installing tcpdump with /{SWITCH} taken out: {}",
-                said(&error)
-            ),
-            false,
-        ),
-    }
 }
 
 /// The packages of the reference images that ship a file dpkg's filters
@@ -1277,18 +1351,20 @@ fn the_trigger_reads_the_switch(
 /// the day, which the root holds; network-manager, which every image with
 /// a network holds, with each file of its script runner; alsa-utils', which
 /// every image with a sound card holds, its udev rule and its units of a
-/// card's stored state with their links (M4.165); and the files no atomos
+/// card's stored state with their links (M4.165); the files no atomos
 /// machine runs, or whose work atomos does itself (the owner,
 /// D-20261226-1707) -- pppd's hooks and those of ifupdown, ifplugd and
 /// pm-utils with what only they run, wg-quick, networkd, systemd's System V
-/// helper and its debug shell, the example scripts of the packages'
-/// documentation, the helpers no program calls, `pam_namespace`'s script
-/// and helper, man-db's cron jobs and reportbug's hooks -- for each pattern
-/// one package of the images that ships a file it takes, or more where they
-/// differ in kind (reportbug's hooks: libvdpau1's directory,
-/// network-manager's control file, udev's script), not every such package.
+/// helper and its debug shell, the helpers no program calls,
+/// `pam_namespace`'s script and helper and reportbug's hooks; and the
+/// manuals (D-20261227-2253-5) -- the firewall's manual page, an example
+/// and the changelog of its documentation, and sed's info manual, which
+/// the root holds -- for each pattern one package of the images that ships
+/// a file it takes, or more where they differ in kind (reportbug's hooks:
+/// libvdpau1's directory, network-manager's control file, udev's script),
+/// not every such package. Each package's copyright file is among the
+/// paths its filters keep, which the claim of each holds in the image.
 const LEFT_OUT: &[(&str, &str)] = &[
-    ("adduser", "/usr/share/doc/adduser/examples/adduser.local"),
     ("alsa-utils", "/usr/lib/udev/rules.d/90-alsa-restore.rules"),
     ("alsa-utils", "/usr/lib/systemd/system/alsa-restore.service"),
     ("alsa-utils", "/usr/lib/systemd/system/alsa-state.service"),
@@ -1307,20 +1383,12 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("base-files", "/etc/issue"),
     ("base-files", "/etc/issue.net"),
     ("base-files", "/etc/update-motd.d/10-uname"),
-    (
-        "ca-certificates",
-        "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules",
-    ),
     ("chrony", "/etc/init.d/chrony"),
     ("chrony", "/etc/network/if-up.d/chrony"),
     ("chrony", "/etc/ppp/ip-up.d/chrony"),
     ("console-setup-linux", "/etc/init.d/console-setup.sh"),
     ("console-setup-linux", "/etc/init.d/keyboard-setup.sh"),
     ("dbus", "/etc/init.d/dbus"),
-    (
-        "groff-base",
-        "/usr/share/groff/1.23.0/font/devps/generate/afmname",
-    ),
     ("kea-dhcp4-server", "/etc/init.d/kea-dhcp4-server"),
     (
         "libgcrypt20",
@@ -1333,9 +1401,6 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "/usr/lib/systemd/system/pam_namespace.service",
     ),
     ("libvdpau1", "/usr/share/bug/libvdpau1"),
-    ("man-db", "/etc/cron.daily/man-db"),
-    ("man-db", "/etc/cron.weekly/man-db"),
-    ("mawk", "/usr/share/doc/mawk/examples/primes.awk"),
     ("network-manager", "/usr/libexec/nm-dispatcher"),
     (
         "network-manager",
@@ -1349,29 +1414,18 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "network-manager",
         "/usr/share/dbus-1/system.d/nm-dispatcher.conf",
     ),
-    (
-        "network-manager",
-        "/usr/share/man/man8/NetworkManager-dispatcher.8.gz",
-    ),
     ("network-manager", "/usr/share/bug/network-manager/control"),
     ("nftables", "/usr/share/doc/nftables/examples/nat.nft"),
+    ("nftables", "/usr/share/doc/nftables/changelog.Debian.gz"),
+    ("nftables", "/usr/share/man/man8/nft.8.gz"),
     ("openssh-server", "/etc/init.d/ssh"),
     ("openssh-server", "/usr/lib/openssh/ssh-session-cleanup"),
     ("openssl", "/usr/lib/ssl/misc/CA.pl"),
-    (
-        "passwd",
-        "/usr/share/doc/passwd/examples/passwd.expire.cron",
-    ),
     ("ppp", "/etc/ppp/ip-up"),
     ("ppp", "/etc/ppp/ip-up.d/0000usepeerdns"),
-    ("ppp", "/usr/share/doc/ppp/examples/scripts/pon"),
     ("procps", "/etc/init.d/procps"),
+    ("sed", "/usr/share/info/sed.info.gz"),
     ("smartmontools", "/etc/init.d/smartmontools"),
-    (
-        "smartmontools",
-        "/usr/share/doc/smartmontools/examples/Example1",
-    ),
-    ("socat", "/usr/share/doc/socat/examples/daemon.sh"),
     ("systemd", "/usr/lib/systemd/system/debug-shell.service"),
     ("systemd", "/usr/lib/systemd/system/getty.target"),
     (
@@ -1387,10 +1441,6 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("udev", "/usr/share/bug/udev/script"),
     ("unbound", "/etc/apparmor.d/usr.sbin.unbound"),
     ("unbound", "/etc/init.d/unbound"),
-    (
-        "util-linux",
-        "/usr/share/doc/util-linux/examples/getopt-example.bash",
-    ),
     ("wireguard-tools", "/usr/bin/wg-quick"),
     (
         "wireguard-tools",
@@ -1419,8 +1469,8 @@ fn dpkg_finished(status: &str, package: &str) -> bool {
     })
 }
 
-/// Verifies: REQ-IMAGE-342, REQ-IMAGE-346, REQ-BUILD-718. Technique:
-/// partition. Oracle: reference.
+/// Verifies: REQ-IMAGE-342, REQ-IMAGE-346, REQ-IMAGE-365, REQ-BUILD-718.
+/// Technique: partition. Oracle: reference.
 ///
 /// What dpkg's filters keep out of packages that stay -- the scripts no
 /// atomos machine runs (the owner, D-20261223-0745), each a conffile of its
@@ -1487,6 +1537,28 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
             .find(|(glob, _)| fnmatch(glob.as_bytes(), path.as_bytes()))
             .is_some_and(|(_, excluded)| *excluded)
     };
+    // And a directory or a link they exclude dpkg keeps for an inclusion,
+    // as the module says it does (`apt::reincluded`, held here to dpkg): a
+    // way in by what dpkg laid where it laid one, else by the package's own
+    // list, which names a directory's entries after it. A link, or a
+    // directory with nothing listed below it, that dpkg did not lay is not
+    // known from here: the package atomos builds in `what_dpkg_unpacks`
+    // holds one of each kind, known ([`DOCUMENTATION_S_WAYS_IN`]).
+    let a_way_in = |path: &str, listed: &[&str]| {
+        tree.entry(path).map_or_else(
+            || {
+                let under = format!("{path}/");
+                listed.iter().any(|other| other.starts_with(&under))
+            },
+            |entry| {
+                matches!(
+                    entry.content,
+                    atomos_modulekit::rootfs::Content::Directory
+                        | atomos_modulekit::rootfs::Content::Symlink(_)
+                )
+            },
+        )
+    };
     let status = text("/var/lib/dpkg/status");
     let apparmor = what_of_apparmor_is_kept(&tree, &text);
     std::iter::once(apparmor)
@@ -1514,7 +1586,10 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
             let kept: Vec<&str> = listed
                 .iter()
                 .copied()
-                .filter(|path| !left_out(path))
+                .filter(|path| {
+                    !left_out(path)
+                        || (a_way_in(path, &listed) && atomos_modules::apt::reincluded(path))
+                })
                 .collect();
             // Where the two differ, said: each is in the list's order.
             let unkept: Vec<&&str> = present.iter().filter(|path| !kept.contains(path)).collect();
@@ -1903,8 +1978,8 @@ fn sandbox_in(work: &std::path::Path, pool: &std::path::Path) -> atomos_engine::
 }
 
 /// What the build leaves out of a package because nothing calls it (decision
-/// 0325), those the root's packages ship: their paths, not their manual
-/// pages, which the root's `path-exclude` lines leave out as well.
+/// 0325), those the root's packages ship: their paths; their manual pages
+/// go with every other (D-20261227-2253-5).
 const NO_CALLER: &[&str] = &[
     "/usr/bin/su",
     "/usr/bin/passwd",

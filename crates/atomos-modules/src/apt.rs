@@ -155,10 +155,6 @@ exit 101
 /// by nothing, the archives were already unpacked, and the logs are a record
 /// of the build rather than of the machine.
 ///
-/// `/var/cache/man` is the same shape as `/var/cache/ldconfig` below: an index
-/// of a tree that will not exist again, built inside the sandbox, and `man`
-/// finds a page without it.
-///
 /// `/var/cache/ldconfig` is there for a sharper reason, and a test found it:
 /// `ldconfig`'s auxiliary cache records the **inode numbers and timestamps** of
 /// the libraries it scanned, which on a build machine are the numbers of a
@@ -178,14 +174,10 @@ exit 101
 /// previous contents of files this project writes itself, which makes them a
 /// record of the build rather than part of the machine.
 ///
-/// The directories among them are the packages' own — `libc-bin`, `man-db`
-/// and `debconf` ship them — so they stay, and what is in them goes (§12a,
+/// The directories among them are the packages' own — `libc-bin` and
+/// `debconf` ship them — so they stay, and what is in them goes (§12a,
 /// Q-055): every file and link, and no directory.
-const EMPTIED: &[&str] = &[
-    "/var/cache/ldconfig",
-    "/var/cache/man",
-    "/var/cache/debconf",
-];
+const EMPTIED: &[&str] = &["/var/cache/ldconfig", "/var/cache/debconf"];
 
 /// The rest of it: files no package ships, which go whole. The logs no
 /// package ships go as well, by [`logs_no_package_ships`].
@@ -308,8 +300,26 @@ status-logger \"systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null
 path-exclude /usr/share/lintian/overrides/*
 path-exclude /usr/share/linda/*
 
+# No manual on any image: no manual page, no info manual and none of the
+# packages' documentation, nor the registrations of that documentation. The
+# help of every program in the terminal, atomos's and every other, is its
+# --help, in English, and the documentation is English and on the web (the
+# owner, D-20261227-2253-5 and D-20261227-1912-7). The example scripts in
+# the documentation go with it, which no atomos machine runs: no shell
+# program ships (the owner, D-20261223-0745). Each package's licence stays
+# with its programs (Debian Policy 12.5): its copyright file, which the last
+# filter that matches keeps. With it dpkg keeps every directory and link
+# whose path begins with /usr/share/doc, the inclusion's way in, an empty
+# one too (dpkg(1)). The info manuals' directory goes as well: base-files'
+# script writes their index into it, /usr/share/info/dir, wherever it is.
+path-exclude /usr/share/man/*
+path-exclude /usr/share/info
+path-exclude /usr/share/info/*
+path-exclude /usr/share/doc/*
+path-include /usr/share/doc/*/copyright
+path-exclude /usr/share/doc-base/*
+
 # Documentation for desktops this image does not have.
-path-exclude /usr/share/doc/kde/HTML/*/*
 path-exclude /usr/share/gnome/help/*/*
 path-exclude /usr/share/omf/*/*-*.emf
 
@@ -365,12 +375,9 @@ path-exclude /etc/X11/xinit/*
 
 # Units no module runs, of work atomos does another way: not unpacked, rather
 # than unpacked and left disabled by the image's preset (the coordinator,
-# 2026-12-23). man-db's index is made with the image, and nothing changes the
-# pages of a read-only one after; a pool is scrubbed and trimmed by atomos's
-# own timers, atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are
-# only in an image with pools, the one its package goes into.
-path-exclude /usr/lib/systemd/system/man-db.service
-path-exclude /usr/lib/systemd/system/man-db.timer
+# 2026-12-23). A pool is scrubbed and trimmed by atomos's own timers,
+# atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are only in an
+# image with pools, the one its package goes into.
 path-exclude /usr/lib/systemd/system/zfs-scrub@.service
 path-exclude /usr/lib/systemd/system/zfs-scrub-weekly@.timer
 path-exclude /usr/lib/systemd/system/zfs-scrub-monthly@.timer
@@ -406,8 +413,7 @@ path-exclude /etc/ppp/ipv6-*
 # NetworkManager brings every link up, and the service manager suspends --
 # with every package's hook in them (wpasupplicant's, chrony's), and
 # wpasupplicant's roaming of ifupdown behind its hooks: the scripts they
-# run, the library those read and the program only they call, with its
-# manual page.
+# run, the library those read and the program only they call.
 path-exclude /etc/network/if-*.d
 path-exclude /etc/network/if-*.d/*
 path-exclude /etc/ifplugd
@@ -418,26 +424,23 @@ path-exclude /etc/wpa_supplicant/ifupdown.sh
 path-exclude /etc/wpa_supplicant/action_wpa.sh
 path-exclude /etc/wpa_supplicant/functions.sh
 path-exclude /usr/sbin/wpa_action
-path-exclude /usr/share/man/*/wpa_action.8.gz
 
-# wireguard-tools' wg-quick, a bash script, with its units, its manual
-# page and its completion: a tunnel is NetworkManager's connection. No
+# wireguard-tools' wg-quick, a bash script, with its units and its
+# completion: a tunnel is NetworkManager's connection. No
 # product image installs wireguard-tools; the prober's image, the test
 # world's device, does and runs only wg.
 path-exclude /usr/bin/wg-quick
 path-exclude /usr/lib/systemd/system/wg-quick@.service
 path-exclude /usr/lib/systemd/system/wg-quick.target
-path-exclude /usr/share/man/*/wg-quick.8.gz
 path-exclude /usr/share/bash-completion/completions/wg-quick
 
 # systemd-networkd, its generator and its wait, which no image starts:
 # NetworkManager configures every link (decisions 0032 and 0121). Their
 # programs and units, networkd's client, bus and polkit files, its settings
-# and the networks Debian ships for it, with their manual pages and
-# completions, go; with the units, the credentials they would import
-# (decision 0337). The links udev reads beside them (*.link) stay, and so
-# do networkd's account and its runtime directories, which systemd's own
-# script makes at the install.
+# and the networks Debian ships for it, with their completions, go; with
+# the units, the credentials they would import (decision 0337). The links
+# udev reads beside them (*.link) stay, and so do networkd's account and
+# its runtime directories, which systemd's own script makes at the install.
 path-exclude /usr/lib/systemd/systemd-network*
 path-exclude /usr/lib/systemd/system/systemd-network*
 path-exclude /usr/lib/systemd/network/*.network
@@ -448,19 +451,6 @@ path-exclude /usr/share/dbus-1/system.d/org.freedesktop.network1.conf
 path-exclude /usr/share/dbus-1/system-services/org.freedesktop.network1.service
 path-exclude /usr/share/polkit-1/actions/org.freedesktop.network1.policy
 path-exclude /usr/share/polkit-1/rules.d/systemd-networkd.rules
-path-exclude /usr/share/man/*/networkctl.1.gz
-path-exclude /usr/share/man/*/systemd-networkd.8.gz
-path-exclude /usr/share/man/*/systemd-networkd.service.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online.service.8.gz
-path-exclude /usr/share/man/*/systemd-networkd-wait-online@.service.8.gz
-path-exclude /usr/share/man/*/systemd-network-generator.8.gz
-path-exclude /usr/share/man/*/systemd-network-generator.service.8.gz
-path-exclude /usr/share/man/*/networkd.conf.5.gz
-path-exclude /usr/share/man/*/networkd.conf.d.5.gz
-path-exclude /usr/share/man/*/systemd.network.5.gz
-path-exclude /usr/share/man/*/systemd.netdev.5.gz
-path-exclude /usr/share/man/*/org.freedesktop.network1.5.gz
 path-exclude /usr/share/bash-completion/completions/networkctl
 path-exclude /usr/share/zsh/vendor-completions/_networkctl
 
@@ -469,7 +459,6 @@ path-exclude /usr/share/zsh/vendor-completions/_networkctl
 # script (above).
 path-exclude /usr/lib/systemd/system-generators/systemd-sysv-generator
 path-exclude /usr/lib/systemd/systemd-sysv-install
-path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 
 # systemd's debug shell, a root shell on tty9 without a password, which no
 # atomos machine starts: the unit's file goes, and the hardening's mask of
@@ -477,63 +466,16 @@ path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 # 2026-12-26). A mask needs no file of the unit to hold.
 path-exclude /usr/lib/systemd/system/debug-shell.service
 
-# The example scripts of the packages' documentation -- each file whose
-# first line names its interpreter, by its path or by a pattern that names
-# such files alone in its package -- which teach how to set a machine up
-# by hand, where an atomos machine is set up by its project. The rest of
-# each package's documentation stays, its other examples too: nftables'
-# rulesets and chrony's settings are read, not run.
-path-exclude /usr/share/doc/adduser/examples/adduser.local
-path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm
-path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules
-path-exclude /usr/share/doc/mawk/examples/*
-path-exclude /usr/share/doc/nftables/examples/ct_helpers.nft
-path-exclude /usr/share/doc/nftables/examples/load_balancing.nft
-path-exclude /usr/share/doc/nftables/examples/nat.nft
-path-exclude /usr/share/doc/nftables/examples/overview.nft
-path-exclude /usr/share/doc/nftables/examples/secmark.nft
-path-exclude /usr/share/doc/nftables/examples/sets_and_maps.nft
-path-exclude /usr/share/doc/nftables/examples/sysvinit/nftables.init
-path-exclude /usr/share/doc/nftables/examples/workstation.nft
-path-exclude /usr/share/doc/passwd/examples/passwd.expire.cron
-path-exclude /usr/share/doc/ppp/examples/popp
-path-exclude /usr/share/doc/ppp/examples/scripts/autopppd
-path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-down.sample
-path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-up.sample
-path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_dump
-path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_exporter
-path-exclude /usr/share/doc/ppp/examples/scripts/plog
-path-exclude /usr/share/doc/ppp/examples/scripts/poff
-path-exclude /usr/share/doc/ppp/examples/scripts/pon
-path-exclude /usr/share/doc/ppp/examples/userscripts-down
-path-exclude /usr/share/doc/ppp/examples/userscripts-up
-path-exclude /usr/share/doc/smartmontools/examples/Example*
-path-exclude /usr/share/doc/socat/examples/*
-path-exclude /usr/share/doc/util-linux/examples/getopt-example.bash
-path-exclude /usr/share/doc/wireguard-tools/examples/dns-hatchet/apply.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/extract-handshakes/extract-handshakes.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/json/wg-json
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client-quick.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/server.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/reresolve-dns/reresolve-dns.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-client.sh
-path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-server.sh
-
 # Helpers no program of an image calls. OpenSSH's session clean-up, which
-# only the example unit of its documentation runs; OpenSSL's Perl scripts of a certificate
-# authority and a timestamp client, with their manual pages; libgcrypt's
-# clean-up of stale libraries, which its package runs at an upgrade alone,
-# and an image is installed whole (Q-319); groff's font generator, run by
-# the makefile beside it when the PostScript fonts are made anew.
+# only the example unit of its documentation ran; OpenSSL's Perl scripts of
+# a certificate authority and a timestamp client; libgcrypt's clean-up of
+# stale libraries, which its package runs at an upgrade alone, and an image
+# is installed whole (Q-319).
 path-exclude /usr/lib/openssh/ssh-session-cleanup
 path-exclude /usr/lib/ssl/misc
 path-exclude /usr/lib/ssl/misc/*
-path-exclude /usr/share/man/*/CA.pl.1ssl.gz
-path-exclude /usr/share/man/*/tsget.1ssl.gz
 path-exclude /usr/share/libgcrypt20
 path-exclude /usr/share/libgcrypt20/*
-path-exclude /usr/share/groff/*/font/devps/generate/afmname
 
 # pam_namespace's script and its helper with the helper's unit: the module
 # runs the script only for a directory its settings do not mark `noinit`,
@@ -543,11 +485,6 @@ path-exclude /usr/share/groff/*/font/devps/generate/afmname
 path-exclude /etc/security/namespace.init
 path-exclude /usr/sbin/pam_namespace_helper
 path-exclude /usr/lib/systemd/system/pam_namespace.service
-
-# man-db's cron jobs, where no image has cron: its index is made with the
-# image, as above.
-path-exclude /etc/cron.daily/man-db
-path-exclude /etc/cron.weekly/man-db
 
 # The packages' hooks of reportbug, which no image carries.
 path-exclude /usr/share/bug
@@ -588,11 +525,6 @@ path-exclude /usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.serv
 path-exclude /usr/lib/systemd/systemd-storagetm
 path-exclude /usr/lib/systemd/system/systemd-storagetm.service
 path-exclude /usr/lib/systemd/system/storage-target-mode.target
-
-# And what is deliberately **kept**, against the answer of Docker's slim
-# images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
-# where `man nft` works for somebody sitting at the console at three in the
-# morning, and a few megabytes is not a reason to take that away.
 ";
 
 /// What [`DPKG_SETTINGS`] is followed by: the kernel modules every image
@@ -620,8 +552,7 @@ const DPKG_REPLACED_BUS_POLICIES: &str = "\
 
 /// What [`DPKG_SETTINGS`] says next: the programs Debian ships set-user-ID,
 /// set-group-ID or with file capabilities that nothing on an atomos machine
-/// calls are not unpacked, with their manual pages and shell completions
-/// ([`NO_CALLER`]).
+/// calls are not unpacked, with their shell completions ([`NO_CALLER`]).
 const DPKG_NO_CALLER: &str = "\
 # Programs Debian ships set-user-ID, set-group-ID or with file capabilities
 # that nothing on an atomos machine calls are not shipped either (decision
@@ -634,9 +565,9 @@ const DPKG_NO_CALLER: &str = "\
 /// The programs with no caller on an atomos machine that a Debian package
 /// ships set-user-ID, set-group-ID or with file capabilities (decision 0325,
 /// roadmap M4.127), each with the paths that go with it: its other name,
-/// its manual pages in every language (dpkg's `*` takes a `/` as well), its
-/// shell completion and its PAM service, a configuration file dpkg leaves
-/// out as any other.
+/// its shell completion and its PAM service, a configuration file dpkg
+/// leaves out as any other. Its manual pages go with every other's
+/// ([`DPKG_SETTINGS`]).
 ///
 /// - `su` (util-linux): root's claims open a login through `runuser`, and
 ///   no account has a password another could give;
@@ -651,32 +582,22 @@ const DPKG_NO_CALLER: &str = "\
 ///   clock; its package's script gives it capabilities only where it is.
 const NO_CALLER: &[&str] = &[
     "/usr/bin/su",
-    "/usr/share/man/*/su.1.gz",
     "/usr/share/bash-completion/completions/su",
     "/etc/pam.d/su",
     "/etc/pam.d/su-l",
     "/usr/bin/passwd",
-    "/usr/share/man/*/passwd.1.gz",
     "/etc/pam.d/passwd",
     "/usr/bin/chfn",
-    "/usr/share/man/*/chfn.1.gz",
     "/etc/pam.d/chfn",
     "/usr/bin/chsh",
-    "/usr/share/man/*/chsh.1.gz",
     "/etc/pam.d/chsh",
     "/usr/bin/gpasswd",
-    "/usr/share/man/*/gpasswd.1.gz",
     "/usr/bin/chage",
-    "/usr/share/man/*/chage.1.gz",
     "/usr/bin/expiry",
-    "/usr/share/man/*/expiry.1.gz",
     "/usr/bin/newgrp",
-    "/usr/share/man/*/newgrp.1.gz",
     "/usr/share/bash-completion/completions/newgrp",
     "/usr/bin/sg",
-    "/usr/share/man/*/sg.1.gz",
     "/usr/lib/openssh/ssh-keysign",
-    "/usr/share/man/*/ssh-keysign.8.gz",
     "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
     "/usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper",
 ];
@@ -712,7 +633,7 @@ const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACK
 /// whose work atomos does itself ([`RUNNER_NOT_UNPACKED`]).
 const DPKG_SCRIPT_RUNNER: &str = "\
 # NetworkManager's script runner, nm-dispatcher, with its unit, the system
-# bus's file that starts it by its name, its bus policy and its manual page:
+# bus's file that starts it by its name and its bus policy:
 # it runs, as root, the scripts packages put in NetworkManager's
 # dispatcher.d, and no package the modules install puts one there -- the
 # last were chrony's, and atomos keeps the time itself. NetworkManager asks
@@ -752,7 +673,7 @@ path-include /etc/apparmor.d/abi/4.0
 /// whatever the script enabled the image's preset decides, as for every
 /// package (Q-398). NetworkManager's own unit names the runner in `Also=`,
 /// which enables nothing that has no file.
-const RUNNER_NOT_UNPACKED: [&str; 5] = atomos_config::expectations::DISPATCHER_NOT_UNPACKED;
+const RUNNER_NOT_UNPACKED: [&str; 4] = atomos_config::expectations::DISPATCHER_NOT_UNPACKED;
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
@@ -1346,11 +1267,18 @@ fn shipped_since(image: &Rootfs, changed: &BTreeSet<String>) -> BTreeSet<String>
 /// of a package, before dpkg runs: dpkg leaves out of what it unpacks what
 /// they exclude, but leaves a file already there as it is, and lists it as
 /// the package's all the same. A directory goes only where nothing is left in
-/// it, as dpkg keeps one an included file is in.
+/// it, as dpkg keeps one an included file is in; and a directory or a link
+/// dpkg keeps for an inclusion ([`reincluded`]) stays.
 fn filtered(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
     let out: Vec<&String> = laid
         .iter()
-        .filter(|path| left_out(&format!("/{path}")))
+        .filter(|path| {
+            let absolute = format!("/{path}");
+            let a_way_in = image.entries().get(*path).is_some_and(|entry| {
+                matches!(entry.content, Content::Directory | Content::Symlink(_))
+            });
+            left_out(&absolute) && !(a_way_in && reincluded(&absolute))
+        })
         .collect();
     taken_away(image, out, "left out of a package by dpkg's filters")
 }
@@ -1411,6 +1339,32 @@ pub fn left_out(path: &str) -> bool {
         })
         .rfind(|(glob, _)| matches(glob.as_bytes(), path.as_bytes()))
         .is_some_and(|(_, excluded)| excluded)
+}
+
+/// Whether dpkg keeps a directory or a symbolic link at `path` --
+/// absolute, as dpkg names one -- that [`left_out`] says its filters leave
+/// out: one whose path begins with what a `path-include` filter says before
+/// its first wildcard, a `/` it ends in trimmed, kept so that what the
+/// filter includes has a way in (`dpkg(1)`, `--path-include`: it "might
+/// re-include more directories and symlinks than needed ... to avoid
+/// possible unpack failures"; dpkg's `filter_should_skip`). Under the
+/// filters this module writes (`DPKG_SETTINGS`), every directory and link
+/// whose path begins with `/usr/share/doc` -- `/usr/share/doc-base`'s
+/// among them -- an empty one or a link to a file left out too, as dpkg
+/// 1.22 does (`tests/apt.rs`, which installs a package of known entries and
+/// Debian's packages with it and compares). A file it never keeps so.
+#[must_use]
+pub fn reincluded(path: &str) -> bool {
+    DPKG_SAID
+        .lines()
+        .filter_map(|line| line.strip_prefix("path-include "))
+        .any(|glob| {
+            let literal = glob
+                .find(['*', '?', '[', '\\'])
+                .map_or(glob, |at| &glob[..at])
+                .trim_end_matches('/');
+            path.starts_with(literal)
+        })
 }
 
 /// `fnmatch(3)` with no flags, as dpkg matches its filters, for the globs
@@ -1798,13 +1752,9 @@ mod tests {
             ("/usr/lib/modules/6.12.121+deb13-amd64/modules.order", false),
             ("/usr/share/lintian/overrides/coreutils", true),
             ("/usr/share/linda/overrides/x", true),
-            ("/usr/share/doc/kde/HTML/en/kcontrol", true),
             ("/usr/share/gnome/help/gedit/C", true),
             ("/usr/share/omf/gedit/gedit-C.emf", true),
             ("/usr/share/omf/gedit/gedit.omf", false),
-            ("/usr/share/doc/coreutils/copyright", false),
-            ("/usr/share/man/man1/ls.1.gz", false),
-            ("/usr/share/info/coreutils.info.gz", false),
             ("/usr/bin/ls", false),
             // Unbound's units, its System V script and its helper, whose
             // service its module runs under a unit of its own; Unbound
@@ -1818,8 +1768,6 @@ mod tests {
             ("/usr/sbin/unbound-control", false),
             ("/etc/unbound/unbound.conf", false),
             ("/usr/lib/systemd/system/kea-dhcp4-server.service", false),
-            ("/usr/lib/systemd/system/man-db.timer", true),
-            ("/usr/lib/systemd/system/man-db.service", true),
             ("/usr/lib/systemd/system/zfs-scrub@.service", true),
             ("/usr/lib/systemd/system/zfs-trim-monthly@.timer", true),
             ("/usr/lib/systemd/system/zfs-zed.service", false),
@@ -1851,6 +1799,81 @@ mod tests {
             ("/usr/bin/openssl", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-365. Technique: partition, with the boundaries
+    /// of each directory's name. Oracle: dpkg(1)'s filters, the last that
+    /// matches deciding by fnmatch(3) with no flags, read with the
+    /// requirement: no manual page in any language or section, no info
+    /// manual, none of a package's documentation, its examples or its
+    /// registration, and each package's copyright file kept, at whatever
+    /// depth dpkg's `*` reaches.
+    #[test]
+    fn no_manual_is_unpacked_and_each_package_s_licence_is_kept() {
+        for (path, out) in [
+            ("/usr/share/man/man1/ls.1.gz", true),
+            ("/usr/share/man/de/man1/ls.1.gz", true),
+            ("/usr/share/man/man8/nft.8.gz", true),
+            ("/usr/share/man/man7/zfsprops.7", true),
+            ("/usr/share/man/man1/passwd.1ssl.gz", true),
+            ("/usr/share/info/sed.info.gz", true),
+            ("/usr/share/info/dir", true),
+            ("/usr/share/doc/coreutils/changelog.Debian.gz", true),
+            ("/usr/share/doc/coreutils/README.Debian", true),
+            ("/usr/share/doc/coreutils/copyright.gz", true),
+            ("/usr/share/doc/nftables/examples/nat.nft", true),
+            ("/usr/share/doc/kde/HTML/en/kcontrol", true),
+            ("/usr/share/doc/libc6", true),
+            ("/usr/share/doc-base/coreutils", true),
+            ("/usr/share/doc/coreutils/copyright", false),
+            ("/usr/share/doc/nftables/copyright", false),
+            ("/usr/share/doc/openssh-client/examples/copyright", false),
+            // The directories themselves: dpkg keeps each, and keeps a
+            // package's directory of the documentation for the inclusion
+            // ([`super::reincluded`]); but the info manuals' own, which
+            // base-files' script would write the manuals' index into.
+            ("/usr/share/info", true),
+            ("/usr/share/man", false),
+            ("/usr/share/doc", false),
+            ("/usr/share/doc-base", false),
+            // What only begins like them.
+            ("/usr/share/mandoc/x", false),
+            ("/usr/share/infodir/x", false),
+            ("/usr/share/documentation/x", false),
+            ("/usr/bin/man", false),
+            ("/usr/bin/info", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-365. Technique: partition, with the boundaries
+    /// of the inclusion's beginning, `/usr/share/doc` once its `/` is
+    /// trimmed: the beginning itself, a byte short and a byte other.
+    /// Oracle: dpkg(1), `--path-include` (it re-includes the directories and
+    /// links a re-inclusion may need), and dpkg 1.22's `filter_should_skip`,
+    /// as dpkg did in `tests/apt.rs` on a package of known entries: every
+    /// directory and link whose path begins with `/usr/share/doc`, at any
+    /// depth, and nothing beside it.
+    #[test]
+    fn dpkg_keeps_every_directory_and_link_below_the_documentation_for_the_licences() {
+        for (path, kept) in [
+            ("/usr/share/doc", true),
+            ("/usr/share/doc/", true),
+            ("/usr/share/doc/coreutils", true),
+            ("/usr/share/doc/nftables/examples/sysvinit", true),
+            ("/usr/share/doc/wpasupplicant/README.modes.gz", true),
+            ("/usr/share/doc-base", true),
+            ("/usr/share/doc-base/coreutils", true),
+            ("/usr/share/docs/coreutils", true),
+            ("/usr/share/do", false),
+            ("/usr/share/dob", false),
+            ("/usr/share/man/man1", false),
+            ("/usr/share/info", false),
+            ("/usr/share/locale/de", false),
+        ] {
+            assert_eq!(super::reincluded(path), kept, "{path}");
         }
     }
 
@@ -2035,8 +2058,7 @@ mod tests {
     #[test]
     fn network_manager_s_script_runner_is_left_out_and_its_neighbours_kept() {
         for (path, out) in [
-            // The runner, its unit, its bus files and its manual page in
-            // every language.
+            // The runner, its unit and its bus files.
             ("/usr/libexec/nm-dispatcher", true),
             (
                 "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
@@ -2047,20 +2069,14 @@ mod tests {
                 true,
             ),
             ("/usr/share/dbus-1/system.d/nm-dispatcher.conf", true),
-            ("/usr/share/man/man8/NetworkManager-dispatcher.8.gz", true),
-            (
-                "/usr/share/man/fr/man8/NetworkManager-dispatcher.8.gz",
-                true,
-            ),
             // NetworkManager itself, its unit, its privileged helper with its
-            // bus policy, its manual page, the scripts' directory, another
+            // bus policy, the scripts' directory, another
             // service's bus file and the directory of such files.
             ("/usr/sbin/NetworkManager", false),
             ("/usr/lib/systemd/system/NetworkManager.service", false),
             ("/usr/lib/systemd/system/nm-priv-helper.service", false),
             ("/usr/libexec/nm-priv-helper", false),
             ("/usr/share/dbus-1/system.d/nm-priv-helper.conf", false),
-            ("/usr/share/man/man8/NetworkManager.8.gz", false),
             ("/usr/lib/NetworkManager/dispatcher.d", false),
             (
                 "/usr/share/dbus-1/system-services/fi.w1.wpa_supplicant1.service",
@@ -2099,8 +2115,8 @@ mod tests {
         ("/usr/sbin/pppd", false),
         ("/usr/lib/pppd/2.5.2/pppoe.so", false),
         // ifupdown's, ifplugd's and pm-utils' hooks, and wpasupplicant's
-        // roaming of ifupdown behind them; the supplicant, its client,
-        // its units and its manual kept.
+        // roaming of ifupdown behind them; the supplicant, its client and
+        // its units kept.
         ("/etc/network/if-up.d", true),
         ("/etc/network/if-up.d/wpasupplicant", true),
         ("/etc/network/if-pre-up.d/wpasupplicant", true),
@@ -2116,29 +2132,23 @@ mod tests {
         ("/etc/wpa_supplicant/action_wpa.sh", true),
         ("/etc/wpa_supplicant/functions.sh", true),
         ("/usr/sbin/wpa_action", true),
-        ("/usr/share/man/man8/wpa_action.8.gz", true),
         ("/etc/network", false),
         ("/etc/network/interfaces", false),
         ("/etc/wpa_supplicant", false),
         ("/usr/sbin/wpa_supplicant", false),
         ("/usr/sbin/wpa_cli", false),
-        ("/usr/share/man/man8/wpa_cli.8.gz", false),
         ("/usr/lib/systemd/system/wpa_supplicant.service", false),
         (
             "/usr/lib/NetworkManager/conf.d/no-mac-addr-change.conf",
             false,
         ),
-        // wg-quick, its units, its manual page and its completion; wg's
-        // kept.
+        // wg-quick, its units and its completion; wg's kept.
         ("/usr/bin/wg-quick", true),
         ("/usr/lib/systemd/system/wg-quick@.service", true),
         ("/usr/lib/systemd/system/wg-quick.target", true),
-        ("/usr/share/man/man8/wg-quick.8.gz", true),
         ("/usr/share/bash-completion/completions/wg-quick", true),
         ("/usr/bin/wg", false),
-        ("/usr/share/man/man8/wg.8.gz", false),
         ("/usr/share/bash-completion/completions/wg", false),
-        ("/usr/share/doc/wireguard-tools/README.Debian", false),
         // networkd, its generator and its wait; the links udev reads,
         // the network targets, resolved and udev's own kept.
         ("/usr/lib/systemd/systemd-networkd", true),
@@ -2175,19 +2185,6 @@ mod tests {
             true,
         ),
         ("/usr/share/polkit-1/rules.d/systemd-networkd.rules", true),
-        ("/usr/share/man/man1/networkctl.1.gz", true),
-        ("/usr/share/man/man8/systemd-networkd.8.gz", true),
-        ("/usr/share/man/man8/systemd-networkd.service.8.gz", true),
-        (
-            "/usr/share/man/man8/systemd-networkd-wait-online@.service.8.gz",
-            true,
-        ),
-        ("/usr/share/man/man8/systemd-network-generator.8.gz", true),
-        ("/usr/share/man/man5/networkd.conf.5.gz", true),
-        ("/usr/share/man/man5/networkd.conf.d.5.gz", true),
-        ("/usr/share/man/man5/systemd.network.5.gz", true),
-        ("/usr/share/man/man5/systemd.netdev.5.gz", true),
-        ("/usr/share/man/man5/org.freedesktop.network1.5.gz", true),
         ("/usr/share/bash-completion/completions/networkctl", true),
         ("/usr/share/zsh/vendor-completions/_networkctl", true),
         ("/usr/lib/systemd/network/80-container-ve.link", false),
@@ -2199,7 +2196,6 @@ mod tests {
         ("/usr/lib/systemd/systemd-resolved", false),
         ("/usr/lib/systemd/systemd-udevd", false),
         ("/usr/lib/sysusers.d/systemd-network.conf", false),
-        ("/usr/share/man/man5/systemd.link.5.gz", false),
         (
             "/usr/share/dbus-1/system.d/org.freedesktop.resolve1.conf",
             false,
@@ -2208,9 +2204,8 @@ mod tests {
 
     /// The paths of the other files in
     /// [`the_files_no_machine_runs_are_left_out_and_their_neighbours_kept`]:
-    /// System V's, the documentation's example scripts, the helpers, `pam_namespace`'s,
-    /// man-db's cron jobs and reportbug's hooks; `true` where dpkg leaves the
-    /// path out.
+    /// System V's, the helpers, `pam_namespace`'s and reportbug's hooks;
+    /// `true` where dpkg leaves the path out.
     const OTHER_PATHS: &[(&str, bool)] = &[
         // systemd's System V compatibility; its other generators kept.
         (
@@ -2218,85 +2213,28 @@ mod tests {
             true,
         ),
         ("/usr/lib/systemd/systemd-sysv-install", true),
-        ("/usr/share/man/man8/systemd-sysv-generator.8.gz", true),
         (
             "/usr/lib/systemd/system-generators/systemd-getty-generator",
             false,
         ),
         // systemd's debug shell; the generator that would ask for it, which
-        // the hardening masks, and its manual page kept. The gettys beside
+        // the hardening masks, kept. The gettys beside
         // it are left out with every text login (D-20261226-1715).
         ("/usr/lib/systemd/system/debug-shell.service", true),
         (
             "/usr/lib/systemd/system-generators/systemd-debug-generator",
             false,
         ),
-        ("/usr/share/man/man8/systemd-debug-generator.8.gz", false),
         ("/usr/lib/systemd/system/getty@.service", true),
         ("/usr/lib/systemd/system/debug-shell.service.d", false),
-        // The example scripts of the packages' documentation; the rest
-        // of it kept, its other examples too.
-        ("/usr/share/doc/nftables/examples/nat.nft", true),
-        (
-            "/usr/share/doc/nftables/examples/sysvinit/nftables.init",
-            true,
-        ),
-        ("/usr/share/doc/ppp/examples/scripts/pon", true),
-        ("/usr/share/doc/ppp/examples/userscripts-up", true),
-        ("/usr/share/doc/passwd/examples/passwd.expire.cron", true),
-        (
-            "/usr/share/doc/util-linux/examples/getopt-example.bash",
-            true,
-        ),
-        ("/usr/share/doc/adduser/examples/adduser.local", true),
-        ("/usr/share/doc/wireguard-tools/examples/json/wg-json", true),
-        (
-            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules",
-            true,
-        ),
-        (
-            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm",
-            true,
-        ),
-        ("/usr/share/doc/mawk/examples/primes.awk", true),
-        ("/usr/share/doc/smartmontools/examples/Example1", true),
-        ("/usr/share/doc/socat/examples/daemon.sh", true),
-        ("/usr/share/doc/nftables/examples", false),
-        ("/usr/share/doc/nftables/examples/all-in-one.nft", false),
-        ("/usr/share/doc/nftables/examples/sysvinit/README", false),
-        ("/usr/share/doc/ppp/examples/peers-pppoe", false),
-        ("/usr/share/doc/ppp/examples/scripts/pon.1", false),
-        ("/usr/share/doc/chrony/examples/chrony.conf.example1", false),
-        ("/usr/share/doc/smartmontools/examples/README", false),
-        (
-            "/usr/share/doc/wireguard-tools/examples/dns-hatchet/README",
-            false,
-        ),
-        (
-            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/control",
-            false,
-        ),
-        (
-            "/usr/share/doc/openssh-client/examples/ssh-session-cleanup.service",
-            false,
-        ),
-        ("/usr/share/doc/adduser/examples/adduser.conf", false),
-        ("/usr/share/doc/nftables", false),
-        ("/usr/share/doc/nftables/copyright", false),
-        ("/usr/share/doc/nftables/changelog.Debian.gz", false),
-        ("/usr/share/doc/mysql-common/frozen-mode/README", false),
-        ("/usr/share/man/man8/nft.8.gz", false),
         // The helpers no program of an image calls, and their kin kept.
         ("/usr/lib/openssh/ssh-session-cleanup", true),
         ("/usr/lib/ssl/misc", true),
         ("/usr/lib/ssl/misc/CA.pl", true),
         ("/usr/lib/ssl/misc/tsget", true),
         ("/usr/lib/ssl/misc/tsget.pl", true),
-        ("/usr/share/man/man1/CA.pl.1ssl.gz", true),
-        ("/usr/share/man/man1/tsget.1ssl.gz", true),
         ("/usr/share/libgcrypt20", true),
         ("/usr/share/libgcrypt20/clean-up-unmanaged-libraries", true),
-        ("/usr/share/groff/1.23.0/font/devps/generate/afmname", true),
         ("/usr/lib/openssh/sftp-server", false),
         ("/usr/lib/ssl", false),
         // Debian's link to OpenSSL's configuration: atomos's, which the
@@ -2305,12 +2243,6 @@ mod tests {
         ("/usr/lib/ssl/certs", false),
         ("/usr/bin/openssl", false),
         ("/usr/bin/c_rehash", false),
-        ("/usr/share/man/man1/openssl.1ssl.gz", false),
-        (
-            "/usr/share/groff/1.23.0/font/devps/generate/Makefile",
-            false,
-        ),
-        ("/usr/share/groff/1.23.0/tmac/an.tmac", false),
         ("/usr/share/mysql-common/configure-symlinks", false),
         // pam_namespace's script, helper and the helper's unit; the
         // module and its settings kept.
@@ -2320,13 +2252,9 @@ mod tests {
         ("/etc/security/namespace.conf", false),
         ("/etc/security/namespace.d", false),
         ("/usr/lib/x86_64-linux-gnu/security/pam_namespace.so", false),
-        // man-db's cron jobs; apt's and dpkg's, which go with the
-        // package tooling, and man-db itself kept.
-        ("/etc/cron.daily/man-db", true),
-        ("/etc/cron.weekly/man-db", true),
+        // apt's and dpkg's cron jobs, which go with the package tooling.
         ("/etc/cron.daily/apt-compat", false),
         ("/etc/cron.daily/dpkg", false),
-        ("/usr/bin/man", false),
         // reportbug's hooks.
         ("/usr/share/bug", true),
         ("/usr/share/bug/libvdpau1", true),
@@ -2362,8 +2290,6 @@ mod tests {
         // what only shares a name.
         for (path, out) in [
             ("/usr/bin/su", true),
-            ("/usr/share/man/man1/su.1.gz", true),
-            ("/usr/share/man/de/man1/su.1.gz", true),
             ("/usr/share/bash-completion/completions/su", true),
             ("/etc/pam.d/su", true),
             ("/etc/pam.d/su-l", true),
@@ -2371,7 +2297,6 @@ mod tests {
             ("/etc/pam.d/chfn", true),
             ("/etc/pam.d/chsh", true),
             ("/usr/bin/passwd", true),
-            ("/usr/share/man/man1/passwd.1.gz", true),
             ("/usr/bin/chfn", true),
             ("/usr/bin/chsh", true),
             ("/usr/bin/gpasswd", true),
@@ -2380,9 +2305,7 @@ mod tests {
             ("/usr/bin/newgrp", true),
             ("/usr/share/bash-completion/completions/newgrp", true),
             ("/usr/bin/sg", true),
-            ("/usr/share/man/fr/man1/sg.1.gz", true),
             ("/usr/lib/openssh/ssh-keysign", true),
-            ("/usr/share/man/man8/ssh-keysign.8.gz", true),
             ("/usr/lib/dbus-1.0/dbus-daemon-launch-helper", true),
             (
                 "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-ptp-helper",
@@ -2401,8 +2324,6 @@ mod tests {
             ("/etc/pam.d/chpasswd", false),
             ("/etc/pam.d/login", false),
             // Another file of the same name.
-            ("/usr/share/man/man5/passwd.5.gz", false),
-            ("/usr/share/man/man1/passwd.1ssl.gz", false),
             ("/usr/bin/sum", false),
             ("/usr/bin/sgdisk", false),
             ("/etc/passwd", false),
@@ -2435,8 +2356,6 @@ mod tests {
                 "/etc/network/if-pre-up.d",
                 "/etc/ifplugd",
                 "/usr/lib/pm-utils",
-                "/usr/share/doc/mawk/examples",
-                "/usr/share/doc/socat/examples",
                 "/usr/lib/ssl/misc",
                 "/usr/share/libgcrypt20",
                 "/usr/share/bug",
@@ -2455,6 +2374,39 @@ mod tests {
                 let path = format!("{directory}/{name}");
                 proptest::prop_assert!(!super::left_out(&path), "{} is left out", path);
             }
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-IMAGE-365. Technique: property. Oracle: fnmatch(3)
+        /// with no flags, whose `*` takes any run, `/` too.
+        ///
+        /// Whatever a package names under the manual pages' or the info
+        /// manuals' directory is left out, at any depth and by any name;
+        /// whatever it names under a package's documentation is left out
+        /// but a file named `copyright`, which is kept wherever it is.
+        #[test]
+        fn any_name_under_the_manuals_is_left_out_and_every_copyright_kept(
+            name in "[A-Za-z0-9._+-]{1,12}(/[A-Za-z0-9._+-]{1,12}){0,3}",
+        ) {
+            for directory in ["/usr/share/man", "/usr/share/info", "/usr/share/doc-base"] {
+                let path = format!("{directory}/{name}");
+                proptest::prop_assert!(super::left_out(&path), "{} is unpacked", path);
+            }
+            // A copyright file in a package's directory, not one named so
+            // in the documentation's own.
+            let documentation = format!("/usr/share/doc/{name}");
+            let licence = name.ends_with("/copyright");
+            proptest::prop_assert_eq!(
+                super::left_out(&documentation),
+                !licence,
+                "{}",
+                documentation
+            );
+            let copyright = format!("/usr/share/doc/{name}/copyright");
+            proptest::prop_assert!(!super::left_out(&copyright), "{} is left out", copyright);
         }
     }
 
@@ -2542,8 +2494,37 @@ mod tests {
             // message of the day's script, and the directory, left out
             // whole, which pam_motd asks for.
             "/etc/update-motd.d/10-uname",
+            // A package's documentation beside its licence, and its manual
+            // page; and a package whose documentation holds no licence.
+            "/usr/share/doc/coreutils/copyright",
+            "/usr/share/doc/coreutils/changelog.Debian.gz",
+            "/usr/share/man/man1/ls.1.gz",
+            "/usr/share/doc/coreutils-l10n/README",
+            "/usr/share/doc-base/coreutils",
         ] {
             image.write(path, b"x", 0o644).unwrap();
+        }
+        // What dpkg keeps for the licences' inclusion, directories left
+        // empty -- a registration's among them -- and links below the
+        // documentation, a link to a file left out among them; and a link
+        // among the manual pages, which goes.
+        for directory in [
+            "/usr/share/doc/coreutils/examples",
+            "/usr/share/doc-base/coreutils-l10n",
+        ] {
+            image
+                .directory(directory, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .unwrap();
+        }
+        for (link, target) in [
+            (
+                "/usr/share/doc/coreutils/README.gz",
+                "../coreutils-l10n/README",
+            ),
+            ("/usr/share/doc/coreutils-common", "coreutils"),
+            ("/usr/share/man/man1/dir.1.gz", "ls.1.gz"),
+        ] {
+            image.link(link, target).unwrap();
         }
         // Something no package laid, in a directory a package's filtered
         // file is in: that directory is not empty, and stays.
@@ -2562,6 +2543,21 @@ mod tests {
                 "usr/bin/ls",
                 "etc/update-motd.d",
                 "etc/update-motd.d/10-uname",
+                "usr/share/doc/coreutils",
+                "usr/share/doc/coreutils/copyright",
+                "usr/share/doc/coreutils/changelog.Debian.gz",
+                "usr/share/man",
+                "usr/share/man/man1",
+                "usr/share/man/man1/ls.1.gz",
+                "usr/share/doc/coreutils-l10n",
+                "usr/share/doc/coreutils-l10n/README",
+                "usr/share/doc/coreutils/examples",
+                "usr/share/doc/coreutils/README.gz",
+                "usr/share/doc/coreutils-common",
+                "usr/share/man/man1/dir.1.gz",
+                "usr/share/doc-base",
+                "usr/share/doc-base/coreutils",
+                "usr/share/doc-base/coreutils-l10n",
             ]),
         )
         .unwrap();
@@ -2570,6 +2566,12 @@ mod tests {
             "/usr/share/omf/gedit/gedit-C.emf",
             "/etc/update-motd.d/10-uname",
             "/etc/update-motd.d",
+            "/usr/share/doc/coreutils/changelog.Debian.gz",
+            "/usr/share/man/man1/ls.1.gz",
+            "/usr/share/man/man1/dir.1.gz",
+            "/usr/share/man/man1",
+            "/usr/share/doc/coreutils-l10n/README",
+            "/usr/share/doc-base/coreutils",
         ] {
             assert!(!image.exists(gone), "{gone} is still there");
         }
@@ -2577,6 +2579,15 @@ mod tests {
             "/usr/share/omf/gedit/gedit.omf",
             "/usr/share/locale/de/LC_MESSAGES/coreutils.mo",
             "/usr/bin/ls",
+            "/usr/share/doc/coreutils/copyright",
+            "/usr/share/doc/coreutils",
+            "/usr/share/doc/coreutils/examples",
+            "/usr/share/doc/coreutils/README.gz",
+            "/usr/share/doc/coreutils-common",
+            "/usr/share/doc/coreutils-l10n",
+            "/usr/share/doc-base",
+            "/usr/share/doc-base/coreutils-l10n",
+            "/usr/share/man",
         ] {
             assert!(image.exists(kept), "{kept} was taken away");
         }

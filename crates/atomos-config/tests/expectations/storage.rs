@@ -601,16 +601,11 @@ fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
 }
 
 #[test]
-fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
-    // R-108 (Q-055: manual pages stay): the pages, the feature sets
-    // `-o compatibility=` reads, and the scripts `zpool status -c` runs, on
-    // a machine with a pool and nowhere else.
+fn openzfs_s_feature_sets_and_disk_scripts_are_claimed_once() {
+    // R-108: the feature sets `-o compatibility=` reads, and the scripts
+    // `zpool status -c` runs, on a machine with a pool and nowhere else.
     let pooled = claims(&two_pools(true));
-    for id in [
-        "storage:manual",
-        "storage:compatibility",
-        "storage:status_scripts",
-    ] {
+    for id in ["storage:compatibility", "storage:status_scripts"] {
         assert_eq!(
             pooled.iter().filter(|claim| claim.id == id).count(),
             1,

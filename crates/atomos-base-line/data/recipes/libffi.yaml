@@ -62,7 +62,7 @@ build:
         define: FFI_EXEC_STATIC_TRAMP
       - disable: docs
         verified_in: [configure.ac:345-349, Makefile.am:11-19]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: BUILD_DOCS
       - disable: static
         verified_in: ["configure.ac:58", "m4/ltoptions.m4:214-245"]
@@ -103,7 +103,7 @@ outputs:
     - file: /usr/lib/pkgconfig/libffi.pc
       mode: "0644"
     # man/Makefile.am:7 (man_MANS) installs them unconditionally; never shipped
-    # (D-20261223-0309).
+    # (D-20261227-2253-5).
     - file: /usr/share/man/man3/ffi.3
       mode: "0644"
     - file: /usr/share/man/man3/ffi_call.3

@@ -1557,8 +1557,7 @@ reads at every copy, so that the copy clones), `storage:zed_said` (`zed` in this
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
 broken by another number in the file, mended by systemd's), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
-Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
-moved aside), `storage:compatibility` (a pool on a file of memory made with
+R-108): `storage:compatibility` (a pool on a file of memory made with
 `-o compatibility=openzfs-2.4`, the feature set every pool is created with,
 broken by `compatibility.d` moved aside) and
 `storage:status_scripts` (`zpool status -c upath` on such a pool, run as root

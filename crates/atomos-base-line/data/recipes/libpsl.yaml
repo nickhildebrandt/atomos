@@ -58,7 +58,7 @@ build:
       - set: docs
         value: "false"
         verified_in: ["meson_options.txt:18-19", "docs/libpsl/meson.build:100-129"]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
       - set: tests
         value: "false"
         verified_in: ["meson_options.txt:21-22", "meson.build:186-189", "tests/meson.build:23-46"]

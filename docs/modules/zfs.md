@@ -143,19 +143,20 @@ is. Today no stack names the module (the profile is left out, below).
 **Everything OpenZFS has but the Python diagnostics and its test suite**
 (the owner, 2026-12-20): the programs and libraries, the units, their presets, the
 mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
-scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
-pool machine (Q-055: manual pages stay) -- the `zpool status -c` and
+scripts, the manual pages, which dpkg leaves out of every image as every
+package's (D-20261227-2253-5: `--help` alone; the package keeps them, and
+its build test holds them out of the image) -- the
+`zpool status -c` and
 `zpool iostat -c` scripts of `zpool.d`, which `zpool` runs from
 `/etc/zfs/zpool.d`, links into `/usr/libexec/zfs/zpool.d`, the feature sets
 `zpool create -o compatibility=` reads from
 `/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, the headers, `/usr/src` and the libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
 completions, `/etc/default/zfs` and the example configurations.
 
-The pages, the feature sets and the scripts are each claimed on the running
-machine (`storage:manual`, `storage:compatibility`, `storage:status_scripts`;
-[storage](storage.md)): a person at the console reads `man zpool`, makes a
-pool another machine of an older OpenZFS can import, and asks
-`zpool status -c` for what it knows of each disk.
+The feature sets and the scripts are each claimed on the running machine
+(`storage:compatibility`, `storage:status_scripts`; [storage](storage.md)):
+an administrator makes a pool another machine of an older OpenZFS can
+import, and asks `zpool status -c` for what it knows of each disk.
 
 The presets, the generator and `modules-load.d` change nothing a machine
 does: a preset is read only by `systemctl preset`, which no build and no
@@ -245,7 +246,7 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 | `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands, its run state in `zed`'s runtime directory among them; the key the same for the same inputs and another for any other (property) |
 | `deb::tests` (unit) | L1 | The package's `control` paragraph, its tar headers, its `ar` layout, the same bytes twice |
 | `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
-| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed`, its script and its manual page name `/run/zfs-zed`; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
+| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed` and its script name `/run/zfs-zed`; its manual pages are the package's and not in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
 | `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A machine whose pool was imported and never exported -- its power cut while it ran -- starts again and imports its own pool through ZFS's libraries, without a question and without force, its host ID that of the machine ID on its ESP (roadmap M19.51); and the binding's own tests run on the machine as root where `/dev/zfs` opens -- its library tests, and `crates/atomos-zfs/tests/pooled.rs` on six scratch disks it is started with, five of 4 GiB and one of 32 MiB: each call and each refusal held to what OpenZFS 2.4.5 answers -- a member too small, held or another pool's, a device the search may not open, a scrub cut by an export, a trim waited for while one runs -- and a RAIDZ1 to RAIDZ3 laid out as `zpool create` lays it out (roadmap M0.358) |
 | `a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A pool another host left imported and never exported is refused at the start, never forced: the import unit fails, the pool, its GUID and the other host ID said at the journal's error level, and nothing of it mounted, as the machine's mount table says (roadmap M19.52); each upkeep act and the reserve started without the pool, each failing with OpenZFS's reason, a namesake pool refused as not the machine's, a pool imported read-only refused its room by that reason; the creation without a descriptor for its stop, the import without a watch over `/dev` (root's inotify instances lowered), the pool on a disk made read-only refused by ZFS, and a dataset the import makes refused for want of room (roadmap M0.358) |

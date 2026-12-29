@@ -11,7 +11,9 @@ use atomos_yaml::Spanned;
 
 use super::at;
 use crate::error::Error;
-use crate::expectations::{POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT, UDISKS_PACKAGE};
+use crate::expectations::{
+    MAN_DB_PACKAGE, NO_MANUAL_TO_READ, POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT, UDISKS_PACKAGE,
+};
 
 /// Check every declared package name.
 ///
@@ -23,7 +25,30 @@ pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), E
         package_name(path, package, "packages")?;
     }
     super::once(path, packages, "packages", "package")?;
+    no_manual_reader(path, packages)?;
     udisks_alone(path, packages)
+}
+
+/// `man-db` named (D-20261227-2253-5): refused here, with its reason,
+/// rather than by the build once its packages are installed, when the
+/// trigger it sets on the manual pages' directory refuses the image.
+fn no_manual_reader(path: &str, packages: &[Spanned<String>]) -> Result<(), Error> {
+    let Some(named) = packages
+        .iter()
+        .find(|package| package.value == MAN_DB_PACKAGE)
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(named),
+        field: "packages".to_owned(),
+        problem: format!("{MAN_DB_PACKAGE}, the reader of manual pages: {NO_MANUAL_TO_READ}"),
+        expected: format!("a package that is not {MAN_DB_PACKAGE}"),
+        found: format!("{:?}", named.value),
+        remedy: format!("leave out {MAN_DB_PACKAGE}: a program's own --help says how it is used"),
+    }
+    .at())
 }
 
 /// udisks without polkit's daemon beside it (decision 0203): refused at the

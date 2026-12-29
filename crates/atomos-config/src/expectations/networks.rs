@@ -1679,16 +1679,16 @@ pub const DISPATCHER_BUS_NAME: &str = "org.freedesktop.nm_dispatcher";
 /// unit -- and with it the name its `Alias=` gives it, which only enabling
 /// the unit makes, and what NetworkManager's unit names in `Also=`, which
 /// enables nothing that has no file --, the system bus's file that starts
-/// it for [`DISPATCHER_BUS_NAME`], its bus policy and its manual page. The
-/// owner, 2026-12-26 17:07: what atomos does itself may leave the image.
+/// it for [`DISPATCHER_BUS_NAME`] and its bus policy -- its manual page goes
+/// with every other (D-20261227-2253-5). The owner, 2026-12-26 17:07: what
+/// atomos does itself may leave the image.
 /// The directories scripts are put in stay, as the package ships them:
 /// they are NetworkManager's, and no program reads them.
-pub const DISPATCHER_NOT_UNPACKED: [&str; 5] = [
+pub const DISPATCHER_NOT_UNPACKED: [&str; 4] = [
     "/usr/libexec/nm-dispatcher",
     "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
     "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service",
     "/usr/share/dbus-1/system.d/nm-dispatcher.conf",
-    "/usr/share/man/*/NetworkManager-dispatcher.8.gz",
 ];
 
 /// Where the breaker of [`dispatcher_unknown`] lays a file of the bus's

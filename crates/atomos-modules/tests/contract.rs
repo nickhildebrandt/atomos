@@ -285,13 +285,6 @@ const ROWS: &[Row] = &[
         faults: Not(RUNS_NOTHING),
     },
     Row {
-        id: "manuals",
-        claims: Claimed::Ids(&["manuals:"]),
-        oracle: Not("it writes nothing of its own"),
-        scenario: Tests(EVERY_IMAGE),
-        faults: Tests(BROKEN),
-    },
-    Row {
         id: "bus",
         claims: Claimed::Ids(&["bus:"]),
         oracle: Not("it installs Debian's daemon and writes nothing of its own"),
@@ -1154,6 +1147,12 @@ const NO_MODULE_S: &[(&str, &str)] = &[
         "system:caches/",
         "every image's: the caches the build makes from the finished tree rather than at a \
          start (M15.102), which no configuration names",
+    ),
+    (
+        "help:",
+        "every image's: no manual and no `man`, `--help` answering and each package's \
+         licence kept, which dpkg's filters give every image (D-20261227-2253-5) and no \
+         configuration names",
     ),
 ];
 

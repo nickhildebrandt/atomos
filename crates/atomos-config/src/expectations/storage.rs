@@ -956,31 +956,12 @@ fn zed_runtime(origin: Origin) -> Expectation {
 }
 
 /// What OpenZFS ships for a person at the machine's console, claimed from
-/// the state pool's line (R-108): its manual, the feature sets a pool is
-/// made compatible by, and the scripts `zpool status -c` runs.
+/// the state pool's line (R-108): the feature sets a pool is made
+/// compatible by, and the scripts `zpool status -c` runs. Its manual pages
+/// go with every package's (D-20261227-2253-5).
 fn shipped(origin: &Origin) -> Vec<Expectation> {
     vec![
-        // OpenZFS's manual, as everything it installs that belongs on a
-        // machine is shipped (the owner, 2026-12-20): the pool's command
-        // and the properties' page, found where `man` looks.
-        Expectation {
-            breaker: Breaker::Commands {
-                breaks: "mv /usr/share/man/man7/zfsprops.7 /run/atomos-broken-zfsprops.7"
-                    .to_owned(),
-                mends: "mv /run/atomos-broken-zfsprops.7 /usr/share/man/man7/zfsprops.7".to_owned(),
-            },
-            id: "storage:manual".to_owned(),
-            level: Level::Three,
-            origin: origin.clone(),
-            // `-w` asks where each page is, with no pager in the way; a page
-            // it cannot find is a failure, not a path.
-            check: Check::CommandSucceeds {
-                argv: ["man", "-w", "zpool", "zfsprops"]
-                    .map(str::to_owned)
-                    .to_vec(),
-            },
-        },
-        // And the feature sets `-o compatibility=` reads: a pool made with
+        // The feature sets `-o compatibility=` reads: a pool made with
         // the one every pool is created with (`POOL_PROPERTIES`) finds its
         // file and holds the property. On a file of
         // the machine's memory, never written to a disk, and destroyed

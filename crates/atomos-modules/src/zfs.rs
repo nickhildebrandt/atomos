@@ -71,9 +71,10 @@
 //!    finds what it added.
 //!
 //! **The package ships everything `make install` wrote but the Python
-//! diagnostics** (the owner, 2026-12-20) -- `man zpool` and `man zfsprops`
-//! answer, `zpool status -c smart` finds its script and `zpool create -o
-//! compatibility=openzfs-2.4` its feature set -- and leaves out, by a list
+//! diagnostics** (the owner, 2026-12-20) -- `zpool status -c smart` finds
+//! its script and `zpool create -o compatibility=openzfs-2.4` its feature
+//! set; its manual pages dpkg leaves out of the image as every package's
+//! (D-20261227-2253-5) -- and leaves out, by a list
 //! with a reason each (`LEFT_OUT`), never by a list of what goes in: the
 //! Python diagnostics (the owner, 2026-12-13 and 2026-12-20), and what
 //! follows from facts already decided -- `make install`'s unsigned copies of
@@ -234,13 +235,14 @@ pub const ROOM: Room = Room::large(
 /// OpenZFS has, but the Python diagnostics and its test suite): the
 /// programs, the libraries and what a compiler reads of them, the units,
 /// their presets, the mount generator and `modules-load.d`, the `udev`
-/// rules, `zed`'s scripts, the manual pages, the `zpool status -c` scripts
-/// of `zpool.d`, the feature sets of `compatibility.d`, `zpool_influxdb`,
-/// `zhack`, the PAM module, the shell's completions, `/etc/default/zfs` and
-/// the example configurations. A list
-/// of what goes out, never of what goes in, so that nothing a release adds
-/// goes missing without a reason here; the first rule a path meets is the
-/// one the build log says it went by.
+/// rules, `zed`'s scripts, the manual pages -- which dpkg leaves out of
+/// every image as every package's (D-20261227-2253-5) --, the `zpool status
+/// -c` scripts of `zpool.d`, the feature sets of `compatibility.d`,
+/// `zpool_influxdb`, `zhack`, the PAM module, the shell's completions,
+/// `/etc/default/zfs` and the example configurations. A list of what goes
+/// out, never of what goes in, so that nothing a release adds goes missing
+/// without a reason here; the first rule a path meets is the one the build
+/// log says it went by.
 const LEFT_OUT: &[(&[Place], &str)] = &[
     (
         &[
@@ -2136,8 +2138,9 @@ mod tests {
         let results = results(&environment, Part::Modules(KERNEL)).expect("the results");
         let shipped = |path: &str| results.exists(&format!("/{path}"));
 
-        // All that OpenZFS has (the owner, 2026-12-20): `man zpool` and
-        // `man zfsprops`, `zpool status -c`'s scripts and their links,
+        // All that OpenZFS has (the owner, 2026-12-20): its manual pages,
+        // which dpkg leaves out of the image (D-20261227-2253-5), `zpool
+        // status -c`'s scripts and their links,
         // `-o compatibility=`'s feature sets, the exporter, the defaults the
         // units read, the shell's completions, the pool repair tool, what a
         // compiler reads, the presets, the generator, `modules-load.d` and

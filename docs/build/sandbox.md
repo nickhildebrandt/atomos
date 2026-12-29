@@ -301,7 +301,9 @@ The owners are checked against what Debian says, not against what an
 earlier build happened to make. The networked apt test installs packages that
 each set an owner a different way and checks the result: `ssl-cert`'s key
 is `root:ssl-cert 0640` (a group a script made), every directory of
-`man-db`'s cache is `man:man` (written by a process that became `man`),
+`man-db`'s cache is `man:man` (written by a process that became `man`; a
+package no image carries, D-20261227-2253-5, installed for the property of
+the sandbox it shows plainly),
 `dbus` installs without its launch helper, which its script's
 `dpkg-statoverride` names, and `fping` is `0755` without the capability its
 script set with `setcap` ([no privilege raised](#no-privilege-raised)). The

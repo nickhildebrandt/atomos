@@ -40,7 +40,7 @@
 # (aclocal.m4:9852-9853,9878-9890: /usr/lib/x86_64-linux-gnu/pkgconfig on
 # build21). --disable-stripping: install -s would strip the programs before
 # the plan separates their debug information. No manual pages
-# (D-20261223-0309) and no test programs.
+# (D-20261227-2253-5) and no test programs.
 #
 # The terminal database is upstream's whole misc/terminfo.src (default
 # --enable-db-install, configure.in:157-162), compiled at install by the
@@ -148,7 +148,7 @@ build:
       # (aclocal.m4:8450-8452).
       - without: manpages
         verified_in: ["configure.in:164-169", "aclocal.m4:8450-8452"]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         checked: if you want to install manpages
         records: "no"
       - without: gpm

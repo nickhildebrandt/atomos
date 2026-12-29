@@ -1206,9 +1206,8 @@ example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
 the preset disables, `hardening:not_periodic/<timer>` for apt's and dpkg's
 timers asks `systemctl is-enabled` on the machine (L3) -- where the image
 keeps its package tooling: where it does not, the timers went with it, and
-systemd knows no such unit. `manuals:not_shipped/man-db.timer` and its
-service's, and `networks:not_shipped/NetworkManager-dispatcher.service`,
-ask that systemd knows no such unit, as dpkg does not unpack them.
+systemd knows no such unit. `networks:not_shipped/NetworkManager-dispatcher.service`
+asks that systemd knows no such unit, as dpkg does not unpack it.
 
 ## Pitfalls
 

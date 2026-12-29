@@ -44,7 +44,7 @@
 # make install lays the manual pages with no switch or target of the
 # release's own that leaves them out (Makefile.am:52-63), and the
 # libcrypt.pc link only through install-data-hook (Makefile.am:140-150):
-# the pages are declared development, never shipped (D-20261223-0309).
+# the pages are declared development, never shipped (D-20261227-2253-5).
 name: libxcrypt
 version: 4.5.2
 tag: v4.5.2
@@ -116,7 +116,7 @@ outputs:
     - link: /usr/lib/pkgconfig/libcrypt.pc
       target: libxcrypt.pc
     # Installed unconditionally (Makefile.am:52-63); never shipped
-    # (D-20261223-0309).
+    # (D-20261227-2253-5).
     - file: /usr/share/man/man3/crypt.3
       mode: "0644"
     - file: /usr/share/man/man3/crypt_checksalt.3

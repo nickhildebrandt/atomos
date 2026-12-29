@@ -80,7 +80,7 @@ build:
     switches:
       - disable: doc
         verified_in: [configure.ac:4568-4573]
-        reason: {decision: D-20261223-0309}
+        reason: {decision: D-20261227-2253-5}
         conditional: BUILD_DOC
       - enable: aesni-support
         verified_in: [configure.ac:622-628, configure.ac:3597-3600]
