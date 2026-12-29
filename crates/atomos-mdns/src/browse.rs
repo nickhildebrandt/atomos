@@ -2160,6 +2160,7 @@ mod tests {
                 carrier: true,
                 state,
                 multicast: true,
+                medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
             }

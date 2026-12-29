@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 use atomos_ip_address::Family;
 use atomos_journal::notify::Told;
 use atomos_json::Value;
-use atomos_netlink::OperationalState;
 use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Observed, UNICAST};
+use atomos_netlink::{OperationalState, RouteNetlinkMessage};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
@@ -1833,6 +1833,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         carrier: false,
         state: OperationalState::Down,
         multicast: true,
+        medium: atomos_netlink::route::Medium::Shared,
         inet: None,
         port: None,
     };
@@ -2043,4 +2044,289 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             assert_eq!(keeping.took.as_deref(), Some("model-a"));
         },
     );
+}
+
+/// What the kernel's own lookup (`RTM_GETROUTE`, as `ip route get` asks
+/// it) answers for an address ([`looked_up`]).
+enum Lookup {
+    /// One of the machine's own addresses or broadcasts, which its table
+    /// of them answers before any network's.
+    Own,
+    /// Out of the link named, by a route that forwards, through no router.
+    Direct(String),
+    /// Through a router, or nowhere: a type that does not forward, or no
+    /// route.
+    Elsewhere,
+}
+
+/// Where the kernel's own lookup sends `address`, out of `link` where one
+/// is named.
+fn looked_up(address: &str, link: Option<&str>) -> Lookup {
+    let mut arguments = vec!["-json", "route", "get", address];
+    if let Some(link) = link {
+        arguments.extend(["oif", link]);
+    }
+    let out = atomos_testkit::run::command("ip")
+        .args(&arguments)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .expect("ip is installed");
+    if !out.status.success() {
+        // No route: unreachable.
+        return Lookup::Elsewhere;
+    }
+    let said: Vec<Value> =
+        atomos_json::from_str(&String::from_utf8_lossy(&out.stdout)).expect("ip's JSON");
+    let answer = &said[0];
+    match (
+        answer["type"].as_str(),
+        answer["gateway"].as_str(),
+        answer["dev"].as_str(),
+    ) {
+        (Some("local" | "broadcast" | "anycast" | "multicast"), _, _) => Lookup::Own,
+        (None, None, Some(dev)) => Lookup::Direct(dev.to_owned()),
+        _ => Lookup::Elsewhere,
+    }
+}
+
+/// The links of the on-link trial, which the trial makes: a dummy (a
+/// card's stand-in), one end of a pair of virtual wire, a bridge, and the
+/// tunnels: a VXLAN link, a VPN program's `tun` link and a `WireGuard` link.
+const TRIAL: [&str; 6] = ["d0", "v0", "br0", "vx0", "tn0", "wg0"];
+
+/// The networks of the on-link trial on [`TRIAL`]'s links, routed through
+/// no router, through one, into a tunnel inside a LAN, and through a
+/// next-hop object of the kernel's.
+fn networked() {
+    ip(&["link", "set", "lo", "up"]);
+    ip(&["link", "add", "d0", "type", "dummy"]);
+    ip(&["link", "add", "v0", "type", "veth", "peer", "name", "v0p"]);
+    ip(&["link", "add", "br0", "type", "bridge"]);
+    ip(&[
+        "link", "add", "vx0", "type", "vxlan", "id", "42", "dstport", "4789", "dev", "d0",
+    ]);
+    // A VPN program's link (`tun`), not one of the kernel's own IP
+    // tunnels: loading `ip_gre` or `sit` gives every network namespace made
+    // after it a link of the module's own, on the whole machine.
+    ip(&["tuntap", "add", "dev", "tn0", "mode", "tun"]);
+    ip(&["link", "add", "wg0", "type", "wireguard"]);
+    for link in TRIAL.iter().chain(&["v0p"]) {
+        ip(&["link", "set", link, "up"]);
+    }
+    for (address, link) in [
+        ("192.0.2.1/24", "d0"),
+        ("2001:db8:1::1/64", "d0"),
+        ("198.51.100.1/24", "v0"),
+        ("2001:db8:2::1/64", "v0"),
+        ("10.1.0.1/16", "br0"),
+        ("100.64.0.1/10", "vx0"),
+        ("10.9.0.1/24", "tn0"),
+        ("10.8.0.1/24", "wg0"),
+    ] {
+        ip(&["address", "add", address, "dev", link]);
+    }
+    ip(&["route", "add", "10.1.50.0/24", "dev", "tn0"]);
+    ip(&["route", "add", "203.0.113.0/24", "via", "192.0.2.254"]);
+    ip(&["route", "add", "198.51.100.128/25", "via", "192.0.2.254"]);
+    ip(&[
+        "route",
+        "add",
+        "2001:db8:1:0:8000::/65",
+        "via",
+        "2001:db8:1::fe",
+    ]);
+    ip(&["nexthop", "add", "id", "7", "dev", "v0"]);
+    ip(&["route", "add", "172.16.0.0/24", "nhid", "7"]);
+}
+
+/// What the kernel has once `ready` holds of it, waiting for its
+/// announcements in between, [`Timeout::Answer`] at most: a link's carrier
+/// and what IPv6 makes of it come by the kernel's link watch, after the
+/// command that brought the link up has ended.
+fn until_kernel(kernel: &mut Rtnetlink, ready: impl Fn(&Observed) -> bool) -> Observed {
+    let mut waker = Socket::announcements(GROUPS).expect("a socket that hears");
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        let observed = kernel.observe().expect("the kernel read");
+        if ready(&observed) {
+            return observed;
+        }
+        let left = deadline
+            .checked_duration_since(Instant::now())
+            .unwrap_or_else(|| panic!("the kernel never came to it: {observed:?}"));
+        waker.wait(&[], Some(left)).expect("waited");
+    }
+}
+
+/// Whether each link of `observed` named in `links` has its IPv6
+/// link-local network.
+fn link_local_on(observed: &Observed, links: &[&str]) -> bool {
+    links.iter().all(|name| {
+        observed.link(name).is_some_and(|link| {
+            observed.routes.iter().any(|route| {
+                route.link == Some(link.index)
+                    && route.destination == "fe80::/64".parse().expect("a prefix")
+            })
+        })
+    })
+}
+
+/// Every address the on-link trial asks the kernel of: each route's first
+/// and last address and those just outside it, of the main table.
+fn probes(observed: &Observed) -> BTreeSet<IpAddr> {
+    observed
+        .routes
+        .iter()
+        .filter(|route| route.table == MAIN && route.destination.length() > 0)
+        .flat_map(|route| {
+            let family = route.destination.family();
+            let first = atomos_ip_address::number(route.destination.network().address());
+            let last = atomos_ip_address::number(route.destination.last());
+            [
+                first.checked_sub(1),
+                Some(first),
+                Some(last),
+                last.checked_add(1).filter(|&next| next <= family.last()),
+            ]
+            .into_iter()
+            .flatten()
+            .map(move |at| family.address(at))
+        })
+        .collect()
+}
+
+/// Verifies: REQ-NETLINK-33. Technique: differential. Oracle: the kernel's own lookup (`RTM_GETROUTE`).
+/// On the kernel the tests run on, with a card, a wire's end, a bridge, a
+/// VXLAN link, a VPN program's `tun` link and a `WireGuard` link, a VPN's network inside
+/// a LAN, networks through a router and one through a next-hop object
+/// (read by the link its dump writes beside it): an address is on-link
+/// by itself exactly where the kernel's lookup sends it, through no
+/// router, out of a link that is no tunnel, and a link-local one exactly
+/// where the lookup out of its link does so.
+#[test]
+fn the_on_link_networks_are_where_the_kernel_s_own_lookup_sends_directly() {
+    namespaced(
+        "the_on_link_networks_are_where_the_kernel_s_own_lookup_sends_directly",
+        || {
+            networked();
+            let observed = until_kernel(&mut guarded_kernel(), |observed| {
+                link_local_on(observed, &["d0", "v0", "vx0"])
+            });
+            let said = atomos_netlink::on_link::prefixes(&observed, &[]);
+            let index = |name: &str| observed.link(name).expect("a link of the trial").index;
+            let tunnels = ["vx0", "tn0", "wg0"];
+            let mut asked = 0;
+            for address in probes(&observed) {
+                let text = address.to_string();
+                let local = atomos_ip_address::IPV6_LINK_LOCAL.contains(address);
+                if !local {
+                    let direct = match looked_up(&text, None) {
+                        Lookup::Own => continue,
+                        Lookup::Direct(link) => !tunnels.contains(&link.as_str()),
+                        Lookup::Elsewhere => false,
+                    };
+                    assert_eq!(
+                        said.networks.iter().any(|prefix| prefix.contains(address)),
+                        direct,
+                        "{address}: {said:?}"
+                    );
+                    asked += 1;
+                    continue;
+                }
+                for link in TRIAL {
+                    let direct = match looked_up(&text, Some(link)) {
+                        Lookup::Own => continue,
+                        Lookup::Direct(out) => out == link && !tunnels.contains(&link),
+                        Lookup::Elsewhere => false,
+                    };
+                    assert_eq!(
+                        said.zoned.iter().any(
+                            |zoned| zoned.link == index(link) && zoned.prefix.contains(address)
+                        ),
+                        direct,
+                        "{address} out of {link}: {said:?}"
+                    );
+                    asked += 1;
+                }
+            }
+            assert!(asked > 40, "{asked} lookups");
+            assert!(
+                said.networks
+                    .contains(&"172.16.0.0/24".parse().expect("a prefix")),
+                "the next-hop object's network: {said:?}"
+            );
+        },
+    );
+}
+
+/// What of `observed` the follower trial compares: its on-link networks
+/// and the main table's routes, in order.
+fn on_link_and_main_routes(observed: &Observed) -> (atomos_netlink::on_link::OnLink, Vec<String>) {
+    let mut routes: Vec<String> = observed
+        .routes
+        .iter()
+        .filter(|route| route.table == MAIN)
+        .map(|route| format!("{route:?}"))
+        .collect();
+    routes.sort();
+    (atomos_netlink::on_link::prefixes(observed, &[]), routes)
+}
+
+/// Verifies: REQ-NETLINK-34, REQ-NETLINK-33. Technique: differential. Oracle: the kernel's own dump.
+/// Followed by its announcements from a dump at the start, what the
+/// kernel has keeps the on-link networks and the main table a dump reads
+/// after each change: links, addresses and routes made, a link brought
+/// down -- whose IPv4 routes the kernel flushes without a word -- and up
+/// again, a route taken away and one put in another's place, and a link
+/// taken away.
+#[test]
+fn what_the_announcements_say_is_what_a_dump_reads() {
+    namespaced("what_the_announcements_say_is_what_a_dump_reads", || {
+        let mut heard = Socket::announcements(GROUPS).expect("a socket that hears");
+        let mut waker = Socket::announcements(GROUPS).expect("a socket that hears");
+        let mut kernel = guarded_kernel();
+        let mut followed = kernel.observe().expect("the kernel read");
+        // After each change, what was heard is followed and compared with
+        // a dump, again at each later announcement -- the link watch's
+        // come after the command has ended --, until they agree.
+        let mut step = |what: &str, change: &dyn Fn()| {
+            change();
+            let deadline = Instant::now() + Timeout::Answer.duration();
+            loop {
+                let overrun = heard
+                    .heard(|message: RouteNetlinkMessage| followed.follow(&message))
+                    .expect("heard");
+                assert_eq!(overrun, atomos_netlink::Overrun::None, "{what}");
+                let dumped = kernel.observe().expect("the kernel read");
+                let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                    assert_eq!(
+                        on_link_and_main_routes(&followed),
+                        on_link_and_main_routes(&dumped),
+                        "{what}"
+                    );
+                    return;
+                };
+                if on_link_and_main_routes(&followed) == on_link_and_main_routes(&dumped) {
+                    return;
+                }
+                waker.wait(&[], Some(left)).expect("waited");
+            }
+        };
+        step("made", &networked);
+        step("brought down", &|| {
+            ip(&["link", "set", "v0", "down"]);
+        });
+        step("brought up", &|| {
+            ip(&["link", "set", "v0", "up"]);
+        });
+        step("taken away", &|| {
+            ip(&["route", "del", "203.0.113.0/24"]);
+        });
+        step("replaced", &|| {
+            ip(&["route", "replace", "192.0.2.0/24", "via", "198.51.100.254"]);
+        });
+        step("a link taken away", &|| {
+            ip(&["link", "del", "br0"]);
+        });
+    });
 }

@@ -1057,6 +1057,7 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 carrier: true,
                 state: OperationalState::Up,
                 multicast: true,
+                medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
             })

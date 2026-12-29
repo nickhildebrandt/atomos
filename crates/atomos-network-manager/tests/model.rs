@@ -429,6 +429,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         carrier: true,
         state: OperationalState::Up,
         multicast: true,
+        medium: atomos_netlink::route::Medium::Shared,
         inet: None,
         port: None,
     }
