@@ -3,6 +3,6 @@ store, by its report to workstation                        atomos 20261216t0200z
 
 Storage
   Storage: pools 1
-x Pool tank: state degraded, used 83 %, disks faulted 1, resilver not started
+x Pool tank: state degraded, used 83.0%, disks faulted 1, resilver not started
 
 1 with details for root: run0 atomos status storage

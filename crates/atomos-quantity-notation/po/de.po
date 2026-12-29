@@ -26,7 +26,7 @@ msgstr[1] "%s Bytes"
 #. %1$s is a size rounded, such as 1.3 GB; %2$s its exact count of bytes, such as 1,288,490,188 bytes.
 msgctxt "exact quantity"
 msgid "%1$s (%2$s)"
-msgstr ""
+msgstr "%1$s (%2$s)"
 
 #. %s is how many items a folder or an archive's folder holds.
 msgid "%s item"
@@ -207,7 +207,7 @@ msgstr "in"
 #. %1$s is a width, %2$s a height, both numbers: a paper's size, 210 × 297.
 msgctxt "dimensions"
 msgid "%1$s × %2$s"
-msgstr ""
+msgstr "%1$s × %2$s"
 
 #. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
 msgctxt "paper size"
@@ -242,4 +242,4 @@ msgstr "US-Legal"
 #. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
 msgctxt "paper size"
 msgid "10 × 15 cm (4 × 6 in)"
-msgstr ""
+msgstr "10 × 15 cm (4 × 6 in)"
