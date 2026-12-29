@@ -6,18 +6,29 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout"
+description = "atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout, and the layered layout adopted from dagre (decision 0439): ranks by the network simplex, orders by barycentres, coordinates by Brandes and Koepf, its cycles found by `atomos-graph`"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [package.metadata.atomos.origin]
-kind = "own"
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "7a166e8da25772821025c6c965c8a43825ccdce2b60ab0386fa876ae884f0806"
+follows = "0.1.2"
+licence = "Apache-2.0"
+name = "dagre"
+source = "crates.io"
+version = "0.1.2"
 
 [dependencies]
 # The faces a figure's texts are measured from, the very programs the page
 # embeds (decision 0314 section 5).
 atomos-font = { workspace = true }
+# The one place atomos orders a graph and finds its cycles (decision 0159):
+# the layered layout breaks each cycle it reports (decision 0439).
+atomos-graph = { workspace = true }
 # A network's prefixes, said by the one vocabulary of an address's prefix
 # every reader of an address shares (decision 0364): what a bus's label
 # writes.
@@ -34,6 +45,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A refusal said with every cause under it (CONTRIBUTING section 5d rule 39).
 atomos-error = { workspace = true }
+# The dagre.js reference layouts the layered layout is held to, read as
+# the JSON they are (decision 0439).
+atomos-json = { workspace = true }
 # Golden figures blessed by the one reading of ATOMOS_BLESS, the property
 # tests' configuration and their floats (section 5d rules 32 and 34).
 atomos-testkit = { workspace = true }

@@ -1153,7 +1153,7 @@ at the rates that measurement assumes.
 | crates/atomos-port-access/src/eap.rs | major | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md); REQ-NET-813 | EAP's headers read from any station; a misread is refused |
 | crates/atomos-port-access/src/eapol.rs | major | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md); REQ-NET-813 | EAPOL's PDUs read from any station; a misread is refused |
 | crates/atomos-port-access/src/lib.rs | major | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | the crate's surface |
-| crates/atomos-diagram/ | major | REQ-DIAGRAM-17 to REQ-DIAGRAM-31, REQ-DIAGRAM-33 to REQ-DIAGRAM-40 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | the one diagram engine: a figure drawn from a project's own model, a fault a figure refused or drawn wrongly, visibly |
+| crates/atomos-diagram/ | major | REQ-DIAGRAM-17 to REQ-DIAGRAM-31, REQ-DIAGRAM-33 to REQ-DIAGRAM-40 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)), REQ-DIAGRAM-41 to REQ-DIAGRAM-45 ([0439](../decisions/0439-the-layered-layout-adopted-from-dagre.md)) | the one diagram engine: a figure drawn from a project's own model, a fault a figure refused or drawn wrongly, visibly |
 | crates/atomos-display-scale/ | major | REQ-DISPLAY-12 | the one type of a monitor's scale and the arithmetic it is drawn by; a fault draws a monitor at a wrong size or a pixel off, visible |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
