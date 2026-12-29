@@ -85,7 +85,9 @@ fn asked_ports(check: &Check) -> Option<(&str, Ports)> {
         Check::Audited {
             network, target, ..
         } => Some(one(network, Port::tcp(audited_port(target)?))),
-        Check::Resolves(NameFrom { network, .. }) => Some(one(network, Port::udp(53))),
+        Check::Resolves(NameFrom { network, .. }) => {
+            Some(one(network, Port::udp(atomos_dns::PORT)))
+        }
         Check::Clocked { network, .. } => Some(one(network, Port::udp(123))),
         _ => None,
     }

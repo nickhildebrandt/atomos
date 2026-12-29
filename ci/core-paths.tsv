@@ -178,6 +178,9 @@ crates/atomos-dns/src/name.rs	A domain name (RFC 1035 section 3.1) -- read from 
 crates/atomos-dns/src/message.rs	A DNS message (RFC 1035 section 4.1) -- read from outside (M0.17)
 crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- read from outside (M0.17)
 crates/atomos-dns/src/tcp.rs	A message on a stream after its two octets of length (RFC 1035 section 4.2.2) -- read from outside (M0.17)
+crates/atomos-dns/src/edns.rs	EDNS's OPT record and its Extended DNS Errors (RFC 6891, RFC 8914) -- read from outside (M0.17)
+crates/atomos-dns/src/dnssec.rs	DNSSEC's records and their canonical form (RFC 4034) -- read from outside (M0.17)
+crates/atomos-dns-exchange/src/lib.rs	One exchange with one DNS server, an answer held to its query -- read from outside (M0.17)
 crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
 crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
 
