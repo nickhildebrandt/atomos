@@ -23,6 +23,15 @@
 //!                     writable, read back
 //! ```
 //!
+//! A tree may be laid *over* another rather than at a place of its own
+//! ([`Access::Over`]): its paths beside the build environment's at `/`, or
+//! beside those of the tree laid at its place -- the last, where more are,
+//! as it is mounted over the others -- written out into the same place, as
+//! an image lays its recipes under one `/usr` and as a proof's system is
+//! the toolchain's root with the recipes it proves laid over it, so that no
+//! copy of the tree beneath is ever made. A path both hold is refused, but
+//! where both hold a directory ([`clash`]).
+//!
 //! What runs the steps is `atomos-recipe-runner`, inside, once the root is
 //! the programs' own: its programs through the sandbox's one door for a
 //! program ([`super::started`]), every other step in its own code. What
@@ -34,7 +43,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_recipe::plan::{BUILD, CRATES, DESTINATION, EFFECTIVE, Plan, SOURCE, Step};
 use atomos_recipe_runner::{DEBUG, RELEASES};
 
@@ -78,6 +87,11 @@ pub enum Access {
     /// Writable, read back: a toolchain pass's place, as the pass before
     /// it left it.
     Carried,
+    /// Laid over what is at its place already -- the build environment at
+    /// `/`, or the tree laid read-only at its place, the last where more
+    /// are -- and as that is laid: a proof's libraries over the system they
+    /// ship in.
+    Over,
 }
 
 /// A tree laid at a place of a build's root.
@@ -201,6 +215,48 @@ impl Ordered {
     }
 }
 
+/// The first path `over` holds that `under` holds too, but where both
+/// hold a directory: what laying `over` over `under` refuses.
+#[must_use]
+pub fn clash<'a>(over: &'a Rootfs, under: &Rootfs) -> Option<&'a str> {
+    let directory = |entry: &Entry| matches!(entry.content, Content::Directory);
+    (over.entries().iter())
+        .find(|(path, entry)| {
+            (under.entries().get(*path)).is_some_and(|held| !(directory(held) && directory(entry)))
+        })
+        .map(|(path, _)| path.as_str())
+}
+
+/// Lay `first` at `on_disk`, and each tree of `laid` that is laid over
+/// the one at `path` with it -- each refused where it holds a path that
+/// one or a tree laid over it before holds ([`clash`]) -- every mode
+/// given once all are written, so that a directory one keeps read-only
+/// refuses nothing another lays in it, and the first tree's last: a
+/// directory it holds keeps its mode, as one already there does.
+fn laid_with_those_over(
+    on_disk: &Path,
+    path: &str,
+    first: &Rootfs,
+    laid: &[Laid<'_>],
+) -> Result<(), std::io::Error> {
+    let mut manifests = vec![tree::materialise(first, on_disk)?];
+    let mut under = vec![first];
+    for each in (laid.iter()).filter(|each| each.access == Access::Over && each.path == path) {
+        if let Some(twice) = under.iter().find_map(|tree| clash(each.tree, tree)) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("/{twice} is laid twice at {path}: a tree laid over another holds it too"),
+            ));
+        }
+        manifests.push(tree::materialise(each.tree, on_disk)?);
+        under.push(each.tree);
+    }
+    manifests
+        .iter()
+        .rev()
+        .try_for_each(|manifest| tree::give_modes(on_disk, manifest))
+}
+
 /// The one component of a carried place's path: `/tools` is `tools`.
 fn component(path: &str) -> Option<&str> {
     let name = path.strip_prefix('/')?;
@@ -218,7 +274,8 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
 }
 
 /// Lay `realisation` down in `place`, as the builder: the environment as
-/// the root, every mode as it says; the releases; each tree laid; each
+/// the root, every mode as it says, and the trees laid over it; the
+/// releases; each tree laid, and those laid over it; each
 /// place to mount on made in the root; the writable places empty, but a
 /// carried one, which holds what it carries.
 ///
@@ -226,11 +283,30 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
 ///
 /// What could not be written, naming it; a carried place of more than one
 /// component, or one of the places every plan has, which a build cannot
-/// be handed.
+/// be handed; a tree laid over another that holds a path the other holds,
+/// or laid over nothing.
 pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), std::io::Error> {
     let root = place.join(ROOT);
-    let manifest = tree::materialise(realisation.root, &root)?;
-    tree::give_modes(&root, &manifest)?;
+    laid_with_those_over(&root, "/", realisation.root, realisation.laid)?;
+    // The tree a tree laid over a place goes with: the last laid there
+    // read-only, the one mounted over any other there, so seen.
+    let shown_at = |path: &str| {
+        (realisation.laid.iter()).rposition(|each| each.path == path && each.access != Access::Over)
+    };
+    if let Some(alone) = (realisation.laid.iter()).find(|each| {
+        each.access == Access::Over
+            && each.path != "/"
+            && shown_at(each.path)
+                .is_none_or(|shown| realisation.laid[shown].access == Access::Carried)
+    }) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "{} is laid over nothing: no tree read-only is laid there first",
+                alone.path
+            ),
+        ));
+    }
     let releases = place.join(RELEASES.trim_start_matches('/'));
     std::fs::create_dir(&releases)?;
     let mut named = std::collections::BTreeSet::new();
@@ -282,12 +358,21 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
     let read_only = place.join(LAID);
     std::fs::create_dir(&read_only)?;
     for (index, each) in realisation.laid.iter().enumerate() {
-        if each.access == Access::Carried {
+        if matches!(each.access, Access::Carried | Access::Over) {
             continue;
         }
-        let on_disk = read_only.join(index.to_string());
-        let manifest = tree::materialise(each.tree, &on_disk)?;
-        tree::give_modes(&on_disk, &manifest)?;
+        // The trees laid over a place go with the tree shown there.
+        let over = if shown_at(each.path) == Some(index) {
+            realisation.laid
+        } else {
+            &[]
+        };
+        laid_with_those_over(
+            &read_only.join(index.to_string()),
+            each.path,
+            each.tree,
+            over,
+        )?;
         recipe::mount_point(&root, each.path.trim_start_matches('/'))?;
     }
     for inside in recipe::MOUNTED {
@@ -387,7 +472,7 @@ impl Placed {
     pub(super) fn all(laid: &[Laid<'_>]) -> Vec<Self> {
         laid.iter()
             .enumerate()
-            .filter(|(_, each)| each.access != Access::Carried)
+            .filter(|(_, each)| !matches!(each.access, Access::Carried | Access::Over))
             .map(|(index, each)| Self {
                 path: each.path.to_owned(),
                 index,
@@ -589,7 +674,8 @@ mod tests {
     use atomos_recipe::plan::Plan;
 
     use super::{
-        Access, Laid, Realisation, Release, ended, handed_back, kept_of, kept_places, laid, places,
+        Access, LAID, Laid, Placed, ROOT, Realisation, Release, clash, ended, handed_back, kept_of,
+        kept_places, laid, places,
     };
 
     /// A plan of nothing.
@@ -699,6 +785,240 @@ mod tests {
             refused.to_string(),
             "/tools/bin cannot be carried: a carried place is one directory of the root"
         );
+    }
+
+    /// A tree of `files`, each a file of mode 0644.
+    fn tree_of(files: &[(&str, &[u8])]) -> Rootfs {
+        let mut tree = Rootfs::new();
+        for (path, bytes) in files {
+            tree.write(path, bytes, 0o644).unwrap();
+        }
+        tree
+    }
+
+    /// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
+    ///
+    /// A tree laid over another is written where that one lies -- over the
+    /// build environment at `/`, over the tree laid at its place --
+    /// and is never a place of its own: nothing of it is mounted apart, and
+    /// a directory the tree beneath keeps read-only still takes what is
+    /// laid in it, its mode given once all are written.
+    #[test]
+    fn a_tree_laid_over_another_is_written_where_that_one_lies() {
+        let mut root = tree_of(&[("/usr/lib/libc.so.6", b"the root's")]);
+        root.directory("/usr/share", 0o555, atomos_modulekit::rootfs::Owner::ROOT)
+            .unwrap();
+        let gmp = tree_of(&[
+            ("/usr/lib/libgmp.so.10", b"gmp"),
+            ("/usr/share/gmp", b"gmp's"),
+        ]);
+        let mpfr = tree_of(&[("/usr/lib/libmpfr.so.6", b"mpfr")]);
+        let programs = tree_of(&[("/check", b"a program")]);
+        let plan = plan_of_nothing();
+        let laid_trees = [
+            Laid {
+                path: "/",
+                tree: &gmp,
+                access: Access::Over,
+            },
+            Laid {
+                path: "/system",
+                tree: &root,
+                access: Access::Linked,
+            },
+            Laid {
+                path: "/system",
+                tree: &gmp,
+                access: Access::Over,
+            },
+            Laid {
+                path: "/system",
+                tree: &mpfr,
+                access: Access::Over,
+            },
+            Laid {
+                path: "/programs",
+                tree: &programs,
+                access: Access::Run,
+            },
+        ];
+        let work = tempfile::tempdir().unwrap();
+        let place = work.path().join("over");
+        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
+        let read = |path: std::path::PathBuf| {
+            std::fs::read(&path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            })
+        };
+        let in_root = place.join(ROOT);
+        assert_eq!(read(in_root.join("usr/lib/libc.so.6")), b"the root's");
+        assert_eq!(read(in_root.join("usr/lib/libgmp.so.10")), b"gmp");
+        assert_eq!(read(in_root.join("usr/share/gmp")), b"gmp's");
+        let system = place.join(LAID).join("1");
+        for (path, bytes) in [
+            ("usr/lib/libc.so.6", &b"the root's"[..]),
+            ("usr/lib/libgmp.so.10", b"gmp"),
+            ("usr/lib/libmpfr.so.6", b"mpfr"),
+        ] {
+            assert_eq!(read(system.join(path)), bytes, "{path}");
+        }
+        assert!(
+            !in_root.join("usr/lib/libmpfr.so.6").exists(),
+            "what is laid over /system is not laid over /"
+        );
+        let mut on_disk: Vec<String> = std::fs::read_dir(place.join(LAID))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        on_disk.sort();
+        assert_eq!(
+            on_disk,
+            ["1", "4"],
+            "a tree laid over is no place of its own"
+        );
+        let mounted: Vec<(String, usize)> = (Placed::all(&laid_trees).into_iter())
+            .map(|placed| (placed.path, placed.index))
+            .collect();
+        assert_eq!(
+            mounted,
+            [("/system".to_owned(), 1), ("/programs".to_owned(), 4)]
+        );
+        for share in [in_root.join("usr/share"), system.join("usr/share")] {
+            let mode = std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(&share).unwrap().permissions(),
+            );
+            assert_eq!(mode & 0o7777, 0o555, "{}", share.display());
+            std::fs::set_permissions(&share, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+    }
+
+    /// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
+    ///
+    /// Where two trees are laid read-only at one place, the last is mounted
+    /// over the first: a tree laid over the place goes with that one, the
+    /// one seen, and the first takes nothing of it.
+    #[test]
+    fn a_tree_laid_over_a_place_goes_with_the_tree_seen_there() {
+        let root = Rootfs::new();
+        let beneath = tree_of(&[("/bin/cc", b"beneath")]);
+        let seen = tree_of(&[("/bin/cc", b"seen")]);
+        let over = tree_of(&[("/lib/libc.a", b"over")]);
+        let plan = plan_of_nothing();
+        let laid_trees = [
+            Laid {
+                path: "/opt/cc",
+                tree: &beneath,
+                access: Access::Linked,
+            },
+            Laid {
+                path: "/opt/cc",
+                tree: &seen,
+                access: Access::Run,
+            },
+            Laid {
+                path: "/opt/cc",
+                tree: &over,
+                access: Access::Over,
+            },
+        ];
+        let work = tempfile::tempdir().unwrap();
+        let place = work.path().join("seen");
+        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
+        let on_disk = place.join(LAID);
+        assert_eq!(
+            std::fs::read(on_disk.join("1/lib/libc.a")).unwrap(),
+            b"over"
+        );
+        assert_eq!(std::fs::read(on_disk.join("1/bin/cc")).unwrap(), b"seen");
+        assert!(
+            !on_disk.join("0/lib").exists(),
+            "the tree beneath takes nothing"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
+    ///
+    /// A path a tree laid over another holds that the other holds too is
+    /// refused, naming it -- over the environment, over another tree laid
+    /// over, and as [`clash`] says, where both are directories nothing is
+    /// refused; and a tree laid over nothing, or over a carried place, is
+    /// refused.
+    #[test]
+    fn a_tree_laid_twice_or_over_nothing_is_refused() {
+        let root = tree_of(&[("/usr/lib/libc.so.6", b"the root's")]);
+        let again = tree_of(&[("/usr/lib/libc.so.6", b"another")]);
+        let beside = tree_of(&[("/usr/lib/libm.so.6", b"m")]);
+        assert_eq!(clash(&beside, &root), None, "/usr and /usr/lib both hold");
+        assert_eq!(clash(&again, &root), Some("usr/lib/libc.so.6"));
+        let mut directory = Rootfs::new();
+        directory
+            .directory(
+                "/usr/lib/libc.so.6",
+                0o755,
+                atomos_modulekit::rootfs::Owner::ROOT,
+            )
+            .unwrap();
+        assert_eq!(
+            clash(&directory, &root),
+            Some("usr/lib/libc.so.6"),
+            "a directory where a file is"
+        );
+
+        let plan = plan_of_nothing();
+        let work = tempfile::tempdir().unwrap();
+        let over = |path, tree| Laid {
+            path,
+            tree,
+            access: Access::Over,
+        };
+        let refused = |name: &str, laid_trees: &[Laid<'_>]| {
+            laid(
+                &work.path().join(name),
+                &realisation_of(&root, &plan, &[], laid_trees),
+            )
+            .unwrap_err()
+        };
+        let twice = refused("root", &[over("/", &again)]);
+        assert_eq!(twice.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            twice.to_string(),
+            "/usr/lib/libc.so.6 is laid twice at /: a tree laid over another holds it too"
+        );
+        let twice = refused(
+            "system",
+            &[
+                Laid {
+                    path: "/system",
+                    tree: &beside,
+                    access: Access::Linked,
+                },
+                over("/system", &root),
+                over("/system", &again),
+            ],
+        );
+        assert_eq!(
+            twice.to_string(),
+            "/usr/lib/libc.so.6 is laid twice at /system: a tree laid over another holds it too"
+        );
+        for (name, first) in [("nothing", None), ("carried", Some(Access::Carried))] {
+            let mut laid_trees: Vec<Laid<'_>> = first
+                .map(|access| Laid {
+                    path: "/tools",
+                    tree: &beside,
+                    access,
+                })
+                .into_iter()
+                .collect();
+            laid_trees.push(over("/tools", &again));
+            let alone = refused(name, &laid_trees);
+            assert_eq!(alone.kind(), std::io::ErrorKind::InvalidInput, "{name}");
+            assert_eq!(
+                alone.to_string(),
+                "/tools is laid over nothing: no tree read-only is laid there first",
+                "{name}"
+            );
+        }
     }
 
     /// What could not be read back or handed back is refused naming the

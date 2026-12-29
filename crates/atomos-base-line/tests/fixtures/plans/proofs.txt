@@ -1,0 +1,3042 @@
+== the proof of glibc, laid over the root: nothing
+-- compiled, in the build environment
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+write /build/formatting.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-749. Technique: partition, boundary. Oracle: specification.
+    
+       The C library's formatted output and input, as the line builds it: the
+       printf family's conversions, flags, widths, precisions and positional
+       arguments, snprintf's cut and its length of the whole, and the scanf
+       family's conversions, sets, widths, assignments suppressed and its
+       count -- each expected text the C standard's (7.23.6.1, 7.23.6.2) and
+       POSIX's, worked out from the value, never from a run. The model read is
+       the release's own stdio-common tests (tst-printf, tst-sscanf, tstdiomisc),
+       never run (D-20261225-0414-8). */
+    
+    #include <float.h>
+    #include <limits.h>
+    #include <math.h>
+    #include <stdint.h>
+    #include <stdio.h>
+    #include <string.h>
+    #include <wchar.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(const char *name, const char *expected, const char *got)
+    {
+        ++cases;
+        if (strcmp(expected, got) != 0) {
+            ++failed;
+            printf("atomos proof glibc: %s: expected \"%s\", got \"%s\"\n", name, expected, got);
+        }
+    }
+    
+    static void counted(const char *name, long long expected, long long got)
+    {
+        ++cases;
+        if (expected != got) {
+            ++failed;
+            printf("atomos proof glibc: %s: expected %lld, got %lld\n", name, expected, got);
+        }
+    }
+    
+    static void same(const char *name, double expected, double got)
+    {
+        ++cases;
+        if (memcmp(&expected, &got, sizeof expected) != 0) {
+            ++failed;
+            printf("atomos proof glibc: %s: expected %a, got %a\n", name, expected, got);
+        }
+    }
+    
+    /* DBL_MAX, (2 - 2^-52) * 2^1023, every digit of it. */
+    static const char largest[] =
+        "1797693134862315708145274237317043567980705675258449965989174768031572607800285387605"
+        "8955863276687817154045895351438246423432132688946418276846754670353751698604991057655"
+        "1282076245490090389328944075868508455133942304583236903222948165808559332123348274797"
+        "826204144723168738177180919299881250404026184124858368";
+    
+    static void printed(void)
+    {
+        char said[512];
+        snprintf(said, sizeof said, "%d|%5d|%-5d|%05d|%+d", 42, 42, 42, 42, 42);
+        held("integers with widths and flags", "42|   42|42   |00042|+42", said);
+        snprintf(said, sizeof said, "%x %X %o %#x %#o", 255u, 255u, 255u, 255u, 255u);
+        held("bases", "ff FF 377 0xff 0377", said);
+        snprintf(said, sizeof said, "%u %lld %zu %jd", UINT_MAX, LLONG_MIN, SIZE_MAX,
+                 (intmax_t)INTMAX_MAX);
+        held("the ends of the integer types",
+             "4294967295 -9223372036854775808 18446744073709551615 9223372036854775807", said);
+        snprintf(said, sizeof said, "%*d|%-*d|%.3d", 5, 42, 5, 42, 7);
+        held("widths and a precision of an integer", "   42|42   |007", said);
+    
+        snprintf(said, sizeof said, "%e|%.0e|%E", 1.5, 12345.0, 1e-10);
+        held("%e", "1.500000e+00|1e+04|1.000000E-10", said);
+        /* 0.1 as a double is 0.1000000000000000055511151231257827...: its
+           twentieth decimal is 5, then 5111. */
+        snprintf(said, sizeof said, "%f|%.20f", 0.1, 0.1);
+        held("%f of 0.1, exactly", "0.100000|0.10000000000000000555", said);
+        snprintf(said, sizeof said, "%.0f|%.0f|%.0f|%.1f", 0.5, 1.5, 2.5, 0.25);
+        held("%f's ties, to even", "0|2|2|0.2", said);
+        snprintf(said, sizeof said, "%g|%g|%#g|%g", 100000.0, 1000000.0, 1.0, 0.0001);
+        held("%g", "100000|1e+06|1.00000|0.0001", said);
+        snprintf(said, sizeof said, "%a|%a|%A", 1.0, 0.1, -2.0);
+        held("%a", "0x1p+0|0x1.999999999999ap-4|-0X1P+1", said);
+        snprintf(said, sizeof said, "%a", 0x1p-1074);
+        held("%a of the least subnormal", "0x0.0000000000001p-1022", said);
+        /* 2^-1074 = 4.94065645841246544176568792868221372365059802...: its
+           fortieth decimal is 5, then 98. */
+        snprintf(said, sizeof said, "%.40e", 0x1p-1074);
+        held("%.40e of the least subnormal", "4.9406564584124654417656879286822137236506e-324", said);
+        snprintf(said, sizeof said, "%.0f", DBL_MAX);
+        held("%.0f of the largest double, every digit", largest, said);
+        snprintf(said, sizeof said, "%f|%F|%f|%5.1f", INFINITY, -INFINITY, NAN, -0.0);
+        held("infinities, NaN and a negative zero", "inf|-INF|nan| -0.0", said);
+        snprintf(said, sizeof said, "%Lf|%.2Le", 1.5L, 12345.0L);
+        held("long double", "1.500000|1.23e+04", said);
+    
+        snprintf(said, sizeof said, "%s|%10s|%-10s|%.2s|%c|%%", "abc", "abc", "abc", "abc", 'A');
+        held("strings and characters", "abc|       abc|abc       |ab|A|%", said);
+        snprintf(said, sizeof said, "%2$s %1$s %2$s", "a", "b");
+        held("positional arguments", "b a b", said);
+        snprintf(said, sizeof said, "%ls|%lc", L"wide", (wint_t)L'w');
+        held("a wide string and character in the C locale", "wide|w", said);
+        snprintf(said, sizeof said, "%'d", 1234567);
+        held("%'d in the C locale, no grouping", "1234567", said);
+    
+        int written = 0;
+        snprintf(said, sizeof said, "abc%ndef", &written);
+        counted("%n", 3, written);
+    
+        char cut[4];
+        int length = snprintf(cut, sizeof cut, "%d", 123456);
+        held("snprintf cut to 4 bytes", "123", cut);
+        counted("snprintf's length of the whole", 6, length);
+        counted("snprintf into nothing", 6, snprintf(NULL, 0, "%d", 123456));
+    
+        wchar_t wide[32];
+        swprintf(wide, 32, L"%d-%ls", 5, L"x");
+        held("swprintf", "5-x", wcscmp(wide, L"5-x") == 0 ? "5-x" : "other");
+    }
+    
+    static void scanned(void)
+    {
+        int a = 0, b = 0, c = 0, d = 0, n = 0;
+        counted("sscanf's count", 4, sscanf("42 0x1f 017 -7", "%d %x %o %d", &a, &b, &c, &d));
+        counted("%d", 42, a);
+        counted("%x", 31, b);
+        counted("%o", 15, c);
+        counted("%d of a negative", -7, d);
+        counted("%i's count", 2, sscanf("0x1f 017", "%i %i", &a, &b));
+        counted("%i of hexadecimal", 31, a);
+        counted("%i of octal", 15, b);
+    
+        double x = 0, y = 0, z = 0, w = 0;
+        counted("%lf's count", 4, sscanf("1e-3 0x1p-2 inf -nan", "%lf %lf %lf %lf", &x, &y, &z, &w));
+        same("%lf of 1e-3", 1e-3, x);
+        same("%lf of 0x1p-2", 0.25, y);
+        same("%lf of inf", INFINITY, z);
+        counted("%lf of -nan is a NaN", 1, isnan(w) != 0);
+    
+        char letters[16] = "";
+        char rest[16] = "";
+        counted("a set's count", 1, sscanf("abc123", "%15[a-z]%n", letters, &n));
+        held("a set", "abc", letters);
+        counted("%n after a set", 3, n);
+        counted("a negated set's count", 2, sscanf("x y,z", "%15[^,],%15s", letters, rest));
+        held("a negated set", "x y", letters);
+        held("%s after it", "z", rest);
+    
+        char five[6] = "#####";
+        counted("%5c's count", 1, sscanf("abcdefg", "%5c", five));
+        held("%5c, no terminator written", "abcde", five);
+        counted("widths' count", 2, sscanf("12345", "%2d%3d", &a, &b));
+        counted("%2d", 12, a);
+        counted("%3d", 345, b);
+        counted("an assignment suppressed", 1, sscanf("1 2", "%*d %d", &a));
+        counted("what follows it", 2, a);
+        counted("a match that fails", 1, sscanf("12 abc", "%d %d", &a, &b));
+        counted("no input", EOF, sscanf("", "%d", &a));
+    }
+    
+    int main(void)
+    {
+        printed();
+        scanned();
+        printf("atomos proof glibc: formatted output and input, %d cases, %d failed\n", cases, failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/formatting-c /build/formatting.c
+write /build/conversion.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-750. Technique: boundary, property. Oracle: specification, relation.
+    
+       Text to a floating-point number and back, as the line builds the C
+       library: strtod, strtof and strtold correctly rounded at the boundaries
+       of IEEE 754's binary64 -- the halfway points around the least normal
+       and the least subnormal, the largest finite number and the first
+       beyond it, ties to even above 2^53, a decimal whose nearest double is
+       known by hand (1e23), a negative zero, the infinities and NaN, the end
+       of what was read -- each expected value worked out from the format
+       (C 7.24.1.5, IEEE 754-2019 4.3.1); and a round trip: 200,000 bit
+       patterns drawn from a fixed generator over every pattern, each a double
+       printed by "%.17g" and by "%a" and its upper half a float printed by
+       "%.9g", every one read back to the same bits. The model read is the
+       release's own stdlib tests (tst-strtod, tst-strtod-round), never run
+       (D-20261225-0414-8). */
+    
+    #include <errno.h>
+    #include <float.h>
+    #include <math.h>
+    #include <stdint.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void same(const char *name, double expected, double got)
+    {
+        ++cases;
+        if (memcmp(&expected, &got, sizeof expected) != 0) {
+            ++failed;
+            printf("atomos proof glibc: %s: expected %a, got %a\n", name, expected, got);
+        }
+    }
+    
+    /* `text` read to `expected`, `range` the errno it sets: 0, or ERANGE. */
+    static void read_as(const char *text, double expected, int range)
+    {
+        errno = 0;
+        double got = strtod(text, NULL);
+        int said = errno;
+        same(text, expected, got);
+        ++cases;
+        if (said != range) {
+            ++failed;
+            printf("atomos proof glibc: %s: expected errno %d, got %d\n", text, range, said);
+        }
+    }
+    
+    static void boundaries(void)
+    {
+        read_as("0.1", 0x1.999999999999ap-4, 0);
+        /* 1e23 lies between 0x1.52d02c7e14af6p+76 and its successor, nearer
+           the first. */
+        read_as("1e23", 0x1.52d02c7e14af6p+76, 0);
+        /* The halfway point between the largest subnormal and the least
+           normal is 2.22507385850720113605...e-308. A value below the least
+           normal that no double holds exactly underflows, and the C library
+           says so by ERANGE (C 7.24.1.5p10 leaves that to the library; glibc's
+           manual, "Parsing of Floats", sets it) -- even where it rounds up to
+           the least normal; a subnormal held exactly does not underflow. */
+        read_as("2.2250738585072011e-308", 0x0.fffffffffffffp-1022, ERANGE);
+        read_as("2.2250738585072012e-308", 0x1p-1022, ERANGE);
+        read_as("4.9406564584124654e-324", 0x1p-1074, ERANGE);
+        read_as("0x1p-1074", 0x1p-1074, 0);
+        read_as("0x0.fffffffffffffp-1022", 0x0.fffffffffffffp-1022, 0);
+        /* Half the least subnormal is 2.47032822920623272088...e-324. */
+        read_as("2.4703282292062328e-324", 0x1p-1074, ERANGE);
+        read_as("2.4703282292062327e-324", 0.0, ERANGE);
+        read_as("1.7976931348623157e308", DBL_MAX, 0);
+        /* The largest finite double and half an ulp beyond is
+           1.797693134862315807937...e308: past it, infinity. */
+        read_as("1.7976931348623159e308", HUGE_VAL, ERANGE);
+        read_as("0x1.fffffffffffffp1023", DBL_MAX, 0);
+        /* 2^53 + 1 and 2^53 + 3 lie halfway between doubles: to the even. */
+        read_as("9007199254740993", 0x1p53, 0);
+        read_as("9007199254740995", 0x1p53 + 4.0, 0);
+        read_as("-0", -0.0, 0);
+        read_as("-Infinity", -INFINITY, 0);
+        read_as("inf", INFINITY, 0);
+    
+        char *end = NULL;
+        same("  +1.5xyz", 1.5, strtod("  +1.5xyz", &end));
+        ++cases;
+        if (end == NULL || strcmp(end, "xyz") != 0) {
+            ++failed;
+            printf("atomos proof glibc: strtod's end of what it read: not at \"xyz\"\n");
+        }
+        ++cases;
+        if (!isnan(strtod("nan(0x1)", NULL)) || !isnan(strtod("NAN", NULL))) {
+            ++failed;
+            printf("atomos proof glibc: strtod of nan(0x1) or NAN: not a NaN\n");
+        }
+    
+        float single = strtof("0.1", NULL);
+        ++cases;
+        if (single != 0x1.99999ap-4f) {
+            ++failed;
+            printf("atomos proof glibc: strtof of 0.1: expected %a, got %a\n", 0x1.99999ap-4,
+                   (double)single);
+        }
+        single = strtof("3.4028235e38", NULL);
+        ++cases;
+        if (single != FLT_MAX) {
+            ++failed;
+            printf("atomos proof glibc: strtof of 3.4028235e38: not FLT_MAX\n");
+        }
+        long double extended = strtold("0.1", NULL);
+        ++cases;
+        if (extended != 0xc.ccccccccccccccdp-7L) {
+            ++failed;
+            printf("atomos proof glibc: strtold of 0.1: expected %La, got %La\n",
+                   0xc.ccccccccccccccdp-7L, extended);
+        }
+    }
+    
+    /* xorshift64*, a fixed seed: the same patterns in every run. */
+    static uint64_t state = 0x9e3779b97f4a7c15u;
+    
+    static uint64_t drawn(void)
+    {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        return state * 0x2545f4914f6cdd1du;
+    }
+    
+    static void round_trips(void)
+    {
+        char text[64];
+        long wrong = 0;
+        long drawn_count = 0;
+        for (long each = 0; each < 200000; ++each) {
+            uint64_t bits = drawn();
+            double x;
+            memcpy(&x, &bits, sizeof x);
+            if (isnan(x))
+                continue;
+            ++drawn_count;
+            const char *formats[] = {"%.17g", "%a"};
+            for (size_t format = 0; format < 2; ++format) {
+                snprintf(text, sizeof text, formats[format], x);
+                double back = strtod(text, NULL);
+                if (memcmp(&back, &x, sizeof x) != 0) {
+                    if (++wrong <= 5)
+                        printf("atomos proof glibc: %a printed \"%s\" reads back as %a\n", x, text,
+                               back);
+                }
+            }
+            uint32_t narrow = (uint32_t)(bits >> 32);
+            float f;
+            memcpy(&f, &narrow, sizeof f);
+            if (isnan(f))
+                continue;
+            snprintf(text, sizeof text, "%.9g", (double)f);
+            float back = strtof(text, NULL);
+            if (memcmp(&back, &f, sizeof f) != 0) {
+                if (++wrong <= 5)
+                    printf("atomos proof glibc: the float %a printed \"%s\" reads back as %a\n",
+                           (double)f, text, (double)back);
+            }
+        }
+        ++cases;
+        if (wrong != 0 || drawn_count < 190000) {
+            ++failed;
+            printf("atomos proof glibc: round trips: %ld of %ld drawn differ\n", wrong, drawn_count);
+        }
+    }
+    
+    int main(void)
+    {
+        boundaries();
+        round_trips();
+        printf("atomos proof glibc: numbers read and printed, %d cases, %d failed\n", cases, failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/conversion-c /build/conversion.c
+write /build/memory.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-751. Technique: exhaustive, boundary. Oracle: specification.
+    
+       The C library's string and memory functions, as the line builds it and
+       as a program built with the line's profile calls them (its
+       -D_FORTIFY_SOURCE=3): memcpy, memmove, memset, memcmp, memchr, memrchr,
+       strlen, strnlen, strchr, strrchr, strcmp, strncmp, strcpy, strstr and
+       memmem at every alignment of their arguments within 64 bytes and every
+       length to 130 and past the sizes the processor's variants change at --
+       the variant the loader chose for this processor is what runs -- each
+       held to the function's definition (C 7.26) as a byte-by-byte loop of
+       its own works it out, nothing written outside what was asked; and the
+       fortified calls: in bounds they do what the plain function does, past
+       the bounds known only while the program runs they end it, by SIGABRT,
+       saying so (glibc's manual, "Source Fortification"), and %n in a format
+       the program can write is refused. The model read is the release's own
+       string tests (test-memcpy, test-memmove, test-strlen, ...) and its debug
+       tests (tst-chk1), never run (D-20261225-0414-8). */
+    
+    #define _GNU_SOURCE
+    #include <signal.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/wait.h>
+    #include <unistd.h>
+    
+    #if !defined(_FORTIFY_SOURCE) || _FORTIFY_SOURCE < 3
+    #error "a proof's program is compiled with the line's profile, -D_FORTIFY_SOURCE=3 among it"
+    #endif
+    
+    static int cases;
+    static int failed;
+    
+    static void fails(const char *what, size_t first, size_t second, size_t length)
+    {
+        ++failed;
+        if (failed <= 20)
+            printf("atomos proof glibc: %s at %zu, %zu, length %zu: not as defined\n", what, first,
+                   second, length);
+    }
+    
+    enum { ROOM = 65536 + 256, GUARD = 0x5a };
+    
+    static unsigned char source[ROOM];
+    static unsigned char target[ROOM];
+    static unsigned char expected[ROOM];
+    
+    static const size_t lengths[] = {255, 256, 257, 511, 512, 1023, 1024, 4095, 4096, 4097, 65536};
+    
+    static size_t length_at(size_t index)
+    {
+        return index <= 130 ? index : lengths[index - 131];
+    }
+    
+    #define LENGTHS (131 + sizeof lengths / sizeof lengths[0])
+    
+    static void filled(void)
+    {
+        for (size_t each = 0; each < ROOM; ++each)
+            source[each] = (unsigned char)(each * 7 + 3);
+    }
+    
+    static void copies(void)
+    {
+        for (size_t from = 0; from < 64; ++from)
+            for (size_t to = 0; to < 64; ++to)
+                for (size_t index = 0; index < LENGTHS; ++index) {
+                    size_t length = length_at(index);
+                    if (length > 4097 && (from % 16 != 0 || to % 16 != 0))
+                        continue;
+                    memset(target, GUARD, to + length + 64);
+                    memset(expected, GUARD, to + length + 64);
+                    for (size_t each = 0; each < length; ++each)
+                        expected[to + each] = source[from + each];
+                    ++cases;
+                    if (memcpy(target + to, source + from, length) != target + to
+                        || memcmp(target, expected, to + length + 64) != 0)
+                        fails("memcpy", from, to, length);
+                }
+    }
+    
+    static void moves(void)
+    {
+        static unsigned char moved[8192];
+        static unsigned char model[8192];
+        for (size_t from = 0; from < 64; ++from)
+            for (size_t to = 0; to < 64; ++to)
+                for (size_t index = 0; index < LENGTHS; ++index) {
+                    size_t length = length_at(index);
+                    if (length > 4097)
+                        break;
+                    for (size_t each = 0; each < sizeof moved; ++each)
+                        moved[each] = model[each] = (unsigned char)(each * 13 + 1);
+                    /* The overlapping copy, by a copy of its own first. */
+                    for (size_t each = 0; each < length; ++each)
+                        target[each] = model[from + each];
+                    for (size_t each = 0; each < length; ++each)
+                        model[to + each] = target[each];
+                    ++cases;
+                    if (memmove(moved + to, moved + from, length) != moved + to
+                        || memcmp(moved, model, sizeof moved) != 0)
+                        fails("memmove", from, to, length);
+                }
+    }
+    
+    static void sets(void)
+    {
+        static const int values[] = {0, 0xa5, 0xff, 0x100 + 0x11};
+        for (size_t at = 0; at < 64; ++at)
+            for (size_t index = 0; index < LENGTHS; ++index)
+                for (size_t value = 0; value < 4; ++value) {
+                    size_t length = length_at(index);
+                    memset(target, GUARD, at + length + 64);
+                    memset(expected, GUARD, at + length + 64);
+                    for (size_t each = 0; each < length; ++each)
+                        expected[at + each] = (unsigned char)values[value];
+                    ++cases;
+                    if (memset(target + at, values[value], length) != target + at
+                        || memcmp(target, expected, at + length + 64) != 0)
+                        fails("memset", at, (size_t)values[value], length);
+                }
+    }
+    
+    static int sign(int value)
+    {
+        return (value > 0) - (value < 0);
+    }
+    
+    /* A difference at `at` within `length`, its bytes 0x01 and 0xff: a
+       comparison is of unsigned chars. */
+    static void comparisons(void)
+    {
+        static unsigned char left[512];
+        static unsigned char right[512];
+        for (size_t offset = 0; offset < 64; ++offset)
+            for (size_t length = 1; length <= 300; length += (length < 130 ? 1 : 17)) {
+                for (size_t at = 0; at < length; at += (length < 40 ? 1 : 7)) {
+                    for (size_t each = 0; each < length; ++each)
+                        left[offset + each] = right[offset + each] = (unsigned char)('a' + each % 26);
+                    left[offset + length] = right[offset + length] = 0;
+                    left[offset + at] = 0x01;
+                    right[offset + at] = 0xff;
+                    const char *l = (const char *)left + offset;
+                    const char *r = (const char *)right + offset;
+                    ++cases;
+                    if (sign(memcmp(l, r, length)) != -1 || sign(memcmp(r, l, length)) != 1
+                        || memcmp(l, r, at) != 0 || sign(strcmp(l, r)) != -1
+                        || sign(strcmp(r, l)) != 1 || sign(strncmp(l, r, length)) != -1
+                        || strncmp(l, r, at) != 0 || strcmp(l, l) != 0)
+                        fails("memcmp, strcmp or strncmp", offset, at, length);
+                }
+            }
+    }
+    
+    static void searches(void)
+    {
+        static char text[512];
+        for (size_t offset = 0; offset < 64; ++offset)
+            for (size_t length = 0; length <= 300; length += (length < 130 ? 1 : 17)) {
+                char *s = text + offset;
+                for (size_t each = 0; each < length; ++each)
+                    s[each] = (char)('a' + each % 25);
+                s[length] = 0;
+                ++cases;
+                if (strlen(s) != length || strnlen(s, length + 5) != length
+                    || strnlen(s, length / 2) != length / 2 || strchr(s, 'z') != NULL
+                    || strchr(s, 0) != s + length || memchr(s, 'z', length) != NULL)
+                    fails("strlen, strnlen, strchr or memchr", offset, 0, length);
+                if (length == 0)
+                    continue;
+                for (size_t at = 0; at < length; at += (length < 40 ? 1 : 11)) {
+                    s[at] = 'z';
+                    ++cases;
+                    if (strchr(s, 'z') != s + at || strrchr(s, 'z') != s + at
+                        || memchr(s, 'z', length) != s + at || memrchr(s, 'z', length) != s + at
+                        || memchr(s, 'z', at) != NULL)
+                        fails("strchr, strrchr, memchr or memrchr", offset, at, length);
+                    s[at] = (char)('a' + at % 25);
+                }
+            }
+        /* strstr and memmem: periodic needles, a match at the end, none. */
+        static const struct {
+            const char *haystack;
+            const char *needle;
+            long at;
+        } found[] = {
+            {"aaaaaaaaab", "aaab", 6},
+            {"abababababc", "ababc", 6},
+            {"the line's own build", "own", 11},
+            {"abcabcabd", "abcabd", 3},
+            {"abc", "abcd", -1},
+            {"abc", "", 0},
+            {"xyxyxyxyxyz", "xyz", 8},
+        };
+        for (size_t each = 0; each < sizeof found / sizeof found[0]; ++each) {
+            const char *in = found[each].haystack;
+            const char *at = strstr(in, found[each].needle);
+            const void *by = memmem(in, strlen(in), found[each].needle, strlen(found[each].needle));
+            long expected_at = found[each].at;
+            ++cases;
+            if ((expected_at < 0 ? at != NULL : at != in + expected_at)
+                || (expected_at < 0 ? by != NULL : by != in + expected_at))
+                fails("strstr or memmem", each, 0, strlen(in));
+        }
+    }
+    
+    /* What the size of the buffers below is to the fortified calls: known only
+       while the program runs. */
+    static volatile size_t runtime_size = 16;
+    static const char *volatile long_text = "sixteen bytes!!";
+    
+    /* A child's end: run `call` in a child whose standard error is read back;
+       whether it ended by SIGABRT, and what it said. */
+    static int aborted(void (*call)(void), char *said, size_t room)
+    {
+        int ends[2];
+        if (pipe(ends) != 0)
+            return -1;
+        fflush(stdout);
+        pid_t child = fork();
+        if (child < 0)
+            return -1;
+        if (child == 0) {
+            close(ends[0]);
+            dup2(ends[1], STDERR_FILENO);
+            call();
+            _exit(0);
+        }
+        close(ends[1]);
+        size_t held_bytes = 0;
+        ssize_t got;
+        while (held_bytes + 1 < room
+               && (got = read(ends[0], said + held_bytes, room - 1 - held_bytes)) > 0)
+            held_bytes += (size_t)got;
+        said[held_bytes] = 0;
+        close(ends[0]);
+        int status = 0;
+        if (waitpid(child, &status, 0) != child)
+            return -1;
+        return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+    }
+    
+    /* The size read once, so that the compiler knows the copy's length and
+       the allocation's size for the same value: as a program allocates by a
+       size and copies by it. */
+    static volatile char copied_first;
+    
+    static void copied_past(void)
+    {
+        size_t size = runtime_size;
+        char *buffer = malloc(size);
+        memcpy(buffer, source, size + 1);
+        /* Read back, so that the copy is no store a compiler may drop. */
+        copied_first = buffer[0];
+        free(buffer);
+    }
+    
+    static void string_past(void)
+    {
+        char small[8];
+        strcpy(small, long_text);
+        puts(small);
+    }
+    
+    static void printed_past(void)
+    {
+        char small[8];
+        snprintf(small, runtime_size, "%s", long_text);
+        puts(small);
+    }
+    
+    static void counted_in_writable(void)
+    {
+        char format[] = "%n";
+        int count = 0;
+        printf(format, &count);
+    }
+    
+    static void fortified(void)
+    {
+        char said[512];
+        char *buffer = malloc(runtime_size);
+        ++cases;
+        if (buffer == NULL || memcpy(buffer, "fifteen bytes!!", runtime_size) != buffer
+            || memcmp(buffer, "fifteen bytes!!", 16) != 0) {
+            ++failed;
+            printf("atomos proof glibc: a fortified memcpy in bounds did not copy\n");
+        }
+        free(buffer);
+        static const struct {
+            const char *name;
+            void (*call)(void);
+            const char *message;
+        } past[] = {
+            {"memcpy past a buffer of a size known while running", copied_past,
+             "*** buffer overflow detected ***"},
+            {"strcpy past an array", string_past, "*** buffer overflow detected ***"},
+            {"snprintf told more room than its array has", printed_past,
+             "*** buffer overflow detected ***"},
+            {"%n in a format the program can write", counted_in_writable,
+             "%n in writable segment"},
+        };
+        for (size_t each = 0; each < sizeof past / sizeof past[0]; ++each) {
+            int ended = aborted(past[each].call, said, sizeof said);
+            ++cases;
+            if (ended != 1 || strstr(said, past[each].message) == NULL) {
+                ++failed;
+                printf("atomos proof glibc: %s: expected SIGABRT and \"%s\", got %d and \"%s\"\n",
+                       past[each].name, past[each].message, ended, said);
+            }
+        }
+    }
+    
+    int main(void)
+    {
+        filled();
+        copies();
+        moves();
+        sets();
+        comparisons();
+        searches();
+        fortified();
+        printf("atomos proof glibc: string and memory functions, %d cases, %d failed\n", cases,
+               failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/memory-c /build/memory.c
+write /build/locale.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-752. Technique: partition. Oracle: specification.
+    
+       The C library's locales and character conversion in the system as the
+       line lays it, found where the library looks of itself -- no LOCPATH,
+       no GCONV_PATH: the C locale and C.UTF-8 (setlocale, nl_langinfo,
+       MB_CUR_MAX), UTF-8 decoded and encoded (mbrtowc, wcrtomb, an invalid
+       sequence refused), the wide character classes, case and widths of
+       Unicode in C.UTF-8 (iswalpha, towupper, wcwidth), a locale the system
+       lacks refused; and iconv between UTF-8 and ISO-8859-1, ISO-8859-15,
+       UTF-16LE and EUC-JP -- the last a converter that loads a library beside
+       it by $ORIGIN -- a character the target lacks refused, an encoding none
+       converts refused. Each expected value is the encodings' own (ISO/IEC
+       8859-1, -15, RFC 3629, RFC 2781, JIS X 0208 in EUC-JP) and Unicode's
+       (its case mapping, East Asian Width), worked out by hand. The model
+       read is the release's own localedata and iconvdata tests, never run
+       (D-20261225-0414-8). */
+    
+    /* wcwidth is X/Open's, not ISO C's. */
+    #define _XOPEN_SOURCE 700
+    #include <errno.h>
+    #include <iconv.h>
+    #include <langinfo.h>
+    #include <locale.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <wchar.h>
+    #include <wctype.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void fails(const char *what)
+    {
+        ++failed;
+        printf("atomos proof glibc: %s\n", what);
+    }
+    
+    static void held(int holds, const char *what)
+    {
+        ++cases;
+        if (!holds)
+            fails(what);
+    }
+    
+    static void locales(void)
+    {
+        held(setlocale(LC_ALL, "C") != NULL, "setlocale C refused");
+        held(MB_CUR_MAX == 1, "MB_CUR_MAX in the C locale is not 1");
+        held(strcmp(nl_langinfo(CODESET), "ANSI_X3.4-1968") == 0,
+             "the C locale's codeset is not ANSI_X3.4-1968");
+        held(strcmp(localeconv()->decimal_point, ".") == 0, "the C locale's decimal point is not .");
+        held(setlocale(LC_ALL, "atomos_NONE.UTF-8") == NULL, "a locale the system lacks was taken");
+    
+        const char *taken = setlocale(LC_ALL, "C.UTF-8");
+        held(taken != NULL, "setlocale C.UTF-8 refused: no C.UTF-8 where the library looks");
+        if (taken == NULL)
+            return;
+        held(strcmp(nl_langinfo(CODESET), "UTF-8") == 0, "C.UTF-8's codeset is not UTF-8");
+        held(MB_CUR_MAX == 6, "MB_CUR_MAX in C.UTF-8 is not 6");
+    
+        mbstate_t state;
+        wchar_t wide = 0;
+        memset(&state, 0, sizeof state);
+        held(mbrtowc(&wide, "\xc3\xa4", 2, &state) == 2 && wide == 0xe4,
+             "U+00E4 from its two bytes in UTF-8");
+        memset(&state, 0, sizeof state);
+        held(mbrtowc(&wide, "\xf0\x9f\x98\x80", 4, &state) == 4 && wide == 0x1f600,
+             "U+1F600 from its four bytes in UTF-8");
+        memset(&state, 0, sizeof state);
+        errno = 0;
+        held(mbrtowc(&wide, "\xc3\x28", 2, &state) == (size_t)-1 && errno == EILSEQ,
+             "an invalid sequence in UTF-8 not refused with EILSEQ");
+        memset(&state, 0, sizeof state);
+        errno = 0;
+        held(mbrtowc(&wide, "\xc0\xaf", 2, &state) == (size_t)-1 && errno == EILSEQ,
+             "an overlong encoding of / not refused with EILSEQ");
+        char bytes[8];
+        memset(&state, 0, sizeof state);
+        held(wcrtomb(bytes, 0x20ac, &state) == 3 && memcmp(bytes, "\xe2\x82\xac", 3) == 0,
+             "U+20AC to its three bytes in UTF-8");
+    
+        held(iswalpha(0x3b1) && !iswdigit(0x3b1), "U+03B1 is a letter and no digit");
+        held(towupper(0xe4) == 0xc4 && towlower(0x10a0) == 0x2d00,
+             "the case mappings of U+00E4 and U+10A0");
+        held(wcwidth(0x4e00) == 2 && wcwidth(0x301) == 0 && wcwidth(L'a') == 1,
+             "the widths of U+4E00, U+0301 and a");
+        setlocale(LC_ALL, "C");
+    }
+    
+    /* `from` in `source` converted into `target`: whether it gave `to`, all
+       of it. */
+    static int converted(const char *target, const char *source, const char *from, size_t length,
+                         const char *to, size_t expected)
+    {
+        iconv_t conversion = iconv_open(target, source);
+        if (conversion == (iconv_t)-1) {
+            printf("atomos proof glibc: iconv_open %s from %s: %s\n", target, source,
+                   strerror(errno));
+            return 0;
+        }
+        char out[64];
+        char *in = (char *)from;
+        char *at = out;
+        size_t left = length;
+        size_t room = sizeof out;
+        size_t done = iconv(conversion, &in, &left, &at, &room);
+        iconv_close(conversion);
+        return done != (size_t)-1 && left == 0 && (size_t)(at - out) == expected
+               && memcmp(out, to, expected) == 0;
+    }
+    
+    static void conversions(void)
+    {
+        held(converted("UTF-8", "ISO-8859-1", "Gr\xfc\xdf" "e", 5, "Gr\xc3\xbc\xc3\x9f" "e", 7),
+             "ISO-8859-1 to UTF-8");
+        held(converted("UTF-8", "ISO-8859-15", "\xa4", 1, "\xe2\x82\xac", 3),
+             "ISO-8859-15's euro sign to UTF-8");
+        held(converted("UTF-16LE", "UTF-8", "a\xe2\x82\xac", 4, "a\x00\xac\x20", 4),
+             "UTF-8 to UTF-16LE");
+        held(converted("UTF-8", "EUC-JP", "\xc6\xfc\xcb\xdc", 4, "\xe6\x97\xa5\xe6\x9c\xac", 6),
+             "EUC-JP to UTF-8, by a converter that loads its table by $ORIGIN");
+    
+        iconv_t conversion = iconv_open("ISO-8859-1", "UTF-8");
+        ++cases;
+        if (conversion == (iconv_t)-1) {
+            fails("iconv_open ISO-8859-1 from UTF-8 refused");
+        } else {
+            char out[8];
+            char *in = (char *)"\xe2\x82\xac";
+            char *at = out;
+            size_t left = 3;
+            size_t room = sizeof out;
+            errno = 0;
+            if (iconv(conversion, &in, &left, &at, &room) != (size_t)-1 || errno != EILSEQ)
+                fails("the euro sign into ISO-8859-1 not refused with EILSEQ");
+            iconv_close(conversion);
+        }
+        errno = 0;
+        held(iconv_open("UTF-8", "ATOMOS-NO-SUCH-ENCODING") == (iconv_t)-1 && errno == EINVAL,
+             "an encoding none converts not refused with EINVAL");
+    }
+    
+    int main(void)
+    {
+        locales();
+        conversions();
+        printf("atomos proof glibc: locales and conversion, %d cases, %d failed\n", cases, failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/locale-c /build/locale.c
+write /build/threads.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-753. Technique: partition, scenario. Oracle: specification, observation.
+    
+       The C library's threads and a process's credentials and priority, as
+       the line builds it (POSIX.1-2024, "Threads"; glibc's manual, "Threads",
+       "Setting the User ID", "Traditional Scheduling"): threads created,
+       joined and their results returned; a mutex held by 32 threads at once;
+       a condition variable handing 10,000 items over; a barrier; thread-local
+       storage and keys, their destructors run at each thread's end;
+       pthread_once run once; a thread cancelled while it waits in read; a
+       thread's name and its stack's size read back. Credentials are the
+       process's: glibc changes them in every thread at once (its setxid
+       broadcast) -- where the process may change them, a change is read back
+       from every thread's status in the kernel; where it may not, the call is
+       refused as the kernel refuses it -- EPERM for an id its user namespace
+       maps, EINVAL for one it does not (setuid(2)) -- and no thread's id
+       changes. nice(2) returns the new niceness, held to the system's highest,
+       19, whatever niceness the program started with, and getpriority reads
+       it back. The model read is the release's own nptl tests (tst-setuid3,
+       tst-cancel4, tst-cond*) and posix/tst-nice, never run
+       (D-20261225-0414-8); the two the line's evidence build saw fail in its
+       sandbox, tst-setuid3 and tst-nice, assumed an id 0 the sandbox does not
+       map and a niceness of 0 (measurement 0355): these cases assume neither. */
+    
+    #define _GNU_SOURCE
+    #include <errno.h>
+    #include <pthread.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/resource.h>
+    #include <unistd.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(int holds, const char *what)
+    {
+        ++cases;
+        if (!holds) {
+            ++failed;
+            printf("atomos proof glibc: %s\n", what);
+        }
+    }
+    
+    enum { THREADS = 32, ROUNDS = 10000 };
+    
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static long counter;
+    static __thread long own;
+    static pthread_key_t key;
+    static int destroyed;
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static int onced;
+    
+    static void destroy(void *value)
+    {
+        pthread_mutex_lock(&lock);
+        destroyed += value != NULL;
+        pthread_mutex_unlock(&lock);
+    }
+    
+    static void at_once(void)
+    {
+        ++onced;
+    }
+    
+    static void *counting(void *argument)
+    {
+        long index = (long)argument;
+        pthread_once(&once, at_once);
+        pthread_setspecific(key, argument == NULL ? &own : argument);
+        for (int round = 0; round < ROUNDS; ++round) {
+            pthread_mutex_lock(&lock);
+            ++counter;
+            pthread_mutex_unlock(&lock);
+            own += index;
+        }
+        return (void *)(own / ROUNDS);
+    }
+    
+    static void created_and_joined(void)
+    {
+        pthread_t threads[THREADS];
+        held(pthread_key_create(&key, destroy) == 0, "pthread_key_create");
+        int made = 0;
+        for (long each = 0; each < THREADS; ++each)
+            made += pthread_create(&threads[each], NULL, counting, (void *)(each + 1)) == 0;
+        held(made == THREADS, "32 threads created");
+        int returned = 1;
+        for (long each = 0; each < made; ++each) {
+            void *result = NULL;
+            returned &= pthread_join(threads[each], &result) == 0 && (long)result == each + 1;
+        }
+        held(returned, "each thread's own thread-local value returned through pthread_join");
+        held(counter == (long)THREADS * ROUNDS, "a mutex held by 32 threads lost no increment");
+        held(destroyed == THREADS, "a key's destructor ran at each thread's end");
+        held(onced == 1, "pthread_once ran its function once");
+        held(own == 0, "the main thread's thread-local value untouched");
+    }
+    
+    static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
+    static int queue[16];
+    static int queued;
+    static long taken_sum;
+    
+    static void *consuming(void *unused)
+    {
+        (void)unused;
+        for (int each = 0; each < ROUNDS; ++each) {
+            pthread_mutex_lock(&lock);
+            while (queued == 0)
+                pthread_cond_wait(&ready, &lock);
+            taken_sum += queue[--queued];
+            pthread_cond_broadcast(&ready);
+            pthread_mutex_unlock(&lock);
+        }
+        return NULL;
+    }
+    
+    static void handed_over(void)
+    {
+        pthread_t consumer;
+        held(pthread_create(&consumer, NULL, consuming, NULL) == 0, "a consumer created");
+        for (int each = 1; each <= ROUNDS; ++each) {
+            pthread_mutex_lock(&lock);
+            while (queued == 16)
+                pthread_cond_wait(&ready, &lock);
+            queue[queued++] = each;
+            pthread_cond_signal(&ready);
+            pthread_mutex_unlock(&lock);
+        }
+        pthread_join(consumer, NULL);
+        held(taken_sum == (long)ROUNDS * (ROUNDS + 1) / 2,
+             "a condition variable handed 10,000 items over, none lost");
+    }
+    
+    static pthread_barrier_t barrier;
+    static int serial;
+    
+    static void *meeting(void *unused)
+    {
+        (void)unused;
+        if (pthread_barrier_wait(&barrier) == PTHREAD_BARRIER_SERIAL_THREAD) {
+            pthread_mutex_lock(&lock);
+            ++serial;
+            pthread_mutex_unlock(&lock);
+        }
+        return NULL;
+    }
+    
+    static void met(void)
+    {
+        pthread_t threads[4];
+        pthread_barrier_init(&barrier, NULL, 5);
+        for (int each = 0; each < 4; ++each)
+            pthread_create(&threads[each], NULL, meeting, NULL);
+        meeting(NULL);
+        for (int each = 0; each < 4; ++each)
+            pthread_join(threads[each], NULL);
+        pthread_barrier_destroy(&barrier);
+        held(serial == 1, "a barrier of five let five through, one of them its serial thread");
+    }
+    
+    static int pipe_ends[2];
+    
+    static void *reading(void *unused)
+    {
+        (void)unused;
+        char byte;
+        for (;;)
+            if (read(pipe_ends[0], &byte, 1) <= 0)
+                return NULL;
+    }
+    
+    static void cancelled(void)
+    {
+        pthread_t reader;
+        void *result = NULL;
+        held(pipe(pipe_ends) == 0 && pthread_create(&reader, NULL, reading, NULL) == 0,
+             "a reader created");
+        held(pthread_cancel(reader) == 0 && pthread_join(reader, &result) == 0
+                 && result == PTHREAD_CANCELED,
+             "a thread waiting in read cancelled");
+        close(pipe_ends[0]);
+        close(pipe_ends[1]);
+    }
+    
+    /* Held until the thread's name and stack are read: a thread that has ended
+       has no name to set. */
+    static pthread_barrier_t looked_at;
+    
+    static void *idle(void *unused)
+    {
+        (void)unused;
+        pthread_barrier_wait(&looked_at);
+        return NULL;
+    }
+    
+    static void named_and_sized(void)
+    {
+        pthread_attr_t attributes;
+        pthread_t thread;
+        size_t size = 0;
+        char name[16] = "";
+        pthread_barrier_init(&looked_at, NULL, 2);
+        pthread_attr_init(&attributes);
+        pthread_attr_setstacksize(&attributes, 1 << 20);
+        held(pthread_create(&thread, &attributes, idle, NULL) == 0, "a thread with a stack of 1 MiB");
+        pthread_attr_destroy(&attributes);
+        held(pthread_setname_np(thread, "atomos-proof") == 0
+                 && pthread_getname_np(thread, name, sizeof name) == 0
+                 && strcmp(name, "atomos-proof") == 0,
+             "a thread's name read back");
+        pthread_attr_t read_back;
+        held(pthread_getattr_np(thread, &read_back) == 0
+                 && pthread_attr_getstacksize(&read_back, &size) == 0 && size >= (1 << 20),
+             "a thread's stack size read back");
+        pthread_attr_destroy(&read_back);
+        pthread_barrier_wait(&looked_at);
+        pthread_join(thread, NULL);
+        pthread_barrier_destroy(&looked_at);
+    }
+    
+    /* Each thread's real, effective, saved and file user id, from its status. */
+    static int ids_of(pid_t task, unsigned long ids[4])
+    {
+        char path[64];
+        char line[256];
+        snprintf(path, sizeof path, "/proc/self/task/%d/status", (int)task);
+        FILE *status = fopen(path, "r");
+        int found = 0;
+        if (status == NULL)
+            return 0;
+        while (fgets(line, sizeof line, status) != NULL)
+            if (strncmp(line, "Uid:", 4) == 0)
+                found = sscanf(line + 4, "%lu %lu %lu %lu", &ids[0], &ids[1], &ids[2], &ids[3]) == 4;
+        fclose(status);
+        return found;
+    }
+    
+    /* Whether the user namespace maps `id`. */
+    static int mapped(unsigned long id)
+    {
+        char line[256];
+        unsigned long inside, outside, count;
+        int found = 0;
+        FILE *map = fopen("/proc/self/uid_map", "r");
+        if (map == NULL)
+            return 0;
+        while (fgets(line, sizeof line, map) != NULL)
+            if (sscanf(line, "%lu %lu %lu", &inside, &outside, &count) == 3 && id >= inside
+                && id - inside < count)
+                found = 1;
+        fclose(map);
+        return found;
+    }
+    
+    static pthread_barrier_t gathered;
+    static pthread_barrier_t released;
+    static pid_t tasks[4];
+    
+    static void *waiting(void *argument)
+    {
+        tasks[(long)argument] = gettid();
+        pthread_barrier_wait(&gathered);
+        pthread_barrier_wait(&released);
+        return NULL;
+    }
+    
+    /* Whether every thread's four user ids are `id`. */
+    static int every_thread(unsigned long id)
+    {
+        unsigned long ids[4];
+        for (int each = 0; each < 4; ++each)
+            if (!ids_of(tasks[each], ids) || ids[0] != id || ids[1] != id || ids[2] != id
+                || ids[3] != id)
+                return 0;
+        return ids_of(gettid(), ids) && ids[0] == id && ids[1] == id && ids[2] == id && ids[3] == id;
+    }
+    
+    static void credentials(void)
+    {
+        pthread_t threads[4];
+        pthread_barrier_init(&gathered, NULL, 5);
+        pthread_barrier_init(&released, NULL, 5);
+        for (long each = 0; each < 4; ++each)
+            pthread_create(&threads[each], NULL, waiting, (void *)each);
+        pthread_barrier_wait(&gathered);
+    
+        unsigned long own_id = (unsigned long)getuid();
+        held(every_thread(own_id), "every thread's user ids the process's before any change");
+        /* Another id the user namespace maps, where the process is root in it. */
+        unsigned long other = own_id == 0 ? 1 : 0;
+        int privileged = geteuid() == 0;
+        if (privileged) {
+            other = own_id + 1;
+            for (unsigned long id = 1; id < 70000; ++id)
+                if (id != own_id && mapped(id)) {
+                    other = id;
+                    break;
+                }
+        }
+        if (privileged && mapped(other)) {
+            /* Privileged: every thread changes with the call. */
+            held(setresuid((uid_t)other, (uid_t)other, (uid_t)other) == 0 && every_thread(other),
+                 "setresuid as root changed every thread's user ids");
+            printf("atomos proof glibc: credentials changed as root, to %lu\n", other);
+        } else {
+            /* Refused as the kernel refuses it -- an id not mapped, or no
+               privilege -- and nothing changed. */
+            int expected = mapped(other) ? EPERM : EINVAL;
+            errno = 0;
+            int result = setuid((uid_t)other);
+            int said = errno;
+            held(result == -1 && said == expected,
+                 "setuid to another id refused, with EPERM where it is mapped and EINVAL where not");
+            held(every_thread(own_id), "a refused setuid changed no thread's user ids");
+            printf("atomos proof glibc: credentials as user %lu, setuid(%lu) refused: %s\n", own_id,
+                   other, strerror(said));
+        }
+        pthread_barrier_wait(&released);
+        for (int each = 0; each < 4; ++each)
+            pthread_join(threads[each], NULL);
+    }
+    
+    static void niceness(void)
+    {
+        errno = 0;
+        int before = getpriority(PRIO_PROCESS, 0);
+        held(errno == 0, "getpriority");
+        int expected = before + 1 > 19 ? 19 : before + 1;
+        errno = 0;
+        int result = nice(1);
+        held(result == expected && errno == 0, "nice(1) returned the new niceness, at most 19");
+        errno = 0;
+        held(getpriority(PRIO_PROCESS, 0) == expected && errno == 0,
+             "getpriority read the new niceness back");
+        errno = 0;
+        held(nice(0) == expected && errno == 0, "nice(0) returned the niceness unchanged");
+        printf("atomos proof glibc: niceness %d, then %d\n", before, result);
+    }
+    
+    int main(void)
+    {
+        created_and_joined();
+        handed_over();
+        met();
+        cancelled();
+        named_and_sized();
+        credentials();
+        niceness();
+        printf("atomos proof glibc: threads, credentials and priority, %d cases, %d failed\n", cases,
+               failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/threads-c /build/threads.c
+write /build/loader.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-754. Technique: partition. Oracle: specification, observation.
+    
+       The dynamic loader of the line's C library, in the system as the line
+       lays it (ld.so(8), glibc's manual, "Tunables"): the program's
+       interpreter is the psABI's /lib64/ld-linux-x86-64.so.2; the libraries it
+       needs and those it opens by their names are found in the line's one
+       library directory, /usr/lib, where the loader looks of itself;
+       dlopen and dlsym of a library and its symbol; a library the system
+       lacks refused with its name said; and the tunables read from
+       GLIBC_TUNABLES as the loader reads them for every program, read back by
+       the loader's own --list-tunables -- each one set, several at once,
+       an unknown one passed over, a value beyond a tunable's range ignored.
+       The model read is the release's own elf tests (tst-tunables,
+       tst-dlopen*), never run (D-20261225-0414-8). */
+    
+    #define _GNU_SOURCE
+    #include <dlfcn.h>
+    #include <elf.h>
+    #include <link.h>
+    #include <spawn.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/auxv.h>
+    #include <sys/wait.h>
+    #include <unistd.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(int holds, const char *what)
+    {
+        ++cases;
+        if (!holds) {
+            ++failed;
+            printf("atomos proof glibc: %s\n", what);
+        }
+    }
+    
+    static const char LOADER[] = "/lib64/ld-linux-x86-64.so.2";
+    
+    /* The program's own interpreter, from its program headers. */
+    static const char *interpreter(void)
+    {
+        const ElfW(Phdr) *headers = (const ElfW(Phdr) *)getauxval(AT_PHDR);
+        size_t count = (size_t)getauxval(AT_PHNUM);
+        ElfW(Addr) bias = 0;
+        for (size_t each = 0; each < count; ++each)
+            if (headers[each].p_type == PT_PHDR)
+                bias = (ElfW(Addr))headers - headers[each].p_vaddr;
+        for (size_t each = 0; each < count; ++each)
+            if (headers[each].p_type == PT_INTERP)
+                return (const char *)(bias + headers[each].p_vaddr);
+        return "";
+    }
+    
+    static char libc_path[256];
+    static char loader_path[256];
+    
+    static int each_object(struct dl_phdr_info *object, size_t size, void *unused)
+    {
+        (void)size;
+        (void)unused;
+        const char *name = object->dlpi_name;
+        const char *base = strrchr(name, '/');
+        base = base == NULL ? name : base + 1;
+        if (strcmp(base, "libc.so.6") == 0)
+            snprintf(libc_path, sizeof libc_path, "%s", name);
+        if (strcmp(base, "ld-linux-x86-64.so.2") == 0)
+            snprintf(loader_path, sizeof loader_path, "%s", name);
+        return 0;
+    }
+    
+    /* Where the loader found the object `handle` names. */
+    static const char *found_at(void *handle)
+    {
+        struct link_map *map = NULL;
+        if (handle == NULL || dlinfo(handle, RTLD_DI_LINKMAP, &map) != 0 || map == NULL)
+            return "";
+        return map->l_name;
+    }
+    
+    static void searched(void)
+    {
+        held(strcmp(interpreter(), LOADER) == 0, "the program's interpreter is the psABI's");
+        dl_iterate_phdr(each_object, NULL);
+        held(strcmp(libc_path, "/usr/lib/libc.so.6") == 0,
+             "libc.so.6 found in /usr/lib, where the loader looks of itself");
+        held(strcmp(loader_path, LOADER) == 0, "the loader known by its interpreter's name");
+    
+        void *math = dlopen("libm.so.6", RTLD_NOW | RTLD_LOCAL);
+        held(strcmp(found_at(math), "/usr/lib/libm.so.6") == 0, "dlopen of libm.so.6, in /usr/lib");
+        double (*cosine)(double) = math == NULL ? NULL : (double (*)(double))dlsym(math, "cos");
+        held(cosine != NULL && cosine(0.0) == 1.0, "dlsym of cos, and cos(0) = 1");
+        if (math != NULL)
+            dlclose(math);
+        void *unwinder = dlopen("libgcc_s.so.1", RTLD_NOW | RTLD_LOCAL);
+        held(unwinder != NULL && dlsym(unwinder, "_Unwind_Backtrace") != NULL,
+             "dlopen of libgcc_s.so.1, the runtime's unwinder, and its _Unwind_Backtrace");
+        if (unwinder != NULL)
+            dlclose(unwinder);
+        void *none = dlopen("libatomos-none.so.0", RTLD_NOW);
+        const char *said = none == NULL ? dlerror() : NULL;
+        held(none == NULL && said != NULL && strstr(said, "libatomos-none.so.0") != NULL,
+             "a library the system lacks refused, its name said");
+    }
+    
+    /* What the loader's --list-tunables says of `tunable` under `setting`, as
+       GLIBC_TUNABLES: its value, or -1 where it says nothing of it. */
+    static long long listed(const char *setting, const char *tunable)
+    {
+        int ends[2];
+        if (pipe(ends) != 0)
+            return -1;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_adddup2(&actions, ends[1], STDOUT_FILENO);
+        posix_spawn_file_actions_addclose(&actions, ends[0]);
+        char variable[512];
+        snprintf(variable, sizeof variable, "GLIBC_TUNABLES=%s", setting);
+        char *const arguments[] = {(char *)LOADER, (char *)"--list-tunables", NULL};
+        char *const environment[] = {variable, NULL};
+        pid_t child = 0;
+        int spawned = posix_spawn(&child, LOADER, &actions, NULL, arguments, environment);
+        posix_spawn_file_actions_destroy(&actions);
+        close(ends[1]);
+        static char text[65536];
+        size_t length = 0;
+        ssize_t got;
+        while (length + 1 < sizeof text
+               && (got = read(ends[0], text + length, sizeof text - 1 - length)) > 0)
+            length += (size_t)got;
+        text[length] = 0;
+        close(ends[0]);
+        int status = 0;
+        if (spawned != 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status)
+            || WEXITSTATUS(status) != 0)
+            return -1;
+        /* Each line: "<tunable>: <value> (min: <min>, max: <max>)". */
+        size_t name_length = strlen(tunable);
+        for (char *line = text; line != NULL && *line != 0;) {
+            char *next = strchr(line, '\n');
+            if (strncmp(line, tunable, name_length) == 0 && line[name_length] == ':')
+                return strtoll(line + name_length + 1, NULL, 0);
+            line = next == NULL ? NULL : next + 1;
+        }
+        return -1;
+    }
+    
+    static void tunables(void)
+    {
+        long long threshold_default = listed("", "glibc.malloc.mmap_threshold");
+        long long pad_default = listed("", "glibc.malloc.top_pad");
+        held(threshold_default >= 0 && pad_default >= 0,
+             "the loader's --list-tunables names glibc.malloc.mmap_threshold and top_pad");
+        held(listed("glibc.malloc.mmap_threshold=4096", "glibc.malloc.mmap_threshold") == 4096,
+             "a tunable set");
+        const char *both = "glibc.malloc.mmap_threshold=8192:glibc.malloc.top_pad=16384";
+        held(listed(both, "glibc.malloc.mmap_threshold") == 8192
+                 && listed(both, "glibc.malloc.top_pad") == 16384,
+             "two tunables set at once");
+        const char *unknown = "atomos.none.such=1:glibc.malloc.top_pad=4096";
+        held(listed(unknown, "glibc.malloc.top_pad") == 4096, "an unknown tunable passed over");
+        /* glibc.malloc.check's greatest value is 3. */
+        held(listed("glibc.malloc.check=2", "glibc.malloc.check") == 2
+                 && listed("glibc.malloc.check=4", "glibc.malloc.check") == 0,
+             "a value within a tunable's range set, one beyond it ignored");
+    }
+    
+    int main(void)
+    {
+        searched();
+        tunables();
+        printf("atomos proof glibc: the loader, %d cases, %d failed\n", cases, failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/loader-c /build/loader.c
+effective switches: no record is read
+-- run, in the system
+run in /build: /programs/formatting-c
+run in /build: /programs/conversion-c
+run in /build: /programs/memory-c
+run in /build: /programs/locale-c
+run in /build: /programs/threads-c
+run in /build: /programs/loader-c
+effective switches: no record is read
+== the proof of mpfr, laid over the root: gmp, mpfr
+-- compiled, in the build environment
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+write /build/format.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-747. Technique: partition, boundary. Oracle: specification.
+    
+       MPFR's formatted output, as the line builds it: mpfr_sprintf,
+       mpfr_snprintf and mpfr_vsprintf with the C conversions of a double --
+       which MPFR formats itself -- and its own conversions of an MPFR number,
+       in each rounding mode. Each expected text is the C standard's (7.23.6.1)
+       or MPFR's manual's ("Formatted Output Functions") for the value, worked
+       out from the value's decimal expansion, never from a run. The model it
+       was read from is the release's own tests/tsprintf.c, never run
+       (D-20261225-0414-8). The fault the line measured with that test is
+       no case of this program: it is the compiler's, and handed.c holds it. */
+    
+    #include <stdarg.h>
+    #include <stdio.h>
+    #include <string.h>
+    
+    #include <gmp.h>
+    #include <mpfr.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(const char *name, const char *expected, const char *got)
+    {
+        ++cases;
+        if (strcmp(expected, got) != 0) {
+            ++failed;
+            printf("atomos proof mpfr: %s: expected \"%s\", got \"%s\"\n", name, expected, got);
+        }
+    }
+    
+    static void counted(const char *name, long expected, long got)
+    {
+        ++cases;
+        if (expected != got) {
+            ++failed;
+            printf("atomos proof mpfr: %s: expected %ld, got %ld\n", name, expected, got);
+        }
+    }
+    
+    /* mpfr_vsprintf through a function of its own, as a program's own
+       printf-like function hands its arguments on. */
+    static int handed(char *into, const char *format, ...)
+    {
+        va_list arguments;
+        va_start(arguments, format);
+        int length = mpfr_vsprintf(into, format, arguments);
+        va_end(arguments);
+        return length;
+    }
+    
+    /* A double through each way in. */
+    static void doubles(void)
+    {
+        char said[256];
+        handed(said, "%e", -1.25);
+        held("mpfr_vsprintf %e of -1.25", "-1.250000e+00", said);
+        mpfr_sprintf(said, "%e", -1.25);
+        held("mpfr_sprintf %e of -1.25", "-1.250000e+00", said);
+        handed(said, "%f", 1.5);
+        held("%f of 1.5", "1.500000", said);
+        handed(said, "%g", 0.0001);
+        held("%g of 0.0001", "0.0001", said);
+        handed(said, "%g", 0.00001);
+        held("%g of 0.00001", "1e-05", said);
+        handed(said, "%g", 123456789.0);
+        held("%g of 123456789", "1.23457e+08", said);
+        handed(said, "%a", 1.0);
+        held("%a of 1", "0x1p+0", said);
+        handed(said, "%.3e", 12345.678);
+        held("%.3e of 12345.678", "1.235e+04", said);
+        handed(said, "%10.2f|", -3.14159);
+        held("%10.2f of -3.14159", "     -3.14|", said);
+        handed(said, "%d %s %e %c", 42, "x", 2.5, 'y');
+        held("a double among other conversions", "42 x 2.500000e+00 y", said);
+    }
+    
+    /* An MPFR number by MPFR's own conversions. */
+    static void numbers(void)
+    {
+        char said[256];
+        mpfr_t x, pi, root, big;
+        mpfr_inits2(53, x, big, (mpfr_ptr)0);
+        mpfr_inits2(200, pi, root, (mpfr_ptr)0);
+    
+        /* With no precision, %Re writes as many digits as mpfr_get_str's
+           least for the number's precision (the manual, "Formatted Output
+           Functions"): 1 + ceil(53 log10 2) = 17 for 53 bits. */
+        mpfr_set_d(x, -1.25, MPFR_RNDN);
+        handed(said, "%Re", x);
+        held("%Re of -1.25", "-1.2500000000000000e+00", said);
+        handed(said, "%Rf", x);
+        held("%Rf of -1.25", "-1.250000", said);
+        handed(said, "%Rg", x);
+        held("%Rg of -1.25", "-1.25", said);
+        handed(said, "%.2Re", x);
+        held("%.2Re of -1.25", "-1.25e+00", said);
+        handed(said, "%Ra", x);
+        held("%Ra of -1.25", "-0x1.4p+0", said);
+        handed(said, "%Rb", x);
+        held("%Rb of -1.25", "-1.01p+0", said);
+    
+        mpfr_set_ui(x, 2, MPFR_RNDN);
+        handed(said, "%+.2Rf", x);
+        held("%+.2Rf of 2", "+2.00", said);
+        mpfr_set_d(x, -2.5, MPFR_RNDN);
+        handed(said, "%010.3Rf", x);
+        held("%010.3Rf of -2.5", "-00002.500", said);
+    
+        /* 2^1000 = 1.0715086071862673...e+301. */
+        mpfr_set_ui_2exp(big, 1, 1000, MPFR_RNDN);
+        handed(said, "%.5Re", big);
+        held("%.5Re of 2^1000", "1.07151e+301", said);
+    
+        /* pi = 3.14159265358979323846264338327950288419716939937510...: its
+           thirtieth decimal is 9, then 50288. */
+        mpfr_const_pi(pi, MPFR_RNDN);
+        handed(said, "%.30Rf", pi);
+        held("%.30Rf of pi", "3.141592653589793238462643383280", said);
+        handed(said, "%.30RNf", pi);
+        held("%.30RNf of pi", "3.141592653589793238462643383280", said);
+        handed(said, "%.30RZf", pi);
+        held("%.30RZf of pi", "3.141592653589793238462643383279", said);
+        handed(said, "%.30RUf", pi);
+        held("%.30RUf of pi", "3.141592653589793238462643383280", said);
+        handed(said, "%.30RDf", pi);
+        held("%.30RDf of pi", "3.141592653589793238462643383279", said);
+        handed(said, "%.30RYf", pi);
+        held("%.30RYf of pi", "3.141592653589793238462643383280", said);
+        handed(said, "%.20Re", pi);
+        held("%.20Re of pi", "3.14159265358979323846e+00", said);
+        handed(said, "%.15Rg", pi);
+        held("%.15Rg of pi", "3.14159265358979", said);
+        mpfr_neg(pi, pi, MPFR_RNDN);
+        handed(said, "%.30RZf", pi);
+        held("%.30RZf of -pi", "-3.141592653589793238462643383279", said);
+        handed(said, "%.30RDf", pi);
+        held("%.30RDf of -pi", "-3.141592653589793238462643383280", said);
+        handed(said, "%.30RUf", pi);
+        held("%.30RUf of -pi", "-3.141592653589793238462643383279", said);
+    
+        /* sqrt(2) = 1.41421356237309504880168872420969807856967187537694...:
+           its fortieth decimal is 6, then 71875. */
+        mpfr_sqrt_ui(root, 2, MPFR_RNDN);
+        handed(said, "%.40Rf", root);
+        held("%.40Rf of sqrt(2)", "1.4142135623730950488016887242096980785697", said);
+        handed(said, "%.40RZf", root);
+        held("%.40RZf of sqrt(2)", "1.4142135623730950488016887242096980785696", said);
+    
+        mpfr_set_ui(x, 3, MPFR_RNDN);
+        handed(said, "%Rb", x);
+        held("%Rb of 3", "1.1p+1", said);
+        mpfr_set_inf(x, 1);
+        handed(said, "%Re", x);
+        held("%Re of +infinity", "inf", said);
+        mpfr_set_nan(x);
+        handed(said, "%Re", x);
+        held("%Re of NaN", "nan", said);
+        mpfr_set_zero(x, -1);
+        handed(said, "%Re", x);
+        held("%Re of -0", "-0.0000000000000000e+00", said);
+        mpfr_set_zero(x, 1);
+        handed(said, "%Rf", x);
+        held("%Rf of +0", "0.000000", said);
+    
+        /* mpfr_snprintf: what fits, and the length the whole would have. */
+        char small[5];
+        mpfr_set_d(x, 1.25, MPFR_RNDN);
+        int length = mpfr_snprintf(small, sizeof small, "%Rf", x);
+        held("mpfr_snprintf cut to 5 bytes", "1.25", small);
+        counted("mpfr_snprintf's length of the whole", 8, length);
+    
+        mpfr_clears(x, big, pi, root, (mpfr_ptr)0);
+    }
+    
+    int main(void)
+    {
+        doubles();
+        numbers();
+        printf("atomos proof mpfr: formatted output, %d cases, %d failed (MPFR %s)\n", cases,
+               failed, mpfr_get_version());
+        mpfr_free_cache();
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/format-c /build/format.c -lmpfr -lgmp
+write /build/rounding.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-748. Technique: partition, boundary. Oracle: specification.
+    
+       MPFR's arithmetic, as the line builds it, correctly rounded in each
+       rounding mode with the right ternary value (MPFR's manual, "Rounding",
+       "Rounding Modes"): the operations atomos's consumers call -- the
+       Calculator's atomos-multiprecision (decision 0131) binds each function
+       below -- with values whose exact result is known by hand: a quotient
+       between two neighbours, a tie, an exact result, a constant to as many
+       digits as its decimal expansion says. And the build's own answers for
+       what decision 0131 requires of it (MP-8): its flags and caches per
+       thread, its cache shared by none -- a thread's flag held apart from
+       another's. The model read is the release's own tests (tdiv, trint,
+       texp, tconst_pi, tsqrt), never run (D-20261225-0414-8). */
+    
+    #include <pthread.h>
+    #include <stdio.h>
+    #include <string.h>
+    
+    #include <gmp.h>
+    #include <mpfr.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void said_as(const char *name, const char *expected, const char *got)
+    {
+        ++cases;
+        if (strcmp(expected, got) != 0) {
+            ++failed;
+            printf("atomos proof mpfr: %s: expected \"%s\", got \"%s\"\n", name, expected, got);
+        }
+    }
+    
+    static void equal(const char *name, double expected, double got)
+    {
+        ++cases;
+        if (expected != got) {
+            ++failed;
+            printf("atomos proof mpfr: %s: expected %a, got %a\n", name, expected, got);
+        }
+    }
+    
+    /* The ternary value's sign: below (-1), exact (0) or above (1) the exact
+       result. */
+    static void ternary(const char *name, int expected, int got)
+    {
+        int sign = (got > 0) - (got < 0);
+        ++cases;
+        if (expected != sign) {
+            ++failed;
+            printf("atomos proof mpfr: %s: expected a ternary value of sign %d, got %d\n", name,
+                   expected, got);
+        }
+    }
+    
+    /* 1/3 and -1/3 at a precision of two bits, between 0.25 (0.01b) and 0.375
+       (0.011b): 0.375 is nearer. */
+    static void quotients(void)
+    {
+        static const struct {
+            mpfr_rnd_t mode;
+            const char *name;
+            double positive;
+            int above;
+            double negative;
+            int beyond;
+        } modes[] = {
+            {MPFR_RNDN, "to nearest", 0.375, 1, -0.375, -1},
+            {MPFR_RNDZ, "toward zero", 0.25, -1, -0.25, 1},
+            {MPFR_RNDU, "upward", 0.375, 1, -0.25, 1},
+            {MPFR_RNDD, "downward", 0.25, -1, -0.375, -1},
+            {MPFR_RNDA, "away from zero", 0.375, 1, -0.375, -1},
+        };
+        char name[96];
+        mpfr_t three, quotient;
+        mpfr_init2(three, 53);
+        mpfr_init2(quotient, 2);
+        for (size_t each = 0; each < sizeof modes / sizeof modes[0]; ++each) {
+            mpfr_set_ui(three, 3, MPFR_RNDN);
+            int t = mpfr_ui_div(quotient, 1, three, modes[each].mode);
+            snprintf(name, sizeof name, "1/3 in two bits %s", modes[each].name);
+            equal(name, modes[each].positive, mpfr_get_d(quotient, MPFR_RNDN));
+            ternary(name, modes[each].above, t);
+            mpfr_set_si(three, -3, MPFR_RNDN);
+            t = mpfr_ui_div(quotient, 1, three, modes[each].mode);
+            snprintf(name, sizeof name, "-1/3 in two bits %s", modes[each].name);
+            equal(name, modes[each].negative, mpfr_get_d(quotient, MPFR_RNDN));
+            ternary(name, modes[each].beyond, t);
+        }
+        mpfr_clears(three, quotient, (mpfr_ptr)0);
+    }
+    
+    /* Ties: to nearest takes the even neighbour; mpfr_rint_round, half away
+       from zero. */
+    static void ties(void)
+    {
+        mpfr_t x, y, sum, big;
+        mpfr_inits2(53, x, y, (mpfr_ptr)0);
+    
+        mpfr_set_d(x, 2.5, MPFR_RNDN);
+        mpfr_rint(y, x, MPFR_RNDN);
+        equal("2.5 to the nearest integer, ties to even", 2.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, 3.5, MPFR_RNDN);
+        mpfr_rint(y, x, MPFR_RNDN);
+        equal("3.5 to the nearest integer, ties to even", 4.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, 2.5, MPFR_RNDN);
+        mpfr_rint_round(y, x, MPFR_RNDN);
+        equal("mpfr_rint_round of 2.5", 3.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, -2.5, MPFR_RNDN);
+        mpfr_rint_round(y, x, MPFR_RNDN);
+        equal("mpfr_rint_round of -2.5", -3.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, -2.7, MPFR_RNDN);
+        mpfr_rint_trunc(y, x, MPFR_RNDN);
+        equal("mpfr_rint_trunc of -2.7", -2.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_rint_ceil(y, x, MPFR_RNDN);
+        equal("mpfr_rint_ceil of -2.7", -2.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, -2.2, MPFR_RNDN);
+        mpfr_rint_floor(y, x, MPFR_RNDN);
+        equal("mpfr_rint_floor of -2.2", -3.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(x, -2.75, MPFR_RNDN);
+        mpfr_frac(y, x, MPFR_RNDN);
+        equal("mpfr_frac of -2.75", -0.75, mpfr_get_d(y, MPFR_RNDN));
+    
+        /* 1 + 0.25 in two bits lies between 1.0 (10b) and 1.5 (11b), halfway:
+           the even one. */
+        mpfr_init2(sum, 2);
+        mpfr_set_d(x, 0.25, MPFR_RNDN);
+        int t = mpfr_add_ui(sum, x, 1, MPFR_RNDN);
+        equal("1 + 0.25 in two bits, a tie", 1.0, mpfr_get_d(sum, MPFR_RNDN));
+        ternary("1 + 0.25 in two bits, a tie", -1, t);
+    
+        /* 2^200 + 1 in 201 bits is exact; in 200 bits a tie, to 2^200. */
+        mpfr_init2(big, 201);
+        mpfr_set_ui_2exp(big, 1, 200, MPFR_RNDN);
+        t = mpfr_add_ui(big, big, 1, MPFR_RNDN);
+        ternary("2^200 + 1 in 201 bits", 0, t);
+        mpfr_set_prec(sum, 200);
+        t = mpfr_set(sum, big, MPFR_RNDN);
+        ternary("2^200 + 1 in 200 bits, a tie", -1, t);
+        mpfr_sub(sum, sum, big, MPFR_RNDN);
+        equal("2^200 + 1 rounded to 200 bits, less 2^200 + 1", -1.0, mpfr_get_d(sum, MPFR_RNDN));
+    
+        mpfr_clears(x, y, sum, big, (mpfr_ptr)0);
+    }
+    
+    /* Results known exactly, and the constants and functions to as many
+       digits as their expansions say. */
+    static void functions(void)
+    {
+        char said[128];
+        mpfr_t x, y, z;
+        mpfr_inits2(53, x, y, (mpfr_ptr)0);
+        mpfr_init2(z, 100);
+    
+        mpfr_set_ui(x, 2, MPFR_RNDN);
+        mpfr_sqrt(y, x, MPFR_RNDN);
+        equal("sqrt(2) in a double's precision", 0x1.6a09e667f3bcdp+0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_const_pi(y, MPFR_RNDN);
+        equal("pi in a double's precision", 0x1.921fb54442d18p+1, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_si(x, -1, MPFR_RNDN);
+        mpfr_acos(y, x, MPFR_RNDN);
+        equal("acos(-1)", 0x1.921fb54442d18p+1, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui(x, 1, MPFR_RNDN);
+        mpfr_acosh(y, x, MPFR_RNDN);
+        equal("acosh(1)", 0.0, mpfr_get_d(y, MPFR_RNDN));
+    
+        mpfr_set_ui(x, 1000, MPFR_RNDN);
+        ternary("log10(1000) is exact", 0, mpfr_log10(y, x, MPFR_RNDN));
+        equal("log10(1000)", 3.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui(x, 1024, MPFR_RNDN);
+        ternary("log2(1024) is exact", 0, mpfr_log2(y, x, MPFR_RNDN));
+        equal("log2(1024)", 10.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui(x, 27, MPFR_RNDN);
+        ternary("the cube root of 27 is exact", 0, mpfr_rootn_ui(y, x, 3, MPFR_RNDN));
+        equal("the cube root of 27", 3.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui(x, 5, MPFR_RNDN);
+        ternary("gamma(5) is exact", 0, mpfr_gamma(y, x, MPFR_RNDN));
+        equal("gamma(5)", 24.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui(x, 3, MPFR_RNDN);
+        mpfr_pow_si(y, x, -2, MPFR_RNDN);
+        equal("3^-2", 1.0 / 9.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_ui_2exp(x, 3, 10, MPFR_RNDN);
+        mpfr_div_2ui(y, x, 12, MPFR_RNDN);
+        equal("3 * 2^10 / 2^12", 0.75, mpfr_get_d(y, MPFR_RNDN));
+    
+        /* e = 2.71828182845904523536028747135...; its 24th decimal is 7, then 4713. */
+        mpfr_set_ui(z, 1, MPFR_RNDN);
+        mpfr_exp(z, z, MPFR_RNDN);
+        mpfr_sprintf(said, "%.24Rf", z);
+        said_as("exp(1) in 100 bits", "2.718281828459045235360287", said);
+        /* ln 2 = 0.69314718055994530941723212145817...: its 25th decimal is 1, then 2145. */
+        mpfr_set_ui(z, 2, MPFR_RNDN);
+        mpfr_log(z, z, MPFR_RNDN);
+        mpfr_sprintf(said, "%.25Rf", z);
+        said_as("log(2) in 100 bits", "0.6931471805599453094172321", said);
+        /* gamma(1/2) = sqrt(pi) = 1.77245385090551602729816748334...: its 20th
+           decimal is 9, then 8167. */
+        mpfr_set_d(z, 0.5, MPFR_RNDN);
+        mpfr_gamma(z, z, MPFR_RNDN);
+        mpfr_sprintf(said, "%.20Rf", z);
+        said_as("gamma(1/2) in 100 bits", "1.77245385090551602730", said);
+    
+        /* mpfr_get_str: pi's first ten digits rounded, 3141592653|59. */
+        mpfr_const_pi(z, MPFR_RNDN);
+        mpfr_exp_t exponent = 0;
+        char *digits = mpfr_get_str(NULL, &exponent, 10, 10, z, MPFR_RNDN);
+        said_as("mpfr_get_str of pi, ten digits", "3141592654", digits == NULL ? "" : digits);
+        ++cases;
+        if (exponent != 1) {
+            ++failed;
+            printf("atomos proof mpfr: mpfr_get_str of pi: expected the exponent 1, got %ld\n",
+                   (long)exponent);
+        }
+        mpfr_free_str(digits);
+    
+        /* Text read back, in base 10 and base 16. */
+        mpfr_strtofr(y, "1.5e3", NULL, 10, MPFR_RNDN);
+        equal("mpfr_strtofr of 1.5e3", 1500.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_strtofr(y, "ff", NULL, 16, MPFR_RNDN);
+        equal("mpfr_strtofr of ff in base 16", 255.0, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_strtofr(y, "0.1", NULL, 10, MPFR_RNDN);
+        equal("mpfr_strtofr of 0.1", 0.1, mpfr_get_d(y, MPFR_RNDN));
+    
+        /* GMP's integers in and out. */
+        mpz_t power;
+        mpz_init(power);
+        mpz_ui_pow_ui(power, 2, 100);
+        mpfr_set_z(y, power, MPFR_RNDN);
+        equal("mpfr_set_z of 2^100", 0x1p100, mpfr_get_d(y, MPFR_RNDN));
+        mpfr_set_d(y, 0x1p70, MPFR_RNDN);
+        mpfr_get_z(power, y, MPFR_RNDN);
+        ++cases;
+        if (mpz_sizeinbase(power, 2) != 71 || mpz_scan1(power, 0) != 70) {
+            ++failed;
+            printf("atomos proof mpfr: mpfr_get_z of 2^70: not 2^70\n");
+        }
+        mpz_clear(power);
+    
+        mpfr_clears(x, y, z, (mpfr_ptr)0);
+    }
+    
+    /* A thread's inexact flag, raised in it alone. */
+    static void *raised(void *unused)
+    {
+        (void)unused;
+        mpfr_clear_flags();
+        mpfr_set_inexflag();
+        return (void *)(long)mpfr_inexflag_p();
+    }
+    
+    /* Decision 0131 (MP-8): flags and caches per thread, the cache shared by
+       none -- the build's own answers, and a flag held apart. */
+    static void threads(void)
+    {
+        ++cases;
+        if (!mpfr_buildopt_tls_p()) {
+            ++failed;
+            printf("atomos proof mpfr: built without its flags and caches per thread\n");
+        }
+        ++cases;
+        if (mpfr_buildopt_sharedcache_p()) {
+            ++failed;
+            printf("atomos proof mpfr: built with its cache shared among threads\n");
+        }
+        mpfr_clear_flags();
+        pthread_t thread;
+        void *there = NULL;
+        ++cases;
+        if (pthread_create(&thread, NULL, raised, NULL) != 0 || pthread_join(thread, &there) != 0
+            || there == NULL || mpfr_inexflag_p()) {
+            ++failed;
+            printf("atomos proof mpfr: a flag raised in one thread is seen in another\n");
+        }
+        mpfr_free_cache2(MPFR_FREE_LOCAL_CACHE);
+    }
+    
+    int main(void)
+    {
+        quotients();
+        ties();
+        functions();
+        threads();
+        printf("atomos proof mpfr: arithmetic, %d cases, %d failed\n", cases, failed);
+        mpfr_free_cache();
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/rounding-c /build/rounding.c -lmpfr -lgmp
+effective switches: no record is read
+-- run, in the system
+run in /build: /programs/format-c
+run in /build: /programs/rounding-c
+effective switches: no record is read
+== the proof of openssl, laid over the root: openssl
+-- compiled, in the build environment
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+write /build/algorithms.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-755. Technique: partition. Oracle: specification, relation.
+    
+       OpenSSL's providers and the algorithms atomos uses, as the line builds
+       it (atomos-cryptography, decisions 0040 and 0261): the default and
+       the legacy provider loaded from where the library looks of itself, the
+       legacy one for the algorithms its decisions keep (MD4, DES and RC4,
+       D-20261223-0556-2, D-20261223-0640); and each algorithm held to the
+       known answer its standard publishes -- SHA-1, SHA-2 and SHA-3 and MD5
+       (FIPS 180-4's and 202's examples, RFC 1321), MD4 (RFC 1320), HMAC-SHA-256
+       (RFC 4231 case 2), HKDF-SHA-256 (RFC 5869 case 1), PBKDF2-HMAC-SHA-256
+       (RFC 7914 section 11), Argon2id (RFC 9106 section 5.3), AES-128 and
+       AES-256 (FIPS 197 appendix C), AES-GCM (the GCM specification's cases
+       2 and 14), ChaCha20-Poly1305 (RFC 8439 section 2.8.2), single and triple
+       DES (FIPS 46's worked example), RC4, X25519 (RFC 7748 section 6.1),
+       Ed25519 (RFC 8032 section 7.1, test 1), ECDSA over P-256 with SHA-256
+       (RFC 6979 A.2.5, "sample"). Each algorithm atomos-openssl fetches by
+       its name has its known answer too, its name written here as it is
+       fetched, and a test of that crate reads the names from its code and
+       finds each one here (crates/atomos-openssl/tests/proved.rs):
+       AES-256-GCM-SIV (RFC 8452 C.2), AES-128-SIV (RFC 5297 A.1),
+       AES-256-SIV (Wycheproof), AES-128-GCM and AES-256-GCM, AES-128-ECB and
+       AES-256-ECB, AES-128-CFB and AES-256-CFB (SP 800-38A F.3.13 and
+       F.3.17), HKDF, ARGON2ID, TLS13-KDF (RFC 9001 A.1), ML-KEM-1024
+       (draft-ietf-hpke-pq-05 A.3), ML-DSA-87 (RFC 10073 appendix E) and DH
+       (RFC 2409's second Oakley group). Those without a fixed answer are
+       held by a round trip besides: ML-KEM-1024's shared secret decapsulated
+       as it was encapsulated, ML-DSA-87's signature verified, an ECDH
+       agreement over P-384 equal on both sides. The model read is the
+       release's own test/recipes (evp_test's data, the known-answer files),
+       never run (D-20261225-0414-8). */
+    
+    #include <stdio.h>
+    #include <string.h>
+    
+    #include <openssl/bn.h>
+    #include <openssl/core_names.h>
+    #include <openssl/crypto.h>
+    #include <openssl/dh.h>
+    #include <openssl/ec.h>
+    #include <openssl/err.h>
+    #include <openssl/evp.h>
+    #include <openssl/kdf.h>
+    #include <openssl/param_build.h>
+    #include <openssl/params.h>
+    #include <openssl/provider.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(int holds, const char *what)
+    {
+        ++cases;
+        if (!holds) {
+            ++failed;
+            printf("atomos proof openssl: %s\n", what);
+            ERR_print_errors_fp(stdout);
+        }
+        ERR_clear_error();
+    }
+    
+    /* `hex` as bytes into `into`; their number. */
+    static size_t bytes_of(const char *hex, unsigned char *into, size_t room)
+    {
+        size_t length = 0;
+        while (hex[0] != 0 && hex[1] != 0 && length < room) {
+            unsigned int byte = 0;
+            sscanf(hex, "%2x", &byte);
+            into[length++] = (unsigned char)byte;
+            hex += 2;
+        }
+        return length;
+    }
+    
+    /* Whether `got` (`length` bytes) is `hex`. */
+    static int is(const unsigned char *got, size_t length, const char *hex)
+    {
+        unsigned char expected[256];
+        size_t count = bytes_of(hex, expected, sizeof expected);
+        return count == length && memcmp(got, expected, length) == 0;
+    }
+    
+    static void digests(void)
+    {
+        static const struct {
+            const char *name;
+            const char *digest;
+        } abc[] = {
+            {"SHA1", "a9993e364706816aba3e25717850c26c9cd0d89d"},
+            {"SHA256", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+            {"SHA384", "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
+                       "8086072ba1e7cc2358baeca134c825a7"},
+            {"SHA512", "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+                       "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"},
+            {"SHA3-256", "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"},
+            {"MD5", "900150983cd24fb0d6963f7d28e17f72"},
+            {"MD4", "a448017aaf21d8525fc10ae87aa6729d"},
+        };
+        char what[96];
+        for (size_t each = 0; each < sizeof abc / sizeof abc[0]; ++each) {
+            unsigned char digest[64];
+            size_t length = 0;
+            int done = EVP_Q_digest(NULL, abc[each].name, NULL, "abc", 3, digest, &length);
+            snprintf(what, sizeof what, "%s of \"abc\"", abc[each].name);
+            held(done && is(digest, length, abc[each].digest), what);
+        }
+    }
+    
+    static void macs_and_derivations(void)
+    {
+        unsigned char out[128];
+        size_t length = 0;
+        held(EVP_Q_mac(NULL, "HMAC", NULL, "SHA256", NULL, "Jefe", 4,
+                       (const unsigned char *)"what do ya want for nothing?", 28, out, sizeof out,
+                       &length)
+                 != NULL
+                 && is(out, length,
+                       "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"),
+             "HMAC-SHA-256, RFC 4231 case 2");
+    
+        unsigned char ikm[22], salt[13], info[10];
+        memset(ikm, 0x0b, sizeof ikm);
+        for (int each = 0; each < 13; ++each)
+            salt[each] = (unsigned char)each;
+        for (int each = 0; each < 10; ++each)
+            info[each] = (unsigned char)(0xf0 + each);
+        EVP_KDF *kdf = EVP_KDF_fetch(NULL, "HKDF", NULL);
+        EVP_KDF_CTX *context = kdf == NULL ? NULL : EVP_KDF_CTX_new(kdf);
+        OSSL_PARAM hkdf[] = {
+            OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, "SHA256", 0),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, ikm, sizeof ikm),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, salt, sizeof salt),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, info, sizeof info),
+            OSSL_PARAM_construct_end(),
+        };
+        held(context != NULL && EVP_KDF_derive(context, out, 42, hkdf) == 1
+                 && is(out, 42,
+                       "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
+                       "34007208d5b887185865"),
+             "HKDF-SHA-256, RFC 5869 case 1");
+        EVP_KDF_CTX_free(context);
+        EVP_KDF_free(kdf);
+    
+        kdf = EVP_KDF_fetch(NULL, "PBKDF2", NULL);
+        context = kdf == NULL ? NULL : EVP_KDF_CTX_new(kdf);
+        unsigned int iterations = 1;
+        OSSL_PARAM pbkdf2[] = {
+            OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, "SHA256", 0),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD, "passwd", 6),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, "salt", 4),
+            OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ITER, &iterations),
+            OSSL_PARAM_construct_end(),
+        };
+        held(context != NULL && EVP_KDF_derive(context, out, 64, pbkdf2) == 1
+                 && is(out, 64,
+                       "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"
+                       "49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"),
+             "PBKDF2-HMAC-SHA-256, RFC 7914 section 11");
+        EVP_KDF_CTX_free(context);
+        EVP_KDF_free(kdf);
+    
+        unsigned char password[32], argon_salt[16], secret[8], associated[12];
+        memset(password, 0x01, sizeof password);
+        memset(argon_salt, 0x02, sizeof argon_salt);
+        memset(secret, 0x03, sizeof secret);
+        memset(associated, 0x04, sizeof associated);
+        unsigned int passes = 3, memory = 32, lanes = 4, threads = 1;
+        kdf = EVP_KDF_fetch(NULL, "ARGON2ID", NULL);
+        context = kdf == NULL ? NULL : EVP_KDF_CTX_new(kdf);
+        OSSL_PARAM argon[] = {
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD, password, sizeof password),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, argon_salt, sizeof argon_salt),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SECRET, secret, sizeof secret),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_ARGON2_AD, associated,
+                                              sizeof associated),
+            OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ITER, &passes),
+            OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ARGON2_MEMCOST, &memory),
+            OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ARGON2_LANES, &lanes),
+            OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_THREADS, &threads),
+            OSSL_PARAM_construct_end(),
+        };
+        held(context != NULL && EVP_KDF_derive(context, out, 32, argon) == 1
+                 && is(out, 32, "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"),
+             "Argon2id, RFC 9106 section 5.3");
+        EVP_KDF_CTX_free(context);
+        EVP_KDF_free(kdf);
+    }
+    
+    /* `name` with `key` and `iv` over `in`: whether it gave `out` -- and, for
+       an AEAD cipher, the tag `tag` over `aad`. */
+    static int enciphered(const char *name, const char *key, const char *iv, const char *aad,
+                          const char *in, const char *out, const char *tag)
+    {
+        unsigned char k[64], v[32], a[64], plain[256], cipher[256], computed[16];
+        size_t key_length = bytes_of(key, k, sizeof k);
+        size_t iv_length = bytes_of(iv, v, sizeof v);
+        size_t aad_length = bytes_of(aad, a, sizeof a);
+        size_t in_length = bytes_of(in, plain, sizeof plain);
+        EVP_CIPHER *fetched = EVP_CIPHER_fetch(NULL, name, NULL);
+        EVP_CIPHER_CTX *context = EVP_CIPHER_CTX_new();
+        int length = 0, last = 0;
+        /* The key's length set before the key: RC4's is the key's own, its
+           default sixteen bytes; for a cipher of one length it is that one.
+           The AEAD ciphers' nonce is twelve bytes, each one's default. */
+        int done = fetched != NULL && context != NULL
+                   && EVP_EncryptInit_ex2(context, fetched, NULL, NULL, NULL) == 1
+                   && EVP_CIPHER_CTX_set_key_length(context, (int)key_length) == 1
+                   && EVP_EncryptInit_ex2(context, NULL, k, iv_length == 0 ? NULL : v, NULL) == 1
+                   && EVP_CIPHER_CTX_set_padding(context, 0) == 1;
+        if (done && aad_length > 0)
+            done = EVP_EncryptUpdate(context, NULL, &length, a, (int)aad_length) == 1;
+        done = done && EVP_EncryptUpdate(context, cipher, &length, plain, (int)in_length) == 1
+               && EVP_EncryptFinal_ex(context, cipher + length, &last) == 1
+               && is(cipher, (size_t)(length + last), out);
+        if (done && tag[0] != 0)
+            done = EVP_CIPHER_CTX_ctrl(context, EVP_CTRL_AEAD_GET_TAG, 16, computed) == 1
+                   && is(computed, 16, tag);
+        EVP_CIPHER_CTX_free(context);
+        EVP_CIPHER_free(fetched);
+        return done;
+    }
+    
+    /* RFC 8439 section 2.8.2's plaintext, "Ladies and Gentlemen of the class
+       of '99: ...", 114 bytes. */
+    static const char sunscreen[] =
+        "4c616469657320616e642047656e746c656d656e206f662074686520636c6173"
+        "73206f66202739393a204966204920636f756c64206f6666657220796f75206f"
+        "6e6c79206f6e652074697020666f7220746865206675747572652c2073756e73"
+        "637265656e20776f756c642062652069742e";
+    
+    static const char sunscreen_sealed[] =
+        "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
+        "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+        "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
+        "3ff4def08e4b7a9de576d26586cec64b6116";
+    
+    static void ciphers(void)
+    {
+        const char *key128 = "000102030405060708090a0b0c0d0e0f";
+        const char *key256 = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        const char *block = "00112233445566778899aabbccddeeff";
+        const char *zeros128 = "00000000000000000000000000000000";
+        const char *zeros256 = "0000000000000000000000000000000000000000000000000000000000000000";
+        held(enciphered("AES-128-ECB", key128, "", "", block, "69c4e0d86a7b0430d8cdb78070b4c55a", ""),
+             "AES-128, FIPS 197 C.1");
+        held(enciphered("AES-256-ECB", key256, "", "", block, "8ea2b7ca516745bfeafc49904b496089", ""),
+             "AES-256, FIPS 197 C.3");
+        held(enciphered("AES-128-CFB", "2b7e151628aed2a6abf7158809cf4f3c",
+                        "000102030405060708090a0b0c0d0e0f", "", "6bc1bee22e409f96e93d7e117393172a",
+                        "3b3fd92eb72dad20333449f8e83cfb4a", ""),
+             "AES-128-CFB, SP 800-38A F.3.13, its first block");
+        held(enciphered("AES-256-CFB",
+                        "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+                        "000102030405060708090a0b0c0d0e0f", "", "6bc1bee22e409f96e93d7e117393172a",
+                        "dc7e84bfda79164b7ecd8486985d3860", ""),
+             "AES-256-CFB, SP 800-38A F.3.17, its first block");
+        held(enciphered("AES-128-GCM", zeros128, "000000000000000000000000", "", zeros128,
+                        "0388dace60b6a392f328c2b971b2fe78", "ab6e47d42cec13bdf53a67b21257bddf"),
+             "AES-128-GCM, the GCM specification's case 2");
+        held(enciphered("AES-256-GCM", zeros256, "000000000000000000000000", "", zeros128,
+                        "cea7403d4d606b6e074ec5d3baf39d18", "d0d1c8a799996bf0265b98b5d48ab919"),
+             "AES-256-GCM, the GCM specification's case 14");
+        held(enciphered("ChaCha20-Poly1305",
+                        "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+                        "070000004041424344454647", "50515253c0c1c2c3c4c5c6c7", sunscreen,
+                        sunscreen_sealed, "1ae10b594f09e26a7e902ecbd0600691"),
+             "ChaCha20-Poly1305, RFC 8439 section 2.8.2");
+        held(enciphered("DES-ECB", "133457799bbcdff1", "", "", "0123456789abcdef", "85e813540f0ab405",
+                        ""),
+             "DES, from the legacy provider");
+        held(enciphered("DES-EDE3-ECB", "133457799bbcdff1133457799bbcdff1133457799bbcdff1", "", "",
+                        "0123456789abcdef", "85e813540f0ab405", ""),
+             "triple DES with one key thrice, as single DES");
+        held(enciphered("RC4", "4b6579", "", "", "506c61696e74657874", "bbf316e8d940af0ad3", ""),
+             "RC4 of \"Plaintext\" under \"Key\", from the legacy provider");
+    }
+    
+    /* A key of `type` from raw bytes, private where `private_key`. */
+    static EVP_PKEY *raw(const char *type, const char *hex, int private_key)
+    {
+        unsigned char bytes[64];
+        size_t length = bytes_of(hex, bytes, sizeof bytes);
+        return private_key ? EVP_PKEY_new_raw_private_key_ex(NULL, type, NULL, bytes, length)
+                           : EVP_PKEY_new_raw_public_key_ex(NULL, type, NULL, bytes, length);
+    }
+    
+    static void agreements_and_signatures(void)
+    {
+        unsigned char out[128];
+        size_t length = sizeof out;
+        EVP_PKEY *alice =
+            raw("X25519", "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", 1);
+        EVP_PKEY *bob =
+            raw("X25519", "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", 0);
+        EVP_PKEY_CTX *context = alice == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, alice, NULL);
+        held(context != NULL && bob != NULL && EVP_PKEY_derive_init(context) == 1
+                 && EVP_PKEY_derive_set_peer(context, bob) == 1
+                 && EVP_PKEY_derive(context, out, &length) == 1
+                 && is(out, length,
+                       "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"),
+             "X25519, RFC 7748 section 6.1");
+        EVP_PKEY_CTX_free(context);
+        EVP_PKEY_free(alice);
+        EVP_PKEY_free(bob);
+    
+        EVP_PKEY *signer =
+            raw("ED25519", "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", 1);
+        EVP_MD_CTX *signing = EVP_MD_CTX_new();
+        length = sizeof out;
+        held(signer != NULL && signing != NULL
+                 && EVP_DigestSignInit_ex(signing, NULL, NULL, NULL, NULL, signer, NULL) == 1
+                 && EVP_DigestSign(signing, out, &length, (const unsigned char *)"", 0) == 1
+                 && is(out, length,
+                       "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+                       "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"),
+             "Ed25519, RFC 8032 section 7.1 test 1");
+        EVP_MD_CTX_free(signing);
+        EVP_PKEY_free(signer);
+    
+        /* RFC 6979 A.2.5: P-256's key U and the signature (r, s) of "sample"
+           with SHA-256, as DER. */
+        unsigned char point[65];
+        point[0] = 0x04;
+        bytes_of("60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6", point + 1, 32);
+        bytes_of("7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299", point + 33, 32);
+        OSSL_PARAM public_key[] = {
+            OSSL_PARAM_construct_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, "P-256", 0),
+            OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, point, sizeof point),
+            OSSL_PARAM_construct_end(),
+        };
+        EVP_PKEY_CTX *from = EVP_PKEY_CTX_new_from_name(NULL, "EC", NULL);
+        EVP_PKEY *verifier = NULL;
+        held(from != NULL && EVP_PKEY_fromdata_init(from) == 1
+                 && EVP_PKEY_fromdata(from, &verifier, EVP_PKEY_PUBLIC_KEY, public_key) == 1,
+             "P-256's public key from its point");
+        EVP_PKEY_CTX_free(from);
+        unsigned char der[80];
+        size_t der_length = bytes_of(
+            "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716"
+            "022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+            der, sizeof der);
+        EVP_MD_CTX *verifying = EVP_MD_CTX_new();
+        held(verifier != NULL && verifying != NULL
+                 && EVP_DigestVerifyInit_ex(verifying, NULL, "SHA256", NULL, NULL, verifier, NULL) == 1
+                 && EVP_DigestVerify(verifying, der, der_length, (const unsigned char *)"sample", 6)
+                        == 1,
+             "ECDSA over P-256 with SHA-256, RFC 6979 A.2.5");
+        EVP_MD_CTX_free(verifying);
+        EVP_PKEY_free(verifier);
+    }
+    
+    /* Whether the SHA-256 of `bytes` is `hex`. */
+    static int digested_as(const unsigned char *bytes, size_t length, const char *hex)
+    {
+        unsigned char digest[32];
+        unsigned int digest_length = 0;
+        return EVP_Digest(bytes, length, digest, &digest_length, EVP_sha256(), NULL) == 1
+               && is(digest, digest_length, hex);
+    }
+    
+    /* A key of `type` from its seed, given as the parameter `seed_name`
+       (FIPS 203's and 204's KeyGen_internal): its public key's bytes into
+       `public` and their number into `length`. */
+    static EVP_PKEY *seeded(const char *type, const char *seed_name, const unsigned char *seed,
+                            size_t seed_length, unsigned char *public, size_t room, size_t *length)
+    {
+        OSSL_PARAM params[] = {
+            OSSL_PARAM_construct_octet_string(seed_name, (void *)seed, seed_length),
+            OSSL_PARAM_construct_end(),
+        };
+        EVP_PKEY_CTX *from = EVP_PKEY_CTX_new_from_name(NULL, type, NULL);
+        EVP_PKEY *key = NULL;
+        if (from == NULL || EVP_PKEY_fromdata_init(from) != 1
+            || EVP_PKEY_fromdata(from, &key, EVP_PKEY_KEYPAIR, params) != 1
+            || EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_PUB_KEY, public, room, length)
+                   != 1) {
+            EVP_PKEY_free(key);
+            key = NULL;
+        }
+        EVP_PKEY_CTX_free(from);
+        return key;
+    }
+    
+    /* HPKE-PQ's MLKEM1024 vector (draft-ietf-hpke-pq-05, appendix A.3, as
+       atomos-cryptography's kem.rs holds it): the recipient's seed, an
+       encapsulated key, and the secret it carries. */
+    static const char hpke_pq_seed[] =
+        "73a9ffe155d39edcc023b11171ad6cf541ff85eff68c33b521ba25cbb1b7079b"
+        "f848b63f5b8ca53f809255b51f1bef24b342d706a77cb460981e16b2ce737552";
+    static const char hpke_pq_encapsulated[] =
+        "a9a4421ea715fc52329204452922e20220e14c1488bdc5f5b9e33916ff8c4b46"
+        "481b8cad2a8b383f06b629908c71f7f7816afdb03c0a3e97fb58bcddad60cadd"
+        "46582c182e4c75c69283f5797efae3b0ba5d0957a8ee460828c53b925d836a16"
+        "16e564e0c2df7342400fe16a2efd0d441764328be60229f172d3244102345367"
+        "ace697c8332e931b32adbd47ed63854336a5eeb3128a4b555568dfe926206f93"
+        "c52285fc036e26a5d55e1e40939f8504877e0eaf2744549e4c6fcc4bf8e85458"
+        "dc66294699fb146d0be363b03444ee85cdf57cc373d463097b8015121f91c00b"
+        "66fd805d32ff0fb09a5c8c5af225f3c7c4d7fb7c4a39cf75878b16d3107edcd8"
+        "0ad10a450b1035b4144f3d662486b9e05f46f001ff8bf98688ceb4987bb0cdd7"
+        "5f58e184419c80ef55bc4ec0295fb290119af95d95ba24c0e2d0c371af7ad7a6"
+        "e4a34b635dbcb2961571eb64e8087b8a2c16b2a2a4f71e94129bbd11bb4a2678"
+        "dcafbd23bb6add7a3473880773f9b92812637b672edd418fb2630fe94d481789"
+        "657d90afa4ceb7617ce2732eaba2c6a019b03ab7976e886ef9b50affc46676e5"
+        "36575b46dd39fa95e1f6d242914fde952e07c789a6c41b0c53fa3423173bbaeb"
+        "a6b578c1ef84d5a49a044c69aa6cdba1a7c1b373f31ca39216c8713469b1f37a"
+        "c6436f4ec3e202176f767416b45421eee5c9603b26be09ddcceadc052bbc71f5"
+        "f32867627523772be84e62878bf6882b5b3c863e0a79c89a2efb0744ce880ebe"
+        "3f5c729baec24ca2c6541cc79f6e32a8163386a99c527233cfe88521467c6c2d"
+        "d786f4957834b4b24729235853622579ddb427929676b8e338de6e08b512c3b2"
+        "6bab191a3d7ea2f97f6b5c56d5d92df4e922fbfbe16c748b30ff1d2816d7d843"
+        "1b79ae3432a9f8d09e9e2577c1c3cf987cfaa17d699716892d4cbd8d5cb4fed6"
+        "56d58e1b3f5acdc6cac8afd31dc50bdfc8260c379b6479df9770fe752a9c1a34"
+        "c5da2671fec505d2da1dcfd3f2231d20a812908e73709d144717ba761ce5e200"
+        "b65af01ac5fb13e86ccc72cdebbac15e0f45ffba10120b844b5c4619ef546d5b"
+        "493bdbe4c90947bbd3023126c099cc6c5a916a46cef0ba465c4d4734f2d0a450"
+        "4ecc33f674d3e2560d2df0f201acad2988e454be3247aade5b5d7a2ca3059e75"
+        "f1b09cb3653aed9139281aa66b21ad3ff8d8c4f331b253078c70173d907e4114"
+        "0307b495cdd83de81b12ada65c441a50d834c32ed661a1686f2bbc57736b2b85"
+        "9302b545fb2c4214b5cc9b5b85e56c65ae02a1b15e561670019d477639773026"
+        "e3d233578f6a61e721cbb60c17a0d4035704b6dceb65c3e4e28772fd94df756b"
+        "6a50931224e6d70f51993031fa96770b1d9df23b6fe1e0b6707e08a95f403571"
+        "40287586b18f2cebc36544b90a82f086474fd1728f7d102e9f448f27fc632ec1"
+        "805e0afe41061ac0501e91b5711e0431a856490ef6b2ce206d51d40dfcb2c632"
+        "0aabf4904b9a58220b70bcc99b6a990a56398560dd0bb78aa84bf45e43e0ee4b"
+        "3e03c5ab31608ead929df2e9fff6a4ff9e9f863592c471ab12d944ed3eb4ea10"
+        "d80efc7ca22294b54bccc059f04170bdbd6d0a74f2366c0d26b97f0c508b3bbb"
+        "913ce024b1bd3a5c6ec5f0643d2cab3cf78055334bd67e065564830a42c75590"
+        "bdb5484fe758902ab79192255c250567b761bec6c6605fccaf50aec508103ea0"
+        "28065c34a799b208654a4b5260a4ff2ba8100c39ee128eef57ffbe36e009e530"
+        "fcf215176184f956d875eca94390fa1b3b264d4ce4d1dc0bc042596e4da23073"
+        "a4a6fa4bcd2d95380ceca4b4411a5d3726f3e41e5c8c0792ca5b378414e3044d"
+        "f8fe7074245a610c59c8a741a110a54807d172504ba9a0c078a88c33f610f7ac"
+        "28e6ca0399fa8dd0a11c4c3bedf6ac81172dd7f6ee5dc6aeb9aaba4f48e0ffd6"
+        "04df818f06c09734a546f69661e9d0d544c7e4477dd644aa6ba9a243e5f6c941"
+        "405a83216b2cb76e1e58cfc7566bafb11de4025cc40b7c24e0439c6ed791bc79"
+        "4b996e7f0473da9a542ff4aa68c14f224400588b6e4337db6a78558a89ac54f9"
+        "3d2cc076fd15547f1f7618d738c63217e7453d861a7141019f75cd7ec5a6c0c8"
+        "b690290ea3d2b61d142cd4803a3cd36b3b0d0b4ba545a454e23c14c723e7f21b"
+        "c1e9d2b571ecdcd21a463a8a793e3013e211a404d414070a1aa635c35e8c8b87";
+    
+    /* RFC 10073's vector of id-MLDSA87-ECDSA-P384-SHA512 (appendix E, as
+       atomos-cryptography's data/composite holds it): its ML-DSA-87 half --
+       the seed, the first 32 bytes of the private key; the SHA-256 of the
+       public key's first 2592 bytes; and the first 4627 bytes of the signature
+       "s" of "The quick brown fox jumps over the lazy dog." under the empty
+       context. */
+    static const char composite_seed[] =
+        "c820546550a403a52225825d612f205ec4501276cf1996efbd541679613d5283";
+    static const char composite_public_sha256[] =
+        "1a134af43e9a24770c9817149a1f9e6f523ebe81e9291803a3db0333935379c3";
+    static const char composite_signature[] =
+        "c7cb5af53216efe01bc23f0e2295ba73624283b69dfe80583038a66aecbfd2fd"
+        "10bbd55940c5960bd5c818cad4d90f6b7cd9674d78141f1ac93c1c92cf66134c"
+        "1a6b0b51b09f6e675d2c0f503d881e115e2a8fc018e70d8b1504acf7391ac77b"
+        "da2960e294f85974736081497cb7930108d8ef78cbc3aed9dad222c49d732780"
+        "7a558e26af6e507dff734e08579edb8621c23f1d4889b5830da857c4a1c79e5c"
+        "b80b568dd97d6fc92b733fad9bd92f1a622be12112e2d3f6d94cd74278f55dd2"
+        "7a41bb907d46e7a4f69393cdec036f79058044e85ee6357d8d39d7a398c10448"
+        "6912688df2b2efc295893f77c01db11c424a3f265bf805ab17114c6ac3b2ac8d"
+        "ad4f545ccc46b7b328e4bc77aecc5788c8950833a666dbe16cbb2b3a7a086fc4"
+        "c2e364621c5b834d8518e6bc7390b3df4c20d094e87593d308e93569b2d44fcd"
+        "ed577b17b66fe9b9afac99e57b035c4ba32c79351ba50234668339debc67a6a7"
+        "c0f980847797d7a22f47660fdbea0d9771a2bf2579411728d20b1713e9b51d55"
+        "bc3dfa1f36122a3b4a755e1ebc83eb0537684ff561e81a2ed06edcf4e8004dbb"
+        "0da940af79e1bcde4a0c180030ca28e5fd026d1201b5a6c8a1a0e0213ae53d2f"
+        "9d93fbe2bb45e342850ca83649293981e8f02affac0b15fd379352f225361679"
+        "43fb180cf05a4b4ddfb08642ae9f678405cc4c1138ddbada07b168bd6c92ed76"
+        "e37998bde78026c302f7f073bb8789a4ed36f95c369089cf779e884138bad4c3"
+        "3668fc660d0440cdc0dc61eac77bd5657df9d48c810263e713d402c850d68add"
+        "af2644db0b3259e80838b7fa8726d9ac9ee3613b81560f847b65d407c232470f"
+        "2f5e7ed1f43f9f3f592552caf3e6b4077f656f5efa422903e23f0241976f6264"
+        "b4267b341403ce501be74c86df24076ff73db3b7a3f9eaa96fc841041f54d62c"
+        "cbccf3619761b93dabc18e60ae6210491ffa07917ad9d4363bf08b1b1f510b43"
+        "a94332cf771a960a6fee35fa1f1f747bc266e6bbc10522b2de89c64c039349ed"
+        "87da661a57ab114d52710a439143c154c82cf07ee112f601a34f05196d6f64d6"
+        "6908c86028fb09b08fc123a1268285f9ffe19ce48948b23e2a050b1296e7902c"
+        "b714546a661633111095ba3ad11e27387ea951dc3f6a18fb9fd9b870abec2834"
+        "023b84084ae3600a84cc7f0427b00bd1b5d9abf84942a24f8217e58c12debd2c"
+        "1bfecaa6fba722146eb92b856908dd7c09e04776cbeab7ba74c7549ccd1b66bb"
+        "04fbed8ff8c5375be929cc46b7ce3b3660274f69ae1d474f13de4cbae2c1e461"
+        "3335a945751c1a0e23e8055701a057d80fb22501c06f31965ed571bc1c49e5dc"
+        "0bffd77f6a422c42452f2263bf25329deb4993fcfa8fa208f867b4625f13e5d4"
+        "1ac4aeeac88402d4d00d629613fc7b79f2e4ced0c1071da1167016530fcb8736"
+        "e4ef21587b5def26d4619022e18bb4a1c22eb96dad2cef76e4f486b64fdca688"
+        "7f0ba0989959e1b30ed0e9e93780e45d05347b9811303b5fd4ae7b7613d75bdd"
+        "fffea908e43277ec8eabdf1c126ff81940fd16b074468d4f6922003665610ccd"
+        "5e16268d118dd473466a6dcef8ad1674c71279cbcd4bbeeb01ad0974b8cd2b83"
+        "f92495b7987be610369a5d312cb246d9c95b7000c4331a4564aa2fe7137369df"
+        "dea7bd454be6b1b4cf21464b6e74d4b01ff9d09137f334263b0852e9b833ea2a"
+        "62d2a9bf1a8ed246b533444a153884e0e622ae762181c15d06d512f1430dbf5d"
+        "5dd57b18a333998956b8517f2ebc38dd1f92ee53bcdbcb6ecef8897c3e23d2dd"
+        "cca82a1f3f2aabdd98f5273862e4097be0e82a51f8994ec40e8f58dd1256887d"
+        "21d146ba3423c10ba55b2e32974cfadffe09742adb5f3e74ead3fe54e008aa53"
+        "a706a53e745314ba4616de8bcc6dc79807a4a47d395812a7f60576a77c3a4e61"
+        "e75041303fa181323f4db05213c5059cd98db68c5bf76f51bf5903659991df4f"
+        "d1d877666993c3b4866cbe2d037c6d6a87bab96cbd954f8cd7772b6fd01c73aa"
+        "7997b577368bcd5c1eefb1ea1c4c031dc80a08134d7ef29cc79c09b934fc2f23"
+        "9b050d0d04990f837400c76fc62ed1e928b34f96758d7b00912f030c5aab3536"
+        "36bdc258d6ed1290ceb77fed67b07d6ac4e0b02a94dba60040fea5b9972dfd91"
+        "11ea4850b0bef808ec602f46ec058e9f33d07eb418c20c18724a04cba4687896"
+        "5ebf0fb88ad2578332994cfd162e7d1ad58fdcc4c7b34495e8421ed5fe860fea"
+        "d21beedd94da53258a52479c0c06ab29334eccc4897da8d3630057b76e9e3a16"
+        "40e0efcc35eb46053ca3c099c1c729f1214ff8f30de3362bc9e218f326fc837e"
+        "a5f150bc33d901a0d75cfa384620603348c8d106aad73c04084e3450f7962443"
+        "07565e26f170a9fb665f4c409f863b34594aa65830a6010950866c953a28cccc"
+        "64c9c27d8dfbfd3e1ae2ffec3872380aa04b50752e6f8ded80c96c75881b4045"
+        "482fb8f07367d2edd5f71abd7b9922e8004c62f43dfb77d34e0c9128cd5ae156"
+        "1a594651dc704a45ad10ab208cc3cd7acae8f591a5e64ad3e6a88fbec5ebf95c"
+        "964ee61243d5291204aac1a9fe6b696cac6938afeffe6355c2c37e95431ebe32"
+        "4b070aa8a060175bd5e558d62ea1df7f2d84a4eb1e0d95871f15696a435f90a6"
+        "b6402f06e91a7a89640a97ab5a867860e87bd538d4f1f3e2ddc9c9c6d90054c6"
+        "0380cd3bc7c361e7109cfe2cb98b55262fc480e0d9b9314731df9169a7545ef5"
+        "ec957067e3a96585e843505e798f306efcd7fddec2bc5ac170dead7e25f7b3c2"
+        "ca70330c1c461a57455aa1de20c332508dbc8e5a97e5688b275392cf4171ac4b"
+        "cd101ee82dae3758dec9ebebfb7211b2d341945986f8c4fc314459201c64c59e"
+        "fa230c8a5c0db92297a4b0cc69ed75a1f4fd8e9ec2f6fbf3ec9a7d4716f8f796"
+        "b85f45791d99e61fdbb38fc5422cf6c1ad1efe8bd94bb050e102f348282352d4"
+        "ab1d57209bcb539a33fcbcf26d7b93dbb40d1f7683a38638001198ee8d62dc00"
+        "c78f791a306a93359273d8d7a1746dfbd99d394321232dc3fec584a4a888514c"
+        "5c28223409e2c853c6f7492ca7dceca90db051f00f730dee82c486543df2f012"
+        "8e8c1869cc82bab2db09c1768875a434bb2ee1f141b320785e93b26f70c9699a"
+        "8c68ece9daa0a4900393df6ca2bbeea6e4d3ec94a4e68eaa87717fbc109d2fb9"
+        "e402fc21d6d5db41cd8d78590491167d669bff1e272dc4933a3b6dd26025e3b8"
+        "5f8290a60599de84b27a4dca1ab749352cf925401e611e9cd1eddde65e71d8ee"
+        "bd1ab5bb9d9825703934db02aa39a2546a7e93cba357a0e939421ab5ff48d03e"
+        "5f7a901314fda167906512976704483b4773f14910bc41344958c2a78e5fbeb3"
+        "2810797fffc3b6fbce8753bfc8a317617f4b3bd783df114d32cb43fe9c6be434"
+        "278f16d87871f03dcf4c7f2be141c7d7b397237a97a16dd2eaed6c602ea121a7"
+        "9ed92cf1384106e3422a8d208da31e1f95afbc72709d6261a22bb70ad8db84cc"
+        "f1df5a5db22ef0e2d1460a7adf02da8300eab102d1423d2782859d36e36648cd"
+        "203b2d9bd2cfd11121f91fe0807fb725d715e88eeba96f9b701fabe40e4e0bd2"
+        "b2c2168adb795c142acdb8178936663966b505f5dd636c460903befa0e2a58f0"
+        "3a2b678e85cd9395e13d0a09d372d326f4d17be4276fa5412ac08a1df8b21c35"
+        "fb01fad02c8e6f29510f734a8270e0bb7b733092849d5f4b69ecd0df374b5f94"
+        "c2677f8ea3fcfe81104822208734e6bfa8d1c0ee6d7c544bc53daf304c2e5088"
+        "22f9f614a2079d14325874c9e4f4d7d199ec27b34fad30c9465f54a458ca1c72"
+        "d03bd44788b33fb038bde045b143cc798b6b0fdb5737a2021dd20cc3c00ede83"
+        "ecd7746af05d1cafc60e8203f0aa8413207328dd4fe318f1300638b6b76258a5"
+        "1dc61a43d01bfcdd67f380d8864984d2111110dc4222b3cd648ac8ce831f87d6"
+        "7d05d856f13e3a3a8cc5390ce7f87edd80f6306217c58ce4852f6ca9798bbb57"
+        "0d882fc306e094cc4e0edbd5bd7e1e51a33ab62d6924a2f63a9174ac389d081e"
+        "51d87b7141820164f34e80c97f128f0a04aae0ca3e8551790d8add622241b936"
+        "079137a938d075026efa487abc0fcef34896dd8ea0927f7a61f6ced3a8e4848e"
+        "072f641bc9eec9ac97880d63922f6b3a7731a82e27f06fec67ebe225ce175303"
+        "63977ff402dcdd23c383d948b3ed8f2ab5831c507f51ff89939fc4712f27ae40"
+        "a685a2681a239412a1974e6dded772a26a7fb1013f2e33938f1a390aba5cc8c1"
+        "627b9ad077a31adda04fdc9df7eff3510926f4803ee1a556f7e367fc26d04ff6"
+        "2799ddf159ee5d0b34b9a3cb65681ce67ae4fdb0e410ffbf2034f1086ccc403e"
+        "6152d70b98cec53a37820a2961f4b5516ccadd0b5ac2a69026192c76ecd087fe"
+        "3770727166600e97591329046da1b14879103df5d4c71ccce37ea6130ff083cd"
+        "f09c5b86935084e375ff77962c851ae97cf035c8844b8e7c7b5bda2d39953d2c"
+        "64e52241c7c74ab55a4d51fda17f8e73a13b11fcb1b42933d49e3b615388bd23"
+        "631c98b84ca802a4e3fa82898acda12cbc7edf797c6368b7ccfc3b9c7de4f636"
+        "ed866ca0bb690e5c09e6b16b3e7aa3f16ddb65a72c788ed5e64b7a4b1bf69be8"
+        "13861e9b9354d769f9014b5be64f868bca085b6fde6f82136e9ded0bfe3876f6"
+        "fc08c88aeef3e327e9d42faef7666403f46ab637b6a6d1d968ae0ad953f2db5e"
+        "6895b04fe331086352aae19f7f26334e8583cd578a44a0e1030b76e19828e93f"
+        "aa351afbb2ad2f9d86ce06485c9fb4ffaaf35f792761eff0d42b65cfe559e4d8"
+        "d4c6179d40d48714f91ee5c7421a59ba86303b7a06ae8675c0bb8b23f90312e6"
+        "54e10c860b8783f50e0c75249a3e957d1d405c76de3c6ca24a25a0b100f8e5ac"
+        "ed3c29b81286305150b5775902b2ef7ca45f9382f8b12b354dfe93f9c3a63944"
+        "dff780eeafb8e883a16e5767739c4d59d83c5d58f0ee13c4e94d8bffa54cd648"
+        "ea0da1bf7ef245899553e3879b03cf067344e177a3b97cd8db8a7b27debdc283"
+        "355145a23416f30ddf3b8291f9be78ad5fb36086af2c2c2e24dad3de0721f324"
+        "d0245417e0341722538b8be7778beb6fbf528e6c6bc9af853788f1da364f147e"
+        "312e0ef6968b69b963e139a6b364287a4b6c6a2b9643c493462a83f132b57039"
+        "28aee8da954df1f7cb027b4de1acc0ae7a1fc46ac12e91c7fd3ab0ba9846def8"
+        "490ba884cb3e171f00a28e34d4bd71487d1c5bff65cee9c6761bffcb180667c0"
+        "68676c75adaeabe6c03ae077653f62f0f5b4488a4b5375bd637104eb20a407d9"
+        "98a3c882d5690c0f1ca59c22bdc73c23e44f4b7251db71425e00027831976c60"
+        "32a08657782b43ca98f147820c9e0e308cb05ef8c3408224dd3133b73f2178cf"
+        "ce16a9251dc4fe202ba6c69c1c0f38830ad3acd7a9d821e1c2d10782d7a1c617"
+        "db855922fde34d69d2644d7e09a9872a687ae21c946543ef9020de3911d985b2"
+        "11a4492b96d321cb69d2548275170ddb3a2aaf4bf3a7f6c95696570c1f27693e"
+        "c153e7c9157df2e69c32255dac6411139000e02506ae0bed9e472a7a48685e54"
+        "785ee41f94713047c54508f062f9b81342c6aa8b81ef7c1b21ff8d1d4af5c1fe"
+        "950e3a32eb132d0b4c5531649dcaf7ea8fa57ba6fa83a5f2d561bb60f910ac0b"
+        "034ad3ffa319a67b8e59be9d0e801ca09c6ac20ac32bf032fca973fdd4c56db7"
+        "de13ab6a13ab73d1fe2ed87e9e7665ad0836edec1b4f01c032e66c117e9dc983"
+        "340c27c04175b91cc41474df5ae3e016181b7d6b170745c26c34e8c4de9961f5"
+        "2afb62e0d102bf0b0b67c8095378c5cec9a74770cff7ad9260a5ddca58053b5b"
+        "80b310819dc24826e19ffdbf48b6fec9e740c89efcbeee2b8b5045a8e49b6974"
+        "63541782c35070c7b9439b256e1f50fe857bb709a17fd769949362c71eb4cf13"
+        "2e7c7b51532cd25cadd5531b659fb095fa55fd3a259bf7a1775d6589acc0d3f8"
+        "626f0153b4fd13b21e7f4b869025a8908cddb3eea6e4e35a256d6133186f1069"
+        "b40ccabf932fed14828bf9230f114ab825a3f42eb2dd2d845738ecb35f290986"
+        "c13dceb26e4823c6b038d0c65ab0eedbcf5fb0ae475f6d34c222b504a373ab53"
+        "da64bdf7f98c9f540558c57b274fba094bed588e38cd6f28936ffce145b415c8"
+        "e4c47202122c02ad135ffad79cbbdc289154b61151d5af859b6bd5f2d93f837b"
+        "641bf17b52c59645f1451ce6c976dfc6b7e9a6618e649671030ec3fad2d4b6ed"
+        "7821ef616d17e945edfb3de504a5cd2a3db3232320150cd306107b22b2a37ce4"
+        "5dd952d54e2ad62d08bcb67384c75938ef9a0dd2a752f5a3e63b48bfe2586b64"
+        "1c574715c6c020e56239eba10f9945c7fefcdbfe7c1b3e98a87eb7cb36576fba"
+        "404548a9e61128365d65ceebeef6fc2577c2c57795bcccd7f22084a60a255e95"
+        "9b9cc7c9d5db4242484c739096b8e90000000000000000000000000000000000"
+        "0000000000000000000000050f13191c26272f";
+    
+    /* A Diffie-Hellman key of RFC 2409's second Oakley group, generator 2,
+       from `private_hex` (none for a peer's) and `public_hex`. */
+    static EVP_PKEY *oakley(const char *private_hex, const char *public_hex)
+    {
+        static const char prime[] =
+            "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74"
+            "020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f1437"
+            "4fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7ed"
+            "ee386bfb5a899fa5ae9f24117c4b1fe649286651ece65381ffffffffffffffff";
+        BIGNUM *p = NULL, *g = NULL, *x = NULL, *y = NULL;
+        BN_hex2bn(&p, prime);
+        BN_dec2bn(&g, "2");
+        BN_hex2bn(&y, public_hex);
+        if (private_hex != NULL)
+            BN_hex2bn(&x, private_hex);
+        OSSL_PARAM_BLD *build = OSSL_PARAM_BLD_new();
+        OSSL_PARAM *params = NULL;
+        EVP_PKEY *key = NULL;
+        EVP_PKEY_CTX *from = EVP_PKEY_CTX_new_from_name(NULL, "DH", NULL);
+        if (build != NULL && OSSL_PARAM_BLD_push_BN(build, OSSL_PKEY_PARAM_FFC_P, p) == 1
+            && OSSL_PARAM_BLD_push_BN(build, OSSL_PKEY_PARAM_FFC_G, g) == 1
+            && OSSL_PARAM_BLD_push_BN(build, OSSL_PKEY_PARAM_PUB_KEY, y) == 1
+            && (x == NULL || OSSL_PARAM_BLD_push_BN(build, OSSL_PKEY_PARAM_PRIV_KEY, x) == 1)
+            && (params = OSSL_PARAM_BLD_to_param(build)) != NULL && from != NULL
+            && EVP_PKEY_fromdata_init(from) == 1)
+            EVP_PKEY_fromdata(from, &key, x != NULL ? EVP_PKEY_KEYPAIR : EVP_PKEY_PUBLIC_KEY,
+                              params);
+        EVP_PKEY_CTX_free(from);
+        OSSL_PARAM_free(params);
+        OSSL_PARAM_BLD_free(build);
+        BN_free(p);
+        BN_free(g);
+        BN_free(x);
+        BN_free(y);
+        return key;
+    }
+    
+    /* Each algorithm atomos-openssl fetches by its name, held to a known
+       answer: what a test of that crate reads from its code and finds here,
+       each name as it is fetched (crates/atomos-openssl/tests/proved.rs). */
+    static void fetched_by_atomos(void)
+    {
+        /* RFC 8452 appendix C.2 (the vectors atomos-cryptography's seal.rs
+           holds): nothing sealed, then 8 bytes, under the key 01 00.. and the
+           nonce 03 00... */
+        const char *siv_key = "0100000000000000000000000000000000000000000000000000000000000000";
+        held(enciphered("AES-256-GCM-SIV", siv_key, "030000000000000000000000", "", "", "",
+                        "07f5f4169bbf55a8400cd47ea6fd400f"),
+             "AES-256-GCM-SIV, RFC 8452 C.2, nothing sealed");
+        held(enciphered("AES-256-GCM-SIV", siv_key, "030000000000000000000000", "", "0100000000000000",
+                        "c2ef328e5c71c83b", "843122130f7364b761e0b97427e3df28"),
+             "AES-256-GCM-SIV, RFC 8452 C.2, 8 bytes sealed");
+        /* RFC 5297 A.1, the deterministic example: the tag is the synthetic
+           IV. */
+        held(enciphered("AES-128-SIV",
+                        "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", "",
+                        "101112131415161718191a1b1c1d1e1f2021222324252627",
+                        "112233445566778899aabbccddee", "40c02b9690c4dc04daef7f6afe5c",
+                        "85632d07c6e8f37f950acd320a2ecc93"),
+             "AES-128-SIV, RFC 5297 A.1");
+        /* C2SP's Wycheproof, aes_siv_cmac_test.json, the 512-bit keys' test
+           302 (as atomos-cryptography's nts.rs holds it). */
+        held(enciphered("AES-256-SIV",
+                        "c25cafc6018b98dfbb79a40ec89c575a4f88c4116489bba27707479800c01302"
+                        "35334a45dbe8d8dae3da8dcb45bbe5dce031b0f68ded544fda7eca30d6749442",
+                        "", "deeb0ccf3aef47a296ed1ca8f4ae5907", "beec61030fa3d670337196beade6aeaa",
+                        "a2626aae22f5c17c9aad4b501f4416e4", "5865208eab9163db85cab9f96d846234"),
+             "AES-256-SIV, Wycheproof test 302");
+    
+        /* RFC 9001 appendix A.1: the client's initial secret expanded from the
+           initial secret, and its packet key from that, by TLS 1.3's
+           HKDF-Expand-Label. */
+        unsigned char secret[32], out[64];
+        bytes_of("7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44", secret,
+                      sizeof secret);
+        int mode = EVP_KDF_HKDF_MODE_EXPAND_ONLY;
+        const char *labels[] = {"client in", "quic key"};
+        const size_t lengths[] = {32, 16};
+        const char *expected[] = {
+            "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea",
+            "1f369613dd76d5467730efcbe3b1a22d",
+        };
+        for (int step = 0; step < 2; ++step) {
+            EVP_KDF *kdf = EVP_KDF_fetch(NULL, "TLS13-KDF", NULL);
+            EVP_KDF_CTX *context = kdf == NULL ? NULL : EVP_KDF_CTX_new(kdf);
+            OSSL_PARAM params[] = {
+                OSSL_PARAM_construct_int(OSSL_KDF_PARAM_MODE, &mode),
+                OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, "SHA256", 0),
+                OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, secret, sizeof secret),
+                OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PREFIX, "tls13 ", 6),
+                OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_LABEL, (void *)labels[step],
+                                                  strlen(labels[step])),
+                OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_DATA, "", 0),
+                OSSL_PARAM_construct_end(),
+            };
+            int derived = context != NULL && EVP_KDF_derive(context, out, lengths[step], params) == 1
+                          && is(out, lengths[step], expected[step]);
+            held(derived, step == 0 ? "TLS13-KDF, RFC 9001 A.1, the client's initial secret"
+                                    : "TLS13-KDF, RFC 9001 A.1, the client's packet key");
+            if (derived)
+                memcpy(secret, out, 32);
+            EVP_KDF_CTX_free(context);
+            EVP_KDF_free(kdf);
+        }
+    
+        static unsigned char public[4096], wrapped[2048], seed[64];
+        unsigned char shared[64];
+        size_t public_length = 0, shared_length = sizeof shared;
+        size_t seed_length = bytes_of(hpke_pq_seed, seed, sizeof seed);
+        EVP_PKEY *kem = seeded("ML-KEM-1024", OSSL_PKEY_PARAM_ML_KEM_SEED, seed, seed_length, public,
+                               sizeof public, &public_length);
+        held(kem != NULL && public_length == 1568
+                 && digested_as(public, public_length,
+                                "b45440fa44f6a7046ecf45d77fdd4fd9f02982defa787501ba365f0c264d9f73"),
+             "ML-KEM-1024's key of a seed, draft-ietf-hpke-pq-05 A.3");
+        size_t wrapped_length = bytes_of(hpke_pq_encapsulated, wrapped, sizeof wrapped);
+        EVP_PKEY_CTX *opening = kem == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, kem, NULL);
+        held(opening != NULL && wrapped_length == 1568 && EVP_PKEY_decapsulate_init(opening, NULL) == 1
+                 && EVP_PKEY_decapsulate(opening, shared, &shared_length, wrapped, wrapped_length)
+                        == 1
+                 && is(shared, shared_length,
+                       "ef4fb9e654c1f7cfe66da7f2d0ed39429067dfdf3b65723ae941221177f55552"),
+             "ML-KEM-1024's secret decapsulated, draft-ietf-hpke-pq-05 A.3");
+        EVP_PKEY_CTX_free(opening);
+        EVP_PKEY_free(kem);
+    
+        seed_length = bytes_of(composite_seed, seed, sizeof seed);
+        EVP_PKEY *dsa = seeded("ML-DSA-87", OSSL_PKEY_PARAM_ML_DSA_SEED, seed, seed_length, public,
+                               sizeof public, &public_length);
+        held(dsa != NULL && public_length == 2592
+                 && digested_as(public, public_length, composite_public_sha256),
+             "ML-DSA-87's key of a seed, RFC 10073 appendix E");
+        /* M' (RFC 10073 section 2.2): the prefix, the composite's label, the
+           empty context's length byte, and the message's SHA-512; ML-DSA's
+           context is the label. */
+        static const char label[] = "COMPSIG-MLDSA87-ECDSA-P384-SHA512";
+        static const char message[] = "The quick brown fox jumps over the lazy dog.";
+        unsigned char represented[32 + 33 + 1 + 64];
+        unsigned int digest_length = 0;
+        memcpy(represented, "CompositeAlgorithmSignatures2025", 32);
+        memcpy(represented + 32, label, 33);
+        represented[65] = 0;
+        int hashed = EVP_Digest(message, strlen(message), represented + 66, &digest_length,
+                                EVP_sha512(), NULL) == 1;
+        static unsigned char signature[8192];
+        size_t signature_length = bytes_of(composite_signature, signature, sizeof signature);
+        OSSL_PARAM context_string[] = {
+            OSSL_PARAM_construct_octet_string(OSSL_SIGNATURE_PARAM_CONTEXT_STRING, (void *)label, 33),
+            OSSL_PARAM_construct_end(),
+        };
+        EVP_MD_CTX *verifying = EVP_MD_CTX_new();
+        held(dsa != NULL && hashed && verifying != NULL && signature_length == 4627
+                 && EVP_DigestVerifyInit_ex(verifying, NULL, NULL, NULL, NULL, dsa, context_string)
+                        == 1
+                 && EVP_DigestVerify(verifying, signature, signature_length, represented,
+                                     sizeof represented)
+                        == 1,
+             "ML-DSA-87's signature verified, RFC 10073 appendix E");
+        EVP_MD_CTX_free(verifying);
+        EVP_PKEY_free(dsa);
+    
+        /* RFC 2409's second Oakley group: two private exponents, the SHA-256
+           of "atomos proof: alice" and of "atomos proof: bob", their public
+           values 2^x mod p and the secret each agrees, worked out by the
+           definition in integers of another implementation (Python's), the
+           secret padded to the prime's 128 bytes as the Secret Service's
+           transfer takes it. */
+        EVP_PKEY *alice = oakley(
+            "b88ca2c40f20bda8e5757192bc5bff5ac230af06d8571cf0e62a603095b1a89c",
+            "03e75f56afff4a7d29c5f1b1e2249aa409a19abefbd62974c864dccc84269a20"
+            "6765439d41038e61553bcfa29d61a74dc4ea45608a824b5264934d5d54cafca3"
+            "6936f93962c4e49a5cb97c48eb11e2ba1c725049bec99afcfa11eb715df27ec3"
+            "67ddd358c9bdfc5524ced11779af40ae11755dde49d69e24af939c2182b7ebe1");
+        EVP_PKEY *bob = oakley(NULL,
+                               "026a9411f94d586329ab4892d4c1be18d2c8b44009f0147205c8d7a76370c01c"
+                               "6331f2434b603ce9dde30f82223cd2d35e9bbff86e4c33f0b139f854b7056f35"
+                               "a8a273c3131aefaf4251653f2543d80754f7b19d8adb590a86527063261b0177"
+                               "43e0a4609cbf1031f385cd4f7059a5c68f982393e739f96e77cd6e0e00dc2177");
+        unsigned char agreed[256];
+        size_t agreed_length = sizeof agreed;
+        EVP_PKEY_CTX *agreeing = alice == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, alice, NULL);
+        held(agreeing != NULL && bob != NULL && EVP_PKEY_derive_init(agreeing) == 1
+                 && EVP_PKEY_CTX_set_dh_pad(agreeing, 1) == 1
+                 && EVP_PKEY_derive_set_peer(agreeing, bob) == 1
+                 && EVP_PKEY_derive(agreeing, agreed, &agreed_length) == 1 && agreed_length == 128
+                 && is(agreed, agreed_length,
+                        "d8b89ecb66c187ee4182366e044f458372ba9034320c1ef03661aa8a33c2548c"
+                        "4da0419077f3e5cc4f7306b8da7915d2431e58a89d2bb72353a3bedb24915e09"
+                        "eb31a0171e23ae5ea42b3237a8b64f9596a68b879f00a95d5f11953e0f4aae3e"
+                        "9f6f6446807192b98ed2ae9c4ee1434947559298fe7a87834a3026bee57a442b"),
+             "DH in RFC 2409's second Oakley group, a known agreement");
+        EVP_PKEY_CTX_free(agreeing);
+        EVP_PKEY_free(alice);
+        EVP_PKEY_free(bob);
+    }
+    
+    /* Keys made here, and what each makes held to itself. */
+    static void round_trips(void)
+    {
+        EVP_PKEY *kem = EVP_PKEY_Q_keygen(NULL, NULL, "ML-KEM-1024");
+        EVP_PKEY_CTX *sealing = kem == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, kem, NULL);
+        unsigned char wrapped[2048], secret[64], opened[64];
+        size_t wrapped_length = sizeof wrapped, secret_length = sizeof secret;
+        size_t opened_length = sizeof opened;
+        int sealed = sealing != NULL && EVP_PKEY_encapsulate_init(sealing, NULL) == 1
+                     && EVP_PKEY_encapsulate(sealing, wrapped, &wrapped_length, secret,
+                                             &secret_length) == 1;
+        EVP_PKEY_CTX *opening = kem == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, kem, NULL);
+        held(sealed && opening != NULL && EVP_PKEY_decapsulate_init(opening, NULL) == 1
+                 && EVP_PKEY_decapsulate(opening, opened, &opened_length, wrapped, wrapped_length)
+                        == 1
+                 && wrapped_length == 1568 && opened_length == 32 && secret_length == 32
+                 && memcmp(secret, opened, 32) == 0,
+             "ML-KEM-1024: a secret decapsulated as it was encapsulated");
+        EVP_PKEY_CTX_free(sealing);
+        EVP_PKEY_CTX_free(opening);
+        EVP_PKEY_free(kem);
+    
+        EVP_PKEY *dsa = EVP_PKEY_Q_keygen(NULL, NULL, "ML-DSA-87");
+        EVP_MD_CTX *signing = EVP_MD_CTX_new();
+        EVP_MD_CTX *verifying = EVP_MD_CTX_new();
+        static unsigned char signature[8192];
+        size_t signature_length = sizeof signature;
+        const unsigned char *message = (const unsigned char *)"the line's own build";
+        held(dsa != NULL && signing != NULL && verifying != NULL
+                 && EVP_DigestSignInit_ex(signing, NULL, NULL, NULL, NULL, dsa, NULL) == 1
+                 && EVP_DigestSign(signing, signature, &signature_length, message, 20) == 1
+                 && signature_length == 4627
+                 && EVP_DigestVerifyInit_ex(verifying, NULL, NULL, NULL, NULL, dsa, NULL) == 1
+                 && EVP_DigestVerify(verifying, signature, signature_length, message, 20) == 1,
+             "ML-DSA-87: a signature of 4627 bytes verified");
+        EVP_MD_CTX_free(signing);
+        EVP_MD_CTX_free(verifying);
+        EVP_PKEY_free(dsa);
+    
+        EVP_PKEY *one = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-384");
+        EVP_PKEY *two = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-384");
+        unsigned char first[64], second[64];
+        size_t first_length = sizeof first, second_length = sizeof second;
+        EVP_PKEY_CTX *a = one == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, one, NULL);
+        EVP_PKEY_CTX *b = two == NULL ? NULL : EVP_PKEY_CTX_new_from_pkey(NULL, two, NULL);
+        held(a != NULL && b != NULL && EVP_PKEY_derive_init(a) == 1
+                 && EVP_PKEY_derive_set_peer(a, two) == 1
+                 && EVP_PKEY_derive(a, first, &first_length) == 1 && EVP_PKEY_derive_init(b) == 1
+                 && EVP_PKEY_derive_set_peer(b, one) == 1
+                 && EVP_PKEY_derive(b, second, &second_length) == 1 && first_length == 48
+                 && second_length == 48 && memcmp(first, second, 48) == 0,
+             "ECDH over P-384: one secret on both sides");
+        EVP_PKEY_CTX_free(a);
+        EVP_PKEY_CTX_free(b);
+        EVP_PKEY_free(one);
+        EVP_PKEY_free(two);
+    }
+    
+    int main(void)
+    {
+        OSSL_PROVIDER *standard = OSSL_PROVIDER_load(NULL, "default");
+        OSSL_PROVIDER *legacy = OSSL_PROVIDER_load(NULL, "legacy");
+        held(standard != NULL, "the default provider loaded");
+        held(legacy != NULL, "the legacy provider loaded, from where the library looks of itself");
+        digests();
+        macs_and_derivations();
+        ciphers();
+        agreements_and_signatures();
+        fetched_by_atomos();
+        round_trips();
+        printf("atomos proof openssl: %s, providers and known answers, %d cases, %d failed\n",
+               OpenSSL_version(OPENSSL_VERSION), cases, failed);
+        OSSL_PROVIDER_unload(legacy);
+        OSSL_PROVIDER_unload(standard);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/algorithms-c /build/algorithms.c -lcrypto
+write /build/handshake.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-756. Technique: partition, scenario. Oracle: specification, relation.
+    
+       A TLS handshake between a client and a server of the line's own
+       OpenSSL, in one process over a pair of memory BIOs: a certificate made
+       here, P-256's, for a name of its own, the client holding it as its one
+       trust anchor and asking for that name (RFC 6125); then for each version
+       the line builds -- TLS 1.3 (RFC 8446), TLS 1.2 (RFC 5246), and TLS 1.1
+       (RFC 4346) and TLS 1.0 (RFC 2246), both kept by decision 0261 for the
+       TLS checker, at security level 0 where OpenSSL 3 admits them --
+       the handshake, the version and cipher both sides agree, the peer's
+       certificate verified by name, and a message each way read as it was
+       written. TLS 1.3's key exchange is by the group the line's build
+       offers first, its name said. A client asking a name the certificate
+       does not carry is refused. The model read is the release's own
+       test/sslapitest.c, never run (D-20261225-0414-8). */
+    
+    #include <stdio.h>
+    #include <string.h>
+    
+    #include <openssl/bio.h>
+    #include <openssl/err.h>
+    #include <openssl/evp.h>
+    #include <openssl/ssl.h>
+    #include <openssl/x509.h>
+    #include <openssl/x509v3.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(int holds, const char *what)
+    {
+        ++cases;
+        if (!holds) {
+            ++failed;
+            printf("atomos proof openssl: %s\n", what);
+            ERR_print_errors_fp(stdout);
+        }
+        ERR_clear_error();
+    }
+    
+    static const char *const NAME = "proof.atomos.test";
+    
+    /* A self-signed certificate for NAME, its key P-256's. */
+    static X509 *certified(EVP_PKEY **key)
+    {
+        *key = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+        X509 *certificate = X509_new();
+        if (*key == NULL || certificate == NULL)
+            return NULL;
+        X509_set_version(certificate, X509_VERSION_3);
+        ASN1_INTEGER_set(X509_get_serialNumber(certificate), 1);
+        X509_gmtime_adj(X509_getm_notBefore(certificate), -60);
+        X509_gmtime_adj(X509_getm_notAfter(certificate), 3600);
+        X509_set_pubkey(certificate, *key);
+        X509_NAME *name = X509_get_subject_name(certificate);
+        X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)NAME, -1, -1, 0);
+        X509_set_issuer_name(certificate, name);
+        X509V3_CTX context;
+        X509V3_set_ctx_nodb(&context);
+        X509V3_set_ctx(&context, certificate, certificate, NULL, NULL, 0);
+        static const char *const extensions[][2] = {
+            {"subjectAltName", "DNS:proof.atomos.test"},
+            {"basicConstraints", "critical,CA:TRUE"},
+            {"keyUsage", "critical,digitalSignature,keyCertSign"},
+        };
+        for (size_t each = 0; each < sizeof extensions / sizeof extensions[0]; ++each) {
+            X509_EXTENSION *extension =
+                X509V3_EXT_conf(NULL, &context, extensions[each][0], extensions[each][1]);
+            if (extension == NULL)
+                return NULL;
+            X509_add_ext(certificate, extension, -1);
+            X509_EXTENSION_free(extension);
+        }
+        if (X509_sign(certificate, *key, EVP_sha256()) == 0)
+            return NULL;
+        return certificate;
+    }
+    
+    /* Both sides' handshake driven to its end over the BIO pair: 1 where both
+       finished, 0 where one failed. */
+    static int shaken(SSL *client, SSL *server)
+    {
+        int client_done = 0, server_done = 0;
+        for (int round = 0; round < 64 && !(client_done && server_done); ++round) {
+            if (!client_done) {
+                int result = SSL_do_handshake(client);
+                if (result == 1)
+                    client_done = 1;
+                else if (SSL_get_error(client, result) != SSL_ERROR_WANT_READ)
+                    return 0;
+            }
+            if (!server_done) {
+                int result = SSL_do_handshake(server);
+                if (result == 1)
+                    server_done = 1;
+                else if (SSL_get_error(server, result) != SSL_ERROR_WANT_READ)
+                    return 0;
+            }
+        }
+        return client_done && server_done;
+    }
+    
+    /* A message from `from` read by `to` as it was written. */
+    static int carried(SSL *from, SSL *to, const char *message)
+    {
+        char read_back[64];
+        int length = (int)strlen(message);
+        size_t got = 0;
+        return SSL_write(from, message, length) == length
+               && SSL_read_ex(to, read_back, sizeof read_back, &got) == 1 && got == (size_t)length
+               && memcmp(read_back, message, got) == 0;
+    }
+    
+    /* The client's verification of the last handshake: X509_V_OK, or why not. */
+    static long verified;
+    
+    /* A handshake at `version` alone, the client asking for `asked`: whether it
+       held, each side's version and cipher said. */
+    static int handshake(X509 *certificate, EVP_PKEY *key, int version, int level,
+                         const char *ciphers, const char *asked, const char *label)
+    {
+        SSL_CTX *server_context = SSL_CTX_new(TLS_server_method());
+        SSL_CTX *client_context = SSL_CTX_new(TLS_client_method());
+        int ready = server_context != NULL && client_context != NULL
+                    && SSL_CTX_use_certificate(server_context, certificate) == 1
+                    && SSL_CTX_use_PrivateKey(server_context, key) == 1
+                    && X509_STORE_add_cert(SSL_CTX_get_cert_store(client_context), certificate) == 1;
+        SSL_CTX *contexts[] = {server_context, client_context};
+        for (size_t each = 0; ready && each < 2; ++each) {
+            SSL_CTX_set_security_level(contexts[each], level);
+            ready = SSL_CTX_set_min_proto_version(contexts[each], version) == 1
+                    && SSL_CTX_set_max_proto_version(contexts[each], version) == 1
+                    && (ciphers == NULL || SSL_CTX_set_cipher_list(contexts[each], ciphers) == 1);
+        }
+        if (ready)
+            SSL_CTX_set_verify(client_context, SSL_VERIFY_PEER, NULL);
+        SSL *server = ready ? SSL_new(server_context) : NULL;
+        SSL *client = ready ? SSL_new(client_context) : NULL;
+        BIO *client_end = NULL, *server_end = NULL;
+        int held_all = server != NULL && client != NULL
+                       && BIO_new_bio_pair(&client_end, 0, &server_end, 0) == 1;
+        if (held_all) {
+            SSL_set_bio(client, client_end, client_end);
+            SSL_set_bio(server, server_end, server_end);
+            SSL_set_connect_state(client);
+            SSL_set_accept_state(server);
+            held_all = SSL_set_tlsext_host_name(client, asked) == 1
+                       && SSL_set1_host(client, asked) == 1 && shaken(client, server)
+                       && SSL_version(client) == version && SSL_version(server) == version
+                       && SSL_get_verify_result(client) == X509_V_OK
+                       && strcmp(SSL_get_cipher_name(client), SSL_get_cipher_name(server)) == 0
+                       && carried(client, server, "from the client")
+                       && carried(server, client, "from the server");
+            if (held_all) {
+                const char *group = NULL;
+                if (version == TLS1_3_VERSION)
+                    group = SSL_group_to_name(client, SSL_get_negotiated_group(client));
+                printf("atomos proof openssl: %s: %s, %s%s%s\n", label, SSL_get_version(client),
+                       SSL_get_cipher_name(client), group != NULL ? ", group " : "",
+                       group != NULL ? group : "");
+            }
+        }
+        verified = client != NULL ? SSL_get_verify_result(client) : -1;
+        SSL_free(client);
+        SSL_free(server);
+        SSL_CTX_free(client_context);
+        SSL_CTX_free(server_context);
+        return held_all;
+    }
+    
+    int main(void)
+    {
+        EVP_PKEY *key = NULL;
+        X509 *certificate = certified(&key);
+        held(certificate != NULL, "a certificate made for the handshakes");
+        if (certificate == NULL)
+            return 1;
+        held(handshake(certificate, key, TLS1_3_VERSION, 2, NULL, NAME, "TLS 1.3"),
+             "a TLS 1.3 handshake, verified by name, a message each way");
+        held(handshake(certificate, key, TLS1_2_VERSION, 2, "ECDHE-ECDSA-AES128-GCM-SHA256", NAME,
+                       "TLS 1.2"),
+             "a TLS 1.2 handshake, verified by name, a message each way");
+        held(handshake(certificate, key, TLS1_1_VERSION, 0, "ECDHE-ECDSA-AES128-SHA@SECLEVEL=0", NAME,
+                       "TLS 1.1"),
+             "a TLS 1.1 handshake at security level 0 (decision 0261)");
+        held(handshake(certificate, key, TLS1_VERSION, 0, "ECDHE-ECDSA-AES128-SHA@SECLEVEL=0", NAME,
+                       "TLS 1.0"),
+             "a TLS 1.0 handshake at security level 0 (decision 0261)");
+        ERR_clear_error();
+        held(!handshake(certificate, key, TLS1_3_VERSION, 2, NULL, "other.atomos.test",
+                        "another name")
+                 && verified == X509_V_ERR_HOSTNAME_MISMATCH,
+             "a client asking a name the certificate lacks refused, for the name");
+        printf("atomos proof openssl: handshakes, %d cases, %d failed\n", cases, failed);
+        X509_free(certificate);
+        EVP_PKEY_free(key);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handshake-c /build/handshake.c -lssl -lcrypto
+effective switches: no record is read
+-- run, in the system
+run in /build: /programs/algorithms-c
+run in /build: /programs/handshake-c
+effective switches: no record is read
+== the proof of clang, laid over the root: nothing
+-- compiled, in the build environment
+environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
+write /build/handed.c:
+    /* SPDX-License-Identifier: Apache-2.0 */
+    
+    /* Verifies: REQ-BUILD-766. Technique: boundary. Oracle: specification.
+    
+       The line's Clang, not a library: a program's own variadic function, as
+       the line compiles it with its profile, hands its floating-point
+       arguments on as they were passed (C 7.16, the psABI's va_list), whatever
+       its frame -- here to the C library's vsnprintf alone, so that nothing
+       but the compiler stands between the call and its text. The frames are a
+       page's (4 KiB), two pages (8 KiB), and 64 KiB and 1 MiB, past which
+       -fstack-clash-protection probes the stack in a loop. 64 KiB is the
+       buffer of MPFR's tests/tsprintf.c's check_vsprintf (read as the model,
+       never run, D-20261225-0414-8), where the line measured
+       mpfr_vsprintf(s, "%e", -1.25) saying "0.000000e+00": the fault was
+       Clang's code for such a function (19.1.7 and the line's 23.1.8 alike),
+       never MPFR's (measurement 0513). Each expected text is the C standard's
+       (7.23.6.1) for the value. */
+    
+    #include <stdarg.h>
+    #include <stdio.h>
+    #include <string.h>
+    
+    static int cases;
+    static int failed;
+    
+    static void held(const char *name, int frame, const char *expected, const char *got)
+    {
+        ++cases;
+        if (strcmp(expected, got) != 0) {
+            ++failed;
+            printf("atomos proof clang: %s from a frame of %d bytes: expected \"%s\", got \"%s\"\n",
+                   name, frame, expected, got);
+        }
+    }
+    
+    /* One function a frame: a buffer of its own on its stack, the arguments
+       handed on to vsnprintf. */
+    #define HANDING(name, size)                                                                    \
+        static void name(char *into, size_t room, const char *format, ...)                         \
+        {                                                                                          \
+            char own[size];                                                                        \
+            va_list arguments;                                                                     \
+            va_start(arguments, format);                                                           \
+            vsnprintf(own, sizeof own, format, arguments);                                         \
+            va_end(arguments);                                                                     \
+            snprintf(into, room, "%s", own);                                                       \
+        }
+    
+    HANDING(from_a_page, 4096)
+    HANDING(from_two_pages, 8192)
+    HANDING(from_64_kib, 65536)
+    HANDING(from_1_mib, 1048576)
+    
+    static const struct {
+        void (*handing)(char *, size_t, const char *, ...);
+        int frame;
+    } frames[] = {
+        {from_a_page, 4096},
+        {from_two_pages, 8192},
+        {from_64_kib, 65536},
+        {from_1_mib, 1048576},
+    };
+    
+    int main(void)
+    {
+        char said[256];
+        for (size_t each = 0; each < sizeof frames / sizeof frames[0]; ++each) {
+            int frame = frames[each].frame;
+            frames[each].handing(said, sizeof said, "%e", -1.25);
+            held("%e of -1.25", frame, "-1.250000e+00", said);
+            frames[each].handing(said, sizeof said, "%d %f %s %.1f", 7, 2.5, "x", 0.3);
+            held("doubles among others", frame, "7 2.500000 x 0.3", said);
+            frames[each].handing(said, sizeof said, "%g %g %g %g %g %g %g %g %g", 1.0, 2.0, 3.0, 4.0,
+                                 5.0, 6.0, 7.0, 8.0, 9.0);
+            held("nine doubles, past the eight registers", frame, "1 2 3 4 5 6 7 8 9", said);
+        }
+        printf("atomos proof clang: arguments handed on, %d cases, %d failed\n", cases, failed);
+        return failed == 0 ? 0 : 1;
+    }
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handed-c /build/handed.c
+effective switches: no record is read
+-- run, in the system
+run in /build: /programs/handed-c
+effective switches: no record is read

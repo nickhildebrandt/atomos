@@ -867,9 +867,10 @@ upstream supports it, with a pinned profile) when the recipe's own
 benchmark or atomos's everyday scenario using it falls in processor time
 by 3 % or more and its build is still bit for bit the same on the same
 machine -- the project's own test suite is no condition, since foreign
-suites are not run (D-20261225-0414-8), and what is to hold the result
-are atomos's own tests of the finished system, which will hold it (roadmap
-M24.92; until it is built none tests the libraries' behaviour); a size
+suites are not run (D-20261225-0414-8), and what holds the result are
+atomos's own tests of the finished system, the libraries' proofs ("The
+proofs of the libraries", below), which a departure runs again as it
+changes the library's bytes; a size
 departure (`-Os`) when
 the image shrinks by 5 % or more at no measured speed loss; a hardening
 flag of the common part dropped for a recipe only when it costs more than
@@ -908,14 +909,13 @@ in. The evidence build learned this from cargo, which followed an inherited
 A plan is its build's steps and nothing else: no step runs the release's
 own tests, and a recipe has no key that could ask for one. A foreign
 project's suite is not run for what atomos only builds -- whoever
-releases it has tested it; atomos's own tests of the finished system will
-hold the result, and a project's suite is at most read as a model for
-them (the owner, D-20261225-0414-8). Those tests are roadmap M24.92, which
-lands before the base line is laid into any image; until it is built, no
-test holds the libraries' behaviour beyond the toolchain's probe, which
-proves that a C and a C++ program link and run ([the
-toolchain](toolchain.md)). Code adopted into atomos's repository is
-another thing: it is atomos's own, tested in full.
+releases it has tested it; atomos's own tests of the finished system hold
+the result -- the libraries' proofs ("The proofs of the libraries",
+below; roadmap M24.92), beside the toolchain's probe, which proves that a
+C and a C++ program link and run ([the toolchain](toolchain.md)) -- and a
+project's suite is at most read as a model for them (the owner,
+D-20261225-0414-8). Code adopted into atomos's repository is another
+thing: it is atomos's own, tested in full.
 
 ### A plan's steps, by kind
 
@@ -1131,6 +1131,133 @@ Two more things the evidence build showed:
   `strip` never reaches in a static archive. Every recipe but the kernel
   separates its debug information.
 
+## The proofs of the libraries
+
+What a library the line ships does is held by its **proof**: atomos's
+own programs, never its project's suite (the owner, D-20261225-0414-8:
+"tests of the finished system are our own, theirs at most read as a
+model"; roadmap M24.92). The suite is read for the cases that hold
+behaviour atomos relies on, and each is written again as a case of
+atomos's, its expected value worked out from the standard or the manual
+that defines it, never from a run. A proof is the line's data
+(`atomos_base_line::PROOFS`, `crates/atomos-base-line/data/proofs/`),
+its form `atomos_recipe::proof`:
+
+| Proof | Laid over the root | Its programs, each tracing its requirement |
+| --- | --- | --- |
+| glibc | nothing: the root's own | `formatting.c` (printf and scanf, REQ-BUILD-749), `conversion.c` (strtod and printf at binary64's boundaries, and 200,000 round trips, REQ-BUILD-750), `memory.c` (the string and memory functions at every alignment, and `_FORTIFY_SOURCE=3`'s refusals, REQ-BUILD-751), `locale.c` (C.UTF-8 and iconv, REQ-BUILD-752), `threads.c` (threads, setuid across them, nice, REQ-BUILD-753), `loader.c` (the loader's search and its tunables, REQ-BUILD-754) |
+| mpfr | gmp, mpfr | `format.c` (`mpfr_sprintf` and `mpfr_vsprintf`, REQ-BUILD-747), `rounding.c` (each rounding mode, and decision 0131's per-thread flags, REQ-BUILD-748) |
+| openssl | openssl | `algorithms.c` (the default and legacy providers and known answers -- among them each algorithm atomos-openssl fetches by its name, which a test of that crate, `tests/proved.rs`, reads from its code and finds here, so that one fetched without its answer is red -- REQ-BUILD-755), `handshake.c` (TLS 1.3, 1.2, and at security level 0 1.1 and 1.0, between its own client and server, REQ-BUILD-756) |
+| clang | nothing: the root's own | `handed.c` (doubles handed on by a program's own variadic function of each frame, to `vsnprintf` alone: the compiler's requirement, REQ-BUILD-766, so that its red names the compiler) |
+
+**Where it runs: in the system the library ships in.** A proof is a
+node of the line's run (`atomos_engine::line`) after the toolchain and
+every recipe it lays, and is carried out in two plans
+(`tests/fixtures/plans/proofs.txt` holds both of each):
+
+1. **compiled**, in the build environment: each program compiled and
+   linked in one command by the official Clang for the line's target
+   against the **system** laid at `/system` -- the toolchain's root with
+   the recipes' destinations laid over it, as an image lays them under one
+   `/usr`, a path two of them lay refused -- with the line's compile line
+   and the root's link line, as the toolchain's probe is compiled
+   ([the toolchain](toolchain.md)): the same function compiles both;
+2. **run**, with that system as the sandbox's root and the programs laid
+   at `/programs`: each started as an image starts a program -- by the
+   psABI's loader at `/lib64/ld-linux-x86-64.so.2`, its libraries found in
+   `/usr/lib` where the loader looks of itself, a locale and a converter
+   where the C library looks of itself -- with no argument and no
+   variable of the plan's own, so no `LOCPATH`, `GCONV_PATH` or
+   `--library-path` stands between the programs and the library as it
+   ships; the sandbox gives them what it gives every program of a build
+   (`TZ`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `TMPDIR`, `PATH`:
+   [the sandbox](sandbox.md)), and a case that takes a locale names it
+   itself. The proofs were measured on the build machines as they run
+   here, not yet through the engine's own sandbox (the line's run has no
+   caller but its tests until the base line is laid). A program that does not compile, or ends other
+   than 0, fails the run, naming the proof; what it printed is the run's
+   log, each case that failed with what it expected and what it got.
+
+A proof is keyed apart from every build (`Proof::key`): its programs and
+plans, the recipes it lays and the root by their output digests, the
+environment, the official Clang and the protocol. A program changed runs
+it again and builds nothing; a library built into other bytes runs its
+proof again; a line run again as it was runs no proof. Nothing waits for
+a proof, so the builds go on beside it, and a release is made only from
+a run in which every proof held.
+
+**Its first breaker is the fault the line measured -- and the fault is
+the compiler's, not MPFR's.** MPFR's `tsprintf`, built by Clang 19.1.7
+with the line's profile, said `mpfr_vsprintf(s, "%e", -1.25)` gave
+`0.000000e+00` (MPFR's recipe's header). Reduced (baselibtests,
+2026-12-29; [measurement 0513](../measurements/0513-the-libraries-proofs-and-the-variadic-fault.md)):
+the double is lost in the *caller*. A variadic function whose frame
+`-fstack-clash-protection` probes in a loop -- past 8 KiB; `tsprintf`'s
+`check_vsprintf` holds a buffer of 64 KiB -- reads its floating-point
+arguments as zero when Clang compiles it, 19.1.7 and the line's own
+23.1.8 alike, at `-O0` as at `-O2`, whether it hands them to
+`mpfr_vsprintf` or to glibc's `vsprintf`; with 4 or 8 KiB, without
+`-fstack-clash-protection`, or by GCC 14.2 it reads them right. The MPFR
+Clang builds with the profile is right. So the case is the compiler's
+requirement, REQ-BUILD-766, held by a proof of its own, the line's
+Clang's: `handed.c`, over the root alone, handing its arguments on to
+`vsnprintf` -- a red of it names the compiler, never MPFR. MPFR's own
+breaker is a build of MPFR (atomos-build12; each program compiled by
+Clang 23.1.8):
+
+| Program | GCC's MPFR (the recipe's) | Clang 19.1.7's MPFR, the whole profile | GCC's MPFR `--disable-thread-safe` |
+| --- | --- | --- | --- |
+| `format.c`, 39 cases | holds | holds | holds |
+| `rounding.c`, 60 cases | holds | holds | red: built without its flags and caches per thread, and a flag raised in one thread seen in another (decision 0131, MP-8) |
+
+And the line's Clang's own proof, `handed.c`, 12 cases -- `%e` of -1.25,
+doubles among an `int` and a string, and nine doubles, one past the eight
+registers -- from frames of 4 KiB, 8 KiB, 64 KiB and 1 MiB, over the
+root alone (atomos-build16):
+
+| Compiled by | `handed.c` |
+| --- | --- |
+| Clang 23.1.8, the line's compile line | red: the 6 cases from a frame of 64 KiB and 1 MiB -- `0.000000e+00`; `7 0.000000 x 0.0`; `0 0 0 0 0 0 0 0 9`, every double from a register lost, the ninth, on the stack, kept |
+| Clang 23.1.8, the profile less `-fstack-clash-protection` | holds |
+| GCC 14.2, the whole profile | holds |
+
+The brief's breaker -- Clang's MPFR red, GCC's green -- is therefore not
+what the line has: no MPFR turns red for the compiler that built it; what
+turns red is the compiler of the program. **Until the line's Clang is
+mended or its profile changes, `handed.c` fails the line's run** -- the
+truth about every program the line compiles with a variadic function of a
+large frame that takes a floating-point argument; REQ-BUILD-766 is in
+force, not met until roadmap M24.95, whose first item is the measurement
+that chooses between mending LLVM and changing the flag, stack-clash
+protection kept.
+
+**A breaker of each other library**, measured the same way (atomos-build18;
+glibc 2.44 at the recipe's commit built with pass 7's switches, OpenSSL
+3.5.10 with its recipe's; each program compiled by Clang 23.1.8 with the
+line's compile line against the system, and run with it as root):
+
+| Proof | The library as the line builds it | Its breaker |
+| --- | --- | --- |
+| glibc | `formatting.c` 51 cases, `conversion.c` 41, `memory.c` 1,455,132, `threads.c` 22, `loader.c` 12: each holds. `locale.c` fails: `setlocale(LC_ALL, "C.UTF-8")` is refused -- glibc's `make install` installs no locale, and the root the line lays has no `/usr/lib/locale/C.utf8` | with C.UTF-8 compiled into the root by its own `localedef` from its own `localedata`, `locale.c`'s 22 cases hold; with that root less `/usr/lib/gconv` -- a split that left the converters out -- 5 of them fail (`iconv_open` refused for ISO-8859-1, ISO-8859-15, UTF-16LE and EUC-JP) |
+| openssl | `algorithms.c` 39 cases -- the known answers of AES-256-GCM-SIV, AES-128-SIV, AES-256-SIV, TLS13-KDF, ML-KEM-1024, ML-DSA-87 and DH among them (atomos-build2) -- and `handshake.c` 6 (TLS 1.3 by `TLS_AES_256_GCM_SHA384` over X25519MLKEM768, 1.2, 1.1 and 1.0): each holds | built `no-legacy`: 4 fail -- the legacy provider, MD4, DES and RC4 -- and the handshakes hold; built `no-tls1`: the TLS 1.0 handshake fails, `no protocols available`, and the 39 known answers hold |
+
+So the proof of glibc fails the line's run until the root carries
+C.UTF-8 -- what the sandbox's `LC_ALL` names for every build and the
+locale module calls the C library's own ([locale](../modules/locale.md))
+-- which is the toolchain's glibc pass's to lay (roadmap M24.94).
+
+**What a proof does not reach.** A case that needs a privilege the
+sandbox does not give -- a credential changed to another id, which
+glibc's `nptl/tst-setuid3` holds as root -- is held where the system has
+it (the program changes every thread's ids where it is root and its
+namespace maps another id) and otherwise held to the kernel's refusal. The
+line's sandbox is never such a system, so the half of REQ-BUILD-753 that
+changes every thread's credentials at once -- glibc's setxid broadcast --
+waits for a claim on a running image, named in roadmap M24.92 as what it
+still lacks. The proofs of the line's other libraries --
+xz, zstd, curl and the rest of the core libraries' table below -- are
+rows still to write, each with its own breaker.
+
 ## The core libraries
 
 Roadmap M24.18 lays the base's core C libraries as recipes, each built
@@ -1156,7 +1283,7 @@ yet (below); MPFR's GMP and libgcrypt's libgpg-error came so:
 | libtirpc 1.3.8 (no GSS-API) | autotools | unsigned | none: the release has no test suite |
 | libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none (its suite needs crates the recipe does not pin); the release's own `bzpipe` round trip passed |
 | libgcrypt 1.12.5 (libsecret's) | autotools | signature | `make check`: 41 passed, 2 skipped (the large-data hashes), against libgpg-error 1.62, which waits (below) |
-| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; the library Clang builds with the profile formats a double wrongly under `-fstack-clash-protection` (its `tsprintf`), so GCC builds it (D-20261224-0014; the bisection in the recipe's header) |
+| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; GCC builds it (D-20261224-0014) for a fault its `tsprintf` showed under Clang with `-fstack-clash-protection`, since reduced to Clang's code for the test's own variadic function, not the library (the recipe's header; [the proofs](#the-proofs-of-the-libraries)) |
 | zstd 1.6.0 (`libzstd.so.1`) | makefile | signature | `make check`: "All tests completed successfully", 331 test steps |
 | lz4 1.11.1 (`liblz4.so.1`) | makefile | unsigned | `make check`: 19 test sections, none failed |
 | libcap 2.78 (`libcap.so.2`, no libpsx) | makefile | signature | `make test` in `libcap`, made with the build's variables: `cap_test` passed, the library run as a program |

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The base line's definition: its recipes, its toolchain, its recipe list
-//! ([`list()`]), the keys and tag objects they name, and the one value of
-//! each thing every recipe shares ([`BASE`]).
+//! ([`list()`]), the keys and tag objects they name, the one value of
+//! each thing every recipe shares ([`BASE`]), and the proofs of the
+//! libraries it ships ([`PROOFS`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `toolchain.yaml`, `list.yaml`, `keys/<file>` and `tags/<file>` -- and
+//! `toolchain.yaml`, `list.yaml`, `keys/<file>`, `tags/<file>` and
+//! `proofs/<library>/<program>` -- and
 //! compiled in, so that the line a release builds is the line its atomos
-//! carries, keyed with its code. Each is read by `atomos-recipe`'s reader, the
-//! one reader of the format, and held to the name of its file and the line's
-//! order. A kernel's configuration (`configurations/<file>`) is not: it is read
+//! carries, keyed with its code. Each but a proof's program is read by
+//! `atomos-recipe`'s reader, the one reader of the format, and held to the
+//! name of its file and the line's order; a program is C, compiled where
+//! its proof runs. A kernel's configuration (`configurations/<file>`) is not: it is read
 //! from the line's data when the kernel is built ([`configuration`]), held to
 //! the SHA-256 its recipe pins -- and so to the recipe's key -- and never part
 //! of a program atomos ships (another project's file, under its own licence:
@@ -79,6 +82,7 @@ use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
 use atomos_recipe::list::{self, ModuleRecipe, RecipeList};
 use atomos_recipe::profile::PROFILE;
+use atomos_recipe::proof::{Language, Program, Proof};
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
 use atomos_recipe::value::Sha256;
@@ -270,6 +274,106 @@ const TAGS: [(&str, &[u8]); 3] = [
         "zlib-rs-v0.6.10.tag",
         include_bytes!("../data/tags/zlib-rs-v0.6.10.tag"),
     ),
+];
+
+/// The line's proofs: atomos's own tests of the finished system for the
+/// libraries it ships (roadmap M24.92; [`atomos_recipe::proof`]), each a
+/// program of `data/proofs/<library>/` -- a foreign project's own suite is
+/// never run, at most read as the model of these (the owner,
+/// D-20261225-0414-8). The C library's first, against the toolchain's root
+/// alone; then MPFR's, laid with GMP's; then OpenSSL's; and the line's
+/// Clang's, against the root alone, for what the compiler of every program
+/// gets right or wrong whatever library it calls (measurement 0513), so
+/// that its red names the compiler.
+pub const PROOFS: [Proof; 4] = [
+    Proof {
+        name: "glibc",
+        laid: &[],
+        programs: &[
+            Program {
+                file: "formatting.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/formatting.c"),
+                libraries: &[],
+            },
+            Program {
+                file: "conversion.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/conversion.c"),
+                libraries: &[],
+            },
+            Program {
+                file: "memory.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/memory.c"),
+                libraries: &[],
+            },
+            Program {
+                file: "locale.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/locale.c"),
+                libraries: &[],
+            },
+            Program {
+                file: "threads.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/threads.c"),
+                libraries: &[],
+            },
+            Program {
+                file: "loader.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/glibc/loader.c"),
+                libraries: &[],
+            },
+        ],
+    },
+    Proof {
+        name: "mpfr",
+        laid: &["gmp", "mpfr"],
+        programs: &[
+            Program {
+                file: "format.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/mpfr/format.c"),
+                libraries: &["mpfr", "gmp"],
+            },
+            Program {
+                file: "rounding.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/mpfr/rounding.c"),
+                libraries: &["mpfr", "gmp"],
+            },
+        ],
+    },
+    Proof {
+        name: "openssl",
+        laid: &["openssl"],
+        programs: &[
+            Program {
+                file: "algorithms.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/openssl/algorithms.c"),
+                libraries: &["crypto"],
+            },
+            Program {
+                file: "handshake.c",
+                language: Language::C,
+                text: include_str!("../data/proofs/openssl/handshake.c"),
+                libraries: &["ssl", "crypto"],
+            },
+        ],
+    },
+    Proof {
+        name: "clang",
+        laid: &[],
+        programs: &[Program {
+            file: "handed.c",
+            language: Language::C,
+            text: include_str!("../data/proofs/clang/handed.c"),
+            libraries: &[],
+        }],
+    },
 ];
 
 /// The place of the line's data that holds the kernel configurations the

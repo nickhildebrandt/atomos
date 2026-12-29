@@ -297,11 +297,15 @@ sed that ran the passes and generated sources, leaves no name in the code
 it changed. A bootstrap's comparison would catch only the part of such a
 fault that makes GCC build itself differently, and the second builder
 that would have checked further is struck (D-20261224-0010); what holds
-the code's behaviour today is the probe alone, which proves that a C and
-a C++ program link and run. atomos's own tests of the finished system
-will hold glibc's behaviour beyond that (roadmap M24.92, which lands
-before the base line is laid into any image); glibc's suite is not run
-(D-20261225-0414-8).
+the code's behaviour is the probe, which proves that a C and a C++
+program link and run, and beyond it glibc's proof: atomos's own programs
+of the C library's formatting, conversion, string and memory functions
+under the profile's fortification, locales and converters, threads and
+credentials, and the loader's search and tunables, run in the root as an
+image runs them ([the recipes](recipes.md), "The proofs of the
+libraries"; roadmap M24.92). A fault of the environment's tools that
+changes what one of them does turns it red; one in a part no proof calls
+stays unseen. glibc's suite is not run (D-20261225-0414-8).
 
 GCC is built twice: pass 3 without a C library and pass 5 whole. They
 stay two builds: GCC's installation
