@@ -232,26 +232,84 @@ fn a_source_that_climbs_out_of_the_configurations_directory_is_refused() {
     }
 }
 
+/// Verifies: REQ-RESOURCE-84. Technique: partition -- an absolute path
+/// to a file that is there.
 #[test]
-fn an_absolute_source_is_read_where_it_says() {
-    // A certificate in /etc/ssl is a real case, and the schema allows it.
-    // Its mode is given by the same rule as a project's file: one rule says
-    // what every copy is.
+fn an_absolute_source_is_refused_though_the_file_is_there() {
+    // A configuration takes no file from the build machine
+    // (D-20261224-1424-2): the file being there does not make it the
+    // project's.
     let workspace = Workspace::new("absolute");
     workspace.file("certificate.pem", "----- BEGIN", 0o600);
 
-    let elsewhere = Sources::new("/nonexistent");
     let path = workspace.path().join("certificate.pem");
-    let read = elsewhere
-        .read(&path.to_string_lossy())
-        .expect("an absolute path does not depend on the root");
+    let Err(Error::Unusable { why, .. }) = workspace.sources().read(&path.to_string_lossy()) else {
+        panic!("an absolute path is no file of the project");
+    };
+    assert!(why.contains("build machine"), "{why}");
+}
+
+/// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a directory
+/// on the way linked out of the configuration's directory, one linked by
+/// an absolute path back into it, one by a relative link climbing out, a
+/// tree's root linked out, and a link that stays inside, each read the
+/// ways a source is. Oracle: D-20261224-1424-2 -- where the links lead,
+/// not the spelling; and one rule for every reader of a project's file,
+/// the rule a variable's file is opened by (`RESOLVE_BENEATH`), under
+/// which an absolute link leads wherever the computer has that path.
+#[test]
+fn a_source_whose_links_lead_out_is_refused_and_one_that_stays_is_read() {
+    let workspace = Workspace::new("links-out");
+    let elsewhere = Workspace::new("links-out-elsewhere");
+    elsewhere.file("token", "secret", 0o644);
+    workspace.file("real/motd", "hello", 0o644);
+    workspace.link("away", &elsewhere.path().to_string_lossy());
+    workspace.link("inward", &workspace.path().join("real").to_string_lossy());
+    workspace.link("climb", "../links-out-elsewhere");
+    workspace.link("alias", "real");
+    let sources = workspace.sources();
+    let refused = |answer: Result<(), Error>, path: &str| {
+        let Err(error @ Error::Outside { .. }) = answer else {
+            panic!("{path} leads out of the configuration's directory");
+        };
+        let said = atomos_error::said(&error);
+        assert!(said.contains("leads out"), "{path}: {said}");
+    };
+    refused(sources.read("away/token").map(|_| ()), "away/token");
+    refused(
+        sources.read_at_most("away/token", 64).map(|_| ()),
+        "away/token",
+    );
+    refused(sources.walk("away", false).map(|_| ()), "away");
+    refused(sources.tree_root("away").map(|_| ()), "away");
+    refused(sources.read("inward/motd").map(|_| ()), "inward/motd");
+    refused(sources.tree_root("inward").map(|_| ()), "inward");
+    refused(sources.walk("inward", false).map(|_| ()), "inward");
+    refused(sources.read("climb/token").map(|_| ()), "climb/token");
     assert_eq!(
-        read,
+        sources.read("alias/motd").expect("a file of the project"),
         Source::File {
-            contents: b"----- BEGIN".to_vec(),
+            contents: b"hello".to_vec(),
             executable: false,
         }
     );
+    assert_eq!(
+        sources.tree_root("alias").expect("a tree of the project"),
+        Source::Directory
+    );
+    // A link named is read as a link, wherever it points.
+    assert!(matches!(
+        sources.read("away").expect("a link"),
+        Source::Symlink { .. }
+    ));
+    // A configuration named without a directory is beside the one this
+    // runs in, the package's own here.
+    assert!(matches!(
+        Sources::new("")
+            .read("Cargo.toml")
+            .expect("the package's manifest"),
+        Source::File { .. }
+    ));
 }
 
 #[test]
@@ -456,12 +514,12 @@ fn a_bounded_read_refuses_a_larger_file_before_reading_it() {
         assert_eq!((said, most), (size, 10), "{path}");
     }
     // A file of the kernel's says it holds nought bytes, and holds more.
-    let Err(error) = sources.read_at_most("/proc/self/status", 10) else {
+    let Err(error) = Sources::new("/proc/self").read_at_most("status", 10) else {
         panic!("the process's status is larger than 10 bytes");
     };
     assert_eq!(
         error.to_string(),
-        "\"/proc/self/status\" holds 11 bytes or more, where 10 are taken at most"
+        "\"status\" holds 11 bytes or more, where 10 are taken at most"
     );
     assert_eq!(
         sources.read_at_most("folder", 10).ok(),

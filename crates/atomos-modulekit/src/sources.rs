@@ -3,15 +3,17 @@
 //! The tree the configuration came with.
 //!
 //! A configuration refers to files — a message of the day, a certificate, a
-//! whole directory of static pages — and those files live beside it on the
-//! build machine, or at an absolute path on it. This is the only way a module
-//! reaches them, for the same reason [`crate::rootfs`] is the only way it
-//! reaches the image: what a step reads is then always something it named.
+//! whole directory of static pages — and those files live in the project,
+//! beside it: a configuration takes no file from the build machine, so that
+//! one project is one image on every computer it is built on
+//! (D-20261224-1424-2; a secret file belongs in the vault). This is the only
+//! way a module reaches them, for the same reason [`crate::rootfs`] is the
+//! only way it reaches the image: what a step reads is then always something
+//! it named.
 //!
-//! A relative path cannot climb out of the configuration's directory: `..` is
-//! refused, because it makes the build depend on where the file was checked
-//! out. An absolute one is read where it is — a certificate in `/etc/ssl` is a
-//! real case.
+//! A path cannot climb out of the configuration's directory: `..` and an
+//! absolute path are refused, because each makes the build depend on the
+//! machine it runs on and where the file was checked out.
 //!
 //! ## A link named, or found in a tree, is not followed
 //!
@@ -21,7 +23,10 @@
 //! which is the class of surprise `..` is refused for. The directories *above*
 //! a named path are resolved by the operating system, as they are for every
 //! program the operator runs, and a tree whose root is named through a link
-//! is walked where the link points.
+//! is walked where the link points -- each held first to the one rule every
+//! reader of a project's file holds ([`atomos_config::inputs::inside`]): a
+//! link on the way that names an absolute path, or climbs out of the
+//! configuration's directory, is refused wherever it would end.
 //!
 //! ## A source's mode is Git's, never the checkout's
 //!
@@ -34,8 +39,7 @@
 //! setgid or sticky bit is not carried either: Git cannot record one, and a
 //! privilege bit reaching the image by inheritance is the one mode that must
 //! always be written down. A mode the configuration declares is the
-//! configuration's, and wins over all of this; an absolute source, which Git
-//! does not hold, has to declare one (`atomos_config` refuses it otherwise).
+//! configuration's, and wins over all of this.
 //!
 //! A directory a copy makes has no mode of its own to take, because Git
 //! records none: [`directory_mode`] gives it the declared mode the way
@@ -189,6 +193,18 @@ pub enum Error {
         why: &'static str,
     },
 
+    /// A link on the way leads out of the configuration's directory, or
+    /// names an absolute path: a configuration takes no file from the build
+    /// machine, only the project's (D-20261224-1424-2).
+    #[error("{path:?} is not a usable source: a link on its way leads out of the project")]
+    Outside {
+        /// The path as the configuration wrote it.
+        path: String,
+        /// Which link, or which climb.
+        #[source]
+        source: atomos_config::inputs::Outside,
+    },
+
     /// The filesystem said no.
     #[error("{path:?}")]
     Io {
@@ -240,6 +256,7 @@ impl Sources {
     /// [`Error`], naming the path as the configuration wrote it.
     pub fn read(&self, path: &str) -> Result<Source, Error> {
         let resolved = self.resolve(path)?;
+        self.held(path, Followed::Above)?;
         source_at(path, &resolved, None)
     }
 
@@ -255,6 +272,7 @@ impl Sources {
     /// [`read`](Self::read).
     pub fn read_at_most(&self, path: &str, most: u64) -> Result<Source, Error> {
         let resolved = self.resolve(path)?;
+        self.held(path, Followed::Above)?;
         source_at(path, &resolved, Some(most))
     }
 
@@ -269,6 +287,7 @@ impl Sources {
     /// root that cannot be read or is not a directory.
     pub fn tree_root(&self, path: &str) -> Result<Source, Error> {
         let resolved = self.resolve(path)?;
+        self.held(path, Followed::Whole)?;
         let metadata = std::fs::metadata(&resolved).map_err(|source| Error::Io {
             path: path.to_owned(),
             source,
@@ -294,6 +313,7 @@ impl Sources {
     /// [`Error`], naming the path as the configuration wrote it.
     pub fn walk(&self, path: &str, dot_files: bool) -> Result<Vec<(String, Source)>, Error> {
         let root = self.resolve(path)?;
+        self.held(path, Followed::Whole)?;
         let mut out = Vec::new();
         let mut pending = vec![(String::new(), root)];
 
@@ -360,10 +380,10 @@ impl Sources {
 
     /// A source path, resolved against the configuration's directory.
     ///
-    /// An absolute path is used as it is — a certificate in `/etc/ssl` is a
-    /// real case — and a relative one may not climb out of the directory the
-    /// configuration lives in, because a `..` makes the build depend on where
-    /// the file happened to be checked out.
+    /// A path may not climb out of the directory the configuration lives in:
+    /// an absolute one names the build machine's file, and a `..` makes the
+    /// build depend on where the file happened to be checked out
+    /// (D-20261224-1424-2).
     fn resolve(&self, path: &str) -> Result<PathBuf, Error> {
         if path.is_empty() {
             return Err(Error::Unusable {
@@ -379,10 +399,42 @@ impl Sources {
             });
         }
         if path.starts_with('/') {
-            return Ok(PathBuf::from(path));
+            return Err(Error::Unusable {
+                path: path.to_owned(),
+                why: "an absolute path; a configuration takes no file from the build machine, \
+                      only the project's, by its path from the configuration's directory",
+            });
         }
         Ok(self.root.join(path))
     }
+
+    /// `path`, as the configuration wrote it, held to the configuration's
+    /// directory where its links lead (D-20261224-1424-2), by the one rule
+    /// every reader of a project's file holds
+    /// ([`atomos_config::inputs::inside`]): a link naming an absolute path,
+    /// or climbing out of the directory, is the absolute path
+    /// [`Self::resolve`] refuses, written another way. What is followed is
+    /// what is read through -- the directories above a thing named, and a
+    /// tree's root as well, which is walked where it leads.
+    fn held(&self, path: &str, followed: Followed) -> Result<(), Error> {
+        let follow_last = matches!(followed, Followed::Whole);
+        atomos_config::inputs::inside(&self.root, Path::new(path), follow_last)
+            .map(drop)
+            .map_err(|source| Error::Outside {
+                path: path.to_owned(),
+                source,
+            })
+    }
+}
+
+/// How much of a source's path its links are followed for, where it is
+/// held to the configuration's directory.
+#[derive(Debug, Clone, Copy)]
+enum Followed {
+    /// The directories above it: a thing named is read as what it is.
+    Above,
+    /// The whole path: a tree's root is walked where it leads.
+    Whole,
 }
 
 /// What is at one resolved path, without following a link: a file of `most`

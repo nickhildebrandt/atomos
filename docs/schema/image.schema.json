@@ -476,11 +476,11 @@
           "x-atomos-absent": "Refused: where it goes in the image; nothing else says it"
         },
         "mode": {
-          "description": "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is refused as it is read -- YAML reads `0644` as octal or as decimal by its version. Absent means `0644`, or `0755` for a source its owner may execute; required for a `from` outside the project and for a source private on disk. A tree's directories take it as `chmod X` does.",
+          "description": "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is refused as it is read -- YAML reads `0644` as octal or as decimal by its version. Absent means `0644`, or `0755` for a source its owner may execute; required for a source private on disk. A tree's directories take it as `chmod X` does.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from`"
+          "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source private on disk"
         },
         "owner": {
           "description": "Owning user, by name (C-4, Q-337). Absent means `root`, which is what the filesystem gives a file the build writes.",
@@ -2481,11 +2481,11 @@
           "x-atomos-absent": "Refused: where the test places it; nothing else says it"
         },
         "mode": {
-          "description": "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means Git's -- `0644`, or `0755` where the source's owner may execute it -- and is required for an absolute `from`.",
+          "description": "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means Git's -- `0644`, or `0755` where the source's owner may execute it.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from`"
+          "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it"
         },
         "owner": {
           "description": "Owning user, by name, as a copy's. Absent means `root`.",

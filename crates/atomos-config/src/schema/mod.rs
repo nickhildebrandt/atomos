@@ -74,10 +74,7 @@ use mounts::Mount;
 use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
-pub use files::{
-    FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
-    UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
-};
+pub use files::{FileCopy, SET_ID, parse_mode};
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
@@ -1539,25 +1536,6 @@ impl Config {
 
         Ok(())
     }
-}
-
-/// A value as `os-release` carries it, and `machine-info`, whose format is
-/// the same: in double quotes, with the four characters a shell would read —
-/// `\`, `"`, `$` and the backtick — escaped by a backslash, as the files'
-/// specification asks. One place for the writer and the claim that reads it
-/// back, so the two cannot spell it differently.
-#[must_use]
-pub fn os_release_quoted(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for c in value.chars() {
-        if matches!(c, '\\' | '"' | '$' | '`') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push('"');
-    out
 }
 
 /// A description is a line of `machine-info`, so it is one line: a newline in

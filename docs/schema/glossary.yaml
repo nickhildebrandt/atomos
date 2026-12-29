@@ -250,7 +250,7 @@ keys:
     not: [screen_timeout, idle_timeout, dpms, blank]
 
   - word: body
-    sense: The content a request carries in a test, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image.
+    sense: The content a request carries in a test, a file of the project by its path from the file that names it, read by `atomos test` and never put into the image.
     form: singular
     shape: value
     source: standard
@@ -661,7 +661,7 @@ keys:
     not: [list, blocklist, source]
 
   - word: file
-    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
+    sense: A file by its path, a variable's value read and trimmed from a file of the project, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
     form: singular
     shape: value
     variations: [test_kind]
@@ -676,7 +676,7 @@ keys:
     not: [arc, zfs_arc, cache]
 
   - word: files
-    sense: Files copied into the image at build time, each from a path on the build machine to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after.
+    sense: Files copied into the image at build time, each from a file of the project to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after.
     form: plural
     shape: entries
     source: english
@@ -705,7 +705,7 @@ keys:
     not: [available, min_free]
 
   - word: from
-    sense: Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build machine a copied file comes from.
+    sense: Where something starts, the network a forwarding rule lets through or a test is asked from, or the file of the project a copied file comes from.
     form: preposition
     shape: reference
     variations: [relation_word]
@@ -2064,7 +2064,7 @@ keys:
     departure: A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it.
 
   - word: variables
-    sense: Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone.
+    sense: Named values a file's `${name}` takes, each written in it, read from a file of the project or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone.
     form: plural
     shape: entries
     source: english

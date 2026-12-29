@@ -12,9 +12,9 @@ that carries payload stops being readable at a glance. Each entry is one step.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
+| `files[].from` | path | — | yes | A file of the project, by its path from the configuration file. Never absolute, no `..` component, and no link on its way leading out of the project: a configuration takes no file from the build machine, and a secret file is the vault's |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
-| `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source outside the project or private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
+| `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
 | `files[].owner` | name | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is refused (Q-337) |
 | `files[].group` | name | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is refused (Q-337) |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
@@ -55,24 +55,35 @@ mode with a setuid or setgid bit is refused at its line: no file of an image
 raises a privilege ([decision
 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
 
-**Git's mode never widens what a source withholds.** Two kinds of source
-**declare their mode**, or the check refuses them before anything is built:
+**A configuration takes no file from the build machine.** A source is a
+file of the project, named by its path from the configuration file -- so that
+one project is one image on every computer it is built on, whoever builds it.
+An absolute `from` and one with a `..` are refused where they are written; a
+relative `from` with a link on its way -- a directory on the way, or a
+tree's root -- that names an absolute path, or climbs out of the
+configuration's directory, is the same case spelled another way, and is
+refused by the input check whatever mode it declares, and wherever the link
+would end: a link naming `/home/alice/project/data` leads into the project
+on Alice's computer and nowhere on Bob's, so one project would be another
+image on each. Every reader of a project's file holds this one rule, the
+rule a variable's file is opened by (`RESOLVE_BENEATH`, openat2(2)). A link
+named as the source is copied as a link, so where it points is nothing the
+build reads; nothing inside a tree is followed, so nothing in a tree is
+anywhere but below its root. A secret file or a token is no file of the
+project at all: it belongs in the [vault](../schema/README.md#how-the-vault-opens), and each refusal
+says both ways (D-20261224-1424-2). A `files` entry whose source is a
+vault's entry comes next (roadmap M3.139): the entry is laid at its declared
+path when the machine starts, on memory that never reaches a disk, readable
+by its declared owner alone unless a wider mode is written, and never in the
+image; until then a secret reaches a service as a credential.
 
-- **One outside the project.** A source at an absolute path is not in the
-  project and not Git's to describe; its mode on the build machine is
-  somebody's decision -- `0600` for a token -- that Git's rule would widen
-  without a word. A relative `from` whose links lead out of the
-  configuration's directory -- a directory on the way, or a tree's root,
-  linked to somewhere else -- is the same case spelled another way, and is
-  judged where the links lead, not by its spelling. A link named as the source
-  is copied as a link, so where it points is nobody's mode; nothing inside a
-  tree is followed, so nothing in a tree is anywhere but below its root.
-- **One private on disk.** A file not everybody may read -- the group's or
-  the others' read bit missing, `mode & 0444 != 0444` -- and a directory not
-  everybody may list and enter, `mode & 0555 != 0555`, anywhere in a tree the
-  copy covers. Git's `0644` or `0755` would hand out in the image what its
-  owner keeps from somebody here, an untracked `0600` key or a `0700`
-  directory of them.
+**Git's mode never widens what a source withholds.** A source **private on
+disk declares its mode**, or the check refuses it before anything is built: a
+file not everybody may read -- the group's or the others' read bit missing,
+`mode & 0444 != 0444` -- and a directory not everybody may list and enter,
+`mode & 0555 != 0555`, anywhere in a tree the copy covers. Git's `0644` or
+`0755` would hand out in the image what its owner keeps from somebody here,
+an untracked `0600` key or a `0700` directory of them.
 
 The test for "private" is chosen so that **a checkout under umask 002 or 022
 never meets it**: Git writes `0664` and `0775`, or `0644` and `0755`, all of
@@ -354,19 +365,23 @@ files:
 **World-writable passes the check and fails the build.** `mode: "0666"` has the
 right shape; the look through the finished tree is what refuses it.
 
-**An absolute `from` without a `mode` is refused**, and so, by the input
-check, is a relative one whose links lead out of the project. Git's mode rests
-on Git holding the file, and it holds nothing outside the project:
+**An absolute `from` is refused, with a `mode` or without**, and so, by the
+input check, is a relative one with a link on its way that names an
+absolute path or leads out of the project: a configuration takes no file
+from the build machine.
 
-```yaml refused files.mode
+```yaml refused files.from
 # gw01.atomos.yaml
 files:
   - from: /etc/app/token
     to: /etc/app/token
+    mode: "0600"
 ```
 
-With its mode written it is accepted, and makes the build depend on that path
-existing on whichever machine builds it.
+A file the machine needs goes into the project, beside the configuration, and
+is named from there; a token is no file of the project, and belongs in the
+vault -- a `files` entry whose source is the vault comes next, and lays it
+at its path in memory when the machine starts.
 
 **A source private on disk without a `mode` is refused**: `ssh-keygen`'s
 `0600`, a `0700` directory in a tree, a group-only `0640`. The message says

@@ -274,31 +274,33 @@ fn an_ordinary_mode_on_an_ordinary_source_passes() {
     check(&config).expect("nothing to object to");
 }
 
+/// Verifies: REQ-RESOURCE-84. Technique: partition -- a file that is
+/// there, one that is not.
 #[test]
-fn an_absolute_source_is_taken_as_written() {
-    // Relative sources resolve against the configuration's directory; an
-    // absolute one is not joined to anything.
+fn an_absolute_source_is_refused_though_the_file_is_there() {
+    // A configuration takes no file from the build machine
+    // (D-20261224-1424-2): level one refuses the spelling before anything
+    // on the machine is looked at, there or not.
     let ws = Workspace::new("absolute");
     let file = ws.write("shared.conf", "x");
-    let config = ws.config(&format!(
-        "files:\n  - from: {}\n    to: /etc/shared.conf\n    mode: \"0644\"\n",
-        file.display()
-    ));
-    check(&config).expect("an absolute source resolves to itself");
-}
-
-#[test]
-fn an_absolute_source_that_is_missing_is_reported_as_written() {
-    let ws = Workspace::new("absolute-missing");
-    let config = ws.config(
-        "files:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n    mode: \"0644\"\n",
-    );
-    let invalid = expect_invalid_inputs(&config);
-    assert!(
-        invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
-        "the path is not joined to the config directory: {}",
-        invalid.found
-    );
+    for from in [
+        file.display().to_string(),
+        "/nonexistent/atomos/shared.conf".to_owned(),
+    ] {
+        let source =
+            format!("files:\n  - from: {from}\n    to: /etc/shared.conf\n    mode: \"0644\"\n");
+        let Err(Error::Invalid(invalid)) =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", &source)
+        else {
+            panic!("{from} is no file of the project");
+        };
+        assert_eq!(invalid.field, "files.from", "{from}");
+        assert_eq!(
+            invalid.problem, "a source on the build machine, outside the project",
+            "{from}"
+        );
+        assert!(invalid.remedy.contains("vault"), "{}", invalid.remedy);
+    }
 }
 
 #[test]
@@ -356,42 +358,60 @@ fn chmod(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
+/// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a link out
+/// on the way, with a mode and without.
 #[test]
-fn a_link_out_of_the_project_on_the_way_to_a_source_needs_a_declared_mode() {
+fn a_link_out_of_the_project_on_the_way_to_a_source_is_refused_whatever_its_mode() {
     // `./outside/token` is spelled like a file of the project; through the
-    // link it is the absolute path level two refuses without a mode, and is
-    // judged where it leads, not by how it is written.
+    // link it is the absolute path level one refuses (D-20261224-1424-2),
+    // and is judged where it leads, not by how it is written -- with a mode
+    // declared or without.
     let ws = Workspace::new("link-out");
     let elsewhere = Workspace::new("link-out-elsewhere");
     let token = elsewhere.write("token", "secret\n");
     chmod(&token, 0o644);
     std::os::unix::fs::symlink(elsewhere.path(), ws.path().join("outside")).expect("link");
 
-    let invalid = expect_invalid_inputs(
-        &ws.config("files:\n  - from: ./outside/token\n    to: /etc/app/token\n"),
-    );
-    assert_eq!(invalid.field, "files.mode");
-    assert_eq!(
-        invalid.problem,
-        "a source outside the project without a declared mode"
-    );
-    let resolved = fs::canonicalize(&token).expect("canonical");
-    assert!(
-        invalid.found.contains(&resolved.display().to_string()),
-        "the message names where the link leads: {}",
-        invalid.found
-    );
-    assert!(
-        invalid.remedy.contains("Write the mode you mean"),
-        "{}",
-        invalid.remedy
-    );
-
-    ws.passes("files:\n  - from: ./outside/token\n    to: /etc/app/token\n    mode: \"0600\"\n");
+    for mode in ["", "    mode: \"0600\"\n"] {
+        let invalid = expect_invalid_inputs(&ws.config(&format!(
+            "files:\n  - from: ./outside/token\n    to: /etc/app/token\n{mode}"
+        )));
+        assert_eq!(invalid.field, "files.from", "{mode}");
+        assert_eq!(
+            invalid.problem, "a source whose links lead out of the project",
+            "{mode}"
+        );
+        assert!(
+            invalid.found.contains(&format!(
+                "the link outside names {}",
+                elsewhere.path().display()
+            )),
+            "the message names the link and where it leads: {}",
+            invalid.found
+        );
+        assert!(
+            invalid.remedy.contains("no file from the build machine")
+                && invalid.remedy.contains("vault"),
+            "both ways are said: {}",
+            invalid.remedy
+        );
+        // And what the vault gives a file today and next (the coordinator's
+        // ruling (b), 2026-12-29): a credential, then a `files` entry laid
+        // at its path in memory.
+        assert!(
+            invalid.remedy.contains("as a credential today")
+                && invalid.remedy.contains("whose source is the vault")
+                && invalid.remedy.contains("comes next"),
+            "{}",
+            invalid.remedy
+        );
+    }
 }
 
+/// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a tree's
+/// root linked out, with a mode and without.
 #[test]
-fn a_tree_named_through_a_link_out_of_the_project_needs_a_declared_mode() {
+fn a_tree_named_through_a_link_out_of_the_project_is_refused_whatever_its_mode() {
     // A tree is walked where its root leads, so that is where it is judged.
     let ws = Workspace::new("tree-link-out");
     let elsewhere = Workspace::new("tree-link-out-elsewhere");
@@ -401,13 +421,138 @@ fn a_tree_named_through_a_link_out_of_the_project_needs_a_declared_mode() {
     let body = "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    \
                 dot_files: false\n";
 
-    let invalid = expect_invalid_inputs(&ws.config(body));
+    for written in [body.to_owned(), format!("{body}    mode: \"0644\"\n")] {
+        let invalid = expect_invalid_inputs(&ws.config(&written));
+        assert_eq!(
+            invalid.problem, "a source whose links lead out of the project",
+            "{written}"
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-84. Technique: partition of the links on a
+/// source's way -- one naming an absolute path that leads back into the
+/// project, one relative that climbs out of it and back in -- for a file,
+/// a tree and a test's file. Oracle: the one rule every reader of a
+/// project's file holds, the rule a variable's file is opened by
+/// (`RESOLVE_BENEATH`, openat2(2)): where such a link leads depends on the
+/// computer the project lies on, inside its checkout here and elsewhere on
+/// the next, so it is refused though it ends inside the project here.
+#[test]
+fn a_link_naming_an_absolute_path_or_climbing_out_and_back_is_refused_for_every_source() {
+    let ws = Workspace::new("link-absolute");
+    fs::create_dir(ws.path().join("real")).expect("mkdir");
+    ws.write("real/motd", "hello\n");
+    std::os::unix::fs::symlink(ws.path().join("real"), ws.path().join("inward")).expect("link");
+    let name = ws.path().file_name().expect("a name").to_string_lossy();
+    std::os::unix::fs::symlink(format!("../{name}/real"), ws.path().join("around")).expect("link");
+
+    for (link, said) in [
+        ("inward", "the link inward names"),
+        ("around", "climbs above the directory"),
+    ] {
+        let named = [
+            (
+                format!("files:\n  - from: ./{link}/motd\n    to: /etc/motd\n"),
+                "files.from",
+            ),
+            (
+                format!(
+                    "files:\n  - from: ./{link}\n    to: /srv/real\n    recursive: true\n    \
+                     dot_files: false\n"
+                ),
+                "files.from",
+            ),
+            (importing(&format!("{link}/motd"), ""), "tests.files.from"),
+        ];
+        for (body, field) in named {
+            let invalid = expect_invalid_inputs(&ws.config(&body));
+            assert_eq!(invalid.field, field, "{body}");
+            assert_eq!(
+                invalid.problem, "a source whose links lead out of the project",
+                "{body}"
+            );
+            assert!(invalid.found.contains(said), "{body}: {}", invalid.found);
+        }
+    }
+    ws.passes("files:\n  - from: ./real/motd\n    to: /etc/motd\n");
+}
+
+/// Verifies: REQ-RESOURCE-84. Technique: partition of the paths the one
+/// rule of every reader walks -- plain, through a relative link inside,
+/// absolute, climbing by `..` and by a link, through a link naming an
+/// absolute path, a link not followed at its end, links in a loop, a part
+/// not there, a file on the way, a directory that cannot be read; boundary
+/// at the last part, followed or not. Oracle: openat2(2)'s
+/// `RESOLVE_BENEATH`, which refuses an absolute link and a climb above the
+/// directory wherever they would end, and `path_resolution(7)`'s 40 links.
+#[test]
+fn a_path_is_inside_its_directory_through_relative_links_alone() {
+    let ws = Workspace::new("inside");
+    fs::create_dir(ws.path().join("real")).expect("mkdir");
+    ws.write("real/motd", "hello\n");
+    ws.write("plain", "x\n");
+    std::os::unix::fs::symlink("real", ws.path().join("alias")).expect("link");
+    std::os::unix::fs::symlink("..", ws.path().join("up")).expect("link");
+    std::os::unix::fs::symlink(ws.path().join("real"), ws.path().join("away")).expect("link");
+    std::os::unix::fs::symlink("again", ws.path().join("again")).expect("link");
+    let base = ws.path();
+    let walked = |path: &str, follow_last: bool| inputs::inside(base, Path::new(path), follow_last);
+
+    for (path, follow_last, there) in [
+        ("plain", true, "plain"),
+        ("./real/./motd", true, "real/motd"),
+        ("alias/motd", false, "real/motd"),
+        ("alias", true, "real"),
+        ("alias", false, "alias"),
+        ("away", false, "away"),
+        ("missing/motd", true, "missing/motd"),
+        ("plain/motd", true, "plain/motd"),
+        ("real/../plain", true, "plain"),
+    ] {
+        assert_eq!(
+            walked(path, follow_last).map_err(|outside| atomos_error::said(&outside)),
+            Ok(base.join(there)),
+            "{path}, the last followed: {follow_last}"
+        );
+    }
+    let refused = |path: &str, follow_last: bool| {
+        atomos_error::said(&walked(path, follow_last).expect_err(path))
+    };
     assert_eq!(
-        invalid.problem,
-        "a source outside the project without a declared mode"
+        refused("/etc/motd", true),
+        "/etc/motd is an absolute path, a file of the build machine"
+    );
+    assert_eq!(
+        refused("../plain", true),
+        "../plain climbs above the directory it is named from"
+    );
+    assert_eq!(
+        refused("up/plain", false),
+        "up climbs above the directory it is named from"
+    );
+    assert!(
+        refused("away/motd", false).starts_with(&format!(
+            "the link away names {}, an absolute path",
+            base.join("real").display()
+        )),
+        "{}",
+        refused("away/motd", false)
+    );
+    assert_eq!(
+        refused("again", true),
+        "again is reached through more than 40 links"
     );
 
-    ws.passes(&format!("{body}    mode: \"0644\"\n"));
+    let closed = ws.path().join("closed");
+    fs::create_dir(&closed).expect("mkdir");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
+    let unread = walked("closed/motd", true);
+    // Put it back before anything can fail, or the workspace cannot be
+    // removed afterwards.
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+    let said = atomos_error::said(&unread.expect_err("a directory that cannot be read"));
+    assert!(said.starts_with("closed/motd cannot be read: "), "{said}");
 }
 
 #[test]
@@ -658,7 +803,7 @@ fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
     );
     let machine_s = "tests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      - \
                      from: ./readings.csv\n        to: /srv/import/readings.csv\n      - from: \
-                     /srv/exports/expected.csv\n        to: /srv/import/expected.csv\n        \
+                     exports/expected.csv\n        to: /srv/import/expected.csv\n        \
                      mode: \"0600\"\n";
     let machine = ws.write("machines/gw.atomos.yaml", machine_s);
     let config =
@@ -684,7 +829,7 @@ fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
                 "tests:imported",
                 "/srv/import/expected.csv",
                 &beside_the_machine,
-                "/srv/exports/expected.csv"
+                "exports/expected.csv"
             ),
             source(
                 "tests:shared",
@@ -923,6 +1068,43 @@ fn a_tree_s_document_is_held_to_each_of_its_files() {
         "{}",
         invalid.expected
     );
+}
+
+/// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a document
+/// that is a link to a file outside the project, one in a directory
+/// linked outside, and one in a directory linked by an absolute path back
+/// into the project. Oracle: D-20261224-1424-2 -- a document is read
+/// through its links, so where they lead is where it is.
+#[test]
+fn a_supplier_s_document_whose_links_lead_out_of_the_project_is_refused() {
+    let ws = Workspace::new("documents-out");
+    let elsewhere = Workspace::new("documents-out-elsewhere");
+    let digest = ws.program();
+    let outside = elsewhere.write("bill.cdx.json", &supplier_bill(Some(&digest)));
+    std::os::unix::fs::symlink(&outside, ws.path().join("vendor/bill.cdx.json")).expect("a link");
+    std::os::unix::fs::symlink(elsewhere.path(), ws.path().join("shared")).expect("a link");
+    // One that names an absolute path back into the project is refused as
+    // well: where it leads depends on the computer (REQ-RESOURCE-84, the
+    // rule every reader of a project's file holds).
+    ws.write("vendor/own.cdx.json", &supplier_bill(Some(&digest)));
+    std::os::unix::fs::symlink(ws.path().join("vendor"), ws.path().join("inward")).expect("a link");
+    for document in [
+        "./vendor/bill.cdx.json",
+        "shared/bill.cdx.json",
+        "inward/own.cdx.json",
+    ] {
+        let invalid = expect_invalid_inputs(&ws.config(&attached(&[document])));
+        assert_eq!(invalid.field, "files.security_documents", "{document}");
+        assert_eq!(
+            invalid.problem, "a document whose links lead out of the project",
+            "{document}"
+        );
+        assert!(
+            invalid.remedy.contains("it belongs in the vault"),
+            "{}",
+            invalid.remedy
+        );
+    }
 }
 
 #[test]

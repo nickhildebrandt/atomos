@@ -473,27 +473,32 @@ fn a_request_is_refused_where_it_says_nothing_or_twice() {
         (
             format!("{PAGE}    method: PUT\n    body: ../a.json\n"),
             "tests.body",
-            "not a file on the build machine",
+            "not a file of the project",
+        ),
+        (
+            format!("{PAGE}    method: PUT\n    body: /home/ada/a.json\n"),
+            "tests.body",
+            "not a file of the project",
         ),
         (
             format!("{PAGE}    method: PUT\n    body: ~/a.json\n"),
             "tests.body",
-            "not a file on the build machine",
+            "not a file of the project",
         ),
         (
             format!("{PAGE}    method: PUT\n    body: $HOME/a.json\n"),
             "tests.body",
-            "not a file on the build machine",
+            "not a file of the project",
         ),
         (
             format!("{PAGE}    method: PUT\n    body: tests/\n"),
             "tests.body",
-            "not a file on the build machine",
+            "not a file of the project",
         ),
         (
             format!("{PAGE}    method: PUT\n    body: \"\"\n"),
             "tests.body",
-            "not a file on the build machine",
+            "not a file of the project",
         ),
         (
             format!("{PAGE}    json: state\n"),
@@ -627,7 +632,7 @@ fn a_request_a_horizon_and_a_journal_written_right_are_read() {
         format!("{PAGE}    method: GET\n"),
         format!("{PAGE}    method: OPTIONS\n    body: a.json\n"),
         format!("{PAGE}    method: POST\n    body: ./tests/a.json\n"),
-        format!("{PAGE}    method: PATCH\n    body: /srv/a.json\n"),
+        format!("{PAGE}    method: PATCH\n    body: tests/calibration/a.json\n"),
         format!("{PAGE}    method: VERSION-CONTROL\n"),
         format!("{PAGE}    method: HEAD\n    status: 204\n"),
         format!("{PAGE}    json: $.state\n    value: ok\n"),

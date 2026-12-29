@@ -1,97 +1,73 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The file's realiser (decision 0275 points 1 and 2; roadmap M3.139, its
-//! first part): a file whose content is lines, each ended by a line feed,
-//! or a download's bytes as the lock pins them, at its path with its mode
-//! and owner. A file of a project, a template or a structured value, and a
-//! file that takes the place of a package's file (`replaces`, held to the
-//! package's file list), this realiser makes once M3.139's rest lands;
-//! until then each is refused by its form when the plan is made.
+//! The file's realiser (decision 0275 points 1 and 2; roadmap M3.139): a
+//! file, whole, at its path, with its mode and its owner's identifiers,
+//! holding --
 //!
-//! Every read goes through the view and is one its resource's footprint
-//! derives: the identifiers a line or the owner names, and the download's
-//! pin, whose bytes the view holds to it on every read (Q-307, the one
-//! cache).
+//! | Content | The bytes |
+//! |---|---|
+//! | lines | each value's pieces -- its text, an account's uid or a group's gid as the accounts' owner gave it -- and a line feed |
+//! | a structured value | the value in its format, by that format's one writer |
+//! | a template | the template's lines rendered with its values (`atomos-template`), ending in a line feed |
+//! | a project's file | the file of the project, byte for byte |
+//! | a download | the download's bytes from the one cache, held to the SHA-256 the lock pins for its name before one byte is used (Q-307) |
+//!
+//! -- every one read through the view alone: an identifier as
+//! `account:<name>` or `group:<name>`, a project's file by its path there,
+//! a download by its pin, so that what the file is made of is exactly what
+//! its footprint declares. A file in a place another kind keeps -- a
+//! directory of units, of the kernel's settings, of tmpfiles lines, of PAM's
+//! stacks -- is refused, naming the kind to declare instead (Q-099).
+//!
+//! Whether the file takes the place of one a package ships (`replaces`) is
+//! not the realisation's to say: its bytes are the same either way, and the
+//! composition holds the declaration to the package's list (decision 0275
+//! point 5 (b), `crate::Builder`).
+
+use std::fmt::Write as _;
 
 use atomos_objects::Name;
 
 use crate::node::ResourceKind;
 use crate::realise::{Body, Entry, Patch, Refusal, View, owned};
-use crate::resource::{Content, File, Piece, Value};
-
-/// A file's content of a form this realiser makes.
-enum Made<'a> {
-    /// Lines, each ended by a line feed.
-    Lines(&'a [Value]),
-    /// A download's bytes, by its name.
-    Download(&'a Name),
-}
-
-/// The form of `file`'s content, where this realiser makes it.
-///
-/// # Errors
-///
-/// [`Refusal::Form`] for a file that takes the place of a package's file,
-/// and for a file of the project's, a template or a structured value,
-/// which M3.139's rest makes.
-fn made(file: &File) -> Result<Made<'_>, Refusal> {
-    let unmade = if file.replaces {
-        "file that takes the place of a package's file"
-    } else {
-        match &file.content {
-            Content::Lines(lines) => return Ok(Made::Lines(lines)),
-            Content::Download(name) => return Ok(Made::Download(name)),
-            Content::Project(_) => "file of the project's",
-            Content::Template { .. } => "file rendered from a template",
-            Content::Structured { .. } => "file of a structured value",
-        }
-    };
-    Err(Refusal::Form {
-        kind: ResourceKind::File,
-        form: unmade,
-    })
-}
-
-/// Whether this realiser makes `file` in its form: asked before anything
-/// is realised, so that a file of another form is refused when the plan is
-/// made (`Realiser::makes` of the registry, `crate::realisers`).
-///
-/// # Errors
-///
-/// As [`made`].
-pub(crate) fn makes(file: &File) -> Result<(), Refusal> {
-    made(file).map(|_| ())
-}
+use crate::resource::{Content, File, Form, Piece, Structured, Value};
+use crate::{formats, tree_places};
 
 /// The entry `file` adds to the tree: its bytes, mode and owner at its
 /// path.
 ///
 /// # Errors
 ///
-/// [`Refusal::Form`] for a file of a form this realiser does not make;
-/// [`Refusal::Unmet`] for an identifier the composition does not have, or a
-/// download the build does not have as it is pinned.
+/// [`Refusal::Unmet`] for a file in a place another kind keeps, an owner
+/// or an identifier the composition does not have, a value its format
+/// cannot hold, a template that does not render, a project's file the
+/// project lacks, and a download the build does not have as it is pinned.
 pub(crate) fn realise(file: &File, view: &mut dyn View) -> Result<Patch, Refusal> {
-    let bytes = match made(file)? {
-        Made::Lines(lines) => {
-            let mut text = String::new();
-            for line in lines {
-                written(&mut text, line, view)?;
-                text.push('\n');
-            }
-            text.into_bytes()
+    let path = &file.path;
+    if let Some(kept) = tree_places::kept(path) {
+        return Err(tree_places::refused(ResourceKind::File, path, kept));
+    }
+    let bytes = match &file.content {
+        Content::Lines(lines) => lines_of(lines, path.text(), view)?,
+        Content::Structured { format, value } => {
+            formats::written(*format, value).map_err(|why| {
+                Refusal::Unmet(format!(
+                    "{path} cannot be written: {}",
+                    atomos_error::said(&why)
+                ))
+            })?
         }
-        Made::Download(name) => view.download(name).ok_or_else(|| {
+        Content::Template { source, values } => rendered(path.text(), source, values)?,
+        Content::Project(project) => view.project(project).ok_or_else(|| {
             Refusal::Unmet(format!(
-                "the download {} is not had as the lock pins it: `atomos lock` pins it, and the \
-                 build fetches what it pins",
-                name.text()
+                "{path} is the project's file {project}, which the project does not have"
             ))
         })?,
+        Content::Download(name) => downloaded(path.text(), name, view)?,
     };
-    let (uid, gid) = owned(&file.owner, view)?;
+    let (uid, gid) = owned(&file.owner, path, view)?;
     Patch::new().with(
-        file.path.clone(),
+        path.clone(),
         Entry {
             body: Body::File(bytes),
             mode: file.mode,
@@ -101,28 +77,116 @@ pub(crate) fn realise(file: &File, view: &mut dyn View) -> Result<Patch, Refusal
     )
 }
 
-/// `value` written onto `text`: its text as it is, each identifier as the
-/// accounts' owner gives it, in decimal.
-fn written(text: &mut String, value: &Value, view: &mut dyn View) -> Result<(), Refusal> {
-    for piece in &value.0 {
-        match piece {
-            Piece::Text(line) => text.push_str(line.text()),
-            Piece::Uid(account) => {
-                let identifiers = view.account(account).ok_or_else(|| {
-                    Refusal::Unmet(format!(
-                        "no account {} gives its identifier",
-                        account.text()
-                    ))
-                })?;
-                text.push_str(&identifiers.uid.to_string());
-            }
-            Piece::Gid(group) => {
-                let gid = view.group(group).ok_or_else(|| {
-                    Refusal::Unmet(format!("no group {} gives its identifier", group.text()))
-                })?;
-                text.push_str(&gid.to_string());
+/// The lines `lines` are, each ended by a line feed, an identifier written
+/// as its decimal number.
+fn lines_of(lines: &[Value], path: &str, view: &mut dyn View) -> Result<Vec<u8>, Refusal> {
+    let mut text = String::new();
+    for line in lines {
+        for piece in &line.0 {
+            match piece {
+                Piece::Text(said) => text.push_str(said.text()),
+                Piece::Uid(account) => {
+                    let identifiers = view.account(account).ok_or_else(|| {
+                        Refusal::Unmet(format!(
+                            "{path} names the uid of {account}, which the composition does not \
+                             have"
+                        ))
+                    })?;
+                    let _ = write!(text, "{}", identifiers.uid);
+                }
+                Piece::Gid(group) => {
+                    let gid = view.group(group).ok_or_else(|| {
+                        Refusal::Unmet(format!(
+                            "{path} names the gid of {group}, which the composition does not \
+                             have"
+                        ))
+                    })?;
+                    let _ = write!(text, "{gid}");
+                }
             }
         }
+        text.push('\n');
     }
-    Ok(())
+    Ok(text.into_bytes())
+}
+
+/// A structured value as a template's value.
+fn template_value(value: &Structured) -> atomos_template::Value {
+    match value.form() {
+        Form::Text(line) => atomos_template::Value::Text(line.text().to_owned()),
+        Form::Integer(integer) => atomos_template::Value::Number(*integer),
+        Form::Boolean(truth) => atomos_template::Value::Truth(*truth),
+        Form::List(items) => {
+            atomos_template::Value::List(items.iter().map(template_value).collect())
+        }
+        Form::Map(entries) => atomos_template::Value::Table(
+            entries
+                .iter()
+                .map(|(key, value)| (key.text().to_owned(), template_value(value)))
+                .collect(),
+        ),
+    }
+}
+
+/// The template `source` rendered with `values`, a map of the names it
+/// uses, ending in one line feed.
+fn rendered(
+    path: &str,
+    source: &[atomos_objects::Line],
+    values: &Structured,
+) -> Result<Vec<u8>, Refusal> {
+    let Form::Map(entries) = values.form() else {
+        return Err(Refusal::Unmet(format!(
+            "{path}'s template is rendered with a map of the names it uses, and its values are \
+             no map"
+        )));
+    };
+    let context = entries
+        .iter()
+        .fold(atomos_template::Context::new(), |context, (name, value)| {
+            context.with(name.text(), template_value(value))
+        });
+    let template = source
+        .iter()
+        .map(atomos_objects::Line::text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut text = atomos_template::render(path, &template, &context).map_err(|error| {
+        Refusal::Unmet(format!(
+            "{path}'s template does not render: {}",
+            atomos_error::said(&error)
+        ))
+    })?;
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    Ok(text.into_bytes())
+}
+
+/// The bytes of the download `name` as the lock pins them, held here to
+/// the pin's SHA-256 before one byte is used, whatever the view did (Q-307:
+/// verified on every read).
+fn downloaded(path: &str, name: &Name, view: &mut dyn View) -> Result<Vec<u8>, Refusal> {
+    let pin = view.pin(name).ok_or_else(|| {
+        Refusal::Unmet(format!(
+            "{path} is the download {name}, which the lock pins no digest for: `atomos lock` \
+             pins it"
+        ))
+    })?;
+    let bytes = view.download(name).ok_or_else(|| {
+        Refusal::Unmet(format!(
+            "the download {name} is not had as the lock pins it: `atomos lock` pins it, and the \
+             build fetches what it pins"
+        ))
+    })?;
+    let held = atomos_cryptography::digest::content(&bytes);
+    if held != pin {
+        return Err(Refusal::Unmet(format!(
+            "{path} is the download {name}, and the bytes the cache handed over are not those \
+             its pin names: SHA-256 {}, pinned {}",
+            atomos_hexadecimal::encode(held),
+            atomos_hexadecimal::encode(pin)
+        )));
+    }
+    Ok(bytes)
 }
