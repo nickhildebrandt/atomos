@@ -26,6 +26,26 @@
 //! silence past that bound, and a build on a slow line ends -- where its
 //! line is too slow even for the fetcher -- by the fetcher's word, naming
 //! the address, the bytes and the rate, never by the stage's limit.
+//!
+//! Nor its waits for a busy machine (decision 0051, amended 2026-12-29): a
+//! limit is sized on the reference machine, and a slower or loaded one
+//! makes the same work wait for a processor and for the disk. What the
+//! sandbox's programs waited for them, as the kernel accounts it to a
+//! group of each run's own ([`crate::stalls`]), is credited as well: the
+//! time none of them ran and one could, and the time none of them ran and
+//! one waited for the disk while their bytes still moved, looked at every
+//! second. Time asleep, on input, a lock or a socket is credited nothing,
+//! and a program that spins spends its own processor time against its
+//! limit; a disk that moves no byte is credited nothing, and the report
+//! says it was the disk. And the machine's waits are credited ten times a
+//! stage's limit at the most ([`MACHINE_CREDIT_LIMITS`]): a stage that
+//! never stops waiting -- a script reading the disk in a loop -- is ended
+//! all the same.
+//!
+//! The two kinds are read together ([`Waits`]) and credited look by look:
+//! of what each came to since the look before, the larger -- the build
+//! asks for its files between its sandbox's runs, so the two do not meet,
+//! and where they did, a second would still be credited once.
 
 use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -53,17 +73,81 @@ pub fn allowance(weight: crate::index::Weight) -> Duration {
     )
 }
 
-/// The build's waits for its files, as the watchdog reads them: the
-/// fetcher's ([`atomos_oci::fetch::Waits`]), or a test's.
+/// The build's waits, as the watchdog reads them: for its files and for
+/// the machine ([`Waiting`]), for its files alone ([`atomos_oci::fetch::Waits`]),
+/// or a test's.
 pub trait Waits: Sync {
-    /// What they have come to now. The watchdog takes the most it was ever
-    /// credited, so a stage's deadline never moves back.
-    fn read(&self) -> atomos_oci::fetch::Waited;
+    /// What they have come to now, each counted from the build's start.
+    /// The watchdog takes the most each was ever read, so a stage's
+    /// deadline never moves back.
+    fn read(&self) -> Waited;
+}
+
+/// What the build's waits have come to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Waited {
+    /// For its files, as its fetcher counts them.
+    pub files: atomos_oci::fetch::Waited,
+    /// For the machine, as the kernel accounts them to its sandbox's runs.
+    pub machine: crate::stalls::Stalled,
 }
 
 impl Waits for atomos_oci::fetch::Waits {
-    fn read(&self) -> atomos_oci::fetch::Waited {
-        atomos_oci::fetch::Waits::read(self)
+    fn read(&self) -> Waited {
+        Waited {
+            files: atomos_oci::fetch::Waits::read(self),
+            machine: crate::stalls::Stalled::default(),
+        }
+    }
+}
+
+/// A build's waits: for its files, of its fetch scheduler, and for the
+/// machine, of the accounting its sandbox moves each run's programs into
+/// a group of their own by.
+#[derive(Debug)]
+pub struct Waiting<'a> {
+    /// For its files.
+    pub files: &'a atomos_oci::fetch::Waits,
+    /// For the machine.
+    pub machine: &'a crate::accounting::Accounting,
+}
+
+impl Waits for Waiting<'_> {
+    fn read(&self) -> Waited {
+        Waited {
+            files: self.files.read(),
+            machine: self.machine.waited(),
+        }
+    }
+}
+
+/// What a stage's clock left out, by what it waited for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Credited {
+    /// The build's files.
+    pub files: Duration,
+    /// A processor, for its sandbox's programs.
+    pub processor: Duration,
+    /// The disk, for its sandbox's programs, while their bytes moved.
+    pub disk: Duration,
+}
+
+impl Credited {
+    /// All of it.
+    #[must_use]
+    pub fn total(self) -> Duration {
+        self.files
+            .saturating_add(self.processor)
+            .saturating_add(self.disk)
+    }
+
+    /// What it came to since it was `before`.
+    fn since(self, before: Self) -> Self {
+        Self {
+            files: self.files.saturating_sub(before.files),
+            processor: self.processor.saturating_sub(before.processor),
+            disk: self.disk.saturating_sub(before.disk),
+        }
     }
 }
 
@@ -72,10 +156,24 @@ impl Waits for atomos_oci::fetch::Waits {
 /// what the programs left, and clearing its tree, takes seconds.
 const GRACE: Duration = Duration::from_secs(30);
 
-/// How often, at the most, a stage's deadline is read again while the build
-/// waits for its files: a deadline that moves with their bytes is never
-/// near, and the fetcher's state is not read in a loop for hours.
-const WAITING_LOOKS: Duration = Duration::from_secs(1);
+/// How long between two looks at the build's waits: a second. Never more,
+/// so that a run's wait for the disk is credited only over a second in
+/// which its programs' bytes moved -- a disk that stops answering after it
+/// moved some is credited a second at the most, not the stage's limit --
+/// and never less while the build waits for its files or its last look
+/// credited any wait: a deadline that moves with their bytes or the
+/// machine's load is never near, and the waits are not read in a loop.
+const LOOKS: Duration = Duration::from_secs(1);
+
+/// How many times a stage's limit its programs' waits for the machine are
+/// credited at the most: ten. A loaded machine draws a step's work out by
+/// what it is given -- a fifth of a processor drew 3 s of work out to 15
+/// to 21 s, five to seven times (measurement 0530) -- and ten times leaves
+/// room for a busier one; a step that never stops waiting -- a script that
+/// reads the disk in a loop, moving bytes all the while, or a program at
+/// the lowest priority on a saturated machine -- is still ended, within
+/// eleven times its limit (decision 0051: a hang does not fit).
+pub const MACHINE_CREDIT_LIMITS: u32 = 10;
 
 /// Where a package's maintainer scripts are, inside the image.
 const SCRIPTS: &str = "/var/lib/dpkg/info/";
@@ -104,9 +202,11 @@ pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
 /// A stage that went past its limit, and what was running when it did.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{what} exceeded its limit of {limit}{}{}: {}",
+    "{what} exceeded its limit of {limit}{}{}{}: {}{}",
     because(.limit.why()),
-    besides(*.waited),
+    besides(*.credited),
+    credited_at_most(*.capped),
+    unanswered_disk(*.unanswered),
     ended(.running)
 )]
 pub struct Overran {
@@ -114,9 +214,14 @@ pub struct Overran {
     pub what: String,
     /// Its limit.
     pub limit: Limit,
-    /// What its waits for the build's files were credited besides
-    /// ([`atomos_oci::fetch::Waited::credited`]).
-    pub waited: Duration,
+    /// What its waits were credited besides, by what it waited for.
+    pub credited: Credited,
+    /// What its programs' waits for the machine were credited at the most,
+    /// where they came to more: [`MACHINE_CREDIT_LIMITS`] times its limit.
+    pub capped: Option<Duration>,
+    /// How long its sandbox's programs waited for the disk while it moved
+    /// none of their bytes, which was not credited.
+    pub unanswered: Duration,
     /// What was running.
     pub running: Running,
 }
@@ -154,14 +259,46 @@ fn because(why: Option<&str>) -> String {
     why.map_or_else(String::new, |why| format!(" ({why})"))
 }
 
-/// What a stage's waits for the build's files were credited, where they
-/// were: its clock left them out.
-fn besides(waited: Duration) -> String {
+/// What a stage's waits were credited, where they were, each by what it
+/// waited for: its clock left them out.
+fn besides(credited: Credited) -> String {
+    let said: Vec<String> = [
+        (credited.files, "it waited for the build's files"),
+        (credited.processor, "its programs waited for a processor"),
+        (credited.disk, "its programs waited for the disk"),
+    ]
+    .into_iter()
+    .filter(|(time, _)| !time.is_zero())
+    .map(|(time, what)| format!("the {} {what}", Spoken(time)))
+    .collect();
+    match said.as_slice() {
+        [] => String::new(),
+        [one] => format!(", besides {one}"),
+        [first @ .., last] => format!(", besides {} and {last}", first.join(", ")),
+    }
+}
+
+/// Where a stage's programs' waits for the machine came to more than they
+/// are credited, what they were credited: said after them.
+fn credited_at_most(capped: Option<Duration>) -> String {
+    capped.map_or_else(String::new, |cap| {
+        format!(
+            ", of its programs' waits for the machine no more than {}, {MACHINE_CREDIT_LIMITS} \
+             times its limit, credited",
+            Spoken(cap)
+        )
+    })
+}
+
+/// How long a stage's programs waited for a disk that moved none of their
+/// bytes, where they did: the cause, said before what was running.
+fn unanswered_disk(waited: Duration) -> String {
     if waited.is_zero() {
         return String::new();
     }
     format!(
-        ", besides the {} it waited for the build's files",
+        "its programs waited {} for the disk while it moved none of their bytes, which a disk \
+         that stopped answering does, and was not credited; ",
         Spoken(waited)
     )
 }
@@ -205,10 +342,11 @@ fn ended(running: &Running) -> String {
 /// `work` is handed the [`Progress`] to say to: the one given, watched.
 /// `bounds` has a bound for every stage it says begins.
 ///
-/// `waits` are the build's waits for its files, of its fetch scheduler:
+/// `waits` are the build's waits: for its files, of its fetch scheduler --
 /// no stage's clock counts them but a silence past the fetcher's own
-/// bound. Every build is given them, the image's and the programs', so
-/// none is held to a wall its fetcher does not keep.
+/// bound; every build is given them, the image's and the programs', so
+/// none is held to a wall its fetcher does not keep -- and for the
+/// machine, where the build's sandbox counts them ([`Waiting`]).
 pub fn within<T>(
     bounds: &[Bound],
     (progress, sandbox, waits): (&dyn Progress, &dyn Sandbox, &dyn Waits),
@@ -230,7 +368,7 @@ fn held_to<T>(
         bounds,
         to: progress,
         waits,
-        credited: Mutex::default(),
+        ledger: Mutex::default(),
         grace,
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
@@ -250,10 +388,10 @@ fn held_to<T>(
 struct Watch<'a> {
     bounds: &'a [Bound],
     to: &'a dyn Progress,
-    /// The build's waits for its files.
+    /// The build's waits.
     waits: &'a dyn Waits,
-    /// The most they were credited yet.
-    credited: Mutex<Duration>,
+    /// What they were read and credited at, the last look.
+    ledger: Mutex<Ledger>,
     /// How long a stage whose programs were ended has to end itself.
     grace: Duration,
     state: Mutex<State>,
@@ -266,7 +404,75 @@ struct Watch<'a> {
 #[derive(Clone, Copy)]
 struct Clock {
     due: Instant,
-    credited: Duration,
+    credited: Credited,
+    unanswered: Duration,
+    /// The most its programs' waits for the machine move it later.
+    cap: Duration,
+}
+
+impl Clock {
+    /// What moves it later, `credited` read now: the waits for files
+    /// credited since it began, and those for the machine up to its cap --
+    /// and the cap, where they came to more.
+    fn later(&self, credited: Credited) -> (Duration, Option<Duration>) {
+        let since = credited.since(self.credited);
+        let machine = since.processor.saturating_add(since.disk);
+        let capped = (machine > self.cap).then_some(self.cap);
+        (since.files.saturating_add(machine.min(self.cap)), capped)
+    }
+}
+
+/// The build's waits as the watchdog last read them -- each the most it
+/// was ever read -- and what it has credited of them since the build
+/// began, and left unanswered.
+#[derive(Default)]
+struct Ledger {
+    files: Duration,
+    machine: crate::stalls::Stalled,
+    credited: Credited,
+    unanswered: Duration,
+}
+
+/// What a look at the build's waits found: what is credited, and left
+/// unanswered, since the build began; whether it credited anything since
+/// the look before; and the wait for a file under way, if one is.
+struct Looked {
+    credited: Credited,
+    unanswered: Duration,
+    credited_more: bool,
+    current: Option<atomos_oci::fetch::Wait>,
+}
+
+impl Ledger {
+    /// `read` taken in: of what the waits for files and for the machine
+    /// came to since the look before -- nothing of a count that went back --
+    /// the larger credited, so that no second is credited twice.
+    fn take(&mut self, read: Waited) -> Looked {
+        let files = read.files.credited.saturating_sub(self.files);
+        let machine = &read.machine;
+        let processor = machine.processor.saturating_sub(self.machine.processor);
+        let disk = machine.disk.saturating_sub(self.machine.disk);
+        let unanswered = machine.unanswered.saturating_sub(self.machine.unanswered);
+        self.files = self.files.max(read.files.credited);
+        self.machine = crate::stalls::Stalled {
+            processor: self.machine.processor.max(machine.processor),
+            disk: self.machine.disk.max(machine.disk),
+            unanswered: self.machine.unanswered.max(machine.unanswered),
+        };
+        if files >= processor.saturating_add(disk) {
+            self.credited.files = self.credited.files.saturating_add(files);
+        } else {
+            self.credited.processor = self.credited.processor.saturating_add(processor);
+            self.credited.disk = self.credited.disk.saturating_add(disk);
+        }
+        self.unanswered = self.unanswered.saturating_add(unanswered);
+        Looked {
+            credited: self.credited,
+            unanswered: self.unanswered,
+            credited_more: !(files.is_zero() && processor.is_zero() && disk.is_zero()),
+            current: read.files.current,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -284,9 +490,12 @@ struct State {
 impl Progress for Watch<'_> {
     fn began(&self, stage: usize) {
         if let Some(limit) = self.limit(stage) {
+            let looked = self.looked();
             let clock = Clock {
                 due: Instant::now() + limit.duration(),
-                credited: self.waited().credited,
+                credited: looked.credited,
+                unanswered: looked.unanswered,
+                cap: limit.duration().saturating_mul(MACHINE_CREDIT_LIMITS),
             };
             self.state().deadlines.insert(stage, clock);
             self.changed.notify_all();
@@ -311,15 +520,15 @@ impl Watch<'_> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// What the build's waits for its files have come to: nothing, where
-    /// it fetched none -- credited the most they ever were, so that no
-    /// deadline moves back (a fetcher dropped forgets its waits).
-    fn waited(&self) -> atomos_oci::fetch::Waited {
-        let mut waited = self.waits.read();
-        let mut credited = self.credited.lock().unwrap_or_else(PoisonError::into_inner);
-        *credited = (*credited).max(waited.credited);
-        waited.credited = *credited;
-        waited
+    /// What the build's waits have come to: nothing, where it fetched none
+    /// and its sandbox counted none -- each read the most it ever was, so
+    /// that no deadline moves back (a fetcher dropped forgets its waits).
+    fn looked(&self) -> Looked {
+        let read = self.waits.read();
+        self.ledger
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take(read)
     }
 
     /// A stage's limit, with what it was allowed besides.
@@ -332,43 +541,36 @@ impl Watch<'_> {
     /// once a stage has gone past its limit, nothing more is watched: the
     /// build ends with it.
     fn keep(&self, sandbox: &dyn Sandbox, ends: Option<&Ends<'_>>) {
-        let mut held = self.state();
-        let (stage, waited, credited) = loop {
+        let (stage, looked, clock) = loop {
+            // The waits read with nothing held: a stage's beginning or end
+            // never waits for a read of the kernel's files.
+            let looked = self.looked();
+            let held = self.state();
             if held.done {
                 return;
             }
             let now = Instant::now();
             // Credited only ever more: a deadline read now is never
             // earlier than it will be, and is waited for, then read again.
-            let waited = self.waited();
-            let since = |clock: &Clock| waited.credited.saturating_sub(clock.credited);
+            let later = |clock: &Clock| clock.later(looked.credited).0;
             match held
                 .deadlines
                 .iter()
-                .map(|(stage, clock)| (*stage, clock.due + since(clock), since(clock)))
+                .map(|(stage, clock)| (*stage, clock.due + later(clock), *clock))
                 .min_by_key(|(_, when, _)| *when)
             {
-                Some((stage, when, credited)) if when <= now => break (stage, waited, credited),
+                Some((stage, when, clock)) if when <= now => break (stage, looked, clock),
                 Some((_, when, _)) => {
-                    let mut left = when - now;
-                    if waited.current.is_some() {
-                        left = left.max(WAITING_LOOKS);
-                    }
-                    held = self
-                        .changed
-                        .wait_timeout(held, left)
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0;
+                    let left = if looked.current.is_some() || looked.credited_more {
+                        LOOKS
+                    } else {
+                        (when - now).min(LOOKS)
+                    };
+                    drop(self.changed.wait_timeout(held, left));
                 }
-                None => {
-                    held = self
-                        .changed
-                        .wait(held)
-                        .unwrap_or_else(PoisonError::into_inner);
-                }
+                None => drop(self.changed.wait(held)),
             }
         };
-        drop(held);
 
         let what = self.bounds[stage].what.clone();
         let limit = self.limit(stage).unwrap_or(self.bounds[stage].limit);
@@ -378,13 +580,15 @@ impl Watch<'_> {
             running = found(helpers);
             ended = end(helpers);
         });
-        if let (Running::Itself, Some(wait)) = (&running, waited.current) {
+        if let (Running::Itself, Some(wait)) = (&running, looked.current) {
             running = Running::Waiting(wait);
         }
         let overran = Overran {
             what,
             limit,
-            waited: credited,
+            credited: looked.credited.since(clock.credited),
+            capped: clock.later(looked.credited).1,
+            unanswered: looked.unanswered.saturating_sub(clock.unanswered),
             running,
         };
         tracing::error!("{overran}");
@@ -565,7 +769,10 @@ mod tests {
     use atomos_syscall_process::process::{Pid, Signal};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Bound, Overran, Running, end, found, held_to, script, within};
+    use super::{
+        Bound, Clock, Credited, MACHINE_CREDIT_LIMITS, Overran, Running, end, found, held_to,
+        script, within,
+    };
     use crate::progress::{Ended, Progress, Silent};
 
     /// A sandbox whose one run in progress is a child of this test: the
@@ -576,8 +783,8 @@ mod tests {
     struct Unwaited;
 
     impl super::Waits for Unwaited {
-        fn read(&self) -> atomos_oci::fetch::Waited {
-            atomos_oci::fetch::Waited::default()
+        fn read(&self) -> super::Waited {
+            super::Waited::default()
         }
     }
 
@@ -641,7 +848,9 @@ mod tests {
         let overran = Overran {
             what: "step \"Install OpenSSH server\" (module ssh)".to_owned(),
             limit: Limit::minutes(2),
-            waited: Duration::ZERO,
+            credited: Credited::default(),
+            capped: None,
+            unanswered: Duration::ZERO,
             running: Running::Script {
                 package: "openssh-server".to_owned(),
                 script: "postinst".to_owned(),
@@ -828,7 +1037,9 @@ mod tests {
         let overran = Overran {
             what: "stage \"Compress\"".to_owned(),
             limit: Limit::seconds(30),
-            waited: Duration::ZERO,
+            credited: Credited::default(),
+            capped: None,
+            unanswered: Duration::ZERO,
             running: Running::Program {
                 command: "xz -9".to_owned(),
                 process: 42,
@@ -1076,7 +1287,12 @@ mod tests {
         let overran = Overran {
             what: "step \"Install the desktop\" (module desktop)".to_owned(),
             limit: Limit::minutes(2),
-            waited: Duration::from_mins(38),
+            credited: Credited {
+                files: Duration::from_mins(38),
+                ..Credited::default()
+            },
+            capped: None,
+            unanswered: Duration::ZERO,
             running: Running::Waiting(wait(1_000_000, (2600, 2560))),
         };
         assert_eq!(
@@ -1098,12 +1314,15 @@ mod tests {
     }
 
     impl super::Waits for Advancing {
-        fn read(&self) -> atomos_oci::fetch::Waited {
+        fn read(&self) -> super::Waited {
             let now = Instant::now();
             let _ = self.looked.lock().unwrap().send(now);
-            atomos_oci::fetch::Waited {
-                credited: now - self.since,
-                current: Some(wait(1, (0, 0))),
+            super::Waited {
+                files: atomos_oci::fetch::Waited {
+                    credited: now - self.since,
+                    current: Some(wait(1, (0, 0))),
+                },
+                ..super::Waited::default()
             }
         }
     }
@@ -1137,10 +1356,13 @@ mod tests {
     struct Stopped(atomos_oci::fetch::Wait);
 
     impl super::Waits for Stopped {
-        fn read(&self) -> atomos_oci::fetch::Waited {
-            atomos_oci::fetch::Waited {
-                credited: Duration::from_secs(7),
-                current: Some(self.0.clone()),
+        fn read(&self) -> super::Waited {
+            super::Waited {
+                files: atomos_oci::fetch::Waited {
+                    credited: Duration::from_secs(7),
+                    current: Some(self.0.clone()),
+                },
+                ..super::Waited::default()
             }
         }
     }
@@ -1170,11 +1392,429 @@ mod tests {
         assert_eq!(told, overran);
         assert_eq!(overran.running, Running::Waiting(wait(4096, (90, 80))));
         assert_eq!(
-            overran.waited,
-            Duration::ZERO,
+            overran.credited,
+            Credited::default(),
             "nothing credited since it began"
         );
         assert!(began.elapsed() >= Duration::from_secs(1));
+    }
+
+    /// Waits for the machine that grow as `machine` says of the time since
+    /// `since`, said to `looked` each time they are read.
+    struct Loaded {
+        since: Instant,
+        machine: fn(Duration) -> crate::stalls::Stalled,
+        looked: Mutex<mpsc::Sender<Instant>>,
+    }
+
+    impl Loaded {
+        fn new(machine: fn(Duration) -> crate::stalls::Stalled) -> (Self, mpsc::Receiver<Instant>) {
+            let (looking, looked) = mpsc::channel();
+            let loaded = Self {
+                since: Instant::now(),
+                machine,
+                looked: Mutex::new(looking),
+            };
+            (loaded, looked)
+        }
+    }
+
+    impl super::Waits for Loaded {
+        fn read(&self) -> super::Waited {
+            let now = Instant::now();
+            let _ = self.looked.lock().unwrap().send(now);
+            super::Waited {
+                machine: (self.machine)(now - self.since),
+                ..super::Waited::default()
+            }
+        }
+    }
+
+    /// A program a loaded machine gives a tenth of a processor: nine tenths
+    /// of its time it waits for one.
+    fn a_tenth(elapsed: Duration) -> crate::stalls::Stalled {
+        crate::stalls::Stalled {
+            processor: elapsed * 9 / 10,
+            ..crate::stalls::Stalled::default()
+        }
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: scenario. Oracle: specification
+    /// (decision 0051, amended 2026-12-29: a stage whose programs a loaded
+    /// machine keeps waiting for a processor is credited the waits, and is
+    /// not ended while its own work stays within its limit).
+    #[test]
+    fn a_stage_a_loaded_machine_draws_out_is_not_ended_while_its_work_is_within_its_limit() {
+        let bounds = [bound("step \"Build the image's caches\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let (waits, looked) = Loaded::new(a_tenth);
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            // Working, until the watchdog has looked twice its limit after
+            // the stage began: its own work a fifth of its limit, and a
+            // look late by seconds still within it.
+            while looked
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("looked at")
+                < began + Duration::from_secs(2)
+            {}
+            progress.ended(0, Ended::Done);
+        });
+        assert_eq!(overran, None);
+        assert!(began.elapsed() >= Duration::from_secs(2));
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: scenario. Oracle: specification
+    /// (a program that spins on a loaded machine is ended once its own
+    /// processor time reaches its limit: the waits are credited, its own
+    /// time never; the report names both).
+    #[test]
+    fn a_stage_that_spins_on_a_loaded_machine_is_ended_by_its_own_time() {
+        let bounds = [bound("step \"Install demo\"", 1)];
+        let (looking, seen) = mpsc::channel();
+        let sandbox = Looked(looking);
+        let (waits, _looked) = Loaded::new(|elapsed| crate::stalls::Stalled {
+            processor: elapsed / 2,
+            ..crate::stalls::Stalled::default()
+        });
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            seen.recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit");
+        // Its own second, and at least as much again waited for.
+        assert!(began.elapsed() >= Duration::from_secs(2), "{overran}");
+        assert!(
+            overran.credited.processor >= Duration::from_millis(900),
+            "{overran}"
+        );
+        assert_eq!(
+            (overran.credited.files, overran.credited.disk),
+            (Duration::ZERO, Duration::ZERO)
+        );
+        assert!(
+            overran
+                .to_string()
+                .contains("its programs waited for a processor: the build's own work was running"),
+            "{overran}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: fault-injection. Oracle:
+    /// specification (a disk that moves none of the programs' bytes is
+    /// credited nothing: the stage ends at its limit -- within a look of
+    /// it where the disk stopped after moving some, the next test's case
+    /// -- and its report says it was the disk).
+    #[test]
+    fn a_stage_a_stopped_disk_holds_is_ended_at_its_limit_naming_the_disk() {
+        let bounds = [bound("step \"Install demo\"", 1)];
+        let (looking, seen) = mpsc::channel();
+        let sandbox = Looked(looking);
+        let (waits, _looked) = Loaded::new(|elapsed| crate::stalls::Stalled {
+            disk: Duration::from_secs(3),
+            unanswered: elapsed,
+            ..crate::stalls::Stalled::default()
+        });
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            seen.recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit");
+        assert!(began.elapsed() >= Duration::from_secs(1));
+        assert_eq!(overran.credited, Credited::default(), "{overran}");
+        assert!(
+            overran.unanswered >= Duration::from_millis(900),
+            "{overran}"
+        );
+        assert!(
+            overran.to_string().contains(
+                " for the disk while it moved none of their bytes, which a disk that stopped \
+                 answering does, and was not credited; the build's own work was running"
+            ),
+            "{overran}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: boundary value. Oracle:
+    /// specification (decision 0051: a stage's programs' waits for the
+    /// machine move its deadline by ten times its limit at the most; its
+    /// waits for files are not held so).
+    #[test]
+    fn the_machine_s_waits_move_a_deadline_by_ten_times_its_limit_at_the_most() {
+        let clock = Clock {
+            due: Instant::now(),
+            credited: Credited::default(),
+            unanswered: Duration::ZERO,
+            cap: Duration::from_secs(10),
+        };
+        let credited = |files, processor, disk| Credited {
+            files: Duration::from_secs(files),
+            processor: Duration::from_secs(processor),
+            disk: Duration::from_secs(disk),
+        };
+        let later = |files, processor, disk| clock.later(credited(files, processor, disk));
+        assert_eq!(
+            later(0, 6, 4),
+            (Duration::from_secs(10), None),
+            "at the cap"
+        );
+        assert_eq!(
+            later(0, 6, 5),
+            (Duration::from_secs(10), Some(Duration::from_secs(10))),
+            "past it"
+        );
+        assert_eq!(
+            later(70, 0, 30),
+            (Duration::from_secs(80), Some(Duration::from_secs(10))),
+            "the files' waits besides"
+        );
+        assert_eq!(MACHINE_CREDIT_LIMITS, 10);
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: fault-injection (breaker).
+    /// Oracle: specification (decision 0051: a step whose programs never
+    /// stop waiting for the disk while their bytes move -- a script that
+    /// reads in a loop -- is ended all the same, once its waits for the
+    /// machine came to ten times its limit, and its report says so).
+    #[test]
+    fn a_step_that_never_stops_reading_is_ended_once_ten_times_its_limit_was_credited() {
+        let bounds = [bound("step \"Install demo\"", 1)];
+        let (looking, seen) = mpsc::channel();
+        let sandbox = Looked(looking);
+        // Every second of it a wait for the disk, its bytes moving.
+        let (waits, _looked) = Loaded::new(|elapsed| crate::stalls::Stalled {
+            disk: elapsed,
+            ..crate::stalls::Stalled::default()
+        });
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            seen.recv_timeout(Timeout::Start.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit and the most it is credited");
+        assert!(began.elapsed() >= Duration::from_secs(11), "{overran}");
+        assert_eq!(overran.capped, Some(Duration::from_secs(10)), "{overran}");
+        assert!(
+            overran.to_string().contains(
+                ", of its programs' waits for the machine no more than 10 s, 10 times its limit, \
+                 credited: "
+            ),
+            "{overran}"
+        );
+    }
+
+    /// The waits of a run whose programs moved bytes for its first
+    /// `moving` and then waited for a disk that moved none, credited as
+    /// [`crate::stalls`] credits them: a look's whole span where any byte
+    /// moved in it, and none where none did.
+    struct StopsMoving {
+        since: Instant,
+        moving: Duration,
+        state: Mutex<(Option<Instant>, crate::stalls::Stalled)>,
+    }
+
+    impl super::Waits for StopsMoving {
+        fn read(&self) -> super::Waited {
+            let now = Instant::now();
+            let mut state = self.state.lock().unwrap();
+            let (last, stalled) = &mut *state;
+            if let Some(last) = *last {
+                let span = now - last;
+                if last - self.since < self.moving {
+                    stalled.disk += span;
+                } else {
+                    stalled.unanswered += span;
+                }
+            }
+            *last = Some(now);
+            super::Waited {
+                machine: *stalled,
+                ..super::Waited::default()
+            }
+        }
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: fault-injection. Oracle:
+    /// specification (a disk that stops answering after it moved some of
+    /// the programs' bytes is credited no more than a look's span -- the
+    /// watchdog looks at least every second -- so the stage ends within a
+    /// second or so of its limit, never at twice it).
+    #[test]
+    fn a_disk_that_stops_after_moving_bytes_is_credited_a_look_and_no_more() {
+        let bounds = [bound("step \"Install demo\"", 4)];
+        let (looking, seen) = mpsc::channel();
+        let sandbox = Looked(looking);
+        let waits = StopsMoving {
+            since: Instant::now(),
+            moving: Duration::from_millis(250),
+            state: Mutex::default(),
+        };
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            seen.recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit");
+        assert!(
+            overran.credited.disk < Duration::from_secs(4),
+            "credited a look, not its limit: {overran}"
+        );
+        assert!(!overran.unanswered.is_zero(), "{overran}");
+    }
+
+    /// Waits for a processor that come to two seconds at the first look
+    /// half a second after `since` or later, and to nothing at every other.
+    struct GoesBack {
+        since: Instant,
+        given: Mutex<bool>,
+    }
+
+    impl super::Waits for GoesBack {
+        fn read(&self) -> super::Waited {
+            let mut given = self.given.lock().unwrap();
+            let now = !*given && self.since.elapsed() >= Duration::from_millis(500);
+            *given |= now;
+            super::Waited {
+                machine: crate::stalls::Stalled {
+                    processor: if now {
+                        Duration::from_secs(2)
+                    } else {
+                        Duration::ZERO
+                    },
+                    ..crate::stalls::Stalled::default()
+                },
+                ..super::Waited::default()
+            }
+        }
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: fault-injection (breaker).
+    /// Oracle: specification (the credit is the most it ever was: a count
+    /// that goes back never moves a deadline back).
+    #[test]
+    fn a_count_that_goes_back_never_moves_a_deadline_back() {
+        let bounds = [bound("step \"Install demo\"", 1)];
+        let (looking, seen) = mpsc::channel();
+        let sandbox = Looked(looking);
+        // Nothing as the stage begins, two seconds at the first look past
+        // half its limit, however late, then a count that went back to
+        // nothing.
+        let waits = GoesBack {
+            since: Instant::now(),
+            given: Mutex::new(false),
+        };
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            seen.recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit");
+        assert!(began.elapsed() >= Duration::from_secs(3), "{overran}");
+        assert_eq!(overran.credited.processor, Duration::from_secs(2));
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: partition (breaker). Oracle:
+    /// specification (look by look the larger of the waits for files and
+    /// for the machine is credited, never both, so no second twice; a count
+    /// that went back credits nothing and is not credited again as it
+    /// grows back; a disk that moved nothing is left unanswered).
+    #[test]
+    fn a_look_credits_the_larger_of_the_waits_for_files_and_for_the_machine() {
+        let read = |files: u64, processor: u64, disk: u64, unanswered: u64| super::Waited {
+            files: atomos_oci::fetch::Waited {
+                credited: Duration::from_secs(files),
+                current: None,
+            },
+            machine: crate::stalls::Stalled {
+                processor: Duration::from_secs(processor),
+                disk: Duration::from_secs(disk),
+                unanswered: Duration::from_secs(unanswered),
+            },
+        };
+        let credited = |files: u64, processor: u64, disk: u64| Credited {
+            files: Duration::from_secs(files),
+            processor: Duration::from_secs(processor),
+            disk: Duration::from_secs(disk),
+        };
+        let mut ledger = super::Ledger::default();
+        let looked = ledger.take(read(10, 3, 1, 0));
+        assert_eq!(looked.credited, credited(10, 0, 0), "files the larger");
+        assert!(looked.credited_more);
+        let looked = ledger.take(read(11, 8, 2, 0));
+        assert_eq!(
+            looked.credited,
+            credited(10, 5, 1),
+            "the machine the larger"
+        );
+        let looked = ledger.take(read(11, 8, 2, 0));
+        assert!(!looked.credited_more, "nothing since");
+        // Counts that went back: nothing; back to the most they were:
+        // nothing again; a disk that moved nothing: unanswered alone.
+        let looked = ledger.take(read(0, 0, 0, 0));
+        assert_eq!(looked.credited, credited(10, 5, 1));
+        let looked = ledger.take(read(11, 8, 2, 4));
+        assert_eq!(
+            (looked.credited, looked.unanswered, looked.credited_more),
+            (credited(10, 5, 1), Duration::from_secs(4), false)
+        );
+        assert_eq!(credited(10, 5, 1).total(), Duration::from_secs(16));
+    }
+
+    /// Verifies: REQ-BUILD-767. Technique: partition. Oracle: specification
+    /// (the report names what was credited and for what, each where it was
+    /// any, beside what was running).
+    #[test]
+    fn the_report_names_each_wait_credited_by_what_it_waited_for() {
+        let overran = |credited| Overran {
+            what: "step \"Install demo\"".to_owned(),
+            limit: Limit::seconds(30),
+            credited,
+            capped: None,
+            unanswered: Duration::ZERO,
+            running: Running::Itself,
+        };
+        let all = overran(Credited {
+            files: Duration::from_secs(70),
+            processor: Duration::from_secs(12),
+            disk: Duration::from_secs(4),
+        });
+        assert_eq!(
+            all.to_string(),
+            "step \"Install demo\" exceeded its limit of 30 s, besides the 1 min 10 s it waited \
+             for the build's files, the 12 s its programs waited for a processor and the 4 s its \
+             programs waited for the disk: the build's own work was running, which cannot be \
+             interrupted, so the build ends"
+        );
+        let two = overran(Credited {
+            processor: Duration::from_secs(12),
+            disk: Duration::from_secs(4),
+            ..Credited::default()
+        });
+        assert!(
+            two.to_string().starts_with(
+                "step \"Install demo\" exceeded its limit of 30 s, besides the 12 s its programs \
+                 waited for a processor and the 4 s its programs waited for the disk: "
+            ),
+            "{two}"
+        );
+        let unanswered = Overran {
+            unanswered: Duration::from_secs(40),
+            ..overran(Credited::default())
+        };
+        assert_eq!(
+            unanswered.to_string(),
+            "step \"Install demo\" exceeded its limit of 30 s: its programs waited 40 s for the \
+             disk while it moved none of their bytes, which a disk that stopped answering does, \
+             and was not credited; the build's own work was running, which cannot be \
+             interrupted, so the build ends"
+        );
     }
 
     /// The fetcher's own waits, at a stand-in archive: a stage whose limit

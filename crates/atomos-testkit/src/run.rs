@@ -157,10 +157,12 @@ pub struct Run {
     merged: bool,
     /// What answers what it says, where something does.
     answerer: Option<Answerer>,
-    /// The group of the test's builds its program moves itself into before
-    /// it runs, where the test's run of acceptance tests names one
-    /// ([`crate::contention`]): the program is then started through
-    /// [`PLACING_SHELL`].
+    /// The program's own group, beneath the group of the test's builds,
+    /// which it moves itself into before it runs, where the test's run of
+    /// acceptance tests names one ([`crate::contention`]): made and marked
+    /// delegated to it as it starts
+    /// ([`crate::control_group::made_for_a_program`]), and the program then
+    /// started through [`PLACING_SHELL`].
     builds: Option<PathBuf>,
 }
 
@@ -233,6 +235,16 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The program's own group, in a run of acceptance tests, could not be
+    /// released once it ended ([`crate::control_group`]).
+    #[error("`{ran}` left its own group behind")]
+    NotReleased {
+        /// The program and its arguments.
+        ran: String,
+        /// Why.
+        #[source]
+        source: crate::control_group::Unreleased,
+    },
     /// The program, or a process of its group that held its output, had not
     /// ended at the deadline: the whole group was sent `SIGKILL`.
     #[error(
@@ -286,10 +298,11 @@ impl Run {
         Self::placed(program, crate::contention::group())
     }
 
-    /// [`Run::new`], started in `builds` where it names a group: through
-    /// [`PLACING_SHELL`], which moves itself there before it becomes the
-    /// program.
-    fn placed(program: impl AsRef<OsStr>, builds: Option<PathBuf>) -> Self {
+    /// [`Run::new`], started in a group of its own beneath `builds` where
+    /// that names a group: through [`PLACING_SHELL`], which moves itself
+    /// there before it becomes the program.
+    pub(crate) fn placed(program: impl AsRef<OsStr>, builds: Option<PathBuf>) -> Self {
+        let builds = builds.map(|builds| crate::control_group::of_a_program(&builds));
         let command = match &builds {
             Some(group) => {
                 let mut command = command(PLACING_SHELL);
@@ -418,12 +431,25 @@ impl Run {
         // never empty and disconnected: what comes back empty is the
         // deadline.
         let (to, heard) = mpsc::channel();
+        let group = self
+            .builds
+            .clone()
+            .map(|group| (group, following.ran.clone()));
         let output = match self.started(&to) {
             Ok((child, open, answering)) => following.followed(child, (open, answering), &heard),
             Err(source) => Err(Error::NotStarted {
                 ran: following.ran,
                 source,
             }),
+        };
+        // Its own group released, where it was made, whatever its end; what
+        // ended the run first is what the run says.
+        let output = match group.filter(|(group, _)| group.is_dir()) {
+            Some((group, ran)) => match (output, crate::control_group::released(&group)) {
+                (Ok(_), Err(source)) => Err(Error::NotReleased { ran, source }),
+                (output, _) => output,
+            },
+            None => output,
         };
         if !output.as_ref().is_ok_and(|output| output.status.success()) {
             marked.failed();
@@ -443,7 +469,7 @@ impl Run {
 
     /// What is followed of this run: the program and its arguments -- not
     /// the shell that places it -- and its deadline from now.
-    fn following(&self) -> Following {
+    pub(crate) fn following(&self) -> Following {
         Following {
             ran: std::iter::once(self.command.get_program())
                 .chain(self.command.get_args())
@@ -468,8 +494,13 @@ impl Run {
             input,
             merged,
             answerer,
+            builds,
             ..
         } = self;
+        // Its own group, before anything of it is made.
+        if let Some(group) = &builds {
+            crate::control_group::made_for_a_program(group)?;
+        }
         let (reading, typing) = std::io::pipe()?;
         let (output, writing) = std::io::pipe()?;
         let errors = if merged {
@@ -511,9 +542,9 @@ impl Run {
 
 /// A run being followed to its end.
 #[derive(Debug)]
-struct Following {
+pub(crate) struct Following {
     /// The program and its arguments.
-    ran: String,
+    pub(crate) ran: String,
     /// Its deadline's category.
     within: Timeout,
 }
@@ -2026,47 +2057,6 @@ mod tests {
             )) && said.contains("No such file or directory"),
             "{said}"
         );
-    }
-
-    #[test]
-    fn in_a_run_s_control_groups_a_program_runs_only_once_it_is_in_its_test_s_builds_group() {
-        // A stand-in of the group the run names. The program reads the
-        // group's processes as its first deed and finds its own ID there:
-        // it was placed before it ran, so that whatever it starts is born
-        // in the group.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let builds = directory.path().to_path_buf();
-        std::fs::write(builds.join("cgroup.procs"), "").expect("its processes");
-        let run = Run::placed("/bin/sh", Some(builds.clone()))
-            .args(["-c", "cat \"$0\"; echo $$"])
-            .args([builds.join("cgroup.procs")]);
-        assert_eq!(
-            run.following().ran,
-            format!(
-                "/bin/sh -c cat \"$0\"; echo $$ {}",
-                builds.join("cgroup.procs").display()
-            )
-        );
-        let said = ran(run);
-        let lines: Vec<&str> = std::str::from_utf8(&said.stdout)
-            .expect("its IDs")
-            .lines()
-            .collect();
-        assert!(said.status.success(), "{said:?}");
-        assert_eq!(lines.len(), 2, "{said:?}");
-        assert_eq!(lines[0], lines[1], "{said:?}");
-        // A group that cannot take it: the shell says which, and the
-        // program never runs.
-        let gone = builds.join("gone");
-        let said = ran(Run::placed("/bin/sh", Some(gone.clone())).args(["-c", "echo ran"]));
-        assert!(!said.status.success(), "{said:?}");
-        assert!(said.stdout.is_empty(), "{said:?}");
-        assert!(
-            String::from_utf8_lossy(&said.stderr).contains(&gone.display().to_string()),
-            "{said:?}"
-        );
-        // Outside a run, as every unit test is, a program is placed nowhere.
-        assert_eq!(Run::new("/bin/true").builds, None);
     }
 
     #[test]

@@ -112,6 +112,25 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_secs(2)	twice a limit handed
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(7)	what the stand-in waits say they were credited, handed to the code under test
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(300)	the fetcher's setting under test: how long a body may stand still
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(10)	the fetcher's setting under test: the pause before a part is asked again
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(900)	the least the stand-in waits credit a stage that ran a second -- nine tenths of the time it ran -- and the claim that it was credited: a least amount, which no load can break
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(3)	the disk's wait the stand-in waits say, handed to the code under test; and the claim that a stage credited two seconds besides its limit of one was waited: a least time, which no load can break
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(500)	half the stage's limit, past which the stand-in waits first say their count, handed to the code under test
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(4)	a wait handed to the ledger and the report under test and named in their words; and a stage's limit, which what it is credited is held below
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(12)	a wait for a processor handed to the report under test and named in its words
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(16)	the sum of the waits handed to the ledger under test
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(70)	a wait for files handed to the report under test and named in its words
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(40)	a disk's wait that moved no bytes, handed to the report under test and named in its words
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(10)	ten times a limit of a second: the most a stage's programs' waits for the machine are credited, handed to the code under test and named in its report
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(80)	the waits for files and the machine's up to its cap, which the code under test answers
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(11)	the claim that a stage credited ten times its limit of a second besides was waited: a least time, which no load can break
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(250)	how long the stand-in run's bytes moved before its disk stopped, handed to the code under test
+crates/atomos-syscall-process/src/control_group/mod.rs	Duration::from_micros(9)	the some total of a stand-in pressure file the group's reader reads
+crates/atomos-syscall-process/src/control_group/mod.rs	Duration::from_micros(4)	the full total of a stand-in pressure file the group's reader reads
+crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(12_377_402)	the some total of a pressure file as the kernel writes it, read
+crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(12_376_988)	the full total of a pressure file as the kernel writes it, read
+crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(17)	the some total of a processor's file before Linux 5.13, read
+crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(3)	the some total of a file with lines and fields the reader passes over, read
+crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(2)	the full total of a file with lines and fields the reader passes over, read
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from

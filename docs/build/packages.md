@@ -384,6 +384,21 @@ through; the manual explains it for a reader
    tightly as before: no fetching allowance pads a step's limit any more.
    The same bound holds a build waiting for another's writing
    (`Error::Held`).
+   **Nor its programs' waits for a busy machine** (decision 0051,
+   amended 2026-12-29; [measurement
+   0530](../measurements/0530-a-step-s-waits-for-a-loaded-machine.md)):
+   where the build's control group was delegated to it, each run of the
+   sandbox is a group of its own, and the time none of its programs ran
+   while one could (`cpu.pressure`'s `full`), and the time none ran while
+   one waited for the disk and their bytes still moved (`io.pressure`'s
+   `full`), are left out as the waits for files are; of the two kinds, a
+   look credits the larger. A script asleep on its input is held to its
+   limit under any load, one that spins by its own processor time, and a
+   disk that moves none of the programs' bytes ends the stage, its report
+   saying so -- within a second of its limit, the span of a look, where it
+   stopped after moving some. The machine's waits are credited ten times
+   the limit at the most, so a step that never stops waiting still ends.
+   Elsewhere the clock is the wall's (`atomos_engine::stalls`).
 
 The order of the old path -- each package of eight mebibytes or more alone
 over a fresh connection, then the rest four at once, step by step -- is
