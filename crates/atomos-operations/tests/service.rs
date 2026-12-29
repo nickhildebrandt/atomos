@@ -18,6 +18,8 @@
 //! `tests/confined.rs`).
 
 mod common;
+#[path = "service/descriptors.rs"]
+mod descriptors;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsString;
