@@ -3143,6 +3143,7 @@ dependencies = [
  "atomos-json",
  "atomos-matching",
  "atomos-namespace",
+ "atomos-picture",
  "atomos-png",
  "atomos-pulseaudio",
  "serde",
