@@ -226,7 +226,7 @@ impl Updated {
                         // As much as the pooled machine starts with, where
                         // OpenZFS runs.
                         memory: if self.slotted.pooled {
-                            atomos_qemu::machine::mebibytes(2048)
+                            super::pooled::ORDINARY.memory
                         } else {
                             described(at).memory
                         },

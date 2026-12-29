@@ -9,6 +9,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -21,15 +22,15 @@ use atomos_config::schema::update::RAISE;
 use atomos_journal::message::keyring::KEYRING_PASSPHRASE_REFUSED;
 use atomos_pppoe::redial::REFUSED_FIRST;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
-use atomos_qemu::machine::{self, Capture, Card, Credential};
+use atomos_qemu::machine::{self, Capture, Card, Credential, Display};
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
-    self, Machine, Transcript, booted_from, credential, described, plain, workspace,
+    self, Machine, Machines, Transcript, booted_from, credential, described, plain, workspace,
 };
 use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{declined_for, provider_saw};
+use crate::acceptance::atomos_test::{declined_for, image_at_most, prober, provider_saw};
 use crate::acceptance::booted::{
     claim_held, every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
@@ -69,6 +70,24 @@ const VAULTED: &[Measured] = &[
     UPDATER,
 ];
 
+/// The memory each start of the vaulted machine here describes it with,
+/// in mebibytes, before it is raised to its floor ([`on_its_floor`]).
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
+
+/// The vaulted machine built in `at` as each start here gives it its
+/// memory: [`MEMORY`], raised to the floor its image carries, a plane's,
+/// and to what its build recorded it needs ([`on_what_it_needs`]) -- what a
+/// test declares each of its starts at.
+fn on_its_floor(at: &Path) -> machine::Machine {
+    on_what_it_needs(
+        at,
+        machine::Machine {
+            memory: MEMORY,
+            ..described(at)
+        },
+    )
+}
+
 /// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
@@ -90,6 +109,14 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let vault = machine_vault(&at, "vaulted");
     the_sensor_is_handed_its_file(&at);
     its_raw_disk(&at);
+    // One start at a time, each gone before the next -- the last `atomos
+    // test`'s boot of the machine, sized as it sizes an image, beside its
+    // prober.
+    let given = on_its_floor(&at);
+    let vaulted = Machines::like(1, &given);
+    let tested =
+        Machines::of(1, given.memory.max(image_at_most()), Display::OF_A_MACHINE).and(prober());
+    let _machines = qemu::declared(vaulted.or(tested));
 
     // A concentrator that asks for PAP first and takes CHAP where it is
     // refused: the machine, whose file writes no method, admits CHAP alone
@@ -172,6 +199,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
+    // Gone before the next start, and its memory given back with it.
+    drop(machine);
     every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
     refusals_said_once(&journal);
 
@@ -635,7 +664,7 @@ fn started_without_its_secrets(
         &on_what_it_needs(
             at,
             machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![vaulted_card()],
                 credentials: vec![credential("atomos.vault", "not the passphrase")],
@@ -750,6 +779,8 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
     let own = vaulted_built(&at, &configuration);
     let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
+    // One machine at a time: the first dropped before the second starts.
+    let _machines = qemu::declared(Machines::like(1, &on_its_floor(&at)));
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let mut machine = Machine::start(
@@ -856,7 +887,7 @@ fn without_its_vault(at: &Path, opened: &[String]) {
                 // Asked on its line to break and mend what it serves by
                 // DHCP, its vault still shut.
                 ports: vec![qemu::asked(&shut)],
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![
                     Card {
@@ -1079,6 +1110,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let own = vaulted_built(&at, &configuration);
     let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
+    let _machines = qemu::declared(Machines::like(1, &on_its_floor(&at)));
     // What says how its systemd ordered the keyring, which a person opens
     // (decision 0327 as amended 2026-12-28).
     laying(&at, &configuration, &keyring_order::order_asked_laid());
@@ -1303,6 +1335,7 @@ fn stays_down_against(refusal: Refusal) {
     let own = vaulted_built(&at, &configuration);
     let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
+    let _machines = qemu::declared(Machines::like(1, &on_its_floor(&at)));
 
     let provider = its_provider(&at, Proof::PapAlone(refusal));
     let line = at.join("external.pcap");
@@ -1421,7 +1454,7 @@ fn behind(
     on_what_it_needs(
         at,
         machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&started_from(at))],
             cards: vec![
                 Card {

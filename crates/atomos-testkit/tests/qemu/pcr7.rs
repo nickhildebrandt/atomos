@@ -30,10 +30,12 @@ use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::signature_list::{self, List, Signature, X509};
 use atomos_qemu::machine;
 use atomos_qemu::variables::{AUTHENTICATED_KEYS, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
-use atomos_testkit::qemu::{Firmware, Machine, described, esp, plain, workspace};
+use atomos_testkit::qemu::{
+    Firmware, Machine, Machines, declared, described, esp, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
-use super::{Parts, firmware, reported, uki_of};
+use super::{Parts, SMALL_GUEST_MEMORY, firmware, reported, uki_of};
 
 /// Where Debian's `python3-virt-firmware` keeps the certificates it enrols.
 const CERTIFICATES: &str = "/usr/lib/python3/dist-packages/virt/firmware/certs";
@@ -154,7 +156,7 @@ fn read_at_its_start(
         firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![esp(&at.join("esp"))],
             ..described(at)
         },
@@ -227,6 +229,11 @@ fn verified_against<'a>(log: &'a Log, read: &[(u32, [u8; 32])], name: &str) -> V
 
 #[test]
 fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_before_predicts() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let mut fs = Initramfs::new();

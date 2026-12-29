@@ -10,11 +10,12 @@ use std::path::Path;
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, Moment, Step, booted_from, card, credential, described, workspace,
+    self, Machine, Machines, Moment, Step, booted_from, card, credential, described, workspace,
 };
 use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
@@ -29,8 +30,14 @@ use crate::acceptance::kept::{
 use crate::acceptance::login::a_machine_to_log_in_to;
 use crate::acceptance::vaulted::PASSPHRASE;
 
+/// The memory the kept machine is started with, at each start, in
+/// mebibytes: what the test declares it at.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
+    // Started twice, the first let go of before the second starts.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     // Q-128 on a booted machine, twice: the first boot creates the pool and
     // its datasets (Q-370), makes the host key -- Ed25519 alone -- hands it
     // to the keyring, which keeps it in the device vault on the
@@ -183,7 +190,7 @@ fn kept_started(at: &Path, name: &str, vault: &str, own: &str) -> (Machine, u16)
             &enrolled_firmware(&at.join("keys"), at),
             &workspace,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:01", Some(0x10), network)],
                 credentials: vec![
@@ -247,6 +254,8 @@ const VAULT_WRITES: [Moment<'static>; 3] = [
 /// same key and makes nothing again.
 #[test]
 fn a_machine_cut_off_as_its_vault_is_written_opens_it_as_last_written_at_its_next_start() {
+    // One machine, cut and started again by itself.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let seed = seed_of_the_run().unwrap_or_else(|why| panic!("{why}"));
     let moment = VAULT_WRITES[Draws::of(seed).below(VAULT_WRITES.len())];
     println!("seed {seed} draws the cut after {moment:?}; {SEED_VARIABLE}={seed} draws it again");
@@ -325,6 +334,13 @@ fn a_machine_cut_off_as_its_vault_is_written_opens_it_as_last_written_at_its_nex
 
 #[test]
 fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
+    // The machine to log in to, raised to what its build's record says the
+    // image needs: no more than an image whose UKI is half the ESP needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::login::MEMORY.max(image_at_most()),
+        machine::Display::OF_A_MACHINE,
+    ));
     // Without a pool, the agent killed -- as a crash ends it -- or restarted
     // by hand takes ssh.service with it (`Requires=`, `RestartMode=normal`),
     // a new connection is signed with the same key, and every claim holds.

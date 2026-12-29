@@ -17,7 +17,10 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::said::the_entry_started;
-use super::{A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, RAISE_RAN, THE_MINIMUM_S_CHECK};
+use super::{
+    A_DESKTOP_S_MEMORY, A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, MEMORY, RAISE_RAN,
+    THE_MINIMUM_S_CHECK,
+};
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
     build_from, built_answering, enrolled_firmware, installed_count, installed_with,
@@ -120,7 +123,7 @@ pub(super) fn started_held(
     let (vault, own) = machine_own(at, "saved");
     with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             identity: if hidden {
                 bench(at)
             } else {
@@ -143,7 +146,7 @@ pub(super) fn started_held(
             ..described(at)
         };
         if desktop {
-            started.memory = machine::mebibytes(3072);
+            started.memory = A_DESKTOP_S_MEMORY;
             started.processors = std::num::NonZeroU32::new(2).expect("two");
             started.sound = machine::Sound::Hda;
         }

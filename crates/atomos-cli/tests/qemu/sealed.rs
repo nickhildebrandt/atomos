@@ -20,11 +20,12 @@
 )]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use atomos_init::host_identity::{Cause, Record};
 use atomos_qemu::tpm_commands;
-use atomos_testkit::qemu::{Firmware, Said, workspace};
+use atomos_testkit::qemu::{self, Firmware, Machines, Said, workspace};
 
 use crate::acceptance::building::with_secure_boot_off;
 use crate::{
@@ -67,6 +68,8 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // before the TPM is asked, said, and the key never served. Last, the
     // power cut while a first start seals its key: the start after it
     // serves the key the ESP keeps, its record beside it, the mark gone.
+    // One machine at a time, each powered off before the next starts.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
@@ -716,6 +719,9 @@ fn the_key_served(key: Option<String>, name: &str) -> String {
     key.unwrap_or_else(|| panic!("{name} served no host key"))
 }
 
+/// The memory each machine of the test is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(1024);
+
 /// The machine built in `at` started as `name` from `firmware`, on `tpm`,
 /// its daemon told that the claims `failing` names fail there, and the port
 /// its SSH is forwarded to: each TPM in a directory of its own, the
@@ -739,7 +745,7 @@ fn started_on(
             firmware,
             &workspace,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 tpm: match tpm {

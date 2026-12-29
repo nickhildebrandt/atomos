@@ -31,9 +31,10 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::uki::{self, Payload, Section};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::a_boot_of_atomos_test;
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
     SIGNED_CONFIGURATION, around_with, built, enrolled_firmware, output, shipped, signed_as_built,
@@ -101,6 +102,11 @@ fn of_two_ukis_the_later_moment_built_by_the_earlier_release_is_the_one_systemd_
     // Technique: equivalence partition, the release and the moment ranked
     // against each other. Oracle: systemd-boot itself, by the command line
     // it handed the kernel.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -129,6 +135,11 @@ fn a_uki_named_later_whose_osrel_says_an_earlier_moment_is_not_the_one_systemd_b
     // ranks lower -- the copy's name the later, its `.osrel` the earlier
     // moment -- and the other starts. systemd-boot goes by the `.osrel`
     // before the name, so the ranking above is the moment's.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -161,6 +172,11 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_it_counts_its_boots() 
     // counts its boots or not (`boot_entry_compare`: the ID before the
     // count). Technique: equivalence partition, the counted one the later
     // name. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -188,6 +204,11 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
     // The partition beside the test above: the uncounted one the later
     // name, the image's own counting its boots -- the later name starts
     // again, so the count decides nothing between two names.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}+3.efi",
@@ -224,6 +245,11 @@ fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_s
     // version that runs was cut short, and `atomos-init` makes one of it
     // by whichever started. Technique: equivalence partition, both orders
     // of the directory. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     for (copy_first, first) in [(false, "uncounted"), (true, "counted")] {
         let started = started_of(&Pair {
             own: Written {
@@ -256,6 +282,11 @@ fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_liste
     // boundary, no tries left; the spent one listed first and the later
     // name, so that the directory and the name each rank it first, and the
     // tries alone rank it last. Oracle: systemd-boot itself.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let started = started_of(&Pair {
         own: Written {
             name: "atomos_{built}.efi",
@@ -308,6 +339,11 @@ fn renamed_later(newer: &'static str, signed: Signed) -> Pair<'static> {
 /// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation. Escape: ESC-21.
 #[test]
 fn a_machine_renamed_later_in_the_alphabet_starts_its_newer_version_on_trial() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // The update of a renamed machine, its UKIs as the build lays them out:
     // each image's own `os-release` says its machine's name, and its
     // system's `.osrel` says the one sort key, `atomos`, so that the
@@ -319,6 +355,11 @@ fn a_machine_renamed_later_in_the_alphabet_starts_its_newer_version_on_trial() {
 /// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation.
 #[test]
 fn a_machine_renamed_later_in_the_alphabet_falls_back_to_its_version_before() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // The same machine once the newer version used up its tries: the
     // version before starts, second after the newer. A sort key of the
     // machine's name would start it too, so this case holds the fall back,
@@ -334,6 +375,11 @@ fn a_machine_renamed_later_in_the_alphabet_falls_back_to_its_version_before() {
 /// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation. Escape: ESC-21.
 #[test]
 fn a_sort_key_of_the_machine_s_name_starts_a_machine_renamed_later_on_its_version_before() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // The breaker of the two above: the UKIs signed as they are written,
     // each `.osrel` saying its machine's name as `IMAGE_ID`, which
     // systemd-boot takes as the sort key before `ID` and compares before
@@ -376,6 +422,11 @@ fn first_update_after_one_sort_key(machine: &'static str) -> Pair<'static> {
 /// Verifies: REQ-BOOT-257, REQ-BOOT-258. Technique: scenario. Oracle: observation. Escape: ESC-21.
 #[test]
 fn a_machine_named_after_atomos_starts_its_first_version_sorted_by_one_key() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // `laptop` sorts after `atomos`: the newer version, sorted by
     // `atomos`, ranks before the running one, sorted by `laptop` -- as
     // the writer's `ranked_first` lets it through. Oracle: systemd-boot
@@ -387,6 +438,11 @@ fn a_machine_named_after_atomos_starts_its_first_version_sorted_by_one_key() {
 /// Verifies: REQ-BOOT-257, REQ-BOOT-258. Technique: scenario. Oracle: observation. Escape: ESC-21.
 #[test]
 fn a_machine_named_before_atomos_would_start_its_version_built_before_one_sort_key() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // `aardvark` sorts before `atomos`: the running version, sorted by
     // `aardvark`, ranks before the newer, though the newer has its tries
     // -- what the writer's `ranked_first` refuses before writing, the
@@ -409,6 +465,7 @@ fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
     // Oracle: the run passes only where the image that boots is its test
     // image -- the newer one's, the one systemd-boot starts -- whose daemon
     // answers its claims.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(&at, &configuration.display().to_string(), false, None);
