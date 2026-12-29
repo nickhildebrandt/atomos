@@ -28,7 +28,9 @@
 //!
 //! [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
 
+use super::Undescribable;
 use super::metadata::Reference;
+use super::tables::held;
 
 /// No extended attributes. The format's "absent" value, not an index.
 pub(super) const NO_XATTR: u32 = 0xFFFF_FFFF;
@@ -88,13 +90,37 @@ pub(super) enum Kind {
     Symlink(Symlink),
 }
 
+/// A directory listing's size as its inode stores it: the listing's bytes
+/// plus three, for a trailing entry that is not really there, so an empty
+/// directory has size three. Made only by [`ListingSize::of`], which proves
+/// it fits the extended inode's 32 bits; whether it also fits the basic
+/// inode's sixteen decides the form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ListingSize(u32);
+
+impl ListingSize {
+    /// The size of a listing of `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// [`Undescribable::Unheld`] where the bytes and the format's three are
+    /// more than 32 bits hold.
+    pub(super) fn of(bytes: usize) -> Result<Self, Undescribable> {
+        held(
+            bytes + 3,
+            "the bytes of a directory listing, with the three the format adds",
+        )
+        .map(Self)
+    }
+}
+
 /// A directory's placement in the directory table.
 #[derive(Debug)]
 pub(super) struct Directory {
     /// Where its listing begins.
     pub listing: Reference,
-    /// How many bytes the listing occupies.
-    pub size: u32,
+    /// How many bytes the listing occupies, as the inode stores it.
+    pub size: ListingSize,
     /// How many names refer to this directory: its own entry, its `.`, and one
     /// `..` for each subdirectory.
     pub links: u32,
@@ -156,15 +182,18 @@ pub(super) mod kind {
 /// Encode one inode.
 ///
 /// Returns the bytes as they go into the inode metadata stream.
-#[must_use]
-pub(super) fn encode(header: Header, kind: &Kind) -> Vec<u8> {
+///
+/// # Errors
+///
+/// [`Undescribable::Unheld`] for a link's target longer than its field.
+pub(super) fn encode(header: Header, kind: &Kind) -> Result<Vec<u8>, Undescribable> {
     let mut out = Vec::with_capacity(64);
     match kind {
         Kind::Directory(directory) => encode_directory(&mut out, header, directory),
         Kind::File(file) => encode_file(&mut out, header, file),
-        Kind::Symlink(symlink) => encode_symlink(&mut out, header, symlink),
+        Kind::Symlink(symlink) => encode_symlink(&mut out, header, symlink)?,
     }
-    out
+    Ok(out)
 }
 
 /// The sixteen bytes every inode starts with.
@@ -177,37 +206,37 @@ fn push_header(out: &mut Vec<u8>, header: Header, type_number: u16) {
     out.extend_from_slice(&header.number.to_le_bytes());
 }
 
-/// A listing the basic form's 16-bit size field can describe.
+/// The size a basic directory inode's 16-bit field stores, where the basic
+/// form can describe the directory at all.
 ///
-/// The format stores the size *plus three*, for a trailing entry that is not
-/// really there, so the usable ceiling is three below what the field holds.
-fn fits_basic_directory(directory: &Directory) -> bool {
+/// The format stores the size *plus three* ([`ListingSize`]), so the usable
+/// ceiling is three below what the field holds.
+fn basic_directory_size(directory: &Directory) -> Option<u16> {
     // Only the size is narrow. The block a listing starts in is a full 32
     // bits even in the basic form, so a large image does not force every
     // directory into the extended one.
-    directory.xattr == NO_XATTR && u16::try_from(directory.size + 3).is_ok()
+    let ListingSize(size) = directory.size;
+    u16::try_from(size)
+        .ok()
+        .filter(|_| directory.xattr == NO_XATTR)
 }
 
+/// A directory's inode, in the basic form where it fits.
 fn encode_directory(out: &mut Vec<u8>, header: Header, directory: &Directory) {
-    if fits_basic_directory(directory) {
+    if let Some(size) = basic_directory_size(directory) {
         push_header(out, header, kind::BASIC_DIRECTORY);
         out.extend_from_slice(&directory.listing.block.to_le_bytes());
         out.extend_from_slice(&directory.links.to_le_bytes());
-        // Plus three, as the format requires, for a trailing entry that does
-        // not exist. An empty directory therefore has size three, not zero.
-        out.extend_from_slice(
-            &u16::try_from(directory.size + 3)
-                .unwrap_or(u16::MAX)
-                .to_le_bytes(),
-        );
+        out.extend_from_slice(&size.to_le_bytes());
         out.extend_from_slice(&directory.listing.offset.to_le_bytes());
         out.extend_from_slice(&directory.parent.to_le_bytes());
         return;
     }
 
+    let ListingSize(size) = directory.size;
     push_header(out, header, kind::EXTENDED_DIRECTORY);
     out.extend_from_slice(&directory.links.to_le_bytes());
-    out.extend_from_slice(&(directory.size + 3).to_le_bytes());
+    out.extend_from_slice(&size.to_le_bytes());
     out.extend_from_slice(&directory.listing.block.to_le_bytes());
     out.extend_from_slice(&directory.parent.to_le_bytes());
     // No index: the lookup table that lets a reader jump into a large listing
@@ -219,25 +248,29 @@ fn encode_directory(out: &mut Vec<u8>, header: Header, directory: &Directory) {
     out.extend_from_slice(&directory.xattr.to_le_bytes());
 }
 
-/// A file the basic form's 32-bit fields can describe.
-fn fits_basic_file(file: &File) -> bool {
-    file.xattr == NO_XATTR
-        && file.links == 1
-        && u32::try_from(file.size).is_ok()
-        && u32::try_from(file.blocks_start).is_ok()
+/// Where a file's blocks start and how large it is, in the basic form's
+/// 32-bit fields, where the basic form can describe the file at all: no
+/// attributes, one name, and both numbers within 32 bits. A file the basic
+/// form cannot hold is written in the extended form, never narrowed into
+/// the basic one.
+fn basic_file_fields(file: &File) -> Option<(u32, u32)> {
+    if file.xattr != NO_XATTR || file.links != 1 {
+        return None;
+    }
+    Some((
+        u32::try_from(file.blocks_start).ok()?,
+        u32::try_from(file.size).ok()?,
+    ))
 }
 
+/// A file's inode, in the basic form where it fits.
 fn encode_file(out: &mut Vec<u8>, header: Header, file: &File) {
-    if fits_basic_file(file) {
+    if let Some((blocks_start, size)) = basic_file_fields(file) {
         push_header(out, header, kind::BASIC_FILE);
-        out.extend_from_slice(
-            &u32::try_from(file.blocks_start)
-                .unwrap_or(u32::MAX)
-                .to_le_bytes(),
-        );
+        out.extend_from_slice(&blocks_start.to_le_bytes());
         out.extend_from_slice(&file.fragment.to_le_bytes());
         out.extend_from_slice(&file.fragment_offset.to_le_bytes());
-        out.extend_from_slice(&u32::try_from(file.size).unwrap_or(u32::MAX).to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
     } else {
         push_header(out, header, kind::EXTENDED_FILE);
         out.extend_from_slice(&file.blocks_start.to_le_bytes());
@@ -255,7 +288,18 @@ fn encode_file(out: &mut Vec<u8>, header: Header, file: &File) {
     }
 }
 
-fn encode_symlink(out: &mut Vec<u8>, header: Header, symlink: &Symlink) {
+/// How long a link's target is, as its inode's 32-bit field stores it.
+fn target_size(bytes: usize) -> Result<u32, Undescribable> {
+    held(bytes, "the bytes of a link's target")
+}
+
+/// A symbolic link's inode, extended where it carries attributes.
+fn encode_symlink(
+    out: &mut Vec<u8>,
+    header: Header,
+    symlink: &Symlink,
+) -> Result<(), Undescribable> {
+    let size = target_size(symlink.target.len())?;
     let extended = symlink.xattr != NO_XATTR;
     push_header(
         out,
@@ -267,11 +311,7 @@ fn encode_symlink(out: &mut Vec<u8>, header: Header, symlink: &Symlink) {
         },
     );
     out.extend_from_slice(&symlink.links.to_le_bytes());
-    out.extend_from_slice(
-        &u32::try_from(symlink.target.len())
-            .unwrap_or(u32::MAX)
-            .to_le_bytes(),
-    );
+    out.extend_from_slice(&size.to_le_bytes());
     out.extend_from_slice(&symlink.target);
     if extended {
         // The one place the format puts a field *after* a variable-length
@@ -279,6 +319,7 @@ fn encode_symlink(out: &mut Vec<u8>, header: Header, symlink: &Symlink) {
         // four bytes of index.
         out.extend_from_slice(&symlink.xattr.to_le_bytes());
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -286,8 +327,26 @@ mod tests {
     //! Checked against the format description: which type number, which field
     //! at which offset, and which form is chosen for which values.
 
-    use super::{Directory, File, Header, Kind, NO_FRAGMENT, NO_XATTR, Symlink, encode, kind};
+    use super::{
+        Directory, File, Header, Kind, ListingSize, NO_FRAGMENT, NO_XATTR, Symlink, encode, kind,
+        target_size,
+    };
+    use crate::squashfs::Undescribable;
     use crate::squashfs::metadata::Reference;
+
+    /// A directory of a listing of `bytes`, without attributes.
+    fn directory_of(bytes: usize) -> Directory {
+        Directory {
+            listing: Reference {
+                block: 0,
+                offset: 0,
+            },
+            size: ListingSize::of(bytes).unwrap(),
+            links: 2,
+            parent: 1,
+            xattr: NO_XATTR,
+        }
+    }
 
     fn header() -> Header {
         Header {
@@ -320,7 +379,8 @@ mod tests {
                 links: 1,
                 xattr: NO_XATTR,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(u16_at(&encoded, 2), 0o755, "permissions");
         assert_eq!(u16_at(&encoded, 4), 0, "the uid index, not a uid");
         assert_eq!(u16_at(&encoded, 6), 1, "the gid index");
@@ -337,12 +397,13 @@ mod tests {
                     block: 0x1234,
                     offset: 0x56,
                 },
-                size: 100,
+                size: ListingSize::of(100).unwrap(),
                 links: 2,
                 parent: 1,
                 xattr: NO_XATTR,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::BASIC_DIRECTORY);
         assert_eq!(u32_at(&encoded, 16), 0x1234, "where the listing starts");
         assert_eq!(u32_at(&encoded, 20), 2, "the link count");
@@ -356,32 +417,40 @@ mod tests {
         assert_eq!(encoded.len(), 32);
     }
 
+    /// Requirement: a listing whose size and the format's three fit sixteen
+    /// bits takes the basic form, storing it whole, and a larger one the
+    /// extended form's 32 bits, never narrowed. Technique: boundary. Oracle:
+    /// specification (`squashfs_dir_inode.file_size` is 16 bits,
+    /// `squashfs_ldir_inode.file_size` 32).
     #[test]
     fn a_listing_too_large_for_the_narrow_field_uses_the_extended_form() {
         // 65532 plus the format's three is exactly what the field holds; one
         // more is not, and choosing wrong writes a size that wraps to nearly
         // nothing -- a directory the reader then stops walking after a few
         // entries.
-        for (size, expected) in [
-            (65_531u32, kind::BASIC_DIRECTORY),
-            (65_532, kind::BASIC_DIRECTORY),
-            (65_533, kind::EXTENDED_DIRECTORY),
-        ] {
-            let encoded = encode(
-                header(),
-                &Kind::Directory(Directory {
-                    listing: Reference {
-                        block: 0,
-                        offset: 0,
-                    },
-                    size,
-                    links: 2,
-                    parent: 1,
-                    xattr: NO_XATTR,
-                }),
-            );
-            assert_eq!(type_of(&encoded), expected, "for a listing of {size}");
-        }
+        let basic = encode(header(), &Kind::Directory(directory_of(65_532))).unwrap();
+        assert_eq!(type_of(&basic), kind::BASIC_DIRECTORY);
+        assert_eq!(u16_at(&basic, 24), u16::MAX, "the size, whole");
+
+        let extended = encode(header(), &Kind::Directory(directory_of(65_533))).unwrap();
+        assert_eq!(type_of(&extended), kind::EXTENDED_DIRECTORY);
+        assert_eq!(u32_at(&extended, 20), 65_536, "the size, whole");
+    }
+
+    /// Requirement: a listing's size and the format's three are held to the
+    /// extended inode's 32 bits, or the image is refused. Technique:
+    /// boundary. Oracle: specification (`squashfs_ldir_inode.file_size`).
+    #[test]
+    fn a_listings_size_is_held_to_thirty_two_bits_with_the_formats_three() {
+        let widest = u32::MAX as usize;
+        assert_eq!(ListingSize::of(widest - 3), Ok(ListingSize(u32::MAX)));
+        assert_eq!(
+            ListingSize::of(widest - 2),
+            Err(Undescribable::Unheld {
+                what: "the bytes of a directory listing, with the three the format adds",
+                count: widest + 1,
+            })
+        );
     }
 
     #[test]
@@ -395,12 +464,13 @@ mod tests {
                     block: 0,
                     offset: 0,
                 },
-                size: 10,
+                size: ListingSize::of(10).unwrap(),
                 links: 2,
                 parent: 1,
                 xattr: 3,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::EXTENDED_DIRECTORY);
         assert_eq!(u32_at(&encoded, 36), 3, "the attribute index");
     }
@@ -418,7 +488,8 @@ mod tests {
                 links: 1,
                 xattr: NO_XATTR,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::BASIC_FILE);
         assert_eq!(u32_at(&encoded, 16), 96);
         assert_eq!(u32_at(&encoded, 20), NO_FRAGMENT);
@@ -432,6 +503,64 @@ mod tests {
             (1000, 2000, 3000)
         );
         assert_eq!(encoded.len(), 44);
+    }
+
+    /// Requirement: a file whose start and size each fit 32 bits, with one
+    /// name and no attributes, takes the basic form, storing both whole; one
+    /// past either takes the extended form's 64 bits, never narrowed.
+    /// Technique: boundary. Oracle: specification (`squashfs_reg_inode`'s
+    /// `start_block` and `file_size` are 32 bits, `squashfs_lreg_inode`'s
+    /// 64).
+    #[test]
+    fn a_file_at_the_edge_of_the_narrow_fields_is_stored_whole_in_either_form() {
+        let widest = u64::from(u32::MAX);
+        let basic = encode(
+            header(),
+            &Kind::File(File {
+                blocks_start: widest,
+                size: widest,
+                ..plain_file()
+            }),
+        )
+        .unwrap();
+        assert_eq!(type_of(&basic), kind::BASIC_FILE);
+        assert_eq!(u32_at(&basic, 16), u32::MAX, "the start, whole");
+        assert_eq!(u32_at(&basic, 28), u32::MAX, "the size, whole");
+
+        for (blocks_start, size) in [(widest + 1, widest), (widest, widest + 1)] {
+            let extended = encode(
+                header(),
+                &Kind::File(File {
+                    blocks_start,
+                    size,
+                    ..plain_file()
+                }),
+            )
+            .unwrap();
+            assert_eq!(type_of(&extended), kind::EXTENDED_FILE);
+            assert_eq!(u64_at(&extended, 16), blocks_start, "the start, whole");
+            assert_eq!(u64_at(&extended, 24), size, "the size, whole");
+        }
+    }
+
+    fn u64_at(bytes: &[u8], at: usize) -> u64 {
+        u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+    }
+
+    /// Requirement: a link's target length is held to its inode's 32 bits,
+    /// or the image is refused. Technique: boundary. Oracle: specification
+    /// (`squashfs_symlink_inode.symlink_size` is 32 bits).
+    #[test]
+    fn a_targets_length_is_held_to_thirty_two_bits() {
+        let widest = u32::MAX as usize;
+        assert_eq!(target_size(widest), Ok(u32::MAX));
+        assert_eq!(
+            target_size(widest + 1),
+            Err(Undescribable::Unheld {
+                what: "the bytes of a link's target",
+                count: widest + 1,
+            })
+        );
     }
 
     #[test]
@@ -458,7 +587,7 @@ mod tests {
                 "size {} start {} links {} xattr {}",
                 file.size, file.blocks_start, file.links, file.xattr
             );
-            let encoded = encode(header(), &Kind::File(file));
+            let encoded = encode(header(), &Kind::File(file)).unwrap();
             assert_eq!(type_of(&encoded), kind::EXTENDED_FILE, "for {reason}");
         }
     }
@@ -485,7 +614,8 @@ mod tests {
                 links: 3,
                 ..plain_file()
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::EXTENDED_FILE);
         // After the three 64-bit fields, not where the basic form would have
         // put it: start, size and sparse come first.
@@ -501,7 +631,8 @@ mod tests {
                 links: 1,
                 xattr: NO_XATTR,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::BASIC_SYMLINK);
         assert_eq!(u32_at(&encoded, 16), 1, "the link count");
         assert_eq!(u32_at(&encoded, 20), 12, "the target length");
@@ -520,7 +651,8 @@ mod tests {
                 links: 1,
                 xattr: 5,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(type_of(&encoded), kind::EXTENDED_SYMLINK);
         assert_eq!(&encoded[24..28], b"/etc");
         assert_eq!(u32_at(&encoded, 28), 5);

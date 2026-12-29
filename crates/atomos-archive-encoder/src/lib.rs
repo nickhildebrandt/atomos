@@ -156,6 +156,30 @@ impl<W: Write> Write for Encoder<W> {
     }
 }
 
+/// What `bytes` are as one Zstandard frame at `level`, the frame naming its
+/// size: what a block format that compresses each block by itself stores
+/// -- squashfs's data and metadata blocks, and the runs of a pack the
+/// release publishes (decision 0306). Naming the size shrinks the window
+/// the frame declares to fit the block, which the kernel's squashfs
+/// decompressor, working from a workspace sized for one block, needs
+/// (measurement 0003).
+///
+/// # Errors
+///
+/// What libzstd says where it cannot take the memory.
+pub fn zstd_frame(level: i32, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
+    zstd::bulk::compress(bytes, level)
+}
+
+/// The version of libzstd that writes [`zstd_frame`]'s frames and
+/// [`Encoding::Zstd`]'s streams, as it says it: two encoders of the same
+/// version and level write the same bytes, so a writer of compressed blocks
+/// names it beside its level (a pack's header, the cache's key).
+#[must_use]
+pub fn zstd_version() -> &'static str {
+    zstd::zstd_safe::version_string()
+}
+
 /// `level`, where `levels` holds it; refused as `method`'s otherwise.
 fn within(
     level: u32,
@@ -266,6 +290,45 @@ mod tests {
             (&zstd[..4], back.as_slice()),
             (&[0x28, 0xb5, 0x2f, 0xfd][..], bytes.as_slice())
         );
+    }
+
+    /// Requirement: a block is one Zstandard frame of a single segment
+    /// that names its size -- its window no larger than its content, the
+    /// form a pack's reader and a kernel's squashfs take -- the same bytes
+    /// each time, at every level in turn, and its library's version is
+    /// said. Technique: equivalence partitioning of the size field's widths
+    /// (a 64 KiB block, two bytes less 256; 200,000 bytes, four), and round
+    /// trip. Oracle: RFC 8878 section 3.1.1.1 and libzstd's decoder.
+    #[test]
+    fn a_zstandard_frame_is_one_segment_naming_its_size_at_every_level_in_turn() {
+        use super::{zstd_frame, zstd_version};
+        let bytes: Vec<u8> = (0..200_000_u32)
+            .map(|at| u8::try_from(at % 251).expect("below 251"))
+            .collect();
+        for level in [15, 19, 3, 15, 1] {
+            for (length, flag, named) in [
+                (65_536, 1, (65_536_u32 - 256).to_le_bytes()[..2].to_vec()),
+                (200_000, 2, 200_000_u32.to_le_bytes().to_vec()),
+            ] {
+                let frame = zstd_frame(level, &bytes[..length]).expect("a frame");
+                assert_eq!(&frame[..4], &[0x28, 0xb5, 0x2f, 0xfd]);
+                // The descriptor: the size's field's width, the single
+                // segment, no dictionary; then the size.
+                assert_eq!(
+                    (frame[4] >> 6, frame[4] & 0x23),
+                    (flag, 0x20),
+                    "{level} {length}"
+                );
+                assert_eq!(&frame[5..5 + named.len()], named.as_slice());
+                assert_eq!(zstd_frame(level, &bytes[..length]).expect("again"), frame);
+                assert_eq!(
+                    zstd::bulk::decompress(&frame, length).expect("decompressed"),
+                    &bytes[..length]
+                );
+            }
+        }
+        assert_eq!(zstd_version(), zstd::zstd_safe::version_string());
+        assert!(zstd_version().starts_with("1."), "{}", zstd_version());
     }
 
     #[test]
