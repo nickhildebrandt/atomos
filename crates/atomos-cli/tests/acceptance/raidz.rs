@@ -123,8 +123,9 @@ fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::pa
          while a member was waited for, nothing is written, and the next start creates it"
     ));
     let killed = stopped.lines().any(|line| {
-        line.contains(&format!("atomos-pool-create-{POOL}.service: Killing process "))
-            && line.contains(" (atomos-pools) with signal SIGKILL")
+        line.contains(&format!(
+            "atomos-pool-create-{POOL}.service: Killing process "
+        )) && line.contains(" (atomos-pools) with signal SIGKILL")
     });
     assert!(
         said != killed,

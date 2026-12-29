@@ -393,8 +393,8 @@ pub(crate) fn as_written(
     };
     let written = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read the vault at {}", path.display()))?;
-    let vault =
-        Vault::open(&written, &passphrase).with_context(|| format!("opening {}", path.display()))?;
+    let vault = Vault::open(&written, &passphrase)
+        .with_context(|| format!("opening {}", path.display()))?;
     Ok((written, passphrase, vault))
 }
 
