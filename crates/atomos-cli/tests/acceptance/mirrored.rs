@@ -39,6 +39,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_catalogue::status::Verdict;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, Said, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
@@ -573,37 +574,100 @@ fn watched_full_and_again(start: &Start, filled: &str, cursor: &str) {
 /// the record (measurement 0203) -- `zpool list`'s share of its blocks
 /// written, and the share of what its datasets may fill, which the room
 /// watch reads (M19.49) and which a full pool reaches nine tenths of where
-/// the former does not.
+/// the former does not -- and what the catalogue's check of a pool's room,
+/// which `atomos status` is to call, judges of the root dataset's room as
+/// root reads it, before, full and emptied; the room watch failing on the
+/// pool full, saying how full, and passing once it is emptied
+/// (REQ-OBSERVE-389, REQ-STORAGE-207).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn filled_by_hand(start: &Start) {
+    let room = format!("zfs get -Hp -o name,property,value used,available {POOL}");
+    // The room watch started now, by hand, as `when`: whether it failed,
+    // and what it said, each on a line of its own.
+    let watch = |when: &str| {
+        format!(
+            "cursor=$(journalctl --show-cursor -n 0 -q | sed -n 's/^-- cursor: //p'); \
+             if systemctl start --job-mode=ignore-requirements atomos-pool-room-{POOL}.service; \
+             then echo '{when} WATCH PASSED'; else echo '{when} WATCH FAILED'; fi; \
+             journalctl --sync; journalctl --after-cursor=\"$cursor\" \
+             -u atomos-pool-room-{POOL}.service -o cat --no-pager -q | sed 's/^/{when} WATCH SAID /'"
+        )
+    };
     let measured = start.read(
-        "the pool filled by hand: zpool list's capacity, and its root dataset's room",
+        "the pool's room, filled by hand: zpool list's capacity, its root dataset's room and \
+         the room watch; and emptied",
         &format!(
-            "f=/srv/.atomos-measured; dd if=/dev/urandom of=$f bs=1M 2>/dev/null; sync; \
+            "{room} | sed 's/^/BEFORE /'; \
+             f=/srv/.atomos-measured; dd if=/dev/urandom of=$f bs=1M 2>/dev/null; sync; \
              zpool list -Hp -o size,allocated,free,capacity {POOL}; \
              zfs get -Hp -o name,property,value used,available,reservation,refreservation \
-             {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring; rm -f $f; sync"
+             {POOL} {POOL}/atomos-journal {POOL}/atomos-keyring | sed 's/^/FULL /'; {}; \
+             rm -f $f; sync; zpool wait -t free {POOL}; {room} | sed 's/^/AFTER /'; {}",
+            watch("FULL"),
+            watch("AFTER")
         ),
     );
-    let room = |property: &str| -> u64 {
+    // The root dataset's `used` and `available` on the lines `prefix`
+    // begins: `BEFORE `, `FULL ` or `AFTER `.
+    let room = |prefix: &str| -> (u64, u64) {
+        let property = |property: &str| -> u64 {
+            measured
+                .lines()
+                .filter_map(|line| line.strip_prefix(prefix))
+                .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+                    [POOL, named, value] if named == property => value.parse().ok(),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("zfs said no {property} of {POOL}:\n{measured}"))
+        };
+        (property("used"), property("available"))
+    };
+    // How full the watch started as `when` said the pool was, in per cent:
+    // its line, as the journal writes it with its message's name first,
+    // `[pool-full] the pool data is 100 % full`.
+    let said_full = |when: &str| -> u64 {
+        let prefix = format!("{when} WATCH SAID [");
+        let full = format!("] the pool {POOL} is ");
         measured
             .lines()
-            .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-                [POOL, named, value] if named == property => value.parse().ok(),
-                _ => None,
+            .find_map(|line| {
+                line.strip_prefix(&prefix)?
+                    .split_once(&full)?
+                    .1
+                    .strip_suffix(" % full")?
+                    .parse()
+                    .ok()
             })
-            .unwrap_or_else(|| panic!("zfs said no {property} of {POOL}:\n{measured}"))
+            .unwrap_or_else(|| panic!("the watch {when} said not how full:\n{measured}"))
     };
     for line in measured.lines() {
         println!("{MEASURED} {line}");
     }
-    let (used, available) = (room("used"), room("available"));
+    let judged = |prefix: &str| {
+        atomos_catalogue::runtime::evaluate::pool_room(POOL, Some(room(prefix))).verdict
+    };
+    for (when, prefix, verdict) in [
+        ("before it was filled", "BEFORE ", Verdict::Fine),
+        ("full", "FULL ", Verdict::Fault),
+        ("emptied", "AFTER ", Verdict::Fine),
+    ] {
+        assert_eq!(
+            judged(prefix),
+            verdict,
+            "the pool {when}, its room {:?}:\n{measured}",
+            room(prefix)
+        );
+    }
     assert!(
-        used * 100 / (used + available) >= 90,
-        "the pool full is not nine tenths full of the room its datasets may fill:\n{measured}"
+        measured.lines().any(|line| line == "FULL WATCH FAILED") && said_full("FULL") >= 90,
+        "the room watch did not fail on the pool full, saying it nine tenths full:\n{measured}"
+    );
+    assert!(
+        measured.lines().any(|line| line == "AFTER WATCH PASSED") && said_full("AFTER") < 90,
+        "the room watch did not pass on the pool emptied:\n{measured}"
     );
 }
 

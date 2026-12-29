@@ -2018,10 +2018,11 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
 mod tests {
     use atomos_journal::room::TESTED_JOURNALS;
 
-    /// Verifies: REQ-ZFS-11. Technique: equivalence partitioning of the
-    /// catalogue's rows of a pool. Oracle: specification -- Q-296's nine
-    /// tenths, of the room the root dataset says (measurement 0203): the
-    /// fault of the row `pool-room-used`, in whole per cent.
+    /// Verifies: REQ-ZFS-11, REQ-OBSERVE-390. Technique: example of the
+    /// catalogue's row of a pool's room. Oracle: specification -- Q-296's
+    /// nine tenths, of the room the root dataset says (measurement 0203):
+    /// the fault of the row `pool-room-used`, in whole per cent, and the
+    /// row naming this crate as its reader.
     #[test]
     fn the_room_watch_s_bound_is_the_fault_of_its_own_row() {
         let rows = |name| atomos_catalogue::runtime::rows::row(name).expect("a row");
@@ -2032,6 +2033,86 @@ mod tests {
             rows("pool-room-used"),
             &atomos_catalogue::runtime::rows::POOL_ROOM_USED
         );
+        // The row names this crate as its reader, which the catalogue's
+        // page of the table says (REQ-OBSERVE-390).
+        assert!(
+            rows("pool-room-used")
+                .readers
+                .iter()
+                .any(|reader| reader.name == env!("CARGO_PKG_NAME"))
+        );
+    }
+
+    /// Whether the room watch fails on a root dataset of `used` and
+    /// `available` in a pool that keeps `headroom` free, and what
+    /// `atomos status`'s check of a pool's room judges of the same room
+    /// beside that headroom.
+    fn watched_and_judged(
+        used: u64,
+        available: u64,
+        headroom: u64,
+    ) -> (bool, atomos_catalogue::status::Verdict) {
+        let room = atomos_zfs_model::state::Room { used, available };
+        let watched = atomos_pools_model::acts::upkeep::watched(
+            "data",
+            (room, headroom),
+            super::full().unsigned_abs(),
+        );
+        let beside = room.beside(headroom);
+        let judged = atomos_catalogue::runtime::evaluate::pool_room(
+            "data",
+            Some((beside.used, beside.available)),
+        );
+        (watched.failed(), judged.verdict)
+    }
+
+    /// Verifies: REQ-ZFS-11, REQ-OBSERVE-389. Technique: boundary value
+    /// analysis. Oracle: specification -- a pool of no room fails the
+    /// watch and is unknown to the check; nine tenths fails it and is a
+    /// fault, a byte below does not and is a warning.
+    #[test]
+    fn the_room_watch_and_the_status_agree_at_a_room_of_nought_and_at_the_bound() {
+        use atomos_catalogue::status::Verdict::{Fault, Unknown, Warning};
+        assert_eq!(watched_and_judged(0, 0, 0), (true, Unknown));
+        assert_eq!(watched_and_judged(900, 100, 0), (true, Fault));
+        assert_eq!(watched_and_judged(899, 101, 0), (false, Warning));
+        // A headroom the pool keeps is no room its datasets filled.
+        assert_eq!(watched_and_judged(1_000, 100, 100), (true, Fault));
+        assert_eq!(watched_and_judged(1_000, 101, 101), (false, Warning));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-ZFS-11, REQ-OBSERVE-389. Technique: property.
+        /// Oracle: specification -- one row of a pool's room, whose fault
+        /// the watch says and the status judges by: for any room up to
+        /// `i64::MAX` bytes -- 8 EiB, past which the check says unknown of
+        /// a room the watch still counts -- and any headroom up to what is
+        /// used, the watch fails exactly where `atomos status`'s check,
+        /// given the room beside the headroom, says a fault or reads no
+        /// room.
+        #[test]
+        fn the_room_watch_fails_exactly_where_the_status_says_a_pool_full(
+            room in 0..=i64::MAX.unsigned_abs(),
+            share in 0..=1_000_u64,
+            kept in 0..=1_000_u64,
+        ) {
+            use atomos_catalogue::status::Verdict;
+            let used = u64::try_from(u128::from(room) * u128::from(share) / 1_000)
+                .expect("a part of the room");
+            let headroom = u64::try_from(u128::from(used) * u128::from(kept) / 1_000)
+                .expect("a part of what is used");
+            let (failed, judged) = watched_and_judged(used, room - used, headroom);
+            proptest::prop_assert_eq!(
+                failed,
+                matches!(judged, Verdict::Fault | Verdict::Unknown),
+                "{} of {}: {:?}",
+                used,
+                room,
+                judged
+            );
+        }
     }
 
     /// Verifies: REQ-STORAGE-122. Technique: partition. Oracle: specification.
