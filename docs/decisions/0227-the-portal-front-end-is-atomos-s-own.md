@@ -190,7 +190,8 @@ must hold both, and its breakers must show it.
   whole.
 - It derives `org.freedesktop.appearance` as GNOME's back end derives it:
   `color-scheme`, `accent-color` from libadwaita's colours, `contrast`,
-  `reduced-motion` and `button-placement`.
+  `reduced-motion` and `button-placement`. *Amended 2026-12-26 (below):
+  `button-layout` and `button-placement` are the desktop's.*
 - When dconf says on the bus that it wrote (`ca.desrt.dconf.Writer.Notify`),
   the portal reads the settings again and sends `SettingChanged` once for
   each value that differs. It heeds the notice only from the holder of
@@ -584,3 +585,59 @@ Tests: a caller whose unit is app X posting as app Y, refused; the host
 posting as the app it names; a `LauncherEntry` update for another app,
 ignored; the same process named as another user's, refused by `app_of`
 (since 2026-12-29 by admission's bound).
+
+## Amended 2026-12-26: the window's controls are the desktop's
+
+*Block closebutton, roadmap M22.317, carrying the owner's "the close
+button always top right; of the look only the background picture can be
+set" (D-20261223-0742), whose word is literal: the close button stays at
+the top right in a language written right to left too.* The portal no
+longer forwards the person's `org.gnome.desktop.wm.preferences`
+`button-layout`. It serves every app that reads it the desktop's layout in
+place of what the person, a site or a vendor's default for a desktop set:
+the close button alone at the window's top right (`settings::controls`).
+GTK lays a header bar's start at its left in a language written left to
+right and at its right in one written right to left, so the layout is
+`:close` in the one and `close:` in the other; the session's direction is
+its language's as GTK 4 reads it (`LC_ALL`, `LC_CTYPE`, `LANG`; the
+languages Pango 1.56 writes in the Arabic, Hebrew, Thaana, Syriac and N'Ko
+scripts). `org.freedesktop.appearance` `button-placement` is derived from
+the same controls. Both are served whether or not the image's compiled
+schemas have the key, so that no image's content moves the button either.
+Since they never change, no `SettingChanged` ever names them: a write of
+the person's `button-layout` is said to no app.
+
+Why the key is served rather than left out: GTK takes its own default
+where the portal serves no value, and GTK's default
+(`menu:minimize,maximize,close`) shows minimise and maximise beside the
+close button, as any GTK window shows it where nothing serves the key.
+Serving the desktop's layout keeps the rule for every atomos app on GTK until atomos's
+own UI library lays the controls out itself.
+
+The one program that departs, named: Chromium, the images' browser as
+Debian builds it (156.0.8078.159). It draws its own frame and orders its
+caption buttons by GTK's `gtk-decoration-layout`
+(`ui/gtk/settings_provider_gtk.cc`); it loads GTK 4 only where
+`XDG_CURRENT_DESKTOP` names GNOME (`ui/gtk/gtk_compat.cc`), which no
+atomos session does, so it runs on GTK 3. GTK 3.24 asks the Settings
+portal only inside a sandbox or with `GTK_USE_PORTAL=1`, and otherwise
+reads GSettings itself (`gdk/gdk.c` `gdk_should_use_portal`). So
+Chromium's buttons follow the person's own `button-layout`, and, as
+Chromium mirrors its frame in a language written right to left, its close
+button stands at the top left there. No lock in dconf is built for it:
+dconf leaves atomos (D-20261226-2224-2). Its carrier is 03-chromiumbuild,
+the images' own build of Chromium with `use_gtk=false`, which reads no
+GSettings; its acceptance holds the close button at the top right and no
+other, whatever a GSettings key says. Until it lands, no text says the
+rule holds for every window.
+
+Tests: the settings' unit tests (a schema whose default and whose default
+for the desktop named lead with the close button; no schema at all; each
+direction; Arabic, Hebrew and the languages Pango's table names, and the
+precedence of the locale variables), the portal's tests on atomos's broker
+(the vendor's default for the desktop named; a person's write of another
+layout, told by dconf by its key's path, said to no app and read back as
+the desktop's; an Arabic and a Hebrew session told `close:`), and the
+desktop test kit's window test, in which GTK draws a header bar in German,
+Arabic and Hebrew with the layout the portal tells each: the close button
+right of every other part, the header bar's start and end swapping sides.

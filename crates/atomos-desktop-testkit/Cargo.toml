@@ -131,6 +131,10 @@ atomos-namespace = { workspace = true }
 # The size of a recorded picture read from its PNG's header by the one
 # reader of a PNG's framing (decision 0251), no decoder run on it.
 atomos-png = { workspace = true }
+# The window's controls the portal tells every app of a session, which a
+# test holds drawn at the window's top right in a language written either
+# way (D-20261223-0742).
+atomos-portal-interface = { workspace = true }
 # The memfd the test world's own test's client makes its pools' file of,
 # as a client does: the world takes only shared memory (tests/world.rs).
 atomos-syscall = { workspace = true }
