@@ -37,7 +37,10 @@
 //! 5. the signature is base64url without padding (RFC 4648, section 5) of
 //!    96 bytes, the integers `r` and `s` of 48 bytes each, big-endian, as
 //!    autograph writes them, and ECDSA over SHA-384 of [`PREFIX`] and the
-//!    message verifies with that key.
+//!    message verifies with that key -- by [`Certificate::verifies`], the
+//!    one verification of a signature someone else made, held to the
+//!    floor of the policy's [`Purpose::ForeignSignatures`], whose refusal
+//!    is said by name ([`Unverified::Unverifiable`]), never judged.
 //!
 //! Where they part from Firefox's: the signer's name is matched more
 //! strictly (3.); and the chain is not held to the revocations Firefox
@@ -48,6 +51,8 @@
 //! moment a changeset is of -- is the reader's, `atomos-feeds`'s; this
 //! module verifies bytes. The scheme is Mozilla's, dictated to every
 //! client of its documents: the standing exception EX-5 ([`crate::policy`]).
+//!
+//! [`Purpose::ForeignSignatures`]: crate::policy::Purpose::ForeignSignatures
 
 use std::fmt;
 
@@ -55,9 +60,9 @@ use atomos_openssl::error::ErrorStack;
 use atomos_openssl::nid::Nid;
 
 use crate::Refused;
-use crate::certificate::{self, Certificate};
+use crate::certificate::{self, Algorithm, Certificate, Unverifiable};
+use crate::digest::Sha2;
 use crate::key::Kind;
-use crate::public_key;
 
 /// What every content signature is taken over before its message: a domain
 /// of its own, so that no signature over other bytes is one of a document
@@ -161,6 +166,11 @@ pub enum Unverified {
     /// key: the message or the signature changed.
     #[error("the signature does not verify over the message with the signer's key")]
     Signature,
+    /// The one verification of a signature someone else made did not
+    /// judge it: the key beneath the policy's floor, or refused by
+    /// OpenSSL.
+    #[error("the signature is not judged by the floor of signatures someone else made")]
+    Unverifiable(#[source] Unverifiable),
 }
 
 /// The DNS names a certificate holds, as a refusal says them.
@@ -234,15 +244,14 @@ pub fn verify(
         .ok_or_else(|| Unverified::Encoding {
             length: signature.chars().count(),
         })?;
-    let (r, s) = raw.split_at(LENGTH / 2);
-    // Zero for r or s is no signature at all (SEC 1, 4.1.3): it verifies
-    // nothing, as a signature that does not hold.
-    let encoded = public_key::ecdsa_signature(r, s).map_err(|_| Unverified::Signature)?;
+    // The integers as autograph writes them are what the one verification
+    // of a signature someone else made reads; zero for r or s is no
+    // signature at all (SEC 1, 4.1.3), one that does not hold.
     let prefixed = [PREFIX, message].concat();
-    if key.verify(&prefixed, &encoded) {
-        Ok(())
-    } else {
-        Err(Unverified::Signature)
+    match leaf.verifies(Algorithm::Ecdsa(Sha2::Sha384), &prefixed, &raw) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Unverified::Signature),
+        Err(refused) => Err(Unverified::Unverifiable(refused)),
     }
 }
 
@@ -260,7 +269,10 @@ fn signs_code(certificate: &Certificate) -> Result<Option<bool>, ErrorStack> {
 #[cfg(test)]
 mod tests {
     use super::{LENGTH, Names, PREFIX, Root, Unverified, signs_code, verify};
-    use crate::certificate::{Certificate, Issuer, Request, Role, Serial, issue};
+    use crate::certificate::{
+        Algorithm, Certificate, Issuer, Request, Role, Serial, Unverifiable, issue,
+    };
+    use crate::digest::Sha2;
     use crate::key::{Kind, PrivateKey};
     use crate::public_key;
 
@@ -978,6 +990,10 @@ mod tests {
             Unverified::Signature.to_string(),
             "the signature does not verify over the message with the signer's key"
         );
+        assert_eq!(
+            Unverified::Unverifiable(Unverifiable::Curve).to_string(),
+            "the signature is not judged by the floor of signatures someone else made"
+        );
         let untrusted = verify(
             &message,
             &signature,
@@ -998,5 +1014,48 @@ mod tests {
             "the chain served beside the signature is not read as certificates in PEM: it holds \
              none"
         );
+    }
+
+    /// Verifies: REQ-SIGN-222. Technique: fault injection of a signer's
+    /// key beneath the floor of signatures someone else made -- ECDSA on
+    /// secp256k1, no curve of NIST's -- in a chain that holds otherwise.
+    /// Oracle: the policy's floor (`Purpose::ForeignSignatures`) -- the
+    /// content signature is refused by its key, as every key but P-384's
+    /// is, and the one verification of a signature someone else made
+    /// refuses the same certificate by its curve, never judging it.
+    #[test]
+    fn a_signer_s_key_beneath_the_floor_is_refused_by_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let run = |arguments: &[&str]| crate::key::tests::openssl(directory.path(), arguments);
+        run(&[
+            "genpkey",
+            "-algorithm",
+            "EC",
+            "-pkeyopt",
+            "ec_paramgen_curve:secp256k1",
+            "-out",
+            "beneath.key",
+        ]);
+        run(&[
+            "pkey",
+            "-in",
+            "beneath.key",
+            "-pubout",
+            "-out",
+            "beneath.pub",
+        ]);
+        let beneath = std::fs::read_to_string(directory.path().join("beneath.pub")).expect("read");
+        let (chain, root) = own_chain("", SIGNER, &beneath);
+        let message = b"a changeset";
+        let signature = crate::base64::encode_url(&[1; LENGTH]);
+        let refused = verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400);
+        assert!(matches!(refused, Err(Unverified::Key)), "{refused:?}");
+        let signer = Certificate::read_pem_chain(&chain)
+            .expect("read")
+            .into_iter()
+            .next()
+            .expect("the signer's");
+        let judged = signer.verifies(Algorithm::Ecdsa(Sha2::Sha384), message, &[1; 64]);
+        assert!(matches!(judged, Err(Unverifiable::Curve)), "{judged:?}");
     }
 }
