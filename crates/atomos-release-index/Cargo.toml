@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin"
+description = "The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; the packs the release publishes of its components (decision 0306), and where a release lies, written through the write-once store"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -37,6 +37,9 @@ atomos-testkit = { workspace = true }
 # The index's text, its date and its checks held to their properties (§5d
 # rule 41).
 proptest = { workspace = true }
+# A release's layout published into a store in a directory of its own,
+# removed when the test ends (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
