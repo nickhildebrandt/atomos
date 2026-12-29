@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the crate's tests share: a bus of the test's own -- Debian's
-//! `dbus-daemon` on a socket in a shallow directory of its own, with a
-//! configuration that reads nothing of the machine's, so that it activates
-//! nothing, and lets every connection own every name and send to every
-//! other, or refuses as the system bus does but for the policy given --
-//! and a client's call on it; a scheduler of the test's own, as no test
-//! holds `CAP_SYS_NICE`; threads of this process to grant; this
-//! process's pidfd, as the bus hands a caller's; and logind's record of a
-//! session as systemd 263 writes it.
+//! What the crate's tests share: a client's call on a bus of the test's
+//! own; a scheduler of the test's own, as no test holds `CAP_SYS_NICE`;
+//! threads of this process to grant; this process's pidfd, as the bus
+//! hands a caller's; and logind's record of a session as systemd 263
+//! writes it.
 //!
-//! The bus is the testkit's (`atomos_testkit::dbus_daemon::DbusDaemon`):
-//! listening once it is started, and stopped, its directory removed, when
-//! it is dropped.
+//! The bus is the testkit's (`atomos_testkit::bus::Bus`), atomos's own
+//! broker, which replaces `dbus-daemon` in the images (roadmap M22.39): it
+//! reads nothing of the machine's but its connections' control groups, so
+//! that it activates nothing; a session bus lets every connection own
+//! every name and send to every other, and a system bus refuses as the
+//! machine's does but for the policy the test compiles into it. It listens
+//! once it is started, and is stopped, its directory removed, when it is
+//! dropped.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 

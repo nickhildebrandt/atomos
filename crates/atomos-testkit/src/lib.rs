@@ -38,16 +38,16 @@
 //! served by the same server.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
-//! program the testkit starts; and Debian's [`dbus_daemon`], the reader a
-//! bus policy an image ships is held on while the images run it; and
-//! whether a program a test started is [`accepting`] on its socket. And the
-//! [`own_time`] of a piece of work: the clock less what its thread waited
-//! for a processor. And the system call a thread is [`blocked`] in, as the
-//! kernel says it, looked at until it says what a test waits for. And a test's work in a process of its own
+//! program the testkit starts; and whether a program a test started is
+//! [`accepting`] on its socket. And the [`own_time`] of a piece of work:
+//! the clock less what its thread waited for a processor. And the system
+//! call a thread is [`blocked`] in, as the kernel says it, looked at until
+//! it says what a test waits for. And a test's work in a process of its own
 //! whose [`address_space`] is bounded, so that a loop without end ends that
-//! process and not the machine. And a performance [`budget`]'s trial in a `harness =
-//! false` target, judged in every build but the one measured for coverage,
-//! and the one processor the processes a budget compares are held to.
+//! process and not the machine. And a performance [`budget`]'s trial in a
+//! `harness = false` target, judged in every build but the one measured for
+//! coverage, and the one processor the processes a budget compares are held
+//! to.
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
@@ -196,7 +196,6 @@ pub mod claims;
 pub mod command_line;
 pub mod contention;
 pub mod credentials;
-pub mod dbus_daemon;
 pub mod decision_table;
 pub mod descriptors;
 pub mod disks;
