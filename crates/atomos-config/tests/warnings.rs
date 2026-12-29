@@ -1516,9 +1516,20 @@ fn a_machine_whose_unlock_key_is_escrowed_nowhere_is_told_what_it_loses_with_its
             "escrowed to nobody",
             "atomos key create recovery",
             "atomos admin init",
+            "of this machine's file",
         ] {
             assert!(raised.text.contains(words), "{words}: {}", raised.text);
         }
+        // The two acts in the order they run, each with its arguments.
+        let admitted = raised
+            .text
+            .find("`atomos admin init <your name> --mail <address>` admits the first");
+        let made = raised.text.find("then `atomos key create recovery`");
+        assert!(
+            matches!((admitted, made), (Some(admitted), Some(made)) if admitted < made),
+            "the first administrator is admitted before the recovery key is made: {}",
+            raised.text
+        );
     }
     assert!(
         bare.text

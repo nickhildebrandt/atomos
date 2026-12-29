@@ -541,13 +541,15 @@ fn unlock_key_without_escrow(config: &Config) -> Option<Warning> {
             // its one acknowledgement answers them all.
             "vault.unlock: tpm; recovery: none",
             format!(
-                "this machine's TPM opens its vault (vault.unlock, line {}), and its project \
-                 has no recovery key: the unlock key atomos Setup makes for the machine as it \
-                 installs it is escrowed to nobody and held by its TPM alone, so a new \
-                 mainboard or a cleared TPM {lost} -- `atomos key create recovery` makes the \
-                 project's recovery key, run by an administrator who holds `full`, where the \
-                 project has none `atomos admin init` admitting its first; every image of the \
-                 project then carries the key, and Setup escrows the unlock key to it",
+                "this machine's TPM opens its vault (vault.unlock, line {} of this machine's \
+                 file), and its project has no recovery key: the unlock key atomos Setup makes \
+                 for the machine as it installs it is escrowed to nobody and held by its TPM \
+                 alone, so a new mainboard or a cleared TPM {lost} -- in the project's \
+                 directory, where the project has no administrator yet, `atomos admin init \
+                 <your name> --mail <address>` admits the first; then `atomos key create \
+                 recovery`, run by an administrator who holds `full`, makes the project's \
+                 recovery key; every image of the project then carries the key, and Setup \
+                 escrows the unlock key to it",
                 unlock.defined.line()
             ),
         )
