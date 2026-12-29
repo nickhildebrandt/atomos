@@ -227,6 +227,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
         need: PASSWORD_LISTS,
         why: String::new(),
         handed: &[],
+        after: &[],
     };
     assert_eq!(
         job.does(),
