@@ -690,7 +690,7 @@ mod tests {
     /// Verifies: REQ-TEST-853. Technique: scenario. Oracle: specification.
     #[test]
     fn every_test_is_tested_and_the_first_failure_in_the_project_s_order_is_the_command_s() {
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         // The router fails, and so does the kiosk; the router's, first in
         // the project's order, is the command's, whichever ended first.
         let tests = [

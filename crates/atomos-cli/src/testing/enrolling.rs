@@ -395,7 +395,7 @@ pub(crate) mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let der = a_db_key(keys.path());
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let path = keys.path().to_path_buf();
         let carried = crate::testing::tests::wired("", "", Vec::new());
         let enrolled =
@@ -485,7 +485,7 @@ pub(crate) mod tests {
         );
         let mut carried = crate::testing::tests::wired("", "", Vec::new());
         let path = keys.path().to_path_buf();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let enrolled =
             told(Some(path.as_path()), ("gw", &carried), &output).expect("its certificate");
         assert_eq!(
@@ -570,7 +570,7 @@ pub(crate) mod tests {
             .prefix("atomos-enrolling-")
             .tempdir()
             .expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let carried = crate::testing::tests::wired("", "", Vec::new());
         let said = format!(
             "{:#}",
@@ -636,7 +636,7 @@ pub(crate) mod tests {
             .expect("a key and its certificate")
         };
         let mut carried = crate::testing::tests::wired("", "", Vec::new());
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let path = ours.path().to_path_buf();
         for (keys, holds) in [(ours.path(), true), (theirs.path(), false)] {
             carried.image.started = Some(atomos_image::read::Started {

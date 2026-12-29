@@ -7,16 +7,23 @@
 //! reads what it says, on which stream, and the status it ends with.
 
 use std::path::PathBuf;
-use std::process::{ExitCode, Output};
+use std::process::{ExitCode, Output, Stdio};
 
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::run::Run;
+use atomos_testkit::run::{Run, command, ended};
+use atomos_testkit::timeout::Timeout;
 
 /// The variable that makes this program the fixture.
 const FIXTURE: &str = "ATOMOS_TEST_HARNESS_FIXTURE";
 
+/// The variable that makes this program the fixture whose one test holds
+/// that its tests were given on the one thread there is.
+const COUNTED: &str = "ATOMOS_TEST_HARNESS_COUNTED";
+
 fn main() -> ExitCode {
-    if std::env::var_os(FIXTURE).is_some() {
+    if std::env::var_os(COUNTED).is_some() {
+        atomos_test_harness::main(Threads::Asked, |_| counted(threads()))
+    } else if std::env::var_os(FIXTURE).is_some() {
         atomos_test_harness::main(Threads::Asked, |_| fixture())
     } else {
         atomos_test_harness::main(Threads::Asked, |_| tests())
@@ -45,6 +52,34 @@ fn says_a_line() {
     println!("a line of its own");
 }
 
+/// The counting fixture's one test: it passes where its tests were given
+/// on `threads`, one, as a target that enters a namespace in its `trials`
+/// needs (`unshare(2)` refuses a user namespace to a process of more).
+fn counted(threads: Result<usize, String>) -> Vec<Trial> {
+    vec![Trial::test(
+        "the_tests_were_given_on_one_thread",
+        move || match threads? {
+            1 => Ok(()),
+            threads => Err(format!(
+                "the tests were given beside {} other thread(s)",
+                threads - 1
+            )
+            .into()),
+        },
+    )]
+}
+
+/// How many threads this process has now, as `/proc/self/status` says.
+fn threads() -> Result<usize, String> {
+    let status = std::fs::read_to_string("/proc/self/status")
+        .map_err(|error| format!("/proc/self/status: {}", atomos_error::said(&error)))?;
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("Threads:"))
+        .and_then(|count| count.trim().parse().ok())
+        .ok_or_else(|| format!("/proc/self/status names no count of threads: {status}"))
+}
+
 /// This program's own tests.
 fn tests() -> Vec<Trial> {
     vec![
@@ -53,6 +88,10 @@ fn tests() -> Vec<Trial> {
         Trial::test("a_run_says_each_test_plainly_into_a_pipe", plainly),
         Trial::test("the_cis_words_reach_their_effect", effected),
         Trial::test("the_variable_is_read_and_refused_as_the_option", variable),
+        Trial::test(
+            "the_tests_are_given_on_one_thread_where_standard_error_is_a_terminal",
+            alone,
+        ),
     ]
 }
 
@@ -255,6 +294,51 @@ fn variable() -> Result<(), Failed> {
     held(
         text(&output.stderr).contains("RUST_TEST_THREADS") && output.stdout.is_empty(),
         "the variable named in the refusal",
+        &output,
+    )
+}
+
+/// Verifies: REQ-TEST-857. Technique: state-transition (the program
+/// before its tests are given, its standard error a terminal, where a
+/// display draws and may start a thread). Oracle: specification
+/// (`unshare(2)`: `CLONE_NEWUSER` needs a process of one thread; the
+/// kernel's own count in `/proc/self/status`).
+///
+/// The counting fixture is started with its standard error a terminal --
+/// a pseudo-terminal's, `TERM` a terminal's, where a display draws -- and
+/// holds that the tests were given on the one thread there was.
+fn alone() -> Result<(), Failed> {
+    let said = |what: &str, error: &dyn std::error::Error| {
+        Failed::from(format!("{what}: {}", atomos_error::said(error)))
+    };
+    let terminal = atomos_syscall::pseudo_terminal::open()
+        .map_err(|error| said("a pseudo-terminal", &error))?;
+    let side = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(terminal.path())
+        .map_err(|error| said("the pseudo-terminal's side", &error))?;
+    let child = command(this_program()?)
+        .env(COUNTED, "1")
+        .env("TERM", "xterm-256color")
+        .env_remove("NO_COLOR")
+        .env_remove("RUST_TEST_THREADS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(side)
+        .spawn()
+        .map_err(|error| said("the fixture", &error))?;
+    // What it answers is a few lines, which the pipe holds until its end.
+    let in_time = ended(&child, Timeout::Answer).map_err(|error| said("its end", &error))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|error| said("its status", &error))?;
+    drop(terminal);
+    held(in_time, "ended in time", &output)?;
+    held(
+        output.status.success()
+            && text(&output.stdout).contains("test the_tests_were_given_on_one_thread ... ok\n"),
+        "the tests given on one thread",
         &output,
     )
 }

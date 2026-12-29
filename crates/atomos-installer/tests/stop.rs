@@ -93,6 +93,10 @@ fn an_installation_that_ends_ends_the_process_with_its_status() {
 /// installation run beside the wait for it. In the case of a stop, the
 /// installation changes its words, sends the stop and waits -- for longer
 /// than any stop takes, which the stop never lets it reach.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the child is a program of its own: its entry makes the process's one display, whose standard error the case reads (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn child(case: &str) -> ! {
     let stop = Stop::blocked().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let at_its_stop = AtItsStop::new("stopped before it wrote anything".to_owned());

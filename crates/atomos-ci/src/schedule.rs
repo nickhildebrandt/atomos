@@ -1827,7 +1827,7 @@ mod tests {
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains(job.name))
         );
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let last = Last {
             ended: 1,
             age: std::time::Duration::from_hours(1),
@@ -2424,7 +2424,7 @@ mod tests {
             rustup_home: Some(root.join("rustup")),
             ..crate::tools::Host::default()
         };
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         task(0);
         super::staged(&program, &root, crate::model::Stage::Fuzz, &output, &look).expect("ran");
         assert_eq!(
