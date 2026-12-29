@@ -131,3 +131,5 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/error.rs` -- what reading a number's text fails with
 - own -> `src/hyperbola.rs` -- the inverse sine and its kin on the unit hyperbola, where MPC's loop never ends: their closed forms
 - own -> `src/lib.rs`
+- own -> `src/logarithm.rs` -- the real part of the complex logarithm, `ln |z|`, by a loop of Ziv's, where MPC misrounds it
+- own -> `src/power.rs` -- the complex powers whose modulus lies far beyond the exponent range or far below it, where MPC's loop never ends below it
