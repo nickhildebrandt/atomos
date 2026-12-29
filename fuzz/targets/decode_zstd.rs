@@ -20,7 +20,11 @@
 //!   handed on as all; where only the whole reading found bytes after the
 //!   stream's end, the pieces end where the stream does -- but for a
 //!   refusal for memory, which libzstd says by the room a frame is read
-//!   into.
+//!   into;
+//! - taken as one block of a squashfs image or a pack's run of the bound's
+//!   length (`zstd_block`), the stream is decoded only where it is one frame
+//!   of a single segment naming that length with nothing after it, and then
+//!   to exactly that length and to what reading it whole gives.
 //!
 //! Checksums: the content checksum that ends a Zstandard frame that flags
 //! one, the low 32 bits of the XXH64 of what the frame decodes to, which
@@ -28,7 +32,9 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Decoder, Error, Format, Zstd, decode};
+use atomos_archive_decoder::{
+    Bounds, Decoder, Error, Format, PRESET_MEMORY, Zstd, decode, zstd_block,
+};
 
 fn exercise(data: &[u8]) {
     let Some((header, stream)) = data.split_first_chunk::<3>() else {
@@ -46,6 +52,18 @@ fn exercise(data: &[u8]) {
     let fewest = usize::try_from(limit >> 16).unwrap_or(usize::MAX) + 1;
     let piece = (1 + usize::from(header[2]) * 61).max(fewest);
     checked(Zstd, "Zstandard", bounds, piece, stream);
+    if let Ok(block) = zstd_block(stream, limit) {
+        assert_eq!(block.len() as u64, limit, "a block is not its length");
+        let whole = Bounds {
+            expanded_bytes: limit,
+            memory_bytes: PRESET_MEMORY,
+        };
+        assert_eq!(
+            decode(Zstd, stream, whole).ok().as_ref(),
+            Some(&block),
+            "a block is not what its stream decodes to"
+        );
+    }
 }
 
 /// `stream`, in the format `format` called `name`, read whole and in

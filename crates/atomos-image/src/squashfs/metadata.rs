@@ -18,7 +18,8 @@
 //! A record may straddle a block boundary. Nothing here pads to avoid it: the
 //! format does not, and a writer that did would be writing a different format.
 
-use crate::squashfs::{Compressor, Decompressor, Uncompressed, Undecompressed};
+use crate::squashfs::tables::held;
+use crate::squashfs::{Compressor, Decompressor, Uncompressed, Undecompressed, Undescribable};
 
 /// What is wrong with a metadata block that [`read`] was given.
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +61,17 @@ pub enum Error {
         /// How long it is.
         length: usize,
     },
+}
+
+/// Why a record could not be written into a metadata stream.
+#[derive(Debug, thiserror::Error)]
+pub enum Unwritten {
+    /// The compressor refused a block.
+    #[error("{0}")]
+    Uncompressed(Uncompressed),
+    /// A place or a length wider than the field the format keeps it in.
+    #[error("{0}")]
+    Unheld(Undescribable),
 }
 
 /// The largest a metadata block is before compression. Fixed by the format.
@@ -116,13 +128,15 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// [`Uncompressed`], when sealing a block that filled up.
+    /// [`Unwritten::Uncompressed`], when sealing a block that filled up, and
+    /// [`Unwritten::Unheld`] where the record would start past what a
+    /// reference names.
     pub fn push(
         &mut self,
         record: &[u8],
         compressor: &dyn Compressor,
-    ) -> Result<Reference, Uncompressed> {
-        let at = self.position();
+    ) -> Result<Reference, Unwritten> {
+        let at = self.position().map_err(Unwritten::Unheld)?;
         self.pending.extend_from_slice(record);
         while self.pending.len() >= BLOCK_SIZE {
             let rest = self.pending.split_off(BLOCK_SIZE);
@@ -133,20 +147,21 @@ impl Writer {
     }
 
     /// Where the next record would start.
-    #[must_use]
-    pub fn position(&self) -> Reference {
-        Reference {
-            block: u32::try_from(self.sealed.len()).unwrap_or(u32::MAX),
-            offset: u16::try_from(self.pending.len()).unwrap_or(u16::MAX),
-        }
+    ///
+    /// # Errors
+    ///
+    /// [`Undescribable::Unheld`] where the stream has grown past what a
+    /// reference's block names.
+    pub fn position(&self) -> Result<Reference, Undescribable> {
+        reference(self.sealed.len(), self.pending.len())
     }
 
     /// Seal the last partial block and return the stream.
     ///
     /// # Errors
     ///
-    /// [`Uncompressed`].
-    pub fn finish(mut self, compressor: &dyn Compressor) -> Result<Vec<u8>, Uncompressed> {
+    /// [`Unwritten`].
+    pub fn finish(mut self, compressor: &dyn Compressor) -> Result<Vec<u8>, Unwritten> {
         if !self.pending.is_empty() {
             let block = std::mem::take(&mut self.pending);
             self.seal(&block, compressor)?;
@@ -160,26 +175,46 @@ impl Writer {
     /// optimisation: the format says so, and a reader that trusted the
     /// compressed flag would otherwise be handed something libzstd cannot
     /// decode back to 8 KiB.
-    fn seal(&mut self, block: &[u8], compressor: &dyn Compressor) -> Result<(), Uncompressed> {
-        let compressed = compressor.compress(block)?;
+    fn seal(&mut self, block: &[u8], compressor: &dyn Compressor) -> Result<(), Unwritten> {
+        let compressed = compressor
+            .compress(block)
+            .map_err(Unwritten::Uncompressed)?;
         let (body, flag) = if compressed.len() < block.len() {
             (compressed.as_slice(), 0)
         } else {
             (block, UNCOMPRESSED)
         };
-        // The caller splits at BLOCK_SIZE and the compressed form is only used
-        // when it is shorter, so the length always fits the format's two
-        // bytes. The assertion states that rather than a fallible conversion
-        // whose failing arm nothing could reach and nothing could test.
-        debug_assert!(
-            body.len() <= BLOCK_SIZE,
-            "a metadata block over the ceiling"
-        );
-        let length = u16::try_from(body.len()).unwrap_or(u16::MAX);
+        let length = stored_length(body.len()).map_err(Unwritten::Unheld)?;
         self.sealed
             .extend_from_slice(&(length | flag).to_le_bytes());
         self.sealed.extend_from_slice(body);
         Ok(())
+    }
+}
+
+/// The reference to a record that starts `pending` bytes into the block after
+/// `sealed` bytes of sealed blocks: refused where either is wider than its
+/// field -- the block's 32 bits, which a directory header and a directory
+/// inode keep it in, and the offset's sixteen.
+fn reference(sealed: usize, pending: usize) -> Result<Reference, Undescribable> {
+    Ok(Reference {
+        block: held(sealed, "the bytes of a metadata stream before a record")?,
+        offset: held(pending, "the bytes of a metadata block before a record")?,
+    })
+}
+
+/// A block's length as its two-byte header stores it: at most [`BLOCK_SIZE`],
+/// which also keeps it clear of the [`UNCOMPRESSED`] bit. The caller splits at
+/// [`BLOCK_SIZE`] and keeps the compressed form only when it is shorter, so a
+/// longer body is a defect, refused rather than written as a length a reader
+/// would trust.
+fn stored_length(length: usize) -> Result<u16, Undescribable> {
+    match u16::try_from(length) {
+        Ok(stored) if length <= BLOCK_SIZE => Ok(stored),
+        _ => Err(Undescribable::Unheld {
+            what: "the bytes of a metadata block",
+            count: length,
+        }),
     }
 }
 
@@ -225,4 +260,64 @@ pub fn read(
         });
     }
     Ok((contents, at + 2 + length))
+}
+
+#[cfg(test)]
+mod tests {
+    //! The fields a metadata stream fills, at the edges of what they hold.
+
+    use super::{BLOCK_SIZE, Reference, reference, stored_length};
+    use crate::squashfs::Undescribable;
+
+    /// Requirement: a reference's block and offset go into their 32 and 16
+    /// bits whole, or the record is refused. Technique: boundary. Oracle:
+    /// specification (a directory header's `start_block` is 32 bits, an
+    /// entry's and an inode's `offset` sixteen).
+    #[test]
+    fn a_reference_is_held_to_its_blocks_and_its_offsets_bits() {
+        let widest = u32::MAX as usize;
+        let narrowest = usize::from(u16::MAX);
+        assert_eq!(
+            reference(widest, narrowest),
+            Ok(Reference {
+                block: u32::MAX,
+                offset: u16::MAX
+            })
+        );
+        assert_eq!(
+            reference(widest + 1, 0),
+            Err(Undescribable::Unheld {
+                what: "the bytes of a metadata stream before a record",
+                count: widest + 1,
+            })
+        );
+        assert_eq!(
+            reference(0, narrowest + 1),
+            Err(Undescribable::Unheld {
+                what: "the bytes of a metadata block before a record",
+                count: narrowest + 1,
+            })
+        );
+    }
+
+    /// Requirement: a block's stored length is at most the format's 8 KiB,
+    /// below the bit that says it is uncompressed, or the block is refused.
+    /// Technique: boundary. Oracle: specification (`SQUASHFS_METADATA_SIZE`
+    /// and `SQUASHFS_COMPRESSED_BIT`).
+    #[test]
+    fn a_blocks_length_is_held_to_the_metadata_block_size() {
+        assert_eq!(stored_length(BLOCK_SIZE), Ok(0x2000));
+        assert_eq!(
+            stored_length(BLOCK_SIZE + 1),
+            Err(Undescribable::Unheld {
+                what: "the bytes of a metadata block",
+                count: BLOCK_SIZE + 1,
+            })
+        );
+        assert_eq!(
+            stored_length(0x8000).map_err(|error| error.to_string()),
+            Err("the bytes of a metadata block: 32768, more than the format can hold".to_owned()),
+            "a length that would read as the uncompressed bit"
+        );
+    }
 }

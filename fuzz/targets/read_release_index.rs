@@ -6,7 +6,7 @@
 //! refuses them or reads them -- never a crash -- and what it read, written
 //! again, is the very text it was read from: each has one writing. An
 //! index read holds a recipe at least, and its date is one of its
-//! recipes' moments.
+//! recipes' moments, whatever packs it names (decision 0306).
 //!
 //! Checksums: none.
 

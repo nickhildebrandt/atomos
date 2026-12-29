@@ -9,6 +9,8 @@
 //! expires <seconds>
 //! recipe <name> <upstream version> <released> <kept under> <sha256>
 //! ...
+//! pack <name> <variant> <version> <sha256> <length>
+//! ...
 //! ```
 //!
 //! Each number is C2SP's decimal (no sign, no leading zero), each moment
@@ -16,8 +18,23 @@
 //! the 32 bytes of the key the recipe's build is kept under
 //! (`atomos_recipe::key::Key::digest`), `sha256` its result's output digest
 //! (`atomos_recipe::artefact::Artefact::output`). The recipes follow in the order of their names,
-//! each once, one at least. Read strictly, in the one form [`Index::text`]
-//! writes, so that one index has one text and one SHA-512.
+//! each once, one at least.
+//!
+//! Then the **packs** the release publishes (decision 0306; roadmap M2.23):
+//! each component the release builds, as the system's image holds it
+//! (`atomos_image::squashfs::pack`), by its name, its variant -- a kernel
+//! with or without a module, a firmware category -- and its version, the
+//! `sha256` of its table of contents, which names and verifies every run
+//! of it, and that table's `length`, the bytes a reader fetches first. In
+//! the order of name and variant, each once, none or more; they change
+//! nothing of the index's date, which is its recipes' alone. A reader
+//! fetches `packs/<sha256>` ([`crate::layout`]) and takes the pack only
+//! where its first `length` bytes are the table this line names -- TUF's
+//! targets with their lengths and hashes, under the index's version and
+//! expiry, which are the rollback and freeze protection.
+//!
+//! Read strictly, in the one form [`Index::text`] writes, so that one index
+//! has one text and one SHA-512.
 
 use std::collections::BTreeMap;
 
@@ -31,6 +48,9 @@ pub const HEADER: &str = "atomos release index";
 /// A recipe's line's word.
 const RECIPE: &str = "recipe";
 
+/// A pack's line's word.
+const PACK: &str = "pack";
+
 /// What a line holds at one version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
@@ -38,6 +58,30 @@ pub struct Index {
     version: u64,
     expires: u64,
     recipes: BTreeMap<Word, Entry>,
+    packs: BTreeMap<Component, Pack>,
+}
+
+/// A component the release publishes a pack of: its name and its variant.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Component {
+    /// The component's name.
+    pub name: Word,
+    /// Which of its variants: a kernel with or without a module, a
+    /// firmware category.
+    pub variant: Word,
+}
+
+/// A pack as the index holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pack {
+    /// The component's version.
+    pub version: Word,
+    /// The SHA-256 of the pack's table of contents: its name, under
+    /// `packs/`, and what verifies the whole pack, since the table names
+    /// every run's digest.
+    pub contents: [u8; 32],
+    /// The length of its table of contents: the bytes fetched first.
+    pub length: u64,
 }
 
 /// A recipe as the index holds it.
@@ -86,6 +130,17 @@ pub enum Unread {
         /// The recipe's name.
         name: String,
     },
+    /// A pack is not after the one before it in the order of components.
+    #[error(
+        "the index names the pack of {name}, variant {variant}, out of the order of components, \
+         or twice"
+    )]
+    Packs {
+        /// The component's name.
+        name: String,
+        /// Its variant.
+        variant: String,
+    },
     /// It names no recipe.
     #[error("the index names no recipe")]
     Empty,
@@ -93,19 +148,21 @@ pub enum Unread {
 
 impl Index {
     /// The index of `line` at `version`, expiring at `expires`, holding
-    /// `recipes`: none where it would hold no recipe.
+    /// `recipes` and `packs`: none where it would hold no recipe.
     #[must_use]
     pub fn new(
         line: Word,
         version: u64,
         expires: u64,
         recipes: BTreeMap<Word, Entry>,
+        packs: BTreeMap<Component, Pack>,
     ) -> Option<Self> {
         (!recipes.is_empty()).then_some(Self {
             line,
             version,
             expires,
             recipes,
+            packs,
         })
     }
 
@@ -132,6 +189,12 @@ impl Index {
     #[must_use]
     pub fn recipes(&self) -> &BTreeMap<Word, Entry> {
         &self.recipes
+    }
+
+    /// Its packs, by component.
+    #[must_use]
+    pub fn packs(&self) -> &BTreeMap<Component, Pack> {
+        &self.packs
     }
 
     /// Its date, in seconds since 1970: the newest moment a recipe of it was
@@ -196,6 +259,19 @@ impl Index {
             text.push_str(&line);
             text.push('\n');
         }
+        for (component, pack) in &self.packs {
+            let line = [
+                PACK.to_owned(),
+                component.name.to_string(),
+                component.variant.to_string(),
+                pack.version.to_string(),
+                hex::encode(pack.contents),
+                pack.length.to_string(),
+            ]
+            .join(" ");
+            text.push_str(&line);
+            text.push('\n');
+        }
         text
     }
 }
@@ -204,9 +280,11 @@ impl Index {
 ///
 /// # Errors
 ///
-/// [`Unread::Line`] where a line is not what the index writes there,
-/// [`Unread::Order`] where a recipe is out of the order of names or named
-/// twice, and [`Unread::Empty`] where it names none.
+/// [`Unread::Line`] where a line is not what the index writes there --
+/// a recipe after a pack among them -- [`Unread::Order`] where a recipe is
+/// out of the order of names or named twice, [`Unread::Packs`] where a pack
+/// is out of the order of its component's name and variant or named twice,
+/// and [`Unread::Empty`] where it names no recipe.
 pub fn read(text: &str) -> Result<Index, Unread> {
     let mut lines = text.split('\n');
     let wrong = |line: &str, what| Unread::Line {
@@ -233,6 +311,7 @@ pub fn read(text: &str) -> Result<Index, Unread> {
     let expires =
         decimal::read(&expires).ok_or_else(|| wrong(&format!("expires {expires}"), "expiry"))?;
     let mut recipes = BTreeMap::new();
+    let mut packs: BTreeMap<Component, Pack> = BTreeMap::new();
     let mut ended = false;
     for line in lines {
         if ended {
@@ -242,18 +321,55 @@ pub fn read(text: &str) -> Result<Index, Unread> {
             ended = true;
             continue;
         }
-        let (name, entry) = recipe(line).ok_or_else(|| wrong(line, "recipe"))?;
-        if recipes.keys().next_back().is_some_and(|last| *last >= name) {
-            return Err(Unread::Order {
-                name: name.to_string(),
+        if packs.is_empty() && !line.starts_with("pack ") {
+            let (name, entry) = recipe(line).ok_or_else(|| wrong(line, "recipe"))?;
+            if recipes.keys().next_back().is_some_and(|last| *last >= name) {
+                return Err(Unread::Order {
+                    name: name.to_string(),
+                });
+            }
+            recipes.insert(name, entry);
+            continue;
+        }
+        let (component, entry) = pack(line).ok_or_else(|| wrong(line, "pack"))?;
+        if packs
+            .keys()
+            .next_back()
+            .is_some_and(|last| *last >= component)
+        {
+            return Err(Unread::Packs {
+                name: component.name.to_string(),
+                variant: component.variant.to_string(),
             });
         }
-        recipes.insert(name, entry);
+        packs.insert(component, entry);
     }
     if !ended {
         return Err(wrong("", "end"));
     }
-    Index::new(line, version, expires, recipes).ok_or(Unread::Empty)
+    Index::new(line, version, expires, recipes, packs).ok_or(Unread::Empty)
+}
+
+/// A pack's line: its word, then its component's name and variant, its
+/// version, its table's digest and length.
+fn pack(line: &str) -> Option<(Component, Pack)> {
+    let mut fields = line.split(' ');
+    if fields.next() != Some(PACK) {
+        return None;
+    }
+    let name = Word::new(fields.next()?)?;
+    let variant = Word::new(fields.next()?)?;
+    let version = Word::new(fields.next()?)?;
+    let contents = digest(fields.next()?)?;
+    let length = decimal::read(fields.next()?)?;
+    fields.next().is_none().then_some((
+        Component { name, variant },
+        Pack {
+            version,
+            contents,
+            length,
+        },
+    ))
 }
 
 /// A recipe's line: its word, then its name, version, moment, the key its
@@ -283,7 +399,7 @@ fn recipe(line: &str) -> Option<(Word, Entry)> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Entry, Index, Unread, read};
+    use super::{Component, Entry, Index, Pack, Unread, read};
     use crate::Word;
 
     fn word(text: &str) -> Word {
@@ -304,7 +420,33 @@ mod tests {
             .iter()
             .map(|(name, version, released)| (word(name), entry(version, *released)))
             .collect();
-        Index::new(word("base"), version, 2_000_000_000, recipes).expect("an index")
+        Index::new(
+            word("base"),
+            version,
+            2_000_000_000,
+            recipes,
+            BTreeMap::new(),
+        )
+        .expect("an index")
+    }
+
+    fn packs(packs: &[(&str, &str, &str, u8, u64)]) -> BTreeMap<Component, Pack> {
+        packs
+            .iter()
+            .map(|(name, variant, version, digest, length)| {
+                (
+                    Component {
+                        name: word(name),
+                        variant: word(variant),
+                    },
+                    Pack {
+                        version: word(version),
+                        contents: [*digest; 32],
+                        length: *length,
+                    },
+                )
+            })
+            .collect()
     }
 
     /// Requirement: an index holds a recipe at least, and its text is one
@@ -335,7 +477,11 @@ mod tests {
             ("base", 7, 2_000_000_000)
         );
         assert_eq!(index.recipes().len(), 2);
-        assert_eq!(Index::new(word("base"), 1, 1, BTreeMap::new()), None);
+        assert_eq!(
+            Index::new(word("base"), 1, 1, BTreeMap::new(), BTreeMap::new()),
+            None
+        );
+        assert!(index.packs().is_empty());
     }
 
     /// Requirement: an index is read in its one form alone. Technique:
@@ -390,6 +536,96 @@ mod tests {
         assert_eq!(
             refused("atomos release index\nline base\nversion 1\nexpires 1\n"),
             Unread::Empty
+        );
+    }
+
+    /// Requirement: the release index names each pack the release publishes
+    /// -- its component's name and variant, its version, its table's digest
+    /// and length -- after the recipes, in the order of components, and
+    /// its date stays its recipes' (decision 0306, M2.23). Technique:
+    /// example from the format, read back. Oracle: the module's grammar.
+    #[test]
+    fn an_index_names_its_packs_after_its_recipes_and_reads_back() {
+        let recipes = index(3, &[("openssl", "3.5.10", 1_796_135_136)]).recipes;
+        let held = packs(&[
+            ("kernel", "zfs", "6.12.123", 0xab, 6_431),
+            ("atomos", "generic", "0.1.0", 0x0c, 912),
+            ("kernel", "generic", "6.12.123", 0x0d, 5_118),
+        ]);
+        let index =
+            Index::new(word("base"), 3, 2_000_000_000, recipes, held.clone()).expect("an index");
+        let twos = "02".repeat(32);
+        let ones = "01".repeat(32);
+        assert_eq!(
+            index.text(),
+            format!(
+                "atomos release index\nline base\nversion 3\nexpires 2000000000\n\
+                 recipe openssl 3.5.10 1796135136 {ones} {twos}\n\
+                 pack atomos generic 0.1.0 {} 912\n\
+                 pack kernel generic 6.12.123 {} 5118\n\
+                 pack kernel zfs 6.12.123 {} 6431\n",
+                "0c".repeat(32),
+                "0d".repeat(32),
+                "ab".repeat(32)
+            )
+        );
+        assert_eq!(read(&index.text()), Ok(index.clone()));
+        assert_eq!(index.packs(), &held);
+        assert_eq!(index.date(), 1_796_135_136);
+    }
+
+    /// Requirement: the packs are read in their one form alone, after the
+    /// recipes. Technique: error guessing, one fault per text. Oracle: the
+    /// refusal names the line or the pack out of order.
+    #[test]
+    fn a_pack_line_of_any_other_form_or_place_is_refused() {
+        let recipes = index(1, &[("a", "1", 5)]).recipes;
+        let good = Index::new(
+            word("base"),
+            1,
+            9,
+            recipes,
+            packs(&[("p", "generic", "1", 1, 10), ("q", "generic", "1", 1, 10)]),
+        )
+        .expect("an index")
+        .text();
+        let what = |text: &str| match read(text).expect_err(text) {
+            Unread::Line { what, .. } => what,
+            other => panic!("{other:?}"),
+        };
+        let digest = "01".repeat(32);
+        for (from, to) in [
+            ("pack q generic 1", "packs q generic 1"),
+            ("pack p generic 1", "pack p generic"),
+            (" 10\npack q", " 010\npack q"),
+            (" 10\npack q", " 10 x\npack q"),
+            ("pack p generic", "pack p gener/ic"),
+        ] {
+            assert_eq!(what(&good.replacen(from, to, 1)), "pack", "{to}");
+        }
+        assert_eq!(
+            what(&good.replace(
+                &format!("pack q generic 1 {digest} 10\n"),
+                &format!(
+                    "pack q generic 1 {digest} 10\nrecipe b 1 6 {digest} {}\n",
+                    "02".repeat(32)
+                )
+            )),
+            "pack"
+        );
+        assert_eq!(
+            read(&good.replace("pack q", "pack a")),
+            Err(Unread::Packs {
+                name: "a".to_owned(),
+                variant: "generic".to_owned()
+            })
+        );
+        assert_eq!(
+            read(&good.replace("pack q generic", "pack p generic")),
+            Err(Unread::Packs {
+                name: "p".to_owned(),
+                variant: "generic".to_owned()
+            })
         );
     }
 
