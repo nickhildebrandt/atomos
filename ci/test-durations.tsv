@@ -1135,3 +1135,11 @@ crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970,
 crates/atomos-pdf-lab/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
 crates/atomos-pdf-lab/src/store.rs	Duration::from_nanos(1)	the least period a lay's notes are reckoned at, a nanosecond: the next note reckoned at once past it is the subject
 crates/atomos-manual-build/src/pdf_lab.rs	Duration::from_millis(400)	the period the lay task is handed, at which it says where it stands: the note a two-second lay says is the subject
+crates/atomos-session-driver/src/observer/tests.rs	Duration::from_millis(1_500)	a first frame's presentation time the compositor tells, which the event read carries whole
+crates/atomos-session-driver/src/person/tests.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs, and the bound of the span measured to it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(91_234)	the span to the overview closed that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(180_512)	the span to the window mapped that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to the first frame told that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs
+crates/atomos-bus/src/program.rs	Duration::from_nanos(1)	a nanosecond before a window of refusals ends: its last instant, at which its refusals are still counted and not yet said

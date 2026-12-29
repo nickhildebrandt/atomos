@@ -78,21 +78,28 @@ const QUICK: ReverseDomainName = name!("Quick");
 
 /// The descriptors the limited broker may hold (`RLIMIT_NOFILE`): its
 /// users share [`SHARED`] of them.
-const LIMITED: u64 = 1774;
+const LIMITED: u64 = 5314;
 
 /// What the limited broker's users share: [`LIMITED`] less the bus's
 /// reserve.
-const SHARED: usize = 1516;
+const SHARED: usize = 5056;
 
-/// The connections the limited broker's one user holds: two descriptors
-/// each -- its socket and its process's pidfd -- and its user's reserve,
-/// which two reads of as many as a message carries fill, fill [`SHARED`]
-/// to the descriptor, and no connection more fits.
+/// The share of [`SHARED`] the limited broker's one user may take in
+/// sockets, pidfds and reserves: half, a lone user's (decision 0240,
+/// amended 2026-12-29).
+const SHARE: usize = SHARED / 2;
+
+/// The connections the limited broker's one user holds -- a watcher of a
+/// unit of its own and the rest of one unit: two descriptors each, its
+/// socket and its process's pidfd, and the two units' reserves, which two
+/// reads of as many as a message carries fill -- with which a connection
+/// more, its socket, pidfd and reserve as it is accepted, no longer fits
+/// in [`SHARE`]: the last of them fitted to the descriptor.
 const HELD: usize = 505;
 
 const _: () = assert!(
     SHARED as u64 + RESERVED_DESCRIPTORS as u64 == LIMITED
-        && 2 * HELD + CONNECTION_DESCRIPTORS == SHARED
+        && 2 * (HELD - 1) + 2 * CONNECTION_DESCRIPTORS + 2 + CONNECTION_DESCRIPTORS == SHARE
         && CONNECTION_DESCRIPTORS == 2 * MAX_DESCRIPTORS
 );
 
@@ -1864,40 +1871,54 @@ fn a_connection_beyond_its_user_s_cap_is_refused_and_said() -> Result<(), Failed
     Ok(())
 }
 
-/// Requirement: under the kernel's own limit of descriptors, what one
-/// user's connections hold and pass never brings the bus to it: a
-/// connection beyond what the users share is refused by the bus's count
-/// and said, not by the kernel (`EMFILE`); no connection is ended for
-/// descriptors the kernel cut (`MSG_CTRUNC`); the listening socket accepts
-/// throughout; the user's holder is read within its user's reserve where
-/// its other connections hold the rest, and once it lets go, the others
-/// are read and connections admitted again; and with what the users share
-/// held whole, the launcher's message carrying as many descriptors as one
-/// can is still read whole (decision 0240, amended 2026-12-26 and
-/// 2026-12-28; review of block busquotas, finding 3). Technique: breaker --
-/// the broker's `RLIMIT_NOFILE` lowered to [`LIMITED`] and filled, twice,
-/// to what its users share. Oracle: the kernel's limit; the journal's
-/// lines.
+/// Verifies: REQ-BUS-114. Technique: breaker -- the broker's `RLIMIT_NOFILE`
+/// lowered to [`LIMITED`] and its user's share filled, twice. Oracle: the share
+/// the lowered limit gives, to the descriptor; the journal's lines.
+///
+/// The bus takes the descriptors its users share from the kernel's own limit of
+/// its process's, and holds one user to its share of them by its own count: a
+/// connection beyond its user's share -- half of what the users share, a lone
+/// user's -- is refused by the bus's count and said, once a window; no
+/// connection is ended; the listening socket accepts throughout; a unit's
+/// holder is read within its unit's reserve where it holds two reads'
+/// descriptors, and the user's other unit is answered meanwhile; once the
+/// holder lets go, connections are admitted again; and the launcher's message
+/// carrying as many descriptors as one can is read whole (decision 0240,
+/// amended 2026-12-26, 2026-12-28 and 2026-12-29; review of block busquotas,
+/// finding 3). A lone user leaves the other half of what the users share free,
+/// so the fill no longer comes to the kernel's limit, as it did before
+/// 2026-12-29: that what the bus holds never passes what it may is the ledger's
+/// model test's and the fuzz target's oracle (review of block busunitshare, fix
+/// round 1).
 fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count()
 -> Result<(), Failed> {
     let journal = kept_journal();
     let mut played = Played::limited(session(), &journal.file);
     let mut watcher = played.joined("atomos-watcher.service");
-    let mut clients: Vec<UnixStream> = (1..HELD).map(|_| played.greeted()).collect();
-    filled(&played, &journal, &mut clients, 1)?;
-    // The holder, which passed descriptors, hangs up with another: let go,
-    // as the watcher -- read only once its user's holder let go -- is
-    // answered.
-    clients.drain(..2);
+    let mut clients = Vec::new();
+    for _ in 1..HELD {
+        clients.push(settled(&mut played, &mut watcher)?);
+    }
+    filled(&played, &journal, &mut clients)?;
+    // The user's other unit is answered while the holder holds its own
+    // unit's reserve.
     watcher
         .name_owner(":1.1", PATIENCE)
         .map_err(|error| atomos_error::said(&error))?;
-    // Admitted again, and filled again by two others.
-    clients.push(played.greeted());
-    clients.push(played.greeted());
-    filled(&played, &journal, &mut clients, 2)?;
-    // The launcher's largest read, the users' share held whole: read whole,
-    // and refused as no command of the set, which ends the bus.
+    // The holder, which passed descriptors, hangs up with another: let go;
+    // two others admitted, and the share filled again -- its refusal
+    // within the window counted, not said again.
+    clients.drain(..2);
+    // A call of the watcher's answered: the two hang-ups, which came
+    // before it, are handled.
+    watcher
+        .name_owner(":1.1", PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    clients.push(settled(&mut played, &mut watcher)?);
+    clients.push(settled(&mut played, &mut watcher)?);
+    filled(&played, &journal, &mut clients)?;
+    // The launcher's largest read: read whole, and refused as no command of
+    // the set, which ends the bus.
     let null = std::fs::File::open("/dev/null")?;
     let configure = Command::Configure(session())
         .message()
@@ -1915,25 +1936,37 @@ fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_coun
     )
 }
 
-/// The first of `clients` passes two reads' descriptors, which its user's
-/// reserve holds: the broker's process then holds as many descriptors as
-/// its users share, and what is charged to them -- [`HELD`] connections and
-/// the reserve -- is all of it. Connections are refused, by the bus's
-/// count, until the `times`-th refusal says so -- and every one of
-/// `clients` is still connected.
-fn filled(
-    played: &Played,
-    journal: &Journal,
-    clients: &mut [UnixStream],
-    times: usize,
-) -> Result<(), Failed> {
+/// A client greeted, its verdict handled before the next connection is
+/// accepted: until then it is a place of its own, with a reserve, and the
+/// share holds no second such place. The watcher's call, sent after the
+/// verdict, is answered in a round that read the verdict first -- the
+/// launcher's word is read before any connection's.
+fn settled(played: &mut Played, watcher: &mut Connection) -> Result<UnixStream, Failed> {
+    let client = played.greeted();
+    watcher
+        .name_owner(":1.1", PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    Ok(client)
+}
+
+/// The first of `clients` passes two reads' descriptors, which its unit's
+/// reserve holds; what its user's [`HELD`] connections and its two units'
+/// reserves take leaves of its share 506, less than a connection more
+/// takes as it is accepted, 508. A connection is refused, by the bus's
+/// count -- the
+/// first of the window said so -- and every one of `clients` is still
+/// connected.
+fn filled(played: &Played, journal: &Journal, clients: &mut [UnixStream]) -> Result<(), Failed> {
     flooded(clients.get(..1).ok_or("a client")?)?;
     let user = atomos_syscall::process::getuid().as_raw();
-    let whole = format!(
-        "the bus refused a connection: its user {user} would take 2 of the bus's descriptors, \
-         and its users are charged {SHARED} of the {SHARED} they share"
+    let held = 2 * HELD + 2 * CONNECTION_DESCRIPTORS;
+    let needed = 2 + CONNECTION_DESCRIPTORS;
+    let share = format!(
+        "the bus refused a connection: its user {user} holds its share of the bus's \
+         descriptors: its 2 places and their connections take {held} of the {SHARE} its share \
+         is, and the connection would take {needed} more"
     );
-    refused_holding(played, journal, &whole, times)?;
+    refused_holding(played, journal, &share)?;
     for client in clients {
         still_open(client)?;
     }
@@ -1955,32 +1988,22 @@ fn flooded(clients: &[UnixStream]) -> Result<(), Failed> {
     Ok(())
 }
 
-/// Connections made until the `times`-th refusal saying `words` -- what
-/// the bus holds once it read what was sent it -- is in `journal`: each
-/// one closed by the bus unanswered, so accepted, and refused.
-fn refused_holding(
-    played: &Played,
-    journal: &Journal,
-    words: &str,
-    times: usize,
-) -> Result<(), Failed> {
-    let deadline = Instant::now().checked_add(PATIENCE).ok_or("a deadline")?;
-    loop {
-        let socket = UnixStream::connect(played.directory.path().join("bus"))?;
-        let mut said = Vec::new();
-        Uninterrupted::new(socket, PATIENCE).read_to_end(&mut said)?;
-        if !said.is_empty() {
-            return Err("a connection beyond its user's share was answered".into());
-        }
-        let text = journal_text(journal, |text| {
-            text.contains("the bus refused a connection")
-        });
-        if text.matches(words).count() >= times {
-            return Ok(());
-        }
-        if Instant::now() > deadline {
-            return Err(format!("{words:?} not said {times} times: {text}").into());
-        }
+/// A connection made, closed by the bus unanswered -- so accepted, and
+/// refused --, and `words`, the refusal of the first of the window, in
+/// `journal` once: the bus says its refusal before it closes the
+/// connection, so a refusal said again would be there.
+fn refused_holding(played: &Played, journal: &Journal, words: &str) -> Result<(), Failed> {
+    let socket = UnixStream::connect(played.directory.path().join("bus"))?;
+    let mut said = Vec::new();
+    Uninterrupted::new(socket, PATIENCE).read_to_end(&mut said)?;
+    if !said.is_empty() {
+        return Err("a connection beyond its user's share was answered".into());
+    }
+    let text = journal_text(journal, |text| text.contains(words));
+    if text.matches(words).count() == 1 {
+        Ok(())
+    } else {
+        Err(format!("{words:?} not said once: {text}").into())
     }
 }
 

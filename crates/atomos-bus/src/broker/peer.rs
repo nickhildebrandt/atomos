@@ -87,9 +87,32 @@ pub enum Unadmitted {
         /// How many it holds.
         connections: usize,
     },
+    /// Its user's share of what the users share is full: its user's
+    /// sockets, pidfds and places' reserves, with what the connection takes
+    /// -- its socket, its process's pidfd and its reserve, a place of its
+    /// own until its unit is settled -- would pass it
+    /// ([`super::Broker::descriptors_of`]), so that no user takes every
+    /// reserve.
+    #[error(
+        "its user {user} holds its share of the bus's descriptors: its {places} places and their \
+         connections take {held} of the {share} its share is, and the connection would take \
+         {needed} more"
+    )]
+    Share {
+        /// The user.
+        user: u32,
+        /// How many of its places hold a connection.
+        places: usize,
+        /// What its sockets, pidfds and reserves take.
+        held: usize,
+        /// What the connection would add.
+        needed: usize,
+        /// Its share.
+        share: usize,
+    },
     /// What is charged to the bus's users leaves no room for what the
-    /// connection takes -- its socket and its process's pidfd -- and, where
-    /// it is its user's first, its user's reserve
+    /// connection takes -- its socket, its process's pidfd and its reserve,
+    /// a place of its own until its unit is settled
     /// ([`super::Broker::descriptors_charged`]).
     #[error(
         "its user {user} would take {needed} of the bus's descriptors, and its users are charged \
@@ -120,6 +143,29 @@ pub enum Unadmitted {
     /// (`SO_PEERCRED`), or its groups (`SO_PEERGROUPS`).
     #[error("who is at its other end could not be read")]
     Credentials(#[source] atomos_syscall_process::Errno),
+}
+
+impl Unadmitted {
+    /// The user whose connection was refused.
+    #[must_use]
+    pub const fn user(&self) -> u32 {
+        match *self {
+            Self::Connections { user, .. }
+            | Self::Share { user, .. }
+            | Self::Descriptors { user, .. } => user,
+        }
+    }
+
+    /// The bound the connection met, in words: what the journal says the
+    /// refusals of one window were for, beyond the first said whole.
+    #[must_use]
+    pub const fn bound(&self) -> &'static str {
+        match self {
+            Self::Connections { .. } => "as many connections as one user may",
+            Self::Share { .. } => "its user's share of the bus's descriptors",
+            Self::Descriptors { .. } => "the descriptors its users share",
+        }
+    }
 }
 
 /// Why the bus ended a connection: what is said of it in the journal.
