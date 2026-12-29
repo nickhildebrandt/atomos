@@ -1486,6 +1486,7 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "apart",
         "name-refused",
         "name-held",
+        "names-reloaded",
         "exposed",
         "exposed-not",
         "encrypted",
