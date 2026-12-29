@@ -3,7 +3,7 @@
 # kind: data
 # columns:	path	kind	why
 crates/atomos-cli/tests/acceptance/pooled.rs	measurement	the schedstat of every task at a terminal's lock, time on a processor and runnable, to name the lock's holder and how long it waited, in a test ignored as a measurement and run again when an exhaustion attack's claim, its bounds or the console change (measurement 0484)
-crates/atomos-compositor/tests/program.rs	kept-bound	a client paced by the compositor's processor time, a quarter of its dispatch quota at a time, so that the quota the compositor keeps is not what the test meets
+crates/atomos-compositor/tests/program.rs	kept-bound	a client paced by the compositor's processor time, a quarter of its dispatch quota at a time, so that the quota the compositor keeps is not what the test meets; and the longest wait of one of the compositor's threads for a processor, from their schedstats, by which the watchdog's span between two signs of life is held to the loop's own time
 crates/atomos-cryptography/src/password.rs	share	the calling thread's processor time against the whole process's in one derivation: with the lanes on other threads the caller spends less than half of it, where one after another it would spend all
 crates/atomos-graphics/tests/renderer.rs	measurement	what deleting a client's textures costs on softpipe, its thread's processor time beside the clock, in a test ignored as a measurement and run again when that cost is measured (roadmap M22.442)
 crates/atomos-image-viewer-model/tests/measurements.rs	measurement	the render's processor time per thread, in tests ignored as measurements and run on a quiet machine when a kernel changes

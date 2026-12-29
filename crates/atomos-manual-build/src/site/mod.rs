@@ -17,6 +17,7 @@
 //! alone.
 
 mod audit;
+mod brotli_copy;
 mod claims;
 pub(crate) mod facts;
 mod figures;
@@ -36,6 +37,7 @@ use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
 
 use crate::pictures;
+use brotli_copy::brotli_copy;
 use pages::object;
 
 pub(crate) use claims::{Roadmap, roadmap};
@@ -552,21 +554,6 @@ fn paragraphs(text: &str) -> Vec<Value> {
         .filter(|lines| !lines.is_empty())
         .map(Value::from)
         .collect()
-}
-
-/// The Brotli copy of `bytes`, as a server would send it at its best:
-/// quality 11 and a window of 4 MiB less 16 bytes (RFC 7932, 9.1), the
-/// same bytes for the same file at every build.
-fn brotli_copy(bytes: &[u8]) -> Vec<u8> {
-    let parameters = brotli::enc::BrotliEncoderParams {
-        quality: 11,
-        lgwin: 22,
-        ..brotli::enc::BrotliEncoderParams::default()
-    };
-    let mut copy = Vec::new();
-    // Reading from and writing to memory cannot fail.
-    let _ = brotli::BrotliCompress(&mut &bytes[..], &mut copy, &parameters);
-    copy
 }
 
 /// The file `path` of `public` with a gzip and a Brotli copy written
@@ -1452,7 +1439,7 @@ pub(crate) mod tests {
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
-    use crate::site::release;
+    use crate::site::{brotli_copy, release};
 
     /// `contents` written at `path` beneath `root`, its directories made.
     fn put(root: &Path, path: &str, contents: &str) {
@@ -1745,8 +1732,7 @@ pub(crate) mod tests {
         assert_eq!(plain, start);
         // And a Brotli copy, the smaller of the two.
         let brotli = std::fs::read(into.join("public/index.html.br")).expect("written");
-        let mut unpacked = Vec::new();
-        brotli::BrotliDecompress(&mut &brotli[..], &mut unpacked).expect("Brotli");
+        let unpacked = brotli_copy::decoded(&brotli).expect("Brotli");
         assert_eq!(String::from_utf8(unpacked).expect("text"), start);
         assert!(brotli.len() < copy.len(), "{} {}", brotli.len(), copy.len());
         for kind in ["gz", "br"] {

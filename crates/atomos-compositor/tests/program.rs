@@ -39,6 +39,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
+use atomos_testkit::own_time;
 use atomos_testkit::retained::Memcheck;
 use atomos_testkit::retained::descriptors::{self, Descriptor};
 use atomos_testkit::run::{self, Run};
@@ -1460,6 +1461,10 @@ fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, t
     let directory = tempfile::tempdir().expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
+    // Each datagram stamped with the moment the kernel queued it, asked
+    // before the program can send one ([`systemd_was_told_at`]).
+    atomos_syscall::net::sockopt::set_socket_timestampns(&systemd, true)
+        .expect("the datagrams stamped");
     let mut variables = vec![("NOTIFY_SOCKET", notify.as_os_str())];
     variables.extend(watchdog.map(|micros| ("WATCHDOG_USEC", OsStr::new(micros))));
     let program = started_on(
@@ -1473,24 +1478,57 @@ fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, t
     (program, systemd, directory)
 }
 
-/// What systemd was told, read without waiting, again and again until
-/// told: a socket waiting with a timeout would take a signal for a failed
-/// read (§5d rule 38).
+/// What systemd was told next ([`notification`]).
 fn systemd_was_told(systemd: &UnixDatagram) -> String {
-    systemd.set_nonblocking(true).expect("not waiting");
+    notification(systemd).0
+}
+
+/// What systemd was told next, and when the kernel queued it, by the wall
+/// clock as time since the epoch: the moment of the program's send, which
+/// no lateness of the test's reading moves (`SO_TIMESTAMPNS`, asked by
+/// [`started_as_watched_kiosk`]; `af_unix` stamps a datagram as it is sent
+/// to a socket that asked).
+fn systemd_was_told_at(systemd: &UnixDatagram) -> (String, Duration) {
+    let (said, at) = notification(systemd);
+    (said, at.expect("the datagram stamped"))
+}
+
+/// What systemd was told next, and when the kernel queued it where the
+/// socket asked for the moment: the socket read without waiting, and
+/// waited on until it is readable, within an answer's bound -- a read
+/// that waits with a timeout would take a signal for a failure (§5d rule
+/// 38), and a wait a signal cut short is waited again.
+fn notification(systemd: &UnixDatagram) -> (String, Option<Duration>) {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::net::{RecvFlags, recvmsg};
+    use atomos_syscall::time::Timespec;
+
     let mut told = [0_u8; 64];
-    let asked = std::time::Instant::now();
+    let asked = Instant::now();
     loop {
-        match systemd.recv(&mut told) {
-            Ok(read) => return String::from_utf8_lossy(&told[..read]).into_owned(),
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                assert!(asked.elapsed() < Timeout::Answer.duration(), "never told");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): systemd's socket read every 5 ms; the event it should wait on instead: the socket readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(5));
+        match recvmsg(systemd, &mut told, RecvFlags::DONTWAIT) {
+            Ok(received) => {
+                let at = received.time.map(|at| {
+                    Duration::new(
+                        u64::try_from(at.tv_sec).expect("a moment after the epoch"),
+                        u32::try_from(at.tv_nsec).expect("nanoseconds below a second"),
+                    )
+                });
+                let said = told.get(..received.length).expect("within what was read");
+                return (String::from_utf8_lossy(said).into_owned(), at);
             }
+            Err(Errno::AGAIN) => {
+                let left = Timeout::Answer.duration().saturating_sub(asked.elapsed());
+                assert!(!left.is_zero(), "never told");
+                match poll(
+                    &mut [PollFd::new(systemd, PollFlags::IN)],
+                    Some(&Timespec::from(left)),
+                ) {
+                    Ok(_) | Err(Errno::INTR) => {}
+                    Err(error) => panic!("{}", atomos_error::said(&error)),
+                }
+            }
+            Err(Errno::INTR) => {}
             Err(error) => panic!("{}", atomos_error::said(&error)),
         }
     }
@@ -1587,16 +1625,36 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
 fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time() {
     // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)): told from
     // the loop, so that a loop that stands still falls silent. Two seconds
-    // watched: alive every second, never as late as the two.
+    // watched: alive every second, never as late as the two, in the
+    // loop's own time (CONTRIBUTING.md 5d, rule 45). The span runs from
+    // the first sign's send to the second's, as the kernel stamped them,
+    // so that the test's own reading does not move it. A loop kept from
+    // its processor tells late by that wait, as any loop does, and
+    // systemd's watchdog rightly counts it against the service; the test
+    // counts what the loop controls. So the longest any one of the
+    // compositor's threads waited for a processor since it began -- at
+    // least the loop's own waits within the span -- is taken from the span
+    // for the upper bound and added to it for the lower (a wait between
+    // the loop's reading of its clock and its first send shortens the
+    // span): neither bound fails where the loop kept its time, and on a
+    // quiet machine both are as strict as the clock. The flakes stage's starved row (1 %
+    // of one processor for 0.2 to 2 s) held the second sign 2 s and more
+    // after the first on the clock (release run of 2026-12-29, round 28).
     let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
     assert_eq!(systemd_was_told(&systemd), "READY=1");
-    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
-    let first = std::time::Instant::now();
-    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
-    let between = first.elapsed();
+    let (first, first_sent) = systemd_was_told_at(&systemd);
+    let (second, second_sent) = systemd_was_told_at(&systemd);
+    assert_eq!(
+        (first.as_str(), second.as_str()),
+        ("WATCHDOG=1", "WATCHDOG=1")
+    );
+    let between = second_sent.saturating_sub(first_sent);
+    let queued = own_time::longest_queued_of(program.child.0.id());
     assert!(
-        between >= Duration::from_millis(500) && between < Duration::from_secs(2),
-        "{between:?} between two signs of life"
+        between + queued >= Duration::from_millis(500)
+            && between.saturating_sub(queued) < Duration::from_secs(2),
+        "{between:?} between two signs of life, {queued:?} waited for a processor by one \
+         of the compositor's threads at the longest"
     );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");

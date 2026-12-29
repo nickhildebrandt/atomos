@@ -1,7 +1,10 @@
 # 0237 -- The website's text files precompressed with Brotli, by the `brotli` crate
 
-**Date:** 2026-12-21 · **Status:** accepted (the owner approved the
-dependency, roadmap M14.49) · **Paragraphs:** §8b · decisions 0070, 0156
+**Date:** 2026-12-21 · **Status:** amended; accepted (the owner approved the
+dependency, roadmap M14.49) · **Paragraphs:** §8b · decisions 0070, 0156 ·
+**Amended by:** roadmap M0.639 (2026-12-29, block stage3green: the crate
+built with no feature, its `std` left off, its cells taken by the site
+build's own allocator; `alloc-stdlib` leaves the lock)
 
 ## Context
 
@@ -20,8 +23,9 @@ workspace; the owner approved one as a dependency (M14.49).
    both ways, and each copy is written only where it is smaller than the
    file; the build's own audit and its byte-for-byte reproducibility hold
    for both.
-2. **The `brotli` crate, 9.1.6, pure Rust**, with `std`, its one default
-   feature, named alone: no SIMD, no FFI, no C. Quality 11, the largest, and a
+2. **The `brotli` crate, 9.1.6, pure Rust**, with no feature *(amended
+   2026-12-29: before, `std`, its one default feature, named alone)*: no
+   SIMD, no FFI, no C. Quality 11, the largest, and a
    window of 2^22 bytes, as the files are compressed once at the build
    and sent many times.
 3. **Built optimised even in the dev profile**
@@ -65,3 +69,22 @@ Four crates in the lock (`brotli`, `brotli-decompressor`,
 MIT, licences `deny.toml` allows, used by `atomos-xtask` alone and never
 shipped on a machine. Dropping it costs one function, `brotli_copy`, the
 `.br` rules of the server forms, and the fifth of the bytes it saves.
+
+## Amendment (2026-12-29, block stage3green): no feature, and so no `alloc-stdlib`
+
+The crate's `std` brings `alloc-stdlib`, and with it `brotli-decompressor`'s
+`std`, which the PDF engine's crates ship in every program (decision 0254):
+`alloc-stdlib` 0.3.0 ships no licence file, so the Debian package's
+copyright file cannot state its terms and the release's `package` and
+`readme` stages failed on it (decision 0069; the release run of
+2026-12-27, `debian-copyright.py: alloc-stdlib 0.3.0 ships no licence
+file`). The crate is built with no feature: the site build hands the
+encoder its own allocator of cells, a boxed slice each
+(`site::brotli_copy::Cells`), and its input and output through the crate's
+`CustomRead` and `CustomWrite`. Without `std` the encoder estimates its
+costs by its own tables, not the platform's `log2` (the crate's
+`enc/util.rs`, `FastLog2`), so every copy changed once, by a few bytes,
+and is now the same on every target and still the same from build to
+build. Three crates stay in the lock (`brotli`,
+`brotli-decompressor`, `alloc-no-stdlib`); point 2's "no SIMD, no FFI, no
+C" holds as before.

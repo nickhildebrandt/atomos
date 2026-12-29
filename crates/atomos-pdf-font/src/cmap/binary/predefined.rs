@@ -18,10 +18,17 @@
 //! predefined names ([`CMapName::PREDEFINED`](crate::cmap::CMapName::PREDEFINED)).
 //! It is decoded once a process, when a predefined `CMap` is first asked
 //! for, by the Brotli decoder the `BrotliDecode` filter takes (decision 0254
-//! section 5); it is the crate's own data, so no document's budget pays.
+//! section 5); it is the crate's own data, so no document's budget pays:
+//! the decoder's cells are taken by [`Cells`], which counts none. The
+//! decoder is built without its standard library support (decision 0254 as
+//! amended 2026-12-29), so it is driven here a piece of output at a time.
 
 use std::ops::Range;
 use std::sync::LazyLock;
+
+use brotli_decompressor::{
+    Allocator, BrotliDecompressStream, BrotliResult, BrotliState, SliceWrapper, SliceWrapperMut,
+};
 
 use crate::cmap::binary::file_length;
 use crate::cmap::binary::huffman::{self, HuffmanTable};
@@ -29,6 +36,9 @@ use crate::cmap::binary::reader::Reader;
 
 /// The set, Brotli-compressed.
 const COMPRESSED: &[u8] = include_bytes!("../../../data/cmaps/cmaps.brotli");
+
+/// The piece of output the decoder is handed at a time.
+const PIECE: usize = 1 << 16;
 
 /// The set, decoded when it is first asked for; none where the data does
 /// not decode, which a test holds never to be the case.
@@ -66,9 +76,7 @@ impl Set {
 
     /// The set decoded from [`COMPRESSED`].
     fn decode() -> Option<Self> {
-        let mut compressed = COMPRESSED;
-        let mut data = Vec::new();
-        brotli_decompressor::BrotliDecompress(&mut compressed, &mut data).ok()?;
+        let data = decompressed(COMPRESSED)?;
         let (gaps, lengths, entries) = {
             let mut reader = Reader::new(&data);
             let tables_length = usize::try_from(reader.read_u32()?).ok()?;
@@ -91,10 +99,73 @@ impl Set {
     }
 }
 
+/// What the Brotli stream `compressed` decodes to; none where it is no
+/// whole stream of RFC 7932 -- damaged, cut short, or of the large window,
+/// which the strict decoder refuses.
+fn decompressed(compressed: &[u8]) -> Option<Vec<u8>> {
+    let mut state = BrotliState::new_strict(Cells, Cells, Cells);
+    let mut data = Vec::new();
+    let mut piece = vec![0; PIECE];
+    let mut available_in = compressed.len();
+    let mut input_offset = 0;
+    let mut total_out = 0;
+    loop {
+        let mut available_out = piece.len();
+        let mut written = 0;
+        let result = BrotliDecompressStream(
+            &mut available_in,
+            &mut input_offset,
+            compressed,
+            &mut available_out,
+            &mut written,
+            &mut piece,
+            &mut total_out,
+            &mut state,
+        );
+        data.extend_from_slice(piece.get(..written)?);
+        match result {
+            BrotliResult::ResultSuccess => return Some(data),
+            BrotliResult::NeedsMoreOutput => {}
+            BrotliResult::NeedsMoreInput | BrotliResult::ResultFailure => return None,
+        }
+    }
+}
+
+/// The allocator of the decoder's cells for the crate's own data: each
+/// cell a boxed slice of its own, given back when it is dropped.
+#[derive(Debug, Clone, Copy, Default)]
+struct Cells;
+
+/// One cell of [`Cells`].
+#[derive(Debug, Default)]
+struct Cell<T>(Box<[T]>);
+
+impl<T> SliceWrapper<T> for Cell<T> {
+    fn slice(&self) -> &[T] {
+        &self.0
+    }
+}
+
+impl<T> SliceWrapperMut<T> for Cell<T> {
+    fn slice_mut(&mut self) -> &mut [T] {
+        &mut self.0
+    }
+}
+
+impl<T: Clone + Default> Allocator<T> for Cells {
+    type AllocatedMemory = Cell<T>;
+
+    fn alloc_cell(&mut self, length: usize) -> Cell<T> {
+        Cell(vec![T::default(); length].into_boxed_slice())
+    }
+
+    fn free_cell(&mut self, _cell: Cell<T>) {}
+}
+
 #[cfg(test)]
 mod tests {
     use crate::cmap::CMapName;
-    use crate::cmap::binary::predefined::Set;
+    use crate::cmap::binary::predefined::{COMPRESSED, PIECE, Set, decompressed};
 
     /// Verifies: REQ-PDF-36. Technique: equivalence
     /// partitioning (the one compiled-in set). Oracle: specification (one
@@ -112,5 +183,20 @@ mod tests {
             );
         }
         assert_eq!(set.entry(count), None, "there are no more entries");
+    }
+
+    /// Verifies: REQ-PDF-36. Technique: boundary (a stream whose output
+    /// spans more than one piece; one cut short; no bytes; the stream of
+    /// one empty last meta-block). Oracle: specification -- RFC 7932: a
+    /// whole stream decodes whole whatever the pieces, and one cut short,
+    /// or none, decodes to nothing.
+    #[test]
+    fn a_stream_decodes_whole_across_pieces_and_nothing_else_decodes() {
+        let data = decompressed(COMPRESSED).expect("the compiled-in set decodes");
+        assert!(data.len() > 2 * PIECE, "{}", data.len());
+        assert_eq!(decompressed(&COMPRESSED[..COMPRESSED.len() / 2]), None);
+        assert_eq!(decompressed(&[]), None);
+        // The one-byte stream of an empty meta-block that is the last: 6.
+        assert_eq!(decompressed(&[6]), Some(Vec::new()));
     }
 }
