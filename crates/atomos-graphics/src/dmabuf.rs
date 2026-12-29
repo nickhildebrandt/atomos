@@ -130,6 +130,8 @@ pub struct Importer {
     external: Program,
     formats: Rc<[DmabufFormat]>,
     maximum: u32,
+    /// The device clients are told ([`Renderer::node`]).
+    device: Option<u64>,
 }
 
 impl Renderer {
@@ -160,6 +162,7 @@ impl Renderer {
             external,
             formats: formats.into(),
             maximum: self.maximum_texture(),
+            device: self.node().ok(),
         })
     }
 }
@@ -174,14 +177,13 @@ impl Importer {
         &self.formats
     }
 
-    /// The device number (`st_rdev`) clients are told to draw on: the
-    /// render node of the GPU the renderer's display is made on, or the
-    /// display's own DRM node where the GPU has none; none for the
-    /// surfaceless display, which has no node of its own.
+    /// The device number (`st_rdev`) of the DRM node the renderer's
+    /// clients are told to draw on ([`Renderer::node`]): the render node of
+    /// the GPU the display is made on, or its card where the GPU has none;
+    /// none where they draw in software.
     #[must_use]
     pub fn device(&self) -> Option<u64> {
-        let display = self.context.display();
-        display.device.as_ref().map(|device| device.client_node)
+        self.device
     }
 
     /// `dmabuf` as a texture of the renderer's, sampled where it lies.

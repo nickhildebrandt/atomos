@@ -417,11 +417,32 @@ messages! {
         name: "compositor-draws-on-the-gpu",
         subject: "The compositor draws on the GPU",
         explanation: "The compositor made its renderer on the card logind \
-                      handed it, and Mesa answered there with a GPU's own \
-                      driver: the entry names the renderer and the card's node \
-                      it draws on, in its text and in its fields \
-                      ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.",
+                      handed it -- or, started without a screen, on its \
+                      surfaceless display --, and Mesa answered there with a \
+                      GPU's own driver: the entry names the renderer and the \
+                      node it draws on, in its text and, on a screen, in its \
+                      fields ATOMOS_COMPOSITOR_RENDERER and \
+                      ATOMOS_COMPOSITOR_NODE.",
         remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor without a screen draws on a GPU, and tells its
+    /// clients no render node: they draw in software beside it.
+    COMPOSITOR_HEADLESS_NODE_NOT_TOLD = Message {
+        id: 0xd97d_09a0_ecd2_4f17_8bcb_6013_b25f_a3b6,
+        name: "compositor-headless-node-not-told",
+        subject: "The compositor without a screen tells its clients no GPU",
+        explanation: "The compositor started without a screen draws on its \
+                      surfaceless display with a GPU's own driver, but the \
+                      display's EGL device named no render node its clients \
+                      may be told -- none at all, or a file that is no DRM \
+                      render node --, for the reason the entry says. Its \
+                      clients are told no device, and draw in software beside \
+                      a compositor that draws on the GPU.",
+        remedy: "Read the cause the entry names. Where the machine's GPU has \
+                 a render node under /dev/dri, report the entry with the \
+                 GPU's name as a defect of atomos.",
         finding: None,
     };
 
@@ -431,13 +452,15 @@ messages! {
         name: "compositor-draws-in-software",
         subject: "The compositor draws in software",
         explanation: "The renderer Mesa made for the compositor on the card \
-                      logind handed it is one of Mesa's software rasterisers, \
-                      as on a machine without a GPU: every frame costs the \
-                      processor, and drawing is slower and takes more power \
-                      than on a GPU. The entry names the renderer and the \
-                      card's node, in its text and in its fields \
-                      ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; \
-                      the drawing step's compositor-drawing-decided says why.",
+                      logind handed it -- or, started without a screen, on \
+                      its surfaceless display -- is one of Mesa's software \
+                      rasterisers, as on a machine without a GPU: every frame \
+                      costs the processor, and drawing is slower and takes \
+                      more power than on a GPU. The entry names the renderer \
+                      and the node, in its text and, on a screen, in its \
+                      fields ATOMOS_COMPOSITOR_RENDERER and \
+                      ATOMOS_COMPOSITOR_NODE; there the drawing step's \
+                      compositor-drawing-decided says why.",
         remedy: "Nothing, where the machine has no GPU. Where it has one, \
                  read the drawing step's compositor-drawing-decided of the \
                  same boot: a GPU Mesa has no driver for, or a render node \
