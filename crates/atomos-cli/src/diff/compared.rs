@@ -20,31 +20,57 @@
 
 use std::collections::BTreeMap;
 
+use atomos_config::diagnostic::At;
 use atomos_config::expectations::{Check, Level, Origin};
 use serde::Serialize;
 
+/// The files a machine is described in, as the command names them: its
+/// own, and its project's, which a value the machine takes from the project
+/// is written in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Files<'a> {
+    /// The machine's own file.
+    pub(crate) machine: &'a str,
+    /// Its project's file.
+    pub(crate) project: &'a str,
+}
+
 /// Where a thing is written: a field of the machine's file or of the
-/// project's, and its line where somebody wrote it.
+/// project's, at its line where somebody wrote it -- said as every place is
+/// ([`atomos_config::diagnostic::At`]), the field after it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Written {
     /// The field, as the file writes it: `services.web.ports`.
     pub(crate) field: String,
-    /// Its line; absent where the value is a default nobody wrote.
+    /// Its file and line; none where the value is a default nobody wrote,
+    /// which is written in no file.
+    #[serde(flatten)]
+    pub(crate) at: Option<FileLine>,
+}
+
+/// A line of a file a thing is written on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct FileLine {
+    /// The file, as the command names it: the machine's, or its project's
+    /// where the machine takes the value from there.
+    pub(crate) file: String,
+    /// The line.
+    pub(crate) line: u64,
+    /// Its column on that line, where it is known.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) line: Option<u64>,
-    /// Whether the line is the project file's rather than the machine's.
-    pub(crate) in_project: bool,
+    pub(crate) column: Option<u64>,
 }
 
 impl Written {
     /// Where `field`, written at `location`, is written for the machine
-    /// `config` assembles: in the project's file, as that file names it,
-    /// where the machine takes the value from the project; else in the
-    /// machine's own.
+    /// `config` assembles, whose files are `files`: in the project's file,
+    /// as that file names it, where the machine takes the value from the
+    /// project; else in the machine's own.
     pub(crate) fn at(
         config: &atomos_config::schema::Config,
         field: &str,
         location: &atomos_config::error::Location,
+        files: Files<'_>,
     ) -> Self {
         let there = atomos_config::project::written_in_the_project(
             config,
@@ -52,38 +78,59 @@ impl Written {
             location.line,
             Some(location.column),
         );
+        let file = if there.is_some() {
+            files.project
+        } else {
+            files.machine
+        };
         Self {
-            in_project: there.is_some(),
             field: there.unwrap_or_else(|| field.to_owned()),
-            line: Some(location.line),
+            at: Some(FileLine {
+                file: file.to_owned(),
+                line: location.line,
+                column: Some(location.column),
+            }),
         }
     }
 
-    /// Where a claim comes from.
-    pub(crate) fn of(origin: &Origin) -> Self {
+    /// Where a claim or an opening comes from, of the machine whose files
+    /// are `files`.
+    pub(crate) fn of(origin: &Origin, files: Files<'_>) -> Self {
+        let file = if origin.in_project {
+            files.project
+        } else {
+            files.machine
+        };
         Self {
             field: origin.field.clone(),
-            line: origin.line,
-            in_project: origin.in_project,
+            at: origin.line.map(|line| FileLine {
+                file: file.to_owned(),
+                line,
+                column: origin.column,
+            }),
         }
     }
 }
 
-/// As every listing of atomos says a place: `atomos.project.yaml:
-/// domain:9`, `packages:12`, or `journal.keep (default)`.
+/// As a refusal says its place, the field after it --
+/// `gw.atomos.yaml:22:11: keyboard`, `atomos.project.yaml:9: domain` -- or
+/// `journal.keep (default)` for a value nobody wrote.
 impl std::fmt::Display for Written {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.line {
-            Some(line) => {
-                let file = if self.in_project {
-                    format!("{}: ", atomos_config::project::FILE)
-                } else {
-                    String::new()
-                };
-                write!(formatter, "{file}{}:{line}", self.field)
-            }
-            None => write!(formatter, "{} (default)", self.field),
-        }
+        let Some(FileLine { file, line, column }) = &self.at else {
+            return write!(formatter, "{} (default)", self.field);
+        };
+        let at = match column {
+            Some(column) => At::of(
+                file,
+                Some(atomos_config::error::Location {
+                    line: *line,
+                    column: *column,
+                }),
+            ),
+            None => At::line(file, *line),
+        };
+        write!(formatter, "{at}: {}", self.field)
     }
 }
 
@@ -227,10 +274,10 @@ pub(crate) struct Image {
 }
 
 impl Image {
-    /// What the configuration `config` in `file`, planned as `plan`,
+    /// What the configuration `config` in `files`, planned as `plan`,
     /// raising `findings`, makes of its machine's image.
     pub(crate) fn of(
-        file: &str,
+        files: Files<'_>,
         config: &atomos_config::schema::Config,
         plan: &atomos_engine::plan::Plan,
         findings: &[atomos_config::warnings::Said],
@@ -238,7 +285,7 @@ impl Image {
         let claims: Vec<Claim> = atomos_config::expectations::derive(config)
             .into_iter()
             .map(|claim| Claim {
-                from: Written::of(&claim.origin),
+                from: Written::of(&claim.origin, files),
                 id: claim.id,
                 level: claim.level,
                 check: claim.check,
@@ -246,7 +293,7 @@ impl Image {
             .collect();
         Self {
             reaches: reaches(plan, &claims),
-            file: Some(file.to_owned()),
+            file: Some(files.machine.to_owned()),
             steps: plan
                 .steps
                 .iter()
@@ -259,10 +306,10 @@ impl Image {
                         .step
                         .declared
                         .as_ref()
-                        .map(|declared| Written::at(config, &declared.field, &declared.at)),
+                        .map(|declared| Written::at(config, &declared.field, &declared.at, files)),
                 })
                 .collect(),
-            packages: installed(plan, config),
+            packages: installed(plan, config, files),
             decisions: atomos_config::decisions::derive(config),
             openings: atomos_config::openings::openings(config)
                 .iter()
@@ -271,7 +318,7 @@ impl Image {
                     protocol: opening.protocol().word(),
                     port: opening.port(),
                     because: opening.because().to_owned(),
-                    from: Written::of(opening.origin()),
+                    from: Written::of(opening.origin(), files),
                 })
                 .collect(),
             claims,
@@ -286,7 +333,7 @@ impl Image {
                         .warning
                         .at
                         .as_ref()
-                        .map(|(field, location)| Written::at(config, field, location)),
+                        .map(|(field, location)| Written::at(config, field, location, files)),
                     because: said.because.clone(),
                 })
                 .collect(),
@@ -314,10 +361,12 @@ fn reaches(plan: &atomos_engine::plan::Plan, claims: &[Claim]) -> Vec<Reach> {
 }
 
 /// The Debian packages the steps of `plan` install, each once, with where
-/// the first step that installs it is asked for in `config`.
+/// the first step that installs it is asked for in `config`, whose files
+/// are `files`.
 fn installed(
     plan: &atomos_engine::plan::Plan,
     config: &atomos_config::schema::Config,
+    files: Files<'_>,
 ) -> Vec<Package> {
     once_each(plan.steps.iter().flat_map(|planned| {
         planned.step.installs.iter().map(move |name| Package {
@@ -326,7 +375,7 @@ fn installed(
                 .step
                 .declared
                 .as_ref()
-                .map(|declared| Written::at(config, &declared.field, &declared.at)),
+                .map(|declared| Written::at(config, &declared.field, &declared.at, files)),
         })
     }))
 }
@@ -376,57 +425,48 @@ impl Change {
 }
 
 /// Why a step of the project's plan runs where its baseline's result would
-/// not serve, or that a step of the baseline's is gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// not serve, or that a step of the baseline's is gone. A step new, changed
+/// or gone is a change of its own, said once by its number -- its `cause`,
+/// counted from 1 over the machine's changes in the order they are said;
+/// a step that runs only because it is built on one names that number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "change", rename_all = "snake_case")]
 pub(crate) enum Anew {
     /// The baseline has no such step.
-    Added,
+    Added {
+        /// Its number as a change.
+        cause: usize,
+    },
     /// The step itself is another: what the configuration says of it,
     /// what it reads, or its module.
-    Changed,
-    /// The step is the same, and is built on another: `on` the first step
-    /// before it that is new, changed or gone, or none where only the order
-    /// of the steps before it is another.
+    Changed {
+        /// Its number as a change.
+        cause: usize,
+    },
+    /// The step is the same, and is built on another: on the change that
+    /// is the first step before it new, changed or gone, by its number; or
+    /// on none where only the order of the steps before it is another.
     BuiltOn {
-        /// That step, and what became of it.
+        /// That change's number.
         #[serde(skip_serializing_if = "Option::is_none")]
-        on: Option<Cause>,
+        on: Option<usize>,
     },
     /// The project has no such step.
-    Removed,
+    Removed {
+        /// Its number as a change.
+        cause: usize,
+    },
 }
 
-/// The first step a step is built on that is new, changed or gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Cause {
-    /// Its summary.
-    pub(crate) summary: String,
-    /// What became of it.
-    pub(crate) change: Change,
-}
-
-/// Why a step runs anew, as a person reads it.
-impl std::fmt::Display for Anew {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Anew {
+    /// Its number, where it is a change of its own; none for a step that
+    /// runs only because of what it is built on.
+    pub(crate) const fn cause(self) -> Option<usize> {
         match self {
-            Self::Added => formatter.write_str("a new step"),
-            Self::Changed => formatter.write_str("the step changed"),
-            Self::BuiltOn { on: None } => {
-                formatter.write_str("built on the steps before it, in another order")
+            Self::Added { cause } | Self::Changed { cause } | Self::Removed { cause } => {
+                Some(cause)
             }
-            Self::BuiltOn { on: Some(cause) } => match cause.change {
-                Change::Added => write!(formatter, "built on {:?}, which is new", cause.summary),
-                Change::Changed => {
-                    write!(formatter, "built on {:?}, which changed", cause.summary)
-                }
-                Change::Removed => write!(
-                    formatter,
-                    "built where {:?} was, which is gone",
-                    cause.summary
-                ),
-            },
-            Self::Removed => formatter.write_str("gone"),
+            Self::BuiltOn { .. } => None,
         }
     }
 }
@@ -451,6 +491,12 @@ pub(crate) struct StepChange {
     /// baseline's for a step gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) declared: Option<Written>,
+    /// For a change of its own, how many steps after it run again only
+    /// because of what they are built on: every one, whichever change
+    /// before it each names first -- so that a step after two changes is
+    /// counted under both. None for a step built on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) runs_again: Option<usize>,
 }
 
 /// A package installed now, or no longer.
@@ -649,9 +695,34 @@ fn identities(steps: &[Step]) -> Vec<(&'static str, &str, usize)> {
         .collect()
 }
 
-/// The project's steps that run anew and why, then the baseline's that are
-/// gone; and how many of the project's keep the baseline's key.
-fn steps(baseline: &[Step], project: &[Step]) -> (Vec<StepChange>, usize) {
+/// The first change a step of the project's plan is built on: a step of
+/// the project's, by its number as a change, or one of the baseline's gone,
+/// by its place among those gone -- numbered after the project's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Root {
+    /// The project's change of this number.
+    Project(usize),
+    /// The step gone at this place of the gone.
+    Gone(usize),
+}
+
+/// What became of a step of the project's plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Became {
+    /// It keeps the baseline's key.
+    Kept,
+    /// It is new: the change of this number.
+    Added(usize),
+    /// It is another: the change of this number.
+    Changed(usize),
+    /// It is the same, built on this change, or on none but another order.
+    BuiltOn(Option<Root>),
+}
+
+/// Of each step of `project`, the step of `baseline` it is, where there is
+/// one: the one of its module, summary and count among those alike; or
+/// else, of a module with one step on each side, the module's step.
+fn matched(baseline: &[Step], project: &[Step]) -> Vec<Option<usize>> {
     let before: BTreeMap<(&'static str, &str, usize), usize> = identities(baseline)
         .into_iter()
         .enumerate()
@@ -674,39 +745,85 @@ fn steps(baseline: &[Step], project: &[Step]) -> (Vec<StepChange>, usize) {
             *was = only(baseline, step.module);
         }
     }
+    matched
+}
+
+/// The project's steps that run anew and why, then the baseline's that are
+/// gone; and how many of the project's keep the baseline's key. Every step
+/// new, changed or gone is a change numbered from 1, the project's in its
+/// order and then those gone; every step built on one names its number.
+/// Each change counts every step after it built on a change.
+fn steps(baseline: &[Step], project: &[Step]) -> (Vec<StepChange>, usize) {
+    let matched = matched(baseline, project);
     let gone: Vec<usize> = (0..baseline.len())
         .filter(|at| !matched.contains(&Some(*at)))
         .collect();
-    let mut changes = Vec::new();
-    let mut kept = 0;
     // The first change a step of the project's is built on -- a step new or
     // changed, or one gone before it: what every step after it is built on.
-    let mut first: Option<Cause> = None;
-    for (at, (step, was)) in project.iter().zip(&matched).enumerate() {
-        let cause = |change: Change| Cause {
-            summary: step.summary.clone(),
-            change,
-        };
-        let (why, causes) = match was.map(|was| (was, &baseline[was])) {
-            None => (Anew::Added, Some(cause(Change::Added))),
-            Some((_, was)) if was.key == step.key => {
+    let mut first: Option<Root> = None;
+    let mut numbered = 0;
+    let became: Vec<Became> = project
+        .iter()
+        .zip(&matched)
+        .map(|(step, was)| {
+            let became = match was.map(|was| (was, &baseline[was])) {
+                Some((_, was)) if was.key == step.key => Became::Kept,
+                Some((at, was)) if was.own == step.own => Became::BuiltOn(
+                    first.or_else(|| gone.iter().position(|gone| *gone < at).map(Root::Gone)),
+                ),
+                other => {
+                    numbered += 1;
+                    if other.is_some() {
+                        Became::Changed(numbered)
+                    } else {
+                        Became::Added(numbered)
+                    }
+                }
+            };
+            if first.is_none() {
+                first = match became {
+                    Became::Added(number) | Became::Changed(number) => Some(Root::Project(number)),
+                    Became::BuiltOn(on) => on,
+                    Became::Kept => None,
+                };
+            }
+            became
+        })
+        .collect();
+    let number = |root: Root| match root {
+        Root::Project(number) => number,
+        Root::Gone(among) => numbered + among + 1,
+    };
+    // The steps that run again only because of what they are built on, by
+    // their place in the project's plan and the baseline's step each is:
+    // every change before one makes it run again -- a step of the
+    // project's before it, or a step gone before the one it is.
+    let built: Vec<(usize, Option<usize>)> = became
+        .iter()
+        .zip(&matched)
+        .enumerate()
+        .filter(|(_, (became, _))| matches!(became, Became::BuiltOn(Some(_))))
+        .map(|(at, (_, was))| (at, *was))
+        .collect();
+    let after_step = |step: usize| built.iter().filter(|(at, _)| *at > step).count();
+    let after_gone = |gone: usize| {
+        built
+            .iter()
+            .filter(|(_, was)| was.is_some_and(|was| was > gone))
+            .count()
+    };
+    let mut changes = Vec::new();
+    let mut kept = 0;
+    for (at, ((step, was), became)) in project.iter().zip(&matched).zip(became).enumerate() {
+        let why = match became {
+            Became::Kept => {
                 kept += 1;
                 continue;
             }
-            Some((_, was)) if was.own != step.own => (Anew::Changed, Some(cause(Change::Changed))),
-            Some((was, _)) => {
-                let on = first.clone().or_else(|| {
-                    gone.iter().find(|gone| **gone < was).map(|gone| Cause {
-                        summary: baseline[*gone].summary.clone(),
-                        change: Change::Removed,
-                    })
-                });
-                (Anew::BuiltOn { on: on.clone() }, on)
-            }
+            Became::Added(cause) => Anew::Added { cause },
+            Became::Changed(cause) => Anew::Changed { cause },
+            Became::BuiltOn(on) => Anew::BuiltOn { on: on.map(number) },
         };
-        if first.is_none() {
-            first = causes;
-        }
         changes.push(StepChange {
             why,
             position: Some(at + 1),
@@ -717,15 +834,19 @@ fn steps(baseline: &[Step], project: &[Step]) -> (Vec<StepChange>, usize) {
                 .filter(|summary| **summary != step.summary)
                 .cloned(),
             declared: step.declared.clone(),
+            runs_again: why.cause().map(|_| after_step(at)),
         });
     }
-    changes.extend(gone.into_iter().map(|at| StepChange {
-        why: Anew::Removed,
+    changes.extend(gone.into_iter().enumerate().map(|(among, at)| StepChange {
+        why: Anew::Removed {
+            cause: number(Root::Gone(among)),
+        },
         position: None,
         module: baseline[at].module,
         summary: baseline[at].summary.clone(),
         was: None,
         declared: baseline[at].declared.clone(),
+        runs_again: Some(after_gone(at)),
     }));
     (changes, kept)
 }
@@ -954,8 +1075,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Anew, Cause, Change, Claim, Image, Noted, Open, Package, RiskChange, Step, Written,
-        compared, once_each,
+        Anew, Change, Claim, FileLine, Files, Image, Noted, Open, Package, RiskChange, Step,
+        Written, compared, once_each,
     };
 
     fn step(summary: &str, key: &str, own: &str) -> Step {
@@ -975,8 +1096,11 @@ mod tests {
     fn written(field: &str, line: u64) -> Written {
         Written {
             field: field.to_owned(),
-            line: Some(line),
-            in_project: false,
+            at: Some(FileLine {
+                file: "gw.atomos.yaml".to_owned(),
+                line,
+                column: None,
+            }),
         }
     }
 
@@ -1009,11 +1133,22 @@ mod tests {
         }
     }
 
+    /// Each change of `baseline` to `project`'s steps: its place in the project's plan, what
+    /// it does, and why it runs anew.
+    fn why(baseline: &[Step], project: &[Step]) -> Vec<(Option<usize>, String, Anew)> {
+        compared("gw", &image(baseline.to_vec()), &image(project.to_vec()))
+            .steps
+            .into_iter()
+            .map(|step| (step.position, step.summary, step.why))
+            .collect()
+    }
+
     /// Verifies: REQ-BUILD-16. Technique: one plan of every case -- kept, changed, built on it,
     /// new, gone. Oracle: the chain of keys by hand.
     ///
-    /// Each step a build takes anew says why, the first change named by every step built on it
-    /// (Q-312's reasons, before the build).
+    /// Each step a build takes anew says why: a change of its own is numbered, the project's
+    /// in its order and then those gone, and every step built on the first change names its
+    /// number (Q-312's reasons, before the build).
     #[test]
     fn a_step_is_new_changed_built_on_another_or_gone_and_the_first_change_is_named() {
         let baseline = image(vec![
@@ -1029,20 +1164,24 @@ mod tests {
             step_of("users", "e", "x5", "o5"),
         ]);
         let changes = compared("gw", &baseline, &project);
-        let said: Vec<(Option<usize>, &str, String)> = changes
+        let said: Vec<(Option<usize>, &str, Anew)> = changes
             .steps
             .iter()
-            .map(|step| (step.position, step.summary.as_str(), step.why.to_string()))
+            .map(|step| (step.position, step.summary.as_str(), step.why))
             .collect();
         assert_eq!(
             said,
             [
-                (Some(2), "b", "the step changed".to_owned()),
-                (Some(3), "c", "built on \"b\", which changed".to_owned()),
-                (Some(4), "e", "a new step".to_owned()),
-                (None, "d", "gone".to_owned()),
+                (Some(2), "b", Anew::Changed { cause: 1 }),
+                (Some(3), "c", Anew::BuiltOn { on: Some(1) }),
+                (Some(4), "e", Anew::Added { cause: 2 }),
+                (None, "d", Anew::Removed { cause: 3 }),
             ]
         );
+        // Each change counts the steps after it that run again because of what they are built
+        // on: `c` after `b`; none after `e`, nor after `d`, which was the baseline's last.
+        let again: Vec<Option<usize>> = changes.steps.iter().map(|step| step.runs_again).collect();
+        assert_eq!(again, [Some(1), None, Some(0), Some(0)]);
         assert_eq!(changes.kept, 1);
     }
 
@@ -1063,16 +1202,10 @@ mod tests {
             step_of("files", "Write /etc/b", "x3", "o3"),
         ]);
         let changes = compared("gw", &baseline, &project);
-        let said: Vec<(&str, Option<&str>, String)> = changes
+        let said: Vec<(&str, Option<&str>, Anew)> = changes
             .steps
             .iter()
-            .map(|step| {
-                (
-                    step.summary.as_str(),
-                    step.was.as_deref(),
-                    step.why.to_string(),
-                )
-            })
+            .map(|step| (step.summary.as_str(), step.was.as_deref(), step.why))
             .collect();
         assert_eq!(
             said,
@@ -1080,14 +1213,10 @@ mod tests {
                 (
                     "Configure the journal: 30 days",
                     Some("Configure the journal: 90 days"),
-                    "the step changed".to_owned()
+                    Anew::Changed { cause: 1 }
                 ),
-                (
-                    "Write /etc/a",
-                    None,
-                    "built on \"Configure the journal: 30 days\", which changed".to_owned()
-                ),
-                ("Write /etc/b", None, "a new step".to_owned()),
+                ("Write /etc/a", None, Anew::BuiltOn { on: Some(1) }),
+                ("Write /etc/b", None, Anew::Added { cause: 2 }),
             ]
         );
     }
@@ -1099,88 +1228,83 @@ mod tests {
     /// in another's stead is a new step and a gone one, never the other's step changed.
     #[test]
     fn a_step_of_a_module_of_several_is_known_by_what_it_is_alone() {
-        let baseline = image(vec![
-            step("Write /etc/a", "k1", "o1"),
-            step("Write /etc/b", "k2", "o2"),
-        ]);
-        let project = image(vec![
-            step("Write /etc/b", "x2", "o2"),
-            step("Write /etc/c", "x3", "o3"),
-        ]);
-        let changes = compared("gw", &baseline, &project);
-        let said: Vec<(&str, Option<&str>, String)> = changes
+        let changes = compared(
+            "gw",
+            &image(vec![
+                step("Write /etc/a", "k1", "o1"),
+                step("Write /etc/b", "k2", "o2"),
+            ]),
+            &image(vec![
+                step("Write /etc/b", "x2", "o2"),
+                step("Write /etc/c", "x3", "o3"),
+            ]),
+        );
+        let said: Vec<(&str, Option<&str>, Anew)> = changes
             .steps
             .iter()
-            .map(|step| {
-                (
-                    step.summary.as_str(),
-                    step.was.as_deref(),
-                    step.why.to_string(),
-                )
-            })
+            .map(|step| (step.summary.as_str(), step.was.as_deref(), step.why))
             .collect();
+        // The step gone is numbered after the project's, and the step built where it was
+        // names that number.
         assert_eq!(
             said,
             [
-                (
-                    "Write /etc/b",
-                    None,
-                    "built where \"Write /etc/a\" was, which is gone".to_owned()
-                ),
-                ("Write /etc/c", None, "a new step".to_owned()),
-                ("Write /etc/a", None, "gone".to_owned()),
+                ("Write /etc/b", None, Anew::BuiltOn { on: Some(2) }),
+                ("Write /etc/c", None, Anew::Added { cause: 1 }),
+                ("Write /etc/a", None, Anew::Removed { cause: 2 }),
             ]
         );
+        // The step gone was before the one built where it was, which it makes run again; the
+        // new one, after it, makes none.
+        let again: Vec<Option<usize>> = changes.steps.iter().map(|step| step.runs_again).collect();
+        assert_eq!(again, [None, Some(0), Some(1)]);
         assert_eq!(changes.kept, 0);
     }
 
     /// Verifies: REQ-BUILD-16. Technique: the two causes a chain has besides a new or changed
-    /// step. Oracle: the plans by hand.
+    /// step, and a later change behind an earlier one. Oracle: the plans by hand.
     ///
     /// A step that changed only because a step before it is gone names that step; one whose
-    /// steps before it are only in another order says that.
+    /// steps before it are only in another order names none; a step after two changes names the
+    /// first, which is what makes its key another.
     #[test]
-    fn a_step_built_where_one_went_names_it_and_one_in_another_order_says_so() {
-        let baseline = image(vec![step("a", "k1", "o1"), step("b", "k2", "o2")]);
-        let project = image(vec![step("b", "x2", "o2")]);
-        let changes = compared("gw", &baseline, &project);
+    fn a_step_built_where_one_went_names_it_and_one_in_another_order_names_none() {
         assert_eq!(
-            changes.steps[0].why,
-            Anew::BuiltOn {
-                on: Some(Cause {
-                    summary: "a".to_owned(),
-                    change: Change::Removed
-                })
-            }
-        );
-        assert_eq!(
-            changes.steps[0].why.to_string(),
-            "built where \"a\" was, which is gone"
-        );
-        let swapped = compared(
-            "gw",
-            &image(vec![step("a", "k1", "o1"), step("b", "k2", "o2")]),
-            &image(vec![step("b", "x1", "o2"), step("a", "x2", "o1")]),
-        );
-        assert_eq!(
-            swapped
-                .steps
-                .iter()
-                .map(|step| step.why.to_string())
-                .collect::<Vec<_>>(),
+            why(
+                &[step("a", "k1", "o1"), step("b", "k2", "o2")],
+                &[step("b", "x2", "o2")]
+            ),
             [
-                "built on the steps before it, in another order",
-                "built on the steps before it, in another order"
+                (Some(1), "b".to_owned(), Anew::BuiltOn { on: Some(1) }),
+                (None, "a".to_owned(), Anew::Removed { cause: 1 }),
             ]
         );
-        let after_new = compared(
-            "gw",
-            &image(vec![step("b", "k2", "o2")]),
-            &image(vec![step("a", "x1", "o1"), step("b", "x2", "o2")]),
+        assert_eq!(
+            why(
+                &[step("a", "k1", "o1"), step("b", "k2", "o2")],
+                &[step("b", "x1", "o2"), step("a", "x2", "o1")]
+            ),
+            [
+                (Some(1), "b".to_owned(), Anew::BuiltOn { on: None }),
+                (Some(2), "a".to_owned(), Anew::BuiltOn { on: None }),
+            ]
         );
         assert_eq!(
-            after_new.steps[1].why.to_string(),
-            "built on \"a\", which is new"
+            why(
+                &[step("b", "k2", "o2"), step("c", "k3", "o3")],
+                &[
+                    step("a", "x1", "o1"),
+                    step("b", "x2", "o2"),
+                    step("c", "x3", "x3"),
+                    step("d", "x4", "o4")
+                ]
+            ),
+            [
+                (Some(1), "a".to_owned(), Anew::Added { cause: 1 }),
+                (Some(2), "b".to_owned(), Anew::BuiltOn { on: Some(1) }),
+                (Some(3), "c".to_owned(), Anew::Changed { cause: 2 }),
+                (Some(4), "d".to_owned(), Anew::Added { cause: 3 }),
+            ]
         );
     }
 
@@ -1251,9 +1375,21 @@ mod tests {
         assert_eq!(
             said,
             [
-                (Change::Changed, "files:b".to_owned(), "files:21".to_owned()),
-                (Change::Removed, "files:c".to_owned(), "files:12".to_owned()),
-                (Change::Added, "files:d".to_owned(), "files:22".to_owned()),
+                (
+                    Change::Changed,
+                    "files:b".to_owned(),
+                    "gw.atomos.yaml:21: files".to_owned()
+                ),
+                (
+                    Change::Removed,
+                    "files:c".to_owned(),
+                    "gw.atomos.yaml:12: files".to_owned()
+                ),
+                (
+                    Change::Added,
+                    "files:d".to_owned(),
+                    "gw.atomos.yaml:22: files".to_owned()
+                ),
             ]
         );
         let mut raised = claim("files:a", "1", 10);
@@ -1265,25 +1401,77 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-BUILD-16. Technique: partition -- the machine's line, the project's, a
-    /// default. Oracle: the listing's form.
+    /// Verifies: REQ-BUILD-16. Technique: partition -- the machine's line and column, the
+    /// project's line alone, a default. Oracle: the refusals' form (`diagnostic::At`), the field
+    /// after it.
     ///
-    /// One way of saying where a thing is written (validate --expectations).
+    /// Where a thing is written is said as a refusal says its place, the file named -- never a
+    /// field and a line alone, which in a project with a machine called `files` reads as that
+    /// machine's file.
     #[test]
-    fn a_place_is_said_as_every_listing_says_it() {
-        assert_eq!(written("packages", 12).to_string(), "packages:12");
+    fn a_place_is_said_as_a_refusal_says_it_with_its_file_and_the_field_after_it() {
+        let line = |file: &str, line: u64, column: Option<u64>| {
+            Some(FileLine {
+                file: file.to_owned(),
+                line,
+                column,
+            })
+        };
+        let machine = Written {
+            field: "files".to_owned(),
+            at: line("gw.atomos.yaml", 26, Some(3)),
+        };
+        assert_eq!(machine.to_string(), "gw.atomos.yaml:26:3: files");
         let project = Written {
             field: "domain".to_owned(),
-            line: Some(9),
-            in_project: true,
+            at: line("atomos.project.yaml", 9, None),
         };
-        assert_eq!(project.to_string(), "atomos.project.yaml: domain:9");
+        assert_eq!(project.to_string(), "atomos.project.yaml:9: domain");
         let default = Written {
             field: "journal.keep".to_owned(),
-            line: None,
-            in_project: false,
+            at: None,
         };
         assert_eq!(default.to_string(), "journal.keep (default)");
+        assert_eq!(
+            atomos_json::to_value(&default).expect("serialises"),
+            atomos_json::json!({"field": "journal.keep"})
+        );
+    }
+
+    /// Verifies: REQ-BUILD-16. Technique: partition -- a value of the machine's own file; a
+    /// claim's place in the project's file, with a column and with no line. Oracle: the files by
+    /// hand.
+    ///
+    /// The file of a place is the one its line is a line of: the project's where the machine
+    /// takes the value from there, else the machine's own; a value nobody wrote names no file.
+    #[test]
+    fn the_file_of_a_place_is_the_one_its_line_is_of() {
+        let files = Files {
+            machine: "office/gw.atomos.yaml",
+            project: "office/atomos.project.yaml",
+        };
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("a configuration");
+        let location = atomos_config::error::Location { line: 4, column: 7 };
+        assert_eq!(
+            Written::at(&config, "keyboard", &location, files).to_string(),
+            "office/gw.atomos.yaml:4:7: keyboard"
+        );
+        let mut origin = atomos_config::expectations::Origin::declared("domain", 9);
+        origin.in_project = true;
+        origin.column = Some(9);
+        assert_eq!(
+            Written::of(&origin, files).to_string(),
+            "office/atomos.project.yaml:9:9: domain"
+        );
+        origin.line = None;
+        assert_eq!(
+            Written::of(&origin, files),
+            Written {
+                field: "domain".to_owned(),
+                at: None,
+            }
+        );
     }
 
     /// Verifies: REQ-BUILD-16. Technique: partition -- a package asked for once, one asked for
@@ -1347,8 +1535,16 @@ mod tests {
         assert_eq!(
             ports,
             [
-                (Change::Added, 443, "services.reachable_from:8".to_owned()),
-                (Change::Removed, 22, "services.reachable_from:3".to_owned())
+                (
+                    Change::Added,
+                    443,
+                    "gw.atomos.yaml:8: services.reachable_from".to_owned()
+                ),
+                (
+                    Change::Removed,
+                    22,
+                    "gw.atomos.yaml:3: services.reachable_from".to_owned()
+                )
             ]
         );
         let found: Vec<(Change, &str)> = changes
@@ -1381,13 +1577,14 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-BUILD-16. Technique: one machine with one change of each kind of step.
+    /// Verifies: REQ-BUILD-16. Technique: one machine with a change and a step built on it.
     /// Oracle: the members by hand.
     ///
-    /// The `--json` answer's members (CLI-041), each change by its word and nothing absent
+    /// The `--json` answer's members (CLI-041): every step that runs anew is a member, the
+    /// change by its number once and the step built on it naming that number; nothing absent
     /// written.
     #[test]
-    fn the_answer_names_each_change_and_leaves_out_what_is_absent() {
+    fn the_answer_names_each_change_once_by_its_number_and_leaves_out_what_is_absent() {
         let changes = compared(
             "gw",
             &image(vec![step("a", "k1", "o1"), step("b", "k2", "o2")]),
@@ -1397,9 +1594,9 @@ mod tests {
         assert_eq!(
             written["steps"],
             atomos_json::json!([
-                {"change": "changed", "position": 1, "module": "files", "summary": "a"},
-                {"change": "built_on", "on": {"summary": "a", "change": "changed"},
-                 "position": 2, "module": "files", "summary": "b"},
+                {"change": "changed", "cause": 1, "position": 1, "module": "files", "summary": "a",
+                 "runs_again": 1},
+                {"change": "built_on", "on": 1, "position": 2, "module": "files", "summary": "b"},
             ])
         );
         assert_eq!(written["kept"], 0);
@@ -1408,6 +1605,22 @@ mod tests {
             "no risk member where it is the same"
         );
         assert_eq!(written["baseline"], "gw.atomos.yaml");
+        let place = atomos_json::to_value(written_at()).expect("serialises");
+        assert_eq!(
+            place,
+            atomos_json::json!({"file": "gw.atomos.yaml", "line": 3, "column": 5, "field": "files"})
+        );
+    }
+
+    fn written_at() -> Written {
+        Written {
+            field: "files".to_owned(),
+            at: Some(FileLine {
+                file: "gw.atomos.yaml".to_owned(),
+                line: 3,
+                column: Some(5),
+            }),
+        }
     }
 
     fn steps_strategy() -> impl Strategy<Value = Vec<Step>> {
@@ -1485,9 +1698,64 @@ mod tests {
             let anew = changes.steps.iter().filter(|step| step.position.is_some()).count();
             prop_assert_eq!(anew + changes.kept, after.len());
             // Every step of the baseline's is the project's, or gone.
-            let gone = changes.steps.iter().filter(|step| step.why == Anew::Removed).count();
-            let added = changes.steps.iter().filter(|step| step.why == Anew::Added).count();
+            let gone = changes
+                .steps
+                .iter()
+                .filter(|step| matches!(step.why, Anew::Removed { .. }))
+                .count();
+            let added = changes
+                .steps
+                .iter()
+                .filter(|step| matches!(step.why, Anew::Added { .. }))
+                .count();
             prop_assert_eq!(gone + after.len() - added, before.len());
+        }
+
+        /// Verifies: REQ-BUILD-16. Technique: property over generated plans. Oracle: the
+        /// numbering, and each change's place before the steps built on it.
+        ///
+        /// The changes are numbered 1, 2, ... in the order they are said, each once; every step
+        /// that runs only because of what it is built on names one of them -- a step of the
+        /// project's before it, or one gone -- so that a change is said once and referred to;
+        /// and each change of the project's counts every such step after it.
+        #[test]
+        fn every_step_built_on_a_change_names_one_said_once_before_it(
+            before in steps_strategy(),
+            after in steps_strategy(),
+        ) {
+            let changes = compared("gw", &image(before), &image(after));
+            let causes: Vec<usize> =
+                changes.steps.iter().filter_map(|step| step.why.cause()).collect();
+            let counted: Vec<usize> = (1..=causes.len()).collect();
+            prop_assert_eq!(causes, counted);
+            for step in &changes.steps {
+                let Anew::BuiltOn { on: Some(on) } = step.why else { continue };
+                let named: Vec<_> = changes
+                    .steps
+                    .iter()
+                    .filter(|cause| cause.why.cause() == Some(on))
+                    .collect();
+                prop_assert_eq!(named.len(), 1, "{:?}", changes.steps);
+                let cause = named[0];
+                prop_assert!(
+                    cause.position.is_none_or(|position| Some(position) < step.position),
+                    "{:?}",
+                    changes.steps
+                );
+            }
+            // A change of the project's counts every step after it built on a change.
+            for cause in &changes.steps {
+                let Some(position) = cause.position.filter(|_| cause.why.cause().is_some()) else {
+                    continue;
+                };
+                let after = changes
+                    .steps
+                    .iter()
+                    .filter(|step| matches!(step.why, Anew::BuiltOn { on: Some(_) }))
+                    .filter(|step| step.position > Some(position))
+                    .count();
+                prop_assert_eq!(cause.runs_again, Some(after), "{:?}", changes.steps);
+            }
         }
     }
 }

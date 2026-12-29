@@ -247,12 +247,45 @@ pub(crate) struct ReadAndPlanned {
     pub(crate) modules: atomos_modulekit::instances::Instances,
 }
 
+/// The six steps of reading, binding and planning a machine, put on a
+/// route before the first runs -- or none, where all of it is part of one
+/// step of the caller's ([`Planning::WITHIN`]).
+pub(crate) struct Planning {
+    /// Reading the configuration.
+    reading: Reading,
+    /// Gathering what the build reads.
+    gathering: Option<usize>,
+    /// Deriving the plan.
+    deriving: Option<usize>,
+}
+
+impl Planning {
+    /// No steps of its own: part of the step the caller runs it in.
+    pub(crate) const WITHIN: Self = Self {
+        reading: Reading::WITHIN,
+        gathering: None,
+        deriving: None,
+    };
+
+    /// The six steps, at the end of `route` as it is, and the route planned:
+    /// they are all of it.
+    pub(crate) fn on(route: &atomos_output::Route) -> Self {
+        let planning = Self {
+            reading: Reading::on(route),
+            gathering: Some(route.add("Gather the files and values the build reads")),
+            deriving: Some(route.add("Derive build plan")),
+        };
+        route.plan();
+        planning
+    }
+}
+
 /// The machine at `place` read, bound by what `keys` hold and by the
 /// settings at `settings` where they are named, as the build binds it
-/// ([`crate::claiming::bound`]), and planned on `route` -- six steps, put on
-/// the route before the first runs -- as a build reads, binds and plans it,
-/// and nothing built: its own keys, for `validate`; the project's, for both
-/// sides of `atomos diff`, whose baseline is a checkout, which has none.
+/// ([`crate::claiming::bound`]), and planned on `route` in the steps of
+/// `planning` as a build reads, binds and plans it, and nothing built: its
+/// own keys, for `validate`; the project's, for both sides of `atomos
+/// diff`, whose baseline is a checkout, which has none.
 ///
 /// # Errors
 ///
@@ -262,13 +295,14 @@ pub(crate) fn read_and_planned(
     keys: &reading::Keys,
     settings: Option<&std::path::Path>,
     route: &atomos_output::Route,
+    planning: &Planning,
 ) -> Result<ReadAndPlanned, Error> {
-    let reading = Reading::on(route);
-    let gathering = route.add("Gather the files and values the build reads");
-    let deriving = route.add("Derive build plan");
-    route.plan();
-
-    let (display, mut read) = reading::checked(place, route, &reading)?;
+    let Planning {
+        reading,
+        gathering,
+        deriving,
+    } = planning;
+    let (display, mut read) = reading::checked(place, route, reading)?;
     // Bound as the build binds it, by the one function -- the root it
     // trusts, the host certificate kept for it, what the configuration
     // binds itself, and the settings where they are named -- making
@@ -299,12 +333,12 @@ pub(crate) fn read_and_planned(
     // steps read, the plan and the machine's modules are read of its
     // answers. A module that refuses the configuration is said as the
     // build would say it, reading what it reads.
-    let (asked, aux) = route.run(gathering, || {
+    let (asked, aux) = reading::ran(route, *gathering, || {
         atomos_engine::plan::Answers::of(config, &registry, &nothing_generated)
             .and_then(|asked| asked.gather(&sources).map(|aux| (asked, aux)))
             .with_context(|| format!("{display}: reading what the build would read"))
     })?;
-    let plan = route.run(deriving, || {
+    let plan = reading::ran(route, *deriving, || {
         asked
             .derive(&registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
@@ -347,7 +381,13 @@ pub(crate) fn validate(
         claimed,
         plan,
         modules,
-    } = read_and_planned(place, &place.bound_by(), machine.settings(), &route)?;
+    } = read_and_planned(
+        place,
+        &place.bound_by(),
+        machine.settings(),
+        &route,
+        &Planning::on(&route),
+    )?;
     let config = &read.config;
 
     let claims = &claimed.claims;
