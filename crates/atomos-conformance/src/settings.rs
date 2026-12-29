@@ -22,6 +22,15 @@
 //! keys). That a key is `state` the table says, and the check cannot: a
 //! review reads the word.
 //!
+//! A row whose word is `refused` ([`REFUSED`]) is a key of GNOME's that no
+//! part of atomos reads, writes or defaults -- the screen lock's switches
+//! of decision 0340 (R22.61) -- by GNOME's schema and key, and the record
+//! that refuses it in place of a GNOME setting: no schema of the desktop
+//! declares it, and the rule over the owned spellings (C-SPELLINGS-1,
+//! [`crate::spellings`]) holds every string of the product's code and
+//! every file of its data to naming it nowhere, an owned spelling owned by
+//! no one.
+//!
 //! The Settings' own rows are not read here (roadmap M22.407, after
 //! settingsscope): their GNOME match is a row of GNOME's Settings over a
 //! system service, not a key a schema pins.
@@ -72,6 +81,10 @@ pub(crate) const WAYS: [&str; 7] = [
 
 /// The word of a key an app keeps rather than a person chooses.
 const STATE: &str = "state";
+
+/// The word of a key of GNOME's that no part of atomos reads, writes or
+/// defaults: its row's last column the record that refuses it.
+pub(crate) const REFUSED: &str = "refused";
 
 /// What a GNOME match without one begins with.
 const NONE: &str = "none: ";
@@ -294,6 +307,40 @@ fn table(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeMap<Key, Row> {
     rows
 }
 
+/// A key of GNOME's the table refuses ([`REFUSED`]): its line, its
+/// schema, the key and the record that refuses it.
+pub(crate) struct Refusal {
+    /// Its row's line in the table, from one.
+    pub(crate) line: usize,
+    /// GNOME's schema.
+    pub(crate) schema: String,
+    /// The key.
+    pub(crate) key: String,
+    /// The record that refuses it.
+    pub(crate) record: String,
+}
+
+/// The keys the table `text` refuses, in its order: each row in form whose
+/// word is [`REFUSED`]. A row out of form is [`RULE`]'s finding.
+pub(crate) fn refusals(text: &str) -> Vec<Refusal> {
+    SETTINGS
+        .rows(text)
+        .filter_map(Result::ok)
+        .filter(|fields| fields.values[2] == REFUSED)
+        .map(
+            |Fields {
+                 line,
+                 values: [schema, key, _, record],
+             }| Refusal {
+                line,
+                schema: schema.to_owned(),
+                key: key.to_owned(),
+                record: record.to_owned(),
+            },
+        )
+        .collect()
+}
+
 /// The records a key may rest on, read once from the tree.
 struct Records {
     /// The decisions, each by its number, with whether it is accepted: its
@@ -461,6 +508,30 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     for ((schema, key), row) in &rows {
         let place = (TABLE.to_owned(), row.line);
+        if row.serves == REFUSED {
+            if let Some(declared) = keys.get(&(schema.clone(), key.clone())) {
+                findings.push(finding(
+                    declared.clone(),
+                    format!(
+                        "declares the key {key} of {schema}, which {TABLE} refuses on its line \
+                         {}: no part of atomos reads, writes or defaults it",
+                        row.line
+                    ),
+                ));
+            }
+            if !records.allow(&row.gnome) {
+                findings.push(finding(
+                    place,
+                    format!(
+                        "{schema} {key}: it is refused by '{}', which is no accepted decision, \
+                         roadmap row or settled question of the tree: name the record that \
+                         refuses the key",
+                        row.gnome
+                    ),
+                ));
+            }
+            continue;
+        }
         if !keys.contains_key(&(schema.clone(), key.clone())) {
             findings.push(finding(
                 place.clone(),
@@ -706,6 +777,22 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a key of the desktop's schema its row refuses, and a refusal resting on a \
+                   proposed decision",
+            files: &[
+                SCHEMA,
+                PINNED_KEYS,
+                RECORDS[0],
+                RECORDS[4],
+                (
+                    TABLE,
+                    "de.ts13.atomos.Alpha\ttab-width\trefused\t0143\n\
+                     org.gnome.desktop.example\tswitch-off\trefused\t0206\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "keys with their rows: one matched to a pinned key, one serving what a decision \
@@ -730,7 +817,8 @@ pub(crate) const RULE: Rule = Rule {
                  de.ts13.atomos.Beta\tfolder-show-hidden\tstate\tnone: M12.22\n\
                  de.ts13.atomos.Beta\twindow-maximized\tstate\tnone: R23.13\n\
                  de.ts13.atomos.Beta\tview\tstate\tnone: Q-544\n\
-                 de.ts13.atomos.Beta\tshown\tstate\tnone: M12.22\n",
+                 de.ts13.atomos.Beta\tshown\tstate\tnone: M12.22\n\
+                 org.gnome.desktop.example\tswitch-off\trefused\t0143\n",
             ),
         ],
         links: &[],
@@ -750,6 +838,26 @@ mod tests {
             .collect();
         said.sort();
         said
+    }
+
+    /// Verifies: REQ-CI-776. Technique: partition (a refused key a schema
+    /// declares, a refusal on a record out of force). Oracle: specification
+    /// (decision 0340: no part of atomos declares a key it refuses).
+    /// A refused key of the desktop's schema is said at its schema's line,
+    /// and a refusal resting on a proposed decision at its row.
+    #[test]
+    fn a_refused_key_is_declared_nowhere_and_rests_on_a_record() {
+        assert_eq!(
+            said(&RULE, RULE.breakers.len() - 1),
+            [
+                "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml:5:0: declares the key \
+                 tab-width of de.ts13.atomos.Alpha, which docs/desktop/settings.tsv refuses on its \
+                 line 1: no part of atomos reads, writes or defaults it (R1.8)",
+                "docs/desktop/settings.tsv:2:0: org.gnome.desktop.example switch-off: it \
+                 is refused by '0206', which is no accepted decision, roadmap row or settled \
+                 question of the tree: name the record that refuses the key (R1.8)",
+            ]
+        );
     }
 
     /// Verifies: REQ-CI-776. Technique: partition. Oracle: specification
