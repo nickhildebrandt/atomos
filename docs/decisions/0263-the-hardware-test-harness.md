@@ -1260,6 +1260,32 @@ and a session where neither says the device taken within it is the error
 that says so: no compositor said it took the node within the bound, the
 claim unmet.
 
+## Amended 2026-12-26: the headless compositor's render node, asked by the controller
+
+Block headlessnode's review (roadmap
+[M22.467](../planning/roadmap.md), the coordinator's ruling of
+2026-12-26): the node the headless compositor tells its clients -- its
+render node, and `zwp_linux_dmabuf_v1` at version 5 with its feedback on
+it -- is asserted by no gate, since no build machine has a render node,
+so the laptop's runs claim it now. **One claim the controller asks
+itself, as it asks the reboot**: `cargo xtask hardware headless --machine
+<user@host>`. No program of the harness's starts another (§3), and the
+controller starts the compositor as it starts the harness -- a transient
+unit of root's whose output goes to files beside the harness's -- here of
+`Type=notify` with a runtime directory of its own, so that `systemd-run`
+returns once the compositor told systemd it serves, every line it said
+before written. It reads the compositor's lines, takes the unit and its
+files away, and judges them: **held** where the headless screen's line
+names a render node, `/dev/dri/renderD<n>`, without a reason for telling
+its clients none, and the DMA-BUF line serves version 5 sampled on the
+DRM device 226:`<n>`, that node; **failed** where it names none -- a
+software rasteriser, or a device without a node -- or serves another
+device or none; **invalid** where the compositor did not say what draws
+it. The record, `headless-node`, traces to R20.1, M22.467, M22.33 and
+this decision, measures the node's minor number and the version served,
+and is kept in the trend as every claim's is. On the test laptop's Iris
+Xe it is expected to hold on `renderD128`, 226:128.
+
 ## Amended 2026-12-29: a clickpad's clicks
 
 The owner's D-20261229-1128 (block secondaryclick, roadmap M22.739): the

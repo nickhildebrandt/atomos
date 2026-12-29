@@ -78,6 +78,12 @@ pub(crate) fn drm_number(node: &OwnedFd) -> Option<u64> {
         .map(|metadata| metadata.rdev())
 }
 
+/// Whether `display` is a GBM display made on a render node: its buffers
+/// are then that open's, and the card's own open scans them out.
+fn is_on_render_node(display: &Inner) -> bool {
+    matches!((&display.device, &display.node), (Some(_), Ok(node)) if is_render_number(*node))
+}
+
 /// Whether Mesa reads a variable's value as true, as its
 /// `debug_parse_bool_option` does with false as the default.
 fn is_true(value: Option<&OsStr>) -> bool {
@@ -108,10 +114,6 @@ pub(crate) struct Device {
     /// The GBM device, which the pointer's buffers are made on too
     /// ([`crate::CursorBuffer`]).
     pub(crate) gbm: raw::GbmDevice,
-    /// The DRM node's device number: what a display's clients are told
-    /// its device is (`zwp_linux_dmabuf_v1`'s main device), and whether it
-    /// is a render node.
-    pub(crate) number: u64,
     /// Whether the display says how old a surface's back buffer is
     /// (`EGL_EXT_buffer_age`).
     buffer_age: bool,
@@ -159,7 +161,6 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     let mut device = Device {
         display: handle.clone(),
         gbm: device,
-        number,
         buffer_age: false,
     };
     let extensions = display::checked(&handle, version)?;
@@ -189,6 +190,8 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     Ok(Display {
         inner: Rc::new(Inner {
             dmabuf: raw::dmabuf_queries(&extensions),
+            node: Ok(number),
+            files: None,
             handle,
             version,
             config: Some(config),
@@ -257,7 +260,7 @@ impl GbmTarget {
             });
         };
         let buffer_age = device.buffer_age;
-        if is_render_number(device.number) && is_software(renderer.name()) {
+        if is_on_render_node(display) && is_software(renderer.name()) {
             return Err(Error::SoftwareOnRenderNode);
         }
         let gbm = raw::create_surface(&device.gbm, size.width, size.height, SCANOUT.fourcc())
@@ -280,12 +283,7 @@ impl GbmTarget {
     /// make a framebuffer of it on the card's own open.
     #[must_use]
     pub fn is_on_render_node(&self) -> bool {
-        self.window
-            .context
-            .display()
-            .device
-            .as_ref()
-            .is_some_and(|device| is_render_number(device.number))
+        is_on_render_node(self.window.context.display())
     }
 
     /// The surface's size.
@@ -441,11 +439,7 @@ impl CursorDevice for Renderer {
     }
 
     fn is_on_render_node(&self) -> bool {
-        self.context
-            .display()
-            .device
-            .as_ref()
-            .is_some_and(|device| is_render_number(device.number))
+        is_on_render_node(self.context.display())
     }
 
     fn write_mapped(
