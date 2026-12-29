@@ -65,10 +65,6 @@ msgstr "Nah_rávat zvuk"
 msgid "S_ound Quality"
 msgstr "Kvalita zv_uku"
 
-# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
-msgid "_Microphone"
-msgstr "_Mikrofon"
-
 msgid "Camera"
 msgstr "Fotoaparát"
 
@@ -555,6 +551,10 @@ msgstr "Méně plynulý pohyb; menší soubory."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Výchozí mikrofon"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "_Input Device"
+msgstr "Vs_tupní zařízení"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

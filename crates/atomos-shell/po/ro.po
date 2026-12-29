@@ -96,14 +96,8 @@ msgstr "Volum"
 msgid "Open menu"
 msgstr "Deschide opțiunile"
 
-msgid "Sound Output"
-msgstr "Ieșire sunet"
-
 msgid "Microphone"
 msgstr "Microfon"
-
-msgid "Sound Input"
-msgstr "Intrare sunet"
 
 msgid "Brightness"
 msgstr "Luminozitate"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "„%s” nu răspunde"
 
-msgid "Mute"
-msgstr "Mut"
-
-msgid "Unmute"
-msgstr "Cu sunet"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "„Menține treaz” activat din setările rapide"
@@ -330,3 +318,17 @@ msgstr "Nu este permis pe acest calculator"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Calculatorul nu a răspuns"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Dispozitiv de ieșire"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Dispozitiv de intrare"
+
+msgid "Mute"
+msgstr "Mut"
+
+msgid "Unmute"
+msgstr "Cu sunet"

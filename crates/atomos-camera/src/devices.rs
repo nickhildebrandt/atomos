@@ -37,12 +37,12 @@
 //! serves, as the Sound Recorder reaches it (decision 0111): the
 //! microphone has no portal, and its source names itself to the sound
 //! server with the app's icon. The microphones a person chooses among are
-//! that protocol's sources, listed and followed by its device provider
-//! through `atomos-microphones`, the Sound Recorder's and the Camera's one
-//! reader, monitors of an output left out. The
+//! that protocol's sources, read and followed over the protocol by
+//! `atomos-microphones`, the Sound Recorder's and the Camera's one reader,
+//! each by its active port's name, monitors of an output left out. The
 //! shutter's sound plays on the session's default output, as an event
-//! sound. A test hands the window providers of its own, a test tone and a
-//! sink that plays nothing instead.
+//! sound. A test hands the window a provider of its own, a sound server of
+//! its own, a test tone and a sink that plays nothing instead.
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -71,8 +71,8 @@ pub struct Devices {
     pub provider: &'static str,
     /// Makes the source of a video's sound.
     pub microphone: MicrophoneMaker,
-    /// The factory of the device provider that lists the microphones.
-    pub microphones: &'static str,
+    /// Where the sound server whose sources are the microphones listens.
+    pub microphones: fn() -> std::path::PathBuf,
     /// Makes the sink the shutter's sound plays on.
     pub speaker: SpeakerMaker,
     /// The decoders of a JPEG camera's frames by their factories, the
@@ -90,7 +90,7 @@ pub struct Devices {
 pub const SESSION: Devices = Devices {
     provider: "pipewiredeviceprovider",
     microphone,
-    microphones: "pulsedeviceprovider",
+    microphones: atomos_microphones::socket,
     speaker,
     jpeg_decoders: &JPEG_DECODERS,
     converters: &CONVERTERS,

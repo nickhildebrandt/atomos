@@ -98,14 +98,8 @@ msgstr "Volume"
 msgid "Open menu"
 msgstr "Apre il menù"
 
-msgid "Sound Output"
-msgstr "Audio in uscita"
-
 msgid "Microphone"
 msgstr "Microfono"
-
-msgid "Sound Input"
-msgstr "Audio in ingresso"
 
 msgid "Brightness"
 msgstr "Luminosità"
@@ -314,12 +308,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "«%s» non risponde"
 
-msgid "Mute"
-msgstr "Disattiva audio"
-
-msgid "Unmute"
-msgstr "Attiva audio"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "«Mantieni attivo» abilitato nelle impostazioni rapide"
@@ -333,3 +321,17 @@ msgstr "Non consentito su questo computer"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Il computer non ha risposto"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Dispositivo di uscita"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Dispositivo d'ingresso"
+
+msgid "Mute"
+msgstr "Disattiva audio"
+
+msgid "Unmute"
+msgstr "Attiva audio"

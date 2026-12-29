@@ -9,21 +9,21 @@
 //! **Changes held.** A change is written, and taken into what is shown at
 //! once ([`super::apply`]). The server takes it after its answer -- a
 //! card's route sets its volumes, and then says its parameters changed,
-//! which are read anew --, so a reading may still say the state from
-//! before it: each change is held over every reading until one shows a
-//! change that is a word that the server took it -- it, and every change
-//! before it, then let go -- or until it is older than the bound the
-//! connection judges by ([`Shown::settle`]), when the server's word is
-//! shown whatever it says. A change is such a word only where it asked
-//! what neither the server's last word nor a change of its kind written
-//! before it and not yet let go already asked: a reading from before the
-//! change, or from before the server took it, may show those too. A
-//! change replaces the one held of its kind and direction, so a slider
-//! dragged holds one change, not each step. So the slider is not pulled
-//! back under the person's hand by a reading older than the change, and
-//! what is shown is the server's again within the bound. A change the
-//! server refuses is said, and every change held let go
-//! ([`Shown::refused`]).
+//! which are read anew --, so a reading may still say the state from before
+//! it: each change is held over every reading until one shows a change that
+//! is a word that the server took it -- it, and every change before it,
+//! then let go, but a port the reading does not show yet, as PipeWire may
+//! move the default before the port -- or until it is older than the bound
+//! the connection judges by ([`Shown::settle`]), when the server's word is
+//! shown whatever it says. A change is such a word only where it asked what
+//! neither the server's last word nor a change of its kind written before
+//! it and not yet let go already asked: a reading from before the change,
+//! or from before the server took it, may show those too. A change replaces
+//! the one held of its kind and direction, so a slider dragged holds one
+//! change, not each step. So the slider is not pulled back under the
+//! person's hand by a reading older than the change, and what is shown is
+//! the server's again within the bound. A change the server refuses is
+//! said, and every change held let go ([`Shown::refused`]).
 
 use std::time::Instant;
 
@@ -79,7 +79,9 @@ impl Shown {
     /// A reading whole taken: the newest change it shows that asked what
     /// neither the server's last word nor a change it replaced asked, and
     /// every one before it, let go -- the server took them, as it takes
-    /// them, in order. Whether what is shown changed.
+    /// them, in order -- but a port, which the server may take after the
+    /// default written behind it, only by a reading that shows it. Whether
+    /// what is shown changed.
     pub fn read(&mut self, read: Snapshot) -> bool {
         if self.read.as_ref() == Some(&read) {
             return false;
@@ -94,7 +96,13 @@ impl Shown {
             .iter()
             .rposition(|held| held.told && shows(&read, &held.write))
         {
-            self.held.drain(..=seen);
+            let mut place = 0;
+            self.held.retain(|held| {
+                let kept = place > seen
+                    || (matches!(held.write, Write::Port(..)) && !shows(&read, &held.write));
+                place += 1;
+                kept
+            });
         }
         let before = Published::of(self.snapshot.as_ref());
         self.read = Some(read);
@@ -174,14 +182,23 @@ fn replaces(newer: &Write, older: &Write) -> bool {
         (Write::Volume(newer, ..), Write::Volume(older, ..))
         | (Write::Mute(newer, ..), Write::Mute(older, ..))
         | (Write::Default(newer, _), Write::Default(older, _)) => newer == older,
+        (Write::Port(newer, device, _), Write::Port(older, earlier, _)) => {
+            newer == older && device == earlier
+        }
         _ => false,
     }
 }
 
 /// Whether `read` shows `write` taken: what it publishes is the same with
 /// the write taken into it. A change of a device nobody is shown shows at
-/// once.
+/// once -- but a port, which the default written after it shows: it shows
+/// where the device's active port is the one asked, or the device is gone.
 fn shows(read: &Snapshot, write: &Write) -> bool {
+    if let Write::Port(direction, name, port) = write {
+        return read
+            .named(*direction, name)
+            .is_none_or(|device| device.port.as_ref() == Some(port));
+    }
     let mut taken = read.clone();
     apply(&mut taken, write);
     Published::of(Some(&taken)) == Published::of(Some(read))

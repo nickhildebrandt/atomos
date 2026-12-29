@@ -42,6 +42,17 @@ pub struct Card {
     pub index: u32,
     /// Its name, which the server knows it by.
     pub name: String,
+    /// What a person is shown, its `device.description` property: "Built-in
+    /// Audio", a headset's product name; empty where it says none.
+    pub description: String,
+    /// What it is built as, its `device.form_factor` property where it says
+    /// one: `internal` for the machine's own.
+    pub form_factor: Option<String>,
+    /// Where it is plugged in, its `device.bus_path` property where it says
+    /// one: "pci-0000:00:14.0-usb-0:2:1.0", the same each time the same
+    /// device is plugged into the same port, which tells two of one
+    /// headset apart for good.
+    pub bus_path: Option<String>,
     /// Its profiles.
     pub profiles: Vec<Profile>,
     /// The name of its active profile.
@@ -92,7 +103,7 @@ fn card(read: &mut Read<'_>) -> Result<Card, Error> {
         });
     }
     let active = read.string()?;
-    read.properties()?;
+    let mut properties = read.properties()?;
     let count = read.number()?;
     let mut ports = Vec::new();
     for _ in 0..count {
@@ -121,6 +132,9 @@ fn card(read: &mut Read<'_>) -> Result<Card, Error> {
     Ok(Card {
         index,
         name,
+        description: properties.remove("device.description").unwrap_or_default(),
+        form_factor: properties.remove("device.form_factor"),
+        bus_path: properties.remove("device.bus_path"),
         profiles,
         active,
         ports,
@@ -152,7 +166,18 @@ pub(crate) mod tests {
             written.number(available);
         }
         written.string("output:analog-stereo");
-        written.properties(&BTreeMap::new());
+        written.properties(&BTreeMap::from([
+            (
+                String::from("device.description"),
+                String::from("Built-in Audio"),
+            ),
+            (String::from("device.form_factor"), String::from("internal")),
+            (String::from("device.bus"), String::from("pci")),
+            (
+                String::from("device.bus_path"),
+                String::from("pci-0000:00:1f.3"),
+            ),
+        ]));
         written.number(1);
         written.string("analog-output-speaker");
         written.string("Speakers");
@@ -180,6 +205,9 @@ pub(crate) mod tests {
             [Card {
                 index: 3,
                 name: String::from("alsa_card.pci"),
+                description: String::from("Built-in Audio"),
+                form_factor: Some(String::from("internal")),
+                bus_path: Some(String::from("pci-0000:00:1f.3")),
                 profiles: vec![
                     Profile {
                         name: String::from("output:analog-stereo"),

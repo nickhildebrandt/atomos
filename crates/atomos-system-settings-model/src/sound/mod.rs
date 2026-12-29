@@ -16,10 +16,12 @@
 //! a device makes it the server's default, its port first where the entry
 //! is a port, as upstream's `gvc_mixer_control_change_output` does. The
 //! volume is upstream's `CcVolumeSlider` (`cc-volume-slider.c`): a muted
-//! device's scale stands at nothing, the button's icon says the level, and
-//! pressing it unmutes, raises a silent device to a quarter, or mutes
-//! ([`icon`], [`pressed`]). Where a direction has no device, upstream's
-//! group says so.
+//! device's scale stands at nothing, and the button's icon, what pressing
+//! it does and what it is called are the desktop's one presentation of a
+//! volume ([`atomos_device_presentation::sound::icon`] and
+//! [`atomos_device_presentation::sound::Press`]): it mutes a device not
+//! muted, a silent one too, and unmutes a muted one. Where a direction has
+//! no device, upstream's group says so.
 //!
 //! Each group's title carries a meter of the device's level, fed live from
 //! a stream of its peaks ([`meter`]), and the output's the button that
@@ -33,13 +35,13 @@
 
 use std::collections::BTreeSet;
 
+use atomos_device_presentation::sound;
 use atomos_gettext::Message;
 use atomos_pulseaudio::cards::Card;
 use atomos_pulseaudio::channels::{self, Position};
+use atomos_pulseaudio::choices::{Choice, active};
 use atomos_pulseaudio::streams::Stream;
-use atomos_pulseaudio::{
-    Availability, Defaults, Device, Direction, NORM, Port, Request, percent, scaled,
-};
+use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Request, percent, scaled};
 use atomos_syscall_process::random::Seeded;
 
 use crate::text::Text;
@@ -89,12 +91,14 @@ pub mod actions {
 /// gives them (`pa_channel_position_to_pretty_string`), which upstream's
 /// speaker test shows.
 pub mod messages {
+    use atomos_device_presentation::sound;
     use atomos_gettext::Message;
 
     /// The output's group.
     pub const OUTPUT: Message = Message::new("Output");
-    /// The output's device.
-    pub(crate) const OUTPUT_DEVICE: Message = Message::new("_Output Device");
+    /// The output's device: the desktop's noun
+    /// ([`atomos_device_presentation::sound::messages`]).
+    pub(crate) const OUTPUT_DEVICE: Message = sound::messages::OUTPUT_DEVICE_KEYED;
     /// The output's card's profile.
     pub const OUTPUT_PROFILE: Message = Message::new("_Configuration");
     /// The output's volume.
@@ -120,27 +124,27 @@ pub mod messages {
     /// What the speaker test asks of the person.
     pub const SELECT_SPEAKER: Message = Message::new("Select a Speaker");
     /// No output's row.
-    pub(crate) const OUTPUT_NONE_TITLE: Message = Message::new("Output Device");
+    pub(crate) const OUTPUT_NONE_TITLE: Message = sound::messages::OUTPUT_DEVICE;
     /// No output.
     pub(crate) const OUTPUT_NONE: Message = Message::new("No Output Devices");
     /// The input's group.
     pub(crate) const INPUT: Message = Message::new("Input");
     /// The input's device.
-    pub(crate) const INPUT_DEVICE: Message = Message::new("_Input Device");
+    pub(crate) const INPUT_DEVICE: Message = sound::messages::INPUT_DEVICE_KEYED;
     /// The input's card's profile.
     pub const INPUT_PROFILE: Message = Message::new("Con_figuration");
     /// The input's volume.
     pub(crate) const INPUT_VOLUME: Message = Message::new("I_nput Volume");
     /// No input's row.
-    pub(crate) const INPUT_NONE_TITLE: Message = Message::new("Input Device");
+    pub(crate) const INPUT_NONE_TITLE: Message = sound::messages::INPUT_DEVICE;
     /// No input.
     pub(crate) const INPUT_NONE: Message = Message::new("No Input Devices");
     /// The button that mutes: its tooltip and name.
-    pub(crate) const MUTE: Message = Message::new("Mute");
-    /// The button where the scale stands at nothing.
-    pub(crate) const UNMUTE: Message = Message::new("Unmute");
+    pub(crate) const MUTE: Message = sound::messages::MUTE;
+    /// The button that unmutes.
+    pub(crate) const UNMUTE: Message = sound::messages::UNMUTE;
     /// The scale's name.
-    pub const VOLUME: Message = Message::new("Volume");
+    pub const VOLUME: Message = sound::messages::VOLUME;
     /// The applications' volumes' group.
     pub const LEVELS: Message = Message::new("Volume Levels");
     /// No application plays or records.
@@ -247,73 +251,6 @@ impl Devices {
     }
 }
 
-/// The level a silent device's button raises it to, upstream's quarter of
-/// the norm (`cc-volume-slider.c`, `mute_cb`).
-pub const RAISED: u8 = 25;
-
-/// What pressing a volume's button asks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Press {
-    /// The device muted, or not.
-    Muted(bool),
-    /// The device's volume set to this level, in percent.
-    Raised(u8),
-}
-
-/// What pressing the button of a volume shown at `level` asks, `muted` or
-/// not: a muted device is unmuted, a silent one raised to [`RAISED`], any
-/// other muted -- upstream's `mute_cb`.
-#[must_use]
-pub const fn pressed(level: u8, muted: bool) -> Press {
-    if muted {
-        Press::Muted(false)
-    } else if level == 0 {
-        Press::Raised(RAISED)
-    } else {
-        Press::Muted(true)
-    }
-}
-
-/// The icon of a volume's button in `direction`, shown at `level` --
-/// nothing where it is muted -- upstream's `update_volume_icon`: muted at
-/// nothing, low under 30 percent, medium under 70, high from there.
-/// Upstream's medium is "over 30 and under 70", which leaves exactly 30
-/// percent high; here 30 is medium.
-#[must_use]
-pub const fn icon(direction: Direction, level: u8) -> &'static str {
-    let rank = match level {
-        0 => 0,
-        1..30 => 1,
-        30..70 => 2,
-        _ => 3,
-    };
-    match direction {
-        Direction::Output => [
-            "audio-volume-muted-symbolic",
-            "audio-volume-low-symbolic",
-            "audio-volume-medium-symbolic",
-            "audio-volume-high-symbolic",
-        ][rank],
-        Direction::Input => [
-            "microphone-sensitivity-muted-symbolic",
-            "microphone-sensitivity-low-symbolic",
-            "microphone-sensitivity-medium-symbolic",
-            "microphone-sensitivity-high-symbolic",
-        ][rank],
-    }
-}
-
-/// The tooltip of a volume's button shown at `level`: "Unmute" at
-/// nothing, "Mute" otherwise, upstream's `update_mute_button_tooltip`.
-#[must_use]
-pub const fn tooltip(level: u8) -> Message {
-    if level == 0 {
-        messages::UNMUTE
-    } else {
-        messages::MUTE
-    }
-}
-
 /// The level a volume is shown at: nothing where it is muted.
 fn shown_level(volumes: &[u32], muted: bool) -> u8 {
     if muted { 0 } else { percent(volumes) }
@@ -340,77 +277,28 @@ pub fn volume(devices: &Devices, direction: Direction, name: &str, percent: u8) 
     asked
 }
 
-/// An entry of a direction's device row: a device, or one of its ports
-/// where it has two or more a person can use.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Choice<'a> {
-    /// What the entry is named by: the device's name, or with its port's
-    /// after a unit separator.
-    pub key: String,
-    /// What a person is shown: the device's description, or the port's
-    /// and the device's, as upstream's `get_device_display_name`.
-    pub label: String,
-    /// The device.
-    pub device: &'a Device,
-    /// The port, where the entry is one.
-    pub port: Option<&'a Port>,
+/// The requests that mute the device named `name` in `direction`, or
+/// unmute it, `muted` saying which, of what the server said of `devices`:
+/// the desktop's one act of a volume's button ([`sound::Press`]), the
+/// quick settings' too -- a silent device unmuted is raised to
+/// [`sound::RAISED`] as well ([`volume`], which unmutes it first).
+#[must_use]
+pub fn muted(devices: &Devices, direction: Direction, name: &str, muted: bool) -> Vec<Request> {
+    let level = devices
+        .named(direction, name)
+        .map_or(0, |device| percent(&device.volumes));
+    match sound::Press::to(muted).raised(level) {
+        Some(raised) => volume(devices, direction, name, raised),
+        None => vec![Request::Mute(direction, name.to_owned(), muted)],
+    }
 }
 
-/// What separates a device's name from its port's in an entry's key. An
-/// entry is found by its whole key among the entries the page lists, never
-/// by splitting one, so a name that held it would only fail to match.
-const SEPARATOR: char = '\u{1f}';
-
-/// The entries of `direction`: each device, or each of its ports a person
-/// can use -- one not unplugged, or the one in use, which a device keeps
-/// for a moment after it is unplugged -- where it has two or more.
+/// The entries of `direction`'s device row: each device a person may
+/// choose, or each of its usable ports, named as the desktop names a
+/// sound device ([`atomos_pulseaudio::choices`]).
 #[must_use]
 pub fn choices(devices: &Devices, direction: Direction) -> Vec<Choice<'_>> {
-    let mut choices = Vec::new();
-    for device in devices.listed(direction) {
-        let usable: Vec<&Port> = device
-            .ports
-            .iter()
-            .filter(|port| {
-                port.available != Availability::No || device.port.as_ref() == Some(&port.name)
-            })
-            .collect();
-        if usable.len() < 2 {
-            choices.push(Choice {
-                key: device.name.clone(),
-                label: device.description.clone(),
-                device,
-                port: None,
-            });
-            continue;
-        }
-        for port in usable {
-            choices.push(Choice {
-                key: format!("{}{SEPARATOR}{}", device.name, port.name),
-                label: format!("{} - {}", port.description, device.description),
-                device,
-                port: Some(port),
-            });
-        }
-    }
-    choices
-}
-
-/// The entry of `choices` that stands for `device` as it is: its active
-/// port's, or the device's first.
-fn active<'a, 'b>(choices: &'b [Choice<'a>], device: &Device) -> Option<&'b Choice<'a>> {
-    let of_device = || {
-        choices
-            .iter()
-            .filter(|choice| choice.device.name == device.name)
-    };
-    of_device()
-        .find(|choice| {
-            choice
-                .port
-                .is_some_and(|port| Some(&port.name) == device.port.as_ref())
-        })
-        .or_else(|| of_device().next())
+    atomos_pulseaudio::choices::choices(devices.listed(direction), &devices.cards)
 }
 
 /// The requests choosing the entry named `key` of `direction` asks: its
@@ -419,28 +307,11 @@ fn active<'a, 'b>(choices: &'b [Choice<'a>], device: &Device) -> Option<&'b Choi
 /// does not list.
 #[must_use]
 pub fn chosen(devices: &Devices, direction: Direction, key: &str) -> Vec<Request> {
-    let all = choices(devices, direction);
-    let Some(choice) = all.iter().find(|choice| choice.key == key) else {
-        return Vec::new();
-    };
-    let mut asked = Vec::new();
-    if let Some(port) = choice.port
-        && choice.device.port.as_ref() != Some(&port.name)
-    {
-        asked.push(Request::Port(
-            direction,
-            choice.device.name.clone(),
-            port.name.clone(),
-        ));
-    }
     let default = match direction {
         Direction::Output => devices.defaults.output.as_deref(),
         Direction::Input => devices.defaults.input.as_deref(),
     };
-    if default != Some(choice.device.name.as_str()) {
-        asked.push(Request::Default(direction, choice.device.name.clone()));
-    }
-    asked
+    atomos_pulseaudio::choices::chosen(&choices(devices, direction), direction, default, key)
 }
 
 /// The profiles the card of `device` offers for it, available ones only:
@@ -701,7 +572,7 @@ fn device_rows(
                 muted: shown.muted,
             },
         )
-        .with_icon(icon(direction, level)),
+        .with_icon(sound::icon(direction.into(), level, shown.muted)),
     );
     if direction == Direction::Output {
         rows.extend(sliders(shown));
@@ -804,7 +675,7 @@ pub fn levels(devices: &Devices) -> Group {
                         muted: stream.muted,
                     },
                 )
-                .with_icon(icon(direction, level)),
+                .with_icon(sound::icon(direction.into(), level, stream.muted)),
             );
         }
     }

@@ -107,7 +107,6 @@
             </child>
             <child>
               <object class="AdwComboRow" id="microphone">
-                <property name="title" translatable="yes">_Microphone</property>
                 <property name="use-underline">True</property>
                 <property name="model">
                   <object class="GtkStringList" id="microphones"/>

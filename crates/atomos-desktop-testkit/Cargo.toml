@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, one machine's sound devices both readers of the sound show, and an app held to the rulebook's interaction patterns"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -73,7 +73,9 @@ atomos-display-scale = { workspace = true }
 # An error a check finds, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The test world's loop, in a thread of its own: its socket, its clients,
-# the test's asks and its frame clock (`world`, decision 0149).
+# the test's asks and its frame clock (`world`, decision 0149); and the
+# fake sound server's wait for its client, its socket's accepting and its
+# wake at once.
 atomos-event-loop = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
@@ -98,9 +100,17 @@ atomos-picture = { workspace = true }
 # holds it; and the size of a recorded picture read from its PNG's header,
 # no decoder run on it.
 atomos-png = { workspace = true }
+# The sound devices of the one fixture the shell's and the Settings'
+# window tests show, as the protocol's types hold them (clarity round 3,
+# root D1).
+atomos-pulseaudio = { workspace = true }
 # The domain of atomos's one writer of quantities, whose catalogue a test
 # in a language compiles beside the app's (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# The fake sound server's socket, its connections accepted as atomos-serving
+# accepts them (decision 0381): its accepting held in a loop of its own,
+# which the server's loop waits on.
+atomos-serving = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }

@@ -13,6 +13,7 @@ use std::os::unix::net::UnixListener;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_desktop_testkit::sound::{self as fixture, server::Graph, server::Sound as Played};
 use atomos_journal::Priority;
 use atomos_pulseaudio::{self as pulse, DESCRIPTOR};
 use atomos_system_settings::page::Page;
@@ -71,8 +72,12 @@ pub(crate) fn sound_tests() -> Vec<Test> {
             server_breaking,
         ),
         Test::new(
-            "the_mute_button_unmutes_raises_a_silent_device_or_mutes",
+            "the_mute_button_mutes_a_device_not_muted_and_unmutes_a_muted_one",
             pressed,
+        ),
+        Test::new(
+            "one_device_is_named_and_drawn_as_the_quick_settings_show_it",
+            as_the_quick_settings,
         ),
         Test::new(
             "a_volume_the_server_refuses_is_put_back_once_the_scale_is_let_be",
@@ -628,16 +633,23 @@ fn shown_at(level: u8, muted: bool) -> View {
                         muted,
                     },
                 )
-                .with_icon(sound::icon(pulse::Direction::Output, level)),
+                .with_icon(atomos_device_presentation::sound::icon(
+                    pulse::Direction::Output.into(),
+                    level,
+                    muted,
+                )),
             ],
         }],
         status: None,
     }
 }
 
-/// The volume's button, pressed, asks what upstream's asks: a muted
-/// device unmuted, a silent one raised to a quarter, any other muted; its
-/// tooltip "Unmute" where the scale stands at nothing.
+/// The volume's button, pressed, asks the desktop's one act of a volume's
+/// button: a muted device unmuted, any other muted, a silent one too (the
+/// coordinator's ruling on finding 4 of the soundnames review, where
+/// upstream raised a silent one to a quarter); its tooltip what it does,
+/// "Unmute" where muted and "Mute" else; its icon the desktop's one icon
+/// of a volume, muted apart from silent.
 fn pressed() {
     let page = Page::new(Panel::Sound, Sources::machine());
     let asked: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
@@ -674,9 +686,9 @@ fn pressed() {
         (
             0,
             false,
-            "Unmute",
-            "audio-volume-muted-symbolic",
-            "output-volume ('atomos_test_speakers', 25)",
+            "Mute",
+            "audio-volume-low-symbolic",
+            "output-mute ('atomos_test_speakers', true)",
         ),
         (
             40,
@@ -703,6 +715,105 @@ fn pressed() {
         assert_eq!(asked.borrow_mut().pop().as_deref(), Some(expected));
     }
     window.destroy();
+}
+
+/// The desktop's sound fixture -- the laptop and its headset as PipeWire's
+/// server describes them -- served over the protocol by the desktop's one
+/// played server and read by the page's own connection, in each of its
+/// three states and in English and German: each entry by the name the
+/// quick settings give it, the one in use chosen, the volume's button by
+/// the desktop's one icon -- the lowest level's at an unmuted nought --,
+/// and the devices' rows by the desktop's nouns (clarity round 3, root D1;
+/// the soundnames review, finding 6). Technique: equivalence over both
+/// languages and the three states. Oracle:
+/// `atomos_desktop_testkit::sound::shown`, written out by hand, which the
+/// settings daemon's publishing and the shell's quick settings are held to
+/// too (`the_daemon_publishes_the_desktop_s_fixture_as_every_reader_shows_it`,
+/// `quick_settings::the_fixture_is_shown_in_each_state_as_the_daemon_publishes_it`).
+fn as_the_quick_settings() {
+    let entries = |view: &View, group: &str| match view.row(group, "device").map(|row| &row.kind) {
+        Some(Kind::Choices {
+            entries, active, ..
+        }) => Some((
+            entries
+                .iter()
+                .map(|entry| (entry.name.clone(), entry.label.clone()))
+                .collect::<Vec<_>>(),
+            active.clone(),
+        )),
+        _ => None,
+    };
+    let owned = |listed: &[(&str, &str)]| -> Vec<(String, String)> {
+        listed
+            .iter()
+            .map(|(key, name)| ((*key).to_owned(), (*name).to_owned()))
+            .collect()
+    };
+    let po = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po");
+    let compiled = atomos_desktop_testkit::translations::compiled(
+        &po,
+        atomos_system_settings::messages::DOMAIN,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    for (language, nouns) in [
+        (None, ["Output", "Output Device", "Input", "Input Device"]),
+        (
+            Some(compiled.path()),
+            [
+                "Ausgabe",
+                "Ausgabeger\u{e4}t",
+                "Eingabe",
+                "Eingabeger\u{e4}t",
+            ],
+        ),
+    ] {
+        if let Some(path) = language {
+            atomos_system_settings::application::PROGRAM.translate_from(path);
+        }
+        for state in fixture::State::ALL {
+            let shown = fixture::shown(state);
+            let directory = scratch("fixture-");
+            let place = directory.path().join("pulse/native");
+            let _server = Played::start(&place, Graph::of(&fixture::laptop_at(state)))
+                .expect("the sound server");
+            let mut sources = nowhere(directory.path());
+            sources.sound = place;
+            let window = window_on(sources);
+            let page = fed(&window, Panel::Sound);
+            until("the fixture is shown", || {
+                entries(&page.view(), "output").is_some()
+                    && entries(&page.view(), "input").is_some()
+            });
+            let view = page.view();
+            assert_eq!(
+                entries(&view, "output"),
+                Some((owned(&shown.outputs), shown.output.to_owned())),
+                "{state:?}"
+            );
+            assert_eq!(
+                entries(&view, "input"),
+                Some((owned(&shown.inputs), shown.input.to_owned())),
+                "{state:?}"
+            );
+            let words = texts(&page);
+            for text in nouns.iter().chain(&[shown.outputs[0].1, shown.inputs[0].1]) {
+                assert!(words.iter().any(|word| word == text), "{text}: {words:?}");
+            }
+            let buttons: Vec<String> = descendants(page.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+                .filter_map(|button| button.icon_name())
+                .map(|name| name.to_string())
+                .filter(|name| name.starts_with("audio-volume-"))
+                .collect();
+            assert_eq!(buttons, [shown.output_icon], "{state:?}");
+            window.destroy();
+        }
+    }
+    atomos_system_settings::application::PROGRAM.translate_from(std::path::Path::new(
+        atomos_desktop_kit::program::LOCALE_DIRECTORY,
+    ));
 }
 
 /// A volume the server refuses: the page shows the level in force again as

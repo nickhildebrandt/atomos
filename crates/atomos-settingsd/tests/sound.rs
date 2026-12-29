@@ -15,21 +15,24 @@ use std::time::{Duration, Instant};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_desktop_testkit::sound as sound_fixture;
+use atomos_device_presentation::sound::RAISED;
 use atomos_journal::message::settingsd::{
     SETTINGSD_SOUND_CHANGE_REFUSED, SETTINGSD_SOUND_SERVER_REACHED,
     SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
 };
 use atomos_namespace::ReverseDomainName;
+use atomos_pipewire::param::Availability;
 use atomos_pipewire::sound::channels::{NORM, Position};
 use atomos_pipewire::sound::{
-    Change as Write, Defaults, Device, Direction, Sound as Snapshot, Stream,
+    Card, Change as Write, Defaults, Device, Direction, Port, Sound as Snapshot, Stream,
 };
 use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
 use atomos_settingsd::sound::object::{self, Handled, INTERFACE, PATH};
 use atomos_settingsd::sound::session::Shown;
 use atomos_settingsd::sound::{
-    Change, Published, RAISED, Refusal, Side, apply, headphones, recording, requests,
+    Change, Published, Refusal, Side, apply, choices, recording, requests,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_testkit::timeout::Timeout;
@@ -38,7 +41,7 @@ use proptest::prelude::*;
 use common::machine::{Machine, PACE, SOUND, Setup, Sounding};
 use common::message::{broken, error_name, handed};
 use common::served::served_until_it;
-use common::sound::{self as played, Graph, Node};
+use common::sound::{self as played, Graph, Jack, Node};
 use common::{Journal, awaited};
 
 /// A device of the snapshot: two channels at `percent`, muted or not.
@@ -119,7 +122,7 @@ fn each_direction_publishes_its_default_device_and_the_devices() {
         [("microphone".to_owned(), "microphone described".to_owned())]
     );
     assert_eq!(published.input.volume, Some(80));
-    assert!(!published.headphones && !published.recording);
+    assert!(!published.recording);
     // A default the server does not list, or none: no device, no volume.
     let mut unlisted = laptop_sound();
     unlisted.defaults.output = Some("gone".to_owned());
@@ -252,23 +255,124 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
 }
 
 #[test]
-fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
-    // Requirement: M22.12, the output's icon as upstream. Technique:
-    // partition. Oracle: volume.js's `_findHeadphones`.
-    let mut speakers = device("speakers", 50, false);
-    assert!(!headphones(&speakers));
-    for form_factor in ["headphone", "headset"] {
-        speakers.form_factor = Some(form_factor.to_owned());
-        assert!(headphones(&speakers), "{form_factor}");
-    }
-    speakers.form_factor = Some("speaker".to_owned());
-    speakers.port = Some("analog-output-speaker".to_owned());
-    assert!(!headphones(&speakers));
-    speakers.port = Some("analog-output-headphones".to_owned());
-    assert!(headphones(&speakers));
+fn the_entries_are_the_settings_ones_and_choosing_a_port_asks_it() {
+    // Requirement: clarity round 3, root D1: one device, one entry, one
+    // name in the quick settings and in Settings. Technique: partition (a
+    // built-in card's two ports, a headset's one; the entry in use, another
+    // port of the default, another device). Oracle: the Settings' entries,
+    // `atomos_pulseaudio::choices::choices`, which the Sound page lists by
+    // and whose names are written out here, and upstream's
+    // `gvc_mixer_control_change_output`.
     let mut snapshot = laptop_sound();
-    snapshot.outputs[0].port = Some("[Out] Headphones1-headphone".to_owned());
-    assert!(Published::of(Some(&snapshot)).headphones);
+    let speakers = &mut snapshot.outputs[0];
+    speakers.card = Some(0);
+    speakers.card_device = Some(0);
+    speakers.ports = vec![
+        port(0, "analog-output-speaker", "Speakers"),
+        port(1, "analog-output-headphones", "Headphones"),
+    ];
+    speakers.port = Some("analog-output-speaker".to_owned());
+    let hdmi = &mut snapshot.outputs[1];
+    hdmi.card = Some(1);
+    hdmi.card_device = Some(0);
+    hdmi.ports = vec![port(0, "analog-output", "Analog Output")];
+    hdmi.port = Some("analog-output".to_owned());
+    snapshot.cards = vec![
+        card(0, "Built-in Audio", true),
+        card(1, "USB Headset", false),
+    ];
+    let published = Published::of(Some(&snapshot));
+    let listed: Vec<(String, String)> = choices(&snapshot, Direction::Output)
+        .into_iter()
+        .map(|entry| (entry.key, entry.label))
+        .collect();
+    assert_eq!(published.output.devices, listed);
+    assert_eq!(
+        published.output.devices,
+        [
+            (
+                "speakers\u{1f}analog-output-speaker".to_owned(),
+                "Speakers".to_owned()
+            ),
+            (
+                "speakers\u{1f}analog-output-headphones".to_owned(),
+                "Headphones".to_owned()
+            ),
+            (
+                "hdmi".to_owned(),
+                "Analog Output \u{2013} USB Headset".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        published.output.device,
+        "speakers\u{1f}analog-output-speaker"
+    );
+    // The headphones: the port alone, shown at once.
+    let key = "speakers\u{1f}analog-output-headphones".to_owned();
+    assert_eq!(
+        requests(&snapshot, &Change::Device(Direction::Output, key.clone())),
+        Ok(vec![Write::Port(
+            Direction::Output,
+            "speakers".to_owned(),
+            "analog-output-headphones".to_owned()
+        )])
+    );
+    let after = changed(&snapshot, &Change::Device(Direction::Output, key.clone()));
+    assert_eq!(Published::of(Some(&after)).output.device, key);
+    // The entry in use: nothing to ask.
+    assert_eq!(
+        requests(
+            &snapshot,
+            &Change::Device(
+                Direction::Output,
+                "speakers\u{1f}analog-output-speaker".to_owned()
+            )
+        ),
+        Ok(Vec::new())
+    );
+    // A port of a device that is not the default: the port, then the
+    // default.
+    let headset = changed(
+        &snapshot,
+        &Change::Device(Direction::Output, "hdmi".to_owned()),
+    );
+    assert_eq!(
+        requests(&headset, &Change::Device(Direction::Output, key)),
+        Ok(vec![
+            Write::Port(
+                Direction::Output,
+                "speakers".to_owned(),
+                "analog-output-headphones".to_owned()
+            ),
+            Write::Default(Direction::Output, "speakers".to_owned()),
+        ])
+    );
+}
+
+/// A port of its card's route `index`, named `name`, described as
+/// `description`, something plugged in.
+fn port(index: i32, name: &str, description: &str) -> Port {
+    Port {
+        index,
+        name: name.to_owned(),
+        description: description.to_owned(),
+        available: Availability::Yes,
+    }
+}
+
+/// The card of `index`, described as `description`, built in or not.
+fn card(index: u32, description: &str, built_in: bool) -> Card {
+    Card {
+        index,
+        name: format!("card{index}"),
+        description: description.to_owned(),
+        form_factor: built_in.then(|| "internal".to_owned()),
+        bus_path: None,
+        profiles: Vec::new(),
+        active: None,
+        ports: Vec::new(),
+    }
 }
 
 #[test]
@@ -480,6 +584,129 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
     assert_eq!(seen(&shown), asked);
 }
 
+/// [`laptop_sound`] with its speakers on the laptop's own card, their
+/// port the speaker of two, the headphones the other.
+fn ported() -> Snapshot {
+    let mut snapshot = laptop_sound();
+    let speakers = &mut snapshot.outputs[0];
+    speakers.card = Some(0);
+    speakers.card_device = Some(0);
+    speakers.ports = vec![
+        port(0, "analog-output-speaker", "Speakers"),
+        port(1, "analog-output-headphones", "Headphones"),
+    ];
+    speakers.port = Some("analog-output-speaker".to_owned());
+    snapshot.cards = vec![card(0, "Built-in Audio", true)];
+    snapshot
+}
+
+#[test]
+fn a_port_asked_with_its_device_as_the_default_is_held_until_a_reading_shows_the_port() {
+    // Requirement: M22.723, the entry chosen in the menu stays ticked while
+    // the server takes it. Technique: state transition. Oracle: a port of
+    // a device that is not the default changes nothing published by
+    // itself, so only its device's active port in a reading shows it;
+    // PipeWire may write its default metadata before the card's route.
+    let now = Instant::now();
+    let mut before = ported();
+    let mut headset = device("headset", 80, false);
+    headset.card = Some(1);
+    headset.card_device = Some(0);
+    headset.ports = vec![port(0, "analog-output", "Analog Output")];
+    headset.port = Some("analog-output".to_owned());
+    before.outputs.push(headset);
+    before.cards.push(card(1, "USB Headset", false));
+    before.defaults.output = Some("headset".to_owned());
+    let mut shown = shown(&before);
+    let key = "speakers\u{1f}analog-output-headphones".to_owned();
+    let writes = written_for(&shown, &Change::Device(Direction::Output, key.clone()));
+    assert_eq!(writes.len(), 2, "the port, then the default: {writes:?}");
+    shown.change(&writes, now);
+    assert_eq!(Published::of(shown.snapshot()).output.device, key);
+    // A reading from before the change, another device's change in it,
+    // shows neither: both held.
+    let mut other = before.clone();
+    other.inputs[0].volumes = vec![NORM / 2; 2];
+    assert!(shown.read(other.clone()), "the input's change shown");
+    assert_eq!(Published::of(shown.snapshot()).output.device, key);
+    assert_eq!(shown.held(), Some(now));
+    // A reading that shows the default but still the former port: the
+    // port stays held, so the entry asked stays the one shown.
+    let mut defaulted = other;
+    defaulted.defaults.output = Some("speakers".to_owned());
+    assert!(!shown.read(defaulted.clone()), "shown already");
+    assert_eq!(Published::of(shown.snapshot()).output.device, key);
+    assert_eq!(shown.held(), Some(now));
+    // A reading that shows the port too lets it go.
+    let mut taken = defaulted;
+    taken.outputs[0].port = Some("analog-output-headphones".to_owned());
+    assert!(!shown.read(taken), "shown already");
+    assert_eq!(Published::of(shown.snapshot()).output.device, key);
+    assert_eq!(shown.held(), None);
+}
+
+#[test]
+fn a_port_asked_again_replaces_the_one_held_and_stays_held_to_its_bound() {
+    // Requirement: M22.723, the daemon bounded by what it serves: one
+    // port held a device. Technique: state transition (a port, then the
+    // other at once, back to the port the server last said). Oracle: the
+    // newest change of a kind for one device says what is shown; a change
+    // asking what the server last said is no word that it took it.
+    let now = Instant::now();
+    let mut shown = shown(&ported());
+    let headphones = "speakers\u{1f}analog-output-headphones".to_owned();
+    let speaker = "speakers\u{1f}analog-output-speaker".to_owned();
+    for key in [&headphones, &speaker] {
+        let writes = written_for(&shown, &Change::Device(Direction::Output, key.clone()));
+        assert_eq!(writes.len(), 1, "the port alone: {writes:?}");
+        shown.change(&writes, now);
+        assert_eq!(Published::of(shown.snapshot()).output.device, *key);
+    }
+    // A reading from before them shows the speaker's port, the one asked
+    // last -- which asked what the server last said, so a reading from
+    // before it shows it too, and lets it go no more than an unmuting of a
+    // device seen unmuted does: held, and shown, until the bound.
+    let mut before = ported();
+    before.inputs[0].volumes = vec![NORM / 2; 2];
+    assert!(shown.read(before), "the input's change shown");
+    assert_eq!(Published::of(shown.snapshot()).output.device, speaker);
+    assert_eq!(shown.held(), Some(now));
+    assert!(!shown.settle(now + PACE.answer), "nothing shown changes");
+    assert_eq!(shown.held(), None);
+    assert_eq!(Published::of(shown.snapshot()).output.device, speaker);
+}
+
+#[test]
+fn a_request_for_a_device_not_listed_changes_nothing_and_an_input_is_made_the_default() {
+    // Requirement: M22.723. Technique: partition (a port of a device the
+    // server does not list; another input chosen). Oracle: the server
+    // takes no request for a device it lacks; choosing a device makes it
+    // the default, as `gvc_mixer_control_change_input` does.
+    let mut snapshot = laptop_sound();
+    snapshot
+        .inputs
+        .push(device("headset-microphone", 70, false));
+    let before = snapshot.clone();
+    apply(
+        &mut snapshot,
+        &Write::Port(
+            Direction::Output,
+            "nowhere".to_owned(),
+            "analog-output".to_owned(),
+        ),
+    );
+    assert_eq!(snapshot, before);
+    let chosen = changed(
+        &snapshot,
+        &Change::Device(Direction::Input, "headset-microphone".to_owned()),
+    );
+    assert_eq!(chosen.defaults.input.as_deref(), Some("headset-microphone"));
+    assert_eq!(
+        Published::of(Some(&chosen)).input.device,
+        "headset-microphone"
+    );
+}
+
 #[test]
 fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
     // Requirement: decision 0217, what is shown is the owner's -- within
@@ -679,7 +906,7 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
         .array()
         .expect("a dictionary")
         .clone();
-    assert_eq!(all.entries().count(), 10);
+    assert_eq!(all.entries().count(), 9);
     for (name, value) in published.properties().expect("made") {
         assert_eq!(
             all.entry(name).and_then(Value::variant),
@@ -903,20 +1130,15 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     assert_eq!(volume(&mut machine, "InputVolume"), 80);
     assert_eq!(property(&mut machine, "Output"), Value::from("speakers"));
     assert_eq!(property(&mut machine, "Recording"), Value::Boolean(false));
-    // Another client -- the Settings -- changes the speakers; headphones
-    // come; something records.
+    // Another client -- the Settings -- changes the speakers; something
+    // records.
     server(&machine).change(|graph| {
         graph.outputs[0].volumes = vec![NORM / 10; 2];
-        graph.outputs[0].form_factor = Some("headphone".to_owned());
         graph.recordings.push(Some("Recorder".to_owned()));
     });
     awaited("the server's change", || {
         volume(&mut machine, "OutputVolume") == 10
     });
-    assert_eq!(
-        property(&mut machine, "OutputHeadphones"),
-        Value::Boolean(true)
-    );
     assert_eq!(property(&mut machine, "Recording"), Value::Boolean(true));
     // A second output comes.
     server(&machine).change(|graph| {
@@ -927,6 +1149,119 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
             .array()
             .is_some_and(|outputs| outputs.items().len() == 2)
     });
+}
+
+/// The entries of the list property `name`, each its key and its name.
+fn entries(machine: &mut Machine, name: &str) -> Vec<(String, String)> {
+    property(machine, name)
+        .array()
+        .expect("a list")
+        .items()
+        .iter()
+        .map(|entry| {
+            let fields = entry.fields().expect("an entry");
+            let text = |at: usize| {
+                fields
+                    .get(at)
+                    .and_then(Value::string)
+                    .expect("a string")
+                    .to_owned()
+            };
+            (text(0), text(1))
+        })
+        .collect()
+}
+
+#[test]
+fn the_daemon_publishes_the_desktop_s_fixture_as_every_reader_shows_it() {
+    // Requirement: clarity round 3, root D1; the soundnames review,
+    // finding 6: the shell's words come from this daemon, so the daemon is
+    // held to what every reader shows. Technique: the desktop's fixture in
+    // its three states, played as PipeWire's daemon has it -- its cards,
+    // their routes -- and read over the bus. Oracle:
+    // `atomos_desktop_testkit::sound::shown`, written out by hand, which
+    // the shell's fake daemon and the Settings' Sound page are held to as
+    // well.
+    for state in sound_fixture::State::ALL {
+        let mut machine = sounding(Graph::of(&sound_fixture::laptop_at(state)));
+        let shown = sound_fixture::shown(state);
+        let owned = |listed: &[(&str, &str)]| -> Vec<(String, String)> {
+            listed
+                .iter()
+                .map(|(key, name)| ((*key).to_owned(), (*name).to_owned()))
+                .collect()
+        };
+        awaited("the fixture read", || {
+            entries(&mut machine, "Outputs") == owned(&shown.outputs)
+        });
+        assert_eq!(entries(&mut machine, "Inputs"), owned(&shown.inputs));
+        assert_eq!(property(&mut machine, "Output"), Value::from(shown.output));
+        assert_eq!(property(&mut machine, "Input"), Value::from(shown.input));
+        assert_eq!(
+            volume(&mut machine, "OutputVolume"),
+            i32::from(shown.output_volume),
+            "{state:?}"
+        );
+        assert_eq!(
+            property(&mut machine, "OutputMuted"),
+            Value::Boolean(shown.output_muted),
+            "{state:?}"
+        );
+        assert_eq!(
+            volume(&mut machine, "InputVolume"),
+            i32::from(shown.input_volume)
+        );
+    }
+}
+
+#[test]
+fn a_port_chosen_on_the_bus_reaches_the_card_as_its_route() {
+    // Requirement: M22.723, the entry chosen in the menu is its port on
+    // the card, as the Settings choose it. Technique: state transition
+    // through the bus. Oracle: the played daemon's routes: the card's
+    // route of the port set on its device, as PipeWire's `PulseAudio`
+    // server sets it (`set_card_port`).
+    let mut laptop = Graph::laptop();
+    laptop.cards = vec![played::Card {
+        name: "alsa_card.pci-0000_00_1f.3".to_owned(),
+        description: "Built-in Audio".to_owned(),
+        form_factor: Some("internal".to_owned()),
+        bus_path: None,
+    }];
+    let speakers = &mut laptop.outputs[0];
+    speakers.card = Some(0);
+    speakers.ports = vec![
+        Jack::new("analog-output-speaker", "Speakers"),
+        Jack::new("analog-output-headphones", "Headphones"),
+    ];
+    speakers.port = Some("analog-output-speaker".to_owned());
+    let mut machine = sounding(laptop);
+    let key = "speakers\u{1f}analog-output-headphones";
+    awaited("the ports read", || {
+        entries(&mut machine, "Outputs").len() == 2
+    });
+    assert_eq!(
+        entries(&mut machine, "Outputs"),
+        [
+            (
+                "speakers\u{1f}analog-output-speaker".to_owned(),
+                "Speakers".to_owned()
+            ),
+            (key.to_owned(), "Headphones".to_owned()),
+        ]
+    );
+    assert_eq!(written(&mut machine, "Output", Value::from(key)), Ok(()));
+    assert_eq!(property(&mut machine, "Output"), Value::from(key));
+    awaited("the port taken", || {
+        server(&machine)
+            .changes()
+            .contains(&"port output speakers analog-output-headphones".to_owned())
+    });
+    assert_eq!(
+        server(&machine).changes(),
+        ["port output speakers analog-output-headphones"],
+        "the port alone: the speakers are the default already"
+    );
 }
 
 #[test]
