@@ -64,7 +64,7 @@ fn gated(directory: &Path, reach: Reach) -> (Sorted, Vec<String>) {
         &manifest_of(FILE),
         &Laid::at(directory),
         reach,
-        Reading::said_in(directory, "test gate"),
+        Reading::beneath(directory, "test gate"),
         |entry, _| handed.push(entry.path.clone()),
     )
     .expect("the file being read named");
@@ -158,7 +158,7 @@ fn a_full_store_is_read_in_a_network_without_a_way_out() {
     isolated(Timeout::Start, || {
         let directory = directory();
         put(directory.path(), FILE, FILE);
-        let reading = Reading::said_in(directory.path(), "test gate");
+        let reading = Reading::beneath(directory.path(), "test gate");
         let named = reading.path().to_owned();
         assert_eq!(named, directory.path().join("test-gate-reading"));
         let mut handed = Vec::new();
@@ -206,7 +206,7 @@ fn a_full_store_is_read_in_a_network_without_a_way_out() {
 #[test]
 fn the_file_being_read_is_named_where_an_abort_leaves_it() {
     let directory = directory();
-    let reading = Reading::said_in(directory.path(), "parse-level gate");
+    let reading = Reading::beneath(directory.path(), "parse-level gate");
     let named = directory.path().join("parse-level-gate-reading");
     assert_eq!(reading.path(), named.as_path());
     reading.now("pdfjs/first.pdf").expect("named");
@@ -219,7 +219,7 @@ fn the_file_being_read_is_named_where_an_abort_leaves_it() {
     reading.ended().expect("removed");
     assert!(!named.exists());
     // A run that read no file named none, and ends all the same.
-    Reading::said_in(directory.path(), "parse-level gate")
+    Reading::beneath(directory.path(), "parse-level gate")
         .ended()
         .expect("nothing to remove");
 }
@@ -237,7 +237,7 @@ fn a_name_that_cannot_be_written_or_removed_is_said_with_its_place() {
         &manifest_of(FILE),
         &Laid::at(directory.path()),
         Reach::Whole,
-        Reading::said_in(&nowhere, "test gate"),
+        Reading::beneath(&nowhere, "test gate"),
         |entry, _| panic!("{} handed though it could not be named", entry.path),
     )
     .expect_err("not named");
@@ -247,7 +247,7 @@ fn a_name_that_cannot_be_written_or_removed_is_said_with_its_place() {
     );
     // Something that is no file in its place, which cannot be removed as
     // one: the run's end is refused with it.
-    let reading = Reading::said_in(directory.path(), "test gate");
+    let reading = Reading::beneath(directory.path(), "test gate");
     std::fs::create_dir(reading.path()).expect("a directory in its place");
     std::fs::write(reading.path().join("kept"), b"x").expect("written");
     let place = reading.path().to_owned();
@@ -262,7 +262,7 @@ fn a_name_that_cannot_be_written_or_removed_is_said_with_its_place() {
         &manifest_of(FILE),
         &Laid::at(&nowhere),
         Reach::Whole,
-        Reading::said_in(directory.path(), "test gate"),
+        Reading::beneath(directory.path(), "test gate"),
         |entry, _| panic!("{} handed from an empty store", entry.path),
     )
     .expect_err("not ended");

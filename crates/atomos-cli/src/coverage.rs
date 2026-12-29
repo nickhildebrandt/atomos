@@ -86,7 +86,7 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
     }
     reading::remind(output, &reminders);
     if !proposals.is_empty() {
-        atomos_output::answer(&proposals);
+        output.answer(&proposals);
     }
     Ok(())
 }

@@ -2575,9 +2575,13 @@ fn risen(key: &[u8], signature: &[u8], form: &str) -> u64 {
     ] {
         std::fs::write(directory.path().join(name), bytes).expect("written");
     }
-    let output =
-        atomos_testkit::run::test_output(MEASURING, MEASURED, directory.path(), Timeout::Start)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let output = atomos_testkit::child_output::test_output(
+        MEASURING,
+        MEASURED,
+        directory.path(),
+        Timeout::Start,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         output.status.success(),
         "{}{}",

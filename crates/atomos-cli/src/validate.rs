@@ -1182,7 +1182,7 @@ mod tests {
                             })
                             .machine
                             .config;
-                        let route = atomos_output::Output::new(false).route("Bind");
+                        let route = atomos_output::Output::kept(false).0.route("Bind");
                         let (display, mut read) = checked(place, &route, &Reading::on(&route))
                             .unwrap_or_else(|error| {
                                 panic!("{case}: {}", atomos_error::said(error.as_ref()))

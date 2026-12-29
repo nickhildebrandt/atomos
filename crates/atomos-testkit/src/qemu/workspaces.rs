@@ -341,6 +341,10 @@ fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
     })
 }
 
+/// The file in a failed test's workspace that says why its record could
+/// not be kept, where it could not.
+const RECORD_UNKEPT: &str = "record-unkept";
+
 /// A test's directory, taken away when the test passes and kept when it
 /// fails -- which is when somebody looks at what is in it. A gigabyte a test
 /// left behind on every passing run filled a temporary directory that is
@@ -395,11 +399,16 @@ impl Drop for Workspace {
         // The test's record first, from its consoles here: kept whether it
         // passed or failed ([`crate::evidence`]). A passed test whose record
         // could not be kept fails for it, its workspace kept as every failed
-        // test's is; one that failed already says it beside its own failure.
+        // test's is; one that failed already says it in its workspace, which
+        // is kept, in the file `RECORD_UNKEPT`: the test kit writes nothing on
+        // a test program's standard error by hand (CONTRIBUTING.md §6b).
         let passed = !std::thread::panicking();
         match crate::evidence::end(passed) {
             Err(unkept) if passed => panic!("{}", atomos_error::said(&unkept)),
-            Err(unkept) => atomos_output::Output::new(false).error(&atomos_error::said(&unkept)),
+            Err(unkept) => {
+                let said = format!("{}\n", atomos_error::said(&unkept));
+                let _ = std::fs::write(self.path.join(RECORD_UNKEPT), said);
+            }
             Ok(()) if passed => {
                 let _ = std::fs::remove_dir_all(&self.path);
                 let _ = std::fs::remove_file(&self.named);

@@ -115,6 +115,10 @@ pub const USAGE: u8 = grammar::USAGE.status;
 /// hands it -- read by the tree and run through the process's one display,
 /// made here once its words are read (CONTRIBUTING §6b): what the process
 /// exits with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the entry cargo xtask's program calls makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 pub fn main(arguments: Vec<OsString>) -> ExitCode {
     let words: Vec<OsString> = arguments.into_iter().skip(1).collect();
     let read = atomos_arguments::read(
@@ -2103,6 +2107,10 @@ fn ran(
 }
 
 /// `work` done as [`ran`] does it, where its stage counts no work.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a job of the task makes its own display at the task's entry (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
     use plan::Work;
     // A program it runs ends on a signal this program noted, never on a
@@ -2193,6 +2201,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             },
             log,
             within,
+            // The job's own display, made here at the task's entry as the
+            // runner's are (CONTRIBUTING.md §6b, ci/owners.tsv).
+            &Output::new(false),
         ),
         // The absolute budgets, on the machine the stage waits to be quiet,
         // their record kept in the run's history.
