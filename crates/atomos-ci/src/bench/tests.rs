@@ -520,7 +520,7 @@ fn a_wall_time_counted_and_not_gated_says_its_shift_its_spread_and_the_rounds_it
     ];
     for (shift, wanted, said) in classes {
         assert_eq!(
-            super::counted(scenario, shift, (&before, &candidate), wanted),
+            super::counted(scenario.name, shift, (&before, &candidate), wanted),
             said
         );
     }
@@ -829,7 +829,7 @@ fn measured_again_only_a_time_slower_in_both_passes_fails_and_an_unresolved_wall
             unresolved: was_unresolved,
         };
         let (judged, _) = super::judged(
-            scenario,
+            super::Subject::of(scenario),
             (&[runs([1.0, 1.0]), runs(factors)], false),
             (&bound, &super::Pass::Again(6, first.clone())),
             (&output, &mut rows),
@@ -908,7 +908,7 @@ fn a_wall_time_within_a_shift_accepted_for_this_release_is_resolved_against_it()
         };
         let mut rows = super::Rows::default();
         let (judged, _) = super::judged(
-            scenario,
+            super::Subject::of(scenario),
             (&runs, false),
             (&bound, &super::Pass::First),
             (&output, &mut rows),

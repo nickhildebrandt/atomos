@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The commands of `cargo xtask scenario` and `budget`: atomos's builds and
-//! tests measured by phase, and the absolute budgets, declared for the
-//! tree; the driver runs them (`atomos_ci::bench`).
+//! The commands of `cargo xtask scenario`, `budget` and `command`: atomos's
+//! builds and tests measured by phase, the absolute budgets, and any
+//! command measured against another, declared for the tree; the driver
+//! runs them (`atomos_ci::bench`).
 
 use atomos_arguments::{Argument, Arity, Command, Flag, Kind, Operand, Relation};
 
 use crate::grammar::{BEFORE, CANDIDATE, DONE, FAILED, FOUND, INTO, TASK_EXITS, USAGE};
 
-/// `--rounds`: the runs a version of each scenario of minutes, or a scale of
-/// the synthetic project -- the fewest the driver's `ROUNDS` allows where it is
-/// not given.
+/// `--rounds`: the runs a version of each scenario of minutes, a scale of
+/// the synthetic project, or each of two commands measured -- the fewest the
+/// driver's `ROUNDS` allows where it is not given.
 pub static ROUNDS_FLAG: Flag = Flag::long(
     "rounds",
-    "runs a version of each scenario of minutes, or runs a scale of the synthetic project, an \
-     even count from 6 to 50, so that each goes first as often; a scenario takes more, up to \
-     50, where its wall time's noise asks for them",
+    "runs a version of each scenario of minutes, runs a scale of the synthetic project, or runs \
+     of each command measured and its reference, an even count from 6 to 50, so that each goes \
+     first as often; a scenario takes more, up to 50, where its wall time's noise asks for them",
 )
 .takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
 .default("6");
@@ -237,6 +238,87 @@ pub static BUILD_SYNTHETIC: Command = Command {
     }],
     exits: TASK_EXITS,
     ..Command::named("synthetic", "Write the synthetic heavy user project")
+};
+
+/// `--least`: the least change that counts, fixed before measuring.
+pub static LEAST: Flag = Flag::long(
+    "least",
+    "the least change that counts, a whole percentage from 1 to 99 fixed before measuring: 3 for \
+     a speed's, 1 for a hardening's",
+)
+.takes(Argument::new("PERCENT", Kind::Number));
+
+/// `--against`: a word of the reference a command is measured against.
+pub static AGAINST: Flag = Flag::long(
+    "against",
+    "the next word of the reference the command is measured against, its program and then its \
+     arguments, as many as it has, in their order, never a shell's line",
+)
+.takes(Argument::new("WORD", Kind::Text).read_as::<String>())
+.repeated();
+
+/// `--input-file`: the file both commands read on their standard input.
+pub static INPUT_FILE: Flag = Flag::long(
+    "input-file",
+    "the file the command measured and its reference each read on their standard input, opened \
+     afresh for every run; none where it is not named",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `COMMAND`: the command measured, word by word.
+pub const MEASURED: Operand = Operand::new(
+    Argument::new("COMMAND", Kind::Text),
+    Arity::Some,
+    "the command measured, its program and then its arguments: a word of it that begins with a \
+     dash after --",
+);
+
+/// `command measure`: a command of any program measured against another,
+/// their runs in turn, judged by the bench's statistic.
+pub static COMMAND_MEASURE: Command = Command {
+    description: "COMMAND, the command measured -- the candidate, the change -- and the reference \
+                  --against names word by word -- the base -- each run once unmeasured and then \
+                  in turn, the one going first changing every round, both reading the same \
+                  --input-file on their standard input; a variable one of them needs is set by \
+                  env(1) as its program. The command measured is judged against the reference \
+                  by its processor time: slower where the whole 99 % interval of its shift lies \
+                  above the least change --least names. The runs, their logs and the record go \
+                  into the directory --into names, which is not there yet or is empty; --name \
+                  names the measurement in the record, command where it is not given.",
+    flags: &[
+        &INTO,
+        &LEAST,
+        &AGAINST,
+        &INPUT_FILE,
+        &ROUNDS_FLAG,
+        &crate::judging::NAME,
+    ],
+    operands: &[MEASURED],
+    relations: &[
+        Relation::AtLeastOne(&[&INTO]),
+        Relation::AtLeastOne(&[&LEAST]),
+        Relation::AtLeastOne(&[&AGAINST]),
+    ],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask command measure --into /srv/work/zstd --least 3 --input-file \
+               /srv/work/corpus.tar --against env --against LD_LIBRARY_PATH=/opt/zstd-before \
+               --against zstd env LD_LIBRARY_PATH=/opt/zstd-after zstd",
+        says: "zstd built again, measured against the build before it",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "measure",
+        "Measure how fast a command does its work against a reference command",
+    )
+};
+
+/// The noun `command`.
+pub static COMMAND: Command = Command {
+    commands: &[&COMMAND_MEASURE],
+    ..Command::named(
+        "command",
+        "A command of any program, measured as the bench measures atomos",
+    )
 };
 
 /// What `scenario verify` exits with: 0 nothing slower, 1 something slower or

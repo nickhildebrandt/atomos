@@ -275,6 +275,20 @@ cargo xtask campaign
 
 cargo xtask campaign prune  exits 0 1 3
 
+cargo xtask command
+
+cargo xtask command measure  exits 0 1 3
+    COMMAND...
+    --into=DIRECTORY (path)
+    --least=PERCENT (number)
+    --against=WORD...
+    --input-file=FILE (path)
+    --rounds=COUNT (number)  default 6
+    --name=NAME
+    one of --into
+    one of --least
+    one of --against
+
 cargo xtask compliance
 
 cargo xtask compliance update  exits 0 1 3

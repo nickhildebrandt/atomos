@@ -364,9 +364,10 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         ["machine", "verify" | "restart" | "show"] | ["trend" | "compositor", "verify"] => {
             |invocation, _, output| crate::hardware::run(invocation, output)
         }
-        ["build", "synthetic"] | ["scenario", "list" | "verify"] | ["budget", "verify"] => {
-            |invocation, _, output| crate::bench::run(invocation, output)
-        }
+        ["build", "synthetic"]
+        | ["scenario", "list" | "verify"]
+        | ["budget", "verify"]
+        | ["command", "measure"] => |invocation, _, output| crate::bench::run(invocation, output),
         ["build", "layout" | "branch"] | ["validate", "layout"] | ["layout", "show" | "why"] => {
             |invocation, _, output| crate::restructure::run(invocation, output)
         }

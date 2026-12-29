@@ -33,10 +33,12 @@ pub static RESULT: Flag = Flag::long(
 )
 .takes(Argument::new("RESULT", Kind::Text).read_as::<String>());
 
-/// `--name`: what a row of a history is the time of.
+/// `--name`: what a row of a history is the time of, or what a
+/// measurement of a command is named in its record.
 pub static NAME: Flag = Flag::long(
     "name",
-    "what the run was, the name the history keeps it under: a step's or a test's",
+    "what the run was, the name the history keeps it under: a step's or a test's; of command \
+     measure, the measurement's name in its record, a word of letters, digits, '.', '_' and '-'",
 )
 .takes(Argument::new("NAME", Kind::Text).read_as::<String>());
 

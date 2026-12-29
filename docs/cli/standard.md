@@ -313,7 +313,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `mount` | yes | Attach a medium's file system to the person's tree of files | `unmount` | `attach`, `open` | `drive` | -- |
 | `unmount` | yes | End a `mount` | `mount` | `umount`, `detach` | `drive` | -- |
 | `eject` | yes | End every `mount` of a medium and let it go from its drive | -- | `safely-remove`, `release` | `drive` | -- |
-| `measure` | no | Measure how fast a thing reads and writes by using it, what it holds kept | -- | `benchmark`, `bench`, `profile` | `drive` | -- |
+| `measure` | no | Measure how fast a thing does its work, by using it, what it holds kept: a drive's reads and writes, a command's run against a reference | -- | `benchmark`, `bench`, `profile` | `drive`; `command` of `cargo xtask` | -- |
 | `clean` | yes | Empty what can be made again | -- | `clear`, `purge` | `atomos` | -- |
 | `prune` | yes | Collect what nothing reaches any longer | -- | `gc`, `collect` | `atomos` | -- |
 | `keep` | yes | Register a root that keeps what it reaches | -- | `pin`, `hold` | `atomos` | -- |
@@ -1135,7 +1135,9 @@ runs in its jobs are hidden commands (`__claims counted`, `__coverage`,
 `__acceptance`, CLI-006), and the record of stage 1's runs is a noun,
 `history`, with `show` and `add`. The bench's two measurements are
 the nouns `scenario` and `budget`, each with `verify`, on the one table of
-budgets, `ci/budgets.tsv`; the bench stage itself is `test bench`.
+budgets, `ci/budgets.tsv`; the bench stage itself is `test bench`; and any
+command measured against a reference, as the bench measures atomos, is
+the noun `command` with the book's `measure`.
 
 | Noun | What it names |
 | --- | --- |
@@ -1157,6 +1159,7 @@ budgets, `ci/budgets.tsv`; the bench stage itself is `test bench`.
 | `compositor` | The compositor of a machine under test, started headless and held to the render node it draws on |
 | `trend` | A machine's records of its claims, held against another desktop's |
 | `scenario`, `budget` | A scenario of the bench, and a budget of `ci/budgets.tsv` measured alone |
+| `command` | A command of any program, measured against a reference by the bench's statistic |
 | `layout` | The repository's layout and its move |
 | `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`, `rust-release`, `sysroot`, `intrusion-rules` | What `atomos-manual-build` pins and verifies: the manual's pictures, the website's claims, the oracles' packages, the Wayland protocols, the PDF engine's corpus, the BSI's compendium, a release of Rust by its signed manifest, the sysroot the programs link against, and the ET Open rule set the intrusion detection's tests read |
 | `landing` | A tree moved onto develop: `landing verify` says whether runs prove it for the landing's tier (decision 0424) |
@@ -1182,7 +1185,7 @@ newest upstream allows (`oracle update`, `protocol update`, `site update`,
 `manual update`, `corpus update`, `compliance update`); writing again from
 the tree what a program of the tree writes is `build`.
 
-An operand names one of the kinds `STAGE`, `HISTORY`, `TRACE`, `CRATE`,
+An operand names one of the kinds `STAGE`, `HISTORY`, `TRACE`, `CRATE`, `COMMAND`,
 `GENERATOR`, `CLAIM`, `TOPIC`, `TARGET`, `RUN`, `JOB`, `COMMIT`, `CHECK`,
 `FILE`, `MANIFEST` and `ROW`, or the pair `FROM TO` (CLI-021); the commands no person types begin with `__` and are hidden
 (CLI-006): they keep the operands of the scripts that call them, but
@@ -1205,7 +1208,7 @@ know: before 1.0 nothing is read or warned of as former (decision 0082).
 
 | Kind | Words of `cargo xtask`'s names beside the vocabulary above |
 | --- | --- |
-| word | `acceptance`, `accepted`, `adopted`, `advisories`, `affected`, `after`, `again`, `ancestor`, `animation`, `app`, `archive`, `atomos`, `attention`, `bad`, `base`, `baseline`, `before`, `began`, `binding`, `bisect`, `bond`, `bound`, `branch`, `budget`, `buffer`, `bus`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `claims`, `commit`, `compliance`, `component`, `compositor`, `condition`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `declaration`, `delays`, `derived`, `descriptors`, `desktop`, `develop`, `draft`, `driver`, `drop`, `duration`, `elapsed`, `end`, `ended`, `enter`, `environment`, `evidence`, `feature`, `features`, `files`, `first`, `flakes`, `floor`, `fold`, `format`, `frame`, `gaps`, `gating`, `generated`, `going`, `golden`, `good`, `group`, `groups`, `harness`, `held`, `history`, `home`, `host`, `hosts`, `ignored`, `import`, `impressum`, `input`, `ins`, `into`, `intrusion`, `job`, `jobs`, `jobserver`, `kind`, `known`, `laid`, `landing`, `latency`, `lay`, `layout`, `measured`, `measurements`, `merge`, `message`, `messages`, `mutation`, `name`, `network`, `onto`, `oracle`, `oracles`, `ours`, `overdue`, `package`, `pages`, `part`, `parts`, `phases`, `ports`, `processors`, `program`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `result`, `results`, `revision`, `rollback`, `room`, `rounds`, `rules`, `runner`, `rust`, `samples`, `scale`, `scenario`, `schedule`, `scope`, `seconds`, `seed`, `seeds`, `select`, `settled`, `setup`, `shares`, `shell`, `signature`, `site`, `slack`, `spool`, `stage`, `stale`, `store`, `strict`, `structure`, `suite`, `suites`, `synthetic`, `sysroot`, `target`, `targets`, `temporary`, `tested`, `tests`, `theirs`, `tier`, `times`, `timings`, `trace`, `tracefs`, `tree`, `trend`, `trigger`, `umask`, `unchanged`, `unicode`, `units`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `yield`, `zone` |
+| word | `acceptance`, `accepted`, `adopted`, `advisories`, `affected`, `after`, `again`, `ancestor`, `animation`, `app`, `archive`, `atomos`, `attention`, `bad`, `base`, `baseline`, `before`, `began`, `binding`, `bisect`, `bond`, `bound`, `branch`, `budget`, `buffer`, `bus`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `claims`, `command`, `commit`, `compliance`, `component`, `compositor`, `condition`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `declaration`, `delays`, `derived`, `descriptors`, `desktop`, `develop`, `draft`, `driver`, `drop`, `duration`, `elapsed`, `end`, `ended`, `enter`, `environment`, `evidence`, `feature`, `features`, `files`, `first`, `flakes`, `floor`, `fold`, `format`, `frame`, `gaps`, `gating`, `generated`, `going`, `golden`, `good`, `group`, `groups`, `harness`, `held`, `history`, `home`, `host`, `hosts`, `ignored`, `import`, `impressum`, `input`, `ins`, `into`, `intrusion`, `job`, `jobs`, `jobserver`, `kind`, `known`, `laid`, `landing`, `latency`, `lay`, `layout`, `least`, `measure`, `measured`, `measurements`, `merge`, `message`, `messages`, `mutation`, `name`, `network`, `onto`, `oracle`, `oracles`, `ours`, `overdue`, `package`, `pages`, `part`, `parts`, `phases`, `ports`, `processors`, `program`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `result`, `results`, `revision`, `rollback`, `room`, `rounds`, `rules`, `runner`, `rust`, `samples`, `scale`, `scenario`, `schedule`, `scope`, `seconds`, `seed`, `seeds`, `select`, `settled`, `setup`, `shares`, `shell`, `signature`, `site`, `slack`, `spool`, `stage`, `stale`, `store`, `strict`, `structure`, `suite`, `suites`, `synthetic`, `sysroot`, `target`, `targets`, `temporary`, `tested`, `tests`, `theirs`, `tier`, `times`, `timings`, `trace`, `tracefs`, `tree`, `trend`, `trigger`, `umask`, `unchanged`, `unicode`, `units`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `yield`, `zone` |
 
 ## Annex: atomos's bindings
 

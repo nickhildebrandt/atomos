@@ -870,6 +870,7 @@ pub static ROOT: Command = Command {
         &crate::base::BASE,
         &crate::bench::BUDGET,
         &crate::continuous::CAMPAIGN,
+        &crate::bench::COMMAND,
         &crate::manual::COMPLIANCE,
         &crate::adopted::COMPONENT,
         &crate::hardware::headless::NOUN,
