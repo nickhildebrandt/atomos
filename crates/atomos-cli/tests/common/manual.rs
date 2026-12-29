@@ -347,7 +347,7 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     ];
     let ran = reader(super::released::alone(), &project, home)
         .args(arguments)
-        .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
+        .stdin(format!("{PASSPHRASE}\n{PASSPHRASE}\n"))
         .answering(
             super::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),

@@ -2320,6 +2320,16 @@ Every other component is one build too (D-20261223-0852-2); whether Mesa's
 and the Intel media driver's video codecs follow Chromium's way is the
 owner's open question.
 
+*Superseded 2026-12-29* (closedparts, roadmap M3.356; the owner,
+D-20261229-1147-10): there is no consent any more. Every image carries the
+proprietary parts its hardware needs -- microcode, firmware, codecs under
+patent pools -- and building it agrees to their terms, which [what is not
+free in an image](../../manual/src/concepts/what-is-not-free.md) names and
+`atomos build` says in one line. The field `proprietary` is a removed key,
+`proprietary-left-out` is raised no more, `init` asks nothing, and the
+guard is gone. Only what its maker allows to be passed on is carried;
+NVIDIA's own driver stays out.
+
 ### Image contents, decided 2026-12-20
 
 The owner asked for every removal from an image to be listed and decided
@@ -3123,3 +3133,4 @@ Each row is a decision of the owner's that the coordination's register holds and
 
 Held back until the register gives each a text fit for the repository: 28 decisions, D-20261222-2202, D-20261222-2204, D-20261222-2254-3, D-20261223-0803-2, D-20261223-0822-4, D-20261223-0842, D-20261224-0540, D-20261224-0601, D-20261224-0609, D-20261224-1413-7, D-20261225-0413-2, D-20261225-0414-3, D-20261225-0915-3, D-20261226-2118, D-20261227-1526-4, D-20261227-1526-9, D-20261227-1526-34, D-20261227-1526-35, D-20261227-1526-42, D-20261228-0305-6, D-20261228-0320-5, D-20261229-0241, D-20261229-1109-3, D-20261229-1147, D-20261229-1147-12, D-20261229-1147-16, D-20261229-1348-8, D-20261229-1511.
 <!-- the end of the part decided-page.py writes -->
+| D-20261229-1147-10 | 2026-12-29 11:47, the owner, by voice | Closed parts for hardware support -- Intel's, AMD's, codecs, microcode -- "everything that is well maintained and sensible, we take"; "whoever builds an atomos image agrees to use these parts ... we write that quite transparently into the documentation ... then we do not need this switch either ... That is how we do it, not otherwise." The consent of [decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md) goes (roadmap M3.356). |

@@ -179,7 +179,6 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
     out.extend(brake_evidence_without_end(config));
-    out.extend(proprietary_left_out(config));
     out.extend(location_on_google_maps_only(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
@@ -704,34 +703,6 @@ fn brake_evidence_without_end(config: &Config) -> Option<Warning> {
              hypervisor's clock, sets it",
         )
     })
-}
-
-/// A project that takes nothing proprietary (Q-521): said at its
-/// `proprietary` line, for every machine of it that goes without something
-/// for it -- each part with what it costs there -- and a build error until
-/// the project acknowledges it; nothing on a machine that would take
-/// nothing proprietary anyway.
-fn proprietary_left_out(config: &Config) -> Option<Warning> {
-    let left_out = crate::proprietary::left_out(config);
-    if left_out.is_empty() {
-        return None;
-    }
-    let written = &config.proprietary;
-    Some(
-        Warning::held(
-            &warnings::PROPRIETARY_LEFT_OUT,
-            // The project's choice, which its one acknowledgement answers
-            // for every machine: what each goes without is the machine's.
-            "proprietary: false",
-            format!(
-                "the project takes nothing proprietary (proprietary: false, line {} of its file), \
-                 so this machine goes without {}",
-                written.defined.line(),
-                left_out.join("; ")
-            ),
-        )
-        .at("proprietary", crate::schema::at(written)),
-    )
 }
 
 /// A desktop that looks its position up with Google (decision 0201): the

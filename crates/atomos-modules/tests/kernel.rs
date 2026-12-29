@@ -172,50 +172,59 @@ fn asked_of(blocks: &str, source: &str) -> Vec<String> {
     sandbox.asked.lock().expect("nothing else holds it").clone()
 }
 
-/// The microcode and the general firmware, which the project's consent takes
-/// on real hardware (Q-521).
-const PROPRIETARY: [&str; 4] = [
+/// The microcode and the general firmware, which every real machine's image
+/// carries (D-20261229-1147-10).
+const REAL_HARDWARE: [&str; 4] = [
     "intel-microcode",
     "amd64-microcode",
     "firmware-linux-nonfree",
     "firmware-misc-nonfree",
 ];
 
+/// The kernel step of the machine `source`: its summary and what its input
+/// says of the machine.
+fn kernel_step_summary_and_machine(source: &str) -> (String, Option<String>) {
+    let config = common::on("", source);
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
+    (
+        steps[0].step.summary.clone(),
+        steps[0].step.inputs.get("machine").cloned(),
+    )
+}
+
 #[test]
-fn a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware() {
-    let asked = asked_of("proprietary: true\n", "");
-    for package in PROPRIETARY {
+fn a_real_machine_gets_both_vendors_microcode_and_the_firmware() {
+    let asked = asked_of("", "");
+    for package in REAL_HARDWARE {
         assert!(asked.contains(&package.to_owned()), "{package}: {asked:?}");
     }
+    assert_eq!(
+        kernel_step_summary_and_machine(""),
+        (
+            "Install Linux kernel, microcode and firmware".to_owned(),
+            Some("real".to_owned())
+        )
+    );
 }
 
 #[test]
 fn a_virtual_machine_gets_no_microcode_and_no_firmware_blobs() {
     // The kernel loads no microcode under a hypervisor, and virtual hardware
-    // needs no firmware (Q-521): neither, whatever the project consents to.
-    let asked = asked_of("proprietary: true\n", "target: vm\n");
-    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
-    for package in PROPRIETARY {
-        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
-    }
-}
-
-#[test]
-fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone() {
-    let asked = asked_of("proprietary: false\n", "");
+    // needs no firmware.
+    let asked = asked_of("", "target: vm\n");
     assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
     assert!(asked.contains(&"systemd-boot-efi".to_owned()), "{asked:?}");
-    for package in PROPRIETARY {
+    for package in REAL_HARDWARE {
         assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
     }
-    let config = common::on("proprietary: false\n", "");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
-    assert_eq!(steps[0].step.summary, "Install Linux kernel");
     assert_eq!(
-        steps[0].step.inputs.get("proprietary").map(String::as_str),
-        Some("left out")
+        kernel_step_summary_and_machine("target: vm\n"),
+        (
+            "Install Linux kernel".to_owned(),
+            Some("virtual".to_owned())
+        )
     );
 }
 

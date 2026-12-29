@@ -643,7 +643,7 @@ it is one of a closed set, `block` where it holds others.
 | `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
 | `threats.collection` | fact | text | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
 | `threats.key` | fact | secret | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
-| `proprietary` | choice | boolean | choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders |
+| `proprietary` | removed | none | none: refused wherever it is written: every image carries the proprietary parts its hardware needs (decision 0118 as amended) |
 | `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
 | `location.lookup` | choice | `beacondb`, `google` | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
 | `location.key` | fact | secret | none, beside `beacondb`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |

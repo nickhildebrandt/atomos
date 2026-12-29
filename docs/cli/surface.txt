@@ -174,7 +174,6 @@ atomos init
     --mail <MAIL>
     --recovery-key-file <RECOVERY_KEY_FILE>
     --blank-sheet-output <FILE>
-    --proprietary <TRUE_OR_FALSE>  one of true|false
     --people <COUNT>
     --organisation <NAME>
     --title <TITLE>

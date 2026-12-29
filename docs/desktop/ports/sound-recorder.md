@@ -263,7 +263,8 @@ message, the new ones too.
   that sets its own environment is R22.3's; the capture's role and icon go
   on `pulsesrc`'s own `stream-properties`.
 - **The M4A profile**: no setting reaches it (the schema's enumeration ends
-  at `mp3`), and AAC is a patent-pool codec, which DQ-2 is to decide.
+  at `mp3`). That AAC is a codec under a patent pool does not keep it out:
+  every image carries those codecs (decision 0118 as amended).
 - **The `window-size` and `window-position` keys**: nothing reads them.
 - **Upstream's own skip icons**: R10.3 (D7).
 - **The waveform's colours by `lookup_color()`**: they are the widget's

@@ -341,6 +341,12 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "firewall:\n  threat_protection: false\n",
     },
     Unwritten {
+        kind: File::Project,
+        field: "proprietary",
+        refused: "syntax",
+        text: "proprietary: true\n",
+    },
+    Unwritten {
         kind: File::Image,
         field: "services.ports",
         refused: "syntax",
