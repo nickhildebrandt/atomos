@@ -30,9 +30,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{
-    about, help, layout, menu, pointer, settings, shortcuts, toast, translation,
-};
+use atomos_desktop_kit::{about, help, menu, pointer, settings, shortcuts, toast, translation};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
@@ -221,7 +219,6 @@ fn main() -> ExitCode {
             quitting,
         ),
         Test::new("every_window_stops_gtk_s_made_up_motion", motion_stopped),
-        Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
@@ -1651,14 +1648,6 @@ fn motion_stopped() {
     }
     shown.destroy();
     plain.destroy();
-}
-
-fn widths() {
-    assert_eq!(
-        layout::CONDITIONS,
-        ["max-width: 400sp", "max-width: 600sp", "max-width: 720sp"]
-    );
-    assert_eq!((layout::MINIMUM_WIDTH, layout::MINIMUM_HEIGHT), (360, 294));
 }
 
 thread_local! {

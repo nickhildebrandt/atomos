@@ -136,7 +136,7 @@ memory is upstream's "Memory": resident less shared. Memory in use is
   view options of the page shown, and the primary menu with **Refresh**
   (`win.refresh`, Ctrl+R) and the kit's standard group, Preferences among
   it (`app.preferences`, Ctrl+,); an `AdwViewSwitcherBar` at the bottom
-  below the kit's narrow width.
+  below the desktop's narrow width (`atomos_layout::Breakpoint::Narrow`).
 - **Processes**: the columns upstream shows at first -- Name, CPU, ID,
   Memory, Disk Read, Disk Write -- sorted by CPU, the largest first; every
   other upstream column but X Server Memory and the four of
@@ -466,7 +466,7 @@ tree and the Information Fields on the Processes page, all file systems and
 theirs on the File Systems page, how the graphs are drawn on the Resources
 page; Ctrl+W closes the window, Ctrl+Q quits;
 Help opens `desktop/system-monitor`; the window fits 360x294, the view
-switcher moving to the bottom bar below the kit's narrow width and the
+switcher moving to the bottom bar below the desktop's narrow width and the
 process list keeping Name and CPU there; no colour scheme setting of its
 own. The destructive actions ask first, name the process, and default to
 Cancel. A process's dialogs are one deep (R23.8) and offered for one

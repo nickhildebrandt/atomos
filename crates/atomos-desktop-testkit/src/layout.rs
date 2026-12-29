@@ -4,7 +4,7 @@
 //! template or a window that breaks it fails a test:
 //!
 //! - [`conditions`]: every breakpoint of the app's interface definitions
-//!   names one of the widths the kit allows (`atomos_desktop_kit::layout`);
+//!   names one of the desktop's widths (`atomos_layout::Breakpoint`);
 //! - [`coded`]: no breakpoint is made in the app's code, where
 //!   [`conditions`] would not see it;
 //! - [`fits`]: the window, made as small as the rulebook's smallest size,
@@ -15,6 +15,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_layout::Breakpoint;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 
@@ -22,10 +23,11 @@ use crate::{picture, warnings};
 
 /// What breaks the rulebook in the breakpoints of the interface
 /// definitions in `directory` (an app's `data/ui/`): a `<condition>` that is
-/// none of `allowed`, or a definition that could not be read. One sentence
-/// each; empty where nothing does.
+/// none of `allowed` as libadwaita writes it, or a definition that could
+/// not be read. One sentence each; empty where nothing does.
 #[must_use]
-pub fn conditions(directory: &Path, allowed: &[&str]) -> Vec<String> {
+pub fn conditions(directory: &Path, allowed: &[Breakpoint]) -> Vec<String> {
+    let allowed: Vec<String> = allowed.iter().map(ToString::to_string).collect();
     let mut paths: Vec<_> = match std::fs::read_dir(directory) {
         Ok(entries) => entries
             .filter_map(Result::ok)
@@ -50,7 +52,7 @@ pub fn conditions(directory: &Path, allowed: &[&str]) -> Vec<String> {
             Ok(text) => found.extend(
                 written_conditions(&text)
                     .into_iter()
-                    .filter(|condition| !allowed.contains(&condition.as_str()))
+                    .filter(|condition| !allowed.contains(condition))
                     .map(|condition| {
                         format!("{name}: the breakpoint {condition:?} is none of {allowed:?}")
                     }),

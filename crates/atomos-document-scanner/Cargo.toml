@@ -77,6 +77,8 @@ atomos-desktop-entry = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The replies of the tests' scan service.
 atomos-json = { workspace = true }
+# The desktop's smallest size (R23.7), which the windows are held to.
+atomos-layout = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,
