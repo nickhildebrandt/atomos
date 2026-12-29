@@ -1555,6 +1555,47 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
     }
 }
 
+/// Technique: every member of the set. Oracle: docs/boot/testd.md, "Its
+/// stops", and the coordinator's ruling of 2026-12-29 (roadmap M0.605).
+///
+/// Every image claims each early unit of its packages' stopped with the
+/// machine -- systemd's two sockets by the hardening, the console's two
+/// units by the keyboard -- as the file its module lays, broken as such a
+/// file is: its drop-in says `Conflicts=` and `Before=shutdown.target`.
+#[test]
+fn every_image_claims_the_early_units_of_its_packages_stopped_with_the_machine() {
+    use atomos_config::expectations::{CONSOLE_STOPPED_WITH_THE_MACHINE, STOPPED_WITH_THE_MACHINE};
+    let expectations = claims("");
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let units = STOPPED_WITH_THE_MACHINE
+        .iter()
+        .map(|(unit, _)| ("hardening:stopped_with_the_machine/", *unit))
+        .chain(
+            CONSOLE_STOPPED_WITH_THE_MACHINE
+                .iter()
+                .map(|unit| ("system:keyboard/stopped_with_the_machine/", *unit)),
+        );
+    for (prefix, unit) in units {
+        let claim = find(&format!("{prefix}{unit}"));
+        assert_eq!(claim.level, Level::One, "{}", claim.id);
+        assert_eq!(claim.breaker, Breaker::OfItsKind, "{}", claim.id);
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: format!("/etc/systemd/system/{unit}.d/15-atomos-stopped.conf"),
+                needle: "Conflicts=shutdown.target\nBefore=shutdown.target\n".to_owned(),
+            },
+            "{}",
+            claim.id
+        );
+    }
+}
+
 /// Verifies: REQ-SEC-243. Technique: partition. Oracle: decision 0337,
 /// its note of 2026-12-26.
 ///

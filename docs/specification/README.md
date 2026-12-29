@@ -2944,6 +2944,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
 | crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
+| crates/atomos-testkit/src/export.rs | major | M0.605; CONTRIBUTING §7 | the one reader of the journal a machine under test hands out, bytes the machine writes; an entry read wrongly keeps a failed test's journal wrong or judges its stops by what was never said |
 | crates/atomos-testkit/src/driver_run.rs | minor | CONTRIBUTING §5d; [0318](../decisions/0318-one-build-for-every-image.md) | the directory of the CI driver's run a test is part of, by the one name the driver tells it |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | critical | CONTRIBUTING §5d; REQ-CI-757 | a float drawn from a range in a property test, an integer scaled onto it; it implements critical requirements |
@@ -2995,6 +2996,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
 | crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
 | crates/atomos-testkit/src/steps_of_the_run.rs | minor | REQ-TEST-225 | which of a run's directories of image steps the test harness names to a test's cache; a fault shares nothing, or fails the test that reads both |
+| crates/atomos-testkit/src/stops.rs | major | M0.605; CONTRIBUTING §7 | a machine's stops judged from its journal by systemd's message ids; a stop misjudged passes a unit that failed in it, or fails a test for what the stop rightly cut short |
 | crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
 | crates/atomos-testkit/src/terminal_peers/ | minor | CONTRIBUTING §7a rule 18 | the real peers' bytes recorded in a Debian machine of the test's own |

@@ -328,8 +328,10 @@ fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_ne
     // the creation for none of its children, killed right after its SIGTERM
     // (roadmap M24.79), a cut the next start finishes -- and fails nothing
     // to start in the shutdown nor after -- the import, still to start, is
-    // cancelled rather than started with the ESP gone -- and the start
-    // after imports the pool, by the GUID its ESP keeps.
+    // cancelled rather than started with the ESP gone -- nothing failing or
+    // started in the stop, as its journal's message ids say
+    // (docs/boot/testd.md, "Its stops"), and the start after imports the
+    // pool, by the GUID its ESP keeps.
     its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
 
