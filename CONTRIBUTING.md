@@ -465,7 +465,7 @@ What each row holds beyond the table:
   the other two, naming the one site more its generated declarations
   write: the conversation function's type. Linux-PAM leaves atomos
   (D-20261227-1044, 41-pamexit1), and the crate with it.
-- **`atomos-graphics`** (`src/raw.rs`, GR-1 to GR-20): the one place
+- **`atomos-graphics`** (`src/raw.rs`, GR-1 to GR-21): the one place
   atomos talks to Mesa (the owner, 2026-12-18; [decision
   0113](docs/decisions/0113-the-graphics-exception-crate.md)), which the
   compositor and every program that draws reach it through

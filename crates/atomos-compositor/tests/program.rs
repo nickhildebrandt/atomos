@@ -25,10 +25,10 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CARD_NOT_SETTLED, COMPOSITOR_CLIENT_CHARGING,
     COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
     COMPOSITOR_CONNECTION_CLOSED_UNREAD, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DESCRIPTORS_NOT_TAKEN,
-    COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN,
-    COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION, COMPOSITOR_FRAME_STATISTICS,
-    COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
-    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
+    COMPOSITOR_DIAGNOSIS, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_DRAWING_DECIDED,
+    COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION,
+    COMPOSITOR_FRAME_STATISTICS, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ,
     COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
@@ -946,6 +946,110 @@ fn entry_after(
             return line.trim_end().to_owned();
         }
     }
+}
+
+/// Verifies: R20.1. Technique: partition. Oracle: observation.
+///
+/// The headless screen says once, before it serves, what draws it and,
+/// where its clients are told no render node, why; the DMA-BUF line says
+/// what they are told. The partition is the machine's, read off the drawn
+/// line's reason: none, so the node it names is the one served (a GPU's
+/// render node); the display's device naming none (Mesa's software device,
+/// every build machine's); or a software rasteriser drawing on a render
+/// node (`kms_swrast` on vgem's or virtio-gpu's without 3D).
+#[test]
+fn the_headless_screen_says_once_what_draws_it_and_why_its_clients_are_told_no_node() {
+    let program = started();
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let drawn: Vec<&str> = before
+        .lines()
+        .filter(|line| text_of(line).starts_with("the headless screen is drawn by "))
+        .collect();
+    assert_eq!(drawn.len(), 1, "{before}");
+    let served_opening = format!(
+        "{}DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version ",
+        opening(Priority::Info, &COMPOSITOR_DMABUF_SERVED)
+    );
+    let told = before
+        .lines()
+        .find(|line| line.starts_with(&served_opening))
+        .unwrap_or_default();
+    let (drawn, served) = (drawn[0], told_node(told));
+    match text_of(drawn).split_once(", and names its clients no render node: ") {
+        None => {
+            // Said at the priority of information.
+            assert!(drawn.starts_with("<6>"), "{before}");
+            assert_eq!(served, Some(render_node_named(drawn)), "{before}");
+        }
+        Some((_, reason)) => {
+            assert!(
+                reason == "the display's device names no DRM render node (EGL said 0x3000)"
+                    || (reason.starts_with("the display's render node is drawn on by ")
+                        && reason.ends_with(", a software rasteriser")
+                        && drawn.contains(" on /dev/dri/renderD")),
+                "{before}"
+            );
+            assert_eq!(served, None, "{before}");
+        }
+    }
+}
+
+/// Verifies: R20.1. Technique: partition. Oracle: specification.
+///
+/// The headless test's reading of its two lines, on the lines a GPU's
+/// machine says, which no build machine does: the node served is read
+/// against the node named, so a served 226:129 beside a named renderD128
+/// differs, and a line at the version without feedback tells none.
+#[test]
+fn the_node_served_is_read_against_the_node_the_headless_screen_names() {
+    let named = render_node_named(
+        "<6>the headless screen is drawn by AMD Radeon 780M on /dev/dri/renderD128, of the card /dev/dri/card1",
+    );
+    assert_eq!(named, (226, 128));
+    let served = "<6>[compositor-dmabuf-served] DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): 61 formats and modifiers, sampled on the DRM device";
+    assert_eq!(told_node(&format!("{served} 226:128")), Some(named));
+    assert_ne!(told_node(&format!("{served} 226:129")), Some(named));
+    assert_eq!(
+        told_node(
+            "<6>[compositor-dmabuf-served] DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): 61 formats and modifiers, on no DRM device, so clients draw in software"
+        ),
+        None
+    );
+}
+
+/// The DRM device the DMA-BUF line `told` says its clients are told, as
+/// its major and minor number -- none where it says they are told none, at
+/// the version without feedback.
+fn told_node(told: &str) -> Option<(u32, u32)> {
+    if told.contains(" version 3): ") {
+        assert!(
+            told.ends_with(" formats and modifiers, on no DRM device, so clients draw in software"),
+            "{told}"
+        );
+        return None;
+    }
+    assert!(told.contains(" version 5): "), "{told}");
+    let (_, device) = told
+        .rsplit_once(" formats and modifiers, sampled on the DRM device ")
+        .unwrap_or_else(|| panic!("no device in {told}"));
+    let (major, minor) = device.split_once(':').unwrap_or_else(|| panic!("{told}"));
+    Some((
+        major.parse().unwrap_or_else(|_| panic!("{told}")),
+        minor.parse().unwrap_or_else(|_| panic!("{told}")),
+    ))
+}
+
+/// The DRM render node `drawn`, the headless screen's line, names: DRM's
+/// major number and the minor its file's name carries (`renderD128` is
+/// 226:128).
+fn render_node_named(drawn: &str) -> (u32, u32) {
+    let (_, after) = drawn
+        .split_once(" on /dev/dri/renderD")
+        .unwrap_or_else(|| panic!("no render node in {drawn}"));
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    (226, digits.parse().unwrap_or_else(|_| panic!("{drawn}")))
 }
 
 /// The next line the program says that starts with `prefix`, the lines

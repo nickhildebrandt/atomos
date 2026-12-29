@@ -59,7 +59,8 @@
 //! - **GR-7** An extension's entry point is turned into a function only from
 //!   the non-null address `eglGetProcAddress` gave for exactly its name, as
 //!   the signature its specification gives, and called only on a display
-//!   that advertises the extension.
+//!   that advertises the extension -- a client extension's, only where
+//!   EGL's client extensions advertise it (GR-21).
 //! - **GR-8** A GL object is deleted once, by the value that created it in its
 //!   context, while that context is current.
 //! - **GR-9** The vertex attribute array reads from the renderer's vertex
@@ -165,6 +166,21 @@
 //!   before it returns, so no pointer into the mapping outlives the
 //!   function; it maps only once its fence signalled (GR-19), waiting for
 //!   nothing.
+//! - **GR-21** An `EGLDeviceEXT` handed to `eglQueryDeviceStringEXT` is
+//!   the one `eglQueryDisplayAttribEXT` returned, not null, as the
+//!   `EGL_DEVICE_EXT` of the surfaceless display -- the one display it is
+//!   asked of, which GR-1 never terminates: a [`DeviceHandle`], which only
+//!   [`DeviceQueries::device`] makes. A device is the EGL implementation's
+//!   (`EGL_EXT_device_base`), which has no call that releases one: it
+//!   stays valid while the implementation does, beyond any display, and
+//!   the client never frees it -- that is why a device may be asked. The
+//!   handle's borrow of the display it was asked of only keeps the two
+//!   together in the code; it proves nothing, as a [`DisplayHandle`] is
+//!   copied and a GBM display is terminated by its device, not by its
+//!   handle. The client extensions both entry points are
+//!   advertised by are asked of `EGL_NO_DISPLAY` (EGL 1.5, section 3.3),
+//!   which is no display and is read through by nothing: EGL answers it
+//!   with a string of its own, read as GR-6 reads every string.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -197,6 +213,15 @@ pub(crate) const EGL_NONE: i32 = 0x3038;
 pub(crate) const EGL_EXTENSIONS: i32 = 0x3055;
 /// `EGL_PLATFORM_SURFACELESS_MESA`.
 pub(crate) const EGL_PLATFORM_SURFACELESS_MESA: u32 = 0x31DD;
+/// `EGL_DEVICE_EXT`, the attribute of a display that is its device
+/// (`EGL_EXT_device_query`).
+const EGL_DEVICE_EXT: i32 = 0x322C;
+/// `EGL_DRM_DEVICE_FILE_EXT`, a DRM device's primary node's file
+/// (`EGL_EXT_device_drm`).
+pub(crate) const EGL_DRM_DEVICE_FILE_EXT: i32 = 0x3233;
+/// `EGL_DRM_RENDER_NODE_FILE_EXT`, a DRM device's render node's file
+/// (`EGL_EXT_device_drm_render_node`).
+pub(crate) const EGL_DRM_RENDER_NODE_FILE_EXT: i32 = 0x3377;
 /// `EGL_PLATFORM_GBM_KHR`.
 pub(crate) const EGL_PLATFORM_GBM_KHR: u32 = 0x31D7;
 /// `EGL_RENDERABLE_TYPE`.
@@ -584,6 +609,13 @@ type Modifiers = unsafe extern "C" fn(
     *mut EglInt,
 ) -> EglBoolean;
 
+/// `eglQueryDisplayAttribEXT` (`EGL_EXT_device_query`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDISPLAYATTRIBEXTPROC`.
+type DisplayAttribute = unsafe extern "C" fn(EglPointer, EglInt, *mut EglAttribute) -> EglBoolean;
+/// `eglQueryDeviceStringEXT` (`EGL_EXT_device_query`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDEVICESTRINGEXTPROC`.
+type DeviceString = unsafe extern "C" fn(EglPointer, EglInt) -> *const c_char;
+
 /// `glEGLImageTargetTexture2DOES` (`GL_OES_EGL_image`).
 // SAFETY: GR-11, as gl2ext.h declares `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC`.
 type ImageTarget = unsafe extern "C" fn(u32, EglPointer);
@@ -834,6 +866,22 @@ pub(crate) struct DmabufQueries {
     modifiers: Modifiers,
 }
 
+/// `EGL_EXT_device_query`'s two entry points, found by their names (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DeviceQueries {
+    attribute: DisplayAttribute,
+    string: DeviceString,
+}
+
+/// The EGL device a display is made on (`EGLDeviceEXT`), the EGL
+/// implementation's (GR-21): the borrow of the display it was asked of
+/// keeps the two together in the code, and proves nothing.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DeviceHandle<'a> {
+    device: EglPointer,
+    _display: PhantomData<&'a DisplayHandle>,
+}
+
 /// `GL_OES_EGL_image`'s one entry point, found by its name (GR-7).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ImageTargets {
@@ -968,6 +1016,23 @@ pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Result<String,
     Ok(unsafe { CStr::from_ptr(text) }
         .to_string_lossy()
         .into_owned())
+}
+
+/// `eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS)`: EGL's client
+/// extensions, copied (GR-6, GR-21), which no display has to be made for;
+/// none where EGL has none to say (`EGL_EXT_client_extensions`).
+pub(crate) fn client_extensions() -> Option<String> {
+    // SAFETY: GR-21, EGL_NO_DISPLAY is no display, and EGL answers it with
+    // its client extensions; the string is checked for null and copied
+    // before anything else is called (GR-6).
+    let text = unsafe { eglQueryString(ptr::null_mut(), EGL_EXTENSIONS) };
+    (!text.is_null()).then(|| {
+        // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
+        // string, EGL's own, which lives as long as the library.
+        unsafe { CStr::from_ptr(text) }
+            .to_string_lossy()
+            .into_owned()
+    })
 }
 
 /// `eglBindAPI(EGL_OPENGL_ES_API)`.
@@ -1223,6 +1288,72 @@ impl DmabufQueries {
             .take(length(written))
             .map(|(modifier, external)| (modifier, external != 0))
             .collect())
+    }
+}
+
+/// `EGL_EXT_device_query`'s entry points, where EGL's client extensions
+/// `client_extensions` advertise it -- by itself, or as part of
+/// `EGL_EXT_device_base`, which is it and the enumeration together -- and
+/// EGL has both (GR-7, GR-21).
+pub(crate) fn device_queries(client_extensions: &str) -> Option<DeviceQueries> {
+    if !client_extensions
+        .split_ascii_whitespace()
+        .any(|name| name == "EGL_EXT_device_query" || name == "EGL_EXT_device_base")
+    {
+        return None;
+    }
+    let (attribute, string) = (
+        proc_address("eglQueryDisplayAttribEXT")?,
+        proc_address("eglQueryDeviceStringEXT")?,
+    );
+    // SAFETY: GR-7, the address is non-null, given for exactly this name,
+    // where the client extensions advertise the extension; the type is its
+    // specification's signature.
+    let attribute = unsafe { std::mem::transmute::<*mut c_void, DisplayAttribute>(attribute) };
+    // SAFETY: GR-7, the address is non-null, given for exactly this name,
+    // where the client extensions advertise the extension; the type is its
+    // specification's signature.
+    let string = unsafe { std::mem::transmute::<*mut c_void, DeviceString>(string) };
+    Some(DeviceQueries { attribute, string })
+}
+
+impl DeviceQueries {
+    /// `eglQueryDisplayAttribEXT(EGL_DEVICE_EXT)`: the device `display` --
+    /// the surfaceless display, the one it is asked of -- is made on, or
+    /// the code of EGL's refusal: `EGL_SUCCESS` where it answered with no
+    /// device (GR-21).
+    pub(crate) fn device(self, display: &DisplayHandle) -> Result<DeviceHandle<'_>, i32> {
+        let mut value: EglAttribute = 0;
+        // SAFETY: GR-1, GR-7; the out-pointer is this frame's EGLAttrib.
+        // The boolean is read through the value: a refusal leaves it 0,
+        // which is no device (`EGL_NO_DEVICE_EXT`), as an answer of none is.
+        unsafe { (self.attribute)(display.0, EGL_DEVICE_EXT, &raw mut value) };
+        // An EGLAttrib is pointer-sized; EGL_DEVICE_EXT's is a handle.
+        let device = ptr::with_exposed_provenance_mut::<c_void>(value.cast_unsigned());
+        (!device.is_null())
+            .then_some(DeviceHandle {
+                device,
+                _display: PhantomData,
+            })
+            .ok_or_else(egl_error)
+    }
+
+    /// `eglQueryDeviceStringEXT`: the string `name` of `device`, its bytes
+    /// copied (GR-6), or the code of EGL's refusal -- `EGL_SUCCESS` where
+    /// it has no such string, as a DRM device without a render node has
+    /// none of `EGL_DRM_RENDER_NODE_FILE_EXT`.
+    pub(crate) fn string(self, device: DeviceHandle<'_>, name: i32) -> Result<Vec<u8>, i32> {
+        // SAFETY: GR-21, a device the implementation returned, valid
+        // beyond any display; GR-7.
+        let text = unsafe { (self.string)(device.device, name) };
+        // Null is the refusal, its code read back at once.
+        let copied = (!text.is_null()).then(|| {
+            // SAFETY: GR-6, a non-null pointer EGL returned is a
+            // NUL-terminated string, the device's, which is copied before
+            // anything else is called.
+            unsafe { CStr::from_ptr(text) }.to_bytes().to_vec()
+        });
+        copied.ok_or_else(egl_error)
     }
 }
 
@@ -2147,12 +2278,12 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE,
-        EGL_PLATFORM_SURFACELESS_MESA, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT,
-        GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes,
-        NativeDisplay, OBJECT_FORMAT, bind_pack_buffer, bytes_read, choose_configs,
-        config_attribute, config_count, covers, create_buffer, create_context, create_fence,
-        delete_buffer, display, dmabuf_queries, flush, image_targets, mapped_bytes,
+        EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_DRM_RENDER_NODE_FILE_EXT, EGL_EXTENSIONS,
+        EGL_NONE, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
+        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes, NativeDisplay, OBJECT_FORMAT,
+        bind_pack_buffer, bytes_read, choose_configs, client_extensions, config_attribute,
+        config_count, covers, create_buffer, create_context, create_fence, delete_buffer,
+        device_queries, display, dmabuf_queries, flush, image_targets, mapped_bytes,
         pack_buffer_storage, pixel_store, proc_address, query_string, query_surface,
         read_pack_buffer, read_pixels_packed, terminated, texture_image, texture_sub_image,
         wait_fence, with_dmabuf_image,
@@ -2196,13 +2327,15 @@ mod tests {
         ALLOCATIONS.with(Cell::get)
     }
 
-    /// The surfaceless platform's display, initialised.
+    /// The surfaceless platform's display, initialised as the crate
+    /// initialises it ([`Display::surfaceless`]), which learns its device
+    /// at the process's first initialisation.
     fn surfaceless() -> super::DisplayHandle {
-        let native = NativeDisplay {
-            platform: EGL_PLATFORM_SURFACELESS_MESA,
-            pointer: std::ptr::null_mut(),
-        };
-        display(native).expect("the surfaceless display").0
+        Display::surfaceless()
+            .expect("the surfaceless display")
+            .inner
+            .handle
+            .clone()
     }
 
     /// No display handle is made unless EGL returned and initialised one.
@@ -2499,6 +2632,77 @@ mod tests {
         assert!(
             extensions.contains("EGL_KHR_surfaceless_context"),
             "{extensions}"
+        );
+    }
+
+    /// Set in the run of its own a test that needs the surfaceless
+    /// display's first initialisation in its process makes of itself.
+    const FIRST_INITIALISATION: &str = "ATOMOS_GRAPHICS_FIRST_INITIALISATION";
+
+    /// Verifies: GR-6, GR-7, GR-11, GR-21. Technique: partition. Oracle: specification.
+    ///
+    /// A display's device is asked through `EGL_EXT_device_query`'s two
+    /// entry points, found only where the client extensions advertise
+    /// them, and its strings are copied or refused with EGL's code. The
+    /// partitions: extensions that advertise the query and ones that do
+    /// not; a string the device has, one it does not know, and the render
+    /// node's. The specification: `EGL_EXT_device_query` (Khronos), a name
+    /// the device does not know being `EGL_BAD_PARAMETER` and null, and
+    /// GR-11's declarations as eglext.h gives them, without which no string
+    /// would come back.
+    ///
+    /// The questions are asked in a run of this test binary of its own,
+    /// of the surfaceless display's first initialisation there: Mesa
+    /// (25.0.7) forgets the display's device when it is had and initialised
+    /// again in a process, as every other test of this binary does.
+    #[test]
+    fn a_display_s_device_is_asked_only_through_advertised_entry_points_gr_21() {
+        if std::env::var_os(FIRST_INITIALISATION).is_none() {
+            let run = atomos_testkit::run::Run::new(std::env::current_exe().expect("this test"))
+                .args([
+                    "--exact",
+                    "raw::tests::a_display_s_device_is_asked_only_through_advertised_entry_points_gr_21",
+                    "--test-threads=1",
+                ])
+                .env(FIRST_INITIALISATION, "1")
+                .timeout(Timeout::Start)
+                .output()
+                .expect("the run of its own");
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&run.stdout),
+                String::from_utf8_lossy(&run.stderr)
+            );
+            assert!(run.status.success(), "{said}");
+            assert!(said.contains("test result: ok. 1 passed"), "{said}");
+            return;
+        }
+        let client = client_extensions().expect("EGL 1.5's client extensions");
+        // GR-7: no entry point where nothing advertises it.
+        assert!(device_queries("EGL_EXT_platform_base EGL_EXT_device_queries").is_none());
+        let queries = device_queries(&client).expect("Mesa's EGL_EXT_device_query");
+        let handle = surfaceless();
+        let device = queries.device(&handle).expect("the display's device");
+        let extensions = queries
+            .string(device, EGL_EXTENSIONS)
+            .expect("the device's extensions");
+        let extensions = String::from_utf8(extensions).expect("ASCII");
+        // Mesa's software device, or a DRM device.
+        assert!(
+            extensions.contains("EGL_MESA_device_software")
+                || extensions.contains("EGL_EXT_device_drm"),
+            "{extensions}"
+        );
+        // EGL_BAD_PARAMETER: no string of that name.
+        assert_eq!(queries.string(device, 0x1234), Err(0x300C));
+        // A render node's file, or -- Mesa's software device -- none, and
+        // no error.
+        let node = queries.string(device, EGL_DRM_RENDER_NODE_FILE_EXT);
+        assert!(
+            node.as_ref()
+                .is_ok_and(|node| node.starts_with(b"/dev/dri/renderD"))
+                || (node == Err(0x3000) && extensions.contains("EGL_MESA_device_software")),
+            "{node:?} {extensions}"
         );
     }
 
