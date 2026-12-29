@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `quinn-proto`: `src/frame.rs`; lengths and types converted checked,
-//! `arbitrary` and `FrameStruct` gone, `IterErr` named `Refusal`.
+//! `arbitrary` and `FrameStruct` gone, `IterErr` named `Refusal`, the
+//! `DATAGRAM`, `ACK_FREQUENCY` and `IMMEDIATE_ACK` frames gone.
 //!
-//! QUIC's frames (RFC 9000 sections 12.4 and 19, RFC 9221, and the ACK
-//! frequency draft): their types, the reader of a packet's payload as a
-//! sequence of frames ([`Iter`]) and the writer of each.
+//! QUIC's frames (RFC 9000 sections 12.4 and 19): their types, the reader
+//! of a packet's payload as a sequence of frames ([`Iter`]) and the writer
+//! of each.
 //!
 //! Every byte the reader takes comes from a peer anywhere on the network:
 //! it refuses what RFC 9000's grammar does not hold with the transport
@@ -28,6 +29,7 @@ use crate::{
     coding::{self, ReadCoded, UnexpectedEnd, WriteCoded},
     range_set::ArrayRangeSet,
     shared::{ConnectionId, EcnCodepoint},
+    transport_error::reason,
 };
 
 /// A QUIC frame type (RFC 9000 section 12.4).
@@ -39,15 +41,6 @@ impl FrameType {
     fn stream(self) -> Option<StreamInfo> {
         if STREAM_TYS.contains(&self.0) {
             Some(StreamInfo(u8::try_from(self.0).ok()?))
-        } else {
-            None
-        }
-    }
-
-    /// The flag of a DATAGRAM frame's type, where it is one.
-    fn datagram(self) -> Option<DatagramInfo> {
-        if DATAGRAM_TYS.contains(&self.0) {
-            Some(DatagramInfo(u8::try_from(self.0).ok()?))
         } else {
             None
         }
@@ -77,8 +70,7 @@ impl fmt::Display for FrameType {
         match self.word() {
             Some(word) => f.write_str(word),
             None if STREAM_TYS.contains(&self.0) => f.write_str("STREAM"),
-            None if DATAGRAM_TYS.contains(&self.0) => f.write_str("DATAGRAM"),
-            None => write!(f, "<unknown {:02x}>", self.0),
+            None => write!(f, "type {:#x}", self.0),
         }
     }
 }
@@ -91,7 +83,7 @@ pub(crate) trait FrameStruct {
 
 /// The frame types of one value each, written once: the macro makes of the
 /// one list each type's constant and its word, so that the two cannot
-/// part. STREAM's eight types and DATAGRAM's two are ranges of their own.
+/// part. STREAM's eight types are a range of their own.
 macro_rules! frame_types {
     {$($name:ident = $value:expr,)*} => {
         impl FrameType {
@@ -131,17 +123,6 @@ impl StreamInfo {
     }
 }
 
-/// The flag of a DATAGRAM frame's type (RFC 9221 section 4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DatagramInfo(u8);
-
-impl DatagramInfo {
-    /// Whether the frame carries its data's length.
-    fn len(self) -> bool {
-        self.0 & 0x01 != 0
-    }
-}
-
 frame_types! {
     PADDING = 0x00,
     PING = 0x01,
@@ -167,16 +148,10 @@ frame_types! {
     CONNECTION_CLOSE = 0x1c,
     APPLICATION_CLOSE = 0x1d,
     HANDSHAKE_DONE = 0x1e,
-    // ACK Frequency
-    ACK_FREQUENCY = 0xaf,
-    IMMEDIATE_ACK = 0x1f,
-    // DATAGRAM
 }
 
 /// The eight STREAM frame types, their low three bits flags.
 const STREAM_TYS: RangeInclusive<u64> = RangeInclusive::new(0x08, 0x0f);
-/// The two DATAGRAM frame types, their low bit a flag.
-const DATAGRAM_TYS: RangeInclusive<u64> = RangeInclusive::new(0x30, 0x31);
 
 /// A frame as the reader read it from a packet's payload.
 #[derive(Debug)]
@@ -224,9 +199,6 @@ pub(crate) enum Frame {
     PathChallenge(u64),
     PathResponse(u64),
     Close(Close),
-    Datagram(Datagram),
-    AckFrequency(AckFrequency),
-    ImmediateAck,
     HandshakeDone,
 }
 
@@ -266,9 +238,6 @@ impl Frame {
             Self::NewConnectionId { .. } => FrameType::NEW_CONNECTION_ID,
             Self::Crypto(_) => FrameType::CRYPTO,
             Self::NewToken(_) => FrameType::NEW_TOKEN,
-            Self::Datagram(_) => FrameType(*DATAGRAM_TYS.start()),
-            Self::AckFrequency(_) => FrameType::ACK_FREQUENCY,
-            Self::ImmediateAck => FrameType::IMMEDIATE_ACK,
             Self::HandshakeDone => FrameType::HANDSHAKE_DONE,
         }
     }
@@ -332,15 +301,31 @@ pub struct ConnectionClose {
     pub reason: Bytes,
 }
 
+/// A transport's close reads as its code, the type of the frame that broke
+/// the protocol where it names one, and its reason where it gives one:
+/// the peer's text, quoted on one line, every byte that could drive a
+/// terminal or forge a line of a log escaped
+/// ([`atomos_terminal_text::Foreign::quoted`]).
 impl fmt::Display for ConnectionClose {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.error_code.fmt(f)?;
-        if !self.reason.as_ref().is_empty() {
-            f.write_str(": ")?;
-            f.write_str(&String::from_utf8_lossy(&self.reason))?;
+        if let Some(frame_type) = self.frame_type {
+            write!(f, " in a {frame_type} frame")?;
         }
-        Ok(())
+        write_reason(f, &self.reason)
     }
+}
+
+/// Writes `, saying ` and a close's reason, quoted, where it gives one.
+fn write_reason(f: &mut fmt::Formatter<'_>, reason: &[u8]) -> Result<(), fmt::Error> {
+    if reason.is_empty() {
+        return Ok(());
+    }
+    write!(
+        f,
+        ", saying {}",
+        atomos_terminal_text::Foreign::new(reason).quoted()
+    )
 }
 
 impl From<TransportError> for ConnectionClose {
@@ -359,14 +344,16 @@ impl FrameStruct for ConnectionClose {
 
 impl ConnectionClose {
     /// Writes the frame at the end of `out`, in `max_len` bytes at most:
-    /// its reason cut to fit.
+    /// its reason cut to fit, after its type and its code in the bytes each
+    /// takes (as quinn ecc0dcfd counts an application's close).
     pub(crate) fn encode<W: BufMut>(&self, out: &mut W, max_len: usize) {
         out.write(FrameType::CONNECTION_CLOSE); // 1 byte
         out.write(self.error_code); // <= 8 bytes
         let ty = self.frame_type.map_or(0, |x| x.0);
         out.write_var(ty); // <= 8 bytes
         let max_len = max_len
-            .saturating_sub(3)
+            .saturating_sub(1)
+            .saturating_sub(self.error_code.encoded_size())
             .saturating_sub(VarInt::encoded_size(ty))
             .saturating_sub(VarInt::encoded_size(self.reason.len() as u64));
         let actual_len = self.reason.len().min(max_len);
@@ -384,17 +371,12 @@ pub struct ApplicationClose {
     pub reason: Bytes,
 }
 
+/// An application's close reads as its code and its reason where it gives
+/// one, quoted as a transport's is.
 impl fmt::Display for ApplicationClose {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.reason.as_ref().is_empty() {
-            self.error_code.fmt(f)?;
-        } else {
-            f.write_str(&String::from_utf8_lossy(&self.reason))?;
-            f.write_str(" (code ")?;
-            self.error_code.fmt(f)?;
-            f.write_str(")")?;
-        }
-        Ok(())
+        write!(f, "application error code {}", self.error_code)?;
+        write_reason(f, &self.reason)
     }
 }
 
@@ -404,12 +386,15 @@ impl FrameStruct for ApplicationClose {
 
 impl ApplicationClose {
     /// Writes the frame at the end of `out`, in `max_len` bytes at most:
-    /// its reason cut to fit.
+    /// its reason cut to fit, after its type and its code in the bytes each
+    /// takes, a code of four or eight bytes too (quinn ecc0dcfd, after
+    /// 0.11.19).
     pub(crate) fn encode<W: BufMut>(&self, out: &mut W, max_len: usize) {
         out.write(FrameType::APPLICATION_CLOSE); // 1 byte
         out.write(self.error_code); // <= 8 bytes
         let max_len = max_len
-            .saturating_sub(3)
+            .saturating_sub(1)
+            .saturating_sub(self.error_code.size())
             .saturating_sub(VarInt::encoded_size(self.reason.len() as u64));
         let actual_len = self.reason.len().min(max_len);
         out.write_var(actual_len as u64); // <= 8 bytes
@@ -635,6 +620,8 @@ pub(crate) struct NewToken {
 pub(crate) struct Iter {
     bytes: Bytes,
     last_ty: Option<FrameType>,
+    /// The payload's length, where a frame cut short ends.
+    length: usize,
 }
 
 impl Iter {
@@ -649,12 +636,11 @@ impl Iter {
             // "An endpoint MUST treat receipt of a packet containing no frames as a
             // connection error of type PROTOCOL_VIOLATION."
             // https://www.rfc-editor.org/rfc/rfc9000.html#name-frames-and-frame-types
-            return Err(TransportError::PROTOCOL_VIOLATION(
-                "packet payload is empty",
-            ));
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::EMPTY_PAYLOAD));
         }
 
         Ok(Self {
+            length: payload.len(),
             bytes: payload,
             last_ty: None,
         })
@@ -749,14 +735,7 @@ impl Iter {
                 token: self.take_len()?,
             }),
             FrameType::HANDSHAKE_DONE => Frame::HandshakeDone,
-            FrameType::ACK_FREQUENCY => Frame::AckFrequency(AckFrequency {
-                sequence: self.bytes.get()?,
-                ack_eliciting_threshold: self.bytes.get()?,
-                request_max_ack_delay: self.bytes.get()?,
-                reordering_threshold: self.bytes.get()?,
-            }),
-            FrameType::IMMEDIATE_ACK => Frame::ImmediateAck,
-            _ => self.read_stream_or_datagram(ty)?,
+            _ => self.read_stream(ty)?,
         })
     }
 
@@ -814,9 +793,9 @@ impl Iter {
         })
     }
 
-    /// Reads the rest of a STREAM or a DATAGRAM frame, whose types are
-    /// ranges: any other type is unknown (RFC 9000 section 12.4).
-    fn read_stream_or_datagram(&mut self, ty: FrameType) -> Result<Frame, Refusal> {
+    /// Reads the rest of a STREAM frame, whose types are a range: any other
+    /// type is unknown (RFC 9000 section 12.4).
+    fn read_stream(&mut self, ty: FrameType) -> Result<Frame, Refusal> {
         if let Some(stream) = ty.stream() {
             let id = self.bytes.get()?;
             let offset = if stream.off() {
@@ -835,14 +814,6 @@ impl Iter {
                 offset,
                 fin: stream.fin(),
                 data,
-            }))
-        } else if let Some(datagram) = ty.datagram() {
-            Ok(Frame::Datagram(Datagram {
-                data: if datagram.len() {
-                    self.take_len()?
-                } else {
-                    self.take_remaining()
-                },
             }))
         } else {
             Err(Refusal::InvalidFrameId)
@@ -879,7 +850,7 @@ impl Iterator for Iter {
                 Some(Err(InvalidFrame {
                     ty: self.last_ty,
                     code: refusal.code(),
-                    reason: refusal.reason(),
+                    reason: refusal.reason(self.length),
                 }))
             }
         }
@@ -892,7 +863,7 @@ impl Iterator for Iter {
 pub(crate) struct InvalidFrame {
     pub(crate) ty: Option<FrameType>,
     pub(crate) code: TransportErrorCode,
-    pub(crate) reason: &'static str,
+    pub(crate) reason: String,
 }
 
 impl From<InvalidFrame> for TransportError {
@@ -900,7 +871,7 @@ impl From<InvalidFrame> for TransportError {
         Self {
             code: invalid.code,
             frame: invalid.ty,
-            reason: invalid.reason.to_owned(),
+            reason: invalid.reason,
         }
     }
 }
@@ -923,8 +894,7 @@ fn scan_ack_blocks(mut buffer: &[u8], largest: u64, n: usize) -> Result<usize, R
 enum Refusal {
     /// The payload ended inside the frame.
     UnexpectedEnd,
-    /// The frame's type is none RFC 9000, RFC 9221 or the ACK frequency
-    /// draft defines.
+    /// The frame's type is none RFC 9000 defines.
     InvalidFrameId,
     /// A field holds what its frame does not allow.
     Malformed,
@@ -943,13 +913,15 @@ impl Refusal {
         }
     }
 
-    /// Why, for a person.
-    fn reason(&self) -> &'static str {
+    /// Why, for a person, of a payload `length` bytes long.
+    fn reason(&self, length: usize) -> String {
         match *self {
-            Self::UnexpectedEnd => "unexpected end",
-            Self::InvalidFrameId => "invalid frame ID",
-            Self::Malformed => "malformed",
-            Self::LongerType => "frame type not in its shortest encoding",
+            Self::UnexpectedEnd => format!("the payload ends at byte {length}, inside the frame"),
+            Self::InvalidFrameId => "the frame's type is none this end takes".to_owned(),
+            Self::Malformed => "a field holds a value the frame does not allow".to_owned(),
+            Self::LongerType => {
+                "the frame's type is written in more bytes than it needs".to_owned()
+            }
         }
     }
 }
@@ -1076,58 +1048,6 @@ impl FrameStruct for NewConnectionId {
 
 /// Smallest number of bytes this type of frame is guaranteed to fit within.
 pub(crate) const RETIRE_CONNECTION_ID_SIZE_BOUND: usize = 9;
-
-/// An unreliable datagram
-#[derive(Debug, Clone)]
-pub struct Datagram {
-    /// Payload
-    pub data: Bytes,
-}
-
-impl FrameStruct for Datagram {
-    const SIZE_BOUND: usize = 1 + 8;
-}
-
-impl Datagram {
-    /// Writes the frame at the end of `out`, with its length where
-    /// `length` says.
-    pub(crate) fn encode(&self, length: bool, out: &mut Vec<u8>) {
-        out.write(FrameType(*DATAGRAM_TYS.start() | u64::from(length))); // 1 byte
-        if length {
-            out.write_var(self.data.len() as u64); // <= 8 bytes
-        }
-        out.extend_from_slice(&self.data);
-    }
-
-    /// The bytes the frame takes, with its length where `length` says.
-    pub(crate) fn size(&self, length: bool) -> usize {
-        1 + if length {
-            VarInt::encoded_size(self.data.len() as u64)
-        } else {
-            0
-        } + self.data.len()
-    }
-}
-
-/// An `ACK_FREQUENCY` frame (the ACK frequency draft, section 4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct AckFrequency {
-    pub(crate) sequence: VarInt,
-    pub(crate) ack_eliciting_threshold: VarInt,
-    pub(crate) request_max_ack_delay: VarInt,
-    pub(crate) reordering_threshold: VarInt,
-}
-
-impl AckFrequency {
-    /// Writes the frame at the end of `buffer`.
-    pub(crate) fn encode<W: BufMut>(&self, buffer: &mut W) {
-        buffer.write(FrameType::ACK_FREQUENCY);
-        buffer.write(self.sequence);
-        buffer.write(self.ack_eliciting_threshold);
-        buffer.write(self.request_max_ack_delay);
-        buffer.write(self.reordering_threshold);
-    }
-}
 
 #[cfg(test)]
 mod tests;

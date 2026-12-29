@@ -14,6 +14,7 @@ use crate::{
     ConnectionId, Instant, TransportError, TransportErrorCode,
     frame::{self, Close, FrameStruct},
     packet::{FIXED_BIT, Header, InitialHeader, LongType, PacketNumber, PartialEncode, SpaceId},
+    transport_error::reason,
 };
 
 /// A packet being written into a datagram's buffer: where it begins, the
@@ -145,12 +146,7 @@ impl PacketBuilder {
         {
             buffer.truncate(partial_encode.start);
             // Both Retry and cached address validation tokens originate from the peer.
-            connection.kill(
-                TransportError::PROTOCOL_VIOLATION(
-                    "Initial token leaves insufficient packet space",
-                )
-                .into(),
-            );
+            connection.kill(TransportError::PROTOCOL_VIOLATION(reason::TOKEN_FILLS_INITIAL).into());
             return None;
         }
         debug_assert!(max_size >= min_size);
@@ -201,13 +197,13 @@ impl PacketBuilder {
                 Close::Connection(frame::ConnectionClose {
                     error_code: TransportErrorCode::AEAD_LIMIT_REACHED,
                     frame_type: None,
-                    reason: Bytes::from_static(b"confidentiality limit reached"),
+                    reason: Bytes::from_static(reason::CONFIDENTIALITY_LIMIT.as_bytes()),
                 }),
             );
         } else if sent_with_keys > confidentiality_limit {
             // Confidentiality limited violated and there's nothing we can do
             connection
-                .kill(TransportError::AEAD_LIMIT_REACHED("confidentiality limit reached").into());
+                .kill(TransportError::AEAD_LIMIT_REACHED(reason::CONFIDENTIALITY_LIMIT).into());
             return false;
         }
         true
@@ -290,7 +286,7 @@ impl PacketBuilder {
         buffer: &mut Vec<u8>,
     ) -> Option<(usize, bool)> {
         let finished = self.finish(connection, buffer);
-        let unprotected = TransportError::INTERNAL_ERROR("a packet's protection could not be laid");
+        let unprotected = TransportError::INTERNAL_ERROR(reason::PROTECTION_NOT_LAID);
         connection.or_killed(finished.ok_or(unprotected))
     }
 

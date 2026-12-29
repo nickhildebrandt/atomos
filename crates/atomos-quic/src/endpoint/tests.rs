@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `quinn-proto`: `src/tests/mod.rs`; the end-to-end tests of streams,
-//! datagrams, MTU and ACK frequency beside the endpoint, each renamed for what
-//! it verifies.
+//! acknowledgements and MTU beside the endpoint, each renamed for what it
+//! verifies.
 //!
-//! quinn's end-to-end tests through two endpoints, by topic: streams,
-//! datagrams, the path MTU and acknowledgement frequency, each a module,
+//! quinn's end-to-end tests through two endpoints, by topic: streams, the
+//! path MTU and acknowledgements, each a module,
 //! driven through the harness of the crate's test module
 //! ([`crate::tests::pair`]).
 
@@ -991,604 +991,6 @@ mod streams {
     }
 }
 
-/// Unreliable datagrams end to end (RFC 9221): delivered at most once,
-/// bounded by both ends' buffers -- each datagram's bookkeeping counted --
-/// refused where too large or unsupported, and dropped where a path no
-/// longer carries them, the sender then told it may send again.
-mod datagrams {
-    use std::{iter, mem::size_of, sync::Arc};
-
-    use bytes::Bytes;
-
-    use crate::tests::pair::{
-        Pair, client_config, client_config_with_deterministic_packet_numbers, endpoint_config,
-        next_client_port, server_config,
-    };
-    use crate::{
-        ClientConfig, Datagram, DatagramEvent, Event, TransportConfig, Unsent, frame::FrameStruct,
-    };
-
-    /// Bytes of payload two datagrams of a test's window share.
-    const PAYLOAD_WINDOW: usize = 100;
-
-    /// The bookkeeping of two datagrams in a buffer.
-    const METADATA_WINDOW: usize = 2 * size_of::<Datagram>();
-
-    /// A buffer that holds two datagrams of a third of the payload window.
-    const WINDOW: usize = PAYLOAD_WINDOW + METADATA_WINDOW;
-
-    /// A client's configuration whose datagram send buffer holds `size` bytes.
-    fn client_config_with_send_buffer(size: usize) -> ClientConfig {
-        let mut config = client_config();
-        let mut transport = TransportConfig::default();
-        transport.datagram_send_buffer_size(size);
-        config.transport_config(Arc::new(transport));
-        config
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: scenario. Oracle: specification.
-    ///
-    /// A datagram the client sends reaches the server, which is told one came,
-    /// once.
-    #[test]
-    fn an_unreliable_datagram_sent_by_the_client_is_received_by_the_server() {
-        const DATA: &[u8] = b"whee";
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect();
-        assert!(pair.server_connection(server_handle).poll().is_none());
-        assert!(
-            pair.client_datagrams(client_handle)
-                .max_size()
-                .is_some_and(|size| size > 0)
-        );
-        pair.client_datagrams(client_handle)
-            .send(DATA.into(), true)
-            .expect("the datagram is queued");
-        pair.drive();
-        let event = pair.server_connection(server_handle).poll();
-        assert!(matches!(event, Some(Event::DatagramReceived)), "{event:?}");
-        assert_eq!(
-            pair.server_datagrams(server_handle).recv().as_deref(),
-            Some(DATA)
-        );
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
-    ///
-    /// A receive buffer sized for two datagrams drops the oldest of three, and
-    /// the largest datagram the client may send is the buffer less a frame's
-    /// bound.
-    #[test]
-    fn a_full_datagram_receive_buffer_drops_the_oldest_datagrams() {
-        const DATA1: &[u8] = &[0xab; (PAYLOAD_WINDOW / 3) + 1];
-        const DATA2: &[u8] = &[0xbc; (PAYLOAD_WINDOW / 3) + 1];
-        const DATA3: &[u8] = &[0xcd; (PAYLOAD_WINDOW / 3) + 1];
-        let mut config = server_config();
-        config.transport = Arc::new(TransportConfig {
-            datagram_receive_buffer_size: Some(WINDOW),
-            ..TransportConfig::default()
-        });
-        let mut pair = Pair::new(Arc::new(endpoint_config()), config);
-        let (client_handle, server_handle) = pair.connect();
-        assert!(pair.server_connection(server_handle).poll().is_none());
-        assert_eq!(
-            pair.client_datagrams(client_handle).max_size(),
-            Some(WINDOW - Datagram::SIZE_BOUND)
-        );
-
-        for data in [DATA1, DATA2, DATA3] {
-            pair.client_datagrams(client_handle)
-                .send(data.into(), true)
-                .expect("the datagram is queued");
-        }
-        pair.drive();
-        let event = pair.server_connection(server_handle).poll();
-        assert!(matches!(event, Some(Event::DatagramReceived)), "{event:?}");
-        assert_eq!(
-            pair.server_datagrams(server_handle).recv().as_deref(),
-            Some(DATA2)
-        );
-        assert_eq!(
-            pair.server_datagrams(server_handle).recv().as_deref(),
-            Some(DATA3)
-        );
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-
-        pair.client_datagrams(client_handle)
-            .send(DATA1.into(), true)
-            .expect("the datagram is queued");
-        pair.drive();
-        assert_eq!(
-            pair.server_datagrams(server_handle).recv().as_deref(),
-            Some(DATA1)
-        );
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
-    ///
-    /// A send buffer for two datagrams, their bookkeeping counted, kept full by
-    /// ten sends that may drop: each evicts the oldest, and the last two
-    /// arrive.
-    #[test]
-    fn a_full_datagram_send_buffer_evicts_the_oldest_datagrams_when_dropping_is_allowed() {
-        const LENGTH: usize = (PAYLOAD_WINDOW / 3) + 1;
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) =
-            pair.connect_with(client_config_with_send_buffer(WINDOW));
-        assert!(pair.server_connection(server_handle).poll().is_none());
-        for value in 0..10u8 {
-            pair.client_datagrams(client_handle)
-                .send(vec![value; LENGTH].into(), true)
-                .expect("the datagram is queued");
-        }
-        pair.drive();
-        let event = pair.server_connection(server_handle).poll();
-        assert!(matches!(event, Some(Event::DatagramReceived)), "{event:?}");
-        for value in 8..10u8 {
-            assert_eq!(
-                pair.server_datagrams(server_handle).recv(),
-                Some(Bytes::from(vec![value; LENGTH]))
-            );
-        }
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
-    ///
-    /// A datagram exactly as large as the send buffer's room said evicts none
-    /// queued before it: all three arrive.
-    #[test]
-    fn a_datagram_filling_the_reported_send_buffer_space_evicts_nothing() {
-        let mut pair = Pair::default();
-        let config = client_config_with_send_buffer(100 + 3 * size_of::<Datagram>());
-        let (client_handle, server_handle) = pair.connect_with(config);
-        let first = Bytes::from_static(&[1; 7]);
-        let second = Bytes::from_static(&[2; 2]);
-        for data in [&first, &second] {
-            pair.client_datagrams(client_handle)
-                .send(data.clone(), true)
-                .expect("the datagram is queued");
-        }
-        let available = pair.client_datagrams(client_handle).send_buffer_space();
-        assert!(available > 0);
-        let third = Bytes::from(vec![3; available]);
-        pair.client_datagrams(client_handle)
-            .send(third.clone(), true)
-            .expect("the datagram is queued");
-        pair.drive();
-        for data in [first, second, third] {
-            assert_eq!(pair.server_datagrams(server_handle).recv(), Some(data));
-        }
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
-    ///
-    /// A datagram larger than the whole send buffer is refused as too large,
-    /// whether it may drop others or not.
-    #[test]
-    fn a_datagram_larger_than_the_send_buffer_is_refused_as_too_large() {
-        let mut pair = Pair::default();
-        let config = client_config_with_send_buffer(1 + size_of::<Datagram>());
-        let (client_handle, _) = pair.connect_with(config);
-        for drop in [true, false] {
-            assert_eq!(
-                pair.client_datagrams(client_handle)
-                    .send(Bytes::from_static(&[0; 2]), drop),
-                Err(Unsent::TooLarge)
-            );
-        }
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: boundary. Oracle: specification.
-    ///
-    /// At send buffers around one datagram's bookkeeping -- none, one byte
-    /// less, exactly, one byte more -- an empty datagram is refused where its
-    /// bookkeeping does not fit, one exactly fitting is taken, and one a byte
-    /// larger is refused without losing the one queued.
-    #[test]
-    fn the_datagram_send_buffer_counts_per_datagram_metadata_at_its_boundaries() {
-        for window in [
-            0,
-            size_of::<Datagram>() - 1,
-            size_of::<Datagram>(),
-            size_of::<Datagram>() + 1,
-        ] {
-            for drop in [true, false] {
-                let mut pair = Pair::default();
-                let (client_handle, server_handle) =
-                    pair.connect_with(client_config_with_send_buffer(window));
-                let Some(capacity) = window.checked_sub(size_of::<Datagram>()) else {
-                    assert_eq!(
-                        pair.client_datagrams(client_handle)
-                            .send(Bytes::new(), drop),
-                        Err(Unsent::TooLarge)
-                    );
-                    continue;
-                };
-                let data = Bytes::from(vec![0xab; capacity]);
-                pair.client_datagrams(client_handle)
-                    .send(data.clone(), drop)
-                    .expect("the datagram is queued");
-                assert_eq!(
-                    pair.client_datagrams(client_handle)
-                        .send(vec![0; capacity + 1].into(), drop),
-                    Err(Unsent::TooLarge)
-                );
-                pair.drive();
-                assert_eq!(pair.server_datagrams(server_handle).recv(), Some(data));
-                assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-            }
-        }
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: state-transition. Oracle: specification.
-    ///
-    /// A send that may not drop others, into a full send buffer, is handed back
-    /// blocked, until the queue drains; nothing queued is lost.
-    #[test]
-    fn a_full_datagram_send_buffer_blocks_without_dropping_until_it_drains() {
-        const LENGTH: usize = 4;
-        let mut pair = Pair::default();
-        let config = client_config_with_send_buffer(2 * (LENGTH + size_of::<Datagram>()));
-        let (client_handle, server_handle) = pair.connect_with(config);
-        for value in 0..2u8 {
-            pair.client_datagrams(client_handle)
-                .send(vec![value; LENGTH].into(), false)
-                .expect("the datagram is queued");
-        }
-        let data = Bytes::from_static(&[2; LENGTH]);
-        assert_eq!(
-            pair.client_datagrams(client_handle)
-                .send(data.clone(), false),
-            Err(Unsent::Blocked(data.clone()))
-        );
-        pair.drive();
-        for value in 0..2u8 {
-            assert_eq!(
-                pair.server_datagrams(server_handle).recv(),
-                Some(Bytes::from(vec![value; LENGTH]))
-            );
-        }
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-
-        pair.client_datagrams(client_handle)
-            .send(data.clone(), false)
-            .expect("the datagram is queued");
-        pair.drive();
-        assert_eq!(pair.server_datagrams(server_handle).recv(), Some(data));
-        assert_eq!(pair.server_datagrams(server_handle).recv(), None);
-    }
-
-    /// Verifies: REQ-QUIC-2. Technique: partition. Oracle: specification.
-    ///
-    /// A datagram to a peer that takes none is refused as unsupported by it.
-    #[test]
-    fn sending_a_datagram_to_a_peer_without_datagram_support_fails() {
-        let mut config = server_config();
-        config.transport = Arc::new(TransportConfig {
-            datagram_receive_buffer_size: None,
-            ..TransportConfig::default()
-        });
-        let mut pair = Pair::new(Arc::new(endpoint_config()), config);
-        let (client_handle, server_handle) = pair.connect();
-        assert!(pair.server_connection(server_handle).poll().is_none());
-        assert_eq!(pair.client_datagrams(client_handle).max_size(), None);
-        assert_eq!(
-            pair.client_datagrams(client_handle)
-                .send(Bytes::new(), true),
-            Err(Unsent::UnsupportedByPeer)
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
-    ///
-    /// An end that only sends datagrams still acknowledges, now and then, the
-    /// packets its peer sends that only acknowledge.
-    #[test]
-    fn a_pure_sender_voluntarily_acknowledges_the_receivers_ack_only_packets() {
-        const MESSAGE: &[u8] = b"hello";
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect();
-        let before = pair.server_connection(server_handle).stats().frame_rx.acks;
-        for _ in 0..100 {
-            pair.client_datagrams(client_handle)
-                .send(Bytes::from_static(MESSAGE), true)
-                .expect("the datagram is queued");
-            pair.drive();
-            assert_eq!(
-                pair.server_datagrams(server_handle).recv().as_deref(),
-                Some(MESSAGE)
-            );
-        }
-        assert!(pair.server_connection(server_handle).stats().frame_rx.acks > before);
-    }
-
-    /// Verifies: REQ-QUIC-2, REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// A datagram of the largest size and an acknowledgement too large to go
-    /// with it -- of ten lost packets' gaps -- leave in exactly two packets.
-    #[test]
-    fn a_maximum_size_datagram_and_a_large_ack_leave_in_exactly_two_packets() {
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect();
-        for _ in 0..10 {
-            pair.server_connection(server_handle).ping();
-            pair.drive_server();
-            pair.client.inbound.pop_back();
-            pair.server_connection(server_handle).ping();
-            pair.drive_server();
-        }
-        let largest = pair
-            .client_datagrams(client_handle)
-            .max_size()
-            .expect("the peer takes datagrams");
-        let message = Bytes::from(vec![0; largest]);
-        pair.client_datagrams(client_handle)
-            .send(message.clone(), true)
-            .expect("the datagram is queued");
-        let before = pair
-            .client_connection(client_handle)
-            .stats()
-            .udp_tx
-            .datagrams;
-        pair.drive();
-        let after = pair
-            .client_connection(client_handle)
-            .stats()
-            .udp_tx
-            .datagrams;
-        assert_eq!(pair.server_datagrams(server_handle).recv(), Some(message));
-        assert_eq!(after - before, 2);
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
-    ///
-    /// Acknowledgements an end owes for many packets that only acknowledge go
-    /// in packets of their own beside datagrams too large to share one.
-    #[test]
-    fn voluntary_acks_are_sent_beside_datagrams_too_large_to_share_a_packet() {
-        // Enough packets that some packet numbers are skipped, so that larger
-        // acknowledgements occur.
-        const COUNT: u64 = 256;
-        let mut pair = Pair::default();
-        let (client_handle, _) = pair.connect();
-        let before = pair
-            .client_connection(client_handle)
-            .stats()
-            .udp_tx
-            .datagrams;
-        for _ in 0..COUNT {
-            let largest = pair
-                .client_datagrams(client_handle)
-                .max_size()
-                .expect("the peer takes datagrams");
-            pair.client_datagrams(client_handle)
-                .send(vec![0; largest].into(), true)
-                .expect("the datagram is queued");
-            pair.drive();
-        }
-        let after = pair
-            .client_connection(client_handle)
-            .stats()
-            .udp_tx
-            .datagrams;
-        // Equal would mean every acknowledgement fit beside a datagram, which is
-        // fair but leaves the test without its subject.
-        assert_ne!(
-            after - before,
-            COUNT,
-            "the client sent acknowledgements alone"
-        );
-    }
-
-    /// Verifies: REQ-QUIC-2, REQ-QUIC-15. Technique: state-transition. Oracle: specification.
-    ///
-    /// A change of path -- the client moving, or the server told its path
-    /// changed -- drops the queued datagrams the new path cannot carry, gives
-    /// their room back, and tells the sender it may send again; a small one
-    /// then arrives alone.
-    #[test]
-    fn a_path_change_drops_queued_datagrams_that_no_longer_fit_and_unblocks_the_sender() {
-        for migrate in [false, true] {
-            let mut pair = Pair::default();
-            let (client_handle, server_handle) = pair.connect();
-            pair.drive();
-            let old_max = pair
-                .server_datagrams(server_handle)
-                .max_size()
-                .expect("the peer takes datagrams");
-            assert!(old_max > 1200);
-            let empty_space = pair.server_datagrams(server_handle).send_buffer_space();
-            let data = Bytes::from(vec![42; old_max]);
-            loop {
-                match pair
-                    .server_datagrams(server_handle)
-                    .send(data.clone(), false)
-                {
-                    Ok(()) => {}
-                    Err(Unsent::Blocked(_)) => break,
-                    Err(error) => panic!("unexpected send error: {}", atomos_error::said(&error)),
-                }
-            }
-            while pair.server_connection(server_handle).poll().is_some() {}
-
-            pair.mtu = 1200;
-            if migrate {
-                pair.client.address.set_port(next_client_port());
-                pair.client_connection(client_handle).ping();
-                pair.drive_client();
-                // The move is taken in without anything sent, so that no send
-                // frees the buffer first.
-                let mut buffer = Vec::new();
-                let client_address = pair.client.address;
-                while let Some((received, ecn, packet)) = pair.server.inbound.pop_front() {
-                    let event = pair.server.handle(
-                        received,
-                        client_address,
-                        None,
-                        ecn,
-                        packet,
-                        &mut buffer,
-                    );
-                    let Some(DatagramEvent::ConnectionEvent(handle, event)) = event else {
-                        panic!("expected a connection event: {event:?}");
-                    };
-                    assert_eq!(handle, server_handle);
-                    pair.server_connection(handle).handle_event(event);
-                }
-                assert_eq!(
-                    pair.server_connection(server_handle).remote_address(),
-                    client_address
-                );
-            } else {
-                let now = pair.time;
-                pair.server_connection(server_handle).path_changed(now);
-            }
-
-            assert!(
-                pair.server_datagrams(server_handle)
-                    .max_size()
-                    .is_some_and(|size| size < old_max)
-            );
-            assert_eq!(
-                pair.server_datagrams(server_handle).send_buffer_space(),
-                empty_space
-            );
-            assert!(
-                iter::from_fn(|| pair.server_connection(server_handle).poll())
-                    .any(|event| matches!(event, Event::DatagramsUnblocked))
-            );
-
-            let small = Bytes::from_static(b"small");
-            pair.server_datagrams(server_handle)
-                .send(small.clone(), false)
-                .expect("the datagram is queued");
-            pair.drive();
-            assert_eq!(pair.client_datagrams(client_handle).recv(), Some(small));
-            assert_eq!(pair.client_datagrams(client_handle).recv(), None);
-        }
-    }
-
-    /// Verifies: REQ-QUIC-2, REQ-QUIC-15. Technique: state-transition. Oracle: specification.
-    ///
-    /// Once a black hole lowers the path's MTU, the queued datagrams too large
-    /// for it are dropped, the send buffer empties, and the sender is told it
-    /// may send again.
-    #[test]
-    fn dropping_oversized_datagrams_after_a_black_hole_unblocks_the_sender() {
-        const START_MTU: usize = 1300;
-        let mut pair = Pair {
-            mtu: START_MTU,
-            ..Pair::default()
-        };
-        let mut config = client_config();
-        let mut transport = TransportConfig::default();
-        let send_buffer_size = transport.datagram_send_buffer_size;
-        transport.initial_mtu(u16::try_from(START_MTU).expect("an MTU fits"));
-        config.transport_config(Arc::new(transport));
-        let (client_handle, _) = pair.connect_with(config);
-
-        let largest = pair
-            .client_datagrams(client_handle)
-            .max_size()
-            .expect("the peer takes datagrams");
-        let data = Bytes::from(vec![0; largest]);
-        loop {
-            match pair
-                .client_datagrams(client_handle)
-                .send(data.clone(), false)
-            {
-                Ok(()) => {}
-                Err(Unsent::Blocked(_)) => break,
-                Err(error) => panic!("unexpected error: {}", atomos_error::said(&error)),
-            }
-        }
-        // The queued datagrams no longer fit the path.
-        pair.mtu = 1200;
-        while pair.step() {
-            let refused = loop {
-                if let Err(error) = pair
-                    .client_datagrams(client_handle)
-                    .send(data.clone(), false)
-                {
-                    break error;
-                }
-            };
-            match refused {
-                // Those that went out unblocked the sender: its events are
-                // passed over until the MTU drops.
-                Unsent::Blocked(_) => {
-                    while pair.client_connection(client_handle).poll().is_some() {}
-                }
-                Unsent::TooLarge => break,
-                error => panic!("unexpected error: {}", atomos_error::said(&error)),
-            }
-        }
-
-        assert_eq!(
-            pair.client_connection(client_handle)
-                .stats()
-                .path
-                .black_holes_detected,
-            1,
-            "a black hole was detected"
-        );
-        assert_eq!(
-            pair.client_datagrams(client_handle).send_buffer_space(),
-            send_buffer_size - size_of::<Datagram>(),
-            "the datagrams too large were dropped"
-        );
-        let event = pair.client_connection(client_handle).poll();
-        assert!(
-            matches!(event, Some(Event::DatagramsUnblocked)),
-            "{event:?}"
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
-    ///
-    /// An acknowledgement the server owes rides in the packet of the datagram
-    /// it sends next, and is not sent again.
-    #[test]
-    fn a_pending_ack_rides_along_with_an_outgoing_datagram() {
-        let mut pair = Pair::default_with_deterministic_packet_numbers();
-        let (client_handle, server_handle) =
-            pair.connect_with(client_config_with_deterministic_packet_numbers());
-        pair.client_datagrams(client_handle)
-            .send(vec![0; 1].into(), false)
-            .expect("the datagram is queued");
-        pair.drive_client();
-        pair.drive_server();
-
-        let before = pair.server_connection(server_handle).stats();
-        pair.server_datagrams(server_handle)
-            .send(vec![0; 1].into(), false)
-            .expect("the datagram is queued");
-        pair.drive_server();
-        let after = pair.server_connection(server_handle).stats();
-        assert_eq!(
-            before.frame_tx.acks + 1,
-            after.frame_tx.acks,
-            "the acknowledgement went with the datagram"
-        );
-        assert_eq!(
-            before.udp_tx.datagrams + 1,
-            after.udp_tx.datagrams,
-            "in one packet"
-        );
-
-        pair.drive();
-        assert_eq!(
-            after.frame_tx.acks,
-            pair.server_connection(server_handle).stats().frame_tx.acks,
-            "no acknowledgement followed"
-        );
-    }
-}
-
 /// Datagram sizes end to end (RFC 8899, RFC 9000 section 14): path MTU
 /// discovery's probes and what it finds, again after a move and after ten
 /// minutes, a black hole repaired, writes split to the size found, and
@@ -1802,17 +1204,18 @@ mod mtu {
 
     /// Verifies: REQ-QUIC-15. Technique: scenario. Oracle: specification.
     ///
-    /// Each of the four probes discovery sends carries a `PING` and an
-    /// `IMMEDIATE_ACK`.
+    /// Each of the four probes discovery sends carries a `PING`. After
+    /// quinn's `mtud_probes_include_immediate_ack`. Adapted: a `PING` where
+    /// upstream's probes carried an `IMMEDIATE_ACK`, the ACK frequency
+    /// draft being gone.
     #[test]
-    fn each_mtu_probe_carries_a_ping_and_an_immediate_ack() {
+    fn each_mtu_probe_carries_a_ping() {
         let mut pair = Pair::default();
         let (client_handle, _) = pair.connect();
         pair.drive();
         let stats = pair.client_connection(client_handle).stats();
         assert_eq!(stats.path.sent_plpmtud_probes, 4);
         assert_eq!(stats.frame_tx.ping, 4);
-        assert_eq!(stats.frame_tx.immediate_ack, 4);
     }
 
     /// Sends a write of 1,300 bytes on a connection over a path of `mtu` bytes,
@@ -1923,17 +1326,32 @@ mod mtu {
         config.transport_config(Arc::new(transport));
         let mut pair = Pair::default();
         let (client_handle, server_handle) = pair.connect_with(config);
-        let message = Bytes::from_static(b"hello");
-        pair.client_datagrams(client_handle)
-            .send(message.clone(), false)
-            .expect("the datagram is queued");
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        pair.client_send(client_handle, stream)
+            .write(b"hello")
+            .expect("the stream takes the write");
         let (now, server_address) = (pair.time, pair.server.address);
         pair.client.drive(now, server_address);
         assert_eq!(pair.client.outbound.len(), 1);
         assert!(pair.client.outbound[0].0.size < usize::from(MTU));
         assert!(pair.client.outbound[0].1.len() < usize::from(MTU));
+        let before = pair
+            .server_connection(server_handle)
+            .stats()
+            .frame_rx
+            .stream;
         pair.drive();
-        assert_eq!(pair.server_datagrams(server_handle).recv(), Some(message));
+        assert_eq!(
+            pair.server_connection(server_handle)
+                .stats()
+                .frame_rx
+                .stream
+                - before,
+            1
+        );
     }
 
     /// Verifies: REQ-QUIC-15. Technique: boundary. Oracle: specification.
@@ -2043,13 +1461,12 @@ mod mtu {
 
     /// Verifies: REQ-QUIC-15. Technique: partition. Oracle: specification.
     ///
-    /// With `pad_to_mtu`, two datagrams too large to share one packet are each
-    /// padded to the MTU, and leave in one segmentation offload batch.
+    /// With `pad_to_mtu`, a write too large for one packet leaves in two,
+    /// each padded to the MTU, in one segmentation offload batch.
     #[test]
     fn with_pad_to_mtu_every_datagram_is_padded_to_the_mtu() {
         const MTU: u16 = 1333;
-        const FIRST: usize = 800;
-        const SECOND: usize = 600;
+        const WRITE: usize = 1400;
         let mut config = client_config();
         config.transport_config(Arc::new(TransportConfig {
             initial_mtu: MTU,
@@ -2062,11 +1479,13 @@ mod mtu {
         let before = pair.client_connection(client_handle).stats().udp_tx.ios;
         pair.server.capture_inbound_packets = true;
 
-        for length in [FIRST, SECOND] {
-            pair.client_datagrams(client_handle)
-                .send(vec![0; length].into(), false)
-                .expect("the datagram is queued");
-        }
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        pair.client_send(client_handle, stream)
+            .write(&[0; WRITE])
+            .expect("the stream takes the write");
         let (now, server_address) = (pair.time, pair.server.address);
         pair.client.drive(now, server_address);
         assert_eq!(pair.client.outbound.len(), 2);
@@ -2085,27 +1504,23 @@ mod mtu {
             pair.client_connection(client_handle).stats().udp_tx.ios - before,
             1
         );
-        for length in [FIRST, SECOND] {
-            let received = pair
-                .server_datagrams(server_handle)
-                .recv()
-                .expect("the datagram arrived");
-            assert_eq!(received.len(), length);
-        }
+        assert_eq!(
+            pair.server_connection(server_handle)
+                .stats()
+                .frame_rx
+                .stream,
+            2
+        );
     }
 }
 
-/// When acknowledgements are sent, end to end (RFC 9000 section 13.2 and the
-/// acknowledgement frequency extension, draft 4): after the maximum delay
-/// for one packet, at once for an `IMMEDIATE_ACK`, a gap or a congestion
-/// mark, and as a peer's `ACK_FREQUENCY` asks -- counted from the first
-/// packet unacknowledged, by its threshold of packets and of reordering.
-mod ack_frequency {
-    use std::sync::Arc;
-
-    use crate::tests::pair::{DEFAULT_MTU, Pair, client_config_with_deterministic_packet_numbers};
+/// When acknowledgements are sent, end to end (RFC 9000 section 13.2):
+/// after the maximum delay for one packet, at once for a gap or a
+/// congestion mark, and beside what an end sends anyway.
+mod acknowledgements {
+    use crate::tests::pair::{Pair, client_config_with_deterministic_packet_numbers};
     use crate::{
-        AckFrequencyConfig, ConnectionHandle, ConnectionStats, Duration, frame::Frame, frame::Iter,
+        ConnectionHandle, Dir, Duration, frame::Frame, frame::Iter,
         transport_parameters::TransportParameters,
     };
 
@@ -2158,23 +1573,6 @@ mod ack_frequency {
         let delay = ack.delay << parameters.ack_delay_exponent.into_inner();
         assert_eq!(delay, max_ack_delay * 1_000);
         assert_eq!(after_drive.frame_tx.ping - after_connect.frame_tx.ping, 1);
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: partition. Oracle: specification.
-    ///
-    /// An `IMMEDIATE_ACK` is acknowledged at once.
-    #[test]
-    fn an_immediate_ack_frame_is_acknowledged_at_once() {
-        let (mut pair, client_handle, _) = deterministic_pair();
-        let before = pair.client_connection(client_handle).stats().frame_rx.acks;
-        pair.client_connection(client_handle).immediate_ack();
-        pair.drive_client();
-        pair.drive_server();
-        pair.drive_client();
-        assert_eq!(
-            pair.client_connection(client_handle).stats().frame_rx.acks - before,
-            1
-        );
     }
 
     /// Verifies: REQ-QUIC-6. Technique: partition. Oracle: specification.
@@ -2247,203 +1645,76 @@ mod ack_frequency {
         );
     }
 
-    /// A pair whose client asks, by `ACK_FREQUENCY`, for an acknowledgement
-    /// every 10 ack-eliciting packets or after `max_ack_delay`, with 10 ms each
-    /// way, discovery off; held to one `ACK_FREQUENCY` sent and no ping.
-    fn ack_frequency_pair(max_ack_delay: Duration) -> (Pair, ConnectionHandle, ConnectionHandle) {
-        let mut client_config = client_config_with_deterministic_packet_numbers();
-        let mut ack_frequency = AckFrequencyConfig::default();
-        ack_frequency
-            .ack_eliciting_threshold(10u32.into())
-            .max_ack_delay(Some(max_ack_delay));
-        Arc::get_mut(&mut client_config.transport)
-            .expect("the transport is not shared")
-            .ack_frequency_config(Some(ack_frequency))
-            // Discovery off, so that its probes do not mix in.
-            .mtu_discovery_config(None);
-        let mut pair = Pair::default_with_deterministic_packet_numbers();
-        // Latency, so that the round trip is not nought.
-        pair.latency = Duration::from_millis(10);
-        let (client_handle, server_handle) = pair.connect_with(client_config);
-        pair.drive();
-        let frames = pair.client_connection(client_handle).stats().frame_tx;
-        assert_eq!(frames.ack_frequency, 1);
-        assert_eq!(frames.ping, 0);
-        (pair, client_handle, server_handle)
-    }
-
-    /// Runs the server at the time `advance` later; answers how many pings it
-    /// took in and how many acknowledgements it sent meanwhile.
-    fn server_takes_in(
-        pair: &mut Pair,
-        server_handle: ConnectionHandle,
-        advance: Duration,
-    ) -> (u64, u64) {
-        pair.time += advance;
-        let before: ConnectionStats = pair.server_connection(server_handle).stats();
-        pair.drive_server();
-        let after = pair.server_connection(server_handle).stats();
-        (
-            after.frame_rx.ping - before.frame_rx.ping,
-            after.frame_tx.acks - before.frame_tx.acks,
-        )
-    }
-
-    /// Has the client send `count` pings, each in a packet of its own.
-    fn client_pings(pair: &mut Pair, client_handle: ConnectionHandle, count: usize) {
-        for _ in 0..count {
-            pair.client_connection(client_handle).ping();
-            pair.drive_client();
+    /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
+    ///
+    /// An end that only sends stream data still acknowledges, now and then,
+    /// the packets its peer sends that only acknowledge (RFC 9000 section
+    /// 13.2.1).
+    #[test]
+    fn a_pure_sender_voluntarily_acknowledges_the_receivers_ack_only_packets() {
+        let mut pair = Pair::default();
+        let (client_handle, server_handle) = pair.connect();
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        let before = pair.server_connection(server_handle).stats().frame_rx.acks;
+        for _ in 0..100 {
+            pair.client_send(client_handle, stream)
+                .write(b"hello")
+                .expect("the stream takes the write");
+            pair.drive();
         }
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// With a requested delay of 30 ms, the delay is counted from the first
-    /// unacknowledged ack-eliciting packet: pings at 0 and 5 ms, taken in at 10
-    /// and 20 ms, are acknowledged at 40 ms, not before.
-    #[test]
-    fn the_requested_ack_delay_is_counted_from_the_first_unacknowledged_packet() {
-        let (mut pair, client_handle, server_handle) =
-            ack_frequency_pair(Duration::from_millis(30));
-        client_pings(&mut pair, client_handle, 1);
-        pair.time += Duration::from_millis(5);
-        client_pings(&mut pair, client_handle, 2);
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 0)
-        );
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(10)),
-            (2, 0)
-        );
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(20)).1,
-            1
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// A ping is acknowledged once the requested maximum delay has passed since
-    /// it arrived, not before.
-    #[test]
-    fn an_ack_is_sent_once_the_requested_maximum_ack_delay_has_passed() {
-        let max_ack_delay = Duration::from_millis(30);
-        let (mut pair, client_handle, server_handle) = ack_frequency_pair(max_ack_delay);
-        client_pings(&mut pair, client_handle, 1);
-        let latency = pair.latency;
-        assert_eq!(server_takes_in(&mut pair, server_handle, latency), (1, 0));
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, max_ack_delay),
-            (0, 1)
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// More ack-eliciting packets than the threshold of 10 force an
-    /// acknowledgement before the delay passed.
-    #[test]
-    fn an_ack_is_sent_once_more_ack_eliciting_packets_than_the_threshold_arrive() {
-        let (mut pair, client_handle, server_handle) =
-            ack_frequency_pair(Duration::from_millis(30));
-        client_pings(&mut pair, client_handle, 1);
-        pair.time += Duration::from_millis(5);
-        client_pings(&mut pair, client_handle, 11);
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 0)
-        );
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (11, 1)
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// One packet missing -- within the reordering threshold -- forces no
-    /// acknowledgement.
-    #[test]
-    fn reordering_below_the_reordering_threshold_does_not_force_an_ack() {
-        let (mut pair, client_handle, server_handle) =
-            ack_frequency_pair(Duration::from_millis(30));
-        client_pings(&mut pair, client_handle, 1);
-        pair.time += Duration::from_millis(5);
-        // One ack-eliciting packet lost, then one that arrives.
-        pair.mtu = 0;
-        client_pings(&mut pair, client_handle, 1);
-        pair.mtu = DEFAULT_MTU;
-        client_pings(&mut pair, client_handle, 1);
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 0)
-        );
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 0)
-        );
-    }
-
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// Two packets missing -- beyond the reordering threshold -- force an
-    /// acknowledgement.
-    #[test]
-    fn reordering_beyond_the_reordering_threshold_forces_an_ack() {
-        let (mut pair, client_handle, server_handle) =
-            ack_frequency_pair(Duration::from_millis(30));
-        client_pings(&mut pair, client_handle, 1);
-        pair.time += Duration::from_millis(5);
-        pair.mtu = 0;
-        client_pings(&mut pair, client_handle, 2);
-        pair.mtu = DEFAULT_MTU;
-        client_pings(&mut pair, client_handle, 1);
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 0)
-        );
-        assert_eq!(
-            server_takes_in(&mut pair, server_handle, Duration::from_millis(5)),
-            (1, 1)
-        );
+        assert!(pair.server_connection(server_handle).stats().frame_rx.acks > before);
     }
 
     /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
     ///
-    /// When the round trip grows tenfold, the sender asks for a new
-    /// acknowledgement delay by another `ACK_FREQUENCY`; while it stays, it
-    /// asks for none.
+    /// An acknowledgement the server owes rides in the packet of the stream
+    /// data it sends next, and is not sent again. After quinn's
+    /// `ack_bundled_with_datagrams`. Adapted: the data is a stream's where
+    /// upstream's was a datagram, `DATAGRAM` frames being gone.
     #[test]
-    fn a_sender_updates_the_requested_ack_delay_when_the_round_trip_time_grows() {
-        let (mut pair, client_handle, server_handle) =
-            ack_frequency_pair(Duration::from_millis(200));
+    fn a_pending_ack_rides_along_with_outgoing_stream_data() {
+        let mut pair = Pair::default_with_deterministic_packet_numbers();
+        let (client_handle, server_handle) =
+            pair.connect_with(client_config_with_deterministic_packet_numbers());
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        pair.client_send(client_handle, stream)
+            .write(&[0])
+            .expect("the stream takes the write");
+        pair.drive_client();
+        pair.drive_server();
+
+        let before = pair.server_connection(server_handle).stats();
+        let stream = pair
+            .server_streams(server_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        pair.server_send(server_handle, stream)
+            .write(&[0])
+            .expect("the stream takes the write");
+        pair.drive_server();
+        let after = pair.server_connection(server_handle).stats();
         assert_eq!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .ack_frequency,
-            1
+            before.frame_tx.acks + 1,
+            after.frame_tx.acks,
+            "the acknowledgement went with the stream data"
         );
-        pair.client_connection(client_handle).ping();
+        assert_eq!(
+            before.udp_tx.datagrams + 1,
+            after.udp_tx.datagrams,
+            "in one packet"
+        );
+
         pair.drive();
         assert_eq!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .ack_frequency,
-            1
-        );
-        pair.latency *= 10;
-        pair.client_connection(client_handle).ping();
-        pair.drive();
-        assert!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .ack_frequency
-                >= 2
+            after.frame_tx.acks,
+            pair.server_connection(server_handle).stats().frame_tx.acks,
+            "no acknowledgement followed"
         );
     }
 }
@@ -2818,7 +2089,8 @@ mod endpoint_state {
     /// first packet can give one, is told nothing.
     #[test]
     fn only_a_transport_error_ending_a_first_packet_is_closed_with() {
-        let error = TransportError::PROTOCOL_VIOLATION("illegal frame type in handshake");
+        let error =
+            TransportError::PROTOCOL_VIOLATION(crate::transport_error::reason::FRAME_IN_HANDSHAKE);
         assert_eq!(
             closing_error(&Lost::TransportError(error.clone())),
             Some(error)
@@ -2890,7 +2162,7 @@ mod endpoint_state {
             .expect_err("an attempt is retried once");
         assert_eq!(
             refused.to_string(),
-            "retry() with an Incoming that answers a Retry"
+            "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
         );
         let incoming = refused.into_incoming().expect("the attempt is handed back");
         let now = pair.time;
@@ -2954,5 +2226,281 @@ mod endpoint_state {
             shown.ends_with("all_incoming_buffers_total_bytes: 0, .. }"),
             "{shown}"
         );
+    }
+}
+
+/// What the endpoint's errors and those of what it reads say: every
+/// variant of the errors of the cryptography, the endpoint, packets,
+/// transport parameters and values, as a person reads it (REQ-QUIC-16).
+mod texts {
+    use std::net::{Ipv6Addr, SocketAddr};
+
+    use crate::{
+        ConnectionId, Lost, Misconfigured, TransportError, Undecoded, Unretried, Unstarted,
+        VarIntBoundsExceeded,
+        crypto::{Unexported, Unprotected},
+        link,
+        transport_error::reason,
+        transport_parameters,
+    };
+
+    /// Each reason the transport closes a connection with, and the text it
+    /// is to read as: what happened, in the project's words, never a
+    /// fragment of quinn's.
+    const REASONS: [(&str, &str); 39] = [
+        (
+            reason::RETIRE_UNISSUED,
+            "a RETIRE_CONNECTION_ID frame names a sequence number this end never issued",
+        ),
+        (
+            reason::CRYPTO_AT_PASSED_LEVEL,
+            "data in CRYPTO frames arrived beyond what an encryption level the handshake has passed carried",
+        ),
+        (
+            reason::IDS_UNAUTHENTICATED,
+            "the connection IDs the transport parameters name differ from those the packets used",
+        ),
+        (
+            reason::TOKEN_FILLS_INITIAL,
+            "the peer's token leaves no room in an Initial packet for its frames",
+        ),
+        (
+            reason::CONFIDENTIALITY_LIMIT,
+            "this end protected as many packets under one key as the AEAD's confidentiality limit allows",
+        ),
+        (
+            reason::RESERVED_BITS,
+            "a packet's reserved header bits are set",
+        ),
+        (
+            reason::INTEGRITY_LIMIT,
+            "more packets failed to open under one key than the AEAD's integrity limit allows",
+        ),
+        (reason::RETRY_FROM_CLIENT, "a client sent a Retry packet"),
+        (
+            reason::PARAMETERS_MISSING,
+            "the peer's handshake carries no transport parameters",
+        ),
+        (
+            reason::FRAME_IN_HANDSHAKE,
+            "an Initial or Handshake packet carries a frame of a type it may not",
+        ),
+        (
+            reason::BLOCKED_ON_SEND_ONLY,
+            "a STREAM_DATA_BLOCKED frame names a stream this end only sends on",
+        ),
+        (
+            reason::STREAM_COUNT_UNREPRESENTABLE,
+            "a stream count is above 2^60, which no stream ID holds",
+        ),
+        (
+            reason::STOP_SENDING_ON_RECEIVE_ONLY,
+            "a STOP_SENDING frame names a stream this end only receives on",
+        ),
+        (
+            reason::STOP_SENDING_UNOPENED,
+            "a STOP_SENDING frame names a stream of this end's it has not opened",
+        ),
+        (
+            reason::STOP_SENDING_BEYOND_LIMIT,
+            "a STOP_SENDING frame names a stream beyond the limit this end gave",
+        ),
+        (
+            reason::NEW_TOKEN_FROM_CLIENT,
+            "a client sent a NEW_TOKEN frame",
+        ),
+        (
+            reason::EMPTY_TOKEN,
+            "a NEW_TOKEN frame carries an empty token",
+        ),
+        (
+            reason::HANDSHAKE_DONE_FROM_CLIENT,
+            "a client sent a HANDSHAKE_DONE frame",
+        ),
+        (
+            reason::NEW_ID_WITHOUT_IDS,
+            "a NEW_CONNECTION_ID frame came while the peer's connection IDs are empty",
+        ),
+        (
+            reason::ACK_OF_UNSENT,
+            "an ACK frame acknowledges a packet number this end has not sent",
+        ),
+        (
+            reason::ACK_OF_SKIPPED,
+            "an ACK frame acknowledges a packet number this end skipped and never sent",
+        ),
+        (
+            reason::RETIREMENTS_QUEUED,
+            "the peer asks to retire more connection IDs than this end keeps queued to send",
+        ),
+        (
+            reason::OFFSET_PAST_LIMIT,
+            "stream data runs past 2^62 - 1, the largest offset a stream has",
+        ),
+        (
+            reason::FINAL_SIZE_BELOW_RECEIVED,
+            "a final size is below the stream's data received already",
+        ),
+        (
+            reason::FINAL_SIZE_CHANGED,
+            "a RESET_STREAM frame gives the stream another final size than the one it has",
+        ),
+        (
+            reason::MAX_STREAM_DATA_ON_RECEIVE_ONLY,
+            "a MAX_STREAM_DATA frame names a stream this end only receives on",
+        ),
+        (
+            reason::MAX_STREAM_DATA_UNOPENED,
+            "a MAX_STREAM_DATA frame names a stream of this end's it has not opened",
+        ),
+        (
+            reason::SEND_ONLY_STREAM_NAMED,
+            "a frame of the peer's sending names a stream this end only sends on",
+        ),
+        (
+            reason::UNOPENED_STREAM_NAMED,
+            "a frame names a stream of this end's it has not opened",
+        ),
+        (
+            reason::INITIAL_UNOPENED,
+            "a client's first Initial did not open under its keys",
+        ),
+        (
+            reason::SHORT_FIRST_ID,
+            "a client's first destination connection ID is shorter than 8 bytes",
+        ),
+        (reason::EMPTY_PAYLOAD, "a packet carries no frame"),
+        (
+            reason::FIRST_UPDATE_KEYS_UNMADE,
+            "the keys of the first key update could not be made",
+        ),
+        (
+            reason::NEXT_PHASE_KEYS_UNMADE,
+            "the keys of the next key phase could not be made",
+        ),
+        (reason::NO_RANDOMNESS, "this machine produced no randomness"),
+        (
+            reason::PROTECTION_NOT_LAID,
+            "a packet's protection could not be laid",
+        ),
+        (
+            reason::NO_INITIAL_KEYS_AFTER_RETRY,
+            "no Initial keys were made after a Retry",
+        ),
+        (reason::NO_INITIAL_KEYS, "no Initial keys were made"),
+        (reason::LINK_HANDSHAKE_FAILED, "the link's handshake failed"),
+    ];
+
+    /// Verifies: REQ-QUIC-16. Technique: partition. Oracle: specification.
+    ///
+    /// Every reason the transport closes a connection with reads as its
+    /// own text, each a whole clause beginning in lower case, none twice;
+    /// beside its code it reads as one sentence: a reset repeated with
+    /// another final size says what happened after the code's meaning.
+    #[test]
+    fn every_reason_the_transport_closes_with_reads_as_its_own_text() {
+        let mut said = Vec::new();
+        for (reason, expected) in REASONS {
+            assert_eq!(reason, expected);
+            assert!(
+                reason.starts_with(|first: char| first.is_ascii_lowercase()),
+                "{reason}"
+            );
+            assert!(!said.contains(&reason), "{reason}");
+            said.push(reason);
+        }
+        assert_eq!(
+            TransportError::FINAL_SIZE_ERROR(reason::FINAL_SIZE_CHANGED).to_string(),
+            "FINAL_SIZE_ERROR (0x06, a STREAM or RESET_STREAM frame gives a stream another final size than the one it has, or data beyond it): a RESET_STREAM frame gives the stream another final size than the one it has"
+        );
+    }
+
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
+    ///
+    /// Every error of the crate's cryptography, endpoint, packets,
+    /// transport parameters and values reads in the project's own words,
+    /// one variant each, as the connection's do: input cut short by where
+    /// it ends and the field it ends inside. The variants that are
+    /// transparent say their cause's text, which its own crate holds; and
+    /// the link's seed and the Retry that answers a Retry need values only
+    /// an endpoint makes.
+    #[test]
+    fn every_endpoint_and_reader_error_reads_as_its_own_text() {
+        let address = SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), 0);
+        let texts: Vec<(String, &str)> = vec![
+            (
+                Unprotected.to_string(),
+                "the packet's protection did not open",
+            ),
+            (
+                Unexported.to_string(),
+                "keying material asked for before the handshake was complete",
+            ),
+            (
+                Unstarted::InvalidRemoteAddress(address).to_string(),
+                "no datagram can be sent to [::]:0: its port is 0 or its address unspecified",
+            ),
+            (
+                Unstarted::UnsupportedVersion.to_string(),
+                "the endpoint or its cryptography does not speak the QUIC version asked for",
+            ),
+            (
+                Unstarted::Unrandom.to_string(),
+                "this machine produced no randomness for the connection",
+            ),
+            (
+                Unstarted::Handshake(TransportError::INTERNAL_ERROR("")).to_string(),
+                "the handshake could not be started",
+            ),
+            (
+                Unstarted::Connection(Lost::LocallyClosed).to_string(),
+                "the connection could not be made",
+            ),
+            (Unretried::Unmade.to_string(), "no Retry could be made"),
+            (
+                link::Error::Configured(Misconfigured::OutOfBounds).to_string(),
+                "the transport's configuration could not be made",
+            ),
+            (
+                Undecoded::UnsupportedVersion {
+                    src_cid: ConnectionId::new(&[]),
+                    dst_cid: ConnectionId::new(&[]),
+                    version: 0xff00_001d,
+                }
+                .to_string(),
+                "the packet's QUIC version 0xff00001d is not one this endpoint speaks",
+            ),
+            (
+                Undecoded::InvalidHeader("the fixed bit is unset").to_string(),
+                "the packet's header breaks RFC 9000 section 17: the fixed bit is unset",
+            ),
+            (
+                Undecoded::Short {
+                    at: 3,
+                    what: "version",
+                }
+                .to_string(),
+                "the datagram ends 3 bytes into a packet, inside its version",
+            ),
+            (
+                transport_parameters::Error::Short {
+                    at: 3,
+                    what: "a parameter's length",
+                }
+                .to_string(),
+                "the transport parameters end at byte 3, inside a parameter's length",
+            ),
+            (
+                transport_parameters::Error::ShortValue { at: 2 }.to_string(),
+                "a transport parameter's value ends at byte 2, as its length says, inside the integer it holds",
+            ),
+            (
+                VarIntBoundsExceeded.to_string(),
+                "the value is 2^62 or more, beyond what a QUIC variable-length integer holds",
+            ),
+        ];
+        for (said, expected) in texts {
+            assert_eq!(said, expected);
+        }
     }
 }

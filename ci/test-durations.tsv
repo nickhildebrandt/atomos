@@ -201,10 +201,6 @@ crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_hours(10 * 24)	t
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(1)	a millisecond of the test's own clock between a congestion event, a loss and an acknowledgement
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(100)	the round-trip time the controller's estimator starts with
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_secs(1)	a second of the test's own clock, when the copy's congestion event comes
-crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(10)	the maximum acknowledgement delay the first frame sets, which an older frame leaves
-crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(100)	the state's maximum acknowledgement delay and the peer's minimum, which the asked delay rises to
-crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(25)	the maximum acknowledgement delay the state starts with
-crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(5)	a round trip below the peer's minimum acknowledgement delay
 crates/atomos-quic/src/connection/mtud/tests.rs	Duration::from_secs(60)	the interval after a black hole at which MTU discovery starts again, as the test expects it
 crates/atomos-quic/src/connection/mtud/tests.rs	Duration::from_secs(600)	ten minutes of the test's own clock, past the interval after which the search probes again
 crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(15)	fifteen microseconds of the test's own clock between two sends, below the pacer's granularity
@@ -225,11 +221,6 @@ crates/atomos-quic/src/connection/tests.rs	Duration::from_millis(10)	the simulat
 crates/atomos-quic/src/connection/tests.rs	Duration::from_millis(50)	the simulated path's one-way delay
 crates/atomos-quic/src/connection/tests.rs	Duration::from_secs(1)	a connection ID's lifetime, and a second of the test's own clock
 crates/atomos-quic/src/connection/tests.rs	Duration::from_secs(10)	a connection ID's lifetime, the timeout the state is held to
-crates/atomos-quic/src/endpoint/tests.rs	Duration::from_millis(10)	the simulated path's one-way delay, and a step of the test's own clock
-crates/atomos-quic/src/endpoint/tests.rs	Duration::from_millis(20)	a step of the test's own clock at which the server takes in what arrived
-crates/atomos-quic/src/endpoint/tests.rs	Duration::from_millis(200)	the requested acknowledgement delay, longer than the path's round trip
-crates/atomos-quic/src/endpoint/tests.rs	Duration::from_millis(30)	the requested acknowledgement delay the pair is made with
-crates/atomos-quic/src/endpoint/tests.rs	Duration::from_millis(5)	a step of the test's own clock between pings and the server's taking in
 crates/atomos-quic/src/endpoint/tests.rs	Duration::from_secs(600)	ten minutes of the test's own clock, past the interval after which MTU discovery probes again
 crates/atomos-quic/src/prefilter/tests.rs	Duration::from_millis(100)	the interval of ten a second, a rate's refill
 crates/atomos-quic/src/prefilter/tests.rs	Duration::from_millis(500)	half a second of the test's own clock, within the sweep's interval
@@ -237,6 +228,7 @@ crates/atomos-quic/src/prefilter/tests.rs	Duration::from_nanos(1)	a nanosecond: 
 crates/atomos-quic/src/prefilter/tests.rs	Duration::from_nanos(333_333_334)	the interval of three a second, rounded up
 crates/atomos-quic/src/prefilter/tests.rs	Duration::from_secs(1)	a second of the test's own clock, when the budget is refilled
 crates/atomos-quic/src/tests.rs	Duration::from_millis(1)	a millisecond of the test's own clock past a token's lifetime
+crates/atomos-quic/src/tests.rs	Duration::from_millis(10)	the simulated path's one-way delay, over which a reordered first flight costs or does not cost round trips
 crates/atomos-quic/src/tests.rs	Duration::from_millis(200)	the simulated path's one-way delay
 crates/atomos-quic/src/tests.rs	Duration::from_nanos(1)	a nanosecond before the shortest interval between two stateless resets
 crates/atomos-quic/src/tests.rs	Duration::from_secs(1)	a Retry token's lifetime, and a second of the test's own clock

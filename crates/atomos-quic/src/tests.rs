@@ -35,9 +35,9 @@ pub(crate) mod pair {
     use bytes::{Bytes, BytesMut};
 
     use crate::{
-        ClientConfig, Connection, ConnectionHandle, DatagramEvent, Datagrams, Duration,
-        EcnCodepoint, Endpoint, EndpointConfig, Event, Incoming, Instant, Lost, RecvStream,
-        SendStream, ServerConfig, StreamId, Streams, Transmit, TransportConfig,
+        ClientConfig, Connection, ConnectionHandle, DatagramEvent, Duration, EcnCodepoint,
+        Endpoint, EndpointConfig, Event, Incoming, Instant, Lost, RecvStream, SendStream,
+        ServerConfig, StreamId, Streams, Transmit, TransportConfig,
         crypto::Cryptography,
         shared::{ConnectionEvent, EndpointEvent},
     };
@@ -353,11 +353,6 @@ pub(crate) mod pair {
             self.client_connection(handle).recv_stream(stream)
         }
 
-        /// The datagrams of the client's connection `handle`.
-        pub(crate) fn client_datagrams(&mut self, handle: ConnectionHandle) -> Datagrams<'_> {
-            self.client_connection(handle).datagrams()
-        }
-
         /// The server's connection `handle`.
         pub(crate) fn server_connection(&mut self, handle: ConnectionHandle) -> &mut Connection {
             self.server
@@ -387,11 +382,6 @@ pub(crate) mod pair {
             stream: StreamId,
         ) -> RecvStream<'_> {
             self.server_connection(handle).recv_stream(stream)
-        }
-
-        /// The datagrams of the server's connection `handle`.
-        pub(crate) fn server_datagrams(&mut self, handle: ConnectionHandle) -> Datagrams<'_> {
-            self.server_connection(handle).datagrams()
         }
     }
 
@@ -731,7 +721,7 @@ mod handshake {
         sync::Arc,
     };
 
-    use bytes::BytesMut;
+    use bytes::{Bytes, BytesMut};
 
     use super::pair::{
         CONTACT_KEY, IncomingConnectionBehaviour, OTHER_CONTACT_KEY, Pair,
@@ -741,8 +731,123 @@ mod handshake {
     use crate::{
         ClientConfig, Connection, DatagramEvent, Dir, Duration, Endpoint, EndpointConfig, Event,
         FixedLengthConnectionIdParser, Instant, Lost, MIN_INITIAL_SIZE, ProtectedHeader,
-        TransportErrorCode, VarInt, cid_generator, crypto::Cryptography, packet::Header,
+        TransportConfig, TransportErrorCode, VarInt, cid_generator, crypto::Cryptography,
+        packet::Header,
     };
+
+    /// Verifies: REQ-QUIC-5. Technique: state-transition. Oracle: specification.
+    ///
+    /// After quinn's `close_in_first_initial_drains_server_connection`
+    /// (quinn 6e62fda9, after 0.11.19): a client that closes before it sends
+    /// anything else sends an Initial that carries only `CONNECTION_CLOSE`;
+    /// the server drains the connection it accepts for it on its close
+    /// timer, as it does a close received later (RFC 9000 section 10.2.2),
+    /// where no idle timeout would. Adapted: the client's transport sets no
+    /// idle timeout either, so that the server's alone is off.
+    #[test]
+    fn a_close_in_a_client_s_first_initial_drains_the_server_s_connection() {
+        let mut transport = TransportConfig::default();
+        transport.max_idle_timeout(None);
+        let transport = Arc::new(transport);
+        let mut server = server_config();
+        server.transport_config(Arc::clone(&transport));
+        let mut pair = Pair::new(Arc::new(endpoint_config()), server);
+        let mut client = client_config();
+        client.transport_config(transport);
+        let client_handle = pair.begin_connect(client);
+        let now = pair.time;
+        pair.client_connection(client_handle)
+            .close(now, VarInt(42), Bytes::new());
+        pair.drive_client();
+        pair.drive_server();
+        assert_eq!(
+            pair.server.known_connections(),
+            1,
+            "the Initial is accepted"
+        );
+
+        while pair.server.known_connections() > 0 {
+            pair.time = pair
+                .server
+                .next_wakeup()
+                .expect("the server's close timer runs");
+            pair.drive_server();
+        }
+    }
+
+    /// Runs a handshake over a path of 10 ms each way, the server's first
+    /// flight reaching the client in reverse order when `reversed`; answers
+    /// how long the client took to connect and how many datagrams it
+    /// received by then.
+    fn connect_with_first_flight(reversed: bool) -> (Duration, u64) {
+        let mut pair = Pair {
+            latency: Duration::from_millis(10),
+            ..Pair::default()
+        };
+        let start = pair.time;
+        let client_handle = pair.begin_connect(client_config());
+        pair.drive_client();
+        pair.time = pair
+            .server
+            .inbound
+            .front()
+            .map(|(arrival, _, _)| *arrival)
+            .expect("the client's Initial is on its way");
+        let (now, client_address) = (pair.time, pair.client.address);
+        pair.server.drive(now, client_address);
+        let mut flight: Vec<_> = pair.server.outbound.drain(..).collect();
+        assert_eq!(
+            flight.len(),
+            2,
+            "the server's Initial and Handshake packets need two datagrams"
+        );
+        if reversed {
+            flight.reverse();
+        }
+        let arrival = now + pair.latency;
+        for (transmit, datagram) in flight {
+            pair.client.inbound.push_back((
+                arrival,
+                transmit.ecn,
+                BytesMut::from(datagram.as_ref()),
+            ));
+        }
+        while pair.client_connection(client_handle).is_handshaking() {
+            assert!(pair.step(), "the pair runs until the client connects");
+        }
+        let server_handle = pair.server.assert_accept();
+        assert_eq!(
+            pair.server_connection(server_handle)
+                .stats()
+                .path
+                .lost_packets,
+            0,
+            "the server lost none of its packets"
+        );
+        let received = pair
+            .client_connection(client_handle)
+            .stats()
+            .udp_rx
+            .datagrams;
+        (pair.time - start, received)
+    }
+
+    /// Verifies: REQ-QUIC-1. Technique: fault-injection. Oracle: differential.
+    ///
+    /// After quinn's `handshake_packet_before_initial` (quinn 3d5ea8ee,
+    /// after 0.11.19): the server's first flight spans two datagrams, the
+    /// key share being post-quantum, the second carrying the first
+    /// Handshake packet. Delivered first, that packet arrives before the
+    /// client has the keys to open it; the client keeps it until the
+    /// Initial that brings them, so the handshake takes no longer than in
+    /// order, receives nothing again, and the server loses nothing. Adapted:
+    /// the oracle is the same handshake with the flight in order.
+    #[test]
+    fn a_handshake_packet_ahead_of_its_keys_waits_for_them() {
+        let in_order = connect_with_first_flight(false);
+        let reversed = connect_with_first_flight(true);
+        assert_eq!(reversed, in_order);
+    }
 
     /// The address of the peer a test's lone endpoint talks to.
     fn peer_address() -> SocketAddr {
@@ -1946,27 +2051,33 @@ mod retry {
     }
 }
 
-/// Paths and connection IDs end to end: a client that moves, a server that
-/// asks it to, and the IDs each end issues, replaced as they age and
-/// retired when the peer says so.
+/// Paths and connection IDs end to end: a client that moves, and the IDs
+/// each end issues, replaced as they age and retired when the peer says so.
 mod migration {
     use std::{
         net::{Ipv4Addr, SocketAddr},
         sync::Arc,
     };
 
-    use super::pair::{Pair, earliest, endpoint_config, next_client_port, server_config};
-    use crate::{Duration, Endpoint, LOC_CID_COUNT, cid_queue::CidQueue};
+    use bytes::BytesMut;
+
+    use super::pair::{
+        DEFAULT_MTU, Pair, earliest, endpoint_config, next_client_port, server_config,
+    };
+    use crate::{
+        Dir, Duration, Endpoint, INITIAL_MTU, Instant, LOC_CID_COUNT, cid_queue::CidQueue,
+    };
 
     /// Verifies: REQ-QUIC-13, REQ-QUIC-14. Technique: scenario. Oracle: specification.
     ///
     /// A client that moves to another address is followed by the server, which
     /// counts what it received there toward the new path's amplification limit;
-    /// the client answers the server's `PATH_CHALLENGE` with an `IMMEDIATE_ACK`
-    /// rather than a second ping.
+    /// the client answers the server's `PATH_CHALLENGE` on its path with a
+    /// second ping (RFC 9000 section 9.2.1). After quinn's `migration`.
+    /// Adapted: the answer carries a `PING` where upstream's carried an
+    /// `IMMEDIATE_ACK`, the ACK frequency draft being gone.
     #[test]
-    fn a_server_follows_a_migrating_client_and_the_client_answers_the_challenge_with_an_immediate_ack()
-     {
+    fn a_server_follows_a_migrating_client_and_the_client_answers_the_challenge_with_a_ping() {
         let mut pair = Pair::default();
         let (client_handle, server_handle) = pair.connect();
         pair.drive();
@@ -1986,11 +2097,137 @@ mod migration {
             pair.client.address
         );
         let after = pair.client_connection(client_handle).stats();
-        assert_eq!(after.frame_tx.ping - before.frame_tx.ping, 1);
+        assert_eq!(after.frame_tx.ping - before.frame_tx.ping, 2);
+    }
+
+    /// Verifies: REQ-QUIC-13, REQ-QUIC-15. Technique: fault-injection. Oracle: specification.
+    ///
+    /// After quinn's `migration_mtu_probes_respect_anti_amplification_limit`
+    /// (quinn aea1e538, after 0.11.19): a client that shows up at a new
+    /// address, every `PATH_CHALLENGE` the server sends there lost, gets no
+    /// more than three times the bytes it sent there (RFC 9000 section 8)
+    /// and no MTU probe until the path is validated; once a challenge gets
+    /// through, discovery runs on the new path up to the network's MTU.
+    /// Adapted: the server's MTU is its `current_mtu`.
+    #[test]
+    fn a_server_sends_no_mtu_probe_to_an_address_it_has_not_validated() {
+        let mut pair = Pair::default();
+        let (client_handle, server_handle) = pair.connect();
+        pair.drive();
         assert_eq!(
-            after.frame_tx.immediate_ack - before.frame_tx.immediate_ack,
-            1
+            usize::from(pair.server_connection(server_handle).current_mtu()),
+            DEFAULT_MTU
         );
+        let before = pair.server_connection(server_handle).stats();
+        let path_responses = |pair: &mut Pair| {
+            pair.client_connection(client_handle)
+                .stats()
+                .frame_tx
+                .path_response
+        };
+        let path_responses_before = path_responses(&mut pair);
+
+        pair.client.address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), next_client_port());
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        pair.client_send(client_handle, stream)
+            .write(&[0xab; 700])
+            .expect("the stream takes the write");
+
+        // Until the path is validated every packet the server sends there
+        // carries a PATH_CHALLENGE and is padded to the initial MTU; only MTU
+        // probes are larger. Those are lost, the probes delivered.
+        let lose = |datagram: &[u8]| datagram.len() <= usize::from(INITIAL_MTU);
+        assert!(step_losing_server_datagrams(&mut pair, lose));
+        assert_eq!(
+            pair.server_connection(server_handle).remote_address(),
+            pair.client.address
+        );
+        assert_eq!(
+            pair.server_connection(server_handle).current_mtu(),
+            INITIAL_MTU
+        );
+
+        // The path stays unvalidated until the server's path validation
+        // ends, every challenge lost.
+        while pair.server_connection(server_handle).remote_address() == pair.client.address {
+            let now = pair.server_connection(server_handle).stats();
+            let sent = now.udp_tx.bytes - before.udp_tx.bytes;
+            let received = now.udp_rx.bytes - before.udp_rx.bytes;
+            // A datagram of the full initial MTU starts while any budget is
+            // left, and the one challenge to the old address counts here
+            // too: two such datagrams beyond three times what came.
+            assert!(
+                sent < 3 * received + 2 * u64::from(INITIAL_MTU),
+                "{sent} bytes sent to an address {received} came from"
+            );
+            assert_eq!(
+                now.path.sent_plpmtud_probes, before.path.sent_plpmtud_probes,
+                "an MTU probe to an address not validated"
+            );
+            assert_eq!(
+                pair.server_connection(server_handle).current_mtu(),
+                INITIAL_MTU
+            );
+            if !step_losing_server_datagrams(&mut pair, lose) {
+                break;
+            }
+        }
+        assert_eq!(path_responses(&mut pair), path_responses_before);
+
+        // More data from the client lifts the limit, a challenge gets
+        // through, and discovery runs on the validated path.
+        pair.client_send(client_handle, stream)
+            .write(&[0xab; 700])
+            .expect("the stream takes the write");
+        pair.drive();
+        assert_eq!(
+            pair.server_connection(server_handle).remote_address(),
+            pair.client.address
+        );
+        assert!(path_responses(&mut pair) > path_responses_before);
+        assert!(
+            pair.server_connection(server_handle)
+                .stats()
+                .path
+                .sent_plpmtud_probes
+                > before.path.sent_plpmtud_probes
+        );
+        assert_eq!(
+            usize::from(pair.server_connection(server_handle).current_mtu()),
+            DEFAULT_MTU
+        );
+    }
+
+    /// One step of `pair`, as [`Pair::step`], but the server's datagrams to
+    /// the client's address for which `lose` holds, and all to any other
+    /// address, are lost; answers whether either end has anything due.
+    fn step_losing_server_datagrams(pair: &mut Pair, lose: impl Fn(&[u8]) -> bool) -> bool {
+        pair.drive_client();
+        let (now, client_address) = (pair.time, pair.client.address);
+        pair.server.drive(now, client_address);
+        for (transmit, datagram) in pair.server.outbound.drain(..) {
+            if transmit.destination != client_address
+                || lose(&datagram)
+                || datagram.len() > pair.mtu
+            {
+                continue;
+            }
+            pair.client.inbound.push_back((
+                now + pair.latency,
+                transmit.ecn,
+                BytesMut::from(datagram.as_ref()),
+            ));
+        }
+        match earliest(pair.client.next_wakeup(), pair.server.next_wakeup()) {
+            Some(time) => {
+                pair.time = pair.time.max(time);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Verifies: REQ-QUIC-7. Technique: scenario. Oracle: specification.
@@ -1998,10 +2235,13 @@ mod migration {
     /// With a lifetime of 2 s on its connection IDs, a server replaces all it
     /// has active each lifetime: once each rotation is done, the sequence
     /// numbers of its active IDs have moved on by their count, the client's
-    /// limit of five. Adapted: the lifetime is the endpoint's configuration,
-    /// upstream's its generator's; and the IDs are looked at once each
-    /// rotation is done, where upstream looked at the moment of the timer and
-    /// counted the one ID issued beyond the window then too.
+    /// limit of five, a lifetime after the rotation before. Adapted: the
+    /// lifetime is the endpoint's configuration, upstream's its generator's;
+    /// and the IDs are looked at once each rotation is done, where upstream
+    /// looked at the moment of the timer and counted the one ID issued beyond
+    /// the window then too; a rotation is waited for by its IDs, where
+    /// upstream counted lifetimes from the end of the handshake, which a
+    /// delayed acknowledgement moves.
     #[test]
     fn a_server_replaces_its_connection_ids_each_time_their_lifetime_ends() {
         const CID_TIMEOUT: Duration = Duration::from_secs(2);
@@ -2025,11 +2265,11 @@ mod migration {
             pair.server_connection(server_handle).active_local_cid_seq(),
             bounds
         );
-        let mut stop = pair.time;
+        let mut previous: Option<Instant> = None;
         for _ in 0..5 {
-            stop += CID_TIMEOUT;
-            // Until the timer that pushes new IDs is due, then all it sets off.
-            while pair.time < stop {
+            // Until the timer that pushes new IDs sets a rotation off, then
+            // all it sets off.
+            while pair.server_connection(server_handle).active_local_cid_seq() == bounds {
                 if !pair.step()
                     && let Some(time) =
                         earliest(pair.client.next_wakeup(), pair.server.next_wakeup())
@@ -2037,6 +2277,10 @@ mod migration {
                     pair.time = time;
                 }
             }
+            if let Some(previous) = previous {
+                assert_eq!(pair.time - previous, CID_TIMEOUT);
+            }
+            previous = Some(pair.time);
             pair.drive();
             bounds = (bounds.0 + active, bounds.1 + active);
             assert_eq!(
@@ -2079,18 +2323,6 @@ mod migration {
             pair.client_connection(client_handle).active_rem_cid_seq(),
             next_retire_prior_to
         );
-    }
-
-    /// Verifies: REQ-QUIC-14. Technique: scenario. Oracle: specification.
-    ///
-    /// A connection completes while the server offers a preferred address,
-    /// whether or not the client moves to it.
-    #[test]
-    fn a_connection_completes_when_the_server_advertises_a_preferred_address() {
-        let mut config = server_config();
-        config.preferred_address_v6(Some("[::1]:65535".parse().expect("an address")));
-        let mut pair = Pair::new(Arc::new(endpoint_config()), config);
-        pair.connect();
     }
 }
 
@@ -2267,10 +2499,8 @@ mod key_update {
 mod recovery {
     use std::{mem, sync::Arc};
 
-    use bytes::Bytes;
-
-    use super::pair::{Pair, client_config};
-    use crate::{ConnectionHandle, Dir, TransportConfig, cid_generator};
+    use super::pair::{Pair, client_config, stream_chunks};
+    use crate::{ConnectionHandle, Dir, StreamId, TransportConfig};
 
     /// The congestion window a test fills its sender below.
     const TARGET: u64 = 2048;
@@ -2327,50 +2557,49 @@ mod recovery {
             .expect("the stream takes the write");
     }
 
-    /// Loses the client's ping, lets its probe timer fire, then queues five
-    /// datagrams of 1,000 bytes for the probe to carry and drives the pair
-    /// until all is delivered.
-    fn datagrams_after_a_lost_ping(pair: &mut Pair, client_handle: ConnectionHandle) {
-        /// Below the initial MTU with a packet's overhead.
-        const DATAGRAM_LENGTH: usize = 1000;
-        /// Enough to make a batch.
-        const DATAGRAMS: u64 = 5;
+    /// Below the initial MTU with a packet's overhead: what each write of
+    /// [`stream_data_after_a_lost_ping`] holds.
+    const WRITE_LENGTH: usize = 1000;
+    /// Enough writes to make a batch.
+    const WRITES: usize = 5;
+
+    /// Loses the client's ping, lets its probe timer fire, then writes five
+    /// times 1,000 bytes to a stream for the probe to carry and drives the
+    /// pair until all is delivered; answers the stream.
+    fn stream_data_after_a_lost_ping(pair: &mut Pair, client_handle: ConnectionHandle) -> StreamId {
         pair.client_connection(client_handle).ping();
         pair.drive_client();
         assert!(!pair.server.inbound.is_empty());
         pair.server.inbound.clear();
         // One step moves the clock to the probe timeout.
         pair.step();
-        for _ in 0..DATAGRAMS {
-            pair.client_datagrams(client_handle)
-                .send(vec![0; DATAGRAM_LENGTH].into(), false)
-                .expect("the datagram is queued");
+        let stream = pair
+            .client_streams(client_handle)
+            .open(Dir::Uni)
+            .expect("a stream opens");
+        for _ in 0..WRITES {
+            pair.client_send(client_handle, stream)
+                .write(&[0; WRITE_LENGTH])
+                .expect("the stream takes the write");
         }
         pair.drive();
+        stream
     }
 
     /// Verifies: REQ-QUIC-2, REQ-QUIC-6. Technique: fault-injection. Oracle: specification.
     ///
-    /// A tail loss probe can carry a batch of datagrams smaller than the
-    /// initial MTU, and every one arrives.
+    /// Stream data written once a tail loss probe is due goes out with the
+    /// probes and after them, and every byte arrives. After quinn's
+    /// `tail_loss_respect_max_datagrams`. Adapted: the data is a stream's
+    /// where upstream's was datagrams, `DATAGRAM` frames being gone.
     #[test]
-    fn a_tail_loss_probe_carries_queued_datagrams_smaller_than_the_initial_mtu() {
+    fn stream_data_written_when_a_tail_loss_probe_is_due_all_arrives() {
         let mut pair = Pair::default();
         let (client_handle, server_handle) = pair.connect();
+        let stream = stream_data_after_a_lost_ping(&mut pair, client_handle);
         assert_eq!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .datagram,
-            0
-        );
-        datagrams_after_a_lost_ping(&mut pair, client_handle);
-        assert_eq!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .datagram,
-            5
+            stream_chunks(&mut pair.server_receive(server_handle, stream)),
+            vec![0; WRITES * WRITE_LENGTH]
         );
     }
 
@@ -2386,17 +2615,20 @@ mod recovery {
         config.transport_config(Arc::new(transport));
         let mut pair = Pair::default();
         let (client_handle, _) = pair.connect_with(config);
-        datagrams_after_a_lost_ping(&mut pair, client_handle);
+        stream_data_after_a_lost_ping(&mut pair, client_handle);
         let sent = pair.client_connection(client_handle).stats().udp_tx;
         assert_eq!(sent.ios, sent.datagrams);
     }
 
     /// Verifies: REQ-QUIC-6. Technique: fault-injection. Oracle: specification.
     ///
-    /// After a ping is lost, each of the two loss probes that follow asks for
-    /// an immediate acknowledgement.
+    /// After a ping is lost, each of the two loss probes that follow, with
+    /// nothing else to send, is a ping (RFC 9002 section 6.2.4). After
+    /// quinn's `loss_probe_requests_immediate_ack`. Adapted: the probes
+    /// carry a `PING` where upstream's carried an `IMMEDIATE_ACK`, the ACK
+    /// frequency draft being gone.
     #[test]
-    fn loss_probes_request_an_immediate_acknowledgement() {
+    fn loss_probes_after_a_lost_ping_are_pings() {
         let mut pair = Pair::default();
         let (client_handle, _) = pair.connect();
         pair.drive();
@@ -2409,10 +2641,7 @@ mod recovery {
         pair.drive();
 
         let after = pair.client_connection(client_handle).stats();
-        assert_eq!(
-            after.frame_tx.immediate_ack - before.frame_tx.immediate_ack,
-            2
-        );
+        assert_eq!(after.frame_tx.ping - before.frame_tx.ping, 3);
     }
 
     /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
@@ -2442,71 +2671,6 @@ mod recovery {
             2
         );
     }
-
-    /// Verifies: REQ-QUIC-1, REQ-QUIC-6. Technique: scenario. Oracle: specification.
-    ///
-    /// Ten datagrams of 1,024 bytes leave in one segmentation offload batch,
-    /// each with exactly a short header's and a `DATAGRAM` frame's overhead.
-    /// Adapted: the destination ID is 16 bytes, upstream's 8.
-    #[test]
-    fn ten_large_datagrams_leave_in_one_segmentation_offload_batch_with_exact_overhead() {
-        const DATAGRAM_LENGTH: usize = 1024;
-        const DATAGRAMS: usize = 10;
-        // Flags, the destination ID, a one-byte packet number, the tag, then
-        // the frame's type and its two-byte length.
-        const OVERHEAD: usize = 1 + cid_generator::LENGTH + 1 + 16 + 1 + 2;
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect();
-        // An ack-eliciting packet from the server, which the client
-        // acknowledges now, so that no acknowledgement rides along below.
-        pair.server_datagrams(server_handle)
-            .send(Bytes::new(), false)
-            .expect("the datagram is queued");
-        pair.drive();
-
-        let before = pair.client_connection(client_handle).stats().udp_tx;
-        for _ in 0..DATAGRAMS {
-            pair.client_datagrams(client_handle)
-                .send(Bytes::from_static(&[0; DATAGRAM_LENGTH]), false)
-                .expect("the datagram is queued");
-        }
-        pair.drive();
-        let after = pair.client_connection(client_handle).stats().udp_tx;
-        assert_eq!(after.ios - before.ios, 1);
-        assert_eq!(
-            after.bytes - before.bytes,
-            u64::try_from((OVERHEAD + DATAGRAM_LENGTH) * DATAGRAMS).expect("a small count")
-        );
-    }
-
-    /// Verifies: REQ-QUIC-2, REQ-QUIC-6. Technique: boundary. Oracle: specification.
-    ///
-    /// A segmentation offload batch ends before a datagram that would need too
-    /// much padding to match the batch's size, and every datagram arrives.
-    #[test]
-    fn a_segmentation_offload_batch_ends_before_a_datagram_that_would_need_excessive_padding() {
-        const SIZES: [usize; 3] = [1024, 768, 768];
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect();
-        let before = pair.client_connection(client_handle).stats().udp_tx.ios;
-        for length in SIZES {
-            pair.client_datagrams(client_handle)
-                .send(vec![0; length].into(), false)
-                .expect("the datagram is queued");
-        }
-        pair.drive();
-        assert_eq!(
-            pair.client_connection(client_handle).stats().udp_tx.ios - before,
-            2
-        );
-        for length in SIZES {
-            let received = pair
-                .server_datagrams(server_handle)
-                .recv()
-                .expect("the datagram arrived");
-            assert_eq!(received.len(), length);
-        }
-    }
 }
 
 /// What the crate root's small modules hold, apart from the end-to-end
@@ -2523,15 +2687,23 @@ mod errors_values_and_events {
         coding::{Codec, UnexpectedEnd, WriteCoded},
     };
 
-    /// What RFC 9000 section 20.1 says `PROTOCOL_VIOLATION` means.
-    const PROTOCOL_VIOLATION: &str = "detected an error with protocol compliance that was not \
-                                      covered by more specific error codes";
+    /// `PROTOCOL_VIOLATION` by its name, its value and what RFC 9000
+    /// section 20.1 says it means.
+    const PROTOCOL_VIOLATION: &str =
+        "PROTOCOL_VIOLATION (0x0a, the protocol was broken in a way no narrower code names)";
 
-    /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+    /// How a code neither RFC 9000 nor RFC 9001 defines reads.
+    fn undefined(value: u64) -> String {
+        format!(
+            "code {value:#x} (one RFC 9000 does not define, an extension's or a later version's)"
+        )
+    }
+
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
     ///
-    /// A transport error reads as what its code means (RFC 9000 section
-    /// 20.1), then the type of the frame that broke the protocol where one
-    /// did, then the reason where there is one.
+    /// A transport error reads as its code by name and meaning (RFC 9000
+    /// section 20.1), then the type of the frame that broke the protocol
+    /// where one did, then the reason where there is one.
     #[test]
     fn a_transport_error_reads_as_its_code_its_frame_and_its_reason() {
         assert_eq!(
@@ -2547,45 +2719,56 @@ mod errors_values_and_events {
         framed.frame = Some(FrameType::PING);
         assert_eq!(
             framed.to_string(),
-            format!("{PROTOCOL_VIOLATION} in PING: a frame of no packet")
+            format!("{PROTOCOL_VIOLATION} in a PING frame: a frame of no packet")
         );
     }
 
-    /// Verifies: REQ-QUIC-1, REQ-QUIC-8. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-8, REQ-QUIC-16. Technique: boundary. Oracle: specification.
     ///
-    /// A code read off the wire shows as the name and reads as the meaning
-    /// RFC 9000 section 20.1 gives it, where it is one of its codes; from
-    /// 0x0100 to 0x01ff as the TLS alert of a failed handshake, the alert its
-    /// low byte (RFC 9001 section 4.8); and otherwise as unknown.
+    /// A code read off the wire shows as the name and reads as the name,
+    /// the value and the meaning RFC 9000 section 20.1 gives it, where it
+    /// is one of its codes; from 0x0100 to 0x01ff as `CRYPTO_ERROR` and the
+    /// TLS alert of a failed handshake, its low byte (RFC 9001 section
+    /// 4.8), by the alert's name and meaning where RFC 8446 section 6
+    /// defines it and by its number otherwise; and any other by its value,
+    /// as a code no RFC defines.
     #[test]
-    fn a_code_reads_as_its_name_its_tls_alert_or_unknown() {
+    fn a_code_reads_as_its_name_its_tls_alert_or_its_value() {
         let read = |value: u64| {
             let mut buffer = Vec::new();
             buffer.write_var(value);
             TransportErrorCode::decode(&mut buffer.as_slice()).expect("a code written reads")
         };
-        let failed = "the cryptographic handshake failed: error";
         for (value, shown, said) in [
-            (
-                0x0a,
-                "PROTOCOL_VIOLATION".to_owned(),
-                PROTOCOL_VIOLATION.to_owned(),
-            ),
+            (0x0a, "PROTOCOL_VIOLATION", PROTOCOL_VIOLATION.to_owned()),
             (
                 0x10,
-                "NO_VIABLE_PATH".to_owned(),
-                "no viable network path exists".to_owned(),
+                "NO_VIABLE_PATH",
+                "NO_VIABLE_PATH (0x10, no network path carries the connection)".to_owned(),
             ),
-            (0x11, "Code(11)".to_owned(), "unknown error".to_owned()),
-            (0xff, "Code(ff)".to_owned(), "unknown error".to_owned()),
-            (0x100, "Code::crypto(00)".to_owned(), format!("{failed} 0")),
-            (0x128, "Code::crypto(28)".to_owned(), format!("{failed} 40")),
+            (0x11, "Code(0x11)", undefined(0x11)),
+            (0xff, "Code(0xff)", undefined(0xff)),
+            (
+                0x100,
+                "CRYPTO_ERROR(close_notify)",
+                "CRYPTO_ERROR (0x100, the TLS handshake failed with alert close_notify: the sender closes the connection)".to_owned(),
+            ),
+            (
+                0x128,
+                "CRYPTO_ERROR(handshake_failure)",
+                "CRYPTO_ERROR (0x128, the TLS handshake failed with alert handshake_failure: the two ends share no set of security parameters)".to_owned(),
+            ),
+            (
+                0x101,
+                "CRYPTO_ERROR(1)",
+                "CRYPTO_ERROR (0x101, the TLS handshake failed with alert 1, which RFC 8446 does not define)".to_owned(),
+            ),
             (
                 0x1ff,
-                "Code::crypto(ff)".to_owned(),
-                format!("{failed} 255"),
+                "CRYPTO_ERROR(255)",
+                "CRYPTO_ERROR (0x1ff, the TLS handshake failed with alert 255, which RFC 8446 does not define)".to_owned(),
             ),
-            (0x200, "Code(200)".to_owned(), "unknown error".to_owned()),
+            (0x200, "Code(0x200)", undefined(0x200)),
         ] {
             let code = read(value);
             assert_eq!(format!("{code:?}"), shown, "{value}");
@@ -2594,10 +2777,11 @@ mod errors_values_and_events {
         assert_eq!(read(0x128), TransportErrorCode::crypto(40));
     }
 
-    /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
     ///
     /// Every code RFC 9000 section 20.1 lists, 0x00 to 0x10, shows as the
-    /// name the RFC gives it and reads as a meaning of its own.
+    /// name the RFC gives it and reads as that name, its value and a
+    /// meaning of its own.
     #[test]
     fn every_code_rfc_9000_lists_shows_its_name_and_reads_as_its_meaning() {
         const NAMES: [&str; 17] = [
@@ -2627,10 +2811,72 @@ mod errors_values_and_events {
                 TransportErrorCode::decode(&mut buffer.as_slice()).expect("a code written reads");
             assert_eq!(format!("{code:?}"), name);
             let meaning = code.to_string();
-            assert_ne!(meaning, "unknown error", "{name}");
+            assert!(
+                meaning.starts_with(&format!("{name} ({value:#04x}, ")),
+                "{meaning}"
+            );
             assert!(!meanings.contains(&meaning), "{name}: {meaning}");
             meanings.push(meaning);
         }
+    }
+
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
+    ///
+    /// Every TLS alert RFC 8446 section 6 defines, carried in
+    /// `CRYPTO_ERROR`, shows as its name and reads as its name and a
+    /// meaning of its own, never as a bare number.
+    #[test]
+    fn every_tls_alert_rfc_8446_defines_reads_as_its_name_and_its_meaning() {
+        const ALERTS: [(u8, &str); 27] = [
+            (0, "close_notify"),
+            (10, "unexpected_message"),
+            (20, "bad_record_mac"),
+            (22, "record_overflow"),
+            (40, "handshake_failure"),
+            (42, "bad_certificate"),
+            (43, "unsupported_certificate"),
+            (44, "certificate_revoked"),
+            (45, "certificate_expired"),
+            (46, "certificate_unknown"),
+            (47, "illegal_parameter"),
+            (48, "unknown_ca"),
+            (49, "access_denied"),
+            (50, "decode_error"),
+            (51, "decrypt_error"),
+            (70, "protocol_version"),
+            (71, "insufficient_security"),
+            (80, "internal_error"),
+            (86, "inappropriate_fallback"),
+            (90, "user_canceled"),
+            (109, "missing_extension"),
+            (110, "unsupported_extension"),
+            (112, "unrecognized_name"),
+            (113, "bad_certificate_status_response"),
+            (115, "unknown_psk_identity"),
+            (116, "certificate_required"),
+            (120, "no_application_protocol"),
+        ];
+        let mut meanings = Vec::new();
+        for alert in 0..=u8::MAX {
+            let code = TransportErrorCode::crypto(alert);
+            let said = code.to_string();
+            if let Some((_, name)) = ALERTS.iter().find(|(value, _)| *value == alert) {
+                assert_eq!(format!("{code:?}"), format!("CRYPTO_ERROR({name})"));
+                let prefix = format!(
+                    "CRYPTO_ERROR ({:#x}, the TLS handshake failed with alert {name}: ",
+                    0x100 | u16::from(alert)
+                );
+                let meaning = said
+                    .strip_prefix(&prefix)
+                    .unwrap_or_else(|| panic!("{said}"));
+                assert!(!meanings.contains(&meaning.to_owned()), "{said}");
+                meanings.push(meaning.to_owned());
+            } else {
+                assert_eq!(format!("{code:?}"), format!("CRYPTO_ERROR({alert})"));
+                assert!(said.ends_with("which RFC 8446 does not define)"), "{said}");
+            }
+        }
+        assert_eq!(meanings.len(), ALERTS.len());
     }
 
     /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
@@ -2655,6 +2901,25 @@ mod errors_values_and_events {
         );
         assert_eq!(Ipv6Addr::decode(&mut &bytes[..15]), Err(UnexpectedEnd));
         assert_eq!(Ipv6Addr::decode(&mut &bytes[..]), Ok(Ipv6Addr::from(bytes)));
+    }
+
+    /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+    ///
+    /// A long header's connection ID, as a Retry token carries one too, is
+    /// read with its length first: 20 bytes read, 21 refused (RFC 9000
+    /// section 17.2), and one whose bytes end before its length does
+    /// refused.
+    #[test]
+    fn a_long_connection_id_of_twenty_bytes_reads_and_one_longer_or_cut_short_does_not() {
+        let id = |length: u8, bytes: usize| {
+            let mut buffer = vec![length];
+            buffer.extend(std::iter::repeat_n(0xaa, bytes));
+            ConnectionId::decode_long(&mut buffer.as_slice())
+        };
+        assert_eq!(id(20, 20), Some(ConnectionId::new(&[0xaa; 20])));
+        assert_eq!(id(21, 21), None);
+        assert_eq!(id(8, 7), None);
+        assert_eq!(id(0, 0), Some(ConnectionId::new(&[])));
     }
 
     /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.

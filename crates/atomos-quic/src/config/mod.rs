@@ -10,11 +10,7 @@
 
 mod transport;
 
-use std::{
-    fmt,
-    net::{SocketAddrV4, SocketAddrV6},
-    sync::Arc,
-};
+use std::{fmt, sync::Arc};
 
 use atomos_cryptography::{mac, random};
 use atomos_secret::{KEY, Key};
@@ -22,7 +18,7 @@ use thiserror::Error;
 
 use crate::{Duration, Instant, VarInt, crypto::Cryptography};
 
-pub use transport::{AckFrequencyConfig, IdleTimeout, MtuDiscoveryConfig, TransportConfig};
+pub use transport::{IdleTimeout, MtuDiscoveryConfig, TransportConfig};
 
 /// A MAC key of atomos's own: 32 bytes of private randomness, by its type.
 fn drawn_mac_key() -> Result<mac::Key, Misconfigured> {
@@ -147,10 +143,6 @@ pub struct ServerConfig {
     pub(crate) retry_token_lifetime: Duration,
     /// Whether a client may move to another address.
     pub(crate) migration: bool,
-    /// The IPv4 address it asks its clients to move to, where it has one.
-    pub(crate) preferred_address_v4: Option<SocketAddrV4>,
-    /// The IPv6 address it asks its clients to move to, where it has one.
-    pub(crate) preferred_address_v6: Option<SocketAddrV6>,
     /// How many connection attempts may wait for the program at once.
     pub(crate) max_incoming: usize,
     /// How many bytes are kept for one attempt while it waits.
@@ -176,8 +168,6 @@ impl ServerConfig {
             epoch: now,
             retry_token_lifetime: Duration::from_secs(15),
             migration: true,
-            preferred_address_v4: None,
-            preferred_address_v6: None,
             max_incoming: 1 << 16,
             incoming_buffer_size: 10 << 20,
             incoming_buffer_size_total: 100 << 20,
@@ -205,30 +195,12 @@ impl ServerConfig {
         self
     }
 
-    /// The IPv4 address it asks its clients to move to once connected (RFC
-    /// 9000 section 9.6).
-    pub fn preferred_address_v4(&mut self, address: Option<SocketAddrV4>) -> &mut Self {
-        self.preferred_address_v4 = address;
-        self
-    }
-
-    /// The IPv6 address it asks its clients to move to once connected.
-    pub fn preferred_address_v6(&mut self, address: Option<SocketAddrV6>) -> &mut Self {
-        self.preferred_address_v6 = address;
-        self
-    }
-
     /// How many connection attempts ([`crate::Incoming`]) may wait for the
     /// program at once; another is refused while as many wait. 65,536 by
     /// default: with datagrams of 1,500 bytes, under 100 MiB.
     pub fn max_incoming(&mut self, max_incoming: usize) -> &mut Self {
         self.max_incoming = max_incoming;
         self
-    }
-
-    /// Whether it asks its clients to move to an address of its own.
-    pub(crate) fn has_preferred_address(&self) -> bool {
-        self.preferred_address_v4.is_some() || self.preferred_address_v6.is_some()
     }
 
     /// How long after its epoch `now` is; nought before it.
@@ -245,8 +217,6 @@ impl fmt::Debug for ServerConfig {
             .field("crypto", &self.crypto)
             .field("retry_token_lifetime", &self.retry_token_lifetime)
             .field("migration", &self.migration)
-            .field("preferred_address_v4", &self.preferred_address_v4)
-            .field("preferred_address_v6", &self.preferred_address_v6)
             .field("max_incoming", &self.max_incoming)
             .field("incoming_buffer_size", &self.incoming_buffer_size)
             .field(
@@ -309,7 +279,9 @@ impl fmt::Debug for ClientConfig {
 #[derive(Debug, Error)]
 pub enum Misconfigured {
     /// A value outside the bounds the protocol or the implementation keeps.
-    #[error("value exceeds supported bounds")]
+    #[error(
+        "the value lies outside the bounds RFC 9000 allows it: a UDP payload of 1,200 to 65,527 bytes"
+    )]
     OutOfBounds,
     /// No randomness for a key.
     #[error(transparent)]
