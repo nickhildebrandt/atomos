@@ -1166,18 +1166,37 @@ fn pin(release: &str) -> String {
 /// knows, with `theirs` picked onto it: the landing's check, and what it
 /// said.
 fn landing(theirs: &[(&str, &str)]) -> Said {
-    landing_over(
-        Some(atomos_ci::snapshot::TOOLCHAIN_FORM),
-        "1.100.0 2026-11-12\n1.100.1 2026-11-27\n",
-        theirs,
+    landing_over(&[], theirs)
+}
+
+/// [`landing`], the base holding `base` beside the records.
+fn landing_over(base: &[(&str, &str)], theirs: &[(&str, &str)]) -> Said {
+    let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
+    let mut records = RECORDS.to_vec();
+    records.extend_from_slice(base);
+    fixture.commit(&records, "the records");
+    let rustup = snapshot(&fixture);
+    let (picked, applied) = fixture.pick(&[("README.md", "the stack\n")], theirs);
+    assert!(applied);
+    fixture.xtask(
+        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
     )
 }
 
-/// [`landing`] over a toolchain snapshot whose form file says `form` with
-/// its stamp (none: no such file) and whose list of releases is `stable`.
-fn landing_over(form: Option<u32>, stable: &str, theirs: &[(&str, &str)]) -> Said {
-    let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
-    fixture.commit(&RECORDS, "the records");
+/// The `RUSTUP_HOME` of `fixture`'s own, whose toolchain snapshot is
+/// current and knows Rust 1.100.1 as the newest release.
+fn snapshot(fixture: &Repository) -> PathBuf {
+    snapshot_said(
+        fixture,
+        Some(atomos_ci::snapshot::TOOLCHAIN_FORM),
+        "1.100.0 2026-11-12\n1.100.1 2026-11-27\n",
+    )
+}
+
+/// [`snapshot`], its form file saying `form` with its stamp (none: no such
+/// file) and its list of releases `stable`.
+fn snapshot_said(fixture: &Repository, form: Option<u32>, stable: &str) -> PathBuf {
     let rustup = fixture.directory.path().join("rustup");
     let snapshot = rustup.join("atomos-toolchain-snapshot");
     std::fs::create_dir_all(&snapshot).expect("made");
@@ -1194,12 +1213,68 @@ fn landing_over(form: Option<u32>, stable: &str, theirs: &[(&str, &str)]) -> Sai
         .expect("its form said");
     }
     std::fs::write(snapshot.join("stable"), stable).expect("written");
+    rustup
+}
+
+/// [`landing`] over a toolchain snapshot whose form file says `form` with
+/// its stamp (none: no such file) and whose list of releases is `stable`.
+fn landing_under(form: Option<u32>, stable: &str, theirs: &[(&str, &str)]) -> Said {
+    let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
+    fixture.commit(&RECORDS, "the records");
+    let rustup = snapshot_said(&fixture, form, stable);
     let (picked, applied) = fixture.pick(&[("README.md", "the stack\n")], theirs);
     assert!(applied);
     fixture.xtask(
         &["fold", "check", "--onto", "HEAD~1", &picked],
         &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
     )
+}
+
+/// Verifies: REQ-CI-6170. Technique: scenario -- on a stack past two
+/// debts' day, a landed block's revert picked onto it, and the revert with
+/// one line more. Oracle: the coordinator's ruling of 2026-12-29 10:50
+/// (decision 0424 point 7, a revert goes first): a pick whose change is the
+/// exact inverse of a landed commit lands whatever the calendar, judged on
+/// the trees, never on the message; one line more, and it is held.
+#[test]
+fn a_landing_lets_an_exact_revert_through_and_holds_one_with_a_line_more() {
+    let revert = |extra: &str| {
+        let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
+        let list = "# kind: exceptions\n# columns:\tpath\twhy\n\
+                    a.rs\tuntil: 2026-01-07\trow: M0.1\twhy\nb.rs\tuntil: 2026-01-07\trow: M0.1\twhy\n";
+        let mut records = RECORDS.to_vec();
+        records.extend_from_slice(&[("ci/a.tsv", list), ("README.md", "the stack\n")]);
+        fixture.commit(&records, "the records");
+        let rustup = snapshot(&fixture);
+        let block = fixture.commit(&[("README.md", "the stack, and a block\n")], "a block");
+        fixture.commit(
+            &[("README.md", &format!("the stack\n{extra}"))],
+            "its revert",
+        );
+        let revert = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        fixture.git(&["reset", "-q", "--hard", &block]);
+        assert!(fixture.git_said(&["cherry-pick", &revert]).status.success());
+        let said = fixture.xtask(
+            &["fold", "check", "--onto", "HEAD~1", &revert],
+            &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
+        );
+        (said, block)
+    };
+    let (said, block) = revert("");
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(&format!(
+            "or undoes a landed commit exactly: the pick undoes {}",
+            &block[..12]
+        )),
+        "{said:?}"
+    );
+    let (said, _) = revert("one line more\n");
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains("the stack holds it") && !said.all().contains("undoes a landed"),
+        "{said:?}"
+    );
 }
 
 /// Verifies: REQ-CI-590. Technique: scenario -- a block that lowers the
@@ -1240,7 +1315,7 @@ fn a_landing_holds_the_toolchain_s_pin() {
 /// install that renews it.
 #[test]
 fn a_landing_over_an_older_program_s_toolchain_snapshot_names_that_program() {
-    let said = landing_over(
+    let said = landing_under(
         None,
         "1.100.0\n1.100.1\n",
         &[("a.txt", "a block that keeps the pin\n")],
@@ -1254,6 +1329,84 @@ fn a_landing_over_an_older_program_s_toolchain_snapshot_names_that_program() {
              cargo xtask schedule run toolchain-snapshot",
             atomos_ci::snapshot::TOOLCHAIN_FORM
         )),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6170. Technique: scenario -- blocks that bring a debt
+/// past its day, of a list and of the quarantine, picked onto a stack
+/// that holds none; and blocks that end one of two, end none, and end one
+/// but bring another, picked onto a stack that holds two. Oracle: decision
+/// 0412 point 6 -- the landing refuses a debt past its day, which no
+/// block's stage judges, and a day past many debts holds no mend of a
+/// part of them; the quarantine's rows count as every list's until its
+/// verdict narrows them (decision 0424 point 5, not yet built).
+#[test]
+fn a_landing_brings_no_debt_past_its_day_and_ends_one_where_the_stack_holds_some() {
+    let list = |rows: &[&str]| {
+        let rows: Vec<String> = rows
+            .iter()
+            .map(|path| format!("{path}\tuntil: 2026-01-07\trow: M0.1\twhy\n"))
+            .collect();
+        format!(
+            "# kind: exceptions\n# columns:\tpath\twhy\n{}",
+            rows.concat()
+        )
+    };
+    let said = landing(&[("ci/a.tsv", &list(&["a.rs"]))]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(
+            "ci/a.tsv:3: a.rs expired on 2026-01-07: end the breach and take the row off -- a \
+             later day is the owner's to grant (granted: Q-<n>); the landing brings it"
+        ),
+        "{said:?}"
+    );
+    let said = landing(&[(
+        "ci/quarantine.tsv",
+        "# kind: exceptions\n# columns:\ttest\twhy\n\
+         a/lib/a/t\tuntil: 2026-01-07\trow: M0.1\tgranted: Q-643\twhy\n",
+    )]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("ci/quarantine.tsv:3: a/lib/a/t expired on 2026-01-07"),
+        "{said:?}"
+    );
+    // A stack past two debts' day: a block that ends one lands.
+    let two = list(&["a.rs", "b.rs"]);
+    let said = landing_over(&[("ci/a.tsv", &two)], &[("ci/a.tsv", &list(&["a.rs"]))]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "the landing brings no debt of the lists of ci/ past its day, and ends one where the \
+             stack holds some"
+        ),
+        "{said:?}"
+    );
+    // One that ends none is refused, each debt the stack holds said.
+    let said = landing_over(&[("ci/a.tsv", &two)], &[("a.txt", "a block beside them\n")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    for subject in ["a.rs", "b.rs"] {
+        assert!(
+            said.all().contains(&format!(
+                "{subject} expired on 2026-01-07: end the breach and take the row off -- a later \
+                 day is the owner's to grant (granted: Q-<n>); the stack holds it, and a landing \
+                 past a debt's day ends at least one of the stack's"
+            )),
+            "{said:?}"
+        );
+    }
+    // One that ends one and brings another is refused for the other.
+    let said = landing_over(
+        &[("ci/a.tsv", &two)],
+        &[("ci/a.tsv", &list(&["a.rs", "c.rs"]))],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("c.rs expired on 2026-01-07: end the breach")
+            && !said.all().contains("the stack holds it"),
         "{said:?}"
     );
 }

@@ -846,6 +846,7 @@ mod tests {
         Step {
             name: name.to_owned(),
             tree,
+            day: None,
         }
     }
 
