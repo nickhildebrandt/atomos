@@ -607,8 +607,10 @@ fn what_the_model_does_not_know_is_said_beside_each_fate() {
     let model = gateway(&[]);
     let packet = tcp(Some("lan"), ("192.168.10.50", "198.51.100.7"), 443);
     let fates = fates_of(root.path(), &packet, &model).expect("explained");
-    let listed = "the set threats holds its ip daddr".to_owned();
-    let unlisted = "the set threats does not hold its ip daddr".to_owned();
+    // The set is filled at run time: taken as unbounded, and said so.
+    let taken = "the set threats, filled at run time and taken as able to hold any value,";
+    let listed = format!("{taken} holds its ip daddr");
+    let unlisted = format!("{taken} does not hold its ip daddr");
     assert!(fates.contains(&Fate {
         verdict: Verdict::Dropped,
         decided_by: Some(rule(

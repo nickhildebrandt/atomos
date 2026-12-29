@@ -435,6 +435,7 @@ fn dimension_word(dimension: Dimension) -> &'static str {
         Dimension::Ipv4Destination => "its destination",
         Dimension::Ipv6Source => "its IPv6 source",
         Dimension::Ipv6Destination => "its IPv6 destination",
+        Dimension::HopLimit => "its IPv6 hop limit",
         Dimension::SourcePort => "its source port",
         Dimension::DestinationPort => "its destination port",
         Dimension::OriginalDestinationPort => "the port its connection began to",
@@ -544,8 +545,12 @@ fn assumed(
                 match known {
                     Some(holds) if holds != *held => return None,
                     Some(_) => {}
+                    // A set the model does not fill is taken as unbounded:
+                    // it may hold any value, so both ways are followed and
+                    // the answer says so.
                     None => words.push(format!(
-                        "the set {set} {} its {}",
+                        "the set {set}, filled at run time and taken as able to hold any \
+                         value, {} its {}",
                         if *held { "holds" } else { "does not hold" },
                         field.word()
                     )),
@@ -595,7 +600,10 @@ pub fn fates(
             .iter()
             .map(|include| (include.path.as_str(), Included::Elements(Vec::new()))),
     );
-    let evaluation = Evaluation::new(&loaded.ruleset, &included, &Boundaries::default())
+    // No set is bounded by what its writer may add: the sets the model
+    // holds are asked of it, and every other is taken as able to hold
+    // anything, the most a packet's way can be.
+    let evaluation = Evaluation::new(&loaded.ruleset, &included, &[], &Boundaries::default())
         .map_err(Unexplained::Unmodelled)?;
     let space = evaluation.space();
     let class = class_of(space, packet, model)?;

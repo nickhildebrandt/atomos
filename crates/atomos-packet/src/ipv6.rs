@@ -61,11 +61,8 @@ impl Header {
         bytes
     }
 
-    /// The packet of this header and `payload`, every field as it is. Its
-    /// carrier is the block ipv6firewall2 (coretech-r32), whose
-    /// `atomos-modules` test `tests/ipv6.rs` writes IPv6's header by hand
-    /// and moves onto this one, whichever of the two lands second; until
-    /// then the leaf's own tests are its users.
+    /// The packet of this header and `payload`, every field as it is, as
+    /// `atomos-modules`' IPv6 oracle writes the packets it forges.
     #[must_use]
     pub fn write(&self, payload: &[u8]) -> Vec<u8> {
         let mut packet = Vec::with_capacity(HEADER + payload.len());
