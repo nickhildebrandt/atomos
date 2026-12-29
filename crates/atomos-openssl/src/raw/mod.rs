@@ -177,6 +177,7 @@ pub mod error;
 pub mod ex_data;
 pub mod hash;
 pub mod kdf;
+pub mod mac;
 pub mod md;
 pub mod memcmp;
 pub mod nid;
@@ -367,6 +368,11 @@ mod tests {
             "EVP_KDF_fetch",
             Offered::Standard,
             "HKDF, TLS13-KDF (QUIC's packet keys, RFC 9001 section 5.1) and Argon2id, by the crate's own names alone",
+        ),
+        (
+            "EVP_MAC_fetch",
+            Offered::Standard,
+            "HMAC over SHA-256, SHA-384 and SHA-512, by the crate's own name alone",
         ),
         (
             "EVP_PKEY_CTX_new_from_name",

@@ -143,12 +143,7 @@ const _: () = assert!(mac::LENGTH >= RESET_TOKEN_SIZE);
 impl ResetToken {
     /// The token of `id` under `key`.
     pub(crate) fn new(key: &mac::Key, id: &ConnectionId) -> Result<Self, mac::Refused> {
-        let signature = key.sign(id)?;
-        let mut token = [0; RESET_TOKEN_SIZE];
-        for (slot, byte) in token.iter_mut().zip(&signature) {
-            *slot = *byte;
-        }
-        Ok(Self(token))
+        Ok(Self(key.sign_truncated(id)?))
     }
 }
 

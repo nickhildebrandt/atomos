@@ -89,7 +89,11 @@ group and cipher (decision 0242), is atomos's own, written over
 `raw::pem`, one PEM block of a label of the caller's over OpenSSL's generic
 `PEM_write_bio` and `PEM_read_bio` (RFC 10073's composite public key, which
 OpenSSL has no type of), is atomos's own too: rust-openssl reaches PEM only
-through each type's own functions.
+through each type's own functions. `raw::mac`, HMAC (RFC 2104) through
+OpenSSL 3's `EVP_MAC`, a context keyed once and duplicated for each
+message, is atomos's own as well: rust-openssl reaches HMAC only through
+an HMAC key and a signer (`PKey::hmac`, `Signer`), which fetch and key
+anew for each message.
 `raw::tpm_credential`, AES-CFB under an IV of noughts for TPM 2.0's
 credential protection (Part 1 section 24), is atomos's own as well,
 written over the crate's `cipher` and `cipher_ctx`.
@@ -417,6 +421,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `foreign-types-shared:src/lib.rs` -> `src/raw/foreign.rs` -- the owner and borrowed-form traits
 - own -> `src/raw/ffi.rs`
 - own -> `src/raw/header_macros.rs`
+- own -> `src/raw/mac.rs` -- HMAC through OpenSSL 3's `EVP_MAC`, a context keyed once and duplicated for each message; rust-openssl reaches HMAC only through an HMAC key and a signer
 - own -> `src/raw/pem.rs` -- one PEM block of a label of the caller's over OpenSSL's generic `PEM_write_bio` and `PEM_read_bio`; rust-openssl reaches PEM only through each type's own functions
 - own -> `src/raw/quic/mod.rs` -- QUIC's TLS handshake through OpenSSL 3.5's interface for third-party QUIC stacks and the header protection's mask; rust-openssl has no such layer
 - own -> `src/raw/quic/tests.rs` -- its tests

@@ -13,6 +13,10 @@ use crate::nid::Nid;
 use crate::raw::foreign::{ForeignTypeRef, Opaque};
 use crate::raw::sys as ffi;
 
+/// The longest digest OpenSSL makes, in bytes (`EVP_MAX_MD_SIZE`): no
+/// digest, and no HMAC, is longer.
+pub const MAX_LENGTH: usize = ffi::EVP_MAX_MD_SIZE as usize;
+
 /// The digest algorithms OpenSSL holds as static objects, each borrowed
 /// for the program's lifetime: no digest object is ever owned here, so the
 /// type has no values.

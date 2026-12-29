@@ -37,9 +37,6 @@ pub enum Unkeyed {
     /// OpenSSL refused.
     #[error("the signing key could not be made or used")]
     Refused(#[source] mac::Refused),
-    /// OpenSSL's MAC was not HMAC-SHA-256's 32 bytes.
-    #[error("the signing key's MAC was {0} bytes, not HMAC-SHA-256's 32")]
-    Length(usize),
 }
 
 /// The key a scope's signatures are made with: HMAC-SHA-256 of
@@ -82,9 +79,7 @@ impl SigningKey {
     ///
     /// [`Unkeyed`], where OpenSSL would not sign.
     pub fn sign(&self, string_to_sign: &[u8]) -> Result<Signature, Unkeyed> {
-        let made = self.key.sign(string_to_sign).map_err(Unkeyed::Refused)?;
-        let length = made.len();
-        let bytes: [u8; SIGNATURE] = made.try_into().ok().ok_or(Unkeyed::Length(length))?;
+        let bytes = self.key.sign(string_to_sign).map_err(Unkeyed::Refused)?;
         Ok(Signature { bytes })
     }
 }

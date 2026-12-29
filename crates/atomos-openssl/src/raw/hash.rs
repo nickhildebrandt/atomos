@@ -23,11 +23,9 @@ use std::ops::Deref;
 use std::{fmt, ptr};
 
 use crate::error::ErrorStack;
+use crate::md::MAX_LENGTH;
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
-
-/// The most bytes a digest of OpenSSL's has (`EVP_MAX_MD_SIZE`).
-const MAXIMUM: usize = ffi::EVP_MAX_MD_SIZE as usize;
 
 /// A digest algorithm: one of OpenSSL's static `EVP_MD` objects, which live
 /// as long as the program and are never changed.
@@ -157,8 +155,8 @@ impl fmt::Debug for MessageDigest {
 pub struct DigestBytes {
     /// Room for the longest digest; the digest is its first `length`
     /// bytes.
-    bytes: [u8; MAXIMUM],
-    /// The digest's length, never above `MAXIMUM`.
+    bytes: [u8; MAX_LENGTH],
+    /// The digest's length, never above `MAX_LENGTH`.
     length: usize,
 }
 
@@ -175,14 +173,14 @@ impl DigestBytes {
         write: impl FnOnce(*mut u8, *mut c_uint) -> Result<c_int, ErrorStack>,
     ) -> Result<DigestBytes, ErrorStack> {
         let mut digest = DigestBytes {
-            bytes: [0; MAXIMUM],
+            bytes: [0; MAX_LENGTH],
             length: 0,
         };
-        let mut length = c_uint::try_from(MAXIMUM).unwrap_or(0);
+        let mut length = c_uint::try_from(MAX_LENGTH).unwrap_or(0);
         write(digest.bytes.as_mut_ptr(), &raw mut length)?;
         // OpenSSL writes no more than the room; were it to say so, the
         // length is held to the room, and the digest to what it holds.
-        digest.length = usize::try_from(length).map_or(MAXIMUM, |length| length.min(MAXIMUM));
+        digest.length = usize::try_from(length).map_or(MAX_LENGTH, |length| length.min(MAX_LENGTH));
         Ok(digest)
     }
 }
@@ -362,7 +360,7 @@ impl Hasher {
 mod tests {
     use std::ffi::c_uint;
 
-    use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
+    use super::{DigestBytes, Hasher, MAX_LENGTH, MessageDigest, hash};
     use crate::error::ErrorStack;
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
@@ -467,7 +465,7 @@ mod tests {
             Ok(1)
         })
         .expect("written");
-        assert_eq!(digest.len(), MAXIMUM);
+        assert_eq!(digest.len(), MAX_LENGTH);
         let refused = DigestBytes::written(|_, _| Err(ErrorStack::internal_error("refused")))
             .expect_err("refused");
         assert!(

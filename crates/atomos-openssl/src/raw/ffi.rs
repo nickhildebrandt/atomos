@@ -108,6 +108,10 @@ pub type EVP_CIPHER_CTX = evp_cipher_ctx_st;
 pub type EVP_MD = evp_md_st;
 /// OpenSSL's `EVP_MD_CTX`, declared in `<openssl/types.h>`.
 pub type EVP_MD_CTX = evp_md_ctx_st;
+/// OpenSSL's `EVP_MAC`, declared in `<openssl/types.h>`.
+pub type EVP_MAC = evp_mac_st;
+/// OpenSSL's `EVP_MAC_CTX`, declared in `<openssl/types.h>`.
+pub type EVP_MAC_CTX = evp_mac_ctx_st;
 /// OpenSSL's `EVP_PKEY`, declared in `<openssl/types.h>`.
 pub type EVP_PKEY = evp_pkey_st;
 /// OpenSSL's `EVP_PKEY_CTX`, declared in `<openssl/types.h>`.
@@ -400,6 +404,18 @@ pub struct evp_md_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct evp_md_ctx_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct evp_mac_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct evp_mac_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct evp_mac_ctx_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct evp_mac_ctx_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `struct evp_pkey_st`, declared (opaque) in `<openssl/types.h>`.
@@ -1600,6 +1616,14 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `ASN1_TIME_print`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_print(bp: *mut BIO, tm: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    /// OpenSSL's `OSSL_PARAM_construct_utf8_string`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_construct_utf8_string(
+        key: *const ::std::os::raw::c_char,
+        buf: *mut ::std::os::raw::c_char,
+        bsize: usize,
+    ) -> OSSL_PARAM;
+    /// OpenSSL's `OSSL_PARAM_construct_end`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_construct_end() -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_free`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
     /// OpenSSL's `EVP_PKEY_CTX_set_dh_pad`, declared in `<openssl/dh.h>`.
@@ -1903,6 +1927,40 @@ unsafe extern "C" {
     pub fn EVP_aes_256_cbc() -> *const EVP_CIPHER;
     /// OpenSSL's `EVP_chacha20_poly1305`, declared in `<openssl/evp.h>`.
     pub fn EVP_chacha20_poly1305() -> *const EVP_CIPHER;
+    /// OpenSSL's `EVP_MAC_fetch`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_fetch(
+        libctx: *mut OSSL_LIB_CTX,
+        algorithm: *const ::std::os::raw::c_char,
+        properties: *const ::std::os::raw::c_char,
+    ) -> *mut EVP_MAC;
+    /// OpenSSL's `EVP_MAC_free`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_free(mac: *mut EVP_MAC);
+    /// OpenSSL's `EVP_MAC_CTX_new`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_CTX_new(mac: *mut EVP_MAC) -> *mut EVP_MAC_CTX;
+    /// OpenSSL's `EVP_MAC_CTX_free`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_CTX_free(ctx: *mut EVP_MAC_CTX);
+    /// OpenSSL's `EVP_MAC_CTX_dup`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_CTX_dup(src: *const EVP_MAC_CTX) -> *mut EVP_MAC_CTX;
+    /// OpenSSL's `EVP_MAC_init`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_init(
+        ctx: *mut EVP_MAC_CTX,
+        key: *const ::std::os::raw::c_uchar,
+        keylen: usize,
+        params: *const OSSL_PARAM,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_MAC_update`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_update(
+        ctx: *mut EVP_MAC_CTX,
+        data: *const ::std::os::raw::c_uchar,
+        datalen: usize,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_MAC_final`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_final(
+        ctx: *mut EVP_MAC_CTX,
+        out: *mut ::std::os::raw::c_uchar,
+        outl: *mut usize,
+        outsize: usize,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_get_id`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_id(pkey: *const EVP_PKEY) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_get_bits`, declared in `<openssl/evp.h>`.

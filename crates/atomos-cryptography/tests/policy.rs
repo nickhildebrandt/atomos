@@ -177,7 +177,11 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     );
     assert_eq!(
         Profile::Mac(&policy::MAC).parameters().as_deref(),
-        Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
+        Some(
+            "a key of one byte or more, as the protocol gives it; compared in constant time; \
+             256-bit tags, or HMAC-SHA-384's or HMAC-SHA-512's where a protocol names that \
+             digest; truncated where the protocol truncates them"
+        )
     );
 }
 
@@ -240,10 +244,10 @@ fn the_code_does_what_its_profile_says() {
     assert_eq!(profile.aead.key(), atomos_secret::KEY);
     // A MAC is its digest's length.
     let mac = mac::Key::new(&atomos_secret::bytes(b"k")).expect("a key");
-    assert_eq!(
-        mac.sign(b"m").expect("signed").len(),
-        policy::MAC.digest.length()
-    );
+    assert_eq!(mac.digest(), policy::MAC.digest);
+    assert_eq!(mac::LENGTH, policy::MAC.digest.length());
+    let made: [u8; mac::LENGTH] = mac.sign(b"m").expect("signed");
+    assert_ne!(made, [0; mac::LENGTH]);
     // CHAP's response is an MD5 digest, as its row and RFC 1994 say.
     let response = chap::response(1, &atomos_secret::bytes(b"s"), b"c").expect("MD5");
     assert_eq!(response.len(), chap::LENGTH);

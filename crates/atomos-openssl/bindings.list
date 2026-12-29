@@ -203,6 +203,16 @@ EVP_KDF_HKDF_MODE_EXTRACT_ONLY
 EVP_KDF_derive
 EVP_KDF_fetch
 EVP_KDF_free
+EVP_MAC
+EVP_MAC_CTX
+EVP_MAC_CTX_dup
+EVP_MAC_CTX_free
+EVP_MAC_CTX_new
+EVP_MAC_fetch
+EVP_MAC_final
+EVP_MAC_free
+EVP_MAC_init
+EVP_MAC_update
 EVP_MAX_MD_SIZE
 EVP_MD
 EVP_MD_CTX
@@ -351,6 +361,8 @@ OSSL_PARAM_BLD_push_octet_string
 OSSL_PARAM_BLD_push_uint
 OSSL_PARAM_BLD_push_utf8_string
 OSSL_PARAM_BLD_to_param
+OSSL_PARAM_construct_end
+OSSL_PARAM_construct_utf8_string
 OSSL_PARAM_free
 OSSL_RECORD_PROTECTION_LEVEL_APPLICATION
 OSSL_RECORD_PROTECTION_LEVEL_EARLY
@@ -612,6 +624,8 @@ evp_cipher_ctx_st
 evp_cipher_st
 evp_kdf_ctx_st
 evp_kdf_st
+evp_mac_ctx_st
+evp_mac_st
 evp_md_ctx_st
 evp_md_st
 evp_pkey_ctx_st
