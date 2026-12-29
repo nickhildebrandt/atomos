@@ -486,6 +486,15 @@ pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
     said
 }
 
+/// `said` with each step's time, which differs from run to run, and the gap
+/// before it as one `[..]` after one space
+/// ([`atomos_terminal_text::transcript::time_as_field`]).
+pub(crate) fn seconds_elided(said: &str) -> String {
+    said.lines()
+        .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
+        .collect()
+}
+
 /// The directory `from` copied into `to`, every file of it, each keeping
 /// its mode, and every directory made the builder's alone.
 pub(crate) fn copied(from: &Path, to: &Path) {
