@@ -38,8 +38,10 @@ impl PeerConnection {
     /// user the kernel says connected, descriptors passed where it asks.
     ///
     /// The connection may hold the client's first messages already, read
-    /// in the bytes that end its authentication: a program that waits on
-    /// its descriptor asks [`PeerConnection::pending`] first.
+    /// in the bytes that end its authentication: a program on the event
+    /// loop waits on it as the loop's source, which is dispatched at once
+    /// then (`atomos_dbus::waiting::Source`), and one that waits on its
+    /// descriptor asks [`PeerConnection::pending`] first.
     ///
     /// # Errors
     ///
@@ -119,7 +121,9 @@ impl PeerConnection {
         self.wire.unix_fds()
     }
 
-    /// Whether a message is here already, as
+    /// Whether a message is here already -- or what ends the stream, a
+    /// header read that breaks the protocol, which the next
+    /// [`PeerConnection::receive`] reports at once -- as
     /// [`crate::connection::Connection::pending`].
     #[must_use]
     pub fn pending(&self) -> bool {
@@ -194,8 +198,17 @@ impl AsFd for PeerConnection {
     }
 }
 
+#[cfg(feature = "event-loop")]
+impl crate::waiting::Watched for PeerConnection {
+    /// The socket: readable when the peer sent more; held while a message
+    /// is here already ([`PeerConnection::pending`]).
+    fn watch(&self) -> crate::waiting::Watch<'_> {
+        self.wire.watch()
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
@@ -389,5 +402,64 @@ mod tests {
         );
         serving.join().expect("the server");
         assert!(PeerConnection::open("unix:path=/nonexistent/socket", WITHIN).is_err());
+    }
+
+    /// The server's end of a connection whose client wrote `after` in the
+    /// same write as the end of its authentication -- read with it, so
+    /// that the socket never says it --, and the client's raw end.
+    pub(crate) fn written_with_the_authentication(after: &[u8]) -> (PeerConnection, UnixStream) {
+        let (server, mut client) = UnixStream::pair().expect("a pair");
+        let bytes = [crate::authentication::GREETING, after].concat();
+        std::io::Write::write_all(&mut client, &bytes).expect("written");
+        let server = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN).expect("accepted");
+        (server, client)
+    }
+
+    /// Verifies: REQ-BUS-156. Technique: partition, fault-injection.
+    /// Oracle: specification.
+    ///
+    /// A header's start that breaks the protocol, read with the end of the
+    /// authentication: pending, so that no wait sleeps over it, and
+    /// reported by the next receive, after which the stream is broken for
+    /// good and stays pending -- its next receive answers at once. One
+    /// header for each way its start can break: an order no byte names,
+    /// fields longer than an array may be, a message longer than a message
+    /// may be. A whole call is pending; less than a header's start, or a
+    /// whole header with its body still to come, is not.
+    #[test]
+    fn a_header_that_breaks_the_protocol_is_pending_and_reported_by_the_next_receive() {
+        let header = |order: u8, body: u32, fields: u32| {
+            let mut header = vec![order, 1, 0, 1];
+            header.extend(body.to_le_bytes());
+            header.extend(1_u32.to_le_bytes());
+            header.extend(fields.to_le_bytes());
+            header
+        };
+        for broken in [
+            header(b'x', 0, 0),
+            header(b'l', 0, (64 << 20) + 1),
+            header(b'l', 128 << 20, 0),
+        ] {
+            let (mut server, _client) = written_with_the_authentication(&broken);
+            assert!(server.pending(), "{broken:?}");
+            let reported = server.receive(WITHIN);
+            assert!(matches!(reported, Err(Error::Message(_))), "{reported:?}");
+            assert!(server.pending());
+            let again = server.receive(WITHIN);
+            assert!(matches!(again, Err(Error::Broken)), "{again:?}");
+        }
+        let whole = Message::method_call("/a", "Ask")
+            .and_then(|call| call.with_interface(PEER))
+            .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
+            .expect("a call");
+        let (mut server, _client) = written_with_the_authentication(&whole);
+        assert!(server.pending());
+        let came = server.receive(Duration::ZERO).expect("received");
+        assert_eq!(came.map(|came| came.kind()), Some(Kind::MethodCall));
+        assert!(!server.pending());
+        for unfinished in [&whole[..15], &whole[..16], &whole[..whole.len() - 1]] {
+            let (server, _client) = written_with_the_authentication(unfinished);
+            assert!(!server.pending(), "{unfinished:?}");
+        }
     }
 }

@@ -13,47 +13,52 @@
 //! moves it -- to the session's next deadline, as its loop would wake --
 //! so that what the test counts is what the session did.
 
-use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use atomos_compositor::time::Clock;
-use atomos_syscall_process::Errno;
+use atomos_compositor::time::microseconds;
+use atomos_monotonic::{Moved, Now as _};
 
-/// Where a stepped clock starts, in microseconds: a thousand seconds, so
-/// that no time a test reads is near nought, where a wrong subtraction
-/// would hide.
+/// Where a stepped clock starts, in microseconds: a moved clock's origin,
+/// [`Moved::ORIGIN`], a thousand seconds, so that no time a test reads is
+/// near nought, where a wrong subtraction would hide.
 pub(crate) const START_US: i64 = 1_000_000_000;
 
-/// A clock that stands until it is moved; its copies are the same clock.
+/// A moved clock read in microseconds, which stands until it is moved; its
+/// copies are the same clock.
 #[derive(Debug, Clone)]
-pub(crate) struct Stepped(Rc<Cell<i64>>);
+pub(crate) struct Stepped(Rc<Moved>);
 
 impl Stepped {
     /// A clock at [`START_US`].
     pub(crate) fn new() -> Self {
-        Self(Rc::new(Cell::new(START_US)))
+        Self(Rc::new(Moved::new()))
     }
 
     /// The clock moved on to `time_us`, where that is later than it
     /// stands: a clock that went back would be no monotonic one.
     pub(crate) fn reach(&self, time_us: i64) {
-        self.0.set(self.0.get().max(time_us));
+        let ahead = u64::try_from(time_us - self.now()).unwrap_or(0);
+        self.0.advance(Duration::from_micros(ahead));
     }
 
     /// The clock moved on by `by_us`.
     pub(crate) fn advance(&self, by_us: i64) {
-        assert!(by_us >= 0, "a monotonic clock moves on: {by_us} us");
-        self.0.set(self.0.get() + by_us);
+        let by = u64::try_from(by_us)
+            .unwrap_or_else(|_| panic!("a monotonic clock moves on: {by_us} us"));
+        self.0.advance(Duration::from_micros(by));
+    }
+
+    /// The moved clock it reads, for a screen to read too.
+    pub(crate) fn moved(&self) -> Rc<Moved> {
+        Rc::clone(&self.0)
     }
 
     /// Now, on this clock.
     pub(crate) fn now(&self) -> i64 {
-        self.0.get()
-    }
-}
-
-impl Clock for Stepped {
-    fn now_us(&self) -> Result<i64, Errno> {
-        Ok(self.0.get())
+        self.0
+            .monotonic()
+            .map(microseconds)
+            .expect("a moved clock says its time")
     }
 }
