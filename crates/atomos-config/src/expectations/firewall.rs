@@ -34,14 +34,16 @@ use crate::schema::firewall::{
     network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
     peer_attempts_set, route_limit,
 };
-use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role};
+use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role, Served};
 
-/// The services atomos runs on a network it provides.
+/// The services atomos runs on a network it provides, each claimed where
+/// it is served there ([`Network::served`], roadmap M3.172).
 ///
 /// DHCP is deliberately absent from the cross-network half: it is not routed
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
-const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
+const CORE_SERVICES: &[(&str, u16, Served)] =
+    &[("resolver", 53, Served::Dns), ("ntp", 123, Served::Ntp)];
 
 /// DHCP's server port.
 const DHCP: u16 = 67;
@@ -212,7 +214,7 @@ fn declared_traffic(config: &Config) -> super::traffic::Declared {
     let mut project_resolvers: Vec<Ipv4Addr> = config
         .networks
         .iter()
-        .filter_map(|network| network.named_by.as_ref()?.resolver.parse().ok())
+        .filter_map(|network| network.named_by.as_ref()?.resolver.as_deref()?.parse().ok())
         .collect();
     project_resolvers.sort_unstable();
     project_resolvers.dedup();
@@ -592,10 +594,9 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
         .filter(|network| !config.is_tunnel(network))
         .collect();
     let mut out = Vec::new();
-    for network in wires
-        .iter()
-        .filter(|network| network.role.value == Role::Provider)
-    {
+    // Where its resolver answers the forged question (roadmap M3.172): on
+    // a network whose DNS atomos does not serve, nothing answers it.
+    for network in wires.iter().filter(|network| network.serves(Served::Dns)) {
         let name = &network.name.value;
         let Some(forged) = wires.iter().find(|other| other.name.value != *name) else {
             continue;
@@ -1248,6 +1249,47 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Whether a service of the person's on `config` answers `port` to the
+/// clients of `network`: a port atomos's part leaves closed there is theirs
+/// to answer on (roadmap M3.172).
+fn answered_by_its_own(config: &Config, network: &str, port: Port) -> bool {
+    config.services.iter().any(|service| {
+        service
+            .reachable_from
+            .iter()
+            .any(|reached| reached.value == network)
+            && service.ports().any(|(answered, _)| answered == port)
+    })
+}
+
+/// Each of atomos's services the network `served`'s `without` leaves out,
+/// answering nowhere there (roadmap M3.172): claimed from the line that
+/// leaves it out -- but where a service of the person's answers its port
+/// there instead.
+fn left_out<'a>(config: &'a Config, served: &'a Network) -> impl Iterator<Item = Expectation> + 'a {
+    let target = &served.name.value;
+    CORE_SERVICES
+        .iter()
+        .filter(move |(_, port, _)| !answered_by_its_own(config, target, Port::udp(*port)))
+        .filter_map(move |(service, port, which)| {
+            let left_out = served
+                .without
+                .iter()
+                .find(|without| without.value == *which)?;
+            Some(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("services:{service}_closed/{target}"),
+                level: Level::Four,
+                origin: Origin::declared("networks.without", left_out.defined.line()),
+                check: Check::PortNotReachableFrom {
+                    network: target.clone(),
+                    on: target.clone(),
+                    port: Port::udp(*port),
+                },
+            })
+        })
+}
+
 /// atomos's own services, claimed in whichever direction the matrix decided.
 ///
 /// Where a network may reach the one being served, the service answers there;
@@ -1260,7 +1302,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
     let kea: Vec<String> = config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .filter(|network| network.serves(Served::Dhcp))
         .map(|network| super::kea_unit(&network.name.value))
         .collect();
     for served in &config.networks {
@@ -1303,13 +1345,24 @@ fn core_services(config: &Config) -> Vec<Expectation> {
             },
         };
         // The standby of a pair answers no client while its partner serves:
-        // whether DHCP answers is the serving member's claim.
-        if !config.is_tunnel(served) && (served.dhcp.is_none() || !crate::openings::standby(config))
+        // whether DHCP answers is the serving member's claim. A DHCP server
+        // of the person's that answers there where atomos hands out nothing
+        // keeps its port (roadmap M3.172).
+        let theirs =
+            !served.serves(Served::Dhcp) && answered_by_its_own(config, target, Port::udp(DHCP));
+        if !config.is_tunnel(served)
+            && !theirs
+            && (!served.serves(Served::Dhcp) || !crate::openings::standby(config))
         {
             out.push(pooled_or_not);
         }
 
-        for (service, port) in CORE_SERVICES {
+        out.extend(left_out(config, served));
+        let left_in = served.served();
+        for (service, port, _) in CORE_SERVICES
+            .iter()
+            .filter(|(.., which)| left_in.contains(which))
+        {
             for from in &config.networks {
                 if from.name.value == *target {
                     // On the network it serves, the service answers.
