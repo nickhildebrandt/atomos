@@ -61,10 +61,6 @@ const SAID_AT_MOST: usize = 16;
 /// are said with it: the start that pulled it in is the last of them.
 const BESIDE: usize = 3;
 
-/// The `MESSAGE_ID` systemd says a unit's start with (`SD_MESSAGE_UNIT_STARTING`,
-/// sd-messages.h).
-const STARTING: &str = "7d4958e842da4a758f6c1cdc7b36dcc5";
-
 /// The manager a breaker's units are held, stopped and started by, and the
 /// journal its words are read from.
 #[derive(Debug, Clone, Copy)]
@@ -419,9 +415,11 @@ impl Held {
     fn of_interest(&self, entry: &atomos_json::Value) -> Option<(bool, String)> {
         let unit = entry.get("UNIT").map(crate::journal::message)?;
         let ours = self.units.contains(&unit);
-        let starting = entry
-            .get("MESSAGE_ID")
-            .is_some_and(|id| crate::journal::message(id) == STARTING);
+        let starting = entry.get("MESSAGE_ID").is_some_and(|id| {
+            atomos_catalogue::journal::systemd::UNIT_STARTING
+                .message_id
+                .is_some_and(|starting| starting.is(&crate::journal::message(id)))
+        });
         if !ours && !starting {
             return None;
         }

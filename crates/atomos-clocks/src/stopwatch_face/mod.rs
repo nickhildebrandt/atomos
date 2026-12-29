@@ -37,9 +37,6 @@ use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_journal::Priority;
-use atomos_journal::message::clocks::{
-    CLOCKS_STOPWATCH_LEFT_OUT, CLOCKS_STOPWATCHES_NOT_KEPT, CLOCKS_STOPWATCHES_NOT_WRITTEN,
-};
 use atomos_palette::Accent;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -301,9 +298,9 @@ impl StopwatchFace {
         let boot = match boot.load_contents_future().await {
             Ok((bytes, _)) => files::boot(&bytes),
             Err(error) => {
-                atomos_journal::say(
+                crate::journal::stopwatches_not_kept(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &CLOCKS_STOPWATCHES_NOT_KEPT,
                     format_args!(
                         "the boot's identity could not be read, so the stopwatches are not kept: {}",
                         atomos_error::said(&error)
@@ -313,9 +310,9 @@ impl StopwatchFace {
             }
         };
         let Some(boot) = boot else {
-            atomos_journal::say(
+            crate::journal::stopwatches_not_kept(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &CLOCKS_STOPWATCHES_NOT_KEPT,
                 "the boot's identity is no UUID, so the stopwatches are not kept",
             );
             return;
@@ -327,9 +324,9 @@ impl StopwatchFace {
         match read {
             Ok((bytes, _)) => match stopwatches::read(&bytes) {
                 Ok(kept) => self.restored(kept),
-                Err(error) => atomos_journal::say(
+                Err(error) => crate::journal::stopwatch_left_out(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &CLOCKS_STOPWATCH_LEFT_OUT,
                     format_args!(
                         "the stopwatches kept are left out: {}",
                         atomos_error::said(&error)
@@ -341,9 +338,9 @@ impl StopwatchFace {
                 // Not kept this time, rather than an empty list written
                 // over the file that could not be read.
                 self.imp().keeping.replace(None);
-                atomos_journal::say(
+                crate::journal::stopwatches_not_kept(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &CLOCKS_STOPWATCHES_NOT_KEPT,
                     format_args!(
                         "the stopwatches kept could not be read, so none are kept: {}",
                         atomos_error::said(&error)
@@ -369,9 +366,9 @@ impl StopwatchFace {
         }
         for named in kept {
             if self.store().n_items() as usize >= LIMIT {
-                atomos_journal::say(
+                crate::journal::stopwatch_left_out(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &CLOCKS_STOPWATCH_LEFT_OUT,
                     "a stopwatch kept is left out: the stopwatches are at their limit",
                 );
                 break;
@@ -379,9 +376,9 @@ impl StopwatchFace {
             match named {
                 Ok(named) => self.append(&StopwatchItem::restored(&named, &now, &clock)),
                 Err(error) => {
-                    atomos_journal::say(
+                    crate::journal::stopwatch_left_out(
+                        &mut atomos_journal::Process,
                         Priority::Warning,
-                        &CLOCKS_STOPWATCH_LEFT_OUT,
                         format_args!("a stopwatch is left out: {}", atomos_error::said(&error)),
                     );
                 }
@@ -492,9 +489,9 @@ impl StopwatchFace {
             async move {
                 let storing = gio::spawn_blocking(move || stored(&file, &bytes)).await;
                 if let Err(error) = joined(storing) {
-                    atomos_journal::say(
+                    crate::journal::stopwatches_not_written(
+                        &mut atomos_journal::Process,
                         Priority::Warning,
-                        &CLOCKS_STOPWATCHES_NOT_WRITTEN,
                         format_args!(
                             "the stopwatches could not be written: {}",
                             atomos_error::said(&error)
@@ -553,9 +550,9 @@ impl StopwatchFace {
         }
         let bytes = stopwatches::written(&self.kept(&now));
         if let Err(error) = stored(&file, &bytes) {
-            atomos_journal::say(
+            crate::journal::stopwatches_not_written(
+                &mut atomos_journal::Process,
                 Priority::Warning,
-                &CLOCKS_STOPWATCHES_NOT_WRITTEN,
                 format_args!(
                     "the stopwatches could not be written: {}",
                     atomos_error::said(&error)

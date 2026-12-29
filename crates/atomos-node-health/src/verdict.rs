@@ -9,16 +9,19 @@
 //! M7.16): a moment is compared with the one before, never with a time.
 //!
 //! The limits are the kernel's alone -- the driver's alarms and marks, and
-//! a count above nought -- and each sensor's is judged in the runtime
-//! catalogue's verdicts ([`judged`]): a temperature at an upper mark by
-//! the catalogue's own check, `temperature-high`, through its evaluator
-//! (`atomos_catalogue::runtime::evaluate`, roadmap M7.16 as decision 0302
-//! amended it: the watch's judgements are the catalogue's checks, not a
-//! second set). What the catalogue has no entry for yet -- a fan's,
-//! a voltage's, a current's alarm, a chassis opened, a temperature's own
-//! alarm, its lower mark, the memory's counts -- the watch still judges
-//! itself, in the same verdicts, until those entries are added
-//! (05-onecatalogue) and it calls their evaluators too.
+//! a count above nought -- and each is judged by the runtime catalogue's
+//! check of it, through its evaluator (`atomos_catalogue::runtime::evaluate`,
+//! roadmap M7.16 as decision 0302 amended it: the watch's judgements are the
+//! catalogue's checks, not a second set; roadmap M0.613 added the last of
+//! them): a temperature at an upper mark by `temperature-high`, at
+//! its lower critical mark by `temperature-low`, a fan's, a voltage's and a
+//! current's alarm and a chassis opened by `fan-alarm`, `voltage-alarm`,
+//! `current-alarm` and `intrusion-detected`, any other alarm by
+//! `sensor-alarm`, and the memory's counts by `memory-errors-corrected` and
+//! `memory-errors-uncorrected`. The entry that judges a sensor past a limit
+//! or a count's rise is the one the watch says it as ([`judged`]), with the
+//! check's own explanation and remedies in the journal's catalogue: no
+//! message of the watch's says what a check says.
 //!
 //! [`status`] says the verdict in a line, which the program tells systemd
 //! (`STATUS=`) and the claims of a test image read back
@@ -29,17 +32,15 @@ use std::fmt::Write as _;
 
 use atomos_catalogue::runtime::evaluate;
 use atomos_catalogue::runtime::health::{MEMORY_NOUGHT, SENSORS_WITHIN};
-use atomos_catalogue::runtime::{Exact, Marked as Reading};
+use atomos_catalogue::runtime::{Exact, Judged, Marked as Reading, Measure};
 use atomos_catalogue::status::Verdict;
 use atomos_hardware::edac::{Controller, Counts};
-use atomos_hardware::hwmon::{Mark, Severity};
+use atomos_hardware::hwmon::{self, Mark};
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     MEMORY_ERROR_COUNTS_READ_AGAIN, MEMORY_ERROR_COUNTS_RESET, MEMORY_ERROR_COUNTS_UNREAD,
-    MEMORY_ERRORS_CORRECTED, MEMORY_ERRORS_UNCORRECTED, SENSOR_PAST_CRITICAL_LIMIT,
-    SENSOR_PAST_LIMIT, SENSOR_WITHIN_LIMIT, SENSORS_WITHIN_LIMITS,
+    SENSOR_WITHIN_LIMIT, SENSORS_WITHIN_LIMITS,
 };
 
 use crate::observation::{Observed, Past, Sensor};
@@ -52,6 +53,10 @@ pub const CHIP: FieldName = FieldName::new("ATOMOS_CHIP");
 
 /// The alarm or input: `ATOMOS_ATTRIBUTE`, `fan1_alarm`.
 pub const ATTRIBUTE: FieldName = FieldName::new("ATOMOS_ATTRIBUTE");
+
+/// What its driver labels the sensor, where it gives a label:
+/// `ATOMOS_LABEL`, `Tctl`.
+pub const LABEL: FieldName = FieldName::new("ATOMOS_LABEL");
 
 /// The mark a temperature is at or past: `ATOMOS_MARK`, `temp1_crit`.
 pub const MARK: FieldName = FieldName::new("ATOMOS_MARK");
@@ -84,7 +89,7 @@ pub struct Said {
     /// How much it matters.
     pub priority: Priority,
     /// The catalogue's message it is.
-    pub message: &'static Message,
+    pub message: &'static atomos_catalogue::Entry,
     /// Its text.
     pub text: String,
     /// Its fields.
@@ -104,7 +109,7 @@ pub fn changes(before: &Observed, now: &Observed) -> Vec<Said> {
     let mut said = Vec::new();
     for (sensor, past) in &now.sensors {
         if !before.sensors.contains_key(sensor) {
-            said.push(passed(sensor, past));
+            said.extend(judged(sensor, past).map(|judged| passed(sensor, past, &judged)));
         }
     }
     for (sensor, past) in &before.sensors {
@@ -112,11 +117,7 @@ pub fn changes(before: &Observed, now: &Observed) -> Vec<Said> {
             said.push(Said {
                 priority: Priority::Notice,
                 message: &SENSOR_WITHIN_LIMIT,
-                text: format!(
-                    "{}: {} is within its limit again",
-                    who(sensor, past),
-                    sensor.attribute
-                ),
+                text: format!("{} is within its limit again", who(sensor, past)),
                 fields: named(sensor, past),
             });
         }
@@ -177,28 +178,37 @@ pub fn changes(before: &Observed, now: &Observed) -> Vec<Said> {
 
 /// Whether a temperature read at `reading` is past its mark `mark`, at
 /// `limit` -- both in millidegrees Celsius --, and the verdict it is given
-/// where it is; none where it is not past. An upper mark -- the critical
-/// one, or the emergency one above it, each where the part is harmed -- is
-/// judged by the runtime catalogue's check `temperature-high`, the mark
-/// its critical mark ([`evaluate::temperature_high`]): a fault at or past
-/// it, and a mark below the least the catalogue takes, a chip's nought,
-/// none. The lower critical mark, too cold, which no entry of the
-/// catalogue judges yet, the watch judges itself: a fault at or below it.
+/// where it is; none where it is not past. The mark is the critical mark
+/// of the runtime catalogue's check of its way: an upper mark -- the
+/// critical one, or the emergency one above it, each where the part is
+/// harmed -- `temperature-high`'s ([`evaluate::temperature_high`]), the
+/// lower critical mark, too cold, `temperature-low`'s
+/// ([`evaluate::temperature_low`]): a fault at or past it, and a mark the
+/// catalogue takes for none -- a chip's nought above, below -273 degrees
+/// Celsius below -- none.
 #[must_use]
 pub fn temperature(sensor: &str, mark: Mark, reading: i64, limit: i64) -> Option<Verdict> {
+    marked(sensor, mark, Some((reading, limit)))
+        .map(|judged| judged.verdict)
+        .filter(|verdict| matches!(verdict, Verdict::Warning | Verdict::Fault))
+}
+
+/// A temperature at the mark `mark` judged by the catalogue's check of its
+/// way, its reading and the mark's limit -- in millidegrees Celsius --,
+/// `read`, none where there is none to be had:
+/// [`evaluate::temperature_high`] for an upper mark,
+/// [`evaluate::temperature_low`] for the lower critical one. None where the
+/// check takes the mark for none.
+fn marked(sensor: &str, mark: Mark, read: Option<(i64, i64)>) -> Option<Judged> {
+    let read = read.map(|(reading, limit)| Reading {
+        value: celsius(reading),
+        warning: None,
+        critical: Some(celsius(limit)),
+        alarm: false,
+    });
     match mark {
-        Mark::Critical | Mark::Emergency => {
-            let read = Reading {
-                value: celsius(reading),
-                high: None,
-                critical: Some(celsius(limit)),
-                alarm: false,
-            };
-            evaluate::temperature_high(sensor, Some(read))
-                .map(|judged| judged.verdict)
-                .filter(|verdict| matches!(verdict, Verdict::Warning | Verdict::Fault))
-        }
-        Mark::LowerCritical => mark.passed(reading, limit).then_some(Verdict::Fault),
+        Mark::Critical | Mark::Emergency => evaluate::temperature_high(sensor, read),
+        Mark::LowerCritical => evaluate::temperature_low(sensor, read),
     }
 }
 
@@ -208,64 +218,79 @@ const fn celsius(millidegrees: i64) -> Exact {
     Exact::decimal(millidegrees, 3)
 }
 
-/// The verdict on an alarm a monitor's driver raised, by the interface's
-/// grammar of its name ([`Severity`]): a critical mark's, a fan's or a
-/// temperature's own a fault, any other a warning. The watch's own
-/// judgement, in the catalogue's verdicts, of what no entry of the
-/// catalogue holds yet -- the alarm says no reading for `temperature-high`
-/// to judge --, until 05-onecatalogue adds those entries.
-const fn alarm(severity: Severity) -> Verdict {
-    match severity {
-        Severity::Critical => Verdict::Fault,
-        Severity::Limit => Verdict::Warning,
+/// The verdict on an alarm a monitor's driver raised: by the runtime
+/// catalogue's check of the sensor its name is of -- a fan's, a voltage's
+/// (`in`), a current's (`curr`), a chassis's intrusion switch, any other's
+/// -- of the word the interface's grammar of its name reads it as
+/// ([`Severity::word`]).
+fn alarm(sensor: &Sensor, past: &Past) -> Judged {
+    let named = Some(past.severity.word());
+    let subject = who(sensor, past);
+    match hwmon::sensor(&sensor.attribute).map(|(kind, _)| kind) {
+        Some("fan") => evaluate::fan_alarm(&subject, named),
+        Some("in") => evaluate::voltage_alarm(&subject, named),
+        Some("curr") => evaluate::current_alarm(&subject, named),
+        Some("intrusion") => evaluate::intrusion_detected(&subject, named),
+        _ => evaluate::sensor_alarm(&subject, named),
     }
 }
 
-/// The verdict on `sensor`, past a limit as `past` says: a temperature at
-/// a mark as [`temperature`] judges it, an alarm as `alarm` does. A mark
-/// that is judged past no more -- read back from a moment kept by hand --
-/// is unknown, never fine.
+/// `sensor`, past a limit as `past` says, judged by the runtime catalogue's
+/// check of it -- a temperature at a mark as [`temperature`] judges it, an
+/// alarm by the check of its sensor's type -- whose entry is the one the
+/// watch says it as. A mark that is judged past no more -- read back from a
+/// moment kept by hand -- is unknown, never fine: its check's verdict where
+/// its reading is not to be had. None where the check leaves even that
+/// unjudged, which the catalogue's checks of temperatures never do.
 #[must_use]
-pub fn judged(sensor: &Sensor, past: &Past) -> Verdict {
-    match &past.mark {
-        Some(marked) => temperature(&sensor.attribute, marked.mark, marked.reading, marked.limit)
-            .unwrap_or(Verdict::Unknown),
-        None => alarm(past.severity),
+pub fn judged(sensor: &Sensor, past: &Past) -> Option<Judged> {
+    let Some(mark) = &past.mark else {
+        return Some(alarm(sensor, past));
+    };
+    let subject = who(sensor, past);
+    marked(&subject, mark.mark, Some((mark.reading, mark.limit)))
+        .filter(|judged| matches!(judged.verdict, Verdict::Warning | Verdict::Fault))
+        .or_else(|| marked(&subject, mark.mark, None))
+}
+
+/// The priority an entry of the watch is said at by its verdict: a fault
+/// critical, anything else a warning.
+const fn priority(verdict: Verdict) -> Priority {
+    match verdict {
+        Verdict::Fault => Priority::Critical,
+        Verdict::Fine | Verdict::Notice | Verdict::Warning | Verdict::Unknown => Priority::Warning,
     }
 }
 
-/// The entry of `sensor` that passed a limit, `past`: said as critical
-/// where it is judged a fault, and as a warning otherwise.
-fn passed(sensor: &Sensor, past: &Past) -> Said {
-    let verdict = judged(sensor, past);
-    let (priority, message) = match verdict {
-        Verdict::Fault => (Priority::Critical, &SENSOR_PAST_CRITICAL_LIMIT),
-        Verdict::Fine | Verdict::Notice | Verdict::Warning | Verdict::Unknown => {
-            (Priority::Warning, &SENSOR_PAST_LIMIT)
-        }
-    };
+/// The entry of `sensor` that passed a limit, `past`, judged so: said as
+/// its check's entry, critical where it is judged a fault, and as a warning
+/// otherwise.
+fn passed(sensor: &Sensor, past: &Past, judged: &Judged) -> Said {
+    let verdict = judged.verdict;
+    let message = judged.entry;
+    let priority = priority(verdict);
     let what = match (&past.mark, verdict) {
         (Some(marked), _) => format!(
-            "{} is {} degrees Celsius, at or {} its {} {}, {}",
-            sensor.attribute,
-            degrees(marked.reading),
+            "{}, at or {} its {} of {}",
+            Measure::Celsius.said(celsius(marked.reading)),
             if marked.mark == Mark::LowerCritical {
                 "below"
             } else {
                 "past"
             },
-            match marked.mark {
-                Mark::Critical => "critical mark",
-                Mark::LowerCritical => "lower critical mark",
-                Mark::Emergency => "emergency mark",
-            },
-            marked.attribute,
-            degrees(marked.limit)
+            mark_words(marked.mark),
+            Measure::Celsius.said(celsius(marked.limit))
         ),
-        (None, Verdict::Fault) => {
-            format!("its driver raised {}, a critical alarm", sensor.attribute)
-        }
-        (None, _) => format!("its driver raised {}", sensor.attribute),
+        (None, critical) => format!(
+            "its driver raised {}{}",
+            if critical == Verdict::Fault {
+                "a critical alarm"
+            } else {
+                "an alarm"
+            },
+            limit_words(&sensor.attribute)
+                .map_or_else(String::new, |limit| format!(" of its {limit}"))
+        ),
     };
     let mut fields = named(sensor, past);
     if let Some(marked) = &past.mark {
@@ -290,27 +315,74 @@ fn named(sensor: &Sensor, past: &Past) -> Vec<(FieldName, String)> {
         fields.push((CHIP, chip.clone()));
     }
     fields.push((ATTRIBUTE, sensor.attribute.clone()));
+    if let Some(label) = &past.label {
+        fields.push((LABEL, label.clone()));
+    }
     fields
 }
 
-/// The monitor of `sensor`, as a person reads it: `k10temp (hwmon0)`.
+/// The sensor `sensor` is, as a person is told of it -- no monitor's index,
+/// no attribute's name (roadmap M7.16, clarity A31-1): its chip's name and
+/// the label its driver gives it, `k10temp, Tctl` -- the chip as well, since
+/// a label repeats on every chip of a kind, `Composite` on each disk --;
+/// else its chip's name and its type and channel in words, `k10temp,
+/// temperature 1`.
 fn who(sensor: &Sensor, past: &Past) -> String {
-    format!(
-        "{} ({})",
-        past.chip.as_deref().unwrap_or("an unnamed chip"),
-        sensor.device
+    let chip = past.chip.as_deref().unwrap_or("an unnamed chip");
+    if let Some(label) = &past.label {
+        return format!("{chip}, {label}");
+    }
+    hwmon::sensor(&sensor.attribute).map_or_else(
+        || chip.to_owned(),
+        |(kind, channel)| format!("{chip}, {} {channel}", kind_words(kind)),
     )
 }
 
-/// `millidegrees` as degrees, to a tenth.
-fn degrees(millidegrees: i64) -> String {
-    let sign = if millidegrees < 0 { "-" } else { "" };
-    let magnitude = millidegrees.unsigned_abs();
-    format!("{sign}{}.{}", magnitude / 1000, magnitude % 1000 / 100)
+/// A sensor's type, `<type>` of `<type><N>_input`, in words: the
+/// interface's names (`Documentation/hwmon/sysfs-interface.rst`) said
+/// where they are short of a word, as they are where they are one.
+fn kind_words(kind: &str) -> &str {
+    match kind {
+        "temp" => "temperature",
+        "in" => "voltage",
+        "curr" => "current",
+        "intrusion" => "intrusion switch",
+        "pwm" => "fan control",
+        other => other,
+    }
+}
+
+/// A temperature's critical mark, in words.
+const fn mark_words(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Critical => "critical mark",
+        Mark::LowerCritical => "lower critical mark",
+        Mark::Emergency => "emergency mark",
+    }
+}
+
+/// The limit an alarm's attribute, `<type><N>_<limit>_alarm`, names, in
+/// words: `high mark` of `in0_max_alarm`; none for a sensor's own alarm
+/// and a limit the interface names no other way.
+fn limit_words(attribute: &str) -> Option<&'static str> {
+    let named = attribute.strip_suffix("_alarm")?;
+    let (_, limit) = named.split_once('_')?;
+    if let Some(mark) = Mark::ALL.into_iter().find(|mark| mark.word() == limit) {
+        return Some(mark_words(mark));
+    }
+    match limit {
+        "max" => Some("high mark"),
+        "min" => Some("low mark"),
+        "cap" => Some("power cap"),
+        _ => None,
+    }
 }
 
 /// What `controller` counted since `was`, now `counts`: each count that
-/// rose, and counts that fell.
+/// rose, said as the entry the runtime catalogue's check of it is, at the
+/// priority of its verdict -- uncorrected errors a fault, critical,
+/// corrected ones a warning ([`evaluate::memory_errors_uncorrected`],
+/// [`evaluate::memory_errors_corrected`]) --, and counts that fell.
 fn counted(controller: &Controller, was: Counts, counts: Counts) -> Vec<Said> {
     let mut said = Vec::new();
     let fields = |added: u64| {
@@ -337,27 +409,26 @@ fn counted(controller: &Controller, was: Counts, counts: Counts) -> Vec<Said> {
         }
         fields
     };
-    for (now, then, priority, message, kind) in [
+    let name = controller.name.as_str();
+    for (now, then, judged, kind) in [
         (
             counts.uncorrected,
             was.uncorrected,
-            Priority::Critical,
-            &MEMORY_ERRORS_UNCORRECTED,
+            evaluate::memory_errors_uncorrected(name, Some(counts.uncorrected)),
             "uncorrected",
         ),
         (
             counts.corrected,
             was.corrected,
-            Priority::Warning,
-            &MEMORY_ERRORS_CORRECTED,
+            evaluate::memory_errors_corrected(name, Some(counts.corrected)),
             "corrected",
         ),
     ] {
         if now > then {
             let added = now - then;
             said.push(Said {
-                priority,
-                message,
+                priority: priority(judged.verdict),
+                message: judged.entry,
                 text: format!(
                     "{}: {added} more {kind} memory {}, {now} in all",
                     controller.name,
@@ -392,7 +463,9 @@ pub fn status(now: &Observed) -> String {
     let critical = now
         .sensors
         .iter()
-        .filter(|(sensor, past)| judged(sensor, past) == Verdict::Fault)
+        .filter(|(sensor, past)| {
+            judged(sensor, past).is_some_and(|judged| judged.verdict == Verdict::Fault)
+        })
         .count();
     let other = now.sensors.len() - critical;
     let mut line = match critical {
@@ -449,7 +522,7 @@ mod tests {
     use atomos_journal::Priority;
     use proptest::prelude::*;
 
-    use super::{MEMORY_NOUGHT, SENSORS_WITHIN, Said, changes, degrees, status};
+    use super::{MEMORY_NOUGHT, SENSORS_WITHIN, Said, changes, status};
     use crate::observation::{Marked, Observed, Past, Sensor};
 
     /// The sensor `attribute` of `device`.
@@ -477,6 +550,7 @@ mod tests {
     fn alarm(chip: Option<&str>, severity: Severity) -> Past {
         Past {
             chip: chip.map(str::to_owned),
+            label: None,
             severity,
             mark: None,
         }
@@ -526,15 +600,17 @@ mod tests {
     /// text.
     fn short(said: &[Said]) -> Vec<(Priority, &'static str, String)> {
         said.iter()
-            .map(|said| (said.priority, said.message.name, said.text.clone()))
+            .map(|said| (said.priority, said.message.id, said.text.clone()))
             .collect()
     }
 
     /// Verifies: REQ-OBSERVE-1, REQ-OBSERVE-2. Technique: state-transition. Oracle: specification.
     /// Every transition of a sensor -- within to past a critical limit, to
     /// past another, past to within -- said once at its level, with the
-    /// monitor, the chip and the attribute as fields; every sensor within
-    /// again said once more; nothing for a moment like the one before.
+    /// monitor, the chip, the attribute and the label as fields, its text
+    /// naming the sensor by its label, else by its chip, type and channel,
+    /// the temperatures in degrees Celsius; every sensor within again said
+    /// once more; nothing for a moment like the one before.
     #[test]
     fn each_sensor_s_change_is_said_once_at_its_level() {
         let fan = sensor("hwmon1", "fan1_alarm");
@@ -542,6 +618,7 @@ mod tests {
         let processor = sensor("hwmon0", "temp1_input");
         let hot = Past {
             chip: Some("k10temp".to_owned()),
+            label: Some("Tctl".to_owned()),
             severity: Severity::Critical,
             mark: Some(Marked {
                 attribute: "temp1_crit".to_owned(),
@@ -562,18 +639,20 @@ mod tests {
             [
                 (
                     Priority::Critical,
-                    "sensor-past-critical-limit",
-                    "k10temp (hwmon0): temp1_input is 95.0 degrees Celsius, at or past its critical mark temp1_crit, 90.0".to_owned()
+                    "temperature-high",
+                    "k10temp, Tctl: 95 degrees Celsius, at or past its critical mark of 90 degrees Celsius"
+                        .to_owned()
                 ),
                 (
                     Priority::Critical,
-                    "sensor-past-critical-limit",
-                    "nct6775 (hwmon1): its driver raised fan1_alarm, a critical alarm".to_owned()
+                    "fan-alarm",
+                    "nct6775, fan 1: its driver raised a critical alarm".to_owned()
                 ),
                 (
                     Priority::Warning,
-                    "sensor-past-limit",
-                    "an unnamed chip (hwmon1): its driver raised in0_max_alarm".to_owned()
+                    "voltage-alarm",
+                    "an unnamed chip, voltage 0: its driver raised an alarm of its high mark"
+                        .to_owned()
                 ),
             ]
         );
@@ -588,6 +667,7 @@ mod tests {
                 ("ATOMOS_DEVICE", "hwmon0"),
                 ("ATOMOS_CHIP", "k10temp"),
                 ("ATOMOS_ATTRIBUTE", "temp1_input"),
+                ("ATOMOS_LABEL", "Tctl"),
                 ("ATOMOS_MARK", "temp1_crit"),
                 ("ATOMOS_READING", "95000"),
                 ("ATOMOS_LIMIT", "90000"),
@@ -604,7 +684,7 @@ mod tests {
             [(
                 Priority::Notice,
                 "sensor-within-limit",
-                "an unnamed chip (hwmon1): in0_max_alarm is within its limit again".to_owned()
+                "an unnamed chip, voltage 0 is within its limit again".to_owned()
             )]
         );
         let back = changes(&fan_alone, &within);
@@ -614,12 +694,12 @@ mod tests {
                 (
                     Priority::Notice,
                     "sensor-within-limit",
-                    "k10temp (hwmon0): temp1_input is within its limit again".to_owned()
+                    "k10temp, Tctl is within its limit again".to_owned()
                 ),
                 (
                     Priority::Notice,
                     "sensor-within-limit",
-                    "nct6775 (hwmon1): fan1_alarm is within its limit again".to_owned()
+                    "nct6775, fan 1 is within its limit again".to_owned()
                 ),
                 (
                     Priority::Notice,
@@ -638,6 +718,7 @@ mod tests {
         let cold = sensor("hwmon2", "temp3_input");
         let marked = |mark, attribute: &str, reading, limit| Past {
             chip: Some("drivetemp".to_owned()),
+            label: None,
             severity: Severity::Critical,
             mark: Some(Marked {
                 attribute: attribute.to_owned(),
@@ -653,7 +734,7 @@ mod tests {
         let said = changes(&sensors(&[]), &frozen);
         assert_eq!(
             said[0].text,
-            "drivetemp (hwmon2): temp3_input is -45.5 degrees Celsius, at or below its lower critical mark temp3_lcrit, -40.0"
+            "drivetemp, temperature 3: -45.5 degrees Celsius, at or below its lower critical mark of -40 degrees Celsius"
         );
         let burning = sensors(&[(
             cold.clone(),
@@ -662,7 +743,7 @@ mod tests {
         assert!(
             changes(&sensors(&[]), &burning)[0]
                 .text
-                .ends_with("at or past its emergency mark temp3_emergency, 110.0")
+                .ends_with("at or past its emergency mark of 110 degrees Celsius")
         );
         let gone = Observed {
             monitors: BTreeSet::new(),
@@ -670,9 +751,65 @@ mod tests {
         };
         // Nothing came back within its limit: nothing is said.
         assert_eq!(changes(&frozen, &gone).len(), 0);
-        assert_eq!(degrees(-500), "-0.5");
-        assert_eq!(degrees(0), "0.0");
-        assert_eq!(degrees(i64::MIN), "-9223372036854775.8");
+    }
+
+    /// Verifies: REQ-OBSERVE-1. Technique: decision-table. Oracle:
+    /// specification -- the interface's names
+    /// (`Documentation/hwmon/sysfs-interface.rst`) and clarity A31-1.
+    /// Each sensor an alarm is of named in words -- no monitor's index, no
+    /// attribute's name --, and the limit an alarm names said; a sensor the
+    /// interface names no way the watch reads, read back from a moment kept
+    /// by hand, named by its chip alone.
+    #[test]
+    fn a_sensor_is_named_in_words_without_its_index_or_attribute() {
+        for (attribute, severity, text) in [
+            (
+                "curr1_lcrit_alarm",
+                Severity::Critical,
+                "nct6775, current 1: its driver raised a critical alarm of its lower critical mark",
+            ),
+            (
+                "intrusion0_alarm",
+                Severity::Limit,
+                "nct6775, intrusion switch 0: its driver raised an alarm",
+            ),
+            (
+                "pwm2_alarm",
+                Severity::Limit,
+                "nct6775, fan control 2: its driver raised an alarm",
+            ),
+            (
+                "power1_cap_alarm",
+                Severity::Limit,
+                "nct6775, power 1: its driver raised an alarm of its power cap",
+            ),
+            (
+                "temp4_min_alarm",
+                Severity::Limit,
+                "nct6775, temperature 4: its driver raised an alarm of its low mark",
+            ),
+            (
+                "humidity1_rated_alarm",
+                Severity::Limit,
+                "nct6775, humidity 1: its driver raised an alarm",
+            ),
+            (
+                "beeping",
+                Severity::Limit,
+                "nct6775: its driver raised an alarm",
+            ),
+        ] {
+            let said = changes(
+                &sensors(&[]),
+                &sensors(&[(
+                    sensor("hwmon1", attribute),
+                    alarm(Some("nct6775"), severity),
+                )]),
+            );
+            assert_eq!(said[0].text, text, "{attribute}");
+            assert!(!said[0].text.contains("hwmon"), "{attribute}");
+            assert!(!said[0].text.contains(attribute), "{attribute}");
+        }
     }
 
     /// Verifies: REQ-OBSERVE-1, REQ-OBSERVE-372. Technique: boundary. Oracle: specification
@@ -682,9 +819,10 @@ mod tests {
     /// a fault at its critical or emergency mark, nothing a millidegree
     /// below it, and nothing at a mark below the 1 degree the catalogue
     /// takes as the least mark -- a chip that states nought states none --,
-    /// where the mark's own rule alone would say past; the lower mark, which
-    /// no entry judges yet, the watch's own: a fault at or below it. An
-    /// alarm is judged by the interface's grammar, in the same verdicts.
+    /// where the mark's own rule alone would say past; the lower mark by
+    /// `temperature-low`: a fault at or below it. An alarm is judged by the
+    /// catalogue's check of its sensor's type, of the interface's grammar's
+    /// word: a critical one a fault, a limit a warning.
     #[test]
     fn a_temperature_is_judged_by_the_catalogue_s_check_of_its_marks() {
         use atomos_catalogue::status::Verdict;
@@ -713,18 +851,30 @@ mod tests {
             temperature("temp3_input", Mark::LowerCritical, -39_999, -40_000),
             None
         );
-        let fan = sensor("hwmon1", "fan1_alarm");
-        assert_eq!(
-            judged(&fan, &alarm(None, Severity::Critical)),
-            Verdict::Fault
-        );
-        assert_eq!(
-            judged(&fan, &alarm(None, Severity::Limit)),
-            Verdict::Warning
-        );
+        for attribute in [
+            "fan1_alarm",
+            "in0_alarm",
+            "curr1_alarm",
+            "intrusion0_alarm",
+            "temp1_alarm",
+            "beeping",
+        ] {
+            let raised = sensor("hwmon1", attribute);
+            assert_eq!(
+                judged(&raised, &alarm(None, Severity::Critical)).map(|judged| judged.verdict),
+                Some(Verdict::Fault),
+                "{attribute}"
+            );
+            assert_eq!(
+                judged(&raised, &alarm(None, Severity::Limit)).map(|judged| judged.verdict),
+                Some(Verdict::Warning),
+                "{attribute}"
+            );
+        }
         // A mark kept by hand that is judged past no more is unknown.
         let cool = Past {
             chip: None,
+            label: None,
             severity: Severity::Critical,
             mark: Some(Marked {
                 attribute: "temp1_crit".to_owned(),
@@ -733,9 +883,24 @@ mod tests {
                 limit: 0,
             }),
         };
+        let unknown = judged(&sensor("hwmon0", "temp1_input"), &cool);
         assert_eq!(
-            judged(&sensor("hwmon0", "temp1_input"), &cool),
-            Verdict::Unknown
+            unknown.map(|judged| (judged.entry.id, judged.verdict)),
+            Some(("temperature-high", Verdict::Unknown))
+        );
+        let thawed = Past {
+            mark: Some(Marked {
+                attribute: "temp1_lcrit".to_owned(),
+                mark: Mark::LowerCritical,
+                reading: 30_000,
+                limit: 0,
+            }),
+            ..cool
+        };
+        let unknown = judged(&sensor("hwmon0", "temp1_input"), &thawed);
+        assert_eq!(
+            unknown.map(|judged| (judged.entry.id, judged.verdict)),
+            Some(("temperature-low", Verdict::Unknown))
         );
     }
 
@@ -1002,6 +1167,106 @@ mod tests {
         })
     }
 
+    /// The chips and labels of the fixtures' machines and of the drivers
+    /// the watch meets most, and none: a chip without a name, a sensor
+    /// without a label.
+    const CHIPS: [Option<&str>; 7] = [
+        Some("k10temp"),
+        Some("nct6775"),
+        Some("drivetemp"),
+        Some("coretemp"),
+        Some("amdgpu"),
+        Some("nvme"),
+        None,
+    ];
+    const LABELS: [Option<&str>; 6] = [
+        Some("Tctl"),
+        Some("Composite"),
+        Some("Core 0"),
+        Some("Package id 0"),
+        Some("edge"),
+        None,
+    ];
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-OBSERVE-1; clarity A31-1; review onecatalogue 1,
+        /// finding 5. Technique: property. Oracle: specification.
+        /// A temperature past any of its marks, of any fixture chip, any
+        /// monitor's index and channel, is said naming its sensor by its
+        /// chip and its label -- else by its chip and its channel in words
+        /// -- and both temperatures with their unit, by the catalogue's own
+        /// words of a degree; never by the monitor's index or an attribute's
+        /// name, which stay in its fields.
+        #[test]
+        fn a_temperature_is_said_by_its_sensor_s_label_and_both_degrees_with_their_unit(
+            chip in 0..CHIPS.len(),
+            label in 0..LABELS.len(),
+            index in 0_u32..64,
+            channel in 1_u32..16,
+            mark in 0_usize..3,
+            limit in 1_000_i64..120_000,
+            past in 0_i64..30_000,
+        ) {
+            use atomos_catalogue::runtime::{Exact, Measure};
+
+            let (chip, label) = (CHIPS[chip], LABELS[label]);
+            let mark = [Mark::Critical, Mark::Emergency, Mark::LowerCritical][mark];
+            let (reading, limit) = if mark == Mark::LowerCritical {
+                (-limit / 2 - past, -limit / 2)
+            } else {
+                (limit + past, limit)
+            };
+            let device = format!("hwmon{index}");
+            let input = format!("temp{channel}_input");
+            let marked = format!("temp{channel}_{}", mark.word());
+            let hot = Past {
+                chip: chip.map(str::to_owned),
+                label: label.map(str::to_owned),
+                severity: Severity::Critical,
+                mark: Some(Marked {
+                    attribute: marked.clone(),
+                    mark,
+                    reading,
+                    limit,
+                }),
+            };
+            let said = changes(&sensors(&[]), &{
+                let mut now = sensors(&[]);
+                now.monitors.insert(device.clone());
+                now.sensors.insert(sensor(&device, &input), hot);
+                now
+            });
+            prop_assert_eq!(said.len(), 1);
+            let text = &said[0].text;
+            let named = chip.unwrap_or("an unnamed chip");
+            match label {
+                Some(label) => prop_assert!(
+                    text.starts_with(&format!("{named}, {label}: ")),
+                    "{}",
+                    text
+                ),
+                None => prop_assert!(
+                    text.starts_with(&format!("{named}, temperature {channel}: ")),
+                    "{}",
+                    text
+                ),
+            }
+            for degrees in [reading, limit] {
+                let words = Measure::Celsius.said(Exact::decimal(degrees, 3));
+                prop_assert!(words.ends_with(" degrees Celsius"), "{}", words);
+                prop_assert!(text.contains(&words), "{} lacks {}", text, words);
+            }
+            prop_assert!(!text.contains("hwmon"), "{}", text);
+            prop_assert!(!text.contains(&input) && !text.contains(&marked), "{}", text);
+            let fields: Vec<(&str, &str)> =
+                said[0].fields.iter().map(|(name, value)| (name.word(), value.as_str())).collect();
+            prop_assert!(fields.contains(&("ATOMOS_DEVICE", device.as_str())));
+            prop_assert!(fields.contains(&("ATOMOS_ATTRIBUTE", input.as_str())));
+            prop_assert!(fields.contains(&("ATOMOS_MARK", marked.as_str())));
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-OBSERVE-1, REQ-OBSERVE-2, REQ-OBSERVE-3. Technique: property. Oracle: relation.
@@ -1045,8 +1310,20 @@ mod tests {
                     .keys()
                     .filter(|key| !now.sensors.contains_key(*key) && now.monitors.contains(&key.device))
                     .count();
-                let name = |message: &str| said.iter().filter(|said| said.message.name == message).count();
-                prop_assert_eq!(name("sensor-past-critical-limit") + name("sensor-past-limit"), came);
+                let name = |message: &str| said.iter().filter(|said| said.message.id == message).count();
+                let judged: usize = [
+                    "temperature-high",
+                    "temperature-low",
+                    "fan-alarm",
+                    "voltage-alarm",
+                    "current-alarm",
+                    "intrusion-detected",
+                    "sensor-alarm",
+                ]
+                .into_iter()
+                .map(name)
+                .sum();
+                prop_assert_eq!(judged, came);
                 prop_assert_eq!(name("sensor-within-limit"), went);
                 prop_assert_eq!(
                     name("sensors-within-limits"),

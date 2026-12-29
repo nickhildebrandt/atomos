@@ -43,8 +43,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    DATASET_RECORD_ABSENT, DATASET_RECORD_NOT_READ, THING_LOST, THING_MADE,
-    THING_MAKER_NOT_ANSWERED, THING_NOT_MADE,
+    THING_LOST, THING_MADE, THING_MAKER_NOT_ANSWERED, THING_NOT_MADE,
 };
 
 use super::{PROPERTY, Record, Stage, Store, key_of_the_pool, written};
@@ -286,9 +285,8 @@ fn read<S: Store>(store: &S, (pool, key): (&str, &str), told: &mut Told) -> Opti
                   nothing is taken for lost";
     match store.recorded() {
         Err(why) => {
-            told.say(
-                Priority::Error,
-                &DATASET_RECORD_NOT_READ,
+            crate::journal::record_not_read(
+                told,
                 format!(
                     "the record of the pool {pool}, which says {key}, was not read ({}): {untold}",
                     atomos_error::said(&why)
@@ -297,9 +295,8 @@ fn read<S: Store>(store: &S, (pool, key): (&str, &str), told: &mut Told) -> Opti
             None
         }
         Ok(None) => {
-            told.say(
-                Priority::Error,
-                &DATASET_RECORD_ABSENT,
+            crate::journal::record_absent(
+                told,
                 format!(
                     "the pool {pool} carries no record ({PROPERTY}), which would say {key}: \
                      {untold}"
@@ -310,9 +307,8 @@ fn read<S: Store>(store: &S, (pool, key): (&str, &str), told: &mut Told) -> Opti
         Ok(Some(text)) => match Record::read(pool, &text) {
             Ok(record) => Some(record),
             Err(why) => {
-                told.say(
-                    Priority::Error,
-                    &DATASET_RECORD_NOT_READ,
+                crate::journal::record_not_read(
+                    told,
                     format!("{}: {untold}", atomos_error::said(&why)),
                 );
                 None

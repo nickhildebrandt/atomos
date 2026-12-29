@@ -10,16 +10,17 @@
 //! console as well. As the machine's first process it says what it does in
 //! the kernel's log, before any journal runs, which no message names.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// Every console was put on the screen of a machine whose kernel line
     /// keeps them off it, for the unit a failure starts.
-    INIT_CONSOLES_ON_THE_SCREEN = Message {
-        id: 0x172f_b495_b28d_1d3a_b5d0_6b49_d6c5_2864,
-        name: "init-consoles-on-the-screen",
-        subject: "Every console is on the screen",
+    INIT_CONSOLES_ON_THE_SCREEN = {
+        id: "init-consoles-on-the-screen",
+        message_id: 0x172f_b495_b28d_1d3a_b5d0_6b49_d6c5_2864,
+        kind: Operational,
+        category: Reliability,
+        title: "Every console is on the screen",
         explanation: "A unit that a failure starts asked atomos-init to put \
                       every console on the screen of a machine whose kernel \
                       line keeps them off it (decision 0269), so that what \
@@ -33,10 +34,12 @@ messages! {
 
     /// atomos-init was asked as a program of the started system with no
     /// word of its own.
-    INIT_ASKED_WRONGLY = Message {
-        id: 0x5334_524a_90fd_3c34_33a0_aca1_5412_6185,
-        name: "init-asked-wrongly",
-        subject: "atomos-init was asked something it does not do",
+    INIT_ASKED_WRONGLY = {
+        id: "init-asked-wrongly",
+        message_id: 0x5334_524a_90fd_3c34_33a0_aca1_5412_6185,
+        kind: Operational,
+        category: Reliability,
+        title: "atomos-init was asked something it does not do",
         explanation: "As a program of the started system atomos-init is \
                       asked one of its words alone; it was asked none of \
                       them, or more, and did nothing. The entry names the \
@@ -48,10 +51,12 @@ messages! {
     };
 
     /// A key made at this start may be sealed: PCR 12 holds noughts.
-    INIT_SSH_HOST_KEY_SEALING_ALLOWED = Message {
-        id: 0x01ef_727b_968c_b938_65e3_4107_e03e_1814,
-        name: "ssh-host-key-sealing-allowed",
-        subject: "The SSH host key made at this start may be sealed",
+    INIT_SSH_HOST_KEY_SEALING_ALLOWED = {
+        id: "ssh-host-key-sealing-allowed",
+        message_id: 0x01ef_727b_968c_b938_65e3_4107_e03e_1814,
+        kind: Information,
+        category: Build,
+        title: "The SSH host key made at this start may be sealed",
         explanation: "PCR 12 holds noughts: nothing configured this boot \
                       from outside its image, so a key sealed to the TPM now \
                       opens at every later start of the machine (decision \
@@ -62,10 +67,12 @@ messages! {
 
     /// The SSH host key made at this start was not sealed, and is not
     /// served.
-    INIT_SSH_HOST_KEY_NOT_SEALED = Message {
-        id: 0x3ca1_9f2f_c7ef_6bd5_39b4_65db_a1c1_ed77,
-        name: "ssh-host-key-not-sealed",
-        subject: "The SSH host key made at this start was not sealed",
+    INIT_SSH_HOST_KEY_NOT_SEALED = {
+        id: "ssh-host-key-not-sealed",
+        message_id: 0x3ca1_9f2f_c7ef_6bd5_39b4_65db_a1c1_ed77,
+        kind: Operational,
+        category: Security,
+        title: "The SSH host key made at this start was not sealed",
         explanation: "A start that found no sealed SSH host key on the ESP \
                       made one, and it was not sealed to the TPM and put on \
                       the ESP: the machine has no TPM, the boot was \
@@ -86,10 +93,12 @@ messages! {
     };
 
     /// The SSH host key made at this start is sealed on the ESP.
-    INIT_SSH_HOST_KEY_SEALED = Message {
-        id: 0x1766_a34b_11f0_fc77_30ca_1a75_174a_a6dc,
-        name: "ssh-host-key-sealed",
-        subject: "The machine's SSH host key is sealed to its TPM",
+    INIT_SSH_HOST_KEY_SEALED = {
+        id: "ssh-host-key-sealed",
+        message_id: 0x1766_a34b_11f0_fc77_30ca_1a75_174a_a6dc,
+        kind: Operational,
+        category: Security,
+        title: "The machine's SSH host key is sealed to its TPM",
         explanation: "The SSH host key made at the installation's first \
                       start -- which found no sealed key on the ESP, and the \
                       mark every disk atomos installs carries -- is sealed to \
@@ -107,10 +116,12 @@ messages! {
 
     /// A key was made where a record lay without its sealed key: the
     /// identity a client knew is gone.
-    INIT_SSH_HOST_KEY_MADE_ANEW = Message {
-        id: 0xea34_6373_0bd7_4f7e_d594_4f0c_9a4b_65ea,
-        name: "ssh-host-key-made-anew",
-        subject: "The first SSH host key is sealed where a record named another",
+    INIT_SSH_HOST_KEY_MADE_ANEW = {
+        id: "ssh-host-key-made-anew",
+        message_id: 0xea34_6373_0bd7_4f7e_d594_4f0c_9a4b_65ea,
+        kind: Operational,
+        category: Security,
+        title: "The first SSH host key is sealed where a record named another",
         explanation: "The installation's mark that a key is to be made and \
                       no sealed SSH host key were on the ESP at this start, \
                       but the record of another key lay at its place: the \
@@ -130,10 +141,12 @@ messages! {
 
     /// The sealed SSH host key did not open at this start: kept, and no
     /// SSH offered.
-    INIT_SSH_HOST_KEY_UNOPENED = Message {
-        id: 0x562d_838e_bae7_a9bb_108c_b5a7_2b82_9327,
-        name: "ssh-host-key-unopened",
-        subject: "The machine's SSH host key did not open, and is kept",
+    INIT_SSH_HOST_KEY_UNOPENED = {
+        id: "ssh-host-key-unopened",
+        message_id: 0x562d_838e_bae7_a9bb_108c_b5a7_2b82_9327,
+        kind: Operational,
+        category: Security,
+        title: "The machine's SSH host key did not open, and is kept",
         explanation: "The SSH host key sealed on the ESP did not open at this \
                       start. It is kept as it is, and no key is made in its \
                       place: a changed identity said by nobody is what an \

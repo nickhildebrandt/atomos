@@ -46,8 +46,8 @@ use std::time::{Duration, SystemTime};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::message::keyring::{
-    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-    KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+    KEYRING_ISSUED_AGAIN, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED,
+    KEYRING_UNIT_RESTARTED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_pki::authority::written;
@@ -58,6 +58,7 @@ use atomos_vault::Vault;
 use crate::credentials::Table;
 use crate::device_vault::Kept;
 use crate::issue::{self, Issued, Validity};
+use crate::journal;
 use crate::periods::Periods;
 
 /// How many days before the machine's issuing intermediate ends the watch
@@ -220,11 +221,10 @@ impl Watch {
                         &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
                     )
                 {
-                    let (message, line) = issue::unkept(
+                    said.push(issue::unkept(
                         "a router pair member's certificate was issued again",
                         &failure,
-                    );
-                    said.push((Priority::Warning, message, line));
+                    ));
                 }
                 *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
                 let what = if kept_one {
@@ -243,18 +243,13 @@ impl Watch {
                 }
             }
             Err(why) => said.push(if kept_one {
-                (
-                    Priority::Critical,
-                    &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-                    format!(
-                        "a router pair member is still given the certificate kept from before, \
-                         and another could not be issued again: {why}"
-                    ),
-                )
+                journal::pair_certificate_from_before(format!(
+                    "a router pair member is still given the certificate kept from before, and \
+                     another could not be issued again: {why}"
+                ))
             } else {
-                (
+                journal::intermediate_not_issued(
                     Priority::Critical,
-                    &KEYRING_INTERMEDIATE_NOT_ISSUED,
                     format!(
                         "a certificate of the machine's servers {because}, and another could \
                          not be issued: {why}"
@@ -303,7 +298,7 @@ fn authority(
     ends: i64,
     now: i64,
     entry: &str,
-) -> Option<(&'static atomos_journal::message::Message, String)> {
+) -> Option<(&'static atomos_catalogue::Entry, String)> {
     let left = ends - now;
     let pair = entry.starts_with(atomos_pki::authority::PAIR_ENTRY);
     if left > warned(entry) * DAY {

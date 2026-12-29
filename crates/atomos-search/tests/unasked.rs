@@ -36,7 +36,7 @@ struct Kept(Arc<Mutex<Said>>);
 impl Journal for Kept {
     fn record(&mut self, entry: &Entry<'_>) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push((
-            entry.identity.map(|message| message.name),
+            entry.identity.map(|message| message.id),
             entry.priority,
             entry.message.to_owned(),
         ));
@@ -103,7 +103,7 @@ fn a_search_the_service_cannot_be_asked_for_is_said_and_ends_cut_short() {
         .clone();
     let not_asked: Vec<&(Option<&str>, Priority, String)> = said
         .iter()
-        .filter(|(name, ..)| *name == Some(FILES_INDEX_NOT_ASKED.name))
+        .filter(|(name, ..)| *name == Some(FILES_INDEX_NOT_ASKED.id))
         .collect();
     assert_eq!(not_asked.len(), 1, "{said:?}");
     let (_, priority, text) = not_asked[0];

@@ -43,10 +43,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::compositor::{
-    COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
-};
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name, Replacement};
 
@@ -143,16 +140,12 @@ impl Keeper {
         let (records, writer) = match spawn(Box::new(work)) {
             Ok(writer) => (Some(records), Some(writer)),
             Err(error) => {
-                said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
-                    format!(
-                        "the windows' layouts are kept for this session alone: no thread could \
+                said.push(crate::journal::layouts_not_written(format!(
+                    "the windows' layouts are kept for this session alone: no thread could \
                          be started to write them to {}: {}",
-                        directory.join(FILE).display(),
-                        atomos_error::said(&error)
-                    ),
-                ));
+                    directory.join(FILE).display(),
+                    atomos_error::said(&error)
+                )));
                 (None, None)
             }
         };
@@ -219,15 +212,11 @@ fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == ErrorKind::NotFound => return Record::default(),
         Err(error) => {
-            said.push((
-                Priority::Warning,
-                &COMPOSITOR_LAYOUTS_NOT_READ,
-                format!(
-                    "the windows open as new ones: their layouts could not be read from {}: {}",
-                    path.display(),
-                    atomos_error::said(&error)
-                ),
-            ));
+            said.push(crate::journal::layouts_not_read(format!(
+                "the windows open as new ones: their layouts could not be read from {}: {}",
+                path.display(),
+                atomos_error::said(&error)
+            )));
             return Record::default();
         }
     };
@@ -240,16 +229,12 @@ fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
                     |error| format!("and could not be set aside: {}", atomos_error::said(&error)),
                     |()| format!("and is set aside as {}", aside.display()),
                 );
-            said.push((
-                Priority::Warning,
-                &COMPOSITOR_LAYOUTS_NOT_READ,
-                format!(
-                    "the windows open as new ones: the record of their layouts, {}, could not be \
+            said.push(crate::journal::layouts_not_read(format!(
+                "the windows open as new ones: the record of their layouts, {}, could not be \
                      read, {set}: {}",
-                    path.display(),
-                    atomos_error::said(&refused)
-                ),
-            ));
+                path.display(),
+                atomos_error::said(&refused)
+            )));
             Record::default()
         }
     }
@@ -302,17 +287,13 @@ fn write_each(
             Err((step, _)) if failed.contains(&step) => Ok(()),
             Err((step, error)) => {
                 failed.push(step);
-                teller.send(Told::Said((
-                    Priority::Warning,
-                    &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
-                    format!(
-                        "the windows' layouts are kept for this session alone: their record, \
+                teller.send(Told::Said(crate::journal::layouts_not_written(format!(
+                    "the windows' layouts are kept for this session alone: their record, \
                          {}, could not be written, as {}: {}",
-                        directory.join(FILE).display(),
-                        step.said(),
-                        atomos_error::said(&error)
-                    ),
-                )))
+                    directory.join(FILE).display(),
+                    step.said(),
+                    atomos_error::said(&error)
+                ))))
             }
         };
         // The records handed within the interval wait, the newest kept;
@@ -352,7 +333,6 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
         COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
     };
@@ -363,7 +343,7 @@ mod tests {
     use crate::restoration::{Arrangement, Display, Identity, Layout, MOST_BYTES, Record};
 
     /// Whether `said` is one entry or more, each an instance of `message`.
-    fn all_of(said: &[Said], message: &Message) -> bool {
+    fn all_of(said: &[Said], message: &atomos_catalogue::Entry) -> bool {
         !said.is_empty() && said.iter().all(|(_, of, _)| of.id == message.id)
     }
 

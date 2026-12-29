@@ -6,17 +6,18 @@
 //! its entries are said by the mediator that links it, which their
 //! `SYSLOG_IDENTIFIER` and `_SYSTEMD_UNIT` name.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A mediator decided a request for access and recorded it (decision 0297
     /// point 6): every access record of `atomos-access`, whichever mediator
     /// wrote it.
-    ACCESS_DECISION = Message {
-        id: 0xd9f7_be5b_06ff_4e81_94f5_934c_ed7b_67e3,
-        name: "access-decision",
-        subject: "A request for access decided",
+    ACCESS_DECISION = {
+        id: "access-decision",
+        message_id: 0xd9f7_be5b_06ff_4e81_94f5_934c_ed7b_67e3,
+        kind: Operational,
+        category: Security,
+        title: "A request for access decided",
         explanation: "A mediator of atomos -- the authority, a consent, an \
                       admission -- decided whether a subject may do something \
                       with an object, and recorded its decision here. \

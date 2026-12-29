@@ -11,8 +11,6 @@
 //! (`g_settings_create_action`), whose handler outlives the window.
 
 use adw::prelude::*;
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 use atomos_namespace::ReverseDomainName;
 
 /// Why an app's settings could not be opened.
@@ -191,10 +189,9 @@ pub fn action(
         settings,
         move |action, wanted| {
             if let Some(wanted) = wanted {
-                atomos_journal::failed_if(
-                    &settings.set_value(key, wanted),
-                    Priority::Warning,
-                    &APP_SETTING_NOT_WRITTEN,
+                atomos_journal::desktop::setting_not_written(
+                    &mut atomos_journal::Process,
+                    settings.set_value(key, wanted),
                     format_args!("the setting {key} could not be written"),
                 );
                 action.set_state(&settings.value(key));

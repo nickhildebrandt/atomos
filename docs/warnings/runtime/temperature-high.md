@@ -13,7 +13,7 @@
 
 ## What it means
 
-A sensor reads a temperature at or past a mark its chip states: its high mark, past which the part should not run for long, or its critical mark or alarm, at which it is harmed. A mark below 1 degree Celsius is none: a chip that states nought states no mark, and a sensor without a mark is absent, never judged fine.
+A sensor reads a temperature at or past a mark its chip states: its high mark, past which the part should not run for long, or its critical mark or alarm, at which it is harmed. A mark below 1 degree Celsius is none: a chip that states nought states no mark, and a sensor without a mark is absent, never judged fine. In the journal, the health watch's line names the sensor by its chip and its label, else by its chip, its type and its channel, and gives the reading and the mark in degrees Celsius; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the input, ATOMOS_LABEL the sensor's label where it has one, ATOMOS_MARK the mark, and ATOMOS_READING and ATOMOS_LIMIT hold the reading and the mark in millidegrees Celsius.
 
 ## How it is judged
 

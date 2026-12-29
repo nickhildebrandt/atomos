@@ -47,11 +47,7 @@ use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::label;
 use atomos_desktop_kit::search::Search;
 use atomos_gettext::Message;
-use atomos_journal::Priority;
-use atomos_journal::message::sound_recorder::{
-    SOUND_RECORDER_FILE_NOT_CHANGED, SOUND_RECORDER_PLAYBACK_FAILED,
-    SOUND_RECORDER_RECORDING_FAILED,
-};
+use atomos_journal::{Journal, Priority};
 use atomos_microphones::Microphones;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder_model::recorder::Command;
@@ -296,20 +292,21 @@ impl Window {
         self.imp().toasts.get()
     }
 
-    /// Says a failure: to the journal whole, as `kind`, after `what`, and
-    /// to the person as a toast of `message` (the rulebook, R13.2). The one
-    /// boundary of the window.
+    /// Says a failure: to the journal whole, by `journalled` -- the
+    /// function of [`crate::journal`] that says its message --, after
+    /// `what`, and to the person as a toast of `message` (the rulebook,
+    /// R13.2). The one boundary of the window.
     pub fn fail(
         &self,
         message: Message,
-        kind: &'static atomos_journal::message::Message,
+        journalled: fn(&mut dyn Journal, Priority, String),
         what: &str,
         error: &dyn std::error::Error,
     ) {
-        atomos_journal::say(
+        journalled(
+            &mut atomos_journal::Process,
             Priority::Error,
-            kind,
-            format_args!("{what}: {}", atomos_error::said(error)),
+            format!("{what}: {}", atomos_error::said(error)),
         );
         let toast = adw::Toast::builder()
             .title(translated(message))
@@ -414,7 +411,7 @@ impl Window {
                 if let Some(error) = recorder.take_failure() {
                     window.fail(
                         messages::RECORDING_FAILED,
-                        &SOUND_RECORDER_RECORDING_FAILED,
+                        crate::journal::recording_failed,
                         "a recording failed",
                         &error,
                     );
@@ -433,7 +430,7 @@ impl Window {
                 if let Some(error) = player.take_failure() {
                     window.fail(
                         messages::PLAYBACK_FAILED,
-                        &SOUND_RECORDER_PLAYBACK_FAILED,
+                        crate::journal::playback_failed,
                         "a recording could not be played",
                         &error,
                     );
@@ -638,7 +635,7 @@ impl Window {
                     }
                     Err(error) => window.fail(
                         messages::RECORDING_FAILED,
-                        &SOUND_RECORDER_RECORDING_FAILED,
+                        crate::journal::recording_failed,
                         "a recording that was kept could not be read",
                         &error,
                     ),
@@ -731,13 +728,13 @@ impl Window {
                     match window.upgrade() {
                         Some(window) => window.fail(
                             messages::DELETE_FAILED,
-                            &SOUND_RECORDER_FILE_NOT_CHANGED,
+                            crate::journal::file_not_changed,
                             "a recording could not be deleted",
                             &error,
                         ),
-                        None => atomos_journal::say(
+                        None => crate::journal::file_not_changed(
+                            &mut atomos_journal::Process,
                             Priority::Error,
-                            &SOUND_RECORDER_FILE_NOT_CHANGED,
                             format_args!(
                                 "a recording could not be deleted: {}",
                                 atomos_error::said(&error)

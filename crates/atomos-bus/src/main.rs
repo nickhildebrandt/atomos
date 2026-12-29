@@ -18,9 +18,8 @@ use std::ops::ControlFlow;
 use std::process::ExitCode;
 
 use atomos_bus::command_line::{COMMAND_LINE, UNSTARTED};
-use atomos_bus::program;
-use atomos_journal::message::bus::BUS_STARTED_WRONGLY;
-use atomos_journal::{Journal, Priority};
+use atomos_bus::{journal, program};
+use atomos_journal::Journal;
 
 #[expect(
     clippy::disallowed_methods,
@@ -38,9 +37,8 @@ fn main() -> ExitCode {
         .map(|mut handed| handed.named(program::CONTROLLER_VARIABLE))
     else {
         let journal: &mut dyn Journal = &mut std::io::stderr();
-        journal.say(
-            Priority::Error,
-            &BUS_STARTED_WRONGLY,
+        journal::started_wrongly(
+            journal,
             format_args!(
                 "atomos-bus is started by its launcher, which hands it its controller at \
                  descriptor {}",

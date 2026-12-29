@@ -575,13 +575,11 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
     let stop = serving::stop().expect("a stop");
     let (said, heard) = mpsc::channel::<(Priority, String)>();
     let said = std::sync::Mutex::new(said);
-    let say = move |priority: Priority,
-                    message: &'static atomos_journal::message::Message,
-                    text: &str| {
+    let say = move |priority: Priority, message: &'static atomos_catalogue::Entry, text: &str| {
         let _ = said
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .send((priority, format!("[{}] {text}", message.name)));
+            .send((priority, format!("[{}] {text}", message.id)));
     };
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
@@ -675,7 +673,7 @@ fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
         serving::stop().expect("a stop"),
     );
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let say = |_: Priority, _: &'static atomos_journal::message::Message, _: &str| {};
+    let say = |_: Priority, _: &'static atomos_catalogue::Entry, _: &str| {};
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(

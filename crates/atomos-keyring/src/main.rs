@@ -86,12 +86,11 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use atomos_arguments::Invocation;
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
-    KEYRING_DEVICE_KEY, KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING,
-    KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED,
-    KEYRING_GATE_OPEN, KEYRING_GATE_SHUT, KEYRING_GATE_SHUT_BY_THE_MACHINE,
-    KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
-    KEYRING_MACHINE_UNNAMED, KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED,
-    KEYRING_SEAL_LACKING, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
+    KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING, KEYRING_DEVICE_VAULT_IN_MEMORY,
+    KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED, KEYRING_GATE_OPEN, KEYRING_GATE_SHUT,
+    KEYRING_GATE_SHUT_BY_THE_MACHINE, KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER,
+    KEYRING_HANDED_OVER_LEFT_BEHIND, KEYRING_MACHINE_UNNAMED, KEYRING_SEAL_LACKING,
+    KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
@@ -99,6 +98,7 @@ use atomos_keyring::command_line::{COMMAND_LINE, Role, Way, keyboard, role};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal, Status};
+use atomos_keyring::journal::{device_key, not_handed_over, passphrase_refused};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
@@ -420,9 +420,8 @@ fn hand_over(socket: &Path, entry: &str, file: &Path, journal: &mut dyn Journal)
     let secret = match std::fs::read(file) {
         Ok(secret) => atomos_secret::Bytes::from(secret),
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!(
                     "{} cannot be read: {}",
                     file.display(),
@@ -459,17 +458,15 @@ fn hand_over(socket: &Path, entry: &str, file: &Path, journal: &mut dyn Journal)
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!("{entry} was not kept: {}", atomos_error::said(&error)),
             );
             ExitCode::FAILURE
         }
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!(
                     "the keyring at {} did not answer: {}",
                     socket.display(),
@@ -702,11 +699,7 @@ fn said_opened(
             ),
         );
     }
-    journal.say(
-        Priority::Info,
-        &KEYRING_DEVICE_KEY,
-        format_args!("{}{fingerprint}", sealed::DEVICE_KEY),
-    );
+    device_key(journal, format_args!("{}{fingerprint}", sealed::DEVICE_KEY));
     Ok(())
 }
 
@@ -748,11 +741,7 @@ fn on_this_device(
     let opened = from_the_tpm(tpm, journal)?;
     let fingerprint = opened.unlock.fingerprint()?;
     let vault = Vault::open_on_device(written, &opened.master, opened.unlock)?;
-    journal.say(
-        Priority::Info,
-        &KEYRING_DEVICE_KEY,
-        format_args!("{}{fingerprint}", sealed::DEVICE_KEY),
-    );
+    device_key(journal, format_args!("{}{fingerprint}", sealed::DEVICE_KEY));
     Ok(vault)
 }
 
@@ -805,9 +794,8 @@ fn by_passphrase(
         status("Opening the vault");
         match on_this_device_by_passphrase(written, &passphrase, kept, journal) {
             Ok(vault) => return Ok(vault),
-            Err(atomos_vault::Error::Passphrase) => journal.say(
-                Priority::Warning,
-                &KEYRING_PASSPHRASE_REFUSED,
+            Err(atomos_vault::Error::Passphrase) => passphrase_refused(
+                journal,
                 "that passphrase does not open the vault; asked again",
             ),
             Err(other) => return Err(Failure::Vault(other)),
@@ -1273,7 +1261,7 @@ mod tests {
         );
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(!file.exists() && !public.exists());
-        assert_eq!(heard.said(), [KEYRING_HANDED_OVER.name]);
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER.id]);
         assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
@@ -1296,7 +1284,7 @@ mod tests {
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
         // Kept, and said at error that the file is still there, naming it.
-        assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.name]);
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.id]);
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert!(heard.entries[0].text.contains(&file.display().to_string()));
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
@@ -1317,7 +1305,7 @@ mod tests {
         answered.join().expect("answered");
         assert!(file.exists() && public.exists());
         // Said at error, with the keyring's refusal.
-        assert_eq!(heard.said(), [KEYRING_NOT_HANDED_OVER.name]);
+        assert_eq!(heard.said(), [KEYRING_NOT_HANDED_OVER.id]);
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert!(heard.entries[0].text.contains("no unit keeps it"));
     }
@@ -1341,7 +1329,7 @@ mod tests {
         // Each said at error: the file unread, the keyring unanswering.
         assert_eq!(
             heard.said(),
-            [KEYRING_NOT_HANDED_OVER.name, KEYRING_NOT_HANDED_OVER.name]
+            [KEYRING_NOT_HANDED_OVER.id, KEYRING_NOT_HANDED_OVER.id]
         );
         assert!(
             heard
@@ -1375,7 +1363,7 @@ mod tests {
         // to say, once.
         assert!(heard.entries.is_empty(), "{heard:?}");
         assert_eq!(place(None, |_| true, &mut heard), Ok(Place::Memory));
-        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.name]);
+        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.id]);
         assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
@@ -1487,7 +1475,7 @@ mod tests {
         ));
         // Each periods read is said once, as the catalogue's message; a
         // configuration not the keyring's says none.
-        assert_eq!(heard.said(), [KEYRING_PERIODS.name, KEYRING_PERIODS.name]);
+        assert_eq!(heard.said(), [KEYRING_PERIODS.id, KEYRING_PERIODS.id]);
     }
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -1632,9 +1620,9 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_DEVICE_KEY.name
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_DEVICE_KEY.id
             ]
         );
         assert!(
@@ -1702,11 +1690,11 @@ mod tests {
                 .entries
                 .iter()
                 .filter(|entry| entry.priority == Priority::Warning)
-                .map(|entry| entry.message.map(|message| message.name))
+                .map(|entry| entry.message.map(|message| message.id))
                 .collect::<Vec<_>>(),
             [
-                Some(KEYRING_HANDED_KEY_OPENS_NO_VAULT.name),
-                Some(KEYRING_PASSPHRASE_REFUSED.name)
+                Some(KEYRING_HANDED_KEY_OPENS_NO_VAULT.id),
+                Some(KEYRING_PASSPHRASE_REFUSED.id)
             ]
             .repeat(2)
         );
@@ -1837,13 +1825,13 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id
             ],
             "{heard:?}"
         );
@@ -1911,10 +1899,10 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_HANDED_KEY_OPENS_NO_VAULT.name,
-                KEYRING_HANDED_KEY_OPENS_NO_VAULT.name
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_HANDED_KEY_OPENS_NO_VAULT.id,
+                KEYRING_HANDED_KEY_OPENS_NO_VAULT.id
             ]
         );
         assert_eq!(heard.entries[2].priority, Priority::Warning);
@@ -2035,9 +2023,9 @@ mod tests {
     /// warning, before the credential opened it.
     fn said_by_the_ways(heard: &Recording) {
         let (lacking, from, device) = (
-            KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-            KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-            KEYRING_DEVICE_KEY.name,
+            KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+            KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+            KEYRING_DEVICE_KEY.id,
         );
         assert_eq!(
             heard.said(),
@@ -2053,7 +2041,7 @@ mod tests {
                 device,
                 lacking,
                 lacking,
-                KEYRING_HANDED_KEY_OPENS_NO_VAULT.name,
+                KEYRING_HANDED_KEY_OPENS_NO_VAULT.id,
                 from,
                 device,
                 lacking
@@ -2227,15 +2215,15 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_PASSPHRASE_REFUSED.name,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_PASSPHRASE_REFUSED.id,
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id
             ],
             "{heard:?}"
         );
@@ -2348,11 +2336,11 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id
             ],
             "{heard:?}"
         );
@@ -2398,7 +2386,7 @@ mod tests {
             machine(Err(atomos_syscall_process::Errno::INVAL), &mut heard),
             "this machine"
         );
-        assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.name], "{heard:?}");
+        assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.id], "{heard:?}");
     }
 
     #[test]
@@ -2472,15 +2460,15 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_EARLY_NOT_ASKED_FOR.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_EARLY_NOT_ASKED_FOR.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_EARLY_NOT_ASKED_FOR.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_EARLY_NOT_ASKED_FOR.id,
+                KEYRING_EARLY_KEY_NOT_OPENED.id,
+                KEYRING_EARLY_KEY_NOT_OPENED.id
             ],
             "{heard:?}"
         );
@@ -2602,10 +2590,10 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                KEYRING_EARLY_GIVEN.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_GIVEN.name
+                KEYRING_EARLY_GIVEN.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_GIVEN.id
             ],
             "{said:?}"
         );
@@ -2832,7 +2820,7 @@ mod tests {
         let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
         let mut said = Recording::default();
         let status = degraded(&Cause::NoCredential, (&keeping, &measured), &mut said).expect("up");
-        assert_eq!(said.said(), [KEYRING_VAULT_NOT_OPENED.name], "{said:?}");
+        assert_eq!(said.said(), [KEYRING_VAULT_NOT_OPENED.id], "{said:?}");
         assert_eq!(said.entries[0].priority, Priority::Critical);
         assert!(
             status.contains(&Cause::NoCredential.to_string()),

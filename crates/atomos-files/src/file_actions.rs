@@ -25,8 +25,6 @@ use std::path::Path;
 use adw::prelude::*;
 use atomos_files_model::location::Location;
 use atomos_files_model::search::Query;
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::{APP_FILE_ACTION_NOT_OFFERED, APP_FILE_ACTION_NOT_RUN};
 use atomos_shell_interface::file_actions::{self, Catalogue};
 use atomos_shell_model::file_action::FOLDER;
 
@@ -57,9 +55,8 @@ pub fn catalogue(installed: &Path) -> Catalogue {
         catalogue
             .get_or_init(|| {
                 Catalogue::follow(installed.to_path_buf(), |refusal| {
-                    atomos_journal::say(
-                        Priority::Warning,
-                        &APP_FILE_ACTION_NOT_OFFERED,
+                    atomos_journal::desktop::file_action_not_offered(
+                        &mut atomos_journal::Process,
                         atomos_error::said(refusal),
                     );
                 })
@@ -124,9 +121,8 @@ pub fn with_actions(window: &Window, menu: &gio::MenuModel) -> gio::MenuModel {
     let declared = catalogue.declared();
     let (offer, withheld) = catalogue.offered(&declared, &types, &own_labels(window));
     for declared in withheld {
-        atomos_journal::say(
-            Priority::Warning,
-            &APP_FILE_ACTION_NOT_OFFERED,
+        atomos_journal::desktop::file_action_not_offered(
+            &mut atomos_journal::Process,
             file_actions::withholding(declared),
         );
     }
@@ -164,9 +160,8 @@ pub fn run(window: &Window, app: &str) {
         if let Err(error) =
             file_actions::launched(&chosen, &files, context.upcast_ref(), token.as_deref()).await
         {
-            atomos_journal::say(
-                Priority::Warning,
-                &APP_FILE_ACTION_NOT_RUN,
+            atomos_journal::desktop::file_action_not_run(
+                &mut atomos_journal::Process,
                 format_args!("a file action did not run: {}", atomos_error::said(&error)),
             );
             if let Some(window) = window.upgrade() {

@@ -181,8 +181,10 @@ pub static CLOCK_OFFSET_MAGNITUDE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: Action::said(
-            "See whether the machine reaches its time servers and whether they authenticate.",
+        remedy: Action::run(
+            "See whether the machine reaches its time servers and whether they authenticate: the \
+             time service's messages, which this shows, name each and how it answers.",
+            "journalctl -u atomos-time.service",
         ),
     }),
     fault: Some(Bound {
@@ -314,7 +316,8 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     warning: Some(Bound {
         at: Exact::whole(3),
         remedy: Action::said(
-            "The unit fails and is started again in a loop: its messages say why it ends.",
+            "The unit fails and is started again in a loop: its messages in the journal say why \
+             it ends.",
         ),
     }),
     fault: None,
@@ -325,6 +328,61 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
         (Exact::whole(2), Fine),
         (Exact::whole(3), Warning),
         (Exact::whole(30), Warning),
+    ],
+    readers: &[],
+};
+
+/// How many errors a memory controller corrected.
+pub static MEMORY_ERRORS_CORRECTED: Threshold = Threshold {
+    name: "memory-errors-corrected",
+    quantity: "the errors a memory controller corrected, as the kernel's EDAC counts them",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Exact::whole(1),
+        remedy: Action::said(
+            "Watch the count. Where it keeps rising, or one module holds most of it, replace \
+             that module at the next opportunity.",
+        ),
+    }),
+    fault: None,
+    window: "since the controller's counts were last reset, by an administrator or at boot",
+    source: "the kernel's EDAC count of corrected errors (`ce_count`): any error at all is a \
+             warning, as a memory without faults corrects none (roadmap M7.16, the health \
+             watch's rule since hardwarewatch)",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Warning),
+        (Exact::whole(1_000), Warning),
+    ],
+    readers: &[],
+};
+
+/// How many errors a memory controller could not correct.
+pub static MEMORY_ERRORS_UNCORRECTED: Threshold = Threshold {
+    name: "memory-errors-uncorrected",
+    quantity: "the errors a memory controller could not correct, as the kernel's EDAC counts \
+               them",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: None,
+    fault: Some(Bound {
+        at: Exact::whole(1),
+        remedy: Action::said(
+            "Replace the module the counts name as soon as possible, and read the kernel's \
+             machine-check lines of the controller for what was affected.",
+        ),
+    }),
+    window: "since the controller's counts were last reset, by an administrator or at boot",
+    source: "the kernel's EDAC count of uncorrected errors (`ue_count`): any error at all is a \
+             fault, as each lost data (roadmap M7.16, the health watch's rule since \
+             hardwarewatch)",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Fault),
+        (Exact::whole(7), Fault),
     ],
     readers: &[],
 };
@@ -340,6 +398,8 @@ pub static THRESHOLDS: &[&Threshold] = &[
     &IO_STALL_SHARE,
     &BATTERY_CHARGE,
     &UNIT_RESTARTS,
+    &MEMORY_ERRORS_CORRECTED,
+    &MEMORY_ERRORS_UNCORRECTED,
 ];
 
 /// The row named `name`.

@@ -75,8 +75,7 @@ use std::fmt::Write as _;
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    DATASET_BELOW_LOST, DATASET_FOUND, DATASET_HELD, DATASET_MAKING, DATASET_NOT_ASKED,
-    DATASET_NOT_MADE, DATASET_RECORD_ABSENT, DATASET_RECORD_NOT_READ, DATASET_RECORD_NOT_WRITTEN,
+    DATASET_BELOW_LOST, DATASET_FOUND, DATASET_HELD, DATASET_NOT_ASKED, DATASET_NOT_MADE,
     DATASET_RECORDED_LATE,
 };
 
@@ -489,19 +488,19 @@ pub fn given<S: Store>(store: &mut S, pool: &str, named: &[String], told: &mut T
 fn recorded<S: Store>(store: &S, pool: &str, told: &mut Told) -> Option<Record> {
     match store.recorded() {
         Err(why) => {
-            told.fail(
-                &DATASET_RECORD_NOT_READ,
+            crate::journal::record_not_read(
+                told,
                 format!(
                     "the record of the pool {pool}'s datasets was not read: nothing is made ({})",
                     atomos_error::said(&why)
                 ),
             );
+            told.failing();
             None
         }
         Ok(None) => {
-            told.say(
-                Priority::Error,
-                &DATASET_RECORD_ABSENT,
+            crate::journal::record_absent(
+                told,
                 format!(
                     "the pool {pool} carries no record of the datasets it was given \
                      ({PROPERTY}), which its creation writes: nothing is made on it, as nothing \
@@ -514,9 +513,8 @@ fn recorded<S: Store>(store: &S, pool: &str, told: &mut Told) -> Option<Record> 
         Ok(Some(text)) => match Record::read(pool, &text) {
             Ok(record) => Some(record),
             Err(why) => {
-                told.say(
-                    Priority::Error,
-                    &DATASET_RECORD_NOT_READ,
+                crate::journal::record_not_read(
+                    told,
                     format!("{}: nothing is made", atomos_error::said(&why)),
                 );
                 None
@@ -586,9 +584,8 @@ fn judged(
                 Given::Below(within.to_owned())
             }
             (Some(Stage::Planned), false) => {
-                told.say(
-                    Priority::Notice,
-                    &DATASET_MAKING,
+                crate::journal::making(
+                    told,
                     format!(
                         "making {name}, which the record plans: the pool's creation planned \
                          it, or a start that ended, or was refused it, before it was made"
@@ -597,9 +594,8 @@ fn judged(
                 Given::Absent
             }
             (None, false) => {
-                told.say(
-                    Priority::Notice,
-                    &DATASET_MAKING,
+                crate::journal::making(
+                    told,
                     format!("making {name}: the image names it, and the pool never had it"),
                 );
                 planned.put(name, Stage::Planned);
@@ -628,21 +624,23 @@ fn judged(
 fn written<S: Store>(store: &mut S, (pool, record): (&str, &Record), told: &mut Told) -> bool {
     let text = record.written();
     if text.len() > LONGEST {
-        told.fail(&DATASET_RECORD_NOT_WRITTEN, format!(
+        let line = format!(
             "the record of the pool {pool}'s datasets would be {} bytes, more than the {LONGEST} \
              ZFS keeps of a property: nothing more is made",
             text.len()
-        ));
+        );
+        crate::journal::record_not_written(told, line);
         return false;
     }
     match store.record(&text) {
         Ok(()) => true,
         Err(why) => {
-            told.fail(&DATASET_RECORD_NOT_WRITTEN, format!(
+            let line = format!(
                 "the record of the pool {pool}'s datasets was not written: nothing more is made \
                  ({})",
                 atomos_error::said(&why)
-            ));
+            );
+            crate::journal::record_not_written(told, line);
             false
         }
     }

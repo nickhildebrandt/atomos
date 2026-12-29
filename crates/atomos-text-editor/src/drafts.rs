@@ -12,9 +12,7 @@ use std::time::SystemTime;
 
 use atomos_drafts::{Content, DraftName, Ending, Label, Store, Version};
 use atomos_journal::Priority;
-use atomos_journal::message::text_editor::{
-    TEXT_EDITOR_DRAFT_NOT_DELETED, TEXT_EDITOR_DRAFTS_NOT_SWEPT,
-};
+use atomos_journal::message::text_editor::TEXT_EDITOR_DRAFT_NOT_DELETED;
 
 use crate::document::LARGEST;
 use crate::worker::{gio_error, joined};
@@ -116,24 +114,16 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
     match joined(swept) {
         Ok(unswept) => {
             for error in &unswept {
-                atomos_journal::say(
-                    Priority::Warning,
-                    &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
-                    format_args!(
-                        "the drafts could not be swept: {}",
-                        atomos_error::said(error)
-                    ),
-                );
+                crate::journal::drafts_not_swept(format_args!(
+                    "the drafts could not be swept: {}",
+                    atomos_error::said(error)
+                ));
             }
         }
-        Err(error) => atomos_journal::say(
-            Priority::Warning,
-            &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
-            format_args!(
-                "the drafts could not be swept: {}",
-                atomos_error::said(&error)
-            ),
-        ),
+        Err(error) => crate::journal::drafts_not_swept(format_args!(
+            "the drafts could not be swept: {}",
+            atomos_error::said(&error)
+        )),
     }
     let listed = gio::spawn_blocking(move || {
         store
@@ -148,14 +138,10 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
     })
     .await;
     joined(listed).unwrap_or_else(|error| {
-        atomos_journal::say(
-            Priority::Warning,
-            &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
-            format_args!(
-                "the drafts could not be listed: {}",
-                atomos_error::said(&error)
-            ),
-        );
+        crate::journal::drafts_not_swept(format_args!(
+            "the drafts could not be listed: {}",
+            atomos_error::said(&error)
+        ));
         Vec::new()
     })
 }

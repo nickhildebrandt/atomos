@@ -38,13 +38,13 @@ use atomos_ipp::printer::Description;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::Ticket;
 use atomos_journal::message::printd::{
-    PRINT_DIRECTORY_UNREAD, PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER, PRINT_REQUEST_FAILED,
-    PRINTER_KEY_CHANGED, PRINTERS_NOT_BROWSED,
+    PRINT_DIRECTORY_UNREAD, PRINT_JOB_OVER, PRINTER_KEY_CHANGED, PRINTERS_NOT_BROWSED,
 };
 use atomos_journal::{Journal, Priority};
 
 use crate::directory::{self, Entry, Printers, Rights};
 use crate::jobs::{Job, Patience, State};
+use crate::journal;
 use crate::outcome;
 use crate::printers::{self, Discovery, PDF, Standing};
 
@@ -301,9 +301,8 @@ impl Service {
         for entry in entries.flatten() {
             if let Err(error) = std::fs::remove_file(entry.path()) {
                 self.journal(|journal| {
-                    journal.say(
-                        Priority::Warning,
-                        &PRINT_DOCUMENT_NOT_REMOVED,
+                    journal::document_not_removed(
+                        journal,
                         format_args!(
                             "{}, a document a run before this one left, could not be removed: {}",
                             entry.path().display(),
@@ -319,9 +318,8 @@ impl Service {
     /// on the journal, and the refusal that says it to the caller.
     fn internal(&self, what: &str, error: &dyn std::error::Error) -> Refusal {
         self.journal(|journal| {
-            journal.say(
-                Priority::Error,
-                &PRINT_REQUEST_FAILED,
+            journal::request_failed(
+                journal,
                 format_args!("{what}: {}", atomos_error::said(error)),
             );
         });
@@ -871,9 +869,8 @@ impl Service {
             && error.kind() != std::io::ErrorKind::NotFound
         {
             self.journal(|journal| {
-                journal.say(
-                    Priority::Warning,
-                    &PRINT_DOCUMENT_NOT_REMOVED,
+                journal::document_not_removed(
+                    journal,
                     format_args!(
                         "the document of job {id} could not be removed: {}",
                         atomos_error::said(&error)

@@ -70,9 +70,9 @@ use atomos_journal::Priority;
 use atomos_journal::message::session_manager::{
     SESSION_ACTION_CALLER_REFUSED, SESSION_ACTION_WORD_UNKNOWN, SESSION_END_ALLOWANCE_UNKNOWN,
     SESSION_END_ASKED, SESSION_END_CONFIRMED, SESSION_END_DIALOG_NOT_CLOSED, SESSION_END_MADE,
-    SESSION_END_NOT_CONFIRMED, SESSION_END_NOT_MADE, SESSION_INHIBITION_HELD,
-    SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED, SESSION_INHIBITION_RELEASED,
-    SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE, SESSION_SUSPEND_NOT_MADE,
+    SESSION_INHIBITION_HELD, SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED,
+    SESSION_INHIBITION_RELEASED, SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE,
+    SESSION_SUSPEND_NOT_MADE,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -82,6 +82,7 @@ use crate::caller;
 use crate::ending::{self, Answer, Course, End, Mode};
 use crate::inhibition::{Flags, Held, Inhibition, Limits};
 use crate::interface::{self, Handled};
+use crate::journal::{end_not_confirmed, end_not_made};
 use crate::logind::{self, Action};
 
 /// How long a call on a bus is waited for.
@@ -581,9 +582,8 @@ impl Service {
         journal: &mut dyn atomos_journal::Journal,
     ) {
         match answer {
-            Answer::Kept => journal.say(
-                Priority::Notice,
-                &SESSION_END_NOT_CONFIRMED,
+            Answer::Kept => end_not_confirmed(
+                journal,
                 format_args!(
                     "the {} was not confirmed: the session goes on",
                     asking.end.word()
@@ -605,9 +605,8 @@ impl Service {
     /// The question to the person closed unanswered in its time: the
     /// dialog told to close, and the session kept.
     fn closed(&mut self, asking: &Asking, journal: &mut dyn atomos_journal::Journal) {
-        journal.say(
-            Priority::Notice,
-            &SESSION_END_NOT_CONFIRMED,
+        end_not_confirmed(
+            journal,
             format_args!(
                 "the person did not answer about the {} in time: the dialog closed, the session goes on",
                 asking.end.word()
@@ -686,7 +685,7 @@ impl Service {
                 end: end.word(),
                 apps: names.join(", "),
             };
-            journal.say(Priority::Warning, &SESSION_END_NOT_MADE, said(&why));
+            end_not_made(journal, Priority::Warning, said(&why));
             return Ok(Err(why));
         };
         let paths = busy
@@ -726,7 +725,7 @@ impl Service {
             // dialog that opens after its call gave up is closed.
             Err(error) => {
                 let why = Unmade::NotAsked(error);
-                journal.say(Priority::Warning, &SESSION_END_NOT_MADE, said(&why));
+                end_not_made(journal, Priority::Warning, said(&why));
                 self.close(&shell, journal);
                 Ok(Err(why))
             }
@@ -766,7 +765,7 @@ impl Service {
                     end: end.word(),
                     source,
                 };
-                journal.say(unmade, &SESSION_END_NOT_MADE, said(&why));
+                end_not_made(journal, unmade, said(&why));
                 Err(why)
             }
         }

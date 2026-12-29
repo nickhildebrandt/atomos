@@ -141,7 +141,7 @@ fn a_mediator_s_record_reads_back_as_itself() {
         value(&entry, "MESSAGE_ID"),
         b"d9f7be5b06ff4e8194f5934ced7b67e3"
     );
-    assert_eq!(ACCESS_DECISION.name, "access-decision");
+    assert_eq!(ACCESS_DECISION.id, "access-decision");
     assert_eq!(value(&entry, "SYSLOG_IDENTIFIER"), b"atomos-authority");
     // The line that said it is the mediator's, not the record's own.
     assert_eq!(value(&entry, "CODE_FILE"), file!().as_bytes());

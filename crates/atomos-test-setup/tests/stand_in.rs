@@ -48,7 +48,7 @@ fn entries(recording: &Recording) -> Said {
         .map(|entry| {
             (
                 entry.priority,
-                entry.message.map_or("-", |message| message.name),
+                entry.message.map_or("-", |message| message.id),
                 entry.text.clone(),
             )
         })
@@ -204,7 +204,7 @@ fn beside(place: &Path) -> (MasterWrap, Escrow) {
 /// The fingerprint a run said of the device's key it made.
 fn made(said: &Said) -> String {
     said.iter()
-        .filter(|(_, name, _)| *name == TEST_SETUP_KEY_MADE.name)
+        .filter(|(_, name, _)| *name == TEST_SETUP_KEY_MADE.id)
         .find_map(|(_, _, line)| line.strip_prefix(atomos_test_world::DEVICE_KEY_MADE))
         .unwrap_or_else(|| panic!("no key was made: {said:?}"))
         .to_owned()
@@ -235,11 +235,11 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
     assert_eq!(
         names,
         [
-            TEST_SETUP_KEPT_UNWRITTEN.name,
-            TEST_SETUP_KEPT_WRITTEN.name,
-            TEST_SETUP_KEPT_WRITTEN.name,
-            TEST_SETUP_KEY_MADE.name,
-            TEST_SETUP_INSTALLED.name,
+            TEST_SETUP_KEPT_UNWRITTEN.id,
+            TEST_SETUP_KEPT_WRITTEN.id,
+            TEST_SETUP_KEPT_WRITTEN.id,
+            TEST_SETUP_KEY_MADE.id,
+            TEST_SETUP_INSTALLED.id,
         ],
         "{said:?}"
     );
@@ -782,10 +782,10 @@ fn without_a_recovery_key_the_key_is_escrowed_nowhere_and_that_is_said() {
     assert_eq!(
         names,
         [
-            TEST_SETUP_KEPT_WRITTEN.name,
-            TEST_SETUP_ESCROWED_NOWHERE.name,
-            TEST_SETUP_KEY_MADE.name,
-            TEST_SETUP_INSTALLED.name,
+            TEST_SETUP_KEPT_WRITTEN.id,
+            TEST_SETUP_ESCROWED_NOWHERE.id,
+            TEST_SETUP_KEY_MADE.id,
+            TEST_SETUP_INSTALLED.id,
         ],
         "{said:?}"
     );
@@ -899,7 +899,7 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     assert_eq!(said_nowhere(device), [(blocked.join("vault.tpm"), unput)]);
     assert!(
         said.iter()
-            .all(|(_, name, _)| *name != TEST_SETUP_INSTALLED.name),
+            .all(|(_, name, _)| *name != TEST_SETUP_INSTALLED.id),
         "{said:?}"
     );
     // A TPM that does not answer.
@@ -942,7 +942,7 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         entries(&said),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_DEFINED.name,
+            TEST_SETUP_INDICES_DEFINED.id,
             "atomos's NV indices are defined as Setup defines them: the minimum counted to 3, \
              the record of the last version marked good at 3"
                 .to_owned()
@@ -977,7 +977,7 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         entries(&again),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_FOUND.name,
+            TEST_SETUP_INDICES_FOUND.id,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -1009,7 +1009,7 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         entries(&later),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_FOUND.name,
+            TEST_SETUP_INDICES_FOUND.id,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -1059,7 +1059,7 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
         entries(&said),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_DEFINED.name,
+            TEST_SETUP_INDICES_DEFINED.id,
             "atomos's NV indices are defined as Setup defines them, a lay cut off before its end \
              finished: the minimum counted to 5, the record of the last version marked good at 5"
                 .to_owned()
@@ -1082,7 +1082,7 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
         entries(&again),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_FOUND.name,
+            TEST_SETUP_INDICES_FOUND.id,
             format!(
                 "the TPM holds an index at the handle of {}: the machine is installed already, \
                  and nothing is laid again",
@@ -1131,7 +1131,7 @@ fn a_lay_refused_at_the_record_s_write_is_finished_at_the_next_start() {
         entries(&said),
         vec![(
             Priority::Error,
-            TEST_SETUP_FAILED.name,
+            TEST_SETUP_FAILED.id,
             "a PCR was measured during each of 30 attempts at TPM2_NV_Write, each in a session \
              of its own; the TPM was too busy to ask"
                 .to_owned()
@@ -1156,7 +1156,7 @@ fn a_lay_refused_at_the_record_s_write_is_finished_at_the_next_start() {
         entries(&next),
         vec![(
             Priority::Info,
-            TEST_SETUP_INDICES_DEFINED.name,
+            TEST_SETUP_INDICES_DEFINED.id,
             "atomos's NV indices are defined as Setup defines them, a lay cut off before its end \
              finished: the minimum counted to 5, the record of the last version marked good at 5"
                 .to_owned()
@@ -1206,13 +1206,13 @@ fn the_record_is_lowered_by_one_and_written_back_by_the_machine_s_branch() {
         [
             (
                 Priority::Info,
-                TEST_SETUP_RECORD_LOWERED.name,
+                TEST_SETUP_RECORD_LOWERED.id,
                 "the record of the last version proven, 0x01a70002 is lowered from 347 to 346"
                     .to_owned()
             ),
             (
                 Priority::Info,
-                TEST_SETUP_RECORD_RESTORED.name,
+                TEST_SETUP_RECORD_RESTORED.id,
                 "the record of the last version proven, 0x01a70002 is written back to 347"
                     .to_owned()
             ),
@@ -1282,14 +1282,14 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
         [
             (
                 Priority::Info,
-                TEST_SETUP_FOREIGN_INDEX.name,
+                TEST_SETUP_FOREIGN_INDEX.id,
                 "another program's index is defined at the handle of the velocity brake's ledger \
                  anchor, 0x01a70003"
                     .to_owned()
             ),
             (
                 Priority::Info,
-                TEST_SETUP_INDEX_RESTORED.name,
+                TEST_SETUP_INDEX_RESTORED.id,
                 "the velocity brake's ledger anchor, 0x01a70003 is defined again as atomos Setup \
                  defines it"
                     .to_owned()
@@ -1475,7 +1475,7 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
         entries(&said)
             .iter()
             .any(|(priority, name, line)| *priority == Priority::Info
-                && *name == TEST_SETUP_RECORD_UNWRITTEN.name
+                && *name == TEST_SETUP_RECORD_UNWRITTEN.id
                 && line.ends_with("is not written: nothing lowered"))
     );
 }
@@ -1530,11 +1530,11 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
     assert_eq!(
         names,
         [
-            TEST_SETUP_KEPT_UNWRITTEN.name,
-            TEST_SETUP_KEPT_WRITTEN.name,
-            TEST_SETUP_KEPT_WRITTEN.name,
-            TEST_SETUP_KEY_MADE.name,
-            TEST_SETUP_INSTALLED.name,
+            TEST_SETUP_KEPT_UNWRITTEN.id,
+            TEST_SETUP_KEPT_WRITTEN.id,
+            TEST_SETUP_KEPT_WRITTEN.id,
+            TEST_SETUP_KEY_MADE.id,
+            TEST_SETUP_INSTALLED.id,
         ],
         "{said:?}"
     );

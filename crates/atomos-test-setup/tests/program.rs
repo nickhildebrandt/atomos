@@ -37,7 +37,7 @@ fn the_program_without_its_words_says_how_it_is_run_and_ends() {
              <policy key> <place>...`, `atomos-test-setup passphrase <image key> <vault> \
              <recovery key> <place>...`, `atomos-test-setup nv <count>` or \
              `atomos-test-setup nv lower|restore|foreign|own <kept>`, not with 0 words\n",
-            TEST_SETUP_FAILED.name
+            TEST_SETUP_FAILED.id
         )
     );
 }
@@ -57,7 +57,7 @@ fn the_program_refuses_an_nv_count_that_is_no_number_before_it_asks_the_tpm() {
         String::from_utf8_lossy(&out.stderr),
         format!(
             "<3>[{}] \"tomorrow\" is no count of a day: `atomos-test-setup nv <count>`\n",
-            TEST_SETUP_FAILED.name
+            TEST_SETUP_FAILED.id
         )
     );
 }
@@ -76,7 +76,7 @@ fn the_program_ends_in_success_where_it_sealed_and_says_why_where_it_did_not() {
         atomos_test_setup::ended(Err(atomos_test_setup::Failure::Pcr7), &mut said),
         std::process::ExitCode::FAILURE
     );
-    assert_eq!(said.said(), [TEST_SETUP_FAILED.name]);
+    assert_eq!(said.said(), [TEST_SETUP_FAILED.id]);
     let failed = said.of(&TEST_SETUP_FAILED);
     assert_eq!(failed[0].priority, atomos_journal::Priority::Error);
     assert_eq!(failed[0].text, "the TPM answered no value for PCR 7");

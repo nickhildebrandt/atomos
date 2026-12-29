@@ -16,6 +16,7 @@
 
 pub mod application;
 pub mod devices;
+pub mod journal;
 pub mod keys;
 pub mod messages;
 pub mod meter;

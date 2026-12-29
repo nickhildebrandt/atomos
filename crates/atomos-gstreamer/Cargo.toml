@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # A start that failed, said to the journal once, whole (§5d rules 27, 39).
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
