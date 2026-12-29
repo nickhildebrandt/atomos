@@ -178,6 +178,10 @@ pub static PROGRAMS: &[Program] = &[
         messages: device_signer::MESSAGES,
     },
     Program {
+        name: "atomos-disk-self-test",
+        messages: disk_self_test::MESSAGES,
+    },
+    Program {
         name: "atomos-document-scanner",
         messages: document_scanner::MESSAGES,
     },
