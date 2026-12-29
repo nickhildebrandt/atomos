@@ -1,0 +1,59 @@
+# NetworkManager's own settings. What each network *is* -- its address, its
+# VLAN, its SSID -- is one keyfile per network under system-connections, and
+# none of it is here.
+
+[main]
+# The keyfile plugin and nothing else. There are no hand-written interface
+# files on this machine (master prompt section 11), so ifupdown would be a
+# second place an interface could come from.
+plugins=keyfile
+# Never invent a profile for a device nothing claims. Without this, a socket
+# nobody assigned asks DHCP for an address, on a machine whose whole premise is
+# that addressing is declared.
+no-auto-default=*
+# Only root drives NetworkManager: the keyring, which answers its
+# requests for secrets, and a project administrator who holds `full`
+# on this machine, acting as root through run0 -- atomos's authority
+# behind run0 is roadmap M4.125, not built yet. Every other account's
+# request is refused, and no polkit rule can say otherwise.
+auth-polkit=root-only
+# The machine's name is the one its configuration gives it. NetworkManager
+# neither takes one from DHCP nor looks the machine's address up to find one.
+hostname-mode=none
+{% if resolver_is_ours %}
+# This machine runs the resolver, so it asks itself and this file is not
+# NetworkManager's to write (Q-053).
+dns=none
+rc-manager=unmanaged
+{%- else %}
+# This machine joins networks and runs no resolver of its own, so the one DHCP
+# or PPPoE names is the one it asks (Q-053). Written to a file under /run that
+# /etc/resolv.conf is a link to, never into /etc itself.
+dns=default
+rc-manager=symlink
+{%- endif %}
+
+[connectivity]
+# No connectivity check. It is an HTTP request to somebody else's server on
+# every boot and every carrier change, to answer a question this machine does
+# not ask.
+enabled=false
+{%- if written %}
+
+[device-atomos-written]
+# A network whose address is written here keeps it while its cable is out,
+# and comes up with it before a cable is in. Otherwise NetworkManager takes
+# the address away seconds after the carrier goes, and every server bound to
+# it loses its socket: a resolver was seen not to bind again once the cable
+# was back. A network that asks for its address asks again: the cable may now
+# be in another network.
+match-device={{ written }}
+ignore-carrier=yes
+{%- endif %}
+{%- if not wireless %}
+
+[keyfile]
+# No network here is a WLAN, so no radio is NetworkManager's: it neither scans
+# nor connects with one, and a card with a radio in the machine is left down.
+unmanaged-devices=type:wifi
+{%- endif %}
