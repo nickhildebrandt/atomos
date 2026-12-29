@@ -335,7 +335,7 @@ mod tests {
         atomos_testkit::executable::write(
             path,
             format!(
-                "#!/bin/sh\n[ \"$*\" = 'metadata --format-version 1 --all-features --locked --offline' ] || exit 9\n\
+                "#!/bin/sh\n[ \"$*\" = '--locked metadata --format-version 1 --all-features --offline' ] || exit 9\n\
                  case \"$PWD\" in */fuzz) cat '{fuzz}' ;; *) cat '{main}' ;; esac\nexit {status}\n",
                 fuzz = directory.join("fuzz.json").display(),
                 main = directory.join("main.json").display(),
@@ -386,7 +386,7 @@ mod tests {
         repository(&root, ROWS);
         let program = directory.path().join("cargo");
         cargo(&program, &document(&root, false), &document(&root, true), 0);
-        let cargo = Program::new(&program);
+        let cargo = Program::cargo_at(&program);
         let (lines, outcome) = audited(&root, &cargo, &running());
         assert_eq!(
             (lines, outcome),
@@ -471,7 +471,7 @@ mod tests {
             0o755,
         );
         assert_eq!(
-            failed(&Program::new(&program)),
+            failed(&Program::cargo_at(&program)),
             "the cryptography dependents: cargo metadata could not say what the workspace \
              resolves: error: no matching package"
         );
@@ -480,7 +480,7 @@ mod tests {
                 .starts_with("the cryptography dependents: cargo metadata could not be asked: "),
         );
         cargo(&program, &document(&root, false), "[", 0);
-        assert!(failed(&Program::new(&program)).starts_with(
+        assert!(failed(&Program::cargo_at(&program)).starts_with(
             "the cryptography dependents: cargo metadata's answer for fuzz is not in its form: "
         ),);
         // An answer in its form that is no graph the audit reads.
@@ -491,7 +491,7 @@ mod tests {
             0,
         );
         assert_eq!(
-            failed(&Program::new(&program)),
+            failed(&Program::cargo_at(&program)),
             "the cryptography dependents: cargo metadata of the workspace: an edge of a kind \
              Cargo does not declare, \"other\""
         );
@@ -499,7 +499,7 @@ mod tests {
         // A table the index does not hold.
         git(&root, &["rm", "-q", "--cached", CRATES]);
         assert_eq!(
-            failed(&Program::new(&program)),
+            failed(&Program::cargo_at(&program)),
             "the cryptography dependents: ci/cryptography-crates.tsv is not in the index, and the \
              audit reads it"
         );
@@ -516,7 +516,7 @@ mod tests {
             ],
         );
         assert!(
-            failed(&Program::new(&program))
+            failed(&Program::cargo_at(&program))
                 .starts_with("the cryptography dependents: the index could not be read: "),
         );
         staged(
@@ -533,7 +533,7 @@ mod tests {
             ],
         );
         assert!(
-            failed(&Program::new(&program))
+            failed(&Program::cargo_at(&program))
                 .starts_with("the cryptography dependents: the index could not be read: "),
         );
     }
@@ -552,7 +552,7 @@ mod tests {
         let began = std::time::Instant::now();
         let (lines, outcome) = audited(
             &root,
-            &Program::new(&program),
+            &Program::cargo_at(&program),
             &Arc::new(AtomicBool::new(true)),
         );
         assert_eq!(outcome, Outcome::Cancelled, "{lines:?}");

@@ -168,7 +168,7 @@ mod tests {
 
     use super::written;
 
-    /// The surface file, by the path ci/affected.py reads to run this test
+    /// The surface file, by the path the affected selection reads to run this test
     /// again when it changes.
     const SURFACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli/surface.txt");
 
