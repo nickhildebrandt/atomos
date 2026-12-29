@@ -33,6 +33,7 @@
 //! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one; a `variable`, which the project reads and declares no entry for, its `UNINITIALIZED` entry as given |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //! | `go` | what `go version -m` prints of each program built: Go's own record of its build, which the go command embeds in it | `CGO_ENABLED`, a build tag, a string its link sets (`-X`), and the module whose version or replacement such a string is |
+//! | `gn` | what `gn args <dir> --list --json` prints: every argument the build files declare, with the value the build takes | its argument's value as GN writes it (`true`, `2`, `"wayland"`), and each argument the official configuration implies as its recipe says it ([`crate::system::Implied`]) |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
 //! is planned ([`crate::system::Switch::held`]): OpenSSL's names features,
@@ -52,7 +53,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::Layout;
-use super::profile::{CMAKE_RELEASE, MESON_RELEASE};
+use super::profile::{CMAKE_RELEASE, GN_PLANNED, GN_RELEASE, MESON_RELEASE};
 use super::system::{Build, Symbol, Toggle};
 
 /// The record a build system writes of what it took, one per kind of
@@ -89,6 +90,10 @@ pub enum Format {
     /// record the go command embeds in every program it links -- its Go,
     /// its modules, and every setting it was built with.
     Go,
+    /// What `gn args <dir> --list --json` prints: an array of every
+    /// argument the build files declare, each with its default and, where
+    /// it is given, its current value, as GN's own text of it.
+    Gn,
 }
 
 impl Format {
@@ -110,6 +115,7 @@ impl Format {
             Build::Cmake(_) => Some(Self::Cmake),
             Build::Cargo(_) => Some(Self::Cargo),
             Build::Go(_) => Some(Self::Go),
+            Build::Gn(_) => Some(Self::Gn),
         }
     }
 }
@@ -126,6 +132,7 @@ impl fmt::Display for Format {
             Self::Cmake => "CMake's CMakeCache.txt",
             Self::Cargo => "cargo tree's features",
             Self::Go => "Go's build information",
+            Self::Gn => "gn args --list --json",
         })
     }
 }
@@ -187,6 +194,7 @@ impl Format {
             Self::Cmake => cmake(text, refused)?,
             Self::Cargo => cargo(text, refused)?,
             Self::Go => go(text, refused)?,
+            Self::Gn => gn(text, refused)?,
         };
         Ok(Effective { entries })
     }
@@ -352,6 +360,57 @@ fn meson(
         };
         let twice = named("said twice");
         insert(&mut entries, option.name, value, || twice)?;
+    }
+    Ok(entries)
+}
+
+/// An argument's value in GN's record: GN's own text of it.
+#[derive(serde::Deserialize)]
+struct GnSetting {
+    value: String,
+}
+
+/// One argument of what `gn args --list --json` prints: its name, its
+/// default and, where it is given, its current value; GN's other fields
+/// (where each is said, its comment) are not what a switch is held to.
+#[derive(serde::Deserialize)]
+struct GnArgument {
+    name: String,
+    #[serde(default)]
+    current: Option<GnSetting>,
+    #[serde(rename = "default")]
+    declared: Option<GnSetting>,
+}
+
+/// What `gn args <dir> --list --json` prints: an array of the arguments
+/// every build file of the build declares, each keyed by its name with the
+/// value the build takes -- the current one where the build is given it,
+/// else its default -- as GN writes it: `true`, `2`, `"wayland"` with its
+/// quotes, a list in brackets.
+fn gn(
+    text: &str,
+    refused: impl Fn(usize, &str) -> Unread,
+) -> Result<BTreeMap<String, String>, Unread> {
+    let arguments: Vec<GnArgument> = atomos_json::from_str(text).map_err(|error| {
+        refused(
+            error.line().max(1),
+            "not an array of arguments, each with its name and default",
+        )
+    })?;
+    let mut entries = BTreeMap::new();
+    for argument in arguments {
+        if !identifier(&argument.name) {
+            return Err(refused(
+                1,
+                &format!("argument {:?}: no identifier", argument.name),
+            ));
+        }
+        let named = |what: &str| refused(1, &format!("argument {:?}: {what}", argument.name));
+        let Some(setting) = argument.current.or(argument.declared) else {
+            return Err(named("neither a current value nor a default"));
+        };
+        let twice = named("said twice");
+        insert(&mut entries, argument.name, setting.value, || twice)?;
     }
     Ok(entries)
 }
@@ -1216,6 +1275,8 @@ pub(crate) enum Named {
     Cargo,
     /// Go's build information.
     Go,
+    /// GN's arguments.
+    Gn,
 }
 
 /// `on` or off, as a record of two words says it.
@@ -1239,6 +1300,9 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
         (Named::Meson | Named::Make, _) => Some(chosen(toggle, "enabled", "disabled")),
         (Named::Cmake, _) => Some(chosen(toggle, "ON", "OFF")),
         (Named::Cargo, _) => toggle.turns_on().then(|| "enabled".to_owned()),
+        // As GN writes the value: an integer bare, a string in its quotes.
+        (Named::Gn, Toggle::Set(_, value)) => Some(crate::system::gn_literal(value.as_str())),
+        (Named::Gn, _) => Some(chosen(toggle, "true", "false")),
         (Named::Go, toggle) => {
             let (key, value) = match toggle {
                 Toggle::Set(name, value) => (format!("-X {name}"), value.to_string()),
@@ -1354,6 +1418,17 @@ impl Requested {
                 passed("-Dauto_features=disabled", "auto_features", "disabled"),
             ],
             Build::Cmake(_) => vec![passed(CMAKE_RELEASE, "CMAKE_BUILD_TYPE", "Release")],
+            Build::Gn(gn) => (GN_PLANNED.iter())
+                .filter_map(|argument| {
+                    let (key, value) = argument.split_once('=')?;
+                    Some(passed(argument, key, value))
+                })
+                .chain(gn.implied().iter().map(|implied| Self {
+                    switch: format!("{GN_RELEASE} implies {}", implied.argument),
+                    key: implied.argument.to_string(),
+                    value: Some(implied.value.to_string()),
+                }))
+                .collect(),
             Build::Makefile(makefile) => (makefile.directories().iter())
                 .map(|directory| Self {
                     switch: directory.spelled(layout),
@@ -1478,8 +1553,12 @@ pub fn held_to(format: Format, asked: &[Requested], text: &str) -> Result<Effect
     let mut effective = format.read(text)?;
     let differ = differences(format, asked, &effective);
     if differ.is_empty() {
+        // GN's record is every argument the build files declare, many of
+        // them worked out from the host -- the links run at once from its
+        // memory (Chromium's `concurrent_links`): only what is asked is
+        // the build's.
         effective.entries.retain(|key, _| {
-            !(key.starts_with("output ") || key.starts_with("checked "))
+            !(format == Format::Gn || key.starts_with("output ") || key.starts_with("checked "))
                 || asked.iter().any(|entry| entry.key == *key)
         });
         Ok(effective)
@@ -2388,6 +2467,154 @@ mod tests {
             let said = atomos_error::said(&refused);
             assert!(said.contains(says), "{text:?}: {said}");
         }
+    }
+
+    /// Requirement: GN's record is read whole -- each argument its value
+    /// as GN writes it, the current one where the build is given it, else
+    /// its default -- and what is not one is refused, naming the argument
+    /// (brief chromiumbuild). Technique: equivalence partitioning -- a
+    /// value given and not, a boolean, a number, a string with its quotes, a
+    /// list; GN's other fields beside; a record not an array, an argument
+    /// without a name that is an identifier, with neither value, said twice.
+    /// Oracle: GN's `gn help args` ("--json": each argument's `current`
+    /// and `default`, each with its `value`), as Chromium's release
+    /// 159.0.8154.112 carries GN.
+    #[test]
+    fn gn_s_record_is_read_whole_and_refused_by_the_argument() {
+        let text = r#"[
+ {"current": {"file": "//out/Release/args.gn", "line": 1, "value": "true"},
+  "default": {"file": "//build/config/BUILDCONFIG.gn", "line": 2, "value": "false"},
+  "comment": " a comment", "name": "is_official_build"},
+ {"default": {"value": "\"wayland\""}, "name": "ozone_platform"},
+ {"default": {"value": "2"}, "name": "symbol_level"},
+ {"default": {"value": "[ \"a\" ]"}, "name": "list"}
+]"#;
+        let pairs: BTreeMap<String, String> = [
+            ("is_official_build", "true"),
+            ("list", "[ \"a\" ]"),
+            ("ozone_platform", "\"wayland\""),
+            ("symbol_level", "2"),
+        ]
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+        assert_eq!(Format::Gn.read(text).expect("a record").entries, pairs);
+        for (text, line, says) in [
+            ("{}", 1, "not an array"),
+            ("[\n{\"name\": 1}]", 2, "not an array"),
+            (
+                r#"[{"name": "a-b", "default": {"value": "1"}}]"#,
+                1,
+                "no identifier",
+            ),
+            (
+                r#"[{"name": "", "default": {"value": "1"}}]"#,
+                1,
+                "no identifier",
+            ),
+            (
+                r#"[{"name": "a"}]"#,
+                1,
+                "neither a current value nor a default",
+            ),
+            (
+                r#"[{"name": "a", "default": {"value": "1"}}, {"name": "a", "current": {"value": "2"}}]"#,
+                1,
+                "said twice",
+            ),
+        ] {
+            let refused = Format::Gn.read(text).expect_err(text);
+            assert_eq!(
+                (refused.line, refused.format),
+                (line, Format::Gn),
+                "{text:?}: {}",
+                atomos_error::said(&refused)
+            );
+            let said = atomos_error::said(&refused);
+            assert!(said.contains(says), "{text:?}: {said}");
+        }
+    }
+
+    /// Requirement: a GN build is held to the arguments its plan passes --
+    /// the official build, ninja as the executor -- to each switch its
+    /// recipe asks, and to what the official build implies by its recipe;
+    /// a value taken otherwise, or an argument the build declares not, is
+    /// refused by the switch that asked it; and the record kept is only
+    /// what was asked, as GN works much of the rest out from the host
+    /// (brief chromiumbuild); thin LTO's cache the plan passes off is held
+    /// off (D-20261224-0010; its review, finding 3). Technique: equivalence
+    /// partitioning -- each of the three kinds of request taken, taken
+    /// otherwise and absent; an argument asked by none. Oracle: GN's own
+    /// record, as above.
+    #[test]
+    fn a_gn_build_is_held_to_what_it_asks_and_keeps_only_that() {
+        let gn = build(
+            "gn:\n  gn: {path: buildtools/linux64/gn, verified_in: [a:1]}\n  \
+             ninja: {path: third_party/ninja/ninja, verified_in: [a:1]}\n  \
+             targets: {targets: [chrome], verified_in: [a:1]}\n  implied:\n    \
+             - {argument: is_cfi, value: 'true', verified_in: [a:1]}\n  switches:\n    \
+             - disable: use_cups\n      verified_in: [a:1]\n      reason: {row: M24.2}\n    \
+             - set: ozone_platform\n      value: wayland\n      verified_in: [a:1]\n      \
+             reason: {row: M24.2}\n",
+        );
+        let record = |official: &str, cups: &str| {
+            format!(
+                r#"[{{"name": "is_official_build", "current": {{"value": "{official}"}}}},
+ {{"name": "use_siso", "current": {{"value": "false"}}}},
+ {{"name": "thin_lto_enable_cache", "current": {{"value": "false"}}}},
+ {{"name": "is_cfi", "default": {{"value": "true"}}}},
+ {{"name": "ozone_platform", "current": {{"value": "\"wayland\""}}}},
+ {cups}
+ {{"name": "concurrent_links", "default": {{"value": "64"}}}}]"#
+            )
+        };
+        let cups = r#"{"name": "use_cups", "current": {"value": "false"}},"#;
+        let asked = Requested::all(&gn, &LAYOUT);
+        let kept = held(&gn, &asked, &record("true", cups)).expect("taken as asked");
+        assert_eq!(
+            kept.entries.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "is_cfi",
+                "is_official_build",
+                "ozone_platform",
+                "thin_lto_enable_cache",
+                "use_cups",
+                "use_siso"
+            ]
+        );
+        let refused = |text: &str| -> String {
+            held(&gn, &asked, text)
+                .expect_err("refused for a switch")
+                .to_string()
+        };
+        let differ = "requested and effective switches differ -- ";
+        assert_eq!(
+            refused(&record("false", cups)),
+            format!("{differ}is_official_build=true: requested true, effective false")
+        );
+        assert_eq!(
+            refused(&record("true", cups).replace(
+                r#""thin_lto_enable_cache", "current": {"value": "false"}"#,
+                r#""thin_lto_enable_cache", "default": {"value": "true"}"#
+            )),
+            format!("{differ}thin_lto_enable_cache=false: requested false, effective true")
+        );
+        assert_eq!(
+            refused(&record("true", "")),
+            format!(
+                "{differ}use_cups=false: requested false, effective absent from gn args --list \
+                 --json"
+            )
+        );
+        assert_eq!(
+            refused(&record("true", cups).replace(
+                r#""is_cfi", "default": {"value": "true"}"#,
+                r#""is_cfi", "default": {"value": "false"}"#
+            )),
+            format!(
+                "{differ}is_official_build=true implies is_cfi: requested true, effective false"
+            )
+        );
     }
 
     /// Requirement: a switch the build took otherwise is refused where its

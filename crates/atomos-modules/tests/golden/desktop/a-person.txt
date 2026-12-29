@@ -1,3 +1,7 @@
+== /etc/chromium/policies/managed/atomos.json  file, 0644, 0:0
+{
+  "AuthSchemes": "basic,digest"
+}
 == /etc/environment.d/60-atomos-desktop.conf  file, 0644, 0:0
 # Written by atomos: what the desktop's apps find the compositor and their settings by (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

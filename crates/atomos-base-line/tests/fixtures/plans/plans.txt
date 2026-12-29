@@ -39,6 +39,528 @@ output development file /usr/share/man/man3/decode.h.3 0644
 output development file /usr/share/man/man3/encode.h.3 0644
 output development file /usr/share/man/man3/types.h.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== chromium 159.0.8154.112 (159.0.8154.112, gn build)
+tuning: kept -- its project's official configuration, is_official_build: ThinLTO linked with --lto-O2, PGO by the release's profile, CFI; GN takes no flag of the line's profile; no measurement has been made for this recipe
+switch proprietary_codecs=true -- build/config/features.gni:31@159.0.8154.112 -- decision D-20261224-0147 -- held: proprietary_codecs true
+switch ffmpeg_branding="Chrome" -- third_party/ffmpeg/ffmpeg_options.gni:24@159.0.8154.112 -- decision D-20261224-0147 -- held: ffmpeg_branding "Chrome"
+switch use_cups=false -- printing/buildflags/buildflags.gni:41@159.0.8154.112 -- decision 0300 -- held: use_cups false
+switch use_kerberos=false -- net/features.gni:22@159.0.8154.112 -- decision 0300 -- held: use_kerberos false
+switch ozone_platform_x11=false -- build/config/ozone.gni:84@159.0.8154.112 -- decision Q-301 -- held: ozone_platform_x11 false
+switch ozone_platform="wayland" -- build/config/ozone.gni:82@159.0.8154.112 -- decision Q-301 -- held: ozone_platform "wayland"
+switch use_gtk=false -- build/config/linux/gtk/gtk.gni:9@159.0.8154.112 -- decision 0300 -- held: use_gtk false
+switch use_pangocairo=false -- build/config/linux/pangocairo/pangocairo.gni:8@159.0.8154.112 -- decision 0300 -- held: use_pangocairo false
+switch use_sysroot=false -- build/toolchain/sysroot.gni:11@159.0.8154.112 -- decision 0300 -- held: use_sysroot false
+switch use_pulseaudio=true -- media/media_options.gni:244@159.0.8154.112 -- decision D-20261224-1413-15 -- held: use_pulseaudio true
+switch rtc_use_pipewire=true -- third_party/webrtc/webrtc.gni:131@159.0.8154.112 -- decision Q-301 -- held: rtc_use_pipewire true
+switch use_system_libffi=true -- build/config/linux/libffi/BUILD.gn:7-19@159.0.8154.112 -- decision D-20261223-2358 -- held: use_system_libffi true
+switch treat_warnings_as_errors=false -- build/config/compiler/compiler.gni:163-169@159.0.8154.112 -- departure from 0300, open -- held: treat_warnings_as_errors false
+environment SOURCE_DATE_EPOCH=1797550856
+environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/mesa/usr/lib/pkgconfig:/inputs/mesa/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/systemd/usr/lib/pkgconfig:/inputs/systemd/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/curl/usr/lib/pkgconfig:/inputs/curl/usr/share/pkgconfig:/inputs/vulkan-headers/usr/lib/pkgconfig:/inputs/vulkan-headers/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libffi/usr:/inputs/libva/usr:/inputs/mesa/usr:/inputs/libglvnd/usr:/inputs/expat/usr:/inputs/systemd/usr:/inputs/zlib-rs/usr:/inputs/curl/usr:/inputs/vulkan-headers/usr
+environment PYTHONDONTWRITEBYTECODE=1
+run in /source: /source/buildtools/linux64/gn gen out/Release '--args=is_official_build=true use_siso=false thin_lto_enable_cache=false proprietary_codecs=true ffmpeg_branding="Chrome" use_cups=false use_kerberos=false ozone_platform_x11=false ozone_platform="wayland" use_gtk=false use_pangocairo=false use_sysroot=false use_pulseaudio=true rtc_use_pipewire=true use_system_libffi=true treat_warnings_as_errors=false'
+capture in /source: /source/buildtools/linux64/gn args out/Release --list --json into /effective/gn-arguments
+capture in /source: /source/buildtools/linux64/gn desc out/Release //chrome:chrome_initial ldflags into /effective/gn-ldflags
+hold /effective/gn-arguments, gn args --list --json, to the switches asked, and /effective/gn-ldflags, the flags GN gives //chrome:chrome_initial's link, to taking -Wl,--lto-O2, and keep what it took as /effective/switches:
+    is_official_build true
+    use_siso false
+    thin_lto_enable_cache false
+    is_debug false
+    is_component_build false
+    use_thin_lto true
+    thin_lto_enable_optimizations true
+    chrome_pgo_phase 2
+    is_cfi true
+    use_cfi_icall true
+    use_custom_libcxx true
+    init_stack_vars true
+    use_partition_alloc_as_malloc true
+    enable_backup_ref_ptr_support true
+    dcheck_always_on false
+    proprietary_codecs true
+    ffmpeg_branding "Chrome"
+    use_cups false
+    use_kerberos false
+    ozone_platform_x11 false
+    ozone_platform "wayland"
+    use_gtk false
+    use_pangocairo false
+    use_sysroot false
+    use_pulseaudio true
+    rtc_use_pipewire true
+    use_system_libffi true
+    treat_warnings_as_errors false
+run in /source: /source/third_party/ninja/ninja -C out/Release chrome
+install /source/out/Release/chrome as /destination/usr/lib/chromium/chromium 0755
+install /source/out/Release/chrome_crashpad_handler as /destination/usr/lib/chromium/chrome_crashpad_handler 0755
+install /source/out/Release/libEGL.so as /destination/usr/lib/chromium/libEGL.so 0644
+install /source/out/Release/libGLESv2.so as /destination/usr/lib/chromium/libGLESv2.so 0644
+install /source/out/Release/libvk_swiftshader.so as /destination/usr/lib/chromium/libvk_swiftshader.so 0644
+install /source/out/Release/libvulkan.so.1 as /destination/usr/lib/chromium/libvulkan.so.1 0644
+install /source/out/Release/vk_swiftshader_icd.json as /destination/usr/lib/chromium/vk_swiftshader_icd.json 0644
+install /source/out/Release/resources.pak as /destination/usr/lib/chromium/resources.pak 0644
+install /source/out/Release/chrome_100_percent.pak as /destination/usr/lib/chromium/chrome_100_percent.pak 0644
+install /source/out/Release/chrome_200_percent.pak as /destination/usr/lib/chromium/chrome_200_percent.pak 0644
+install /source/out/Release/icudtl.dat as /destination/usr/lib/chromium/icudtl.dat 0644
+install /source/out/Release/v8_context_snapshot.bin as /destination/usr/lib/chromium/v8_context_snapshot.bin 0644
+install /source/out/Release/MEIPreload/manifest.json as /destination/usr/lib/chromium/MEIPreload/manifest.json 0644
+install /source/out/Release/MEIPreload/preloaded_data.pb as /destination/usr/lib/chromium/MEIPreload/preloaded_data.pb 0644
+install /source/out/Release/locales/af.pak as /destination/usr/lib/chromium/locales/af.pak 0644
+install /source/out/Release/locales/af_FEMININE.pak as /destination/usr/lib/chromium/locales/af_FEMININE.pak 0644
+install /source/out/Release/locales/af_MASCULINE.pak as /destination/usr/lib/chromium/locales/af_MASCULINE.pak 0644
+install /source/out/Release/locales/af_NEUTER.pak as /destination/usr/lib/chromium/locales/af_NEUTER.pak 0644
+install /source/out/Release/locales/am.pak as /destination/usr/lib/chromium/locales/am.pak 0644
+install /source/out/Release/locales/am_FEMININE.pak as /destination/usr/lib/chromium/locales/am_FEMININE.pak 0644
+install /source/out/Release/locales/am_MASCULINE.pak as /destination/usr/lib/chromium/locales/am_MASCULINE.pak 0644
+install /source/out/Release/locales/am_NEUTER.pak as /destination/usr/lib/chromium/locales/am_NEUTER.pak 0644
+install /source/out/Release/locales/ar.pak as /destination/usr/lib/chromium/locales/ar.pak 0644
+install /source/out/Release/locales/ar_FEMININE.pak as /destination/usr/lib/chromium/locales/ar_FEMININE.pak 0644
+install /source/out/Release/locales/ar_MASCULINE.pak as /destination/usr/lib/chromium/locales/ar_MASCULINE.pak 0644
+install /source/out/Release/locales/ar_NEUTER.pak as /destination/usr/lib/chromium/locales/ar_NEUTER.pak 0644
+install /source/out/Release/locales/bg.pak as /destination/usr/lib/chromium/locales/bg.pak 0644
+install /source/out/Release/locales/bg_FEMININE.pak as /destination/usr/lib/chromium/locales/bg_FEMININE.pak 0644
+install /source/out/Release/locales/bg_MASCULINE.pak as /destination/usr/lib/chromium/locales/bg_MASCULINE.pak 0644
+install /source/out/Release/locales/bg_NEUTER.pak as /destination/usr/lib/chromium/locales/bg_NEUTER.pak 0644
+install /source/out/Release/locales/bn.pak as /destination/usr/lib/chromium/locales/bn.pak 0644
+install /source/out/Release/locales/bn_FEMININE.pak as /destination/usr/lib/chromium/locales/bn_FEMININE.pak 0644
+install /source/out/Release/locales/bn_MASCULINE.pak as /destination/usr/lib/chromium/locales/bn_MASCULINE.pak 0644
+install /source/out/Release/locales/bn_NEUTER.pak as /destination/usr/lib/chromium/locales/bn_NEUTER.pak 0644
+install /source/out/Release/locales/ca.pak as /destination/usr/lib/chromium/locales/ca.pak 0644
+install /source/out/Release/locales/ca_FEMININE.pak as /destination/usr/lib/chromium/locales/ca_FEMININE.pak 0644
+install /source/out/Release/locales/ca_MASCULINE.pak as /destination/usr/lib/chromium/locales/ca_MASCULINE.pak 0644
+install /source/out/Release/locales/ca_NEUTER.pak as /destination/usr/lib/chromium/locales/ca_NEUTER.pak 0644
+install /source/out/Release/locales/cs.pak as /destination/usr/lib/chromium/locales/cs.pak 0644
+install /source/out/Release/locales/cs_FEMININE.pak as /destination/usr/lib/chromium/locales/cs_FEMININE.pak 0644
+install /source/out/Release/locales/cs_MASCULINE.pak as /destination/usr/lib/chromium/locales/cs_MASCULINE.pak 0644
+install /source/out/Release/locales/cs_NEUTER.pak as /destination/usr/lib/chromium/locales/cs_NEUTER.pak 0644
+install /source/out/Release/locales/da.pak as /destination/usr/lib/chromium/locales/da.pak 0644
+install /source/out/Release/locales/da_FEMININE.pak as /destination/usr/lib/chromium/locales/da_FEMININE.pak 0644
+install /source/out/Release/locales/da_MASCULINE.pak as /destination/usr/lib/chromium/locales/da_MASCULINE.pak 0644
+install /source/out/Release/locales/da_NEUTER.pak as /destination/usr/lib/chromium/locales/da_NEUTER.pak 0644
+install /source/out/Release/locales/de.pak as /destination/usr/lib/chromium/locales/de.pak 0644
+install /source/out/Release/locales/de_FEMININE.pak as /destination/usr/lib/chromium/locales/de_FEMININE.pak 0644
+install /source/out/Release/locales/de_MASCULINE.pak as /destination/usr/lib/chromium/locales/de_MASCULINE.pak 0644
+install /source/out/Release/locales/de_NEUTER.pak as /destination/usr/lib/chromium/locales/de_NEUTER.pak 0644
+install /source/out/Release/locales/el.pak as /destination/usr/lib/chromium/locales/el.pak 0644
+install /source/out/Release/locales/el_FEMININE.pak as /destination/usr/lib/chromium/locales/el_FEMININE.pak 0644
+install /source/out/Release/locales/el_MASCULINE.pak as /destination/usr/lib/chromium/locales/el_MASCULINE.pak 0644
+install /source/out/Release/locales/el_NEUTER.pak as /destination/usr/lib/chromium/locales/el_NEUTER.pak 0644
+install /source/out/Release/locales/en-GB.pak as /destination/usr/lib/chromium/locales/en-GB.pak 0644
+install /source/out/Release/locales/en-GB_FEMININE.pak as /destination/usr/lib/chromium/locales/en-GB_FEMININE.pak 0644
+install /source/out/Release/locales/en-GB_MASCULINE.pak as /destination/usr/lib/chromium/locales/en-GB_MASCULINE.pak 0644
+install /source/out/Release/locales/en-GB_NEUTER.pak as /destination/usr/lib/chromium/locales/en-GB_NEUTER.pak 0644
+install /source/out/Release/locales/en-US.pak as /destination/usr/lib/chromium/locales/en-US.pak 0644
+install /source/out/Release/locales/en-US_FEMININE.pak as /destination/usr/lib/chromium/locales/en-US_FEMININE.pak 0644
+install /source/out/Release/locales/en-US_MASCULINE.pak as /destination/usr/lib/chromium/locales/en-US_MASCULINE.pak 0644
+install /source/out/Release/locales/en-US_NEUTER.pak as /destination/usr/lib/chromium/locales/en-US_NEUTER.pak 0644
+install /source/out/Release/locales/es-419.pak as /destination/usr/lib/chromium/locales/es-419.pak 0644
+install /source/out/Release/locales/es-419_FEMININE.pak as /destination/usr/lib/chromium/locales/es-419_FEMININE.pak 0644
+install /source/out/Release/locales/es-419_MASCULINE.pak as /destination/usr/lib/chromium/locales/es-419_MASCULINE.pak 0644
+install /source/out/Release/locales/es-419_NEUTER.pak as /destination/usr/lib/chromium/locales/es-419_NEUTER.pak 0644
+install /source/out/Release/locales/es.pak as /destination/usr/lib/chromium/locales/es.pak 0644
+install /source/out/Release/locales/es_FEMININE.pak as /destination/usr/lib/chromium/locales/es_FEMININE.pak 0644
+install /source/out/Release/locales/es_MASCULINE.pak as /destination/usr/lib/chromium/locales/es_MASCULINE.pak 0644
+install /source/out/Release/locales/es_NEUTER.pak as /destination/usr/lib/chromium/locales/es_NEUTER.pak 0644
+install /source/out/Release/locales/et.pak as /destination/usr/lib/chromium/locales/et.pak 0644
+install /source/out/Release/locales/et_FEMININE.pak as /destination/usr/lib/chromium/locales/et_FEMININE.pak 0644
+install /source/out/Release/locales/et_MASCULINE.pak as /destination/usr/lib/chromium/locales/et_MASCULINE.pak 0644
+install /source/out/Release/locales/et_NEUTER.pak as /destination/usr/lib/chromium/locales/et_NEUTER.pak 0644
+install /source/out/Release/locales/fa.pak as /destination/usr/lib/chromium/locales/fa.pak 0644
+install /source/out/Release/locales/fa_FEMININE.pak as /destination/usr/lib/chromium/locales/fa_FEMININE.pak 0644
+install /source/out/Release/locales/fa_MASCULINE.pak as /destination/usr/lib/chromium/locales/fa_MASCULINE.pak 0644
+install /source/out/Release/locales/fa_NEUTER.pak as /destination/usr/lib/chromium/locales/fa_NEUTER.pak 0644
+install /source/out/Release/locales/fi.pak as /destination/usr/lib/chromium/locales/fi.pak 0644
+install /source/out/Release/locales/fi_FEMININE.pak as /destination/usr/lib/chromium/locales/fi_FEMININE.pak 0644
+install /source/out/Release/locales/fi_MASCULINE.pak as /destination/usr/lib/chromium/locales/fi_MASCULINE.pak 0644
+install /source/out/Release/locales/fi_NEUTER.pak as /destination/usr/lib/chromium/locales/fi_NEUTER.pak 0644
+install /source/out/Release/locales/fil.pak as /destination/usr/lib/chromium/locales/fil.pak 0644
+install /source/out/Release/locales/fil_FEMININE.pak as /destination/usr/lib/chromium/locales/fil_FEMININE.pak 0644
+install /source/out/Release/locales/fil_MASCULINE.pak as /destination/usr/lib/chromium/locales/fil_MASCULINE.pak 0644
+install /source/out/Release/locales/fil_NEUTER.pak as /destination/usr/lib/chromium/locales/fil_NEUTER.pak 0644
+install /source/out/Release/locales/fr.pak as /destination/usr/lib/chromium/locales/fr.pak 0644
+install /source/out/Release/locales/fr_FEMININE.pak as /destination/usr/lib/chromium/locales/fr_FEMININE.pak 0644
+install /source/out/Release/locales/fr_MASCULINE.pak as /destination/usr/lib/chromium/locales/fr_MASCULINE.pak 0644
+install /source/out/Release/locales/fr_NEUTER.pak as /destination/usr/lib/chromium/locales/fr_NEUTER.pak 0644
+install /source/out/Release/locales/gu.pak as /destination/usr/lib/chromium/locales/gu.pak 0644
+install /source/out/Release/locales/gu_FEMININE.pak as /destination/usr/lib/chromium/locales/gu_FEMININE.pak 0644
+install /source/out/Release/locales/gu_MASCULINE.pak as /destination/usr/lib/chromium/locales/gu_MASCULINE.pak 0644
+install /source/out/Release/locales/gu_NEUTER.pak as /destination/usr/lib/chromium/locales/gu_NEUTER.pak 0644
+install /source/out/Release/locales/he.pak as /destination/usr/lib/chromium/locales/he.pak 0644
+install /source/out/Release/locales/he_FEMININE.pak as /destination/usr/lib/chromium/locales/he_FEMININE.pak 0644
+install /source/out/Release/locales/he_MASCULINE.pak as /destination/usr/lib/chromium/locales/he_MASCULINE.pak 0644
+install /source/out/Release/locales/he_NEUTER.pak as /destination/usr/lib/chromium/locales/he_NEUTER.pak 0644
+install /source/out/Release/locales/hi.pak as /destination/usr/lib/chromium/locales/hi.pak 0644
+install /source/out/Release/locales/hi_FEMININE.pak as /destination/usr/lib/chromium/locales/hi_FEMININE.pak 0644
+install /source/out/Release/locales/hi_MASCULINE.pak as /destination/usr/lib/chromium/locales/hi_MASCULINE.pak 0644
+install /source/out/Release/locales/hi_NEUTER.pak as /destination/usr/lib/chromium/locales/hi_NEUTER.pak 0644
+install /source/out/Release/locales/hr.pak as /destination/usr/lib/chromium/locales/hr.pak 0644
+install /source/out/Release/locales/hr_FEMININE.pak as /destination/usr/lib/chromium/locales/hr_FEMININE.pak 0644
+install /source/out/Release/locales/hr_MASCULINE.pak as /destination/usr/lib/chromium/locales/hr_MASCULINE.pak 0644
+install /source/out/Release/locales/hr_NEUTER.pak as /destination/usr/lib/chromium/locales/hr_NEUTER.pak 0644
+install /source/out/Release/locales/hu.pak as /destination/usr/lib/chromium/locales/hu.pak 0644
+install /source/out/Release/locales/hu_FEMININE.pak as /destination/usr/lib/chromium/locales/hu_FEMININE.pak 0644
+install /source/out/Release/locales/hu_MASCULINE.pak as /destination/usr/lib/chromium/locales/hu_MASCULINE.pak 0644
+install /source/out/Release/locales/hu_NEUTER.pak as /destination/usr/lib/chromium/locales/hu_NEUTER.pak 0644
+install /source/out/Release/locales/id.pak as /destination/usr/lib/chromium/locales/id.pak 0644
+install /source/out/Release/locales/id_FEMININE.pak as /destination/usr/lib/chromium/locales/id_FEMININE.pak 0644
+install /source/out/Release/locales/id_MASCULINE.pak as /destination/usr/lib/chromium/locales/id_MASCULINE.pak 0644
+install /source/out/Release/locales/id_NEUTER.pak as /destination/usr/lib/chromium/locales/id_NEUTER.pak 0644
+install /source/out/Release/locales/it.pak as /destination/usr/lib/chromium/locales/it.pak 0644
+install /source/out/Release/locales/it_FEMININE.pak as /destination/usr/lib/chromium/locales/it_FEMININE.pak 0644
+install /source/out/Release/locales/it_MASCULINE.pak as /destination/usr/lib/chromium/locales/it_MASCULINE.pak 0644
+install /source/out/Release/locales/it_NEUTER.pak as /destination/usr/lib/chromium/locales/it_NEUTER.pak 0644
+install /source/out/Release/locales/ja.pak as /destination/usr/lib/chromium/locales/ja.pak 0644
+install /source/out/Release/locales/ja_FEMININE.pak as /destination/usr/lib/chromium/locales/ja_FEMININE.pak 0644
+install /source/out/Release/locales/ja_MASCULINE.pak as /destination/usr/lib/chromium/locales/ja_MASCULINE.pak 0644
+install /source/out/Release/locales/ja_NEUTER.pak as /destination/usr/lib/chromium/locales/ja_NEUTER.pak 0644
+install /source/out/Release/locales/kn.pak as /destination/usr/lib/chromium/locales/kn.pak 0644
+install /source/out/Release/locales/kn_FEMININE.pak as /destination/usr/lib/chromium/locales/kn_FEMININE.pak 0644
+install /source/out/Release/locales/kn_MASCULINE.pak as /destination/usr/lib/chromium/locales/kn_MASCULINE.pak 0644
+install /source/out/Release/locales/kn_NEUTER.pak as /destination/usr/lib/chromium/locales/kn_NEUTER.pak 0644
+install /source/out/Release/locales/ko.pak as /destination/usr/lib/chromium/locales/ko.pak 0644
+install /source/out/Release/locales/ko_FEMININE.pak as /destination/usr/lib/chromium/locales/ko_FEMININE.pak 0644
+install /source/out/Release/locales/ko_MASCULINE.pak as /destination/usr/lib/chromium/locales/ko_MASCULINE.pak 0644
+install /source/out/Release/locales/ko_NEUTER.pak as /destination/usr/lib/chromium/locales/ko_NEUTER.pak 0644
+install /source/out/Release/locales/lt.pak as /destination/usr/lib/chromium/locales/lt.pak 0644
+install /source/out/Release/locales/lt_FEMININE.pak as /destination/usr/lib/chromium/locales/lt_FEMININE.pak 0644
+install /source/out/Release/locales/lt_MASCULINE.pak as /destination/usr/lib/chromium/locales/lt_MASCULINE.pak 0644
+install /source/out/Release/locales/lt_NEUTER.pak as /destination/usr/lib/chromium/locales/lt_NEUTER.pak 0644
+install /source/out/Release/locales/lv.pak as /destination/usr/lib/chromium/locales/lv.pak 0644
+install /source/out/Release/locales/lv_FEMININE.pak as /destination/usr/lib/chromium/locales/lv_FEMININE.pak 0644
+install /source/out/Release/locales/lv_MASCULINE.pak as /destination/usr/lib/chromium/locales/lv_MASCULINE.pak 0644
+install /source/out/Release/locales/lv_NEUTER.pak as /destination/usr/lib/chromium/locales/lv_NEUTER.pak 0644
+install /source/out/Release/locales/ml.pak as /destination/usr/lib/chromium/locales/ml.pak 0644
+install /source/out/Release/locales/ml_FEMININE.pak as /destination/usr/lib/chromium/locales/ml_FEMININE.pak 0644
+install /source/out/Release/locales/ml_MASCULINE.pak as /destination/usr/lib/chromium/locales/ml_MASCULINE.pak 0644
+install /source/out/Release/locales/ml_NEUTER.pak as /destination/usr/lib/chromium/locales/ml_NEUTER.pak 0644
+install /source/out/Release/locales/mr.pak as /destination/usr/lib/chromium/locales/mr.pak 0644
+install /source/out/Release/locales/mr_FEMININE.pak as /destination/usr/lib/chromium/locales/mr_FEMININE.pak 0644
+install /source/out/Release/locales/mr_MASCULINE.pak as /destination/usr/lib/chromium/locales/mr_MASCULINE.pak 0644
+install /source/out/Release/locales/mr_NEUTER.pak as /destination/usr/lib/chromium/locales/mr_NEUTER.pak 0644
+install /source/out/Release/locales/ms.pak as /destination/usr/lib/chromium/locales/ms.pak 0644
+install /source/out/Release/locales/ms_FEMININE.pak as /destination/usr/lib/chromium/locales/ms_FEMININE.pak 0644
+install /source/out/Release/locales/ms_MASCULINE.pak as /destination/usr/lib/chromium/locales/ms_MASCULINE.pak 0644
+install /source/out/Release/locales/ms_NEUTER.pak as /destination/usr/lib/chromium/locales/ms_NEUTER.pak 0644
+install /source/out/Release/locales/nb.pak as /destination/usr/lib/chromium/locales/nb.pak 0644
+install /source/out/Release/locales/nb_FEMININE.pak as /destination/usr/lib/chromium/locales/nb_FEMININE.pak 0644
+install /source/out/Release/locales/nb_MASCULINE.pak as /destination/usr/lib/chromium/locales/nb_MASCULINE.pak 0644
+install /source/out/Release/locales/nb_NEUTER.pak as /destination/usr/lib/chromium/locales/nb_NEUTER.pak 0644
+install /source/out/Release/locales/nl.pak as /destination/usr/lib/chromium/locales/nl.pak 0644
+install /source/out/Release/locales/nl_FEMININE.pak as /destination/usr/lib/chromium/locales/nl_FEMININE.pak 0644
+install /source/out/Release/locales/nl_MASCULINE.pak as /destination/usr/lib/chromium/locales/nl_MASCULINE.pak 0644
+install /source/out/Release/locales/nl_NEUTER.pak as /destination/usr/lib/chromium/locales/nl_NEUTER.pak 0644
+install /source/out/Release/locales/pl.pak as /destination/usr/lib/chromium/locales/pl.pak 0644
+install /source/out/Release/locales/pl_FEMININE.pak as /destination/usr/lib/chromium/locales/pl_FEMININE.pak 0644
+install /source/out/Release/locales/pl_MASCULINE.pak as /destination/usr/lib/chromium/locales/pl_MASCULINE.pak 0644
+install /source/out/Release/locales/pl_NEUTER.pak as /destination/usr/lib/chromium/locales/pl_NEUTER.pak 0644
+install /source/out/Release/locales/pt-BR.pak as /destination/usr/lib/chromium/locales/pt-BR.pak 0644
+install /source/out/Release/locales/pt-BR_FEMININE.pak as /destination/usr/lib/chromium/locales/pt-BR_FEMININE.pak 0644
+install /source/out/Release/locales/pt-BR_MASCULINE.pak as /destination/usr/lib/chromium/locales/pt-BR_MASCULINE.pak 0644
+install /source/out/Release/locales/pt-BR_NEUTER.pak as /destination/usr/lib/chromium/locales/pt-BR_NEUTER.pak 0644
+install /source/out/Release/locales/pt-PT.pak as /destination/usr/lib/chromium/locales/pt-PT.pak 0644
+install /source/out/Release/locales/pt-PT_FEMININE.pak as /destination/usr/lib/chromium/locales/pt-PT_FEMININE.pak 0644
+install /source/out/Release/locales/pt-PT_MASCULINE.pak as /destination/usr/lib/chromium/locales/pt-PT_MASCULINE.pak 0644
+install /source/out/Release/locales/pt-PT_NEUTER.pak as /destination/usr/lib/chromium/locales/pt-PT_NEUTER.pak 0644
+install /source/out/Release/locales/ro.pak as /destination/usr/lib/chromium/locales/ro.pak 0644
+install /source/out/Release/locales/ro_FEMININE.pak as /destination/usr/lib/chromium/locales/ro_FEMININE.pak 0644
+install /source/out/Release/locales/ro_MASCULINE.pak as /destination/usr/lib/chromium/locales/ro_MASCULINE.pak 0644
+install /source/out/Release/locales/ro_NEUTER.pak as /destination/usr/lib/chromium/locales/ro_NEUTER.pak 0644
+install /source/out/Release/locales/ru.pak as /destination/usr/lib/chromium/locales/ru.pak 0644
+install /source/out/Release/locales/ru_FEMININE.pak as /destination/usr/lib/chromium/locales/ru_FEMININE.pak 0644
+install /source/out/Release/locales/ru_MASCULINE.pak as /destination/usr/lib/chromium/locales/ru_MASCULINE.pak 0644
+install /source/out/Release/locales/ru_NEUTER.pak as /destination/usr/lib/chromium/locales/ru_NEUTER.pak 0644
+install /source/out/Release/locales/sk.pak as /destination/usr/lib/chromium/locales/sk.pak 0644
+install /source/out/Release/locales/sk_FEMININE.pak as /destination/usr/lib/chromium/locales/sk_FEMININE.pak 0644
+install /source/out/Release/locales/sk_MASCULINE.pak as /destination/usr/lib/chromium/locales/sk_MASCULINE.pak 0644
+install /source/out/Release/locales/sk_NEUTER.pak as /destination/usr/lib/chromium/locales/sk_NEUTER.pak 0644
+install /source/out/Release/locales/sl.pak as /destination/usr/lib/chromium/locales/sl.pak 0644
+install /source/out/Release/locales/sl_FEMININE.pak as /destination/usr/lib/chromium/locales/sl_FEMININE.pak 0644
+install /source/out/Release/locales/sl_MASCULINE.pak as /destination/usr/lib/chromium/locales/sl_MASCULINE.pak 0644
+install /source/out/Release/locales/sl_NEUTER.pak as /destination/usr/lib/chromium/locales/sl_NEUTER.pak 0644
+install /source/out/Release/locales/sr.pak as /destination/usr/lib/chromium/locales/sr.pak 0644
+install /source/out/Release/locales/sr_FEMININE.pak as /destination/usr/lib/chromium/locales/sr_FEMININE.pak 0644
+install /source/out/Release/locales/sr_MASCULINE.pak as /destination/usr/lib/chromium/locales/sr_MASCULINE.pak 0644
+install /source/out/Release/locales/sr_NEUTER.pak as /destination/usr/lib/chromium/locales/sr_NEUTER.pak 0644
+install /source/out/Release/locales/sv.pak as /destination/usr/lib/chromium/locales/sv.pak 0644
+install /source/out/Release/locales/sv_FEMININE.pak as /destination/usr/lib/chromium/locales/sv_FEMININE.pak 0644
+install /source/out/Release/locales/sv_MASCULINE.pak as /destination/usr/lib/chromium/locales/sv_MASCULINE.pak 0644
+install /source/out/Release/locales/sv_NEUTER.pak as /destination/usr/lib/chromium/locales/sv_NEUTER.pak 0644
+install /source/out/Release/locales/sw.pak as /destination/usr/lib/chromium/locales/sw.pak 0644
+install /source/out/Release/locales/sw_FEMININE.pak as /destination/usr/lib/chromium/locales/sw_FEMININE.pak 0644
+install /source/out/Release/locales/sw_MASCULINE.pak as /destination/usr/lib/chromium/locales/sw_MASCULINE.pak 0644
+install /source/out/Release/locales/sw_NEUTER.pak as /destination/usr/lib/chromium/locales/sw_NEUTER.pak 0644
+install /source/out/Release/locales/ta.pak as /destination/usr/lib/chromium/locales/ta.pak 0644
+install /source/out/Release/locales/ta_FEMININE.pak as /destination/usr/lib/chromium/locales/ta_FEMININE.pak 0644
+install /source/out/Release/locales/ta_MASCULINE.pak as /destination/usr/lib/chromium/locales/ta_MASCULINE.pak 0644
+install /source/out/Release/locales/ta_NEUTER.pak as /destination/usr/lib/chromium/locales/ta_NEUTER.pak 0644
+install /source/out/Release/locales/te.pak as /destination/usr/lib/chromium/locales/te.pak 0644
+install /source/out/Release/locales/te_FEMININE.pak as /destination/usr/lib/chromium/locales/te_FEMININE.pak 0644
+install /source/out/Release/locales/te_MASCULINE.pak as /destination/usr/lib/chromium/locales/te_MASCULINE.pak 0644
+install /source/out/Release/locales/te_NEUTER.pak as /destination/usr/lib/chromium/locales/te_NEUTER.pak 0644
+install /source/out/Release/locales/th.pak as /destination/usr/lib/chromium/locales/th.pak 0644
+install /source/out/Release/locales/th_FEMININE.pak as /destination/usr/lib/chromium/locales/th_FEMININE.pak 0644
+install /source/out/Release/locales/th_MASCULINE.pak as /destination/usr/lib/chromium/locales/th_MASCULINE.pak 0644
+install /source/out/Release/locales/th_NEUTER.pak as /destination/usr/lib/chromium/locales/th_NEUTER.pak 0644
+install /source/out/Release/locales/tr.pak as /destination/usr/lib/chromium/locales/tr.pak 0644
+install /source/out/Release/locales/tr_FEMININE.pak as /destination/usr/lib/chromium/locales/tr_FEMININE.pak 0644
+install /source/out/Release/locales/tr_MASCULINE.pak as /destination/usr/lib/chromium/locales/tr_MASCULINE.pak 0644
+install /source/out/Release/locales/tr_NEUTER.pak as /destination/usr/lib/chromium/locales/tr_NEUTER.pak 0644
+install /source/out/Release/locales/uk.pak as /destination/usr/lib/chromium/locales/uk.pak 0644
+install /source/out/Release/locales/uk_FEMININE.pak as /destination/usr/lib/chromium/locales/uk_FEMININE.pak 0644
+install /source/out/Release/locales/uk_MASCULINE.pak as /destination/usr/lib/chromium/locales/uk_MASCULINE.pak 0644
+install /source/out/Release/locales/uk_NEUTER.pak as /destination/usr/lib/chromium/locales/uk_NEUTER.pak 0644
+install /source/out/Release/locales/ur.pak as /destination/usr/lib/chromium/locales/ur.pak 0644
+install /source/out/Release/locales/ur_FEMININE.pak as /destination/usr/lib/chromium/locales/ur_FEMININE.pak 0644
+install /source/out/Release/locales/ur_MASCULINE.pak as /destination/usr/lib/chromium/locales/ur_MASCULINE.pak 0644
+install /source/out/Release/locales/ur_NEUTER.pak as /destination/usr/lib/chromium/locales/ur_NEUTER.pak 0644
+install /source/out/Release/locales/vi.pak as /destination/usr/lib/chromium/locales/vi.pak 0644
+install /source/out/Release/locales/vi_FEMININE.pak as /destination/usr/lib/chromium/locales/vi_FEMININE.pak 0644
+install /source/out/Release/locales/vi_MASCULINE.pak as /destination/usr/lib/chromium/locales/vi_MASCULINE.pak 0644
+install /source/out/Release/locales/vi_NEUTER.pak as /destination/usr/lib/chromium/locales/vi_NEUTER.pak 0644
+install /source/out/Release/locales/zh-CN.pak as /destination/usr/lib/chromium/locales/zh-CN.pak 0644
+install /source/out/Release/locales/zh-CN_FEMININE.pak as /destination/usr/lib/chromium/locales/zh-CN_FEMININE.pak 0644
+install /source/out/Release/locales/zh-CN_MASCULINE.pak as /destination/usr/lib/chromium/locales/zh-CN_MASCULINE.pak 0644
+install /source/out/Release/locales/zh-CN_NEUTER.pak as /destination/usr/lib/chromium/locales/zh-CN_NEUTER.pak 0644
+install /source/out/Release/locales/zh-TW.pak as /destination/usr/lib/chromium/locales/zh-TW.pak 0644
+install /source/out/Release/locales/zh-TW_FEMININE.pak as /destination/usr/lib/chromium/locales/zh-TW_FEMININE.pak 0644
+install /source/out/Release/locales/zh-TW_MASCULINE.pak as /destination/usr/lib/chromium/locales/zh-TW_MASCULINE.pak 0644
+install /source/out/Release/locales/zh-TW_NEUTER.pak as /destination/usr/lib/chromium/locales/zh-TW_NEUTER.pak 0644
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/chromium/chromium 0755
+output runtime file /usr/lib/chromium/chrome_crashpad_handler 0755
+output runtime file /usr/lib/chromium/libEGL.so 0644
+output runtime file /usr/lib/chromium/libGLESv2.so 0644
+output runtime file /usr/lib/chromium/libvk_swiftshader.so 0644
+output runtime file /usr/lib/chromium/libvulkan.so.1 0644
+output runtime file /usr/lib/chromium/vk_swiftshader_icd.json 0644
+output runtime file /usr/lib/chromium/resources.pak 0644
+output runtime file /usr/lib/chromium/chrome_100_percent.pak 0644
+output runtime file /usr/lib/chromium/chrome_200_percent.pak 0644
+output runtime file /usr/lib/chromium/icudtl.dat 0644
+output runtime file /usr/lib/chromium/v8_context_snapshot.bin 0644
+output runtime file /usr/lib/chromium/MEIPreload/manifest.json 0644
+output runtime file /usr/lib/chromium/MEIPreload/preloaded_data.pb 0644
+output runtime file /usr/lib/chromium/locales/af.pak 0644
+output runtime file /usr/lib/chromium/locales/af_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/af_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/af_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/am.pak 0644
+output runtime file /usr/lib/chromium/locales/am_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/am_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/am_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ar.pak 0644
+output runtime file /usr/lib/chromium/locales/ar_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ar_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ar_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/bg.pak 0644
+output runtime file /usr/lib/chromium/locales/bg_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/bg_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/bg_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/bn.pak 0644
+output runtime file /usr/lib/chromium/locales/bn_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/bn_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/bn_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ca.pak 0644
+output runtime file /usr/lib/chromium/locales/ca_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ca_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ca_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/cs.pak 0644
+output runtime file /usr/lib/chromium/locales/cs_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/cs_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/cs_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/da.pak 0644
+output runtime file /usr/lib/chromium/locales/da_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/da_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/da_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/de.pak 0644
+output runtime file /usr/lib/chromium/locales/de_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/de_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/de_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/el.pak 0644
+output runtime file /usr/lib/chromium/locales/el_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/el_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/el_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/en-GB.pak 0644
+output runtime file /usr/lib/chromium/locales/en-GB_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/en-GB_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/en-GB_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/en-US.pak 0644
+output runtime file /usr/lib/chromium/locales/en-US_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/en-US_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/en-US_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/es-419.pak 0644
+output runtime file /usr/lib/chromium/locales/es-419_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/es-419_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/es-419_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/es.pak 0644
+output runtime file /usr/lib/chromium/locales/es_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/es_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/es_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/et.pak 0644
+output runtime file /usr/lib/chromium/locales/et_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/et_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/et_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/fa.pak 0644
+output runtime file /usr/lib/chromium/locales/fa_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/fa_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/fa_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/fi.pak 0644
+output runtime file /usr/lib/chromium/locales/fi_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/fi_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/fi_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/fil.pak 0644
+output runtime file /usr/lib/chromium/locales/fil_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/fil_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/fil_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/fr.pak 0644
+output runtime file /usr/lib/chromium/locales/fr_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/fr_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/fr_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/gu.pak 0644
+output runtime file /usr/lib/chromium/locales/gu_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/gu_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/gu_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/he.pak 0644
+output runtime file /usr/lib/chromium/locales/he_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/he_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/he_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/hi.pak 0644
+output runtime file /usr/lib/chromium/locales/hi_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/hi_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/hi_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/hr.pak 0644
+output runtime file /usr/lib/chromium/locales/hr_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/hr_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/hr_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/hu.pak 0644
+output runtime file /usr/lib/chromium/locales/hu_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/hu_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/hu_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/id.pak 0644
+output runtime file /usr/lib/chromium/locales/id_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/id_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/id_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/it.pak 0644
+output runtime file /usr/lib/chromium/locales/it_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/it_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/it_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ja.pak 0644
+output runtime file /usr/lib/chromium/locales/ja_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ja_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ja_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/kn.pak 0644
+output runtime file /usr/lib/chromium/locales/kn_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/kn_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/kn_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ko.pak 0644
+output runtime file /usr/lib/chromium/locales/ko_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ko_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ko_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/lt.pak 0644
+output runtime file /usr/lib/chromium/locales/lt_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/lt_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/lt_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/lv.pak 0644
+output runtime file /usr/lib/chromium/locales/lv_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/lv_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/lv_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ml.pak 0644
+output runtime file /usr/lib/chromium/locales/ml_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ml_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ml_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/mr.pak 0644
+output runtime file /usr/lib/chromium/locales/mr_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/mr_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/mr_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ms.pak 0644
+output runtime file /usr/lib/chromium/locales/ms_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ms_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ms_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/nb.pak 0644
+output runtime file /usr/lib/chromium/locales/nb_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/nb_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/nb_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/nl.pak 0644
+output runtime file /usr/lib/chromium/locales/nl_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/nl_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/nl_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/pl.pak 0644
+output runtime file /usr/lib/chromium/locales/pl_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/pl_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/pl_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-BR.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-BR_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-BR_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-BR_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-PT.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-PT_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-PT_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/pt-PT_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ro.pak 0644
+output runtime file /usr/lib/chromium/locales/ro_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ro_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ro_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ru.pak 0644
+output runtime file /usr/lib/chromium/locales/ru_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ru_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ru_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/sk.pak 0644
+output runtime file /usr/lib/chromium/locales/sk_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/sk_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/sk_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/sl.pak 0644
+output runtime file /usr/lib/chromium/locales/sl_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/sl_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/sl_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/sr.pak 0644
+output runtime file /usr/lib/chromium/locales/sr_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/sr_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/sr_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/sv.pak 0644
+output runtime file /usr/lib/chromium/locales/sv_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/sv_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/sv_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/sw.pak 0644
+output runtime file /usr/lib/chromium/locales/sw_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/sw_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/sw_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ta.pak 0644
+output runtime file /usr/lib/chromium/locales/ta_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ta_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ta_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/te.pak 0644
+output runtime file /usr/lib/chromium/locales/te_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/te_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/te_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/th.pak 0644
+output runtime file /usr/lib/chromium/locales/th_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/th_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/th_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/tr.pak 0644
+output runtime file /usr/lib/chromium/locales/tr_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/tr_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/tr_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/uk.pak 0644
+output runtime file /usr/lib/chromium/locales/uk_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/uk_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/uk_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/ur.pak 0644
+output runtime file /usr/lib/chromium/locales/ur_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/ur_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/ur_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/vi.pak 0644
+output runtime file /usr/lib/chromium/locales/vi_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/vi_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/vi_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-CN.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-CN_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-CN_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-CN_NEUTER.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-TW.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-TW_FEMININE.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-TW_MASCULINE.pak 0644
+output runtime file /usr/lib/chromium/locales/zh-TW_NEUTER.pak 0644
+effective /effective/switches read from /effective/gn-arguments, gn args --list --json
 == curl 8.24.0 (curl-8_24_0, autotools build)
 tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
 release flags -O2 -- configure:5393,5399@curl-8_24_0 m4/curl-compilers.m4:208,720-737@curl-8_24_0

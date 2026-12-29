@@ -5,8 +5,15 @@
 //! and what a list that contradicts the line is refused with.
 
 use atomos_recipe::Recipe;
-use atomos_recipe::list::{Contradiction, Disposition, Library, Malformed, Package, Refused, read};
+use atomos_recipe::list::{
+    Contradiction, Disposition, Library, Malformed, Package, RecipeList, Refused,
+};
 use atomos_recipe::value::Name;
+
+/// The list `text` read against `recipes`, laid out as the line is.
+fn read_as_the_line(text: &str, recipes: &[Recipe]) -> Result<RecipeList, Refused> {
+    atomos_recipe::list::read(text, recipes, &atomos_base_line::BASE.layout)
+}
 
 /// The line's recipes by their names.
 fn named(names: &[&str]) -> Vec<Recipe> {
@@ -26,7 +33,7 @@ fn named(names: &[&str]) -> Vec<Recipe> {
 
 /// What reading `text` against `recipes` contradicts, said.
 fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
-    match read(text, recipes) {
+    match read_as_the_line(text, recipes) {
         Err(Refused::Contradiction(contradiction)) => contradiction,
         other => panic!("a contradiction, not {other:?}"),
     }
@@ -34,7 +41,7 @@ fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
 
 /// The reader's refusal of `text`, said whole.
 fn refusal(text: &str) -> String {
-    match read(text, &[]) {
+    match read_as_the_line(text, &[]) {
         Err(error @ Refused::Read(_)) => atomos_error::said(&error),
         other => panic!("a refusal, not {other:?}"),
     }
@@ -158,7 +165,7 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
 // outputs.
 #[test]
 fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
-    let list = read(
+    let list = read_as_the_line(
         "zlib:\n  recipe: [zlib-rs]\n  development: [zlib1g-dev]\n\
          systemd:\n  recipe: [systemd]\n\
          glibc:\n  recipe: [glibc, linux-headers]\n\
@@ -292,7 +299,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
         "zlib: the line has no recipe zlib-ng"
     );
     // The refusal says the contradiction as its cause, once.
-    let Err(refused) = read("zlib:\n  recipe: [zlib]\n", &zlib) else {
+    let Err(refused) = read_as_the_line("zlib:\n  recipe: [zlib]\n", &zlib) else {
         panic!("a contradiction");
     };
     assert_eq!(

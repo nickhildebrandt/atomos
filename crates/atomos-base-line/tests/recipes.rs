@@ -1196,6 +1196,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
             format: Format::Kconfig,
             log: None,
             symbols: Vec::new(),
+            linked: None,
         })
     );
     assert!(
@@ -1496,6 +1497,7 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
             format: Format::MakeDatabase,
             log: None,
             symbols: Vec::new(),
+            linked: None,
         })
     );
     // In the release's top, by its default goal.
@@ -2163,6 +2165,7 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
             "autotools",
             "cargo",
             "cmake",
+            "gn",
             "go",
             "headers",
             "kernel",
@@ -2737,7 +2740,8 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
 /// Wayland's, wayland-protocols'), and its announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
-/// Vulkan loader's; the annotated tag's own date, the Vulkan headers').
+/// Vulkan loader's; the annotated tag's own date, the Vulkan headers'; the
+/// publication of Chromium's file, its `Last-Modified` read on 2026-12-29).
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
@@ -2764,6 +2768,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
         moments,
         [
             ("brotli".to_owned(), 1_792_610_854),
+            ("chromium".to_owned(), 1_797_550_856),
             ("curl".to_owned(), 1_796_798_847),
             ("elfutils".to_owned(), 1_792_454_242),
             ("expat".to_owned(), 1_795_456_668),

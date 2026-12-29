@@ -23,7 +23,8 @@
 //!   held to every switch asked and kept as the recipe's effective switches
 //!   ([`SWITCHES`]), the configuration's log held to every run-check having
 //!   run its program, each program's symbols held to every string its link
-//!   was asked to set ([`symbols`]), the debug information separated
+//!   was asked to set ([`symbols`]), the flags GN gives a target's link held
+//!   to each its recipe names ([`linked`]), the debug information separated
 //!   ([`debug`]).
 //!
 //! The first step that fails ends the build, named by its place in the plan
@@ -81,6 +82,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_recipe::checks;
 use atomos_recipe::effective;
+use atomos_recipe::linked;
 use atomos_recipe::options;
 use atomos_recipe::plan::{CRATES, SOURCE, SWITCHES, Step};
 use atomos_recipe::symbols;
@@ -242,6 +244,10 @@ pub enum Cause {
     /// variable of its programs.
     #[error("the strings the link sets do not hold")]
     Symbols(#[from] symbols::Refused),
+    /// The flags GN gives a target's link do not take each the recipe
+    /// names.
+    #[error("the flags of the target's link do not hold")]
+    Linked(#[from] linked::Refused),
     /// A kernel's step: its module certificate or the line's configuration
     /// laid, neither of which the build is handed yet: the engine handing
     /// both in beside the releases is 02-buildpath2's first item (roadmap
@@ -371,6 +377,7 @@ fn taken(
             format,
             log,
             symbols: tables,
+            linked: flags,
             asked,
         } => {
             let text = read(&at(record))?;
@@ -383,6 +390,9 @@ fn taken(
                 .collect::<Result<Vec<_>, _>>()?;
             let tables: Vec<&str> = tables.iter().map(String::as_str).collect();
             symbols::held(symbols::strings(asked), &tables)?;
+            if let Some(flags) = flags {
+                linked::held(flags, &read(&at(&flags.path))?)?;
+            }
             let kept = made_for(root, SWITCHES)?;
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
         }

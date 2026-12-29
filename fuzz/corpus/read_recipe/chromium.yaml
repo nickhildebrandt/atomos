@@ -1,0 +1,960 @@
+# Chromium 159.0.8154.112, the Stable release, built by atomos from Google's
+# own source release (roadmap M24.24; decision 0300) as its project builds
+# its browser: GN and ninja of the release, Google's official configuration
+# (is_official_build: ThinLTO linked with --lto-O2, PGO by the profile the
+# release carries, CFI), the toolchain its project fetched -- Google's
+# clang, Rust and gn, inside the release -- and its bundled libraries kept,
+# a named exception to "each library once" (both D-20261224-0138-4). No
+# patch, no unbundling.
+#
+# The toolchain is part of the release: its packager ran the DEPS hooks
+# before packing, so the archive carries third_party/llvm-build/
+# Release+Asserts (Google's clang, its revision llvmorg-24-init-17044-
+# gc3223914-1 in its own cr_build_revision) and third_party/rust-toolchain
+# (Rust 1.101.0 of the same LLVM, its VERSION, with the archive it was
+# unpacked from and that archive's SHA-256, the digest of Google's own
+# rust-toolchain file on commondatastorage, measured equal); gn 2616
+# (buildtools/linux64/gn) and ninja 1.12.1 (third_party/ninja/ninja), and
+# the PGO profile chrome-linux-8154-1797443776-...profdata
+# (chrome/build/pgo_profiles). Nothing is fetched at build time.
+#
+# Wayland alone, through Ozone (the coordinator, 2026-12-26): no GTK, no
+# X11, no Qt, no Pango-Cairo; the file chooser is the portal's. Printing
+# goes without CUPS and without the system's print dialog; the colours do
+# not follow the desktop's dark mode and accent (ui/linux/
+# fallback_linux_ui.cc:127-129) -- each named with its way back in
+# docs/build/recipes.md, "Chromium". One build, with H.264 and AAC
+# (D-20261224-0147): proprietary_codecs with FFmpeg's Chrome branding, no
+# Widevine.
+#
+# GN takes no compiler or flag of the environment: the line's profile --
+# its flags, x86-64-v3 and FORTIFY 3 -- does not reach it. No official argument
+# raises the level on Linux (build/config/compiler_cpu_abi.gn:50-63: -msse3,
+# a -march only for ChromeOS), and without the sysroot the release falls
+# back to FORTIFY 2 by itself (build/config/compiler/BUILD.gn:2199-2222):
+# both named gaps, never a patch (docs/build/recipes.md, "Chromium").
+#
+# Not yet on the line, so laid from the build hosts' -dev packages for the
+# evidence and named in the report: GLib, GIO and GObject (02-glib), NSS
+# and NSPR (this block's NSS recipe), D-Bus, at-spi2-core, ATK, alsa-lib,
+# libxkbcommon (M24.22), libpci, libpulse's headers (02-audiostack), and
+# the staging root itself (M24.8, item 1).
+name: chromium
+version: 159.0.8154.112
+tag: 159.0.8154.112
+# Unsigned: the moment Google published the release's file
+# (commondatastorage's Last-Modified, read on a build VM on 2026-12-29).
+released: 2026-12-17T23:40:56Z
+licence:
+  # Chromium's own; the bundled projects' licences are the ones its
+  # tools/licenses/licenses.py credits, compiled into the browser as
+  # chrome://credits.
+  expression: BSD-3-Clause
+  verified_in: [LICENSE:1-27]
+source:
+  url: https://commondatastorage.googleapis.com/chromium-browser-official/chromium-159.0.8154.112.tar.xz
+  sha256: 10e4991b2c524301fa4979ac2cb9af9fc60a5e4da99050bd092e8336e35ad992
+  size: 4785215712
+  revision: 320e043c27115e490236803d38a3bac84239eff5
+  date: 2026-12-16T21:20:33Z
+  unsigned:
+    reason: "Google signs no source release of Chromium: beside the file it publishes chromium-159.0.8154.112.tar.xz.hashes, a list of its digests over the same unauthenticated channel, and the tag 159.0.8154.112 is unsigned; the pin is atomos's own SHA-256, equal to that list's"
+    announced: https://chromiumdash.appspot.com/releases?platform=Linux
+watch:
+  chromium: Stable
+  fixes_in: point
+build:
+  gn:
+    gn:
+      path: buildtools/linux64/gn
+      verified_in: ["DEPS:573-574"]
+    ninja:
+      path: third_party/ninja/ninja
+      verified_in: ["DEPS:576-581"]
+    targets:
+      targets: [chrome]
+      verified_in: ["chrome/BUILD.gn:135-146"]
+    # What is_official_build makes of the release configuration, held in
+    # GN's record as the switches are: Google's own configuration, and its
+    # security measures, none of which this recipe turns off.
+    implied:
+      - argument: is_debug
+        value: "false"
+        verified_in: ["build/config/BUILDCONFIG.gn:160"]
+      - argument: is_component_build
+        value: "false"
+        verified_in: ["build/config/BUILDCONFIG.gn:171"]
+      - argument: use_thin_lto
+        value: "true"
+        verified_in: ["build/config/compiler/compiler.gni:91"]
+      # What links chrome with -Wl,--lto-O2 (browsergap: 12 % in
+      # Speedometer 3.1): chrome's link takes thinlto_optimize_max, whose
+      # level is 2 by this argument (measured in the generated
+      # obj/chrome/chrome_initial.ninja).
+      - argument: thin_lto_enable_optimizations
+        value: "true"
+        verified_in: ["build/config/compiler/BUILD.gn:126", "build/config/compiler/BUILD.gn:1316-1331", "chrome/BUILD.gn:165-166"]
+      - argument: chrome_pgo_phase
+        value: "2"
+        verified_in: ["build/config/compiler/pgo/pgo.gni:31"]
+      - argument: is_cfi
+        value: "true"
+        verified_in: ["build/config/sanitizers/sanitizers.gni:58"]
+      - argument: use_cfi_icall
+        value: "true"
+        verified_in: ["build/config/sanitizers/sanitizers.gni:66"]
+      - argument: use_custom_libcxx
+        value: "true"
+        verified_in: ["build/config/c++/c++.gni:17"]
+      - argument: init_stack_vars
+        value: "true"
+        verified_in: ["build/config/compiler/BUILD.gn:144"]
+      - argument: use_partition_alloc_as_malloc
+        value: "true"
+        verified_in: ["base/allocator/partition_allocator/partition_alloc.gni:172"]
+      - argument: enable_backup_ref_ptr_support
+        value: "true"
+        verified_in: ["base/allocator/partition_allocator/partition_alloc.gni:276"]
+      - argument: dcheck_always_on
+        value: "false"
+        verified_in: ["build/config/dcheck_always_on.gni:26"]
+    # The argument above holds whether or not chrome's link takes the
+    # flag: the plan captures what GN gives the executable's link (gn desc
+    # out/Release //chrome:chrome_initial ldflags; measured: 51 flags,
+    # -Wl,--lto-O2 among them) and holds the flag to it.
+    linked:
+      label: //chrome:chrome_initial
+      flags: ["-Wl,--lto-O2"]
+      verified_in: ["chrome/BUILD.gn:165-166", "build/config/compiler/BUILD.gn:1316-1331"]
+    # The ThinLTO cache is kept off by the plan itself (thin_lto_enable_cache
+    # =false beside is_official_build=true, D-20261224-0010), not by a
+    # switch.
+    switches:
+      # The one build, with H.264 and AAC (D-20261224-0147).
+      - enable: proprietary_codecs
+        verified_in: ["build/config/features.gni:31"]
+        reason: {decision: D-20261224-0147}
+      - set: ffmpeg_branding
+        value: Chrome
+        verified_in: ["third_party/ffmpeg/ffmpeg_options.gni:24"]
+        reason: {decision: D-20261224-0147}
+      # Printing through no CUPS, and no Kerberos (decision 0300: old and
+      # unneeded features left out).
+      - disable: use_cups
+        verified_in: ["printing/buildflags/buildflags.gni:41"]
+        reason: {decision: "0300"}
+      - disable: use_kerberos
+        verified_in: ["net/features.gni:22"]
+        reason: {decision: "0300"}
+      # Wayland alone (Q-301; the coordinator, 2026-12-26).
+      - disable: ozone_platform_x11
+        verified_in: ["build/config/ozone.gni:84"]
+        reason: {decision: Q-301}
+      - set: ozone_platform
+        value: wayland
+        verified_in: ["build/config/ozone.gni:82"]
+        reason: {decision: Q-301}
+      # No GTK in any image (the coordinator, 2026-12-26), and nothing of
+      # its stack: Pango-Cairo serves GTK's print dialog and the X11 window
+      # titles only.
+      - disable: use_gtk
+        verified_in: ["build/config/linux/gtk/gtk.gni:9"]
+        reason: {decision: "0300"}
+      - disable: use_pangocairo
+        verified_in: ["build/config/linux/pangocairo/pangocairo.gni:8"]
+        reason: {decision: "0300"}
+      # Built against the line's own root, never Google's Debian sysroot
+      # (decision 0300).
+      - disable: use_sysroot
+        verified_in: ["build/toolchain/sysroot.gni:11"]
+        reason: {decision: "0300"}
+      # Only Chromium's Pulse backend captures the system's sound for a
+      # shared screen (media/audio/BUILD.gn:337-340); libpulse is loaded
+      # at run time where present (link_pulseaudio stays false).
+      - enable: use_pulseaudio
+        verified_in: ["media/media_options.gni:244"]
+        reason: {decision: D-20261224-1413-15}
+      # Screen sharing on Wayland goes through the portal's PipeWire
+      # stream.
+      - enable: rtc_use_pipewire
+        verified_in: ["third_party/webrtc/webrtc.gni:131"]
+        reason: {decision: Q-301}
+      # The line's libffi.so.8, never a static copy: the line's root has no
+      # libffi_pic.a, and no C library others carry is linked statically
+      # (D-20261223-2358).
+      - enable: use_system_libffi
+        verified_in: ["build/config/linux/libffi/BUILD.gn:7-19"]
+        reason: {decision: D-20261223-2358}
+      # A detour, open: Linux links the system's expat
+      # (third_party/expat/BUILD.gn:18-28), and Debian 13's, the evidence
+      # build's stand-in for the line's, marks XML_SetHashSalt and
+      # XML_GetCurrentLineNumber deprecated, which Skia calls: the
+      # release's -Werror stopped the first evidence build there (measured
+      # 2026-12-29, run all1: SkXMLParser.cpp:182,
+      # SkFontMgr_android_parser.cpp:203). Whether the line's expat 2.11.0
+      # does the same is not measured. The release's own argument keeps
+      # warnings warnings, changing nothing compiled -- and a point
+      # release's new warnings then go unseen; it goes when the build sees
+      # the line's expat and its warnings are none.
+      - disable: treat_warnings_as_errors
+        verified_in: ["build/config/compiler/compiler.gni:163-169"]
+        reason: {open: "0300"}
+inputs:
+  - link: libdrm
+    verified_in: ["build/config/linux/libdrm/BUILD.gn:20-21"]
+  - link: libffi
+    verified_in: ["build/config/linux/libffi/BUILD.gn:17-18"]
+  - link: libva
+    verified_in: ["build/config/linux/libva/BUILD.gn:9-10"]
+  - link: mesa
+    verified_in: ["build/config/linux/dri/BUILD.gn:9-10", "third_party/minigbm/BUILD.gn:106"]
+  - link: libglvnd
+    verified_in: ["third_party/webrtc/modules/portal/BUILD.gn:35-42"]
+  - link: expat
+    verified_in: ["third_party/expat/BUILD.gn:23"]
+  - link: systemd
+    verified_in: ["device/udev_linux/BUILD.gn:10"]
+  # The release builds its own zlib (use_system_zlib is false), but FFmpeg's
+  # target names the system's on chrome's link, -lz (measured in the
+  # generated commands), so the link needs a libz to resolve it;
+  # --as-needed then drops it (no libz.so.1 in chrome's DT_NEEDED).
+  - link: zlib-rs
+    verified_in: ["third_party/ffmpeg/BUILD.gn:384-402"]
+  # Crashpad's uploads, by libcurl loaded at run time (dlopen): only its
+  # headers are compiled against (measured: the build stops at
+  # http_transport_libcurl.cc:17 without them).
+  - link: curl
+    verified_in: ["third_party/crashpad/crashpad/util/net/tls.gni:17-24", "third_party/crashpad/crashpad/util/BUILD.gn:707-708", "third_party/crashpad/crashpad/util/net/http_transport_libcurl.cc:41"]
+  # The OpenXR loader (WebXR) is built for Vulkan on Linux and includes the
+  # system's Vulkan headers, which the release does not point at its own
+  # copy for (measured: ten of its objects stop at xr_dependencies.h:80
+  # without them).
+  - link: vulkan-headers
+    verified_in: ["third_party/openxr/BUILD.gn:230-234", "third_party/openxr/src/src/common/xr_dependencies.h:79-81"]
+profile:
+  # Tuning row (M24.55): Google's official configuration, the release's
+  # own (above). No measurement has been made for this recipe.
+  kept: "its project's official configuration, is_official_build: ThinLTO linked with --lto-O2, PGO by the release's profile, CFI; GN takes no flag of the line's profile; no measurement has been made for this recipe"
+outputs:
+  # What Chromium's own Linux packaging lays of a build
+  # (chrome/installer/linux/common/installer.py:569-802), into Chromium's
+  # own directory, as Debian's package lays it there: the program and its
+  # crash handler; ANGLE's EGL and GLES, SwiftShader's Vulkan driver and
+  # its manifest, and the Vulkan loader the release builds for ANGLE,
+  # whose Vulkan back end looks in this directory alone
+  # (third_party/angle/src/common/vulkan/libvulkan_loader.cpp:35-41), so
+  # that WebGL through SwiftShader is not lost
+  # (chrome/installer/linux/BUILD.gn:95-122); the resources, ICU's data,
+  # V8's snapshot, the locales and the Media Engagement preload. The
+  # loader here provides nothing to the loader's search: the line's
+  # vulkan-loader stays the one source of libvulkan.so.1 in /usr/lib,
+  # which Chromium's own Vulkan loads by name
+  # (ui/ozone/platform/wayland/gpu/vulkan_implementation_wayland.cc:42).
+  # Built beside them and laid by no packaging, so not here: the Vulkan
+  # validation layer (65.8
+  # MB, Dawn's dawn_enable_vulkan_validation_layers) and the mock driver, the build's
+  # own tools, the split debug information (`-dwo`). Measured: the
+  # evidence build's out/A, 2026-12-29.
+  runtime:
+    - file: /usr/lib/chromium/chromium
+      mode: "0755"
+      from: chrome
+    - file: /usr/lib/chromium/chrome_crashpad_handler
+      mode: "0755"
+      from: chrome_crashpad_handler
+    - file: /usr/lib/chromium/libEGL.so
+      mode: "0644"
+      from: libEGL.so
+    - file: /usr/lib/chromium/libGLESv2.so
+      mode: "0644"
+      from: libGLESv2.so
+    - file: /usr/lib/chromium/libvk_swiftshader.so
+      mode: "0644"
+      from: libvk_swiftshader.so
+    - file: /usr/lib/chromium/libvulkan.so.1
+      mode: "0644"
+      from: libvulkan.so.1
+    - file: /usr/lib/chromium/vk_swiftshader_icd.json
+      mode: "0644"
+      from: vk_swiftshader_icd.json
+    - file: /usr/lib/chromium/resources.pak
+      mode: "0644"
+      from: resources.pak
+    - file: /usr/lib/chromium/chrome_100_percent.pak
+      mode: "0644"
+      from: chrome_100_percent.pak
+    - file: /usr/lib/chromium/chrome_200_percent.pak
+      mode: "0644"
+      from: chrome_200_percent.pak
+    - file: /usr/lib/chromium/icudtl.dat
+      mode: "0644"
+      from: icudtl.dat
+    - file: /usr/lib/chromium/v8_context_snapshot.bin
+      mode: "0644"
+      from: v8_context_snapshot.bin
+    - file: /usr/lib/chromium/MEIPreload/manifest.json
+      mode: "0644"
+      from: MEIPreload/manifest.json
+    - file: /usr/lib/chromium/MEIPreload/preloaded_data.pb
+      mode: "0644"
+      from: MEIPreload/preloaded_data.pb
+    - file: /usr/lib/chromium/locales/af.pak
+      mode: "0644"
+      from: locales/af.pak
+    - file: /usr/lib/chromium/locales/af_FEMININE.pak
+      mode: "0644"
+      from: locales/af_FEMININE.pak
+    - file: /usr/lib/chromium/locales/af_MASCULINE.pak
+      mode: "0644"
+      from: locales/af_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/af_NEUTER.pak
+      mode: "0644"
+      from: locales/af_NEUTER.pak
+    - file: /usr/lib/chromium/locales/am.pak
+      mode: "0644"
+      from: locales/am.pak
+    - file: /usr/lib/chromium/locales/am_FEMININE.pak
+      mode: "0644"
+      from: locales/am_FEMININE.pak
+    - file: /usr/lib/chromium/locales/am_MASCULINE.pak
+      mode: "0644"
+      from: locales/am_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/am_NEUTER.pak
+      mode: "0644"
+      from: locales/am_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ar.pak
+      mode: "0644"
+      from: locales/ar.pak
+    - file: /usr/lib/chromium/locales/ar_FEMININE.pak
+      mode: "0644"
+      from: locales/ar_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ar_MASCULINE.pak
+      mode: "0644"
+      from: locales/ar_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ar_NEUTER.pak
+      mode: "0644"
+      from: locales/ar_NEUTER.pak
+    - file: /usr/lib/chromium/locales/bg.pak
+      mode: "0644"
+      from: locales/bg.pak
+    - file: /usr/lib/chromium/locales/bg_FEMININE.pak
+      mode: "0644"
+      from: locales/bg_FEMININE.pak
+    - file: /usr/lib/chromium/locales/bg_MASCULINE.pak
+      mode: "0644"
+      from: locales/bg_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/bg_NEUTER.pak
+      mode: "0644"
+      from: locales/bg_NEUTER.pak
+    - file: /usr/lib/chromium/locales/bn.pak
+      mode: "0644"
+      from: locales/bn.pak
+    - file: /usr/lib/chromium/locales/bn_FEMININE.pak
+      mode: "0644"
+      from: locales/bn_FEMININE.pak
+    - file: /usr/lib/chromium/locales/bn_MASCULINE.pak
+      mode: "0644"
+      from: locales/bn_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/bn_NEUTER.pak
+      mode: "0644"
+      from: locales/bn_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ca.pak
+      mode: "0644"
+      from: locales/ca.pak
+    - file: /usr/lib/chromium/locales/ca_FEMININE.pak
+      mode: "0644"
+      from: locales/ca_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ca_MASCULINE.pak
+      mode: "0644"
+      from: locales/ca_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ca_NEUTER.pak
+      mode: "0644"
+      from: locales/ca_NEUTER.pak
+    - file: /usr/lib/chromium/locales/cs.pak
+      mode: "0644"
+      from: locales/cs.pak
+    - file: /usr/lib/chromium/locales/cs_FEMININE.pak
+      mode: "0644"
+      from: locales/cs_FEMININE.pak
+    - file: /usr/lib/chromium/locales/cs_MASCULINE.pak
+      mode: "0644"
+      from: locales/cs_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/cs_NEUTER.pak
+      mode: "0644"
+      from: locales/cs_NEUTER.pak
+    - file: /usr/lib/chromium/locales/da.pak
+      mode: "0644"
+      from: locales/da.pak
+    - file: /usr/lib/chromium/locales/da_FEMININE.pak
+      mode: "0644"
+      from: locales/da_FEMININE.pak
+    - file: /usr/lib/chromium/locales/da_MASCULINE.pak
+      mode: "0644"
+      from: locales/da_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/da_NEUTER.pak
+      mode: "0644"
+      from: locales/da_NEUTER.pak
+    - file: /usr/lib/chromium/locales/de.pak
+      mode: "0644"
+      from: locales/de.pak
+    - file: /usr/lib/chromium/locales/de_FEMININE.pak
+      mode: "0644"
+      from: locales/de_FEMININE.pak
+    - file: /usr/lib/chromium/locales/de_MASCULINE.pak
+      mode: "0644"
+      from: locales/de_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/de_NEUTER.pak
+      mode: "0644"
+      from: locales/de_NEUTER.pak
+    - file: /usr/lib/chromium/locales/el.pak
+      mode: "0644"
+      from: locales/el.pak
+    - file: /usr/lib/chromium/locales/el_FEMININE.pak
+      mode: "0644"
+      from: locales/el_FEMININE.pak
+    - file: /usr/lib/chromium/locales/el_MASCULINE.pak
+      mode: "0644"
+      from: locales/el_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/el_NEUTER.pak
+      mode: "0644"
+      from: locales/el_NEUTER.pak
+    - file: /usr/lib/chromium/locales/en-GB.pak
+      mode: "0644"
+      from: locales/en-GB.pak
+    - file: /usr/lib/chromium/locales/en-GB_FEMININE.pak
+      mode: "0644"
+      from: locales/en-GB_FEMININE.pak
+    - file: /usr/lib/chromium/locales/en-GB_MASCULINE.pak
+      mode: "0644"
+      from: locales/en-GB_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/en-GB_NEUTER.pak
+      mode: "0644"
+      from: locales/en-GB_NEUTER.pak
+    - file: /usr/lib/chromium/locales/en-US.pak
+      mode: "0644"
+      from: locales/en-US.pak
+    - file: /usr/lib/chromium/locales/en-US_FEMININE.pak
+      mode: "0644"
+      from: locales/en-US_FEMININE.pak
+    - file: /usr/lib/chromium/locales/en-US_MASCULINE.pak
+      mode: "0644"
+      from: locales/en-US_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/en-US_NEUTER.pak
+      mode: "0644"
+      from: locales/en-US_NEUTER.pak
+    - file: /usr/lib/chromium/locales/es-419.pak
+      mode: "0644"
+      from: locales/es-419.pak
+    - file: /usr/lib/chromium/locales/es-419_FEMININE.pak
+      mode: "0644"
+      from: locales/es-419_FEMININE.pak
+    - file: /usr/lib/chromium/locales/es-419_MASCULINE.pak
+      mode: "0644"
+      from: locales/es-419_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/es-419_NEUTER.pak
+      mode: "0644"
+      from: locales/es-419_NEUTER.pak
+    - file: /usr/lib/chromium/locales/es.pak
+      mode: "0644"
+      from: locales/es.pak
+    - file: /usr/lib/chromium/locales/es_FEMININE.pak
+      mode: "0644"
+      from: locales/es_FEMININE.pak
+    - file: /usr/lib/chromium/locales/es_MASCULINE.pak
+      mode: "0644"
+      from: locales/es_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/es_NEUTER.pak
+      mode: "0644"
+      from: locales/es_NEUTER.pak
+    - file: /usr/lib/chromium/locales/et.pak
+      mode: "0644"
+      from: locales/et.pak
+    - file: /usr/lib/chromium/locales/et_FEMININE.pak
+      mode: "0644"
+      from: locales/et_FEMININE.pak
+    - file: /usr/lib/chromium/locales/et_MASCULINE.pak
+      mode: "0644"
+      from: locales/et_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/et_NEUTER.pak
+      mode: "0644"
+      from: locales/et_NEUTER.pak
+    - file: /usr/lib/chromium/locales/fa.pak
+      mode: "0644"
+      from: locales/fa.pak
+    - file: /usr/lib/chromium/locales/fa_FEMININE.pak
+      mode: "0644"
+      from: locales/fa_FEMININE.pak
+    - file: /usr/lib/chromium/locales/fa_MASCULINE.pak
+      mode: "0644"
+      from: locales/fa_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/fa_NEUTER.pak
+      mode: "0644"
+      from: locales/fa_NEUTER.pak
+    - file: /usr/lib/chromium/locales/fi.pak
+      mode: "0644"
+      from: locales/fi.pak
+    - file: /usr/lib/chromium/locales/fi_FEMININE.pak
+      mode: "0644"
+      from: locales/fi_FEMININE.pak
+    - file: /usr/lib/chromium/locales/fi_MASCULINE.pak
+      mode: "0644"
+      from: locales/fi_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/fi_NEUTER.pak
+      mode: "0644"
+      from: locales/fi_NEUTER.pak
+    - file: /usr/lib/chromium/locales/fil.pak
+      mode: "0644"
+      from: locales/fil.pak
+    - file: /usr/lib/chromium/locales/fil_FEMININE.pak
+      mode: "0644"
+      from: locales/fil_FEMININE.pak
+    - file: /usr/lib/chromium/locales/fil_MASCULINE.pak
+      mode: "0644"
+      from: locales/fil_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/fil_NEUTER.pak
+      mode: "0644"
+      from: locales/fil_NEUTER.pak
+    - file: /usr/lib/chromium/locales/fr.pak
+      mode: "0644"
+      from: locales/fr.pak
+    - file: /usr/lib/chromium/locales/fr_FEMININE.pak
+      mode: "0644"
+      from: locales/fr_FEMININE.pak
+    - file: /usr/lib/chromium/locales/fr_MASCULINE.pak
+      mode: "0644"
+      from: locales/fr_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/fr_NEUTER.pak
+      mode: "0644"
+      from: locales/fr_NEUTER.pak
+    - file: /usr/lib/chromium/locales/gu.pak
+      mode: "0644"
+      from: locales/gu.pak
+    - file: /usr/lib/chromium/locales/gu_FEMININE.pak
+      mode: "0644"
+      from: locales/gu_FEMININE.pak
+    - file: /usr/lib/chromium/locales/gu_MASCULINE.pak
+      mode: "0644"
+      from: locales/gu_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/gu_NEUTER.pak
+      mode: "0644"
+      from: locales/gu_NEUTER.pak
+    - file: /usr/lib/chromium/locales/he.pak
+      mode: "0644"
+      from: locales/he.pak
+    - file: /usr/lib/chromium/locales/he_FEMININE.pak
+      mode: "0644"
+      from: locales/he_FEMININE.pak
+    - file: /usr/lib/chromium/locales/he_MASCULINE.pak
+      mode: "0644"
+      from: locales/he_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/he_NEUTER.pak
+      mode: "0644"
+      from: locales/he_NEUTER.pak
+    - file: /usr/lib/chromium/locales/hi.pak
+      mode: "0644"
+      from: locales/hi.pak
+    - file: /usr/lib/chromium/locales/hi_FEMININE.pak
+      mode: "0644"
+      from: locales/hi_FEMININE.pak
+    - file: /usr/lib/chromium/locales/hi_MASCULINE.pak
+      mode: "0644"
+      from: locales/hi_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/hi_NEUTER.pak
+      mode: "0644"
+      from: locales/hi_NEUTER.pak
+    - file: /usr/lib/chromium/locales/hr.pak
+      mode: "0644"
+      from: locales/hr.pak
+    - file: /usr/lib/chromium/locales/hr_FEMININE.pak
+      mode: "0644"
+      from: locales/hr_FEMININE.pak
+    - file: /usr/lib/chromium/locales/hr_MASCULINE.pak
+      mode: "0644"
+      from: locales/hr_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/hr_NEUTER.pak
+      mode: "0644"
+      from: locales/hr_NEUTER.pak
+    - file: /usr/lib/chromium/locales/hu.pak
+      mode: "0644"
+      from: locales/hu.pak
+    - file: /usr/lib/chromium/locales/hu_FEMININE.pak
+      mode: "0644"
+      from: locales/hu_FEMININE.pak
+    - file: /usr/lib/chromium/locales/hu_MASCULINE.pak
+      mode: "0644"
+      from: locales/hu_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/hu_NEUTER.pak
+      mode: "0644"
+      from: locales/hu_NEUTER.pak
+    - file: /usr/lib/chromium/locales/id.pak
+      mode: "0644"
+      from: locales/id.pak
+    - file: /usr/lib/chromium/locales/id_FEMININE.pak
+      mode: "0644"
+      from: locales/id_FEMININE.pak
+    - file: /usr/lib/chromium/locales/id_MASCULINE.pak
+      mode: "0644"
+      from: locales/id_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/id_NEUTER.pak
+      mode: "0644"
+      from: locales/id_NEUTER.pak
+    - file: /usr/lib/chromium/locales/it.pak
+      mode: "0644"
+      from: locales/it.pak
+    - file: /usr/lib/chromium/locales/it_FEMININE.pak
+      mode: "0644"
+      from: locales/it_FEMININE.pak
+    - file: /usr/lib/chromium/locales/it_MASCULINE.pak
+      mode: "0644"
+      from: locales/it_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/it_NEUTER.pak
+      mode: "0644"
+      from: locales/it_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ja.pak
+      mode: "0644"
+      from: locales/ja.pak
+    - file: /usr/lib/chromium/locales/ja_FEMININE.pak
+      mode: "0644"
+      from: locales/ja_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ja_MASCULINE.pak
+      mode: "0644"
+      from: locales/ja_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ja_NEUTER.pak
+      mode: "0644"
+      from: locales/ja_NEUTER.pak
+    - file: /usr/lib/chromium/locales/kn.pak
+      mode: "0644"
+      from: locales/kn.pak
+    - file: /usr/lib/chromium/locales/kn_FEMININE.pak
+      mode: "0644"
+      from: locales/kn_FEMININE.pak
+    - file: /usr/lib/chromium/locales/kn_MASCULINE.pak
+      mode: "0644"
+      from: locales/kn_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/kn_NEUTER.pak
+      mode: "0644"
+      from: locales/kn_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ko.pak
+      mode: "0644"
+      from: locales/ko.pak
+    - file: /usr/lib/chromium/locales/ko_FEMININE.pak
+      mode: "0644"
+      from: locales/ko_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ko_MASCULINE.pak
+      mode: "0644"
+      from: locales/ko_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ko_NEUTER.pak
+      mode: "0644"
+      from: locales/ko_NEUTER.pak
+    - file: /usr/lib/chromium/locales/lt.pak
+      mode: "0644"
+      from: locales/lt.pak
+    - file: /usr/lib/chromium/locales/lt_FEMININE.pak
+      mode: "0644"
+      from: locales/lt_FEMININE.pak
+    - file: /usr/lib/chromium/locales/lt_MASCULINE.pak
+      mode: "0644"
+      from: locales/lt_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/lt_NEUTER.pak
+      mode: "0644"
+      from: locales/lt_NEUTER.pak
+    - file: /usr/lib/chromium/locales/lv.pak
+      mode: "0644"
+      from: locales/lv.pak
+    - file: /usr/lib/chromium/locales/lv_FEMININE.pak
+      mode: "0644"
+      from: locales/lv_FEMININE.pak
+    - file: /usr/lib/chromium/locales/lv_MASCULINE.pak
+      mode: "0644"
+      from: locales/lv_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/lv_NEUTER.pak
+      mode: "0644"
+      from: locales/lv_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ml.pak
+      mode: "0644"
+      from: locales/ml.pak
+    - file: /usr/lib/chromium/locales/ml_FEMININE.pak
+      mode: "0644"
+      from: locales/ml_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ml_MASCULINE.pak
+      mode: "0644"
+      from: locales/ml_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ml_NEUTER.pak
+      mode: "0644"
+      from: locales/ml_NEUTER.pak
+    - file: /usr/lib/chromium/locales/mr.pak
+      mode: "0644"
+      from: locales/mr.pak
+    - file: /usr/lib/chromium/locales/mr_FEMININE.pak
+      mode: "0644"
+      from: locales/mr_FEMININE.pak
+    - file: /usr/lib/chromium/locales/mr_MASCULINE.pak
+      mode: "0644"
+      from: locales/mr_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/mr_NEUTER.pak
+      mode: "0644"
+      from: locales/mr_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ms.pak
+      mode: "0644"
+      from: locales/ms.pak
+    - file: /usr/lib/chromium/locales/ms_FEMININE.pak
+      mode: "0644"
+      from: locales/ms_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ms_MASCULINE.pak
+      mode: "0644"
+      from: locales/ms_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ms_NEUTER.pak
+      mode: "0644"
+      from: locales/ms_NEUTER.pak
+    - file: /usr/lib/chromium/locales/nb.pak
+      mode: "0644"
+      from: locales/nb.pak
+    - file: /usr/lib/chromium/locales/nb_FEMININE.pak
+      mode: "0644"
+      from: locales/nb_FEMININE.pak
+    - file: /usr/lib/chromium/locales/nb_MASCULINE.pak
+      mode: "0644"
+      from: locales/nb_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/nb_NEUTER.pak
+      mode: "0644"
+      from: locales/nb_NEUTER.pak
+    - file: /usr/lib/chromium/locales/nl.pak
+      mode: "0644"
+      from: locales/nl.pak
+    - file: /usr/lib/chromium/locales/nl_FEMININE.pak
+      mode: "0644"
+      from: locales/nl_FEMININE.pak
+    - file: /usr/lib/chromium/locales/nl_MASCULINE.pak
+      mode: "0644"
+      from: locales/nl_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/nl_NEUTER.pak
+      mode: "0644"
+      from: locales/nl_NEUTER.pak
+    - file: /usr/lib/chromium/locales/pl.pak
+      mode: "0644"
+      from: locales/pl.pak
+    - file: /usr/lib/chromium/locales/pl_FEMININE.pak
+      mode: "0644"
+      from: locales/pl_FEMININE.pak
+    - file: /usr/lib/chromium/locales/pl_MASCULINE.pak
+      mode: "0644"
+      from: locales/pl_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/pl_NEUTER.pak
+      mode: "0644"
+      from: locales/pl_NEUTER.pak
+    - file: /usr/lib/chromium/locales/pt-BR.pak
+      mode: "0644"
+      from: locales/pt-BR.pak
+    - file: /usr/lib/chromium/locales/pt-BR_FEMININE.pak
+      mode: "0644"
+      from: locales/pt-BR_FEMININE.pak
+    - file: /usr/lib/chromium/locales/pt-BR_MASCULINE.pak
+      mode: "0644"
+      from: locales/pt-BR_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/pt-BR_NEUTER.pak
+      mode: "0644"
+      from: locales/pt-BR_NEUTER.pak
+    - file: /usr/lib/chromium/locales/pt-PT.pak
+      mode: "0644"
+      from: locales/pt-PT.pak
+    - file: /usr/lib/chromium/locales/pt-PT_FEMININE.pak
+      mode: "0644"
+      from: locales/pt-PT_FEMININE.pak
+    - file: /usr/lib/chromium/locales/pt-PT_MASCULINE.pak
+      mode: "0644"
+      from: locales/pt-PT_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/pt-PT_NEUTER.pak
+      mode: "0644"
+      from: locales/pt-PT_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ro.pak
+      mode: "0644"
+      from: locales/ro.pak
+    - file: /usr/lib/chromium/locales/ro_FEMININE.pak
+      mode: "0644"
+      from: locales/ro_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ro_MASCULINE.pak
+      mode: "0644"
+      from: locales/ro_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ro_NEUTER.pak
+      mode: "0644"
+      from: locales/ro_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ru.pak
+      mode: "0644"
+      from: locales/ru.pak
+    - file: /usr/lib/chromium/locales/ru_FEMININE.pak
+      mode: "0644"
+      from: locales/ru_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ru_MASCULINE.pak
+      mode: "0644"
+      from: locales/ru_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ru_NEUTER.pak
+      mode: "0644"
+      from: locales/ru_NEUTER.pak
+    - file: /usr/lib/chromium/locales/sk.pak
+      mode: "0644"
+      from: locales/sk.pak
+    - file: /usr/lib/chromium/locales/sk_FEMININE.pak
+      mode: "0644"
+      from: locales/sk_FEMININE.pak
+    - file: /usr/lib/chromium/locales/sk_MASCULINE.pak
+      mode: "0644"
+      from: locales/sk_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/sk_NEUTER.pak
+      mode: "0644"
+      from: locales/sk_NEUTER.pak
+    - file: /usr/lib/chromium/locales/sl.pak
+      mode: "0644"
+      from: locales/sl.pak
+    - file: /usr/lib/chromium/locales/sl_FEMININE.pak
+      mode: "0644"
+      from: locales/sl_FEMININE.pak
+    - file: /usr/lib/chromium/locales/sl_MASCULINE.pak
+      mode: "0644"
+      from: locales/sl_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/sl_NEUTER.pak
+      mode: "0644"
+      from: locales/sl_NEUTER.pak
+    - file: /usr/lib/chromium/locales/sr.pak
+      mode: "0644"
+      from: locales/sr.pak
+    - file: /usr/lib/chromium/locales/sr_FEMININE.pak
+      mode: "0644"
+      from: locales/sr_FEMININE.pak
+    - file: /usr/lib/chromium/locales/sr_MASCULINE.pak
+      mode: "0644"
+      from: locales/sr_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/sr_NEUTER.pak
+      mode: "0644"
+      from: locales/sr_NEUTER.pak
+    - file: /usr/lib/chromium/locales/sv.pak
+      mode: "0644"
+      from: locales/sv.pak
+    - file: /usr/lib/chromium/locales/sv_FEMININE.pak
+      mode: "0644"
+      from: locales/sv_FEMININE.pak
+    - file: /usr/lib/chromium/locales/sv_MASCULINE.pak
+      mode: "0644"
+      from: locales/sv_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/sv_NEUTER.pak
+      mode: "0644"
+      from: locales/sv_NEUTER.pak
+    - file: /usr/lib/chromium/locales/sw.pak
+      mode: "0644"
+      from: locales/sw.pak
+    - file: /usr/lib/chromium/locales/sw_FEMININE.pak
+      mode: "0644"
+      from: locales/sw_FEMININE.pak
+    - file: /usr/lib/chromium/locales/sw_MASCULINE.pak
+      mode: "0644"
+      from: locales/sw_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/sw_NEUTER.pak
+      mode: "0644"
+      from: locales/sw_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ta.pak
+      mode: "0644"
+      from: locales/ta.pak
+    - file: /usr/lib/chromium/locales/ta_FEMININE.pak
+      mode: "0644"
+      from: locales/ta_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ta_MASCULINE.pak
+      mode: "0644"
+      from: locales/ta_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ta_NEUTER.pak
+      mode: "0644"
+      from: locales/ta_NEUTER.pak
+    - file: /usr/lib/chromium/locales/te.pak
+      mode: "0644"
+      from: locales/te.pak
+    - file: /usr/lib/chromium/locales/te_FEMININE.pak
+      mode: "0644"
+      from: locales/te_FEMININE.pak
+    - file: /usr/lib/chromium/locales/te_MASCULINE.pak
+      mode: "0644"
+      from: locales/te_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/te_NEUTER.pak
+      mode: "0644"
+      from: locales/te_NEUTER.pak
+    - file: /usr/lib/chromium/locales/th.pak
+      mode: "0644"
+      from: locales/th.pak
+    - file: /usr/lib/chromium/locales/th_FEMININE.pak
+      mode: "0644"
+      from: locales/th_FEMININE.pak
+    - file: /usr/lib/chromium/locales/th_MASCULINE.pak
+      mode: "0644"
+      from: locales/th_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/th_NEUTER.pak
+      mode: "0644"
+      from: locales/th_NEUTER.pak
+    - file: /usr/lib/chromium/locales/tr.pak
+      mode: "0644"
+      from: locales/tr.pak
+    - file: /usr/lib/chromium/locales/tr_FEMININE.pak
+      mode: "0644"
+      from: locales/tr_FEMININE.pak
+    - file: /usr/lib/chromium/locales/tr_MASCULINE.pak
+      mode: "0644"
+      from: locales/tr_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/tr_NEUTER.pak
+      mode: "0644"
+      from: locales/tr_NEUTER.pak
+    - file: /usr/lib/chromium/locales/uk.pak
+      mode: "0644"
+      from: locales/uk.pak
+    - file: /usr/lib/chromium/locales/uk_FEMININE.pak
+      mode: "0644"
+      from: locales/uk_FEMININE.pak
+    - file: /usr/lib/chromium/locales/uk_MASCULINE.pak
+      mode: "0644"
+      from: locales/uk_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/uk_NEUTER.pak
+      mode: "0644"
+      from: locales/uk_NEUTER.pak
+    - file: /usr/lib/chromium/locales/ur.pak
+      mode: "0644"
+      from: locales/ur.pak
+    - file: /usr/lib/chromium/locales/ur_FEMININE.pak
+      mode: "0644"
+      from: locales/ur_FEMININE.pak
+    - file: /usr/lib/chromium/locales/ur_MASCULINE.pak
+      mode: "0644"
+      from: locales/ur_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/ur_NEUTER.pak
+      mode: "0644"
+      from: locales/ur_NEUTER.pak
+    - file: /usr/lib/chromium/locales/vi.pak
+      mode: "0644"
+      from: locales/vi.pak
+    - file: /usr/lib/chromium/locales/vi_FEMININE.pak
+      mode: "0644"
+      from: locales/vi_FEMININE.pak
+    - file: /usr/lib/chromium/locales/vi_MASCULINE.pak
+      mode: "0644"
+      from: locales/vi_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/vi_NEUTER.pak
+      mode: "0644"
+      from: locales/vi_NEUTER.pak
+    - file: /usr/lib/chromium/locales/zh-CN.pak
+      mode: "0644"
+      from: locales/zh-CN.pak
+    - file: /usr/lib/chromium/locales/zh-CN_FEMININE.pak
+      mode: "0644"
+      from: locales/zh-CN_FEMININE.pak
+    - file: /usr/lib/chromium/locales/zh-CN_MASCULINE.pak
+      mode: "0644"
+      from: locales/zh-CN_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/zh-CN_NEUTER.pak
+      mode: "0644"
+      from: locales/zh-CN_NEUTER.pak
+    - file: /usr/lib/chromium/locales/zh-TW.pak
+      mode: "0644"
+      from: locales/zh-TW.pak
+    - file: /usr/lib/chromium/locales/zh-TW_FEMININE.pak
+      mode: "0644"
+      from: locales/zh-TW_FEMININE.pak
+    - file: /usr/lib/chromium/locales/zh-TW_MASCULINE.pak
+      mode: "0644"
+      from: locales/zh-TW_MASCULINE.pak
+    - file: /usr/lib/chromium/locales/zh-TW_NEUTER.pak
+      mode: "0644"
+      from: locales/zh-TW_NEUTER.pak

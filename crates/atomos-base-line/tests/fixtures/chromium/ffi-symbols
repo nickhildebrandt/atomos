@@ -1,0 +1,6 @@
+                 U ffi_call@LIBFFI_BASE_8.0
+                 U ffi_prep_cif@LIBFFI_BASE_8.0
+                 U ffi_type_pointer@LIBFFI_BASE_8.0
+                 U ffi_type_sint32@LIBFFI_BASE_8.0
+                 U ffi_type_uint32@LIBFFI_BASE_8.0
+                 U ffi_type_void@LIBFFI_BASE_8.0

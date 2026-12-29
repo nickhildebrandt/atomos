@@ -98,8 +98,9 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 40] = [
+const RECIPES: [(&str, &str); 41] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
+    ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("elfutils", include_str!("../data/recipes/elfutils.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
@@ -295,7 +296,7 @@ pub fn toolchain() -> Result<Toolchain, Refused> {
 pub fn list() -> Result<RecipeList, list::Refused> {
     let mut recipes = recipes()?;
     recipes.extend(toolchain_recipes()?);
-    list::read(LIST, &recipes)
+    list::read(LIST, &recipes, &BASE.layout)
 }
 
 /// Every recipe of the line an image is built from, in the order of their
