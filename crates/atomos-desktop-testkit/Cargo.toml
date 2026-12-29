@@ -127,6 +127,10 @@ atomos-namespace = { workspace = true }
 # The size of a recorded picture read from its PNG's header by the one
 # reader of a PNG's framing (decision 0251), no decoder run on it.
 atomos-png = { workspace = true }
+# The window's controls the portal tells every app of a session, which a
+# test holds drawn at the window's top right in a language written either
+# way (D-20261223-0742).
+atomos-portal-interface = { workspace = true }
 # The test world's own test's client: the top bar's surfaces, its menu
 # and the shell's global, spoken on the wire (tests/world.rs).
 atomos-wayland-protocols = { features = ["client"], workspace = true }
