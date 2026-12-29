@@ -13,7 +13,11 @@ F2 (no `network` grant) · **Paragraphs:** §3, §11b, §11c, §12, §13, §15,
 the states of M3.191-M3.194, M15.92-M15.100 and M9.73 in the roadmap ·
 builds on 0010, 0016, 0022, 0051, 0056, 0139, 0154, 0275 · **Amended
 2026-12-26:** point 21, an in-tree `link:` or `file:` entry is the
-project's own (the coordinator, ruling on ecosystemrecipes)
+project's own (the coordinator, ruling on ecosystemrecipes) · **Amended
+2026-12-29:** points 13 and 14, the closed list grown, a whiteout outside
+the claim refused, recipes' outputs with M24.3, `build-host-leaked` its
+own identifier (the coordinator's rulings of 2026-12-29, 09:55 and 11:15,
+on the review of commandlifting, its findings 2 (a), 5 (a), 7 (b) and 9)
 
 ## Context
 
@@ -150,6 +154,25 @@ command resource with its exception of §15 (M3.147, carried by
     classifier reads every byte a command or a recipe laid. *Why:* an
     activation point or a trust anchor laid as a plain file runs or
     trusts outside every review.
+    - *Amended 2026-12-29* by the coordinator's ruling on finding 2 of the
+      review of commandlifting, option (a) (rulings of 2026-12-29, 09:55
+      and 11:15; the wall made stricter, so the coordinator's to amend):
+      the list grows by the service manager's own configuration and its
+      drop-ins (`system.conf`, `user.conf`, `system.conf.d/`,
+      `user.conf.d/`, whose `DefaultEnvironment=`, `ManagerEnvironment=`
+      and their like reach every service), the kernel parameters
+      `kernel.modprobe`, `kernel.poweroff_cmd` and `kernel.hotplug` beside
+      `core_pattern`, and `binfmt.d` -- each makes root or every service
+      run a program a command laid. It refuses more and allows nothing
+      new; a refusal says how a project declares what it meant.
+    - *Amended 2026-12-29* by the coordinator's ruling on finding 5,
+      option (a) (same rulings): a whiteout outside the action's claim is
+      refused, as bytes laid there are, naming the path and the command.
+    - *Deferred 2026-12-29* by the coordinator's ruling on finding 7,
+      option (b) (same rulings): the classifier reads a command's layer
+      (M15.95); a recipe's outputs are classified with M24.3, where the
+      open question is filed: how a recipe -- atomos's own, systemd's
+      generators for one -- acknowledges such a path it must lay.
 14. **Lifting (D-11a).** What a command changed is read from the overlay's
     upper layer (0010, Q-117) and lifted into observed resources:
     accounts, units, enablement and the kinds of 0275; enablement taken
@@ -157,7 +180,12 @@ command resource with its exception of §15 (M3.147, carried by
     files, capabilities, world-writable paths and PAM, NSS, sudoers and
     polkit drop-ins one finding per root cause; private keys, keystores,
     SSH host keys, a granted secret's bytes and a path naming the build
-    host's kernel release hard errors by kind (`generated-secret`);
+    host's kernel release hard errors by kind (`generated-secret`;
+    *noted 2026-12-29*, the coordinator's ruling on finding 9 of the
+    review of commandlifting (rulings of 2026-12-29, 09:55 and 11:15: the
+    split stays): the build host's path has its own identifier,
+    `build-host-leaked`, as a kernel release is no secret and 0154 asks
+    one finding per root cause);
     whiteouts claims (Q-519); logs, caches, `machine-id` and time-stamped
     bytecode dropped or normalised; a change to the package database or an
     apt source a claim on what the package step owns, so a contradiction
