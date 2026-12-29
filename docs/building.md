@@ -252,6 +252,25 @@ needs. A tree an earlier run laid goes first, and a step that fails leaves
 none. `atomos` lays the tree into every image with a desktop session, and
 the release step packs it into `/usr/lib/atomos/desktop`.
 
+**The atomos Manual.** With the tree, the command builds the atomos
+Manual's HTML into `target/release/manual`, beside the programs: its
+diagrams drawn by Graphviz first (`ci/manual-diagrams.sh`, decision 0087,
+which the manual's builder reads and never runs), then its pages by
+`atomos-manual-build manual build`, without the two hidden files a build
+leaves (mdBook's `.nojekyll` and the builder's mark). A manual an earlier
+run laid goes first, and a step that fails, or a build that leaves no
+`index.html`, leaves none. `atomos` takes the manual from there for every
+image with a desktop session, whose apps' Help opens it ([the desktop
+module](modules/desktop.md)), and the release step packs it. So the one
+command builds everything a build of an image refuses without: a working
+copy that ran it builds a machine with a desktop session. The lists of the
+crates each program is built from are not yet among it: they are still
+`release_lay`'s (below), and an image built without them has a bill of
+materials that says its programs' crates are not known. `--tested` builds
+neither the tree nor the manual, which are the release set's;
+`--unchanged` lays both anew from the programs it finds built and the same
+sources.
+
 **The lists beside the programs.** `release_lay` of
 [`ci/release-flags.sh`](../ci/release-flags.sh) lays the rest a release lays
 beside the programs, in `target/release`:
@@ -266,24 +285,16 @@ beside the programs, in `target/release`:
 ```
 
 Each line of `release_lists` is a directory and the step that lays it, in
-that order -- the manual and the crates' lists below -- each step handed the
-checkout, the target directory and the set the command lists. It first
-removes every list an earlier run laid, so that each list there is this
-run's; it then refuses a target directory where a tool of the set is not
-built, before any step runs, and stops at the first step that fails or
-leaves no directory, naming the list: neither that list -- what its step
-wrote before it failed goes -- nor any after it is there. It is the one
-way the lists are laid -- by the effect stage, the machines' coverage, the
-release step and a working copy -- so a list added is a line of
-`release_lists`, which atomos-cli's `tests/released.rs` holds, with the
-Desktop's tree, to the directories the Debian package takes from
-`target/release`.
-
-`release_manual` builds the atomos Manual's HTML with `atomos-manual-build`
-into `target/release/manual`, beside the programs, its diagrams drawn by
-Graphviz first. `atomos` takes the manual from there for every image with a
-desktop session, whose apps' Help opens it ([the desktop
-module](modules/desktop.md)), and the release step packs it.
+that order -- the crates' lists below -- each step handed the checkout, the
+target directory and the set the command lists. It first removes every
+list an earlier run laid, so that each list there is this run's, and stops
+at the first step that fails or leaves no directory, naming the list:
+neither that list -- what its step wrote before it failed goes -- nor any
+after it is there. It is the one way the lists are laid -- by the effect
+stage, the machines' coverage, the release step and a working copy -- so a
+list added is a line of `release_lists`, which atomos-cli's
+`tests/released.rs` holds, with the Desktop's tree and the manual, to the
+directories the Debian package takes from `target/release`.
 
 `release_crates` writes, for each program of the set but the tool, the
 crates it is built from into `target/release/crates`, one file a program:

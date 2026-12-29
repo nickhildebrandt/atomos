@@ -19,11 +19,12 @@ pub(crate) fn beside() -> Vec<&'static str> {
 }
 
 /// What a working copy runs to have beside its release programs, in
-/// `target/release`, every list a release lays there -- the atomos Desktop,
-/// which the one build of the programs gathers ([`atomos_programs::BUILT_BY`]),
-/// and the atomos Manual and the crates each program is built from, which
-/// ci/release-flags.sh's `release_lay` lays -- as the effect stage builds
-/// and lays them: what a test that reads one says where it is not there.
+/// `target/release`, every list a release lays there -- the atomos Desktop
+/// and the atomos Manual, which the one build of the programs lays
+/// ([`atomos_programs::BUILT_BY`]), and the crates each program is built
+/// from, which ci/release-flags.sh's `release_lay` lays -- as the effect
+/// stage builds and lays them: what a test that reads one says where it is
+/// not there.
 pub(crate) fn lay() -> String {
     format!(
         "{} && . ci/release-flags.sh && release_lay \"$PWD\" target",
