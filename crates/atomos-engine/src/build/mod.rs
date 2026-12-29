@@ -287,6 +287,15 @@ pub enum Error {
     #[error(transparent)]
     Undeclared(#[from] crate::derived::Undeclared),
 
+    /// No step of the build noted how the image's base was laid
+    /// (`run::Report::base`): nothing says which accounts and groups the
+    /// base fixes, so none is taken for fixed (roadmap M15.108).
+    #[error(
+        "no step of the build laid the image's base, so nothing says which accounts and groups \
+         it fixes: the `apt` module's root step lays one from Debian's packages"
+    )]
+    Unbased,
+
     /// The image is to hold packages only the project's consent for
     /// everything proprietary takes, and its project takes nothing
     /// proprietary (Q-521).
@@ -1585,8 +1594,9 @@ pub(crate) fn init_written(rootfs: &mut Rootfs, init: &[u8]) -> Result<(), Error
 }
 
 /// The tree that will ship audited (`audit::fit_to_ship`); what it holds
-/// held to what its composition derives: its accounts and groups, by the
-/// modules that ran (roadmap M15.108); and the journal's rule held beside
+/// held to what its composition derives: its accounts and groups, by how
+/// its base was laid and the modules that ran (roadmap M15.108); and the
+/// journal's rule held beside
 /// it: what it says of a service of a package the person alone added,
 /// which it tells rather than refuses (CONTRIBUTING section 12d).
 fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
@@ -1597,9 +1607,21 @@ fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error
         .iter()
         .map(|step| step.module.word())
         .collect();
-    crate::derived::accounts(config, &modules, &assembled.rootfs)?;
+    crate::derived::accounts(
+        config,
+        &modules,
+        based(&assembled.report)?,
+        &assembled.rootfs,
+    )?;
     let asked = audit::Asked::of(config, &assembled.plan);
     audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
+}
+
+/// How the image's base was laid, as the step that laid it noted it
+/// ([`run::Report::base`]): a build no step of which laid one has nothing
+/// its accounts are fixed by, and is refused.
+fn based(report: &run::Report) -> Result<&atomos_modulekit::base::Laid, Error> {
+    report.base.as_ref().ok_or(Error::Unbased)
 }
 
 /// Puts the vault into the image, which the keyring opens at boot (Q-115):
