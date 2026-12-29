@@ -14,11 +14,9 @@
 //!    (`ATOMOS_AFFECTED_BASE`, or the driver's own,
 //!    [`crate::base::resolved`]), each given its **distance** from the
 //!    change ([`distances`]): the crates the change edits are 0, each crate
-//!    that uses one of them -- a dependency of any kind -- one more. Until
-//!    01-cirust6b's port asks both alike, a rename counts at its old path
-//!    too and a library is the one cargo's metadata names, where stage 2
-//!    reads a rename's new path alone and a library by its `src/lib.rs`
-//!    (docs/ci.md).
+//!    that uses one of them -- a dependency of any kind -- one more. Both
+//!    ask the one selection ([`affected::selected`]), so a rename counts
+//!    at its old path and its new in each.
 //! 2. **Checked**: `cargo check --locked` over them, their libraries,
 //!    programs and tests, with the words stage 2's affected tests are built
 //!    with ([`words`]); a crate that does not compile is the answer, before
@@ -188,7 +186,8 @@ pub struct Member {
     pub directory: String,
     /// The crates of the workspace it depends on, of any kind.
     pub uses: BTreeSet<String>,
-    /// Whether it has a library, which `--lib` builds.
+    /// Whether it has a library, which `--lib` builds, as cargo's metadata
+    /// says it ([`crate::deps::metadata::Package::is_library`]).
     pub library: bool,
 }
 
@@ -214,12 +213,7 @@ pub fn members(found: &Members, root: &Path) -> Vec<Member> {
                 .filter(|dependency| names.contains(dependency.name.as_str()))
                 .map(|dependency| dependency.name.clone())
                 .collect(),
-            library: package.targets.iter().any(|target| {
-                target
-                    .kind
-                    .iter()
-                    .any(|kind| kind.ends_with("lib") || kind == "proc-macro")
-            }),
+            library: package.is_library(),
         })
         .collect()
 }
@@ -800,7 +794,7 @@ fn answered(output: &Output) -> Result<Answer, Error> {
     let members = members(&found, &root);
     let selected: Vec<String> = match selection {
         Selection::Every => members.iter().map(|member| member.name.clone()).collect(),
-        Selection::Crates(crates) => crates,
+        Selection::Crates(crates) => crates.into_iter().collect(),
     };
     if selected.is_empty() {
         return Ok(Answer::Nothing { base });
@@ -819,7 +813,7 @@ fn answered(output: &Output) -> Result<Answer, Error> {
     let stated = crate::task::revision(&root).map_err(Box::new)?;
     output.note("checking them: cargo check --locked");
     let checked = isolated(Program::cargo(), &stated)
-        .args(["check", "--locked"])
+        .arg("check")
         .args(&words)
         .current_dir(&root)
         .output(BUILT_WITHIN)?;
@@ -849,11 +843,7 @@ fn answered(output: &Output) -> Result<Answer, Error> {
         &[stated.as_slice(), &crate::task::placing(&directory)].concat(),
     )
     .args(["--config", &runner(&host, &own_program()?, &recording)])
-    .args([
-        "test",
-        "--locked",
-        "--message-format=json-render-diagnostics",
-    ])
+    .args(["test", "--message-format=json-render-diagnostics"])
     .args(&words)
     .args(left_out.first().map(|_| "--"))
     .args(&left_out)

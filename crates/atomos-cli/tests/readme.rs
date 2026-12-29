@@ -31,7 +31,7 @@ use std::path::Path;
 use common::command_lines::{Shown, refused, shown_on_page};
 use common::manual::{Block, blocks_of};
 
-/// The README, by the path ci/affected.py reads to run this test again
+/// The README, by the path the affected selection reads to run this test again
 /// when it changes.
 const README: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md");
 
