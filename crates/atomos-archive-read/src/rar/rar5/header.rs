@@ -430,7 +430,8 @@ fn block_header<R: Read + Seek>(
     }
     // `size_length` is at most `read - 4`: within `lead`.
     let size_bytes = &lead[4..4 + size_length];
-    let computed = !atomos_crc::IEEE.update(atomos_crc::IEEE.update(!0, size_bytes), &body);
+    let computed =
+        !atomos_checksum::IEEE.update(atomos_checksum::IEEE.update(!0, size_bytes), &body);
     let stored = u32::from_le_bytes([lead[0], lead[1], lead[2], lead[3]]);
     if computed != stored {
         return Err(Error::HeaderChecksum {
@@ -832,7 +833,10 @@ mod tests {
     fn wrapped(body: &[u8]) -> Vec<u8> {
         let mut sized = number(body.len() as u64);
         sized.extend(body);
-        let mut block = atomos_crc::IEEE.checksum(&sized).to_le_bytes().to_vec();
+        let mut block = atomos_checksum::IEEE
+            .checksum(&sized)
+            .to_le_bytes()
+            .to_vec();
         block.extend(sized);
         block
     }
