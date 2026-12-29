@@ -2065,7 +2065,9 @@ A driver sees one file, so whether Cargo takes a merged lock is judged
 after the whole merge, by the tree's commit tier, which reads every lock
 `--locked`. The drivers are defined in the repository's own configuration,
 which no clone carries over -- `cargo xtask setup` writes them, `setup
---check` says what is lacking, and `git config --get-regexp
+--check` says what is lacking and fails for it only where `--for` names
+no stage, a developer's checkout, since no stage merges in the checkout
+(a machine set up for stages notes it), and `git config --get-regexp
 '^merge\.atomos-'` shows them -- and Git merges a file whose driver is
 undefined as text, without a word. A clone is set up for the drivers only
 where Cargo builds (the coordinator's ruling of 2026-12-28): vm-gate's
