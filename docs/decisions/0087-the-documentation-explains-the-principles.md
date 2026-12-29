@@ -15,7 +15,9 @@ the owner's D-20261226-1638 (2026-12-27: no text equivalent for screen
 readers, no contrast held);
 the coordinator's ruling C19-d (1) of 2026-12-27 (a transcript shown to
 its reader as the terminal showed it); roadmap M14.57 (2026-12-29, under
-Consequences: a whole duration one field of a transcript)
+Consequences: a whole duration one field of a transcript); the
+coordinator, 2026-12-29, on the owner's principle that everything is built
+once (roadmap M14.65: the website's terminals shown by the one rendering)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -121,6 +123,30 @@ Consequences: a whole duration one field of a transcript)
 > showed, which `atomos-terminal-text` holds; the page writer rendering its
 > own examples -- a second place that renders, and an edge from
 > `atomos-catalogue`, which depends on nothing of the project.
+
+> **Amended 2026-12-29** (the coordinator, on the owner's principle that
+> everything is built once: two cutters of a step's time were one too
+> many; roadmap M14.65): **the website's terminals
+> are shown by the same rendering.** The site's cut keeps what is its
+> own -- the lines it selects, from a command to a line it names, the
+> rest said as left out, or to its block's end, and its boxes and steps'
+> endings drawn as wide as what they hold -- and shows what it selects by
+> `atomos_terminal_text::transcript::rendered`. What its own cutter did
+> beside the rendering, the rendering does for every page: a step's
+> `no answer after <time>` is said as `no answer`, as `failed after
+> <time>` is said as `failed`, and a line `...` is shown as an ellipsis
+> at its indentation, where the lines it stands for stood. Where the two
+> showed a reader different things, the reader is shown what the
+> terminal showed: a field before a column's gap keeps the column the
+> source aligned; a time is a step's only on a step's line, its place
+> after the check mark or no mark, as `atomos-output` draws one, and on
+> any other line it is a field like any other; `? failed` is left out
+> where an error line says the run failed. **Alternatives:** the site's
+> cutter kept beside the rendering -- two readers of one notation, which
+> had drifted (the site showed `...` and `? failed` as written); the
+> line `...` shown at no indentation, as the rendering showed it until
+> now -- the reader no longer sees which lines were left out, a route's
+> steps or a step's claims.
 
 ## Context
 
