@@ -25,6 +25,10 @@ use crate::raw::sys as ffi;
 
 pub(crate) use self::kept::Algorithm;
 
+/// The longest digest OpenSSL makes, in bytes (`EVP_MAX_MD_SIZE`): no
+/// digest, and no HMAC, is longer.
+pub const MAX_LENGTH: usize = ffi::EVP_MAX_MD_SIZE as usize;
+
 /// The digests fetched once, `sha`'s and
 /// [`MessageDigest`](crate::hash::MessageDigest)'s: their fetch initialises
 /// libcrypto alone ([`init_crypto`](crate::raw::init_crypto)), never

@@ -136,10 +136,11 @@ pub fn sign(message: &[u8], key: &Key, now: u64) -> Result<(Vec<u8>, Vec<u8>), U
         error: 0,
         other: Vec::new(),
     };
-    signature.mac = key
+    let tag: [u8; mac::LENGTH] = key
         .secret
         .sign(&framing::covered(None, message, &key.name, &signature)?)
         .map_err(|_| Unsigned::Refused)?;
+    signature.mac = tag.to_vec();
     let signed = framing::signed(message, &key.name, &signature)?;
     Ok((signed, signature.mac))
 }
@@ -176,9 +177,13 @@ pub fn verify(answer: &[u8], key: &Key, request: &[u8], now: u64) -> Result<(), 
             ));
         }
     }
-    // Compared in constant time, as a MAC is.
+    // Compared in constant time, as a MAC is, and whole: this client takes
+    // no truncated MAC, which RFC 8945 section 5.2.2.1 leaves to local
+    // policy.
     let covered = framing::covered(Some(request), &signed.unsigned, &signed.key, signature)?;
-    let verified = key.secret.verify(&covered, &signature.mac);
+    let verified = key
+        .secret
+        .verify::<{ mac::LENGTH }>(&covered, &signature.mac);
     if !verified.map_err(|_| Unbelieved::Forged)? {
         return Err(Unbelieved::Forged);
     }
