@@ -364,9 +364,13 @@ proptest! {
                         prop_assert!(*owner || others, "{path} read of others' processes");
                     }
                     Rule::File { path, .. } => {
+                        // A device's node, and of ZFS's control node what
+                        // libzfs reads of its module before it opens it.
                         let device = devices
                             && grant.because.starts_with("DeviceAllow=")
-                            && path.starts_with("/dev/");
+                            && (path.starts_with("/dev/")
+                                || (program.devices.contains(&Device::Zfs)
+                                    && path.starts_with("/sys/module/zfs/")));
                         prop_assert!(
                             within(&places, path)
                                 || within(&read_by_its_unit(&program), path)

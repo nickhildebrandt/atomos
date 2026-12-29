@@ -188,6 +188,11 @@ impl Walls<'_> {
         if self.program.private_devices {
             lines.push(Line::directive("PrivateDevices", "yes"));
         }
+        // Its profile, by name, without `-`: where it is not loaded,
+        // systemd refuses the start rather than run it unconfined.
+        if self.program.loader().is_some() {
+            lines.push(Line::directive("AppArmorProfile", &self.program.name));
+        }
         lines
     }
 

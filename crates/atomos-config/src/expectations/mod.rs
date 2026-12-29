@@ -89,16 +89,17 @@ pub use hardening::{
     AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
+    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
     GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
     HARDENING_DROP_IN, KERNEL_COMMAND_LINE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    NAMING, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS,
-    RESEARCHED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES,
-    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNPROFILED, UNPROFILED_SERVICES,
-    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
-    graphics_device_rules, holding, pattern_matches, researched, resolver_unit_file,
-    udisks_declared, udisks_mount_options, under_its_ceiling, unprofiled_on,
+    NAMING, NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
+    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED, Researched,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT,
+    SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
+    UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
+    claimed, console_session, enforced_on, graphics_device_rules, holding, pattern_matches,
+    profile_loader_unit, researched, resolver_unit_file, udisks_declared, udisks_mount_options,
+    under_its_ceiling, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -406,6 +407,14 @@ pub enum Check {
     /// none of its records (roadmap M4.97): the test daemon's own reading,
     /// never a script's.
     NothingDenied,
+    /// The kernel's `AppArmor` policy holds the profile of this name in
+    /// enforce mode: its line of the policy's own list
+    /// (`/sys/kernel/security/apparmor/profiles`), `<name> (enforce)`, the
+    /// name whole (roadmap M4.9) -- read by the test daemon itself.
+    ProfileEnforced {
+        /// The profile's name: the unit's it confines, without `.service`.
+        profile: String,
+    },
     /// A port answers when approached from this network.
     ///
     /// Checked from outside the guest, on the simulated network, because
