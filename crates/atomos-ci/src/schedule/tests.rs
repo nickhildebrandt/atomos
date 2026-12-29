@@ -1112,6 +1112,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
     // What is not the schedule's own, by the file a path ends in or the
     // directory it lies in.
     let shared = [
+        "crates/atomos-ci/src/clock",
         "crates/atomos-ci/src/process",
         "crates/atomos-ci/src/task",
         // The tree of `cargo xtask`, which the driver's commands are
