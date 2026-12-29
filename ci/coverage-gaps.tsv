@@ -38,7 +38,7 @@ crates/atomos-dyndns/src/main.rs	30
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	1
 crates/atomos-dyndns/src/update.rs	2	open: M0.383, until 2027-01-31: a DNS message past 65,535 bytes, which bounded names cannot make: an encoder in atomos-dns that cannot fail for them
-crates/atomos-engine/src/audit.rs	1
+crates/atomos-engine/src/audit/mod.rs	1
 crates/atomos-engine/src/deliver.rs	2
 crates/atomos-engine/src/images.rs	21	open: M0.383, until 2027-01-31: a registry answering over a trust root of the test's own, which atomos-oci's client takes from no caller yet
 crates/atomos-engine/src/material.rs	19
