@@ -191,7 +191,7 @@ fn seal_rar4(volume: &mut [u8], mut at: usize) {
         let Some(sealed) = volume.get(at + 2..at.saturating_add(sealed_length)) else {
             return;
         };
-        let [low, high, _, _] = atomos_crc::IEEE.checksum(sealed).to_le_bytes();
+        let [low, high, _, _] = atomos_checksum::IEEE.checksum(sealed).to_le_bytes();
         volume[at..at + 2].copy_from_slice(&[low, high]);
         if kind == END {
             return;
@@ -216,7 +216,7 @@ fn seal_rar5(volume: &mut [u8], mut at: usize) {
         else {
             return;
         };
-        let crc = atomos_crc::IEEE.checksum(&volume[at + 4..end]);
+        let crc = atomos_checksum::IEEE.checksum(&volume[at + 4..end]);
         volume[at..at + 4].copy_from_slice(&crc.to_le_bytes());
         // The body: its type, its flags, the extra area's size where the
         // flags say one follows, the data's size where they say data does.

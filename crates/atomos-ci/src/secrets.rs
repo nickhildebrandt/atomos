@@ -25,26 +25,22 @@
 //! A test's own key -- a fixture's, a known answer's -- is a row of
 //! `ci/secrets-allowed.tsv`: its file, the finding's digest, and why. The
 //! digest is the first sixteen hexadecimal digits of the SHA-256 of what
-//! was found, its runs of white space as one space each; the digests of
-//! every finding are taken by one `sha256sum` (`ci/tools.tsv`), so that
-//! the driver chooses no cryptography of its own (CONTRIBUTING §4:
-//! atomos-cryptography is the one crate that does). A row
-//! allows that one finding: a second key in the same file is found as any
-//! key is. A row whose file is gone, or whose file was read and held no
-//! such finding, is a finding of its own, so that the list never outlives
-//! what it allows.
+//! was found, its runs of white space as one space each: atomos's one
+//! SHA-256, taken in the driver ([`crate::digest`]), which
+//! chooses no cryptography of its own (CONTRIBUTING §4:
+//! atomos-cryptography is the one crate that does). A row allows that one
+//! finding: a second key in the same file is found as any key is. A row
+//! whose file is gone, or whose file was read and held no such finding, is
+//! a finding of its own, so that the list never outlives what it allows.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
-use std::time::Duration;
 
 use atomos_secret_patterns::{self as scan, ALLOWED, Suspect};
 
 use crate::base;
 use crate::model::Tier;
-use crate::process::Program;
 use crate::repository::{self, Error};
 use crate::run::Outcome;
 
@@ -52,121 +48,30 @@ use crate::run::Outcome;
 const ACTION: &str = "take it out of the repository and out of its history; a test's own key \
                       goes into ci/secrets-allowed.tsv by its finding, with why it is there";
 
-/// How long `sha256sum` may take over the findings' texts.
-const DIGEST_DEADLINE: Duration = Duration::from_mins(1);
+/// How many hexadecimal digits of a text's SHA-256 a row of the list names
+/// it by.
+const DIGITS: usize = 16;
 
 /// The secrets scan of the repository at `root` for a run of `tier`, what
-/// it found written to `log`, and how the job came out; `digests` the
-/// directory, of the run's own and not yet there, the findings' texts are
-/// written to for `sha256sum`, and removed from after; `named` the base the
-/// run was given ([`base::VARIABLE`]), none for the repository's own.
+/// it found written to `log`, and how the job came out; `named` the base
+/// the run was given ([`base::VARIABLE`]), none for the repository's own.
 #[must_use]
-pub fn run(
-    root: &Path,
-    digests: &Path,
-    log: File,
-    tier: Tier,
-    named: Option<&str>,
-) -> (Outcome, u64) {
-    let digest = |texts: &[String]| sha256sum(texts, digests);
-    let (lines, outcome, read) = scanned(root, tier, named, &digest);
+pub fn run(root: &Path, log: File, tier: Tier, named: Option<&str>) -> (Outcome, u64) {
+    let (lines, outcome, read) = scanned(root, tier, named);
     crate::run::written(log, &lines);
     (outcome, read)
 }
 
-/// The digests of the findings' texts, in their order, all asked at once:
-/// [`sha256sum`] in a run.
-type Digest<'a> = dyn Fn(&[String]) -> Result<Vec<String>, Undigested> + 'a;
-
-/// A finding's digest that could not be taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Undigested {
-    /// The texts could not be written for `sha256sum`, or not removed after.
-    #[error("the texts could not be written for sha256sum, or removed after")]
-    Written(#[source] std::io::Error),
-    /// `sha256sum` could not be started, or ran too long.
-    #[error("sha256sum could not be asked")]
-    Asked(#[from] crate::process::Error),
-    /// It answered no digest.
-    #[error("sha256sum answered {answer:?}: {said}")]
-    Refused {
-        /// What it answered.
-        answer: String,
-        /// What it said on its standard error.
-        said: String,
-    },
-}
-
-/// The digests of `texts` as rows of the list name them, in their order:
-/// the first sixteen hexadecimal digits of the SHA-256 of each, by one
-/// `sha256sum` over them all -- the driver's one way to a digest, which
-/// the runner of the test steps' programs takes its keys by too
-/// ([`crate::programs::kept::keys_of`]). Each text is a file of `directory`, made for
-/// them, private, and removed after.
-///
-/// # Errors
-///
-/// The directory could not be made, written or removed, or `sha256sum`
-/// could not be started, refused, or said not every digest.
-pub fn sha256sum(texts: &[String], directory: &Path) -> Result<Vec<String>, Undigested> {
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(directory)
-        .map_err(Undigested::Written)?;
-    let digests = digests_in(texts, directory);
-    let removed = std::fs::remove_dir_all(directory).map_err(Undigested::Written);
-    let digests = digests?;
-    removed?;
-    Ok(digests)
-}
-
-/// [`sha256sum`] in `directory`, made: each text written to a file named
-/// by its place among them, and `sha256sum` asked of every file.
-fn digests_in(texts: &[String], directory: &Path) -> Result<Vec<String>, Undigested> {
-    let names: Vec<String> = (0..texts.len()).map(|index| index.to_string()).collect();
-    for (name, text) in names.iter().zip(texts) {
-        std::fs::write(directory.join(name), text).map_err(Undigested::Written)?;
-    }
-    let said = Program::new("sha256sum")
-        .arg("--")
-        .args(&names)
-        .current_dir(directory)
-        .output(DIGEST_DEADLINE)?;
-    digests_answered(said.exit.success(), &said.output, &said.errors, &names)
-}
-
-/// The digests `sha256sum` answered with `output` for the files `names`,
-/// having `succeeded` or not and said `errors`: a line each, in their
-/// order, its first sixteen hexadecimal digits.
-///
-/// # Errors
-///
-/// It failed, or did not answer a digest for each file, in order.
-fn digests_answered(
-    succeeded: bool,
-    output: &[u8],
-    errors: &[u8],
-    names: &[String],
-) -> Result<Vec<String>, Undigested> {
-    let answer = String::from_utf8_lossy(output);
-    let digests: Option<Vec<String>> = answer
-        .lines()
-        .zip(names)
-        .map(|(line, name)| {
-            let (digest, file) = line.split_once("  ")?;
-            (file == name
-                && digest.len() == 64
-                && digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .then(|| digest[..16].to_ascii_lowercase())
-        })
-        .collect();
-    match digests {
-        Some(digests) if succeeded && answer.lines().count() == names.len() => Ok(digests),
-        _ => Err(Undigested::Refused {
-            answer: answer.trim().to_owned(),
-            said: String::from_utf8_lossy(errors).trim().to_owned(),
-        }),
-    }
+/// The digest of `text` as a row of the list names it: the first sixteen
+/// hexadecimal digits of its SHA-256, the driver's one ([`crate::digest`])
+/// -- which the runner of the test
+/// steps' programs takes its keys by too
+/// ([`crate::programs::kept::keys_of`]).
+#[must_use]
+pub fn digest_of(text: &str) -> String {
+    let mut digits = crate::digest::of_bytes(text.as_bytes());
+    digits.truncate(DIGITS);
+    digits
 }
 
 /// A version of a file the scan reads: where it is, how a finding in it
@@ -180,14 +85,8 @@ struct Version {
 /// What [`run`] writes, how the job comes out and how many files and
 /// versions it read -- its work, which its time is judged for
 /// ([`crate::model::Stage::counted`]) -- `named` the base
-/// `ATOMOS_AFFECTED_BASE` names, `digest` the digests of the findings'
-/// texts, all of them at once.
-fn scanned(
-    root: &Path,
-    tier: Tier,
-    named: Option<&str>,
-    digest: &Digest<'_>,
-) -> (Vec<String>, Outcome, u64) {
+/// `ATOMOS_AFFECTED_BASE` names.
+fn scanned(root: &Path, tier: Tier, named: Option<&str>) -> (Vec<String>, Outcome, u64) {
     let failed = |why: String, action: &str| {
         (
             vec![
@@ -238,19 +137,7 @@ fn scanned(
             );
         }
     };
-    let said = match reported(root, &allowed_text, &current, &written, digest) {
-        Ok(said) => said,
-        Err(error) => {
-            return failed(
-                format!(
-                    "secrets: a finding's digest could not be taken: {}",
-                    atomos_error::said(&error)
-                ),
-                "install coreutils, whose sha256sum takes it, and make the run's directory \
-                 writable",
-            );
-        }
-    };
+    let said = reported(root, &allowed_text, &current, &written);
     let (lines, findings) = (said.lines, said.findings);
     let read = u64::try_from(said.scanned).unwrap_or(u64::MAX);
     let mut out = Vec::new();
@@ -454,20 +341,10 @@ fn blobs(root: &Path, objects: &[String]) -> Result<Vec<Vec<u8>>, Error> {
 }
 
 /// What the scan says of the `current` versions and those the history
-/// `written`, the list `allowed_text` holds the rows of, and `digest` the
-/// digests of the findings' texts, asked once for all of them: a line a
-/// finding and a row that is wrong.
-///
-/// # Errors
-///
-/// The findings' digests could not be taken.
-fn reported(
-    root: &Path,
-    allowed_text: &str,
-    current: &[Version],
-    written: &[Version],
-    digest: &Digest<'_>,
-) -> Result<Report, Undigested> {
+/// `written`, the list `allowed_text` holds the rows of: a line a finding,
+/// each named by its text's digest ([`digest_of`]), and a row that is
+/// wrong.
+fn reported(root: &Path, allowed_text: &str, current: &[Version], written: &[Version]) -> Report {
     let (allowed, wrong) = scan::allowed_rows(allowed_text);
     let mut lines: Vec<String> = wrong;
     for ((path, _), number) in &allowed {
@@ -481,47 +358,18 @@ fn reported(
         .iter()
         .map(|version| version.path.as_str())
         .collect();
-    // Every version scanned first, then every distinct finding's digest
-    // taken at once: one process however many there are.
-    let suspects: Vec<(&Version, Suspect, String)> = current
-        .iter()
-        .chain(written)
-        .flat_map(|version| {
-            scan::scan(&version.path, &version.bytes)
-                .into_iter()
-                .map(move |suspect| {
-                    let text = scan::fingerprint_input(&suspect.found);
-                    (version, suspect, text)
-                })
-        })
-        .collect();
-    let texts: Vec<String> = suspects
-        .iter()
-        .map(|(_, _, text)| text.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let answered = if texts.is_empty() {
-        Vec::new()
-    } else {
-        digest(&texts)?
-    };
-    // A digest for each text, or none is taken: a finding without one would
-    // pass unsaid.
-    if answered.len() != texts.len() {
-        return Err(Undigested::Refused {
-            answer: format!("{} digest(s)", answered.len()),
-            said: format!("{} text(s) were asked", texts.len()),
-        });
-    }
-    let digests: BTreeMap<&str, String> = texts.iter().map(String::as_str).zip(answered).collect();
     let mut used = BTreeSet::new();
     let mut said = BTreeSet::new();
-    let digested = suspects.iter().filter_map(|(version, suspect, text)| {
-        Some((version, suspect, digests.get(text.as_str())?))
+    let suspects = current.iter().chain(written).flat_map(|version| {
+        scan::scan(&version.path, &version.bytes)
+            .into_iter()
+            .map(move |suspect| (version, suspect))
     });
-    for (version, Suspect { line, what, .. }, value) in digested {
-        let key = (version.path.clone(), value.clone());
+    for (version, Suspect { line, what, found }) in suspects {
+        let key = (
+            version.path.clone(),
+            digest_of(&scan::fingerprint_input(&found)),
+        );
         if allowed.contains_key(&key) {
             used.insert(key);
             continue;
@@ -541,19 +389,18 @@ fn reported(
             ));
         }
     }
-    Ok(Report {
+    Report {
         findings: lines.len(),
         lines,
         scanned: current.len() + written.len(),
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::path::Path;
 
-    use super::{Undigested, digests_answered, run, scanned, sha256sum};
+    use super::{digest_of, run, scanned};
     use crate::model::Tier;
     use crate::run::Outcome;
 
@@ -563,13 +410,6 @@ mod tests {
         "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ",
         "C7VJTUt9Us8cKj"
     );
-
-    /// The digests of `texts`, by [`sha256sum`] in a directory of the
-    /// test's own.
-    fn digests(texts: &[String]) -> Result<Vec<String>, Undigested> {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        sha256sum(texts, &directory.path().join("digests"))
-    }
 
     /// A private key, armoured, with `body`.
     fn key(body: &str) -> String {
@@ -635,7 +475,7 @@ mod tests {
         git(root, &["commit", "-q", "-m", "feat: a key"]);
         let added = git(root, &["rev-parse", "HEAD"]);
         // The key in the tree and in the commit that wrote it: one finding.
-        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base));
         assert_eq!(
             lines
                 .iter()
@@ -656,7 +496,7 @@ mod tests {
         let cacheinfo = format!("160000,{added},sub");
         git(root, &["update-index", "--add", "--cacheinfo", &cacheinfo]);
         git(root, &["commit", "-q", "-m", "fix: the key taken out"]);
-        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base));
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the secrets scan".to_owned()),
@@ -674,7 +514,7 @@ mod tests {
         // No develop and no base named: no base, never the last commit
         // alone, which removed the key and holds none.
         git(root, &["branch", "-m", "develop", "elsewhere"]);
-        let (lines, outcome, _) = scanned(root, Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, None);
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -691,7 +531,7 @@ mod tests {
         // The block's base found by itself where develop is: where the
         // block parts from it, its whole history read.
         git(root, &["branch", "develop", &base]);
-        let (lines, outcome, _) = scanned(root, Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, None);
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the secrets scan".to_owned()),
@@ -708,16 +548,14 @@ mod tests {
         let root = directory.path();
         let first = key(BODY);
         let second = key(&BODY.replacen("MIIEvQIBADANBgkqhkiG", "MIIEowIBAAKCAQEAwT8x", 1));
-        let allowed = digests(&[atomos_secret_patterns::fingerprint_input(first.trim_end())])
-            .expect("a digest")
-            .remove(0);
+        let allowed = digest_of(&atomos_secret_patterns::fingerprint_input(first.trim_end()));
         write(
             root,
             "ci/secrets-allowed.tsv",
             &format!("fixture.pem\t{allowed}\ta test's key\ngone.pem\t0123456789abcdef\tgone\n"),
         );
         write(root, "fixture.pem", &format!("{first}{second}"));
-        let (lines, outcome, _) = scanned(root, Tier::Release, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Release, Some(&base));
         assert_eq!(
             outcome,
             Outcome::Failed("2 finding(s) of the secrets scan".to_owned()),
@@ -746,7 +584,7 @@ mod tests {
                 "fixture.pem\t{allowed}\ta test's key\nfixture.pem\tfedcba9876543210\tanother\n"
             ),
         );
-        let (lines, _, _) = scanned(root, Tier::Release, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Release, Some(&base));
         assert_eq!(
             lines[0],
             "  FAIL  ci/secrets-allowed.tsv:2: fixture.pem holds no finding fedcba9876543210; remove the line"
@@ -767,21 +605,21 @@ mod tests {
         write(root, "notes.txt", &key(BODY));
         git(root, &["add", "."]);
         let found = Outcome::Failed("1 finding(s) of the secrets scan".to_owned());
-        let (lines, outcome, _) = scanned(root, Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, None);
         assert_eq!(outcome, found, "{lines:?}");
         assert!(
             lines[0].starts_with("  FAIL  notes.txt:1: a private key"),
             "{lines:?}"
         );
         git(root, &["commit", "-q", "-m", "feat: the start"]);
-        let (lines, outcome, _) = scanned(root, Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, None);
         assert_eq!(outcome, found, "{lines:?}");
         // With the list alone and nothing staged at the start: nothing.
         let clean = tempfile::tempdir().expect("a directory of the test's own");
         atomos_testkit::repository::made(clean.path(), &["-b", "develop"]);
         write(clean.path(), "ci/secrets-allowed.tsv", "# the list\n");
         git(clean.path(), &["add", "."]);
-        let (lines, outcome, _) = scanned(clean.path(), Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(clean.path(), Tier::Commit, None);
         assert_eq!(outcome, Outcome::Passed, "{lines:?}");
         assert!(
             lines[0].contains(" since the start read, no key, password or token in them"),
@@ -799,7 +637,7 @@ mod tests {
         write(root, "notes.txt", &key(BODY));
         git(root, &["add", "notes.txt"]);
         write(root, "notes.txt", "nothing\n");
-        let (lines, outcome, _) = scanned(root, Tier::Feature, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Feature, Some(&base));
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
         assert!(
             lines[0].starts_with("  FAIL  notes.txt (staged):1: a private key [finding "),
@@ -808,7 +646,7 @@ mod tests {
         // A file not yet tracked is read as the working tree holds it.
         git(root, &["rm", "-q", "--cached", "-f", "notes.txt"]);
         write(root, "new.txt", &key(BODY));
-        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base));
         assert!(
             lines[0].starts_with("  FAIL  new.txt:1: a private key"),
             "{lines:?}"
@@ -817,13 +655,12 @@ mod tests {
 
     /// Verifies: REQ-CI-26. Technique: fault-injection. Oracle: specification.
     /// The scan never passes what it could not read (D8): a base that names no
-    /// commit, a list that is not there, a digest that could not be taken, a
-    /// directory that is no repository.
+    /// commit, a list that is not there, a directory that is no repository.
     #[test]
     fn what_the_scan_cannot_read_fails_it() {
         let (directory, base) = repository();
         let root = directory.path();
-        let (lines, outcome, _) = scanned(root, Tier::Commit, Some("nowhere"), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some("nowhere"));
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -833,23 +670,8 @@ mod tests {
             )
         );
         assert!(lines[1].contains("ATOMOS_AFFECTED_BASE"));
-        write(root, "notes.txt", &key(BODY));
-        let refuse = |_: &[String]| {
-            Err(Undigested::Refused {
-                answer: String::new(),
-                said: "no digest".to_owned(),
-            })
-        };
-        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &refuse);
-        assert_eq!(
-            outcome,
-            Outcome::Failed(
-                "secrets: a finding's digest could not be taken: sha256sum answered \"\": no digest"
-                    .to_owned()
-            )
-        );
         std::fs::remove_file(root.join("ci/secrets-allowed.tsv")).expect("removed");
-        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base));
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("ci/secrets-allowed.tsv could not be read")),
             "{outcome:?}"
@@ -857,7 +679,7 @@ mod tests {
         // An index Git cannot read: what changed cannot be listed.
         std::fs::write(root.join("ci/secrets-allowed.tsv"), "# the list\n").expect("written");
         std::fs::write(root.join(".git/index"), "no index").expect("written");
-        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base));
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("secrets: Git could not say what to read: ")),
             "{outcome:?}"
@@ -866,7 +688,6 @@ mod tests {
         let log = elsewhere.path().join("log");
         let (outcome, read) = run(
             elsewhere.path(),
-            &elsewhere.path().join("digests"),
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
             None,
@@ -880,22 +701,20 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-26. Technique: scenario. Oracle: observation.
-    /// A run takes its findings' digests in the directory it is handed, of its
-    /// own, and leaves nothing there: the finding's line said, the directory
-    /// gone after.
+    /// Verifies: REQ-CI-26. Technique: scenario. Oracle: specification.
+    /// A run writes its findings to its log, each named by the digest of
+    /// what was found, its runs of white space as one space each, and counts
+    /// what it read.
     #[test]
-    fn a_run_digests_its_findings_in_its_own_directory_and_leaves_none() {
+    fn a_run_writes_each_finding_named_by_its_digest_to_its_log() {
         let (directory, base) = repository();
         let root = directory.path();
         write(root, "notes.txt", &key(BODY));
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
-        let digests = elsewhere.path().join("digests");
         let log = elsewhere.path().join("log");
         // The base named, as the driver names it: the change is the one file.
         let (outcome, read) = run(
             root,
-            &digests,
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
             Some(&base),
@@ -905,81 +724,33 @@ mod tests {
             outcome,
             Outcome::Failed("1 finding(s) of the secrets scan".to_owned())
         );
+        let finding = digest_of(&atomos_secret_patterns::fingerprint_input(
+            key(BODY).trim_end(),
+        ));
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.starts_with("  FAIL  notes.txt:1: a private key [finding "),
+            said.starts_with(&format!(
+                "  FAIL  notes.txt:1: a private key [finding {finding}]\n"
+            )),
             "{said}"
         );
-        assert!(!digests.exists());
     }
 
     /// Verifies: REQ-CI-26. Technique: partition. Oracle: reference.
     /// The digest is the first sixteen hexadecimal digits of the SHA-256 of
-    /// the text: FIPS 180-4's known answer for "abc", and the empty text's.
+    /// the text: FIPS 180-4's known answer for "abc" (example B.1), and the
+    /// empty text's.
     #[test]
     fn the_digest_is_sha_256_s_first_sixteen_digits() {
-        // FIPS 180-4's "abc", and the empty text's, in the order asked.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let made = directory.path().join("digests");
-        assert_eq!(
-            sha256sum(&["abc".to_owned(), String::new()], &made).expect("digests"),
-            ["ba7816bf8f01cfea", "e3b0c44298fc1c14"]
-        );
-        // The texts are gone after, and a directory there already is
-        // refused rather than written into.
-        assert!(!made.exists());
-        std::fs::create_dir(&made).expect("made");
-        assert!(matches!(
-            sha256sum(&["abc".to_owned()], &made),
-            Err(Undigested::Written(_))
-        ));
-        // A directory that cannot be written: the texts cannot be put there.
-        let unwritable = directory.path().join("unwritable");
-        let unwritten = sha256sum(&["abc".to_owned()], &unwritable.join("digests"));
-        assert!(
-            matches!(unwritten, Err(Undigested::Written(_))),
-            "{unwritten:?}"
-        );
+        assert_eq!(digest_of("abc"), "ba7816bf8f01cfea");
+        assert_eq!(digest_of(""), "e3b0c44298fc1c14");
     }
 
     /// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
-    /// sha256sum's answer is a digest for each file asked, in their order, in
-    /// its form `<digest>  <file>`, or none is taken: no digest, a short one,
-    /// another file's, one too few, a failure.
+    /// Every finding of a tree with many is said, the same key in two files
+    /// in each, and a tree without one passes.
     #[test]
-    fn an_answer_short_of_a_digest_for_each_file_is_none() {
-        let names = ["0".to_owned(), "1".to_owned()];
-        let digest = "a".repeat(64);
-        let both = format!("{digest}  0\n{digest}  1\n");
-        assert_eq!(
-            digests_answered(true, both.as_bytes(), b"", &names).expect("digests"),
-            ["aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa"]
-        );
-        for (succeeded, output) in [
-            (true, "no digest\n".to_owned()),
-            (true, format!("{digest}  0\nabc  1\n")),
-            (true, format!("{digest}  0\n{digest}  2\n")),
-            (true, format!("{digest}  0\n")),
-            (true, format!("{both}{digest}  2\n")),
-            (false, both.clone()),
-        ] {
-            let refused = digests_answered(succeeded, output.as_bytes(), b"complaint\n", &names)
-                .expect_err("no digests");
-            assert!(
-                atomos_error::said(&refused).ends_with(": complaint"),
-                "{output:?}: {}",
-                atomos_error::said(&refused)
-            );
-        }
-    }
-
-    /// Verifies: REQ-CI-26. Technique: partition. Oracle: observation.
-    /// The digests of every finding are taken by one process, however many
-    /// findings there are, each distinct text once (review of cirust3, finding
-    /// 5): the times the digest is asked and the texts it is handed, as the
-    /// program counts them.
-    #[test]
-    fn a_tree_with_many_findings_starts_one_process() {
+    fn every_finding_of_many_is_said_and_a_key_in_two_files_in_each() {
         let (directory, base) = repository();
         let root = directory.path();
         for index in 0..40 {
@@ -989,15 +760,9 @@ mod tests {
                 &key(&format!("{BODY}{index:04}")),
             );
         }
-        // The same key in a second file: its text is asked once.
+        // The same key in a second file: a finding of its own.
         write(root, "keys/again.pem", &key(&format!("{BODY}{:04}", 0)));
-        let asked = RefCell::new(Vec::new());
-        let counted = |texts: &[String]| {
-            asked.borrow_mut().push(texts.len());
-            digests(texts)
-        };
-        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &counted);
-        assert_eq!(*asked.borrow(), [40], "one call, each distinct text once");
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base));
         assert_eq!(
             outcome,
             Outcome::Failed("41 finding(s) of the secrets scan".to_owned())
@@ -1009,24 +774,8 @@ mod tests {
                 .count(),
             41
         );
-        // A tree without a finding asks for no digest at all.
         let (clean, clean_base) = repository();
-        let none = |_: &[String]| -> Result<Vec<String>, Undigested> {
-            panic!("no digest is asked of a tree without a finding")
-        };
-        let (_, outcome, _) = scanned(clean.path(), Tier::Commit, Some(&clean_base), &none);
+        let (_, outcome, _) = scanned(clean.path(), Tier::Commit, Some(&clean_base));
         assert_eq!(outcome, Outcome::Passed);
-        // A digest short of one for each text: none is taken, and nothing
-        // passes.
-        let short = |_: &[String]| Ok(Vec::new());
-        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &short);
-        assert_eq!(
-            outcome,
-            Outcome::Failed(
-                "secrets: a finding's digest could not be taken: sha256sum answered \"0 digest(s)\": 40 text(s) were asked"
-                    .to_owned()
-            ),
-            "{lines:?}"
-        );
     }
 }

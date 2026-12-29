@@ -718,7 +718,7 @@ fn protective_mbr(size: sector::Size, sectors: u64) -> Vec<u8> {
 /// CRC-32 as every part of a GPT wants it: the reflected IEEE polynomial,
 /// the one `zlib` and Ethernet use.
 fn crc32(bytes: &[u8]) -> u32 {
-    atomos_crc::IEEE.checksum(bytes)
+    atomos_checksum::IEEE.checksum(bytes)
 }
 
 /// Why a disk's table is not one atomos edits ([`read`]).
