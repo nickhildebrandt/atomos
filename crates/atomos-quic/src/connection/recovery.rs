@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs, loss detection), under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; loss detection split out.
+//!
 //! Loss detection and the congestion controller's input (RFC 9002): what
 //! an acknowledgement settles, the packets it declares lost by the packet
 //! and the time thresholds, persistent congestion, ECN's counts, and the

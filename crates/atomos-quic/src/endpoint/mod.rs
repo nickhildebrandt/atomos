@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/endpoint.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. atomos's
-// own: the provider's cryptography, connection IDs of one length with their
-// MAC, the Retry token alone, and every key and draw refused out loud where
-// the machine would not make it.
 
+//! Follows `quinn-proto`: `src/endpoint.rs`; the provider's cryptography,
+//! connection IDs of one length with their MAC, the Retry token alone, every
+//! key and draw refused out loud, without `ignore`, zero-length IDs or the
+//! draft versions, `ConnectError`, `AcceptError` and `RetryError` named
+//! `Unstarted`, `Unaccepted` and `Unretried`.
+//!
 //! The protocol's state of one socket: the connections it holds, by their
 //! connection IDs, and what it answers by itself -- a Version Negotiation, a
 //! Retry, a stateless reset, the close of an Initial it refuses.
