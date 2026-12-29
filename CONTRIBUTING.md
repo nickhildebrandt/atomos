@@ -10314,7 +10314,18 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     classify it -- never retried until it passes -- and a job whose every
     failure is a test in quarantine failing sometimes comes out
     quarantined, counted apart from a skip, the run exiting 2
-    (`cargo xtask rerun` runs a test a run's logs name again). A test
+    (`cargo xtask rerun` runs a test a run's logs name again). A failed
+    test is one the run's own lines name (`verdict::log`): what a test
+    printed -- its captured output, from its heading to libtest's list of
+    its program's failures that names it, or to the next failed test's
+    heading before that -- is its message alone, never a program, a result
+    or a finding of the job's, and a program the run did not start, as its
+    programs' runner recorded them, is none of the job's: its failure is
+    refused -- said with its line in the verdict and the job's log, none
+    of the job's failed tests, the job failed by its own status all the
+    same -- and the job is not quarantined beside it: a failure the judging
+    cannot account for keeps the run's exit 1, never 2 (REQ-CI-603, roadmap
+    M0.600). A test
     broken or flaky so is run five times more on the base's own build
     (`verdict::base`): where the base fails it of the same cause, and that
     accounts for the change's failure -- every run there, or some there
