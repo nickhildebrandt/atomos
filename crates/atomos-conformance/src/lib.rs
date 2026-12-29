@@ -103,7 +103,6 @@ mod lengths;
 mod licence_headers;
 mod listed;
 pub mod lists;
-mod lock;
 mod macros;
 pub mod manifests;
 mod markdown;
@@ -147,6 +146,7 @@ mod settings;
 mod shipped;
 pub mod spdx;
 pub mod specification;
+mod spellings;
 mod starters;
 pub mod state;
 pub mod surfaces;
@@ -161,7 +161,6 @@ mod test_sockets;
 mod testing;
 mod threat_model;
 pub mod tools;
-mod transient;
 mod unsafety;
 mod upstreams;
 mod version_option;
@@ -513,9 +512,10 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, every change of persistent state granted by its class, no
-    /// secret printed, a secret compared in constant time, no secret said,
-    /// the desktop's one motion, no global with interior
+    /// program, every change of persistent state granted by its class, an
+    /// external interface spelled by its owner alone, no secret printed, a
+    /// secret compared in constant time, no secret said, the desktop's one
+    /// motion, no global with interior
     /// mutability in the user interface library's crates, the crates on its
     /// runtime and their components', the specification of
     /// requirements, no conflict's marker, every type the configuration's
@@ -659,7 +659,8 @@ pub const RULES: &[Rule] = &[
     technologies::OWNERS,
     technologies::FUZZ,
     starters::RULE,
-    transient::RULE,
+    spellings::RULE,
+    spellings::THROUGH,
     kernel_files::RULE,
     system_manager::RULE,
     secrets::PRINTED,
@@ -677,7 +678,6 @@ pub const RULES: &[Rule] = &[
     journal_stops::RULE,
     journal_content::RULE,
     calendar::RULE,
-    lock::RULE,
     orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
@@ -717,7 +717,6 @@ pub const RULES: &[Rule] = &[
     helpers::BUILD_SCRIPTS,
     helpers::WRITTEN_ONCE,
     helpers::RECORD,
-    helpers::VERIFIER,
     digests::RULE,
     setting_handles::RULE,
     hardening::BASELINE,
@@ -1239,7 +1238,8 @@ mod tests {
         "C-TECHNOLOGIES-1",
         "C-FORMATS-2",
         "C-PROCESS-2",
-        "C-PROCESS-3",
+        "C-SPELLINGS-1",
+        "C-SPELLINGS-2",
         "C-FORMATS-4",
         "C-MANAGER-1",
         "C-SECRET-1",
@@ -1257,7 +1257,6 @@ mod tests {
         "C-JOURNAL-2",
         "C-JOURNAL-3",
         "C-CALENDAR-1",
-        "R22.61",
         "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
@@ -1297,7 +1296,6 @@ mod tests {
         "C-HELPERS-1",
         "C-HELPERS-3",
         "C-HELPERS-4",
-        "C-HELPERS-5",
         "C-DIGEST-1",
         "C-SETTINGS-1",
         "C-HARDENING-1",
