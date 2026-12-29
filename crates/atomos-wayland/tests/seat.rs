@@ -478,6 +478,42 @@ fn the_pointer_enters_moves_presses_and_leaves_each_version_told_its_frames() {
     }
 }
 
+/// Verifies: R16.4. Technique: partition. Oracle: specification.
+///
+/// The client a frame of scrolling names is one it was told to: the
+/// compositor asks it whether it answers (roadmap M22.446). A client with
+/// the pointer's focus but no `wl_pointer` of its own is told nothing, and
+/// named by no frame.
+#[test]
+fn a_scroll_names_its_client_only_where_a_pointer_of_it_was_told() {
+    let mut world = World::new();
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    let _keyboard = seat.get_keyboard(&world.queue(), ());
+    let surface = world.surface();
+    let on_server: ServerSurface = world.on_server(&surface);
+    let _ = world.heard();
+    let wheel = AxisFrame {
+        source: Some(AxisSource::Wheel),
+        vertical: AxisValue {
+            value: 10.0,
+            value120: 120,
+            stop: false,
+            inverted: false,
+        },
+        horizontal: AxisValue::default(),
+    };
+    let seat_state = &world.server.seat;
+    seat_state.set_pointer_focus(Some((&on_server, 0.0, 0.0)), 1);
+    assert_eq!(seat_state.pointer_axis(2, &wheel), None);
+    // Its pointer taken, the same frame names it.
+    let _pointer = seat.get_pointer(&world.queue(), ());
+    let _ = world.heard();
+    let client = on_server.client().map(|client| client.id());
+    assert!(client.is_some());
+    assert_eq!(world.server.seat.pointer_axis(3, &wheel), client);
+    world.assert_served();
+}
+
 #[test]
 fn a_scroll_is_told_as_each_version_knows_it() {
     let wheel = AxisFrame {
@@ -509,13 +545,18 @@ fn a_scroll_is_told_as_each_version_knows_it() {
         let mut world = World::new();
         let (_keyboard, _pointer, surface) = seated(&mut world, version);
         let seat = &world.server.seat;
-        seat.pointer_axis(1, &wheel);
+        // No surface with the focus: told no one.
+        assert_eq!(seat.pointer_axis(1, &wheel), None);
         seat.set_pointer_focus(Some((&surface, 0.0, 0.0)), 1);
         let _ = world.heard();
         let seat = &world.server.seat;
-        seat.pointer_axis(2, &wheel);
-        seat.pointer_axis(3, &fingers);
-        seat.pointer_axis(4, &AxisFrame::default());
+        // The client told is the surface's, for each frame that says
+        // something; a frame that says nothing is told no one.
+        let client = surface.client().map(|client| client.id());
+        assert!(client.is_some());
+        assert_eq!(seat.pointer_axis(2, &wheel), client);
+        assert_eq!(seat.pointer_axis(3, &fingers), client);
+        assert_eq!(seat.pointer_axis(4, &AxisFrame::default()), None);
         let heard = pointer_events(world.heard());
         let has = |wanted: &dyn Fn(&wl_pointer::Event) -> bool| heard.iter().any(wanted);
         assert!(has(

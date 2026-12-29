@@ -7,9 +7,11 @@
 //! names, or that process alone where its unit holds more than the app --
 //! and a client that answers within the bound, however late, never marked.
 //! What is recorded of an answer owed (R16.4) is read from the same wait:
-//! one ping, recorded at the quarter second and marked at the bound.
-//! The processes are the test's own, placed in units by files of the
-//! test's own ([`Places`]): nothing of the machine's manager is reached.
+//! one ping, recorded at the quarter second and marked at the bound --
+//! whether the person pressed, scrolled, laid a window out anew or asked
+//! it to close. The processes are the test's own, placed in units by
+//! files of the test's own ([`Places`]): nothing of the machine's manager
+//! is reached.
 
 mod common;
 
@@ -20,9 +22,11 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_compositor::desktop::responsiveness::Outcome;
+use atomos_compositor::input::Event;
 use atomos_compositor::shell::HandedRole;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
@@ -33,10 +37,12 @@ use atomos_journal::{Priority, Recording};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::seat::{AxisFrame, AxisValue};
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
+use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
+use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
 
 use common::named;
 use common::world::{Guest, Window, World, heard_by, location, stepped_headless, told_shell};
@@ -46,6 +52,12 @@ const KEY_A: u32 = 30;
 
 /// Super, which alone opens the overview: `KEY_LEFTMETA`.
 const KEY_LEFTMETA: u32 = 125;
+
+/// Up, which with Super maximises the window with the focus: `KEY_UP`.
+const KEY_UP: u32 = 103;
+
+/// xdg-shell's state of a maximised toplevel: `maximized`.
+const MAXIMIZED: u32 = 1;
 
 /// The left button: `BTN_LEFT`.
 const BTN_LEFT: u32 = 0x110;
@@ -1290,8 +1302,8 @@ fn a_client_is_asked_once_an_event_with_the_answer_both_recorded_and_awaited() {
     assert_eq!(
         overdue(&mut world),
         [
-            (Outcome::Pending, 250, "input close".to_owned(), true),
-            (Outcome::Late, 300, "input close".to_owned(), true),
+            (Outcome::Pending, 250, "press close".to_owned(), true),
+            (Outcome::Late, 300, "press close".to_owned(), true),
         ]
     );
     // Its answer read: each event asks once again, and only once.
@@ -1336,7 +1348,7 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     reached(&mut world, asked_us + QUARTER_US);
     assert_eq!(
         overdue(&mut world),
-        [(Outcome::Pending, 250, "input".to_owned(), true)]
+        [(Outcome::Pending, 250, "press".to_owned(), true)]
     );
     assert_eq!(world.session.desktop().record_deadline(), None, "once");
     assert_eq!(world.session.desktop().close_dialog_window(), None);
@@ -1360,7 +1372,7 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     assert_eq!(waited_ms, 6000);
     assert_eq!(
         overdue(&mut world),
-        [(Outcome::Late, waited_ms, "input".to_owned(), true)]
+        [(Outcome::Late, waited_ms, "press".to_owned(), true)]
     );
     // Said, a record is the journal's entry of the catalogue, never a plain
     // line of the session's: taken as the session says its lines, and none
@@ -1417,4 +1429,482 @@ fn a_part_ended_for_not_answering_is_recorded_as_never_answering() {
         (Outcome::Never, "show".to_owned(), false)
     );
     assert!((5000..5100).contains(&owed_ms), "{owed_ms} ms");
+}
+
+/// A frame of scrolling from `source`, down, sent to the surface under the
+/// pointer: a wheel's click (120ths), or a finger's or a continuous
+/// source's glide of ten pixels.
+fn scrolled(world: &mut World, source: AxisSource) {
+    let vertical = if source == AxisSource::Wheel {
+        AxisValue {
+            value: 15.0,
+            value120: 120,
+            stop: false,
+            inverted: false,
+        }
+    } else {
+        AxisValue {
+            value: 10.0,
+            value120: 0,
+            stop: false,
+            inverted: false,
+        }
+    };
+    world.input(Event::Scroll {
+        time_us: world.now_us(),
+        axes: AxisFrame {
+            source: Some(source),
+            vertical,
+            horizontal: AxisValue::default(),
+        },
+    });
+}
+
+/// The application's window, its pointer over it: what a frame of
+/// scrolling reaches.
+fn pointed_at(world: &mut World) -> Window {
+    let window = application(world);
+    let (x, y) = location(world, &window).expect("placed");
+    world.point(f64::from(x + 5), f64::from(y + 5));
+    window
+}
+
+/// The pings told so far, each answered where the client answers, and the
+/// answers read by the session: no ping is out once a client that answers
+/// was pumped.
+fn answers_read(world: &mut World) {
+    world.pump();
+    world.pump();
+}
+
+/// One refresh of the world's output, 60 Hz, in microseconds: what a
+/// scroll's and a resize's asks are paced to.
+const REFRESH_US: i64 = 1_000_000_000 / 60_000;
+
+/// The session a refresh on: a scroll or a resize asks a client that
+/// answered again from here.
+fn a_refresh_on(world: &mut World) {
+    let now_us = world.now_us();
+    reached(world, now_us + REFRESH_US);
+}
+
+/// Verifies: R16.4, R22.5. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_client_held_while_it_scrolls_is_recorded_once_from_the_frame_that_asked() {
+    // A scroll asks (the coordinator's brief livenessscroll, 2026-12-26,
+    // and its ruling on the review: at most once a refresh since the last
+    // answer): a frame of scrolling told to a client that owes no answer
+    // pings it; a client that answers leaves nothing; one held asks once
+    // for the whole scroll, every frame after added to that one wait,
+    // recorded open at the quarter second and late at its answer -- once
+    // each, from the frame that asked; answered, a frame within a refresh
+    // asks nothing, and the first a refresh on asks again.
+    let mut world = World::new(60_000);
+    let _window = pointed_at(&mut world);
+    scrolled(&mut world, AxisSource::Finger);
+    world.until(|told| told.pings.len() == 1, "the frame's ping");
+    answers_read(&mut world);
+    assert_eq!(world.session.desktop().answer_deadline(), None, "answered");
+    assert_eq!(world.session.desktop().record_deadline(), None);
+    world.told.silent = true;
+    a_refresh_on(&mut world);
+    scrolled(&mut world, AxisSource::Finger);
+    world.until(|told| told.pings.len() == 2, "the held frame's ping");
+    let due = world
+        .session
+        .desktop()
+        .answer_deadline()
+        .expect("the ping out");
+    let asked_us = due - ANSWER_BOUND_US;
+    // A touchpad's frames, 8 ms apart, for the rest of the quarter second:
+    // none asks again.
+    for frame in 1..31 {
+        reached(&mut world, asked_us + frame * 8_000);
+        scrolled(&mut world, AxisSource::Finger);
+    }
+    assert_eq!(world.told.pings.len(), 2, "one ping a wait");
+    reached(&mut world, asked_us + QUARTER_US);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Pending, 250, "scroll".to_owned(), true)]
+    );
+    reached(&mut world, asked_us + 400_000);
+    let (wm_base, serial) = world.told.pings[1].clone();
+    wm_base.pong(serial);
+    world.pump();
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Late, 400, "scroll".to_owned(), true)]
+    );
+    assert_eq!(world.session.desktop().close_dialog_window(), None);
+    // Answered: a frame within the refresh asks nothing, the next a refresh
+    // on asks again.
+    scrolled(&mut world, AxisSource::Wheel);
+    answers_read(&mut world);
+    assert_eq!(world.told.pings.len(), 2, "paced to the refresh");
+    a_refresh_on(&mut world);
+    scrolled(&mut world, AxisSource::Wheel);
+    world.until(|told| told.pings.len() == 3, "the next frame's ping");
+}
+
+/// Verifies: R16.4, R22.5. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_client_held_at_super_up_is_recorded_once_from_the_configure_that_asked() {
+    // A configure of a window the person laid out anew asks its client (the
+    // coordinator's brief livenessscroll; hangmeasure2's QEMU step, the
+    // Calculator held as it is maximised): Super and Up configure the
+    // window maximised, and the configure, not the keys -- which are the
+    // compositor's --, pings its client; held, it is recorded open at the
+    // quarter second and late at its answer, given the configure. The same
+    // keys on a window maximised already lay out nothing and ask nothing.
+    let mut world = World::new(60_000);
+    let _window = application(&mut world);
+    world.key(KEY_LEFTMETA, true);
+    answers_read(&mut world);
+    assert_eq!(world.session.desktop().answer_deadline(), None);
+    a_refresh_on(&mut world);
+    world.told.silent = true;
+    let (pings, configures) = (world.told.pings.len(), world.told.toplevel.len());
+    world.key(KEY_UP, true);
+    world.until(|told| told.pings.len() > pings, "the configure's ping");
+    world.key(KEY_UP, false);
+    world.key(KEY_LEFTMETA, false);
+    assert_eq!(world.told.toplevel.len(), configures + 1, "maximised");
+    let (_, _, states) = world.told.toplevel.last().expect("the configure");
+    assert!(
+        states
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|state| u32::from_ne_bytes(*state) == MAXIMIZED),
+        "{states:?}"
+    );
+    assert_eq!(world.told.pings.len(), pings + 1, "one ping");
+    let due = world
+        .session
+        .desktop()
+        .answer_deadline()
+        .expect("the ping out");
+    let asked_us = due - ANSWER_BOUND_US;
+    reached(&mut world, asked_us + QUARTER_US);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Pending, 250, "configure".to_owned(), true)]
+    );
+    reached(&mut world, asked_us + 600_000);
+    let (wm_base, serial) = world.told.pings[pings].clone();
+    wm_base.pong(serial);
+    world.pump();
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Late, 600, "configure".to_owned(), true)]
+    );
+    // Super and Up again, the window maximised already: laid out the same,
+    // configured nothing, asked nothing -- of a client that answers, so
+    // that an ask would show as a ping.
+    world.told.silent = false;
+    world.key(KEY_LEFTMETA, true);
+    answers_read(&mut world);
+    let (pings, configures) = (world.told.pings.len(), world.told.toplevel.len());
+    world.key(KEY_UP, true);
+    world.key(KEY_UP, false);
+    answers_read(&mut world);
+    world.key(KEY_LEFTMETA, false);
+    assert_eq!(world.told.toplevel.len(), configures, "configured nothing");
+    assert_eq!(world.told.pings.len(), pings, "asked nothing");
+}
+
+/// Verifies: R16.4, R22.5. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_client_held_as_the_pointer_resizes_its_window_is_asked_once_for_the_whole_resize() {
+    // An interactive resize configures the window at each size the pointer
+    // reaches, and its end once more: each configure asks, one ping a wait
+    // and at most one a refresh -- a client that answers is asked at each
+    // size a refresh after its last answer, and not at one sooner; one held
+    // once for the whole resize, recorded given the configure, open at the
+    // quarter second and late at its answer.
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, WHITE);
+    let (x, y) = location(&world, &window).expect("placed");
+    let corner = (f64::from(x + 99), f64::from(y + 79));
+    world.point(corner.0, corner.1);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window
+        .toplevel
+        .resize(&seat, serial, xdg_toplevel::ResizeEdge::BottomRight);
+    answers_read(&mut world);
+    let pings = world.told.pings.len();
+    // Answering, each size a refresh on asks once.
+    for step in 1..=3 {
+        a_refresh_on(&mut world);
+        world.point(corner.0 + f64::from(step * 4), corner.1);
+        answers_read(&mut world);
+    }
+    assert_eq!(world.told.pings.len(), pings + 3, "a size, a ping");
+    // A size within the refresh asks nothing.
+    world.point(corner.0 + 14.0, corner.1);
+    answers_read(&mut world);
+    assert_eq!(world.told.pings.len(), pings + 3, "paced to the refresh");
+    // Held, the first size asks and the others and the end none.
+    a_refresh_on(&mut world);
+    world.told.silent = true;
+    let configures = world.told.toplevel.len();
+    for step in 4..=10 {
+        world.point(corner.0 + f64::from(step * 4), corner.1);
+    }
+    world.button(BTN_LEFT, false);
+    world.pump();
+    assert_eq!(
+        world.told.toplevel.len(),
+        configures + 8,
+        "seven sizes, an end"
+    );
+    assert_eq!(world.told.pings.len(), pings + 4, "one ping a wait");
+    let due = world
+        .session
+        .desktop()
+        .answer_deadline()
+        .expect("the ping out");
+    let asked_us = due - ANSWER_BOUND_US;
+    reached(&mut world, asked_us + QUARTER_US);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Pending, 250, "configure".to_owned(), true)]
+    );
+    reached(&mut world, asked_us + 500_000);
+    let (wm_base, serial) = world.told.pings[pings + 3].clone();
+    wm_base.pong(serial);
+    world.pump();
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Late, 500, "configure".to_owned(), true)]
+    );
+}
+
+/// Verifies: R16.4, R22.5. Technique: partition. Oracle: specification.
+#[test]
+fn a_window_shown_and_one_focused_ask_nothing() {
+    // Mutter MR !1182, R22.5: a window's mapping and its first configure,
+    // and a change of focus, which configures a window activated, are no
+    // wait of the person's: neither pings.
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let first = world.shown(100, 80, WHITE);
+    let _second = world.shown(100, 80, WHITE);
+    answers_read(&mut world);
+    assert_eq!(world.told.pings.len(), 0, "shown");
+    let configures = world.told.toplevel.len();
+    let first_id = {
+        use atomos_wayland_server::Resource as _;
+        use wayland_client::Proxy as _;
+        let id = first.surface.id().protocol_id();
+        world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .map(|held| held.toplevel.wl_surface().id())
+            .find(|held| held.protocol_id() == id)
+            .expect("the first window held")
+    };
+    world.session.desktop_mut().activate(&first_id);
+    answers_read(&mut world);
+    assert!(
+        world.told.toplevel.len() > configures,
+        "told it is activated"
+    );
+    assert_eq!(world.told.pings.len(), 0, "focused");
+}
+
+/// Verifies: R16.4, R22.5. Technique: partition. Oracle: specification.
+#[test]
+fn a_window_laid_out_by_its_client_as_it_maps_or_by_the_session_asks_nothing() {
+    // Only a layout the person makes asks (the coordinator's brief
+    // livenessscroll; mutter MR !1182): a window maximised as it first
+    // shows, covering most of the work area; one whose client asks to be
+    // maximised before it shows, and again once shown -- its own request,
+    // which may come as it loads --; and a resize the session ends as the
+    // devices are taken, configure each, and none pings.
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let _large = world.shown(
+        i32::try_from(common::world::WIDTH).unwrap_or(i32::MAX),
+        i32::try_from(common::world::HEIGHT).unwrap_or(i32::MAX),
+        WHITE,
+    );
+    let early = world.window();
+    early.toplevel.set_maximized();
+    world.pump();
+    world.show(&early.surface, 100, 80, WHITE);
+    let configures = world.told.toplevel.len();
+    early.toplevel.unset_maximized();
+    answers_read(&mut world);
+    assert!(world.told.toplevel.len() > configures, "restored");
+    let window = world.shown(100, 80, WHITE);
+    window.toplevel.set_maximized();
+    answers_read(&mut world);
+    assert!(world.told.toplevel.len() > configures + 1, "maximised");
+    window.toplevel.unset_maximized();
+    answers_read(&mut world);
+    assert_eq!(world.told.pings.len(), 0, "laid out by its client");
+    // A resize the person began, ended by the session: the press asks,
+    // the end does not.
+    let (x, y) = location(&world, &window).expect("placed");
+    world.point(f64::from(x + 99), f64::from(y + 79));
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window
+        .toplevel
+        .resize(&seat, serial, xdg_toplevel::ResizeEdge::BottomRight);
+    answers_read(&mut world);
+    assert_eq!(world.told.pings.len(), 1, "the press");
+    let configures = world.told.toplevel.len();
+    let now_us = world.now_us();
+    world
+        .session
+        .desktop_mut()
+        .set_in_front(false, u32::try_from(now_us / 1000).unwrap_or_default());
+    world.session.desktop_mut().send_pings(now_us);
+    answers_read(&mut world);
+    assert!(
+        world.told.toplevel.len() > configures,
+        "told it is resized no more"
+    );
+    assert_eq!(world.told.pings.len(), 1, "ended by the session");
+}
+
+/// A second of events at `hertz` a second, each made by `event` of its
+/// number and its time, and each followed by the session reading what the
+/// client sent: the pings told, and the session's own time an event -- the
+/// event handed over, its ping sent, and the client's answer read -- in
+/// nanoseconds.
+fn a_second_of(world: &mut World, hertz: i64, event: impl Fn(i64, i64) -> Event) -> (usize, u128) {
+    let pings = world.told.pings.len();
+    let start_us = world.now_us();
+    let mut spent = Duration::ZERO;
+    for number in 0..hertz {
+        reached(world, start_us + number * 1_000_000 / hertz);
+        let now_us = world.now_us();
+        let started = Instant::now();
+        world.session.input(event(number, now_us), now_us);
+        spent += started.elapsed();
+        // The ping told, and answered where the client answers.
+        world.pump();
+        let started = Instant::now();
+        world
+            .session
+            .dispatch_clients(world.now_us())
+            .expect("the clients read");
+        spent += started.elapsed();
+    }
+    let events = u128::try_from(hertz).unwrap_or(1);
+    (world.told.pings.len() - pings, spent.as_nanos() / events)
+}
+
+/// A frame of scrolling from `source` at `time_us`: a high-resolution
+/// wheel's fifteenth of a click, or a finger's pixel.
+fn scroll_frame(source: AxisSource, time_us: i64) -> Event {
+    Event::Scroll {
+        time_us,
+        axes: AxisFrame {
+            source: Some(source),
+            vertical: AxisValue {
+                value: 1.0,
+                value120: if source == AxisSource::Wheel { 8 } else { 0 },
+                stop: false,
+                inverted: false,
+            },
+            horizontal: AxisValue::default(),
+        },
+    }
+}
+
+/// The pings a client that answers each at once is told in a second of
+/// `hertz` events from the first, by the rule (the oracle): an event asks
+/// where it is a whole refresh or more after the last answer, the first
+/// at once.
+fn paced_pings(hertz: i64) -> usize {
+    let mut answered: Option<i64> = None;
+    let mut pings = 0;
+    for number in 0..hertz {
+        let now_us = number * 1_000_000 / hertz;
+        if answered.is_none_or(|at| now_us - at >= REFRESH_US) {
+            answered = Some(now_us);
+            pings += 1;
+        }
+    }
+    pings
+}
+
+/// Verifies: R16.4, R22.5. Technique: boundary. Oracle: specification.
+///
+/// Said, never judged by time: the rates and the time an event go into the
+/// roadmap's row.
+#[test]
+fn a_scroll_or_a_resize_asks_a_client_at_most_once_a_refresh_and_once_a_wait() {
+    // The ping rate's bound (the coordinator's ruling on livenessscroll's
+    // review: at most one question a client a refresh since its last
+    // answer): at the fastest rates of a high-resolution wheel and of a
+    // pointer resizing a window (1000 reports a second, a USB mouse's
+    // polling) and of a touchpad (125), a client that answers each ping at
+    // once is pinged at most once a refresh of its 60 Hz output -- as the
+    // rule counts them --, and one held once for the whole second; nothing
+    // is recorded of the one that answers.
+    for (source, hertz) in [(AxisSource::Wheel, 1000), (AxisSource::Finger, 125)] {
+        let mut world = World::new(60_000);
+        let _window = pointed_at(&mut world);
+        let (answered, answered_ns) =
+            a_second_of(&mut world, hertz, |_, now_us| scroll_frame(source, now_us));
+        assert_eq!(answered, paced_pings(hertz));
+        assert!(answered <= 60, "{answered} pings, beyond the refresh's 60");
+        assert_eq!(overdue(&mut world), [], "answered at once");
+        world.told.silent = true;
+        let (held, held_ns) =
+            a_second_of(&mut world, hertz, |_, now_us| scroll_frame(source, now_us));
+        assert_eq!(held, 1, "one ping a wait");
+        println!(
+            "{source:?} scrolled, {hertz} frames a second: answering, {answered} pings, \
+             {answered_ns} ns of the session's an event; held, {held} ping, {held_ns} ns"
+        );
+    }
+    // A resize at the pointer's 1000 motions a second, each a size anew.
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, WHITE);
+    let (x, y) = location(&world, &window).expect("placed");
+    let corner = (f64::from(x + 99), f64::from(y + 79));
+    world.point(corner.0, corner.1);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window
+        .toplevel
+        .resize(&seat, serial, xdg_toplevel::ResizeEdge::BottomRight);
+    answers_read(&mut world);
+    a_refresh_on(&mut world);
+    let configures = world.told.toplevel.len();
+    // Each motion a pixel right of the last or back: a size anew, a
+    // configure.
+    let moved = |number: i64, time_us: i64| Event::Position {
+        time_us,
+        x: corner.0 + if number % 2 == 0 { 1.0 } else { 2.0 },
+        y: corner.1,
+    };
+    let (answered, answered_ns) = a_second_of(&mut world, 1000, moved);
+    assert_eq!(
+        world.told.toplevel.len(),
+        configures + 1000,
+        "a configure a motion"
+    );
+    assert_eq!(answered, paced_pings(1000));
+    assert_eq!(overdue(&mut world), [], "answered at once");
+    world.told.silent = true;
+    let (held, held_ns) = a_second_of(&mut world, 1000, moved);
+    assert_eq!(held, 1, "one ping a wait");
+    println!(
+        "resized, 1000 motions a second: answering, {answered} pings, {answered_ns} ns of the \
+         session's an event; held, {held} ping, {held_ns} ns"
+    );
+    world.button(BTN_LEFT, false);
 }

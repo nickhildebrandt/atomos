@@ -231,7 +231,7 @@ impl Desktop {
             .map(|client| client.id());
         if let Some((serial, client)) = self.seat.key(time, code, pressed).zip(client) {
             if pressed {
-                self.want_answer(client.clone(), Awaited::Input);
+                self.want_answer(client.clone(), Awaited::Press);
                 self.pressed = Some(Press {
                     serial,
                     released: None,
