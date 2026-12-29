@@ -306,6 +306,9 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
             "__programs",
             "record" | "targets" | "stale" | "again" | "run" | "enter" | "bond",
         ] => |invocation, _, output| crate::programs::run(invocation, output),
+        ["__selection", "measure" | "backtest"] => {
+            |invocation, _, output| crate::selection::run(invocation, output)
+        }
         ["__control-groups", "scope" | "laid" | "enter"] => {
             |invocation, _, output| crate::control_groups::run(invocation, output)
         }
