@@ -182,6 +182,70 @@ fn every_atom_is_each_atom_inserted_and_no_other() {
     }
 }
 
+/// A set's atoms are those it holds, in order, and no other: at the edges
+/// of a word and between them. Technique: boundary values -- the first and
+/// last atom of a word, of the next, of a dimension, an empty set, a whole
+/// one. Oracle: every atom of the dimension asked in turn.
+#[test]
+fn a_set_s_atoms_are_those_it_holds_in_order() {
+    for size in [0, 1, 63, 64, 65, 128, 130, 256] {
+        let mut held = Atoms::none(size);
+        let last = size.saturating_sub(1);
+        for atom in [0, 1, 63, 64, 65, 127, 128, 129, last] {
+            if atom < size {
+                held.insert(atom);
+            }
+        }
+        let complement = held.complement();
+        for atoms in [&held, &complement, &Atoms::none(size), &Atoms::all(size)] {
+            let asked: Vec<usize> = (0..size).filter(|atom| atoms.contains(*atom)).collect();
+            assert_eq!(atoms.iter().collect::<Vec<_>>(), asked, "{size}");
+        }
+    }
+}
+
+/// A set holds atoms of its dimension alone: an atom at or past its size,
+/// within its last word or beyond it, is refused where it is added, so no
+/// stray bit can stand among the atoms a set yields. Technique: boundary
+/// values -- the size itself, inside the last word, and past it. Oracle:
+/// specification (an atom of a dimension of `size` is below `size`).
+#[test]
+fn an_atom_outside_its_dimension_is_refused_where_it_is_added() {
+    for (size, atom) in [(0, 0), (1, 1), (63, 63), (70, 70), (70, 127), (70, 128)] {
+        let added = std::panic::catch_unwind(|| Atoms::only(size, atom));
+        assert!(added.is_err(), "{atom} in a dimension of {size}");
+    }
+    assert_eq!(Atoms::only(70, 69).iter().collect::<Vec<_>>(), vec![69]);
+}
+
+/// Two sets are combined only within one dimension: sets of different
+/// sizes are refused by every combination, as zipping them would drop the
+/// longer's atoms. Technique: equivalence classes, one word against two.
+/// Oracle: specification (set algebra is over one universe).
+#[test]
+fn sets_of_different_dimensions_are_never_combined() {
+    let (short, long) = (Atoms::all(3), Atoms::all(70));
+    let combined: [fn(&Atoms, &Atoms); 4] = [
+        |one, two| {
+            let _ = one.and(two);
+        },
+        |one, two| {
+            let _ = one.or(two);
+        },
+        |one, two| {
+            let _ = one.without(two);
+        },
+        |one, two| {
+            let _ = one.meets(two);
+        },
+    ];
+    for combine in combined {
+        assert!(std::panic::catch_unwind(|| combine(&short, &long)).is_err());
+        assert!(std::panic::catch_unwind(|| combine(&long, &short)).is_err());
+        combine(&long, &long);
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
 /// interfaces' names -- a name, a pattern's name and a name of a longer
 /// pattern within it, a name no pattern begins, the loopback. Oracle:
