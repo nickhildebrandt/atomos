@@ -24,7 +24,8 @@ const EXCEPTIONS_HEADER: &str =
     "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n";
 
 /// The machines' header.
-const MACHINES_HEADER: &str = "# kind: data\n# columns:\tpath\ttests\t#lines\twhy\t[varies:]\n";
+const MACHINES_HEADER: &str =
+    "# kind: data\n# columns:\tpath\ttests\t#lines\t[lines:]\twhy\t[varies:]\n";
 
 /// The core's header.
 const CORE_HEADER: &str = "# kind: data\n# columns:\tpath\twhy\n";
@@ -130,8 +131,9 @@ fn lists(gaps: &str, exceptions: &str, machines: &str, core: &str) -> (Lists, Ve
 /// Verifies: REQ-CI-417, REQ-CI-779. Technique: equivalence partitioning
 /// over each list's rows -- a gap that varies, one with its row and a
 /// grant, an exception whole and of lines, one whose lines are written
-/// wrongly, one that names no scope, a file listed twice, a machine's row,
-/// a core file. Oracle: specification -- each list's header and
+/// wrongly, one that names no scope, a file listed twice, a machine's row
+/// of its whole file, one of named lines, one of named lines short and one
+/// that names them wrongly (Q-708), a core file. Oracle: specification -- each list's header and
 /// CONTRIBUTING §7's reading of it.
 #[test]
 fn the_lists_are_read_by_their_one_reader_and_a_wrong_row_is_said_by_its_line() {
@@ -139,7 +141,9 @@ fn the_lists_are_read_by_their_one_reader_and_a_wrong_row_is_said_by_its_line() 
         "crates/a/src/x.rs\t3\tvaries: a timer\ncrates/a/src/y.rs\t2\topen: M1.2, a machine\tgranted: Q-1\n",
         "crates/a/src/z.rs\twhole\twhy\ncrates/a/src/w.rs\tlines: 3-4,9\twhy\ncrates/a/src/v.rs\tlines: 4-3\twhy\n\
          crates/a/src/u.rs\twhy\n",
-        "crates/a/src/m.rs\ta/qemu::t\t7\twhy\tvaries: its timing\ncrates/a/src/m.rs\ta/qemu::t\t1\twhy\n",
+        "crates/a/src/m.rs\ta/qemu::t\t7\twhy\tvaries: its timing\ncrates/a/src/m.rs\ta/qemu::t\t1\twhy\n\
+         crates/a/src/n.rs\ta/qemu::t\t0\tlines: 5-6\twhy\ncrates/a/src/o.rs\ta/qemu::t\t3\tlines: 2\twhy\n\
+         crates/a/src/p.rs\ta/qemu::t\t0\tlines: 9-8\twhy\n",
         "crates/a/src/core.rs\tthe planner\n",
     );
     assert_eq!(
@@ -176,8 +180,19 @@ fn the_lists_are_read_by_their_one_reader_and_a_wrong_row_is_said_by_its_line() 
         Some(&Machine {
             lines: 1,
             varies: false,
+            named: None,
         })
     );
+    assert_eq!(
+        read.machines.get("crates/a/src/n.rs"),
+        Some(&Machine {
+            lines: 0,
+            varies: false,
+            named: Some(set(&[5, 6])),
+        })
+    );
+    assert_eq!(read.machines.get("crates/a/src/o.rs"), None);
+    assert_eq!(read.machines.get("crates/a/src/p.rs"), None);
     assert_eq!(read.core, ["crates/a/src/core.rs".to_owned()].into());
     assert_eq!(
         wrong,
@@ -187,6 +202,10 @@ fn the_lists_are_read_by_their_one_reader_and_a_wrong_row_is_said_by_its_line() 
             "ci/coverage-exceptions.tsv:7: the exception crates/a/src/u.rs names no scope: write \
              `whole` for its whole file, or `lines: <a>-<b>,<c>` for the lines it excepts",
             "ci/coverage-machines.tsv:4: crates/a/src/m.rs is listed twice: a file is one row",
+            "ci/coverage-machines.tsv:6: the row of crates/a/src/o.rs names its lines and allows 3 \
+             of them short: a row of named lines has each run by its machines, its figure 0",
+            "ci/coverage-machines.tsv:7: the row of crates/a/src/p.rs names its lines wrongly: \
+             write `lines: <a>-<b>,<c>`, each from one, a range rising",
         ]
     );
     // A list that is not there is one of none.

@@ -325,13 +325,21 @@ fn lists_held(lists: &Lists, wrong: &[String], root: &Path) -> Vec<Said> {
                 .filter(|path| lists.exceptions.contains_key(*path))
                 .collect(),
         ),
+        // A row of the machines' list that names its lines stands beside its
+        // file's gap, which counts the lines outside them (Q-708); one of
+        // the whole file does not.
         (
             "gaps",
             "machines' list",
             lists
                 .gaps
                 .keys()
-                .filter(|path| lists.machines.contains_key(*path))
+                .filter(|path| {
+                    lists
+                        .machines
+                        .get(*path)
+                        .is_some_and(|machine| machine.named.is_none())
+                })
                 .collect(),
         ),
         (
@@ -388,10 +396,17 @@ pub fn judged(
 
 /// The lines of a file `lists` grant it: every line of an exception of the
 /// whole file, those an exception of some names, and, where no machine
-/// ran, every line of a file of the machines' list -- all of them, or none.
+/// ran, every line of a file of the machines' list, or the lines its row
+/// names where it names some (Q-708).
 fn granted(lists: &Lists, path: &str, ran: Ran) -> Option<Excepted> {
     lists.exceptions.get(path).cloned().or_else(|| {
-        (ran == Ran::Host && lists.machines.contains_key(path)).then_some(Excepted::File)
+        let machine = lists.machines.get(path).filter(|_| ran == Ran::Host)?;
+        Some(
+            machine
+                .named
+                .clone()
+                .map_or(Excepted::File, Excepted::Lines),
+        )
     })
 }
 
@@ -491,7 +506,13 @@ fn lowered(
     let which = uncovered(measured);
     own.keys()
         .filter(|_| ran == Ran::Host)
-        .filter_map(|path| Some((path, lists.gaps.get(path)?, which.get(path)?.len())))
+        .filter_map(|path| {
+            Some((
+                path,
+                lists.gaps.get(path)?,
+                outside(which.get(path)?, lists, path).len(),
+            ))
+        })
         .filter(|(_, gap, short)| !gap.varies && (*short as u64) < gap.lines)
         .map(|(path, gap, short)| {
             Said::Note(format!(
@@ -560,6 +581,10 @@ fn machines_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: 
     for (path, machine) in &lists.machines {
         let lines = |short: &BTreeSet<usize>| ranges(short);
         let short = which.get(path);
+        if let (Some(named), Some(short)) = (&machine.named, short) {
+            said.extend(named_held(path, named, short, lists, ran));
+            continue;
+        }
         match (short, ran) {
             (None, _) => said.push(Said::Fail(format!(
                 "the machines' list names {path}, which no program the run measured holds"
@@ -606,14 +631,95 @@ fn machines_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: 
     said
 }
 
+/// A row of the machines' list that names its lines, `named`, held to its
+/// file at `path`, short by `short` as the whole tree measured it (Q-708):
+/// where the machines ran, each named line run, one not run said by its
+/// number; where only the host ran, none of them reached, which would need
+/// no machine -- and, either way, the lines outside them its gap's, or held
+/// to 100 % where it has none.
+fn named_held(
+    path: &str,
+    named: &BTreeSet<usize>,
+    short: &BTreeSet<usize>,
+    lists: &Lists,
+    ran: Ran,
+) -> Vec<Said> {
+    let mut said = Vec::new();
+    match ran {
+        Ran::Machines => {
+            let unrun: BTreeSet<usize> = named.intersection(short).copied().collect();
+            if !unrun.is_empty() {
+                said.push(Said::Fail(format!(
+                    "{path}: its machines' tests did not run lines its row names: {}: run them, \
+                     or take them off its row",
+                    ranges(&unrun)
+                )));
+            }
+        }
+        Ran::Host => {
+            let reached: BTreeSet<usize> = named.difference(short).copied().collect();
+            if !reached.is_empty() {
+                said.push(Said::Fail(format!(
+                    "the machines' list names lines of {path} the host's tests reach: {}: \
+                     narrow its row",
+                    ranges(&reached)
+                )));
+            }
+        }
+    }
+    let outside: BTreeSet<usize> = short.difference(named).copied().collect();
+    if !outside.is_empty() && !lists.gaps.contains_key(path) {
+        said.push(Said::Fail(format!(
+            "{path} has uncovered lines its row of the machines' list does not name: {}: cover \
+             them",
+            ranges(&outside)
+        )));
+    }
+    said
+}
+
+/// The lines of `short`, a file's at `path` that no test reached, that its
+/// gap counts: all of them, but those a row of the machines' list names
+/// (Q-708).
+fn outside(short: &BTreeSet<usize>, lists: &Lists, path: &str) -> BTreeSet<usize> {
+    match lists
+        .machines
+        .get(path)
+        .and_then(|machine| machine.named.as_ref())
+    {
+        Some(named) => short.difference(named).copied().collect(),
+        None => short.clone(),
+    }
+}
+
 /// Each row of the gaps held to its file, as the whole tree measured
 /// `which`: a loss fails; a row short by fewer than it allows is said, to
 /// be lowered from this measure (`ATOMOS_COVERAGE_GAPS=write`) -- a gain
 /// of the whole tree, no loss (decision 0358).
 fn gaps_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran) -> Vec<Said> {
     let mut said = Vec::new();
-    let count = |path: &str| which.get(path).map(BTreeSet::len);
+    let count = |path: &str| {
+        which
+            .get(path)
+            .map(|short| outside(short, lists, path).len())
+    };
     for (path, gap) in &lists.gaps {
+        // A row of the machines' list naming some of its lines takes them
+        // out of the gap's count, and the gap falls by as many: a gap that
+        // still allows them counts them twice (Q-708).
+        if let Some(short) = which.get(path) {
+            let left = outside(short, lists, path);
+            let named = short.len() - left.len();
+            if named > 0 && gap.lines >= short.len() as u64 {
+                said.push(Said::Fail(format!(
+                    "the gap {path} allows {} uncovered lines, {named} the machines' list names \
+                     among them: lower it to {}, the lines outside its row",
+                    gap.lines,
+                    left.len()
+                )));
+                continue;
+            }
+        }
         match count(path) {
             None => said.push(Said::Fail(format!(
                 "the gap {path} is no file the run measured: take it out"
@@ -623,7 +729,9 @@ fn gaps_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran)
                  of the whole tree, which gets an owner and is mended within a day (decision \
                  0358)",
                 gap.lines,
-                which.get(path).map_or_default(ranges)
+                which
+                    .get(path)
+                    .map_or_default(|short| ranges(&outside(short, lists, path)))
             ))),
             Some(short) if (short as u64) < gap.lines => said.push(Said::Note(format!(
                 "{path} has {short} uncovered lines, the list allows {}: lower it{}",
@@ -879,7 +987,10 @@ fn judged_here(
     if write {
         let counts: BTreeMap<String, u64> = uncovered(&measured)
             .into_iter()
-            .map(|(path, lines)| (path, lines.len() as u64))
+            .map(|(path, lines)| {
+                let left = outside(&lines, &lists, &path).len() as u64;
+                (path, left)
+            })
             .collect();
         let gaps = root.join(atomos_conformance::coverage::GAPS);
         let text = written_gaps(&counts, &lists);

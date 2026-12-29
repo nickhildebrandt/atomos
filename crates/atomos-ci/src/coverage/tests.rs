@@ -180,6 +180,7 @@ fn a_landing_judges_the_change_s_own_lines_covered_or_granted_and_nothing_else()
         Machine {
             lines: 2,
             varies: false,
+            named: None,
         },
     );
     let said = judged_in(&run, &machines, Ran::Host, &own(&[(X, &[2, 3])]), &files);
@@ -390,6 +391,173 @@ fn the_whole_tree_holds_every_grant_to_its_file() {
     );
 }
 
+/// A gap of `lines`, neither varying nor kept.
+fn gap_of(lines: u64) -> Gap {
+    Gap {
+        lines,
+        varies: false,
+        kept: Vec::new(),
+    }
+}
+
+/// A row of the machines' list that names `lines`, its figure 0 (Q-708).
+fn machine_s_named_row(lines: &[usize]) -> Machine {
+    Machine {
+        lines: 0,
+        varies: false,
+        named: Some(set(lines)),
+    }
+}
+
+/// x.rs measured on the host -- line 1 covered, 2, 3 and 4 not -- and lists
+/// with a row of the machines' list naming 3 and 4 beside a gap of 1.
+fn named_beside_a_gap() -> (Measured, Lists) {
+    let host = measurement(&[(X, &[(1, true), (2, false), (3, false), (4, false)])]);
+    let mut lists = Lists::default();
+    lists
+        .machines
+        .insert(X.to_owned(), machine_s_named_row(&[3, 4]));
+    lists.gaps.insert(X.to_owned(), gap_of(1));
+    (host, lists)
+}
+
+/// Verifies: REQ-CI-779. Technique: decision table over a row of the
+/// machines' list that names its lines beside its file's gap in the whole
+/// tree (Q-708) -- the two together where only the host ran, the gap short
+/// by more than the lines outside the row, a gap that still allows the
+/// named lines, the row with no gap, a whole row beside a gap and a named
+/// one beside an exception. Oracle: specification -- CONTRIBUTING §7's
+/// machines' list as Q-708 narrows it (the coordinator, 2026-12-29).
+#[test]
+fn a_machine_s_row_of_named_lines_stands_beside_its_gap_which_counts_the_rest() {
+    let (host, mut lists) = named_beside_a_gap();
+    let files = [X, Y];
+    // Together, the gap the line outside the row: nothing said of x.rs.
+    let said = judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files);
+    assert!(
+        !failures(&said).iter().any(|said| said.contains(X)),
+        "{said:?}"
+    );
+    // The gap short by more than it allows: its own lines named alone.
+    lists.gaps.insert(X.to_owned(), gap_of(0));
+    assert!(
+        failures(&judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files)).contains(
+            &"crates/a/src/x.rs has 1 uncovered lines, 0 allowed (lines 2): cover them -- a \
+              loss of the whole tree, which gets an owner and is mended within a day (decision \
+              0358)"
+        )
+    );
+    // A gap that still allows the named lines counts them twice.
+    lists.gaps.insert(X.to_owned(), gap_of(3));
+    assert_eq!(
+        failures(&judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files)),
+        [
+            "the gap crates/a/src/x.rs allows 3 uncovered lines, 2 the machines' list names \
+             among them: lower it to 1, the lines outside its row"
+        ]
+    );
+    // With no gap, every line outside the row is held as before.
+    lists.gaps.clear();
+    assert!(
+        failures(&judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files)).contains(
+            &"crates/a/src/x.rs has uncovered lines its row of the machines' list does not \
+              name: 2: cover them"
+        )
+    );
+    // A whole row stays a list of its own; a named one beside an exception.
+    lists
+        .exceptions
+        .insert(X.to_owned(), Excepted::Lines(set(&[2])));
+    lists.gaps.insert(Y.to_owned(), gap_of(1));
+    lists.machines.insert(
+        Y.to_owned(),
+        Machine {
+            lines: 1,
+            varies: false,
+            named: None,
+        },
+    );
+    let failed = judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files);
+    for expected in [
+        "crates/a/src/x.rs is on the exceptions and on the machines' list: a file is on one list",
+        "crates/a/src/y.rs is on the gaps and on the machines' list: a file is on one list",
+    ] {
+        assert!(
+            failures(&failed).contains(&expected),
+            "{expected} not in {failed:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-779. Technique: decision table over a row of the
+/// machines' list that names its lines (Q-708) -- a landing's line it names
+/// and one it does not, a named line the host's tests reach, and where the
+/// machines ran, a named line they ran and one they did not. Oracle:
+/// specification -- CONTRIBUTING §7's machines' list as Q-708 narrows it
+/// (the coordinator, 2026-12-29).
+#[test]
+fn a_machine_s_named_lines_are_granted_below_the_release_tier_and_run_in_it() {
+    let (host, mut lists) = named_beside_a_gap();
+    let files = [X, Y];
+    // A landing's line the row names is granted; the gap grants none.
+    assert_eq!(
+        failures(&judged_in(
+            &host,
+            &lists,
+            Ran::Host,
+            &own(&[(X, &[2, 3])]),
+            &files
+        )),
+        [
+            "crates/a/src/x.rs has lines the change adds or alters that no test reaches: 2: cover \
+             them -- a row of the gaps is no grant, and an exception is the owner's (decision \
+             0358)"
+        ]
+    );
+    // A named line the host's tests reach needs no machine.
+    lists
+        .machines
+        .insert(X.to_owned(), machine_s_named_row(&[1, 3, 4]));
+    assert_eq!(
+        failures(&judged_in(&host, &lists, Ran::Host, &Scope::Whole, &files)),
+        [
+            "the machines' list names lines of crates/a/src/x.rs the host's tests reach: 1: \
+             narrow its row"
+        ]
+    );
+    // Where the machines ran, each named line is run; one not run fails by
+    // its number.
+    lists
+        .machines
+        .insert(X.to_owned(), machine_s_named_row(&[3, 4]));
+    let ran = measurement(&[(X, &[(1, true), (2, false), (3, true), (4, true)])]);
+    assert!(
+        !failures(&judged_in(
+            &ran,
+            &lists,
+            Ran::Machines,
+            &Scope::Whole,
+            &files
+        ))
+        .iter()
+        .any(|said| said.contains(X))
+    );
+    let unrun = measurement(&[(X, &[(1, true), (2, false), (3, true), (4, false)])]);
+    assert!(
+        failures(&judged_in(
+            &unrun,
+            &lists,
+            Ran::Machines,
+            &Scope::Whole,
+            &files
+        ))
+        .contains(
+            &"crates/a/src/x.rs: its machines' tests did not run lines its row names: 4: run \
+              them, or take them off its row"
+        )
+    );
+}
+
 /// Verifies: REQ-CI-779. Technique: decision table over the machines'
 /// rows in the whole tree -- a file covered whole without a machine, and
 /// with the machines short by more, by fewer and by as many, and a row of
@@ -400,7 +568,11 @@ fn the_whole_tree_holds_every_machine_s_row_to_its_file() {
     let files = [X, Y];
     // The machines' list: covered whole without a machine; with them,
     // short by more, by fewer, by as many.
-    let machine = |lines: u64, varies: bool| Machine { lines, varies };
+    let machine = |lines: u64, varies: bool| Machine {
+        lines,
+        varies,
+        named: None,
+    };
     let mut lists = Lists::default();
     lists.machines.insert(Y.to_owned(), machine(0, false));
     lists.machines.insert(X.to_owned(), machine(1, false));
@@ -515,6 +687,7 @@ fn what_the_lists_say_of_themselves_is_judged_in_either_scope() {
         Machine {
             lines: 1,
             varies: false,
+            named: None,
         },
     );
     for scope in [Scope::Whole, own(&[])] {
