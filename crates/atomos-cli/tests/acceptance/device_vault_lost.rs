@@ -169,7 +169,7 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
         "the lost device vault was not said at the error level ({refusal}):\n{}",
         tail(&said)
     );
-    if let Err(why) = held_without_its_device_vault(&said, port, &root) {
+    if let Err(why) = held_without_its_device_vault(&said, &machine, port, &root) {
         panic!("the start whose device vault is lost was not held: {why}");
     }
     machine
@@ -225,7 +225,7 @@ fn not_known_once_its_record_is_garbled(
     if let Err(why) = not_known_where_its_record_is_garbled(&console, file) {
         panic!("the start whose pool's record is garbled: {why}");
     }
-    if let Err(why) = held_without_its_device_vault(&said, port, root) {
+    if let Err(why) = held_without_its_device_vault(&said, &machine, port, root) {
         panic!("the start whose device vault is not known was not held: {why}");
     }
     drop(machine);
@@ -419,15 +419,20 @@ fn host_key_fingerprint(port: u16, root: &Path) -> String {
         .to_owned()
 }
 
-/// That the start of the pooled machine reached through `port`, which said
-/// `said`, holds the SSH server -- never started, skipped by its condition
-/// on the device vault open, never failed, and nothing answering at its
-/// port but the hypervisor's forward, which ends the connection -- while
-/// the keyring started, and that no unit failed but the instances of the
-/// claims [`DEVICE_VAULT_REFUSED`] declares; `Ok`, or what is not so. The
-/// predicate the breaker -- the old making restored in the keyring -- must
-/// not pass.
-fn held_without_its_device_vault(said: &Said, port: u16, root: &Path) -> Result<(), String> {
+/// That the start of the pooled machine `machine` reached through `port`,
+/// which said `said`, holds the SSH server -- never started, skipped by its
+/// condition on the device vault open, never failed, and nothing answering
+/// at its port but the hypervisor's forward, which ends the connection --
+/// while the keyring started, and that no unit failed but the instances of
+/// the claims [`DEVICE_VAULT_REFUSED`] declares, and no stop of `machine`
+/// up to now; `Ok`, or what is not so. The predicate the breaker -- the old
+/// making restored in the keyring -- must not pass.
+fn held_without_its_device_vault(
+    said: &Said,
+    machine: &atomos_testkit::qemu::Machine,
+    port: u16,
+    root: &Path,
+) -> Result<(), String> {
     let mut wrong = Vec::new();
     if said.contains("Started ssh.service") {
         wrong.push("the SSH server started".to_owned());
@@ -474,7 +479,7 @@ fn held_without_its_device_vault(said: &Said, port: u16, root: &Path) -> Result<
         ));
     }
     if wrong.is_empty() {
-        nothing_failed_to_start_but(said, &DEVICE_VAULT_REFUSED);
+        nothing_failed_to_start_but(said, machine, &DEVICE_VAULT_REFUSED);
         Ok(())
     } else {
         Err(format!("{}:\n{}", wrong.join("; "), tail(said)))
