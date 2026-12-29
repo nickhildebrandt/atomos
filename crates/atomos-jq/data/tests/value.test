@@ -1,0 +1,580 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The test cases of jaq-json 2.0.3's tests/, ported to jq's test format;
+# by Michael Faerber, under the MIT licence, whose notice is in this
+# crate's ATTRIBUTION.md.
+
+# tests/defs.rs: entries
+to_entries
+{"a":1,"b":2}
+[{"key":"a","value":1},{"key":"b","value":2}]
+
+# tests/defs.rs: entries
+from_entries
+[{"key":"a","value":1},{"key":"b","value":2}]
+{"a":1,"b":2}
+
+# tests/defs.rs: entries
+with_entries(.key += "k")
+{"a":1,"b":2}
+{"ak":1,"bk":2}
+
+# tests/defs.rs: entries
+to_entries
+[null,0]
+[{"key":0,"value":null},{"key":1,"value":0}]
+
+# tests/defs.rs: entries
+from_entries
+[]
+{}
+
+# tests/defs.rs: inside
+map(in({"foo": 42}))
+["foo","bar"]
+[true,false]
+
+# tests/defs.rs: inside
+map(in([0,1]))
+[2,0]
+[false,true]
+
+# tests/defs.rs: inside
+inside("foobar")
+"bar"
+true
+
+# tests/defs.rs: inside
+inside(["foobar", "foobaz", "blarp"])
+["baz","bar"]
+true
+
+# tests/defs.rs: inside
+inside(["foobar", "foobaz", "blarp"])
+["bazzzz","bar"]
+false
+
+# tests/defs.rs: inside
+inside({"foo": 12, "bar":[1,2,{"barp":12, "blip":13}]})
+{"foo":12,"bar":[{"barp":12}]}
+true
+
+# tests/defs.rs: inside
+inside({"foo": 12, "bar":[1,2,{"barp":12, "blip":13}]})
+{"foo":12,"bar":[{"barp":15}]}
+false
+
+# tests/defs.rs: keys
+{"foo":null,"abc":null,"fax":null,"az":null} | keys
+null
+["abc","az","fax","foo"]
+
+# tests/defs.rs: paths_num
+1 | [paths]
+null
+[]
+
+# tests/defs.rs: paths_null
+null | [paths]
+null
+[]
+
+# tests/defs.rs: paths_arr
+[1, 2] | [paths]
+null
+[[0],[1]]
+
+# tests/defs.rs: paths_arr_obj
+{a: [1, [2]], b: {c: 3}} | [paths]
+null
+[["a"],["a",0],["a",1],["a",1,0],["b"],["b","c"]]
+
+# tests/defs.rs: paths_filter
+[{a: 1, b: [2, 3]} | paths(. < [])]
+null
+[["a"],["b",0],["b",1]]
+
+# tests/defs.rs: recurse_paths
+def paths: { x: ., p: [] } | recurse((.x | keys_unsorted?)[] as $k | .x |= .[$k] | .p += [$k]) | .p | if . == [] then empty else . end;{a: [1, [2]], b: {c: 3}} | [paths]
+null
+[["a"],["a",0],["a",1],["a",1,0],["b"],["b","c"]]
+
+# tests/defs.rs: transpose
+transpose
+[[1,3],[2]]
+[[1,2],[3,null]]
+
+# tests/defs.rs: transpose
+transpose
+[[1,3],[2,4]]
+[[1,2],[3,4]]
+
+# tests/defs.rs: walk
+walk(if . < [] then . else sort end)
+[[4,1,7],[8,5,2],[3,6,9]]
+[[1,4,7],[2,5,8],[3,6,9]]
+
+# tests/defs.rs: walk
+walk(if . < {} then . + 1 else . + {"l": length} end)
+{"a":{"b":1,"c":2}}
+{"a":{"b":2,"c":3,"l":2},"l":1}
+
+# tests/defs.rs: while_until
+[while(. < 100; . * 2)]
+1
+[1,2,4,8,16,32,64]
+
+# tests/defs.rs: while_until
+[while(length < 4; . + "a")]
+"a"
+["a","aa","aaa"]
+
+# tests/defs.rs: while_until
+[while(length > 0; .[1:])]
+[1,2,3]
+[[1,2,3],[2,3],[3]]
+
+# tests/defs.rs: while_until
+until(. > 100; . * 2)
+50
+200
+
+# tests/defs.rs: while_until
+until(length == 1; .[1:]) | .[0]
+[1,2,3]
+3
+
+# tests/defs.rs: while_until
+[.,1] | until(.[0] < 1; [.[0] - 1, .[1] * .[0]]) | .[1]
+5
+120
+
+# tests/defs.rs: format_json
+[0, 0 == 0, {}.a, "hello", {}, [] | @json]
+null
+["0","true","null","\"hello\"","{}","[]"]
+
+# tests/funs.rs: bsearch_absent1
+[1, 3] | bsearch(0)
+null
+-1
+
+# tests/funs.rs: bsearch_absent2
+[1, 3] | bsearch(2)
+null
+-2
+
+# tests/funs.rs: bsearch_absent3
+[1, 3] | bsearch(4)
+null
+-3
+
+# tests/funs.rs: bsearch_present
+[1, 3] | [bsearch(1, 3)]
+null
+[0,1]
+
+# tests/funs.rs: fromjson_uint
+" 1" | fromjson
+null
+1
+
+# tests/funs.rs: fromjson_nint
+"-1" | fromjson
+null
+-1
+
+# tests/funs.rs: has
+has(0)
+[0,null]
+true
+
+# tests/funs.rs: has
+has(1)
+[0,null]
+true
+
+# tests/funs.rs: has
+has(2)
+[0,null]
+false
+
+# tests/funs.rs: has
+has("a")
+{"a":1,"b":null}
+true
+
+# tests/funs.rs: has
+has("b")
+{"a":1,"b":null}
+true
+
+# tests/funs.rs: has
+has("c")
+{"a":1,"b":null}
+false
+
+# tests/funs.rs: indices_str
+"a,b, cd, efg" | indices(", ")
+null
+[3,7]
+
+# tests/funs.rs: indices_arr_num
+[0, 1, 2, 1, 3, 1, 4] | indices(1)
+null
+[1,3,5]
+
+# tests/funs.rs: indices_arr_arr
+[0, 1, 2, 3, 1, 4, 2, 5, 1, 2, 6, 7] | indices([1, 2])
+null
+[1,8]
+
+# tests/funs.rs: indices_arr_str
+["a", "b", "c"] | indices("b")
+null
+[1]
+
+# tests/funs.rs: indices_arr_empty
+[0, 1] | indices([])
+null
+[]
+
+# tests/funs.rs: indices_arr_larger
+[1, 2] | indices([1, 2, 3])
+null
+[]
+
+# tests/funs.rs: indices_arr_overlap
+[0, 0, 0] | indices([0, 0])
+null
+[0,1]
+
+# tests/funs.rs: indices_str_overlap
+"aaa" | indices("aa")
+null
+[0,1]
+
+# tests/funs.rs: indices_str_gb1
+indices("!")
+"\ud83c\uddec\ud83c\udde7!"
+[2]
+
+# tests/funs.rs: indices_str_gb2
+.[1] as $flag | .[0] | indices($flag)
+["\ud83c\uddec\ud83c\udde7\ud83c\uddec\ud83c\udde7","\ud83c\uddec\ud83c\udde7"]
+[0,2]
+
+# tests/funs.rs: length_str_foo
+"\u0192oo" | length
+null
+3
+
+# tests/funs.rs: length_str_namaste
+"\u0928\u092e\u0938\u094d\u0924\u0947" | length
+null
+6
+
+# tests/funs.rs: length_obj
+{"a": 5, "b": 3} | length
+null
+2
+
+# tests/funs.rs: length_int_pos
+ 2 | length
+null
+2
+
+# tests/funs.rs: length_int_neg
+-2 | length
+null
+2
+
+# tests/funs.rs: length_float_pos
+ 2.5 | length
+null
+2.5
+
+# tests/funs.rs: length_float_neg
+-2.5 | length
+null
+2.5
+
+# tests/funs.rs: tojson_fl0
+1.0 | tojson
+null
+"1.0"
+
+# tests/funs.rs: tojson_fl1
+1.1 | tojson
+null
+"1.1"
+
+# tests/funs.rs: tonumber
+tonumber
+1.0
+1.0
+
+# tests/funs.rs: tonumber
+tonumber
+"1.0"
+1.0
+
+# tests/funs.rs: tonumber
+tonumber
+"42"
+42
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"null"
+-7
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"true"
+-7
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"str"
+-7
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"\"str\""
+-7
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"[3, 4]"
+-7
+
+# tests/funs.rs: tonumber
+try tonumber catch -7
+"{\"a\": 1}"
+-7
+
+# tests/funs.rs: toboolean
+toboolean
+false
+false
+
+# tests/funs.rs: toboolean
+toboolean
+"true"
+true
+
+# tests/funs.rs: toboolean
+toboolean
+"false"
+false
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"null"
+-7
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"3"
+-7
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"str"
+-7
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"\"str\""
+-7
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"[3, 4]"
+-7
+
+# tests/funs.rs: toboolean
+try toboolean catch -7
+"{\"a\": 1}"
+-7
+
+# tests/funs.rs: math_rem
+-2 % -2
+null
+0
+
+# tests/funs.rs: math_rem
+-2 % -1
+null
+0
+
+# tests/funs.rs: math_rem
+try (-2 % 0) catch .
+null
+"cannot calculate -2 % 0"
+
+# tests/funs.rs: math_rem
+-2 % 2.1
+null
+-2.0
+
+# tests/funs.rs: math_rem
+-2 % 3
+null
+-2
+
+# tests/funs.rs: math_rem
+-2 % 2000000001
+null
+-2
+
+# tests/funs.rs: math_rem
+-1 % -2
+null
+-1
+
+# tests/funs.rs: math_rem
+-1 % -1
+null
+0
+
+# tests/funs.rs: math_rem
+try (-1 % 0) catch .
+null
+"cannot calculate -1 % 0"
+
+# tests/funs.rs: math_rem
+-1 % 2.1
+null
+-1.0
+
+# tests/funs.rs: math_rem
+-1 % 3
+null
+-1
+
+# tests/funs.rs: math_rem
+-1 % 2000000001
+null
+-1
+
+# tests/funs.rs: math_rem
+0 % -2
+null
+0
+
+# tests/funs.rs: math_rem
+0 % -1
+null
+0
+
+# tests/funs.rs: math_rem
+try (0 % 0) catch .
+null
+"cannot calculate 0 % 0"
+
+# tests/funs.rs: math_rem
+0 % 2.1
+null
+0.0
+
+# tests/funs.rs: math_rem
+0 % 3
+null
+0
+
+# tests/funs.rs: math_rem
+0 % 2000000001
+null
+0
+
+# tests/funs.rs: math_rem
+2.1 % -2 | . * 1000 | round
+null
+100
+
+# tests/funs.rs: math_rem
+2.1 % -1 | . * 1000 | round
+null
+100
+
+# tests/funs.rs: math_rem
+2.1 % 0 | isnan
+null
+true
+
+# tests/funs.rs: math_rem
+2.1 % 2.1
+null
+0.0
+
+# tests/funs.rs: math_rem
+2.1 % 3
+null
+2.1
+
+# tests/funs.rs: math_rem
+2.1 % 2000000001
+null
+2.1
+
+# tests/funs.rs: math_rem
+3 % -2
+null
+1
+
+# tests/funs.rs: math_rem
+3 % -1
+null
+0
+
+# tests/funs.rs: math_rem
+try (3 % 0) catch .
+null
+"cannot calculate 3 % 0"
+
+# tests/funs.rs: math_rem
+3 % 2.1 | . * 1000 | round
+null
+900
+
+# tests/funs.rs: math_rem
+3 % 3
+null
+0
+
+# tests/funs.rs: math_rem
+3 % 2000000001
+null
+3
+
+# tests/funs.rs: math_rem
+2000000001 % -2
+null
+1
+
+# tests/funs.rs: math_rem
+2000000001 % -1
+null
+0
+
+# tests/funs.rs: math_rem
+try (2000000001 % 0) catch .
+null
+"cannot calculate 2000000001 % 0"
+
+# tests/funs.rs: math_rem
+2000000001 % 2.1 | . * 1000 | round
+null
+1800
+
+# tests/funs.rs: math_rem
+2000000001 % 3
+null
+0
+
+# tests/funs.rs: math_rem
+2000000001 % 2000000001
+null
+0
