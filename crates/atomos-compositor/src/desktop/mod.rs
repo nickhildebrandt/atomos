@@ -100,7 +100,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_IMAGE_NOT_DRAWN,
 };
 use atomos_journal::{Priority, Said};
-use atomos_wayland::access::{self, ClientAccess, Privilege};
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier;
 use atomos_wayland::clients::connections::Holder;
@@ -125,7 +125,6 @@ use atomos_wayland::shm;
 use atomos_wayland::single_pixel_buffer::SinglePixel;
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter;
-use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
@@ -151,12 +150,15 @@ use atomos_wayland_server::{ClientId, GlobalId, ObjectId};
 
 use crate::attribution::Attribution;
 use crate::cursor;
+use crate::input::composition::TextComposer;
+use crate::input::keyboard::TypedBack;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
 use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
+pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_OVER};
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
 pub use outputs::RETIRED_FOR;
@@ -539,6 +541,14 @@ pub struct Desktop {
     input_method_keys: Vec<u32>,
     /// The modifiers the keyboard holds, as XKB read them last.
     modifiers: Modifiers,
+    /// The seat's one composer: dead keys, compose sequences and Unicode
+    /// entry, for every client's keys.
+    text_composer: TextComposer,
+    /// The keys the input method types back, resolved with the modifiers
+    /// it says.
+    typed_back: TypedBack,
+    /// The watchdog over the input method's answers.
+    input_method_watch: input_method::Watch,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -555,6 +565,10 @@ pub struct Desktop {
     /// Whom the frames are for, counted while the attribution is switched
     /// on ([`Desktop::set_attributing`]).
     attribution: Option<Attribution<ObjectId>>,
+    /// When the session took the input event it hands on now, in
+    /// microseconds of its screen's clock: when a key is handed to the
+    /// input method, from which its answer is waited for.
+    pub(crate) input_us: i64,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -678,7 +692,9 @@ pub enum Drawn<'a> {
 
 impl Desktop {
     /// The globals made on `display`, `outputs` shown to clients, the
-    /// primary first, and a seat whose keyboard has `keymap`. The pointer
+    /// primary first, and a seat whose keyboard has `keymap`, its keys
+    /// composed by `composer` and those an input method types back
+    /// resolved by `typed_back`, both of the same keymap. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
     /// theme's cursor as [`cursor::load`] read it: the caller reads it,
     /// once for as many desktops as it makes; where it could not be had,
@@ -688,6 +704,7 @@ impl Desktop {
         display: &DisplayHandle,
         outputs: Vec<Output>,
         keymap: KeymapFile,
+        (text_composer, typed_back): (TextComposer, TypedBack),
         cursor: Result<cursor::Theme, cursor::Error>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
@@ -717,21 +734,7 @@ impl Desktop {
             .ok();
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
-        // The input method's globals are seen by the client served in the
-        // input method's role alone (`access::ROLES`, desktop-quality SE-16,
-        // SE-17).
-        let input_method = InputMethodState::new::<Self>(
-            display,
-            seat.keymap(),
-            seat.repeat(),
-            Arc::clone(&serials),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
-            display,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
+        let input_method = Self::typing_globals(display, &seat, &serials);
         let desktop = Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat,
@@ -740,6 +743,9 @@ impl Desktop {
             serving: None,
             input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
+            text_composer,
+            typed_back,
+            input_method_watch: input_method::Watch::default(),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             sessions: SessionManagementState::default(),
             lock: lock::Lock::default(),
@@ -782,6 +788,7 @@ impl Desktop {
             destroyed: Vec::new(),
             retained: Retained::new(),
             attribution: None,
+            input_us: 0,
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -2968,7 +2975,15 @@ mod tests {
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
         // No cursor theme read: what is served does not depend on one.
         let cursor = Err(crate::cursor::Error::Missing);
-        let mut desktop = Desktop::new(&display.handle(), vec![output], keymap, cursor);
+        let mut desktop = Desktop::new(
+            &display.handle(),
+            vec![output],
+            keymap,
+            crate::input::keyboard::Keyboard::new(&crate::input::layout::Layout::default())
+                .expect("us")
+                .typing(),
+            cursor,
+        );
         let said = desktop.serve_dmabuf(
             &display.handle(),
             Err(atomos_graphics::Error::EglExtension {

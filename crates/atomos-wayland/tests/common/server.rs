@@ -25,8 +25,8 @@ use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatData, SeatHandler,
-    SeatState,
+    CursorImage, KeymapFile, KeysData, Modifiers, PointerGesturesState, Repeat, ResolvedKey,
+    SeatData, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::selection::SelectionHandler;
@@ -43,6 +43,8 @@ use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardMa
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
+use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
+use atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
@@ -58,18 +60,35 @@ pub(crate) const REPEAT: Repeat = Repeat {
     delay: 500,
 };
 
-/// The tests' seat, `seat0`.
+/// A key that means nothing: no keysym, no modifier, no text, the
+/// client's -- what a test that is not about its meaning sends it as.
+pub(crate) const fn unresolved_key() -> ResolvedKey {
+    ResolvedKey {
+        keysym: 0,
+        latin_keysym: 0,
+        modifiers: Modifier::empty(),
+        consumed: Modifier::empty(),
+        handling: Handling::Client,
+        text: String::new(),
+        composing: None,
+    }
+}
+
+/// The tests' seat, `seat0`, its keys resolved for the clients that ask
+/// (`atomos_keys_v1`).
 pub(crate) fn seat<D>(handle: &DisplayHandle, serials: Arc<SerialCounter>) -> SeatState
 where
-    D: GlobalDispatch<WlSeat, SeatData> + 'static,
+    D: GlobalDispatch<WlSeat, SeatData> + GlobalDispatch<AtomosKeysV1, KeysData> + 'static,
 {
-    SeatState::new::<D>(
+    let seat = SeatState::new::<D>(
         handle,
         super::wire("seat0"),
         KeymapFile::new(KEYMAP).expect("the keymap's file"),
         REPEAT,
         serials,
-    )
+    );
+    let _keys = seat.serve_keys::<D>(handle);
+    seat
 }
 
 /// `DRM_FORMAT_ARGB8888`, `DRM_FORMAT_XRGB8888` and `DRM_FORMAT_NV12`.
@@ -744,6 +763,8 @@ impl SessionManagementHandler for Server {
 // told of them.
 impl InputMethodHandler for Server {
     fn input_method_committed(&mut self, _sent: Sent) {}
+
+    fn input_method_answered_late(&mut self) {}
 
     fn input_method_arrived(&mut self) {}
 

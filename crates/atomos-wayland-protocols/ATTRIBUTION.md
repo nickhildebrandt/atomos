@@ -12,7 +12,8 @@ wayland-scanner 0.31.11 (see that crate's ATTRIBUTION.md); each generated
 file carries the protocols' documentation as their XML writes it. The XML
 is upstream's, byte for byte as each release pinned in
 `protocols/pins.yaml` publishes it, and keeps its own notices -- but for
-atomos's own `atomos-desktop-shell-v1.xml` and `atomos-clipboard-history-v1.xml`.
+atomos's own `atomos-desktop-shell-v1.xml`,
+`atomos-clipboard-history-v1.xml` and `atomos-keys-v1.xml`.
 
 ## wayland-scanner
 
