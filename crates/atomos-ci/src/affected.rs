@@ -150,7 +150,7 @@ mod tests {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(root.join(super::HELPER), helper).expect("written");
         std::fs::write(root.join("a.md"), "a").expect("written");
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(root, &["add", "."]);
         git(root, &["commit", "-q", "--no-verify", "-m", "first"]);
         std::fs::write(root.join("a.md"), "changed").expect("written");

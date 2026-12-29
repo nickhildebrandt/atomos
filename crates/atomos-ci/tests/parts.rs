@@ -42,14 +42,13 @@ fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
-    for arguments in [&["init", "--quiet"][..], &["add", "ci/legacy.sh"][..]] {
-        let said = Run::new("git")
-            .args(arguments)
-            .current_dir(&root)
-            .output()
-            .expect("git ran");
-        assert!(said.status.success(), "git {arguments:?}: {said:?}");
-    }
+    atomos_testkit::repository::made(&root, &[]);
+    let said = Run::new("git")
+        .args(["add", "ci/legacy.sh"])
+        .current_dir(&root)
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git add: {said:?}");
     let tree = Run::new("git")
         .args(["write-tree"])
         .current_dir(&root)

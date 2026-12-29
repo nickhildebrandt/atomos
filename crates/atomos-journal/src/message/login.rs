@@ -287,6 +287,26 @@ messages! {
         finding: None,
     };
 
+    /// An authentication given up: PAM's next step did not come within the
+    /// daemon's bound, or the transaction's thread was gone (REQ-LOGIN-44);
+    /// the caller was answered `Unavailable`.
+    LOGIN_STEP_MISSING = Message {
+        id: 0x0277_780a_7868_6501_289d_2e78_7883_1140,
+        name: "login-step-missing",
+        subject: "An authentication given up: PAM's next step did not come",
+        explanation: "The login daemon waits a bounded time for each step of a \
+                      PAM transaction -- a prompt, a message or the verdict -- \
+                      and fails closed where none comes, so that a module that \
+                      hangs never holds a person or the daemon. The entry names \
+                      the account and the caller, and the bound, or says that \
+                      the transaction's thread was gone.",
+        remedy: "Read the entries of the PAM modules of the stack just before \
+                 this one: a module that waits on a network, a device or a \
+                 service that is not there takes this long. Mend that module's \
+                 cause; the authentication is not retried by itself.",
+        finding: None,
+    };
+
     /// A person's session could not be started.
     LOGIN_SESSION_NOT_STARTED = Message {
         id: 0xd578_3681_de76_4806_bb13_0132_e8e6_61ba,

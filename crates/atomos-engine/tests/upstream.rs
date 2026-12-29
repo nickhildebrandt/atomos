@@ -1088,3 +1088,107 @@ fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
     }
     .into()
 }
+
+// --- what a lock list's state was resolved for ---------------------------
+
+/// A module whose outside is `asking`, as a lock list's state is resolved
+/// for it.
+struct Outside(Result<Archive, String>);
+
+impl Module for Outside {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("archive")
+    }
+    fn upstream(&self) -> Option<Upstream> {
+        Some(Upstream {
+            source: "the test archive".to_owned(),
+            asking: self.0.clone(),
+        })
+    }
+}
+
+/// An archive of the keys `keyring` with the release files `releases`, each
+/// its path below the archives' root and its counted indexes.
+fn archive_asked(keyring: &[u8], releases: &[(&str, &[&str])]) -> Archive {
+    Archive {
+        keyring: keyring.to_vec(),
+        releases: releases
+            .iter()
+            .map(|(path, indexes)| Release {
+                path: (*path).to_owned(),
+                indexes: indexes.iter().map(|index| (*index).to_owned()).collect(),
+            })
+            .collect(),
+    }
+}
+
+fn registry_asking(asking: Result<Archive, String>) -> Registry {
+    Registry::new(vec![Box::new(Outside(asking))], |_| {
+        atomos_modulekit::registry::Derived::new([1; 32], true)
+    })
+    .expect("registers")
+}
+
+/// Requirement: what a lock list's archive state is resolved for is one
+/// digest of the modules' outsides, the same for the same modules, and
+/// another wherever `upstream::recall` would hold a lock list to something
+/// else: a release file asked for or no longer asked for, an index that
+/// counts, the keys, or a module that cannot say what to ask (the prober's
+/// own lock list is resolved anew by it, `atomos_cli`'s testing).
+/// Technique: equivalence partitioning -- each part of an outside changed
+/// alone. Oracle: the parts `recall` reads.
+#[test]
+fn the_archive_a_lock_list_is_resolved_for_is_one_digest_of_every_part_recall_reads() {
+    const SECURITY: &str = "debian/dists/trixie-security/InRelease";
+    const TRIXIE: &str = "debian/dists/trixie/InRelease";
+    const PACKAGES: &[&str] = &["main/binary-amd64/Packages"];
+    let as_built = || registry_asking(Ok(archive_asked(b"keys", &[(TRIXIE, PACKAGES)])));
+    let digest = upstream::asked_of(&as_built());
+    assert_eq!(upstream::asked_of(&as_built()), digest, "the same modules");
+    let others = [
+        (
+            "a suite asked besides",
+            Ok(archive_asked(
+                b"keys",
+                &[(TRIXIE, PACKAGES), (SECURITY, PACKAGES)],
+            )),
+        ),
+        (
+            "another suite asked",
+            Ok(archive_asked(b"keys", &[(SECURITY, PACKAGES)])),
+        ),
+        ("no suite asked", Ok(archive_asked(b"keys", &[]))),
+        (
+            "another index counted",
+            Ok(archive_asked(
+                b"keys",
+                &[(TRIXIE, &["main/binary-arm64/Packages"])],
+            )),
+        ),
+        (
+            "an index besides",
+            Ok(archive_asked(
+                b"keys",
+                &[(TRIXIE, &[PACKAGES[0], "contrib"])],
+            )),
+        ),
+        (
+            "other keys",
+            Ok(archive_asked(b"other keys", &[(TRIXIE, PACKAGES)])),
+        ),
+        ("nothing to ask", Err("no suite configured".to_owned())),
+    ];
+    let mut seen = vec![digest];
+    for (what, asking) in others {
+        let other = upstream::asked_of(&registry_asking(asking));
+        assert!(!seen.contains(&other), "{what}: a digest of its own");
+        seen.push(other);
+    }
+    // Modules with no outside at all ask nothing, one digest whatever they
+    // build.
+    assert_eq!(upstream::asked_of(&three()), upstream::asked_of(&three()));
+    assert!(
+        !seen.contains(&upstream::asked_of(&three())),
+        "nothing asked"
+    );
+}

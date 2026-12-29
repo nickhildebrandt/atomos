@@ -423,7 +423,7 @@ esac
 
     /// `root` made a checkout of one commit.
     fn committed(root: &Path) {
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(root, &["add", "."]);
         git(
             root,

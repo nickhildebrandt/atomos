@@ -836,7 +836,7 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let repository = directory.path().join("repository");
     std::fs::create_dir_all(&repository).expect("made");
-    git(&repository, &["init", "-q"]);
+    atomos_testkit::repository::made(&repository, &[]);
     git(
         &repository,
         &[

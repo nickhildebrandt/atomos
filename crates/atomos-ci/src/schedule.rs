@@ -1639,7 +1639,7 @@ mod tests {
             why.starts_with("the commit of the checkout the job runs in could not be read: "),
             "{why}"
         );
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         commit("# Performance\n");
         assert_eq!(
             said("2026-12-24"),

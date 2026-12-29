@@ -45,6 +45,7 @@
 //! look, a pause and another look (CONTRIBUTING.md §5d rule 44).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -168,31 +169,69 @@ fn parent_of(stat: &[u8]) -> Option<u32> {
 /// pidfd readable, or until `within` has passed. A process already reaped,
 /// or an ID no process has, has ended; an ID reused since by another process
 /// is that process's, as every ID is, so a caller waits for a process it
-/// knows is not reaped yet, or one whose parent it is.
+/// knows is not reaped yet, or one whose parent it is -- or takes the
+/// process while it knows it lives ([`Followed::of`]) and waits later.
 ///
 /// # Errors
 ///
-/// What the kernel answered to `pidfd_open(2)` -- but [`Errno::SRCH`], a
-/// process gone, and [`Errno::INVAL`], an ID that names no process now: one
-/// its reaper is releasing, its ID found an instant before it is let go
-/// (`pidfd_prepare`, no task of the ID's thread group left), as a reaper
-/// that waits for its orphans as they end -- the runner's stage -- does at
-/// any moment -- or to `poll(2)`; a signal handled meanwhile
-/// ([`Errno::INTR`]) is no answer, and the wait goes on for the time left
-/// (the kit's own `polled` module).
+/// As [`Followed::of`] and [`Followed::ended_within`].
 pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
-    let Some(pid) = i32::try_from(process).ok().and_then(Pid::from_raw) else {
-        return Ok(true);
-    };
-    let named = match pidfd_open(pid, PidfdFlags::empty()) {
-        Err(Errno::SRCH | Errno::INVAL) => return Ok(true),
-        opened => opened?,
-    };
-    let deadline = Instant::now() + within;
-    let ready = crate::polled::within(deadline, |left| {
-        poll(&mut [PollFd::new(&named, PollFlags::IN)], Some(left))
-    })?;
-    Ok(ready > 0)
+    Followed::of(process)?.ended_within(within)
+}
+
+/// A process a test waits for the end of, named by a descriptor of its
+/// own from the moment it is taken (`pidfd_open(2)`): a process the test
+/// is not the parent of -- an orphan the test's reaper takes, a program's
+/// helper -- whose end comes after something the test does, and whose ID,
+/// once it is reaped and the ID taken by another, names that other
+/// process. Taken while the test knows it lives, it is waited for as
+/// itself whatever happens to its ID meanwhile.
+#[derive(Debug)]
+pub struct Followed {
+    /// Its pidfd; none where it had ended already when it was taken.
+    named: Option<OwnedFd>,
+}
+
+impl Followed {
+    /// `process` taken: a descriptor of it opened now.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered to `pidfd_open(2)` -- but [`Errno::SRCH`],
+    /// a process gone, and [`Errno::INVAL`], an ID that names no process
+    /// now: one its reaper is releasing, its ID found an instant before it
+    /// is let go (`pidfd_prepare`, no task of the ID's thread group left),
+    /// as a reaper that waits for its orphans as they end -- the runner's
+    /// stage -- does at any moment. Both are a process that has ended.
+    pub fn of(process: u32) -> Result<Self, Errno> {
+        let Some(pid) = i32::try_from(process).ok().and_then(Pid::from_raw) else {
+            return Ok(Self { named: None });
+        };
+        match pidfd_open(pid, PidfdFlags::empty()) {
+            Err(Errno::SRCH | Errno::INVAL) => Ok(Self { named: None }),
+            opened => opened.map(|named| Self { named: Some(named) }),
+        }
+    }
+
+    /// Whether it has ended within `within` of now: ended and not yet
+    /// reaped, or gone. The wait blocks until the kernel says so, its pidfd
+    /// readable, or until `within` has passed.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered to `poll(2)`; a signal handled meanwhile
+    /// ([`Errno::INTR`]) is no answer, and the wait goes on for the time
+    /// left (the kit's own `polled` module).
+    pub fn ended_within(&self, within: Duration) -> Result<bool, Errno> {
+        let Some(named) = &self.named else {
+            return Ok(true);
+        };
+        let deadline = Instant::now() + within;
+        let ready = crate::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(named, PollFlags::IN)], Some(left))
+        })?;
+        Ok(ready > 0)
+    }
 }
 
 #[cfg(test)]
@@ -205,7 +244,8 @@ mod tests {
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{
-        Pid, descendants, descended, ended_within, parent_of, parented_under, stopped_under,
+        Followed, Pid, descendants, descended, ended_within, parent_of, parented_under,
+        stopped_under,
     };
     use crate::timeout::Timeout;
 
@@ -232,6 +272,34 @@ mod tests {
         );
         assert!(child.wait().expect("cat ended").success());
         assert_eq!(ended_within(child.id(), Duration::ZERO), Ok(true), "reaped");
+    }
+
+    /// State transition of a process taken while it lives, oracle
+    /// `pidfd_open(2)`'s contract: its descriptor says it runs, then that it
+    /// ended -- after it was reaped too, when its ID may be another's.
+    #[test]
+    fn a_process_taken_while_it_lives_is_waited_for_as_itself() {
+        let mut child = crate::run::command("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat runs");
+        let followed = Followed::of(child.id()).expect("taken");
+        assert_eq!(followed.ended_within(Duration::ZERO), Ok(false), "it runs");
+        drop(child.stdin.take());
+        assert!(child.wait().expect("cat ended").success());
+        assert_eq!(
+            followed.ended_within(Duration::ZERO),
+            Ok(true),
+            "ended and reaped, by its own descriptor"
+        );
+        assert_eq!(
+            Followed::of(u32::MAX)
+                .expect("taken")
+                .ended_within(Duration::ZERO),
+            Ok(true),
+            "no process's ID"
+        );
     }
 
     /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and

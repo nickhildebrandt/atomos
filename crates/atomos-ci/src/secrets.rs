@@ -614,7 +614,7 @@ mod tests {
     fn repository() -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
         git(root, &["add", "."]);
         git(root, &["commit", "-q", "-m", "chore: the base"]);
@@ -762,7 +762,7 @@ mod tests {
     fn at_the_history_s_start_everything_is_the_change() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
         write(root, "notes.txt", &key(BODY));
         git(root, &["add", "."]);
@@ -778,7 +778,7 @@ mod tests {
         assert_eq!(outcome, found, "{lines:?}");
         // With the list alone and nothing staged at the start: nothing.
         let clean = tempfile::tempdir().expect("a directory of the test's own");
-        git(clean.path(), &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(clean.path(), &["-b", "develop"]);
         write(clean.path(), "ci/secrets-allowed.tsv", "# the list\n");
         git(clean.path(), &["add", "."]);
         let (lines, outcome, _) = scanned(clean.path(), Tier::Commit, None, &digests);
