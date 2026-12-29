@@ -514,9 +514,11 @@ fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_chang
         site.fetched_and_checked(),
         ("success".to_owned(), "exit-code".to_owned())
     );
-    // ZFS's own words, until the refusal is said in the restore's (the
-    // first piece of 47-keyescrow).
-    let refused = site.refused(&order_check_unit(POOL));
+    // ZFS's own words, which `zfs load-key` writes on its standard error
+    // and the journal keeps at the stream's level, until the refusal is
+    // said in the restore's at the error level (the first piece of
+    // 47-keyescrow).
+    let refused = site.said(&order_check_unit(POOL), "debug");
     assert!(
         refused.contains("Incorrect key provided"),
         "the check did not refuse the backup for its key: {refused:?}"
