@@ -1308,6 +1308,43 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
     assert!(found.ends_with("site.pem"), "{found}");
 }
 
+/// Verifies: REQ-SEC-256. Technique: equivalence classes of the kinds the
+/// daemon's own rule missed before the one judgement -- an age identity,
+/// OpenPGP's secret key, `PuTTY`'s key file -- and of a binary that carries a
+/// key's armour, or a key's opening amid other bytes, in its beginning. Oracle: the one judgement the build's
+/// audit refuses by (`atomos_secret_patterns::private_key`): each a key
+/// found on the machine, by its path.
+#[test]
+fn every_kind_the_one_judgement_knows_is_found_on_the_machine() {
+    let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+    let putty = ["PuTTY-User", "-Key-File-2"].concat();
+    let begin = ["-----BEG", "IN "].concat();
+    for (name, contents) in [
+        ("keys.txt", format!("# public key: age1\n{age}\n")),
+        (
+            "secret.asc",
+            format!("{begin}PGP PRIVATE KEY BLOCK-----\n\nlQOYBF\n"),
+        ),
+        ("id.ppk", format!("{putty}: ssh-rsa\r\n")),
+        (
+            "blob",
+            format!("\0\0{begin}OPENSSH PRIVATE KEY-----\nb3Bl\n"),
+        ),
+        (
+            "lib.so",
+            format!("\x7FELF\0KEY={begin}RSA PRIVATE KEY-----\x1eSSL"),
+        ),
+    ] {
+        let scratch = directory("kinds");
+        let root = scratch.directory.path();
+        std::fs::write(root.join(name), contents).expect("written");
+        let found = key_under(root, &[])
+            .expect("readable")
+            .expect("the key is found");
+        assert!(found.ends_with(name), "{found}");
+    }
+}
+
 #[test]
 fn the_machine_s_zone_is_asked_without_the_caller_s() {
     let named = |zone| {

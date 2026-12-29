@@ -2538,8 +2538,10 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed/src/main.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | starts one connection's service |
 | crates/atomos-search-feed/src/service.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.48; REQ-PERM-70; REQ-PERM-73; REQ-PERM-75 | sheds every capability and sets no_new_privs before the feed is read, so an error leaves CAP_SYS_ADMIN with a person's peer |
 | crates/atomos-search/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the person's names index, kept in their own process and encrypted home; a failure finds nothing, visibly |
-| crates/atomos-secret-patterns/ | major | [0059](../decisions/0059-the-test-strategy.md); M0.268 | the secrets scan of one file and the one redaction of evidence; its one module is critical and named below |
-| crates/atomos-secret-patterns/src/lib.rs | critical | REQ-CI-26 | the scan for secrets in the tree and the history, and what a test's record withholds; a secret missed is published |
+| crates/atomos-secret-patterns/ | major | [0059](../decisions/0059-the-test-strategy.md); M0.268; M0.604 | whether a text holds a private key, the secrets scan of one file and the one redaction of evidence; its modules are critical and named below |
+| crates/atomos-secret-patterns/src/lib.rs | critical | REQ-CI-26; REQ-SEC-256 | declares the judgement and, behind its feature, the scan; a wrong export hands a caller another answer |
+| crates/atomos-secret-patterns/src/private_key.rs | critical | REQ-SEC-256; REQ-SEC-142 | the one judgement of whether a text holds a private key, which the image's audit, the test daemon, the configuration, a variable's value and a test's journal ask; a key missed ships in an image or is published |
+| crates/atomos-secret-patterns/src/scan.rs | critical | REQ-CI-26 | the scan for secrets in the tree and the history, and what a test's record withholds; a secret missed is published |
 | crates/atomos-secret-service/ | major | [0242](../decisions/0242-atomos-s-own-secret-service.md); M12.4 | a person's own Secret Service |
 | crates/atomos-secret-service/src/lib.rs | major | [0242](../decisions/0242-atomos-s-own-secret-service.md) | declares the modules |
 | crates/atomos-secret-service/src/main.rs | major | [0242](../decisions/0242-atomos-s-own-secret-service.md) | starts the program |

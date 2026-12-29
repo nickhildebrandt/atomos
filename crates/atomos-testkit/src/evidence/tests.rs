@@ -981,6 +981,24 @@ fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
 }
 
 #[test]
+fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_none() {
+    // Technique: classes of a writer's message. Oracle: armour_opened and armour_closed.
+    let opened = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+    let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+    let export = format!(
+        "MESSAGE='{opened}'\n_PID=1\n\nMESSAGE=n\n_PID=1\n\n\
+         MESSAGE=\u{1b}[1m{opened}\n_PID=2\n\nMESSAGE=n\n_PID=2\n\n\
+         MESSAGE=PuTTY-User-Key-File-3: ssh-ed25519\n_PID=3\n\nMESSAGE=AAAA\n_PID=3\n\n\
+         MESSAGE=Private-MAC: 0a\n_PID=3\n\nMESSAGE=n\n_PID=3\n\n\
+         MESSAGE=key {age}\n_PID=4\n\nMESSAGE=n\n_PID=4\n\n"
+    );
+    let kept = entries_of(&journal_masked(export.as_bytes(), &[]));
+    let messages: Vec<&str> = kept.iter().map(|entry| entry[0].1.as_str()).collect();
+    let expected = [&["<withheld>"; 7][..], &["n", "key <withheld>", "n"]].concat();
+    assert_eq!(messages, expected);
+}
+
+#[test]
 fn an_entry_cut_short_keeps_its_whole_fields_and_every_entry_after_it() {
     // Technique: equivalence classes of where a machine stopped
     // mid-write before it started again and wrote on (in a binary
