@@ -77,7 +77,6 @@ is reached by naming the network it reaches into (Q-336).
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode`, a fact required on every bond, as the switch it is plugged into is set to (`lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb` or `balance-alb`; decision 0100), and `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`, `bluetooth`. Everything here adds; nothing is on by default |
-| `proprietary` | `true` or `false` | **The project's**, written in every project: whether its images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521, [below](#what-is-not-free-one-consent)) |
 | `retention` | map | **The project's**: how long each class of the data its machines keep is kept (decision 0160), each a whole number of days and a choice written where the project keeps a kind of the class -- `security_evidence` in every project, the journal's days among it, `90d` recommended; `personal_detail` (`7d`) and `anonymous_aggregates` (`397d`) once something the project builds keeps their kinds, refused before ([below](#everything-logs-to-the-journal); the manual's retention page gives the sources) |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, the resolvers its own resolver asks, over TLS and every answer checked, whatever it is told by a network (the owner's answer of 2026-12-22, item 11.8); required beside a fixed address on a network nobody in the project runs that is its way out -- a server behind somebody else's router. The project's own names are asked of the project's machine that runs the network it is on. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's and Google's, and `tls_name` for any other -- DNS4EU's refused over TLS, as they agree no post-quantum exchange -- required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089), but the names the project's `allowances` lets through for its clients. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out. The block is the image file's alone: the project's file takes no `dns` |
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
@@ -134,7 +133,8 @@ cannot install what it needs is a category that does not work.
 
 Everything central comes from the official Debian archive and from nowhere else
 — no third-party repository, no `.deb` fetched from a web page, no upstream
-installer script (§12c). Proprietary is fine where Debian ships it.
+installer script (§12c). Proprietary is fine where Debian ships it, and
+every image takes what its hardware needs of it ([below](#what-is-not-free)).
 
 ## One thing a configuration may look up
 
@@ -208,8 +208,6 @@ sites:
   - name: berlin
     timezone: Europe/Berlin
     people: 10
-
-proprietary: true
 
 variables:
   - name: release
@@ -462,44 +460,31 @@ letters -- is the warning
 [`contact-named-like-a-person`](../warnings/contact-named-like-a-person.md),
 acknowledged where it is right.
 
-## What is not free: one consent
+## What is not free
 
-```yaml
-# atomos.project.yaml
-name: office
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-machines:
-  - name: gw01
-    instances: one
-```
-
-Every project says once whether its images take what is proprietary
-([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
-Q-521): processor microcode, the firmware most wireless, graphics and audio
-hardware needs, and codecs under patent pools -- H.264, HEVC, AAC. It is a
-choice of the project, never of a machine, and has no default: a project
-that does not write it is refused, and `atomos init` asks it. `true` is
-recommended. What it takes follows from what atomos knows of the hardware:
+Every image carries the proprietary parts its hardware needs, where they
+are well maintained and sensible: processor microcode, the firmware most
+wireless, graphics and audio hardware needs, and codecs under patent pools
+-- H.264, HEVC, VC-1, AAC ([decision
+0118](../decisions/0118-one-consent-for-everything-proprietary.md) as
+amended; the owner, 2026-12-29). No field says it and nothing asks it:
+whoever builds an atomos image agrees to their terms, `atomos build` says
+so in one line, and the manual's page [What is not free in an
+image](../../manual/src/concepts/what-is-not-free.md) names each part.
+`atomos validate` says, as a decision of each machine, what its image
+carries. A project that writes `proprietary` is refused at the key, which
+is removed ([fields](fields.md)). What it takes follows from what atomos
+knows of the hardware:
 
 | | Real machine | Virtual machine |
 | --- | --- | --- |
 | Both vendors' microcode, loaded early from the UKI | taken | never: the kernel loads none under a hypervisor |
-| The general firmware ([kernel](../modules/kernel.md)) | taken | never |
+| The general firmware ([kernel](../modules/kernel.md)) | taken | never: virtual hardware needs none |
 | A hardware category's firmware and a graphics card's video decoding ([drivers](../modules/drivers.md)) | where the category is written | where the category is written |
+| GStreamer's bad, ugly and libav sets ([media](../modules/media.md)) | with a desktop session | with a desktop session |
 
-`false` keeps it out, and is a weakening the project acknowledges: each
-machine is told what it goes without in the warning
-[`proprietary-left-out`](../warnings/proprietary-left-out.md), and the build
-refuses, whatever asks for it, any package of Debian's `non-free` or
-`non-free-firmware` components, any package of a codec under a patent pool
-atomos names -- FFmpeg, x264, x265, Chromium and the rest, by their sources,
-and Mesa's VA-API and VDPAU drivers -- and any package of no provenance it
-can tell. It cannot take out what Debian builds into Mesa, which a graphics
-category needs: its Vulkan drivers decode H.264 and H.265 through Vulkan
-Video, and the warning says so. A kiosk's page is refused, as Chromium shows
-it; an application on a graphical display is not, as the atomos Desktop's
-compositor, which draws it, links no codec. NVIDIA's own driver is none of
-it either way: there is nouveau alone ([Q-072](../QUESTIONS.md)).
+NVIDIA's own driver is none of it: there is nouveau alone
+([Q-072](../QUESTIONS.md)).
 
 ## Which country the radio is in
 
@@ -973,7 +958,7 @@ checkout to its images, which its test takes word for word.
 | [`office/`](../../examples/office/README.md) | A gateway, [`gw01.atomos.yaml`](../../examples/office/gw01.atomos.yaml): three networks -- its administrators' own among them, which versions are pushed from -- a firewall's routes, a pool, SSH and a vault of its own; and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file store with a pool of two disks on the network the gateway runs |
 | [`lobby/`](../../examples/lobby/README.md) | A kiosk, [`kiosk01.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml): installed, no pools, no SSH, one network it does not run, bound by the settings it is built with, and one page on its screen |
 | [`ci/`](../../examples/ci/README.md) | A virtual machine, [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml), with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
-| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and its work disk mounted by its label, which outlives a start while the person's home does not, as a home lies on a pool and never on a mount -- [how it is installed](../planning/the-laptop-desktop.md) |
+| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware, and its work disk mounted by its label, which outlives a start while the person's home does not, as a home lies on a pool and never on a mount -- [how it is installed](../planning/the-laptop-desktop.md) |
 | [`studio/`](../../examples/studio/README.md) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
 | [`company/`](../../examples/company/README.md) | A project's layout: three sites, each with its [gateway](../../examples/company/gw-berlin.atomos.yaml), joined by WireGuard links the project declares once, a [file server](../../examples/company/files.atomos.yaml) at the head office and a class of [laptops](../../examples/company/laptop.atomos.yaml) |
 

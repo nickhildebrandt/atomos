@@ -2534,7 +2534,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         .map(|country| system_or_site(config, ("country", "sites.country"), country));
     out.extend(hardware::derive(
         &config.hardware,
-        crate::proprietary::parts(config).firmware,
         &crate::country::of(config).code,
         country.as_ref(),
     ));

@@ -293,8 +293,6 @@ networks:
   - name: vaduz-uplink
     internet: exposed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-
 # How long each class of the project's data is kept (decision 0160): whole
 # days, 1d to 3650d, each a choice written where the project keeps a kind of
 # data of its class. Security evidence -- the journal, incidents, containment,

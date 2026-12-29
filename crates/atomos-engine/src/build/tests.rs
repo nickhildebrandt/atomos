@@ -680,7 +680,6 @@ mod allowances {
              base-files\t13.8\tamd64\tbb\tpool/b.deb\t1000\t2048\t\t\t\tno\t\t\t\t\n\
              vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1000\t1024\t\t\t\tno\t\t\t\t\n",
             "http://archive/debian",
-            Some(crate::index::Component::Main),
         )
         .expect("a kept table");
         let root = ["zlib1g".to_owned(), "base-files".to_owned()];
@@ -727,7 +726,6 @@ mod allowances {
              base-files\t13.8\tamd64\tbb\tpool/b.deb\t1\t50\t\t\t\tno\t\t\t\t\n\
              vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1\t1000\t\t\t\tno\t\t\t\t\n",
             "http://archive/debian",
-            Some(crate::index::Component::Main),
         )
         .expect("a kept table");
         let laying = ["zlib1g".to_owned(), "base-files".to_owned()];

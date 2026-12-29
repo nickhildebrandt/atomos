@@ -41,7 +41,7 @@ pub(crate) fn init(
         Option<&str>,
         crate::admin::recovery::Writing<'_>,
     ),
-    (proprietary, facts): (Option<bool>, &Facts),
+    facts: &Facts,
     yes: bool,
     output: &Output,
 ) -> Result<(), Error> {
@@ -79,9 +79,6 @@ pub(crate) fn init(
     let mail = crate::admin::mail_of(mail)?;
     crate::admin::recovery::free_both(writing)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
-    // The project's consent, asked before anything is written: no answer, no
-    // project (Q-521).
-    let proprietary = consented(proprietary, yes, output)?;
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
         path: path.to_owned(),
@@ -90,7 +87,7 @@ pub(crate) fn init(
         mode: 0o644,
     };
     edit::replaced(&[
-        made(&project, project_file(&name, proprietary, facts)?),
+        made(&project, project_file(&name, facts)?),
         made(&machine, image_file(&name)),
     ])
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
@@ -202,53 +199,6 @@ fn taken_back(guard: crate::vault::Guard, error: Error) -> Error {
             atomos_error::said(kept.as_ref())
         )),
     }
-}
-
-/// What `atomos init` says of the project's one consent for everything
-/// proprietary before it asks it (the owner, 2026-12-18; Q-521): what each
-/// answer takes and costs.
-const CONSENT: &str = "\
-The project states one consent for everything proprietary its images may take:
-  - processor microcode -- its vendor's security fixes, nearly every one a
-    published flaw of the processor;
-  - non-free firmware -- without which most wireless cards, current graphics
-    cards' acceleration and Intel's audio processors do not start;
-  - codecs under patent pools -- H.264, HEVC, VC-1, AAC -- whose licences for
-    commercial use are the project's to hold.
-true takes them where a machine's hardware needs them, and is recommended.
-false keeps them out: no microcode security fixes, most Wi-Fi and GPU
-acceleration missing, no video decoded through VA-API, and no
-package of Debian's non-free components or of the codecs' sources atomos
-names (FFmpeg, x264, x265 and Chromium among them) in any image. It cannot
-keep out what Debian builds into Mesa: a graphics card's Vulkan drivers
-still decode H.264 and H.265. false is a weakening the project then
-acknowledges (docs/warnings/proprietary-left-out.md). NVIDIA's own driver
-is none of it either way: atomos drives NVIDIA cards with nouveau alone.
-Does the project take what is proprietary?";
-
-/// The project's consent: as `given` with `--proprietary`, or asked --
-/// never under `--yes`, where nobody is, and where nothing answers for the
-/// person.
-fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Error> {
-    if let Some(given) = given {
-        return Ok(given);
-    }
-    anyhow::ensure!(
-        !yes,
-        "--yes says nobody is there to ask, and whether the project takes what is proprietary \
-         -- microcode, non-free firmware, codecs under patent pools -- is a consent nobody gives \
-         for anybody: say --proprietary true or --proprietary false"
-    );
-    let answered = output
-        .suspended(|| {
-            atomos_tui::answer(
-                "whether the project takes what is proprietary",
-                CONSENT,
-                &["true", "false"],
-            )
-        })
-        .context("asking whether the project takes what is proprietary")?;
-    Ok(answered == "true")
 }
 
 /// The project's name, and its machine's, from the directory's: its letters,
@@ -634,13 +584,12 @@ pub(crate) struct Facts<'a> {
 /// knows, which `atomos validate` asks for (Q-504) -- and its language as
 /// atomos recommends it; one site, of the `people` it was told work from
 /// it -- a fact, written only where it was given, which `atomos validate`
-/// asks for otherwise (decision 0084) -- one machine, the project's consent
-/// for everything proprietary as it was answered (Q-521), and the
-/// project's other choices that apply, as atomos recommends them (decision
-/// 0100) -- until the assistant asks them (M3.61). A fact given is written
+/// asks for otherwise (decision 0084) -- one machine, and the project's
+/// other choices that apply, as atomos recommends them (decision 0100) --
+/// until the assistant asks them (M3.61). A fact given is written
 /// by the configuration's editor, quoted where it must be, so that it
 /// reads back as the very text given.
-fn project_file(name: &str, proprietary: bool, facts: &Facts) -> Result<String, Error> {
+fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
     use atomos_config::choices::LANGUAGE;
     let people = facts.people.map_or_else(
         || "\x20   # people: how many work from the site -- a fact only you know\n".to_owned(),
@@ -681,12 +630,6 @@ fn project_file(name: &str, proprietary: bool, facts: &Facts) -> Result<String, 
          \x20 - name: {name}\n\
          \x20   timezone: UTC\n\
          {people}\
-         \n\
-         # Whether the images take what is proprietary: processor microcode, the\n\
-         # firmware most wireless, graphics and audio hardware needs, and codecs\n\
-         # under patent pools (H.264, HEVC, AAC). false keeps them out, but for\n\
-         # the decoders Mesa carries: a weakening, proprietary-left-out.\n\
-         proprietary: {proprietary}\n\
          \n\
          # How long each class of data is kept (decision 0160): the journal,\n\
          # incidents and the audit are security evidence. Yours to set: a works\n\
@@ -1203,11 +1146,10 @@ mod tests {
     }
 
     /// A project file `atomos init` writes, told every fact but the
-    /// consent and the headcount given here.
-    fn told(proprietary: bool, people: Option<u32>) -> String {
+    /// headcount given here.
+    fn told(people: Option<u32>) -> String {
         project_file(
             "office",
-            proprietary,
             &Facts {
                 organisation: Some("Example: Studio & Co."),
                 title: Some("The studio's machines"),
@@ -1223,7 +1165,7 @@ mod tests {
         // minimal, hardened Debian that boots to a console -- told the
         // organisation and the title only the person knows, each read back
         // as the very text given, a colon and an ampersand in it.
-        let project = atomos_config::project::read("atomos.project.yaml", &told(true, Some(12)))
+        let project = atomos_config::project::read("atomos.project.yaml", &told(Some(12)))
             .expect("the project reads");
         assert_eq!(
             project
@@ -1249,38 +1191,14 @@ mod tests {
         .remove(0);
         assert_eq!(config.name.value, "office");
         assert!(config.users.is_empty() && config.networks.is_empty());
-        assert!(config.proprietary.value, "as it was answered");
-        // And as it was answered the other way: a project that takes
-        // nothing proprietary, whose machine an installation, says so.
-        let project = atomos_config::project::read("atomos.project.yaml", &told(false, Some(3)))
-            .expect("the project reads");
-        let machine = atomos_config::project::image("office.atomos.yaml", &image_file("office"))
-            .expect("the machine reads");
-        let (_, _, config) = atomos_config::project::assemble_every(
-            &project,
-            "atomos.project.yaml",
-            vec![(
-                &project.machines[0],
-                "office.atomos.yaml".to_owned(),
-                machine,
-            )],
-        )
-        .expect("it assembles")
-        .remove(0);
-        assert!(!config.proprietary.value);
-        let warned: Vec<&str> = atomos_config::caveats::derive(&config)
-            .iter()
-            .map(atomos_config::warnings::Warning::id)
-            .collect();
-        assert_eq!(warned, ["proprietary-left-out"]);
     }
 
     #[test]
     fn a_site_init_was_told_no_headcount_of_is_written_without_one_and_asked_for() {
         // A fact only the person knows (decision 0084): written where it was
         // given, and otherwise left for `atomos validate` to ask.
-        assert!(told(true, Some(12)).contains("\n    people: 12\n"));
-        let unwritten = told(true, None);
+        assert!(told(Some(12)).contains("\n    people: 12\n"));
+        let unwritten = told(None);
         assert!(
             unwritten.contains("\n    # people: how many work from the site"),
             "{unwritten}"
@@ -1317,7 +1235,6 @@ mod tests {
     fn init_leaves_the_organisation_and_the_title_it_is_not_told_to_the_person() {
         let written = project_file(
             "office",
-            true,
             &Facts {
                 people: Some(12),
                 ..Facts::default()

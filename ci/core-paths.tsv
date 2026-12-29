@@ -83,7 +83,7 @@ crates/atomos-config/src/schema/time.rs	configuration validation -- Where the cl
 crates/atomos-config/src/schema/hardware.rs	configuration validation -- Which hardware this machine has to work with
 crates/atomos-config/src/expectations/dns.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `dns` block, and from what the machine does about its own names
 crates/atomos-config/src/expectations/hardware.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `drivers` block
-crates/atomos-config/src/expectations/base.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- What a real machine carries for its hardware where its project consents
+crates/atomos-config/src/expectations/base.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- What every real machine carries for its hardware
 crates/atomos-config/src/advisories.rs	configuration validation -- What the check step can see from here, and will not fail a build over
 crates/atomos-config/src/decisions.rs	configuration validation -- What follows from a configuration
 crates/atomos-config/src/country.rs	configuration validation -- Which country a machine is in, for the one thing that needs to know
