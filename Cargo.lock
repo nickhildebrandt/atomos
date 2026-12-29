@@ -6198,6 +6198,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-tsv",
  "jiff",
  "proptest",
  "serde",
