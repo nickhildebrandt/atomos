@@ -906,7 +906,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/lib.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md); REQ-CI-384; REQ-CI-411 | the registry of every rule with its breakers and passers; a rule left out of it is never run and the lint gate passes without it |
 | crates/atomos-conformance/src/licence_headers.rs | critical | CONTRIBUTING §11; REQ-CI-41 | the rule of the licence headers; a false pass lets a file through without its notice |
 | crates/atomos-conformance/src/listed.rs | critical | CONTRIBUTING §10; REQ-CI-42 | reads the lists of exceptions the rules use; a misread row passes what no row excepts |
-| crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
+| crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10; REQ-CI-600, REQ-CI-6182 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
 | crates/atomos-conformance/src/cargo_lock.rs | critical | CONTRIBUTING §4; REQ-DEP-21 | the lock's graph the dependency tables count on; a miscounted graph says a dependency brings less than it does |
 | crates/atomos-conformance/src/lock.rs | critical | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md); R22.61 | the rule that nothing of atomos names a key that switches the screen lock off; a false pass lets the gate pass a lock a person can turn off |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
@@ -956,7 +956,6 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/syntax.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-349; REQ-CI-384 | reads every Rust file as the compiler does for every rule; a misread place or test is code no rule sees |
 | crates/atomos-conformance/src/target_gates.rs | critical | REQ-CI-587 | the rule that every test target and gating feature is in a suite; a check that passes open hides an unrun target |
 | crates/atomos-conformance/src/technology_register.rs | critical | CONTRIBUTING §13 | the one reader of the register of technology choices, for its rules and its scheduled job, which counts it as its own code; a misread register passes a look that lapsed |
-| crates/atomos-conformance/src/temporary_code.rs | critical | CONTRIBUTING §10; REQ-CI-600 | the rule that every row of the temporary code's list names code the tree holds; a false pass keeps an exception for code that is gone |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |

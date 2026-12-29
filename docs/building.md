@@ -65,11 +65,11 @@ cargo xtask setup --for package   # only what building and packaging needs
 ```
 
 It looks first and changes nothing where nothing is missing. What needs
-root -- the Debian packages, Vale, the subordinate IDs and vhost-net --
+root -- the Debian packages, Vale, the subordinate IDs and udmabuf --
 it asks for once, through `sudo`, by running
 [`ci/host-setup.sh`](../ci/host-setup.sh); the tools cargo installs it
 installs as the person, at the version the list pins. A device only the
-machine can offer -- KVM, vhost-net -- it says where it is missing, and the
+machine can offer -- KVM, udmabuf -- it says where it is missing, and the
 stages that need it refuse to start there. Every run of the CI asks the
 same list before its first job, and stops at once, naming what is missing
 and this command (decision 0200). Before the stages that run the oracle
@@ -96,8 +96,7 @@ a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
   ([decision 0063](decisions/0063-one-machine-type.md)), tpm2-tools,
   systemd-boot-efi -- Debian's UEFI stub and boot manager, the files alone,
   installed on no boot partition of the host -- the network tools the
-  oracles compare with, chromium, and socat, which relays a test
-  machine's connections to its update server;
+  oracles compare with, and chromium;
 - what makes and checks the package: dpkg-dev, mmdebstrap, xz-utils, and
   cargo-deb at the version the package is held to, compiled in the checkout
   by the pinned release of Rust into the user's cargo;
@@ -107,7 +106,7 @@ a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
   tool is missing fails rather than skips
   ([CONTRIBUTING §10](../CONTRIBUTING.md#nothing-disables-itself-silently));
   and busybox, the root the sandbox's and the policy's tests run in;
-- the kernel's vhost-net for the user at the seat, given with acl's
+- the kernel's udmabuf for the user at the seat, given with acl's
   `setfacl`.
 
 Where it brings PipeWire's session daemon, its user units are masked, and

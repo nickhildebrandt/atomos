@@ -2551,8 +2551,8 @@ with its last day, 2027-01-16, fourteen days after the move, by when no
 branch begun before it is left to carry, and row M3.251, whose work removes
 it. The lists' rule C-LISTS-1 fails every gate from the day after, or once
 M3.251 is built while the row stands, as it does every list's debt. The lint stage's rule
-C-TEMPORARY-1 refuses a row whose path the tree no longer holds: its
-row goes with the code.
+C-LISTS-3 refuses a row whose path the tree no longer holds, as it does
+every list's row whose subject is gone: its row goes with the code.
 
 ## Scheduled jobs
 
@@ -2767,6 +2767,22 @@ usage error. It reads the results and writes only into the checkout; where
 the results come from -- a copy of the VM's, read over SSH -- is its
 schedule's. A results directory that is not there fails it: read as
 empty, it would say that the jobs ran nothing.
+
+A commit that takes code away takes its survivors with it, without the
+router's results:
+
+```sh
+cargo xtask continuous strike
+```
+
+It writes `ci/mutants-survived.tsv` without the rows of code that is gone
+-- a file the checkout no longer has, or a function its file no longer
+names -- by the import's own rule, and says each file's once; every other
+row stays as it was. The lints' rule C-LISTS-3 fails a row of the table
+whose file or function is gone (CONTRIBUTING §10), so the table is struck
+by this task in the commit that removes the code, never by hand. It exits
+0 when it wrote the table, 1 when the checkout or the table could not be
+read or written, and 3 on a usage error.
 
 **The results directory.** What the jobs keep, and the one place its
 layout is defined (`crates/atomos-ci/src/continuous/results.rs`):

@@ -417,7 +417,7 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
     // make DMA-BUFs of memory open it (atomos-syscall's `dmabuf`, the
     // graphics, protocol and compositor tests), so a machine whose person
     // lacks it is refused by the preflight, not failed by their panics --
-    // and the root's script gives it, as it gives vhost-net.
+    // and the root's script gives it.
     let row = listed()
         .into_iter()
         .find(|tool| tool.name == "/dev/udmabuf")
@@ -497,5 +497,64 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
                 "{arguments:?}: {said}"
             );
         }
+    }
+}
+
+/// Verifies: REQ-CI-381. Technique: equivalence partitioning of a row's
+/// columns as `ci/host-setup.sh` reads the list, as an ordinary user runs
+/// it: fewer than the list's six -- refused at its line, before root is
+/// asked for --, six, and more than six, a column the list gains, which
+/// the script reads on and gets as far as the refusal to run without root.
+/// Oracle: the script's own account of the list's form (archreview
+/// finding 6: no row drops out of a machine's setup without a word).
+#[test]
+fn the_root_s_script_refuses_a_row_short_of_the_list_s_columns() {
+    let run = |list: &str| {
+        let place = tempfile::Builder::new()
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory");
+        let ci = place.path().join("ci");
+        std::fs::create_dir(&ci).expect("its ci/");
+        std::fs::copy(HOST_SETUP, ci.join("host-setup.sh")).expect("the script copied");
+        std::fs::write(ci.join("tools.tsv"), list).expect("the list written");
+        let out = atomos_testkit::run::command("bash")
+            .arg(ci.join("host-setup.sh"))
+            .env_remove("SUDO_USER")
+            .output()
+            .expect("bash runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            ci,
+        )
+    };
+    let header = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n";
+    let (status, said, ci) = run(&format!(
+        "{header}package\tgit\t-\tall\tcrates/a/src/lib.rs\tthe tree\n\n\
+         package\tsystemd\t-\ttests\twhy\n"
+    ));
+    assert_eq!(status, Some(1), "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "host-setup: line 5 of {} has 5 column(s), not the list's six or more: kind, name, \
+             version, stages, used by and why\n",
+            ci.join("tools.tsv").display()
+        )
+    );
+    let root = atomos_testkit::run::command("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|out| out.stdout.trim_ascii() == b"0");
+    if !root {
+        let (status, said, _) = run(&format!(
+            "{header}package\tgit\t-\tall\tcrates/a/src/lib.rs\tthe tree\n\
+             package\tsystemd\t-\ttests\tcrates/a/src/lib.rs\twhy\towner: a\n"
+        ));
+        assert_eq!(status, Some(1), "{said}");
+        assert!(
+            said.starts_with("host-setup: run it as root: sudo bash "),
+            "{said}"
+        );
     }
 }
