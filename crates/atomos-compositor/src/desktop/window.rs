@@ -443,13 +443,8 @@ impl Desktop {
                 // The overview's component shows its window as it starts
                 // and keeps it (`ready`); shown after the overview opened,
                 // the keyboard, which went where it could then, goes to it
-                // now.
+                // now, and what was held for it with it (`ready`).
                 self.focus_keyboard();
-            }
-            if part == ShellSurface::Overview {
-                // What was typed while an opening awaited it is its own,
-                // handed on now that it has the keyboard.
-                self.hand_on_typed();
             }
             return;
         }

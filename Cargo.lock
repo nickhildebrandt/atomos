@@ -933,6 +933,7 @@ dependencies = [
  "atomos-palette",
  "atomos-peer",
  "atomos-programs",
+ "atomos-secret",
  "atomos-serving",
  "atomos-statistics",
  "atomos-syscall",

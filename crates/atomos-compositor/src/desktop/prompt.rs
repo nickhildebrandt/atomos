@@ -249,13 +249,16 @@ impl Desktop {
     /// once more as it goes -- to the window, the lock screen or nobody the
     /// keyboard goes back to -- so that a key held in the question, a
     /// password's included, is told to no other client, its release
-    /// neither (`SeatState::set_keyboard_focus_afresh`).
+    /// neither (`SeatState::set_keyboard_focus_afresh`); afresh too where
+    /// `afresh` asks it, while an opening of the overview awaits its
+    /// component (`ready`).
     pub(super) fn give_keyboard_from_prompt(
         &mut self,
         target: Option<&WlSurface>,
         prompting: bool,
+        afresh: bool,
     ) {
-        if std::mem::replace(&mut self.prompting.keyboard, prompting) || prompting {
+        if std::mem::replace(&mut self.prompting.keyboard, prompting) || prompting || afresh {
             self.seat.set_keyboard_focus_afresh(target);
         } else {
             self.seat.set_keyboard_focus(target);

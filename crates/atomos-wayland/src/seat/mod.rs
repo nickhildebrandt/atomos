@@ -96,8 +96,9 @@ struct KeyboardFocus {
     /// The keys down, as the focused client was told of them.
     pressed: Vec<u32>,
     /// The keys down when the focus was given afresh
-    /// ([`SeatState::set_keyboard_focus_afresh`]): no client hears them
-    /// again, their releases neither.
+    /// ([`SeatState::set_keyboard_focus_afresh`]) or the keys were withheld
+    /// ([`SeatState::withhold_key`]): no client hears them again, their
+    /// releases neither.
     withheld: Vec<u32>,
     modifiers: Modifiers,
 }

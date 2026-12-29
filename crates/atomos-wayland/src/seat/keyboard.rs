@@ -223,6 +223,27 @@ impl SeatState {
         self.set_keyboard_focus(surface);
     }
 
+    /// The key `key`, pressed or released, typed for a surface that never
+    /// had it -- a compositor held it back --, told to no client. Pressed,
+    /// it is withheld, as where the focus is given afresh
+    /// ([`SeatState::set_keyboard_focus_afresh`]): told to nobody until it
+    /// is released, its release neither, and in no entry; released, a key
+    /// so withheld is held nowhere any more, so that its next press is
+    /// heard. A key a client was told went down is not touched, pressed or
+    /// released: its release is that client's (a compositor releases it
+    /// through [`SeatState::key`]). A key withheld stays on the seat's list
+    /// until it goes up -- that it is there is what keeps its release from
+    /// every client --, as a key held in a question does.
+    pub fn withhold_key(&self, key: u32, pressed: bool) {
+        let mut inner = locked(&self.inner);
+        let keyboard = &mut inner.keyboard;
+        if !pressed {
+            keyboard.withheld.retain(|other| *other != key);
+        } else if !keyboard.pressed.contains(&key) && !keyboard.withheld.contains(&key) {
+            keyboard.withheld.push(key);
+        }
+    }
+
     /// The key `key` -- the kernel's code, as evdev numbers it -- pressed or
     /// released at `time`, in milliseconds, told to the client with the
     /// focus. Returns its serial, where a client was told. A key withheld

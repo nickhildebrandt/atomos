@@ -50,6 +50,29 @@
 //!   coordinator, 2026-12-29: of "filesgrid" typed at once only "d"
 //!   arrived); a press is no one's, as nothing of the overview is seen
 //!   yet.
+//! - **Held for the component alone.** What is held was typed for the
+//!   component, and reaches nothing else: the search's words, a Return
+//!   among them, never answer a question that showed meanwhile, and what
+//!   is typed into the question is never held. One rule, decided in one
+//!   place, asked wherever the keyboard's target is decided
+//!   ([`Desktop::typed_follows_the_keyboard`]): the keyboard another's --
+//!   a question's, the lock screen's, a popup's, nobody's while the
+//!   session is away or the compositor holds it, the windows' once the
+//!   overview is left --, or the wait over without the component, or the
+//!   room for what is held full, what was held is dropped, wiped, and
+//!   nothing more is held in that wait; it is handed on only as the
+//!   component takes the keyboard. A choice, said: what was typed for a
+//!   target that lost the keyboard is never handed on, so that letters
+//!   typed for the search after a question came and went are not either.
+//!   No key is left held: a key pressed while held is told to no client,
+//!   its release neither; one let go while held goes up where it went
+//!   down; one a client was told of before the wait stays that client's,
+//!   released to it where the keyboard stays with it; every move of the
+//!   keyboard in the wait, at its end and the first after it goes afresh,
+//!   so that no surface is told of a key pressed before it took the
+//!   keyboard; and the modifiers the keyboard ended at are told anew to
+//!   whoever takes it. Nothing held is said or printed, not even how much
+//!   -- only whether anything was.
 //! - **Said.** While the compositor's debug detail is on, the component's
 //!   first picture drawn unseen is said (`compositor-overview-ready`) --
 //!   the time from its connection to it is its start's cost --, and each
@@ -57,13 +80,17 @@
 //!   was awaited (`compositor-overview-opened`): what the claims of the
 //!   first overview after each start judge.
 
+use std::fmt;
+
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
 };
+use atomos_secret::Zeroize;
 use atomos_wayland::access;
 use atomos_wayland::compositor::surface_tree;
 use atomos_wayland::seat::Modifiers;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{ObjectId, Resource as _};
 
 use super::handover::REVEAL_DEADLINE_US;
@@ -89,12 +116,13 @@ pub(super) struct Awaited {
 /// The most key events and modifier changes held for the overview's
 /// component while an opening awaits it: far more than the
 /// [`OVERVIEW_AWAITED_US`] a wait lasts at most hold of a person's typing;
-/// past it a client of the keyboard's own, typing on no one's behalf, is
-/// held no further.
+/// at it -- a client of the keyboard's own, typing on no one's behalf --
+/// what was held is dropped as at a change of the keyboard's target, and
+/// nothing more is held.
 const TYPED_HELD: usize = 512;
 
-/// What was typed while an opening awaited its component.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What was typed while an opening awaited its component: no `Debug`, no
+/// copy, wiped where it is held ([`Held`]).
 pub(super) enum Typed {
     /// A key pressed or released at its time, in milliseconds.
     Key {
@@ -109,15 +137,133 @@ pub(super) enum Typed {
     Modifiers(Modifiers),
 }
 
+impl Zeroize for Typed {
+    fn zeroize(&mut self) {
+        match self {
+            Self::Key {
+                time,
+                code,
+                pressed,
+            } => {
+                time.zeroize();
+                code.zeroize();
+                pressed.zeroize();
+            }
+            Self::Modifiers(modifiers) => {
+                modifiers.depressed.zeroize();
+                modifiers.latched.zeroize();
+                modifiers.locked.zeroize();
+                modifiers.group.zeroize();
+            }
+        }
+    }
+}
+
+/// What was typed for the overview's component while an opening awaited
+/// it, in order -- a password meant for a question among it, where one
+/// showed meanwhile: in a room made once for [`TYPED_HELD`] events, so
+/// that it is never moved and leaves no copy behind, wiped whole as it
+/// goes (`atomos_secret`'s [`Zeroize`], decision 0156), and never printed.
+pub(super) struct Held(Vec<Typed>);
+
+impl Held {
+    /// Nothing held yet, its room made.
+    fn new() -> Self {
+        Self(Vec::with_capacity(TYPED_HELD))
+    }
+
+    /// Whether it holds as many as it has room for: [`TYPED_HELD`].
+    fn is_full(&self) -> bool {
+        self.0.len() >= TYPED_HELD
+    }
+
+    /// The modifiers the keyboard ended at as it was held, where they
+    /// changed.
+    fn last_modifiers(&self) -> Option<Modifiers> {
+        self.0.iter().rev().find_map(|typed| match *typed {
+            Typed::Modifiers(modifiers) => Some(modifiers),
+            Typed::Key { .. } => None,
+        })
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl fmt::Debug for Held {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Held(withheld)")
+    }
+}
+
+/// What becomes of what is typed as an opening of the overview awaits its
+/// component (the module's "Held for the component alone").
+#[derive(Debug, Default)]
+pub(super) enum Typing {
+    /// No opening awaits its component, nor did one as the keyboard last
+    /// changed its target: keys go where the keyboard is.
+    #[default]
+    Free,
+    /// An opening awaits its component, and the keyboard has been the
+    /// overview's since it was asked for: what is typed is held for the
+    /// component.
+    Held(Held),
+    /// The keyboard was another's while the opening awaited its component,
+    /// or the wait ended without it: nothing is held, and the keyboard goes
+    /// afresh at each change of its target until the first change after
+    /// the wait.
+    Withheld,
+}
+
+impl Typing {
+    /// What is held, taken, nothing held from now on in this wait.
+    fn withhold(&mut self) -> Option<Held> {
+        match std::mem::replace(self, Self::Withheld) {
+            Self::Held(held) => Some(held),
+            other @ (Self::Free | Self::Withheld) => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    /// What is held, taken to be handed on, the keyboard free from now on.
+    fn hand_on(&mut self) -> Option<Held> {
+        match std::mem::take(self) {
+            Self::Held(held) => Some(held),
+            other @ (Self::Free | Self::Withheld) => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    /// What is held, where something is.
+    const fn held(&mut self) -> Option<&mut Held> {
+        match self {
+            Self::Held(held) => Some(held),
+            Self::Free | Self::Withheld => None,
+        }
+    }
+
+    /// Whether anything is held.
+    fn holds_any(&self) -> bool {
+        matches!(self, Self::Held(held) if !held.0.is_empty())
+    }
+}
+
 /// How an opening of the overview found its component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Opening {
     /// Its picture was there as the overview was asked for.
     Ready,
-    /// Its first picture was awaited for so many microseconds, and so
-    /// many key events and modifier changes typed meanwhile are handed on
-    /// to it.
-    Awaited(i64, usize),
+    /// Its first picture was awaited for so many microseconds, and
+    /// whether anything typed meanwhile is held for it -- never how much,
+    /// which could tell a password's length.
+    Awaited(i64, bool),
     /// None came within [`OVERVIEW_AWAITED_US`]: it opened without it.
     Late,
     /// No component was connected to wait for.
@@ -130,11 +276,12 @@ impl Desktop {
     /// is to await its component's first picture ([`Awaited`]), asked at
     /// `asked_us`: then it starts once the picture shows
     /// ([`Desktop::overview_component_shown`]) or the wait ends
-    /// ([`Desktop::advance_awaited`]). Leaving ends any wait.
+    /// ([`Desktop::advance_awaited`]), what is typed meanwhile held for
+    /// it. Leaving ends any wait; what was held goes as the keyboard goes
+    /// back to the windows ([`Desktop::typed_follows_the_keyboard`]).
     pub(super) fn go_to_overview(&mut self, shown: bool, asked_us: i64) {
         if !shown {
             self.management.overview.awaited = None;
-            self.drop_typed();
             // Its menus go with it: hidden, it keeps its window.
             if let Some(overview) = self.overview_surface() {
                 self.dismiss_popups_over(&overview);
@@ -152,6 +299,7 @@ impl Desktop {
                 asked_us,
                 until_us: asked_us.saturating_add(OVERVIEW_AWAITED_US),
             });
+            self.management.overview.typing = Typing::Held(Held::new());
         } else {
             self.opened(Opening::Unconnected);
         }
@@ -162,7 +310,7 @@ impl Desktop {
     pub(super) fn overview_component_shown(&mut self) {
         if let Some(awaited) = self.management.overview.awaited.take() {
             let waited = self.dispatched_us.saturating_sub(awaited.asked_us);
-            let typed = self.management.overview.typed.len();
+            let typed = self.management.overview.typing.holds_any();
             self.opened(Opening::Awaited(waited.max(0), typed));
             // The areas it told as it first laid out are the slots'.
             self.lay_out_overview();
@@ -195,9 +343,10 @@ impl Desktop {
     }
 
     /// Opens the overview without its component where its wait ended by
-    /// `now_us` -- what was typed for it meanwhile goes nowhere --; and
-    /// sends the component's first configure where it was held and the
-    /// content is revealed by now.
+    /// `now_us` -- what was typed for it meanwhile goes nowhere, as the one
+    /// rule judges the keyboard again ([`Desktop::typed_follows_the_keyboard`])
+    /// --; and sends the component's first configure where it was held and
+    /// the content is revealed by now.
     pub(super) fn advance_awaited(&mut self, now_us: i64) {
         if self
             .management
@@ -206,37 +355,57 @@ impl Desktop {
             .take_if(|awaited| awaited.until_us <= now_us)
             .is_some()
         {
-            self.drop_typed();
+            self.focus_keyboard();
             self.opened(Opening::Late);
         }
         self.configure_held_once_revealed();
     }
 
     /// Holds `typed` for the component an opening awaits, in order, where
-    /// one does: whether it was held. A change of the modifiers that
-    /// changes nothing is not.
+    /// the one rule holds what is typed for it
+    /// ([`Desktop::typed_follows_the_keyboard`]): whether it was held. A
+    /// change of the modifiers that changes nothing is not, and is no one's.
+    /// The event that fills the room for [`TYPED_HELD`] has the rule judge
+    /// the keyboard again, which drops what was held.
     pub(super) fn hold_typed(&mut self, typed: Typed) -> bool {
-        if !self.awaits_overview_component() {
+        let now = self.modifiers;
+        let Some(held) = self.management.overview.typing.held() else {
             return false;
+        };
+        let last = held.last_modifiers().unwrap_or(now);
+        if matches!(typed, Typed::Modifiers(modifiers) if modifiers == last) {
+            return true;
         }
-        let held = &mut self.management.overview.typed;
-        let last = held.iter().rev().find_map(|typed| match typed {
-            Typed::Modifiers(modifiers) => Some(*modifiers),
-            Typed::Key { .. } => None,
-        });
-        let unchanged = matches!(typed, Typed::Modifiers(modifiers)
-            if modifiers == last.unwrap_or(self.modifiers));
-        if !unchanged && held.len() < TYPED_HELD {
-            held.push(typed);
+        held.0.push(typed);
+        let full = held.is_full();
+        // An assertion of the one rule, not a second rule: the keyboard is
+        // the overview's while anything is held, never a question's or the
+        // lock screen's, for their showing moves the keyboard, and the rule
+        // drops what was held as it moves.
+        debug_assert!(
+            !self.is_prompting() && !self.lock.is_engaged(),
+            "keys held for the overview's component while a question shows or the session is \
+             locked"
+        );
+        if full {
+            self.focus_keyboard();
         }
         true
     }
 
-    /// Hands what was typed while the opening awaited the component on to
-    /// it, which has the keyboard now, in the order it was typed.
-    pub(super) fn hand_on_typed(&mut self) {
-        for typed in std::mem::take(&mut self.management.overview.typed) {
-            match typed {
+    /// Hands `held`, what was typed while the opening awaited the
+    /// component, on to it in the order it was typed, as the one rule
+    /// decided once the component has the keyboard
+    /// ([`Desktop::typed_follows_the_keyboard`]).
+    pub(super) fn hand_on_typed(&mut self, held: &Held) {
+        // An assertion of the one rule, not a second rule.
+        debug_assert!(
+            self.overview_surface().is_some()
+                && self.seat.keyboard_focus() == self.overview_surface(),
+            "what was held for the overview's component handed on where it has no keyboard"
+        );
+        for typed in &held.0 {
+            match *typed {
                 Typed::Key {
                     time,
                     code,
@@ -247,18 +416,96 @@ impl Desktop {
         }
     }
 
-    /// Forgets what was typed for a component that will not show: the
-    /// modifiers it ended at kept, so that whoever has the keyboard next
-    /// is told them.
-    fn drop_typed(&mut self) {
-        let last = std::mem::take(&mut self.management.overview.typed)
-            .into_iter()
-            .rev()
-            .find_map(|typed| match typed {
-                Typed::Modifiers(modifiers) => Some(modifiers),
-                Typed::Key { .. } => None,
-            });
-        if let Some(modifiers) = last {
+    /// The one rule of what is typed while an opening awaits the overview's
+    /// component, and the one place it is decided, asked wherever the
+    /// keyboard's target is ([`Desktop::focus_keyboard`]) -- `overview`
+    /// saying whether the keyboard is the overview's now, `target` where it
+    /// goes --; every other step that touches what is held asks it. What
+    /// is held is the component's alone, bound to the keyboard being the
+    /// overview's:
+    ///
+    /// - The keyboard the overview's and the component showing at
+    ///   `target`, what was held is handed on to it, the keyboard given to
+    ///   it first (the second of what is answered).
+    /// - The keyboard the overview's, the opening still awaiting and room
+    ///   left, it is held on.
+    /// - Else -- the keyboard a question's, the lock screen's, a popup's,
+    ///   nobody's while the session is away or the compositor holds it,
+    ///   the windows' once the overview is left; the wait over without the
+    ///   component; the room for [`TYPED_HELD`] full -- it is dropped
+    ///   ([`Desktop::drop_typed`]), and nothing more is held in that wait. A
+    ///   choice, said: what was typed for a target that lost the keyboard
+    ///   is never handed on, not even what is typed for the search once a
+    ///   question came and went.
+    ///
+    /// Whether the keyboard goes to `target` afresh
+    /// ([`atomos_wayland::seat::SeatState::set_keyboard_focus_afresh`]),
+    /// the first of what is answered: at each move of it while an opening
+    /// awaits or holds, and at the move that ends the wait or comes first
+    /// after it, so that no surface is told of a key pressed before it held
+    /// the keyboard.
+    pub(super) fn typed_follows_the_keyboard(
+        &mut self,
+        overview: bool,
+        target: Option<&WlSurface>,
+    ) -> (bool, Option<Held>) {
+        let moves = self.seat.keyboard_focus().as_ref() != target;
+        let ready = &mut self.management.overview;
+        let afresh = !matches!(ready.typing, Typing::Free);
+        if overview
+            && target.is_some()
+            && let Some(held) = ready.typing.hand_on()
+        {
+            return (afresh, Some(held));
+        }
+        let holds_on = overview
+            && ready.awaited.is_some()
+            && ready.typing.held().is_some_and(|held| !held.is_full());
+        if !holds_on && let Some(held) = ready.typing.withhold() {
+            self.drop_typed(&held);
+        }
+        let ready = &mut self.management.overview;
+        if moves && ready.awaited.is_none() && matches!(ready.typing, Typing::Withheld) {
+            ready.typing = Typing::Free;
+        }
+        (afresh, None)
+    }
+
+    /// Drops `held`, what was held for the component, as the one rule
+    /// decided ([`Desktop::typed_follows_the_keyboard`]): no client is
+    /// told of it, and it is wiped as it goes. A key pressed while held,
+    /// told to nobody, is withheld -- its release told to nobody either
+    /// --; a key let go while held goes up for nobody where it was held
+    /// back, and where a client was told it went down -- before the wait
+    /// -- for that client, the input method included, so that it is left
+    /// held nowhere; keys told to a client and not let go are left as they
+    /// are, theirs to release. The modifiers it ended at are the
+    /// keyboard's, told anew to whoever takes the keyboard next.
+    fn drop_typed(&mut self, held: &Held) {
+        for typed in &held.0 {
+            match *typed {
+                Typed::Key {
+                    code,
+                    pressed: true,
+                    ..
+                } => self.seat.withhold_key(code, true),
+                Typed::Key {
+                    time,
+                    code,
+                    pressed: false,
+                } => {
+                    if !self.key_to_input_method(time, code, false) {
+                        if self.seat.is_held(code) {
+                            self.key_to_client(time, code, false);
+                        } else {
+                            self.seat.withhold_key(code, false);
+                        }
+                    }
+                }
+                Typed::Modifiers(_) => {}
+            }
+        }
+        if let Some(modifiers) = held.last_modifiers() {
             self.modifiers_changed(modifiers);
         }
     }
@@ -322,7 +569,12 @@ impl Desktop {
                 &COMPOSITOR_OVERVIEW_OPENED,
                 format!(
                     "the overview opened after its component's first picture was awaited \
-                     {waited_us} us, {typed} key event(s) typed meanwhile handed on to it"
+                     {waited_us} us, {} held for it meanwhile",
+                    if typed {
+                        "key events or modifier changes"
+                    } else {
+                        "nothing"
+                    }
                 ),
             )),
             Opening::Unconnected => Some((
