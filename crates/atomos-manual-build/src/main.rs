@@ -439,6 +439,10 @@ enum ManualTask {
     },
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
@@ -454,7 +458,7 @@ fn main() -> ExitCode {
         } => {
             return said(
                 rust::verify(manifest, signature, std::time::SystemTime::now())
-                    .map(|release| atomos_output::answer(&format!("{release}\n"))),
+                    .map(|release| output.answer(&format!("{release}\n"))),
                 &output,
             );
         }
@@ -774,7 +778,7 @@ fn oracles_task(
                 &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
                 (download, &mirrors),
             )?;
-            atomos_output::say!("{}", laid.display());
+            output.answer(&format!("{}\n", laid.display()));
         }
     }
     Ok(())
@@ -913,7 +917,7 @@ mod tests {
 
         let target = desktop::tests::programs();
         let source = plain(Path::new(manual::SOURCE));
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         let task = |into| WorkspaceTask::Desktop {
             what: super::DesktopTask::Build { into },
@@ -966,7 +970,7 @@ mod tests {
                 what: IntrusionRulesTask::Refresh,
             },
             (&workspace.path().join("manual"), target.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
             (
                 &oracles::tests::registry(false),
                 &intrusion_rules::tests::serving(archive, digest),
@@ -995,7 +999,7 @@ mod tests {
     fn every_task_runs_on_the_manual_and_puts_its_output_where_it_is_told() {
         let target = tempfile::tempdir().expect("a directory of the test's own");
         let source = plain(Path::new(manual::SOURCE));
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         let task = |what| WorkspaceTask::Manual { what };
         manual::rendered_for(&source, &target.path().join("manual/diagrams"));
@@ -1110,7 +1114,7 @@ mod tests {
     fn the_website_is_built_with_the_manual_beneath_it_and_a_release_to_download() {
         let target = tempfile::tempdir().expect("a directory of the test's own");
         let source = plain(Path::new(manual::SOURCE));
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         manual::rendered_for(&source, &target.path().join("manual/diagrams"));
         // A release is published: built for its address, dated, with its
@@ -1229,7 +1233,7 @@ mod tests {
                 what: SiteTask::Pin,
             },
             (&workspace.path().join("manual"), target.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
             (
                 &oracles::tests::registry(false),
                 &nothing,
@@ -1253,7 +1257,7 @@ mod tests {
         let workspace = oracles::tests::workspace("greeting\n");
         let source = workspace.path().join("manual");
         let target = oracles::tests::directory();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let task = |what| WorkspaceTask::Oracles { what };
         let places = (source.as_path(), target.path());
         let installing = oracles::tests::registry(true);
@@ -1358,7 +1362,7 @@ mod tests {
         let root = workspace.path().join(wayland::CRATE);
         wayland::tests::protocols_crate(&root, "9.0.0");
         let target = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
         let task = |what| WorkspaceTask::Wayland { what };
@@ -1420,7 +1424,7 @@ mod tests {
         std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
         let source = workspace.path().join("manual");
         let target = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
         let commit = "91e640d02c7297417fa2bdee15b0b6084416e964".to_owned();
@@ -1478,7 +1482,7 @@ mod tests {
         crate::generated::tests::workspace(workspace.path());
         let source = workspace.path().join("manual");
         let target = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
         let generate = |check, driver: &[&str]| {
@@ -1621,7 +1625,7 @@ mod tests {
                 what: super::PdfLabTask::Fill { into: None },
             },
             (&plain(Path::new(manual::SOURCE)), target.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
             (&oracles::tests::registry(false), &nothing, &nothing, &lab),
         )
         .expect_err("a corpus table that does not read");
@@ -1650,7 +1654,7 @@ mod tests {
                 what: super::SysrootTask::Pin,
             },
             (&directory.path().join("manual"), directory.path()),
-            &Output::new(false),
+            &Output::kept(false).0,
             &registry,
         )
         .expect_err("refused");
