@@ -5,79 +5,51 @@
 //! transcripts `atomos-cli`'s tests run and hold to what the program says,
 //! whose `atomos build` transcript a QEMU test writes of what a build
 //! printed, and whose others, which boot or reach a machine, wait for
-//! stage 3's runs (the page says so). A transcript is shown as it is
-//! written, but for three things: what the tests leave open (`[..]`) is
-//! shown as left out; a step's time is left out, said or left open, as a
-//! transcript's times are one run's on one machine, which no test holds --
-//! the site's times are its measured figures, each with its source; and
-//! the boxes and the steps' `cached`, `no answer` and `failed` the program
-//! pads to a wide terminal are drawn as wide as what they hold.
+//! stage 3's runs (the page says so). The cut is the site's own: from a
+//! command to a line it names, or to its block's end. What it holds is shown
+//! as every page built for a person shows a transcript, by the one
+//! rendering, `atomos_terminal_text::transcript::rendered` (CONTRIBUTING
+//! §8): what the tests leave open shown as left out, and a step's time left
+//! out, said or left open, as a transcript's times are one run's on one
+//! machine, which no test holds -- the site's times are its measured
+//! figures, each with its source. And the boxes and the steps' `cached`,
+//! `no answer` and `failed` the program pads to a wide terminal are drawn
+//! as wide as what they hold.
 
 use atomos_jinja::Value;
+use atomos_output::StepOutcome;
+use atomos_terminal_text::transcript::{self, LINES_LEFT_OUT};
 
 use super::pages::object;
 
 /// The lines of `text`, a page of the documentation, from the line that is
 /// `command` to the one before the first line after it that starts with
-/// `until`, then `…` for the rest, or to the end of its block: each as a
-/// terminal shows it, the time a step took taken out, whether the
-/// transcript says it or leaves it open -- as `[..] s`, or as `[..]` at the
-/// end of a step's line, where a whole duration is one field --, and
-/// anything else it leaves open shown as `…`.
+/// `until`, the rest then left out ([`LINES_LEFT_OUT`]), or to the end of
+/// its block: as their reader is shown them ([`transcript::rendered`]) --
+/// so that a command cut right after itself, whose whole output is left
+/// out, is shown alone, as any such command is.
 pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<String>> {
     let mut lines = text.lines().skip_while(|line| *line != command);
-    let first = lines.next()?;
-    let mut shown = vec![first.to_owned()];
+    let mut held = vec![lines.next()?];
     for line in lines {
         if until.is_some_and(|until| line.starts_with(until)) {
-            shown.push("…".to_owned());
-            return Some(shown);
+            held.push(LINES_LEFT_OUT);
+            return Some(shown_as_rendered(&held));
         }
         if line.starts_with("```") {
-            return until.is_none().then_some(shown);
+            return until.is_none().then(|| shown_as_rendered(&held));
         }
-        let line = line
-            .replace("failed after [..] s", "failed")
-            .replace("no answer after [..] s", "no answer")
-            .replace("failed after [..]", "failed")
-            .replace("no answer after [..]", "no answer")
-            .replace(" [..] s", "");
-        let line = time_left_open(&line).replace("[..]", "…");
-        shown.push(untimed(&line).trim_end().to_owned());
+        held.push(line);
     }
     None
 }
 
-/// `line` without the `[..]` at its end where it is a step's line -- its
-/// place on the route, `[ 8/67]`, after its mark, if any --: the time the
-/// step took, which a page a test writes leaves open as one field.
-fn time_left_open(line: &str) -> &str {
-    let (_, _, _, rest) = kind(line);
-    if !rest.starts_with('[') {
-        return line;
-    }
-    line.trim_end()
-        .strip_suffix("[..]")
-        .map_or(line, str::trim_end)
-}
-
-/// `line` without the time a step took, where it is a step's line that
-/// ends in one, padded off from its words: `1.5 s`, `3 min 40 s`.
-fn untimed(line: &str) -> &str {
-    let Some((words, time)) = line.rsplit_once("  ") else {
-        return line;
-    };
-    let seconds = time.trim().strip_suffix(" s").is_some_and(|time| {
-        time.split(' ').all(|part| {
-            part == "min"
-                || !part.is_empty() && part.chars().all(|c| c.is_ascii_digit() || c == '.')
-        })
-    });
-    if seconds && !words.trim().is_empty() {
-        words
-    } else {
-        line
-    }
+/// The lines of a transcript, `held`, as their reader is shown them.
+fn shown_as_rendered(held: &[&str]) -> Vec<String> {
+    transcript::rendered(&held.join("\n"))
+        .lines()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The corners and sides a box is drawn with: its first line's, a line of
@@ -108,11 +80,12 @@ fn padded(line: &str) -> Option<Padded<'_>> {
     }
     let (words, said) = line.rsplit_once("  ")?;
     let said = said.trim_start();
-    (matches!(said, "cached" | "no answer" | "failed") && !words.trim().is_empty()).then(|| {
-        Padded::Step {
-            words: words.trim_end(),
-            said,
-        }
+    let ended = StepOutcome::ALL
+        .into_iter()
+        .any(|outcome| outcome != StepOutcome::Done && outcome.to_string() == said);
+    (ended && !words.trim().is_empty()).then(|| Padded::Step {
+        words: words.trim_end(),
+        said,
     })
 }
 
@@ -194,7 +167,7 @@ fn kind(line: &str) -> (&'static str, &str, &str, &str) {
             return (kind, lead, mark, after);
         }
     }
-    let kind = if rest.starts_with("error") || rest.starts_with("? ") {
+    let kind = if rest.starts_with("error") || transcript::is_status_said(rest) {
         "error"
     } else if rest.starts_with("warning") {
         "warning"
@@ -239,48 +212,47 @@ mod tests {
 
     use super::{cut, narrowed, shown};
 
+    /// Verifies: REQ-DOCS-205, REQ-DOCS-271. Technique: partition (a cut
+    /// to a line it names, before an error and after it, and to its
+    /// block's end; a command, a line or a block not there). Oracle:
+    /// specification (`site.yaml`'s terminals, CONTRIBUTING §8 and §8b):
+    /// the lines from the command on, the rest said as left out, each
+    /// shown as the one rendering shows it
+    /// (`atomos_terminal_text::transcript::rendered`).
     #[test]
     fn a_transcript_is_cut_from_its_command_to_the_line_it_stops_before_or_its_blocks_end() {
-        let page = "Text.\n\n```\n$ atomos validate x\n ✓ [1/2] Read [..] s\n\
-                    note: it was not reached: [..]\n   [2/2] Check   failed after [..] s\n\
-                    \x20  [2/2] Ask   no answer after [..] s\n\
-                    \x20✓ [3/4] Sign it                0.0 s\n ✓ [4/4] Lay it      3 min 40 s\n\
-                    \x20✓ [5/4] Took  a while\n ✓ [6/4] Wait  ages s\n\
-                    \x20✓ [ 7/10] Open build cache in [..] [..]\n\
-                    \x20  [ 8/10] Check   failed after [..]\n\
-                    \x20- [ 9/10] Lay it in [..]  [..]  \n\
-                    \x20  [10/10] Ask   no answer after [..]\n\
-                    note: the vault in [..]\n│ threats  │\n```\n";
-        // A step's time is taken out, said or left open as `[..] s` or as
-        // one field at its end; what is no time stays, and what a line
-        // that is no step leaves open is shown left out.
+        let page = "Text.\n\n```\n$ atomos build x\n? failed\n \u{2713} [1/2] Read      [..] s\n\
+                    \x20  [2/2] Check   failed after [..]\nnote: the vault in [..]\n\
+                    error: refused\n\u{2502} threats  \u{2502}\n...\n```\n\n```\n$ atomos test\n```\n";
+        let rendered = [
+            "$ atomos build x",
+            " \u{2713} [1/2] Read",
+            "   [2/2] Check   failed",
+            "note: the vault in \u{2026}",
+            "error: refused",
+        ];
+        // Cut before the box: the rest left out, and the error shown says
+        // that the run failed.
         assert_eq!(
-            cut(page, "$ atomos validate x", Some("│ threats")).expect("found"),
-            [
-                "$ atomos validate x",
-                " ✓ [1/2] Read",
-                "note: it was not reached: …",
-                "   [2/2] Check   failed",
-                "   [2/2] Ask   no answer",
-                " ✓ [3/4] Sign it",
-                " ✓ [4/4] Lay it",
-                " ✓ [5/4] Took  a while",
-                " ✓ [6/4] Wait  ages s",
-                " ✓ [ 7/10] Open build cache in …",
-                "   [ 8/10] Check   failed",
-                " - [ 9/10] Lay it in …",
-                "   [10/10] Ask   no answer",
-                "note: the vault in …",
-                "…"
-            ]
+            cut(page, "$ atomos build x", Some("\u{2502} threats")).expect("found"),
+            [&rendered[..], &["\u{2026}"]].concat()
+        );
+        // Cut before the error: the status is said at the end, as nothing
+        // shown says that the run failed.
+        assert_eq!(
+            cut(page, "$ atomos build x", Some("error")).expect("found"),
+            [&rendered[..4], &["\u{2026}", "(failed)"]].concat()
         );
         assert_eq!(
-            cut(page, "$ atomos validate x", None).expect("found")[14],
-            "│ threats  │"
+            cut(page, "$ atomos build x", None).expect("found"),
+            [&rendered[..], &["\u{2502} threats  \u{2502}", "\u{2026}"]].concat()
         );
-        assert_eq!(super::untimed("  1.5 s"), "  1.5 s");
-        assert_eq!(cut(page, "$ atomos test", Some("│ threats")), None);
-        assert_eq!(cut(page, "$ atomos validate x", Some("│ nothing")), None);
+        assert_eq!(
+            cut(page, "$ atomos test", None).expect("found"),
+            ["$ atomos test"]
+        );
+        assert_eq!(cut(page, "$ atomos test", Some("\u{2502} threats")), None);
+        assert_eq!(cut(page, "$ atomos validate x", None), None);
         assert_eq!(cut("$ a\nb", "$ a", Some("c")), None);
         assert_eq!(cut("$ a\nb", "$ a", None), None);
     }
@@ -336,6 +308,10 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DOCS-205. Technique: partition (each kind of line a
+    /// terminal colours, by what it starts with, the status the rendering
+    /// says among them; a line of none). Oracle: specification (the kinds
+    /// `site/templates/terminal.html` draws).
     #[test]
     fn each_line_is_told_by_what_it_starts_with() {
         for (line, told) in [
@@ -356,7 +332,9 @@ mod tests {
                 "error: x.yaml:3:1: unknown field",
                 ("error", "", "", "error: x.yaml:3:1: unknown field"),
             ),
-            ("? failed", ("error", "", "", "? failed")),
+            ("(failed)", ("error", "", "", "(failed)")),
+            ("(exit status 141)", ("error", "", "", "(exit status 141)")),
+            ("(exit status)", ("plain", "", "", "(exit status)")),
             (
                 "warning[unbuilt]: not built",
                 ("warning", "", "", "warning[unbuilt]: not built"),
