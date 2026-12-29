@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Key bindings: the set of them, the special input functions, and the matching of the keys
+//! that come against them -- the longest, best match of the bind mode wins.
+
+use std::{
+    mem,
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
+};
+
+use atomos_aosh_common::{FilenameRef, Named, assert_sorted_by_name, escape, get_by_sorted_name};
+
 use super::input::{CharEvent, CharInputStyle, ImplicitEvent, InputEventQueuer, KeyEvent};
 use crate::{
     env::Environment,
@@ -7,28 +20,30 @@ use crate::{
     global_safety::RelaxedAtomicBool,
     key::{self, Key, Modifiers, canonicalize_raw_escapes, ctrl},
     prelude::*,
-    reader::{Reader, reader_reset_interrupted},
+    reader::reader_reset_interrupted,
     threads::assert_is_main_thread,
 };
-use atomos_aosh_common::{FilenameRef, Named, assert_sorted_by_name, escape, get_by_sorted_name};
-use std::{
-    mem,
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicU32, Ordering},
-    },
-};
 
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+/// How well a key event matches a bound key, worst first.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub(crate) enum KeyMatchQuality {
+    /// The key of the standard layout matches once shift is applied.
     BaseLayoutModuloShift,
+    /// The key of the standard layout matches.
     BaseLayout,
+    /// The key matches once shift is applied.
     ModuloShift,
+    /// The key is the bound one.
     Exact,
 }
 
 impl FloggableDebug for KeyMatchQuality {}
 
+/// How well `event` matches the bound `key`, if at all.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "fish_key_reader passes both by reference; the signature is the one it calls"
+)]
 pub(crate) fn match_key_event_to_key(event: &KeyEvent, key: &Key) -> Option<KeyMatchQuality> {
     if &event.key == key {
         return Some(KeyMatchQuality::Exact);
@@ -40,21 +55,19 @@ pub(crate) fn match_key_event_to_key(event: &KeyEvent, key: &Key) -> Option<KeyM
         return Some(KeyMatchQuality::ModuloShift);
     }
 
-    if let Some(base_layout_codepoint) = event.base_layout_codepoint() {
-        let mut base_layout_key = event.key;
-        base_layout_key.codepoint = base_layout_codepoint;
-        if base_layout_key == *key {
-            return Some(KeyMatchQuality::BaseLayout);
-        }
-        let shifted_base_layout_key = apply_shift(base_layout_key, true, '\0');
-        if shifted_base_layout_key.is_some() && shifted_base_layout_key == shifted_key {
-            return Some(KeyMatchQuality::BaseLayoutModuloShift);
-        }
+    let base_layout_codepoint = event.base_layout_codepoint()?;
+    let mut base_layout_key = event.key;
+    base_layout_key.codepoint = base_layout_codepoint;
+    if base_layout_key == *key {
+        return Some(KeyMatchQuality::BaseLayout);
     }
-
-    None
+    let shifted_base_layout_key = apply_shift(base_layout_key, true, '\0');
+    (shifted_base_layout_key.is_some() && shifted_base_layout_key == shifted_key)
+        .then_some(KeyMatchQuality::BaseLayoutModuloShift)
 }
 
+/// The key with shift applied: its shifted code point, or for `do_ascii` an ASCII letter's
+/// capital; none where shift cannot be applied.
 fn apply_shift(mut key: Key, do_ascii: bool, shifted_codepoint: char) -> Option<Key> {
     if !key.modifiers.shift {
         return Some(key);
@@ -65,7 +78,8 @@ fn apply_shift(mut key: Key, do_ascii: bool, shifted_codepoint: char) -> Option<
         // For backwards compatibility, we convert the "bind shift-a" notation to "bind A".
         // This enables us to match "A" events which are the legacy encoding for keys that
         // generate text -- until we request kitty's "Report all keys as escape codes".
-        // We do not currently convert non-ASCII key notation such as "bind shift-ä".
+        // We do not currently convert notation of keys outside ASCII, such as "bind shift-"
+        // with a lowercase umlaut.
         key.codepoint = key.codepoint.to_ascii_uppercase();
     } else {
         return None;
@@ -74,38 +88,46 @@ fn apply_shift(mut key: Key, do_ascii: bool, shifted_codepoint: char) -> Option<
     Some(key)
 }
 
-pub const FISH_BIND_MODE_VAR: &wstr = L!("fish_bind_mode");
-pub const DEFAULT_BIND_MODE: &wstr = L!("default");
+/// The variable holding the bind mode.
+pub(crate) const FISH_BIND_MODE_VAR: &wstr = L!("fish_bind_mode");
+/// The bind mode without the variable.
+pub(crate) const DEFAULT_BIND_MODE: &wstr = L!("default");
 
+/// A binding's keys and mode, as `bind` lists them.
 #[derive(Debug, Clone)]
-pub struct BindingName {
-    pub seq: Vec<Key>,
-    pub mode: WString,
+pub(crate) struct BindingName {
+    /// The keys.
+    pub(crate) seq: Vec<Key>,
+    /// The bind mode.
+    pub(crate) mode: WString,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum KeyNameStyle {
+/// How a binding's keys were written.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum KeyNameStyle {
+    /// As key names.
     Normal,
+    /// As the raw escape sequence the terminal sends.
     RawEscapeSequence,
 }
 
 /// Struct representing a keybinding.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Binding {
+pub(crate) struct Binding {
     /// Character sequence which triggers this binding.
     seq: Vec<Key>,
     /// Commands that should be evaluated by this binding.
-    pub commands: Vec<WString>,
+    pub(crate) commands: Vec<WString>,
     /// We wish to preserve the user-specified order. This is just an incrementing value.
     specification_order: u32,
     /// Mode in which this command should be evaluated.
-    pub mode: WString,
+    pub(crate) mode: WString,
     /// New mode that should be switched to after command evaluation, or None to leave the mode unchanged.
-    pub sets_mode: Option<WString>,
+    pub(crate) sets_mode: Option<WString>,
     /// Perhaps this binding was created using a raw escape sequence.
-    pub key_name_style: KeyNameStyle,
+    pub(crate) key_name_style: KeyNameStyle,
     /// The file from which the binding was created, or None if not from a file.
-    pub definition_file: Option<FilenameRef>,
+    pub(crate) definition_file: Option<FilenameRef>,
 }
 
 impl Binding {
@@ -141,10 +163,11 @@ impl Binding {
     }
 }
 
-/// Input function metadata. This list should be kept in sync with the key code list in
-/// input_common.rs.
+/// Input function metadata: its name and its command.
 struct InputFunctionMetadata {
+    /// The name `bind` takes.
     name: &'static wstr,
+    /// The command.
     code: ReadlineCmd,
 }
 
@@ -154,29 +177,24 @@ impl Named for InputFunctionMetadata {
     }
 }
 
+/// Declares the special input functions once: their enumeration, and their names in the same
+/// order, which must be sorted.
 macro_rules! define_readline_cmds {
     {
         $( ( $name:literal, $readline_cmd:ident ), )*
     } => {
-        #[derive(Debug, Copy, Clone, PartialEq)]
-        pub enum ReadlineCmd {
+        /// A special input function (a readline command), as `bind --function-names` lists them.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub(crate) enum ReadlineCmd {
             $( $readline_cmd , )*
         }
 
-        /// Helper to create a new InputFunctionMetadata struct.
-        const fn make_md(name: &'static wstr, code: ReadlineCmd) -> InputFunctionMetadata {
-            InputFunctionMetadata { name, code }
-        }
-
-        /// A static mapping of all readline commands as strings to their ReadlineCmd equivalent.
-        const INPUT_FUNCTION_METADATA: &[InputFunctionMetadata] = {
-            use ReadlineCmd::*;
-            &[
-                $(
-                    make_md(L!($name), $readline_cmd),
-                )*
-            ]
-        };
+        /// A static mapping of all readline commands as strings to their `ReadlineCmd` equivalent.
+        const INPUT_FUNCTION_METADATA: &[InputFunctionMetadata] = &[
+            $(
+                InputFunctionMetadata { name: L!($name), code: ReadlineCmd::$readline_cmd },
+            )*
+        ];
         assert_sorted_by_name!(INPUT_FUNCTION_METADATA);
     }
 }
@@ -297,33 +315,26 @@ define_readline_cmds! {
 
 /// The set of bindings from character sequences to commands.
 #[derive(Debug, Default)]
-pub struct BindingSet {
+pub(crate) struct BindingSet {
+    /// The user's bindings.
     bindings: Vec<Binding>,
+    /// The preset bindings.
     preset_bindings: Vec<Binding>,
 }
 
-impl BindingSet {
-    const fn new() -> Self {
-        Self {
-            bindings: Vec::new(),
-            preset_bindings: Vec::new(),
-        }
-    }
-}
-
 /// Access the singleton binding set.
-pub fn bindings() -> MutexGuard<'static, BindingSet> {
-    static BINDINGS: Mutex<BindingSet> = Mutex::new(BindingSet::new());
-    BINDINGS.lock().unwrap()
+pub(crate) fn bindings() -> MutexGuard<'static, BindingSet> {
+    static BINDINGS: Mutex<BindingSet> = Mutex::new(BindingSet {
+        bindings: Vec::new(),
+        preset_bindings: Vec::new(),
+    });
+    BINDINGS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Return the current bind mode.
-pub fn input_get_bind_mode(vars: &dyn Environment) -> WString {
-    if let Some(mode) = vars.get(FISH_BIND_MODE_VAR) {
-        mode.as_string()
-    } else {
-        DEFAULT_BIND_MODE.to_owned()
-    }
+pub(crate) fn input_get_bind_mode(vars: &dyn Environment) -> WString {
+    vars.get(FISH_BIND_MODE_VAR)
+        .map_or_else(|| DEFAULT_BIND_MODE.to_owned(), |mode| mode.as_string())
 }
 
 /// Returns the arity of a given input function.
@@ -339,18 +350,39 @@ fn input_function_arity(function: ReadlineCmd) -> usize {
 
 /// Inserts a binding at the correct position. We sort them in descending order by length, so
 /// that we test longer sequences first.
-fn binding_insert_sorted(ml: &mut Vec<Binding>, new_binding: Binding) {
+fn binding_insert_sorted(list: &mut Vec<Binding>, new_binding: Binding) {
     let binding_len = new_binding.seq.len();
-    let pos = ml
-        .binary_search_by(|m| m.seq.len().cmp(&binding_len).reverse())
-        .unwrap_or_else(|e| e);
-    ml.insert(pos, new_binding);
+    let position = list
+        .binary_search_by(|binding| binding.seq.len().cmp(&binding_len).reverse())
+        .unwrap_or_else(std::convert::identity);
+    list.insert(position, new_binding);
 }
 
 impl BindingSet {
-    /// Adds a binding.
-    #[allow(clippy::too_many_arguments)]
-    pub fn add(
+    /// The user's list, or the preset one.
+    fn list_mut(&mut self, user: bool) -> &mut Vec<Binding> {
+        if user {
+            &mut self.bindings
+        } else {
+            &mut self.preset_bindings
+        }
+    }
+
+    /// The user's list, or the preset one.
+    fn list(&self, user: bool) -> &[Binding] {
+        if user {
+            &self.bindings
+        } else {
+            &self.preset_bindings
+        }
+    }
+
+    /// Adds a binding, or replaces the commands of the one of its keys and mode.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a part of the binding as the bind builtin reads it"
+    )]
+    pub(crate) fn add(
         &mut self,
         sequence: Vec<Key>,
         key_name_style: KeyNameStyle,
@@ -362,18 +394,15 @@ impl BindingSet {
     ) {
         // Update any existing binding with this sequence.
         // FIXME: this makes adding multiple bindings quadratic.
-        let ml = if user {
-            &mut self.bindings
-        } else {
-            &mut self.preset_bindings
-        };
-        for m in ml.iter_mut() {
-            if m.seq == sequence && m.mode == mode {
-                m.commands = commands;
-                m.sets_mode = sets_mode;
-                m.definition_file = definition_file;
-                return;
-            }
+        let list = self.list_mut(user);
+        if let Some(binding) = list
+            .iter_mut()
+            .find(|binding| binding.seq == sequence && binding.mode == mode)
+        {
+            binding.commands = commands;
+            binding.sets_mode = sets_mode;
+            binding.definition_file = definition_file;
+            return;
         }
 
         // Add a new binding, using the next order.
@@ -385,99 +414,136 @@ impl BindingSet {
             key_name_style,
             definition_file,
         );
-        binding_insert_sorted(ml, new_binding);
+        binding_insert_sorted(list, new_binding);
     }
 
-    // Like add(), but takes a single command.
-    #[allow(clippy::too_many_arguments)]
-    fn add1(
-        &mut self,
-        sequence: Vec<Key>,
-        key_name_style: KeyNameStyle,
-        command: WString,
-        mode: WString,
-        sets_mode: Option<WString>,
-        user: bool,
-        definition_file: Option<FilenameRef>,
-    ) {
+    /// Adds a preset binding of one command, which sets the default mode.
+    fn add_preset(&mut self, sequence: Vec<Key>, key_name_style: KeyNameStyle, command: &str) {
         self.add(
             sequence,
             key_name_style,
-            vec![command],
-            mode,
-            sets_mode,
-            user,
-            definition_file,
+            vec![command.into()],
+            DEFAULT_BIND_MODE.to_owned(),
+            Some(DEFAULT_BIND_MODE.to_owned()),
+            false,
+            None,
         );
+    }
+
+    /// Returns all binding names and modes.
+    pub(crate) fn get_names(&self, user: bool) -> Vec<BindingName> {
+        // Sort the bindings by the user specification order, so we can return them in the same order
+        // that the user specified them in.
+        let mut local_list = self.list(user).to_vec();
+        local_list.sort_unstable_by_key(|binding| binding.specification_order);
+        local_list
+            .into_iter()
+            .map(|binding| BindingName {
+                seq: binding.seq,
+                mode: binding.mode,
+            })
+            .collect()
+    }
+
+    /// Erase all bindings, or those of `mode`.
+    pub(crate) fn clear(&mut self, mode: Option<&wstr>, user: bool) {
+        self.list_mut(user)
+            .retain(|binding| mode.is_some_and(|mode| mode != binding.mode));
+    }
+
+    /// Erase binding for specified key sequence; whether there was one.
+    pub(crate) fn erase(&mut self, sequence: &[Key], mode: &wstr, user: bool) -> bool {
+        let list = self.list_mut(user);
+        let Some(position) = list
+            .iter()
+            .position(|binding| binding.seq == sequence && binding.mode == mode)
+        else {
+            return false;
+        };
+        list.remove(position);
+        true
+    }
+
+    /// Returns the command bound to the specified bind mode.
+    ///
+    /// If `bind_mode` is None, then binds from all modes are returned.
+    pub(crate) fn get<'a>(
+        &'a self,
+        sequence: &[Key],
+        bind_mode: Option<&wstr>,
+        user: bool,
+    ) -> Vec<&'a Binding> {
+        let mut found: Vec<&Binding> = self
+            .list(user)
+            .iter()
+            .filter(|binding| binding.seq == sequence)
+            .filter(|binding| bind_mode.is_none_or(|mode| binding.mode == mode))
+            .collect();
+        if bind_mode.is_some() {
+            assert!(found.len() <= 1, "one binding of keys and mode at the most");
+        } else {
+            found.sort_unstable_by_key(|binding| binding.specification_order);
+        }
+        found
     }
 }
 
 /// Set up arrays used by readch to detect escape sequences for special keys and perform related
 /// initializations for our input subsystem.
-pub fn init_input() {
-    assert_is_main_thread();
-
+pub(crate) fn init_input() {
     static DONE: RelaxedAtomicBool = RelaxedAtomicBool::new(false);
+    assert_is_main_thread();
     if DONE.swap(true) {
         return;
     }
 
-    let mut bindings = bindings();
+    add_presets_if_none(&mut bindings());
+}
 
+/// Adds the presets to `bindings` if it has none.
+fn add_presets_if_none(bindings: &mut BindingSet) {
     // If we have no keybindings, add a few simple defaults.
     if bindings.preset_bindings.is_empty() {
-        // Helper for adding.
-        let mut add = |key: Vec<Key>, cmd: &str| {
-            let mode = DEFAULT_BIND_MODE.to_owned();
-            let sets_mode = Some(DEFAULT_BIND_MODE.to_owned());
-            bindings.add1(
-                key,
-                KeyNameStyle::Normal,
-                cmd.into(),
-                mode,
-                sets_mode,
-                false,
-                None,
-            );
-        };
+        add_presets(bindings);
+    }
+}
 
-        add(vec![], "self-insert");
-        add(vec![Key::from_raw(key::ENTER)], "execute");
-        add(vec![Key::from_raw(key::TAB)], "complete");
-        add(vec![ctrl('c')], "cancel-commandline");
-        add(vec![ctrl('d')], "exit");
-        add(vec![ctrl('e')], "bind");
-        add(vec![ctrl('s')], "pager-toggle-search");
-        add(vec![ctrl('u')], "backward-kill-line");
-        add(vec![Key::from_raw(key::BACKSPACE)], "backward-delete-char");
-        // Arrows - can't have functions, so *-or-search isn't available.
-        add(vec![Key::from_raw(key::UP)], "up-line");
-        add(vec![Key::from_raw(key::DOWN)], "down-line");
-        add(vec![Key::from_raw(key::RIGHT)], "forward-char");
-        add(vec![Key::from_raw(key::LEFT)], "backward-char");
-        // Emacs style
-        add(vec![ctrl('p')], "up-line");
-        add(vec![ctrl('n')], "down-line");
-        add(vec![ctrl('b')], "backward-char");
-        add(vec![ctrl('f')], "forward-char");
+/// The preset bindings: a few simple defaults.
+fn add_presets(bindings: &mut BindingSet) {
+    let mut add = |key: Vec<Key>, command: &str| {
+        bindings.add_preset(key, KeyNameStyle::Normal, command);
+    };
+    add(vec![], "self-insert");
+    add(vec![Key::from_raw(key::ENTER)], "execute");
+    add(vec![Key::from_raw(key::TAB)], "complete");
+    add(vec![ctrl('c')], "cancel-commandline");
+    add(vec![ctrl('d')], "exit");
+    add(vec![ctrl('e')], "bind");
+    add(vec![ctrl('s')], "pager-toggle-search");
+    add(vec![ctrl('u')], "backward-kill-line");
+    add(vec![Key::from_raw(key::BACKSPACE)], "backward-delete-char");
+    // Arrows - can't have functions, so *-or-search isn't available.
+    add(vec![Key::from_raw(key::UP)], "up-line");
+    add(vec![Key::from_raw(key::DOWN)], "down-line");
+    add(vec![Key::from_raw(key::RIGHT)], "forward-char");
+    add(vec![Key::from_raw(key::LEFT)], "backward-char");
+    // Emacs style
+    add(vec![ctrl('p')], "up-line");
+    add(vec![ctrl('n')], "down-line");
+    add(vec![ctrl('b')], "backward-char");
+    add(vec![ctrl('f')], "forward-char");
 
-        let mut add_raw = |escape_sequence: &str, cmd: &str| {
-            let mode = DEFAULT_BIND_MODE.to_owned();
-            let sets_mode = Some(DEFAULT_BIND_MODE.to_owned());
-            bindings.add1(
-                canonicalize_raw_escapes(escape_sequence.chars().map(Key::from_raw).collect()),
-                KeyNameStyle::RawEscapeSequence,
-                cmd.into(),
-                mode,
-                sets_mode,
-                false,
-                None,
-            );
-        };
-        add_raw("\x1B[A", "up-line");
-        add_raw("\x1B[B", "down-line");
-        add_raw("\x1B[C", "forward-char");
-        add_raw("\x1B[D", "backward-char");
+    for (escape_sequence, command) in [
+        ("\x1B[A", "up-line"),
+        ("\x1B[B", "down-line"),
+        ("\x1B[C", "forward-char"),
+        ("\x1B[D", "backward-char"),
+    ] {
+        bindings.add_preset(
+            canonicalize_raw_escapes(escape_sequence.chars().map(Key::from_raw).collect()),
+            KeyNameStyle::RawEscapeSequence,
+            command,
+        );
     }
 }
 
@@ -490,41 +556,72 @@ struct EventQueuePeeker<'q, Queuer: InputEventQueuer + ?Sized> {
     /// If set, then some previous timed event timed out.
     had_timeout: bool,
 
-    /// The current index. This never exceeds peeked.len().
-    idx: usize,
+    /// The current index. This never exceeds `peeked.len()`.
+    index: usize,
     /// The current index within the raw characters within a single key event.
-    subidx: usize,
+    subindex: usize,
 
     /// The queue from which to read more events.
     event_queue: &'q mut Queuer,
 }
 
+/// A binding that matched, how well, and where the peeker stood after it.
+struct MatchedBinding<'a> {
+    /// The binding.
+    binding: &'a Binding,
+    /// How well each of its keys matched.
+    quality: Vec<KeyMatchQuality>,
+    /// The peeker's index after it.
+    index: usize,
+    /// The peeker's subindex after it.
+    subindex: usize,
+}
+
 impl<'q, Queuer: InputEventQueuer + ?Sized> EventQueuePeeker<'q, Queuer> {
+    /// The peeker of `event_queue`, nothing peeked yet.
     fn new(event_queue: &'q mut Queuer) -> Self {
         EventQueuePeeker {
             peeked: Vec::new(),
             had_timeout: false,
-            idx: 0,
-            subidx: 0,
+            index: 0,
+            subindex: 0,
             event_queue,
         }
     }
 
     /// Return the next event.
-    fn next(&mut self) -> CharEvent {
-        assert_eq!(self.subidx, 0);
-        assert!(
-            self.idx <= self.peeked.len(),
-            "Index must not be larger than dequeued event count"
-        );
-        if self.idx == self.peeked.len() {
+    fn next_event(&mut self) -> CharEvent {
+        assert_eq!(self.subindex, 0, "the next event begins at a whole event");
+        if self.index == self.peeked.len() {
             let event = self.event_queue.readch();
             self.peeked.push(event);
         }
-        let res = self.peeked[self.idx].clone();
-        self.idx += 1;
-        self.subidx = 0;
-        res
+        let event = self.peeked[self.index].clone();
+        self.index += 1;
+        event
+    }
+
+    /// Reads the next event, within the escape delay where `escaped`, else the sequence key
+    /// delay; none on a timeout, which is remembered.
+    fn read_timed(&mut self, escaped: bool) -> Option<CharEvent> {
+        let event = if escaped {
+            flog!(reader, "reading timed escape");
+            self.event_queue.readch_timed_esc()
+        } else {
+            flog!(reader, "readch timed sequence key");
+            self.event_queue.readch_timed_sequence_key()
+        };
+        self.had_timeout |= event.is_none();
+        event
+    }
+
+    /// Moves past the key event `length` raw characters long by `step` characters.
+    fn advance_within(&mut self, step: usize, length: usize) {
+        self.subindex += step;
+        if self.subindex == length {
+            self.index += 1;
+            self.subindex = 0;
+        }
     }
 
     /// Check if the next event is the given character. This advances the index on success only.
@@ -535,125 +632,90 @@ impl<'q, Queuer: InputEventQueuer + ?Sized> EventQueuePeeker<'q, Queuer> {
         key: Key,
         escaped: bool,
     ) -> Option<KeyMatchQuality> {
-        assert!(
-            self.idx <= self.peeked.len(),
-            "Index must not be larger than dequeued event count"
-        );
         // See if we had a timeout already.
         if escaped && self.had_timeout {
             return None;
         }
         // Grab a new event if we have exhausted what we have already peeked.
         // Use either readch or readch_timed, per our param.
-        if self.idx == self.peeked.len() {
-            let newevt = if escaped {
-                flog!(reader, "reading timed escape");
-                match self.event_queue.readch_timed_esc() {
-                    Some(evt) => evt,
-                    None => {
-                        self.had_timeout = true;
-                        return None;
-                    }
-                }
-            } else {
-                flog!(reader, "readch timed sequence key");
-                match self.event_queue.readch_timed_sequence_key() {
-                    Some(evt) => evt,
-                    None => {
-                        self.had_timeout = true;
-                        return None;
-                    }
-                }
-            };
-            flog!(reader, format!("adding peeked {:?}", newevt));
-            self.peeked.push(newevt);
+        if self.index == self.peeked.len() {
+            let new_event = self.read_timed(escaped)?;
+            flog!(reader, format!("adding peeked {:?}", new_event));
+            self.peeked.push(new_event);
         }
         // Now we have peeked far enough; check the event.
         // If it matches the char, then increment the index.
-        let evt = &self.peeked[self.idx];
-        let kevt = evt.get_key()?;
-        if kevt.seq == L!("\x1b") && key.modifiers == Modifiers::ALT {
-            self.idx += 1;
-            self.subidx = 0;
+        let key_event = self.peeked[self.index].get_key()?.clone();
+        if key_event.seq == L!("\x1b") && key.modifiers == Modifiers::ALT {
+            self.index += 1;
+            self.subindex = 0;
             flog!(reader, "matched delayed escape prefix in alt sequence");
             return self.next_is_char(style, Key::from_raw(key.codepoint), true);
         }
         if *style == KeyNameStyle::Normal {
-            let result = match_key_event_to_key(&kevt.key, &key);
+            let result = match_key_event_to_key(&key_event.key, &key);
             if let Some(key_match) = &result {
-                assert_eq!(self.subidx, 0);
-                self.idx += 1;
+                self.index += 1;
                 flog!(reader, "matched full key", key, "kind", key_match);
             }
             return result;
         }
-        let actual_seq = kevt.seq.as_char_slice();
-        if !actual_seq.is_empty() {
-            let seq_char = actual_seq[self.subidx];
-            if Key::from_single_char(seq_char) == key {
-                self.subidx += 1;
-                if self.subidx == actual_seq.len() {
-                    self.idx += 1;
-                    self.subidx = 0;
-                }
-                flog!(
-                    reader,
-                    format!(
-                        "matched char {} with offset {} within raw sequence of length {}",
-                        key,
-                        self.subidx,
-                        actual_seq.len()
-                    )
-                );
-                return Some(KeyMatchQuality::Exact);
-            }
-            if key.modifiers == Modifiers::ALT && seq_char == '\x1b' {
-                if self.subidx + 1 == actual_seq.len() {
-                    self.idx += 1;
-                    self.subidx = 0;
-                    flog!(reader, "matched escape prefix in raw escape sequence");
-                    return self.next_is_char(style, Key::from_raw(key.codepoint), true);
-                } else if actual_seq
-                    .get(self.subidx + 1)
-                    .copied()
-                    .map(|c| Key::from_single_char(c).codepoint)
-                    == Some(key.codepoint)
-                {
-                    self.subidx += 2;
-                    if self.subidx == actual_seq.len() {
-                        self.idx += 1;
-                        self.subidx = 0;
-                    }
-                    flog!(reader, format!("matched {key} against raw escape sequence"));
-                    return Some(KeyMatchQuality::Exact);
-                }
-            }
+        let actual_seq = key_event.seq.as_char_slice();
+        let seq_char = *actual_seq.get(self.subindex)?;
+        if Key::from_single_char(seq_char) == key {
+            self.advance_within(1, actual_seq.len());
+            flog!(
+                reader,
+                format!(
+                    "matched char {} with offset {} within raw sequence of length {}",
+                    key,
+                    self.subindex,
+                    actual_seq.len()
+                )
+            );
+            return Some(KeyMatchQuality::Exact);
         }
-        None
+        if key.modifiers != Modifiers::ALT || seq_char != '\x1b' {
+            return None;
+        }
+        if self.subindex + 1 == actual_seq.len() {
+            self.index += 1;
+            self.subindex = 0;
+            flog!(reader, "matched escape prefix in raw escape sequence");
+            return self.next_is_char(style, Key::from_raw(key.codepoint), true);
+        }
+        let next = Key::from_single_char(actual_seq[self.subindex + 1]);
+        if next.codepoint != key.codepoint {
+            return None;
+        }
+        self.advance_within(2, actual_seq.len());
+        flog!(reader, format!("matched {key} against raw escape sequence"));
+        Some(KeyMatchQuality::Exact)
     }
 
     /// Consume all events up to the current index.
     /// Remaining events are returned to the queue.
     fn consume(mut self) -> Vec<CharEvent> {
         // Note this deliberately takes 'self' by value.
-        self.event_queue.insert_front(self.peeked.drain(self.idx..));
-        self.idx = 0;
-        self.subidx = 0;
-        std::mem::take(&mut self.peeked)
+        self.event_queue
+            .insert_front(self.peeked.drain(self.index..));
+        self.index = 0;
+        self.subindex = 0;
+        mem::take(&mut self.peeked)
     }
 
-    /// Test if any of our peeked events are readline or check_exit.
+    /// Test if any of our peeked events are readline or `check_exit`.
     fn char_sequence_interrupted(&self) -> bool {
-        self.peeked.iter().any(|evt| {
-            evt.is_readline_or_command()
-                || matches!(evt, CharEvent::Implicit(ImplicitEvent::CheckExit))
+        self.peeked.iter().any(|event| {
+            event.is_readline_or_command()
+                || matches!(event, CharEvent::Implicit(ImplicitEvent::CheckExit))
         })
     }
 
     /// Reset our index back to 0.
     fn restart(&mut self) {
-        self.idx = 0;
-        self.subidx = 0;
+        self.index = 0;
+        self.subindex = 0;
     }
 
     /// Return true if this `peeker` matches a given sequence of char events given by `str`.
@@ -663,23 +725,19 @@ impl<'q, Queuer: InputEventQueuer + ?Sized> EventQueuePeeker<'q, Queuer> {
         seq: &[Key],
         quality: &mut Vec<KeyMatchQuality>,
     ) -> bool {
-        assert!(
-            !seq.is_empty(),
-            "Empty sequence passed to try_peek_sequence"
-        );
-        let mut prev = None;
+        let mut previous = None;
         for key in seq {
             // If we just read an escape, we need to add a timeout for the next char,
             // to distinguish between the actual escape key and an "alt"-modifier.
             let escaped =
-                *style != KeyNameStyle::Normal && prev == Some(Key::from_raw(key::ESCAPE));
-            let Some(spec) = self.next_is_char(style, *key, escaped) else {
+                *style != KeyNameStyle::Normal && previous == Some(Key::from_raw(key::ESCAPE));
+            let Some(key_match) = self.next_is_char(style, *key, escaped) else {
                 return false;
             };
-            quality.push(spec);
-            prev = Some(*key);
+            quality.push(key_match);
+            previous = Some(*key);
         }
-        if self.subidx != 0 {
+        if self.subindex != 0 {
             flog!(
                 reader,
                 "legacy binding matched prefix of key encoding but did not consume all of it"
@@ -693,58 +751,48 @@ impl<'q, Queuer: InputEventQueuer + ?Sized> EventQueuePeeker<'q, Queuer> {
     /// user's binding list, then the preset list.
     /// Return none if nothing matches, or if we may have matched a longer sequence but it was
     /// interrupted by a readline event.
-    fn find_binding<'a>(&mut self, ip: &'a BindingSet) -> Option<Binding> {
+    fn find_binding(&mut self, set: &BindingSet) -> Option<Binding> {
         let bind_mode = self.event_queue.get_bind_mode();
-
-        struct MatchedBinding<'a> {
-            binding: &'a Binding,
-            quality: Vec<KeyMatchQuality>,
-            idx: usize,
-            subidx: usize,
-        }
-
-        let mut deferred: Option<MatchedBinding<'a>> = None;
-
-        let ml = ip.bindings.iter().chain(ip.preset_bindings.iter());
+        let mut deferred: Option<MatchedBinding<'_>> = None;
         let mut quality = vec![];
-        for m in ml {
-            if m.mode != bind_mode {
-                continue;
-            }
-
+        let of_mode = set
+            .bindings
+            .iter()
+            .chain(set.preset_bindings.iter())
+            .filter(|binding| binding.mode == bind_mode);
+        for binding in of_mode {
             // Defer generic bindings until the end.
-            if m.is_generic() {
+            if binding.is_generic() {
                 if deferred.is_none() {
                     deferred = Some(MatchedBinding {
-                        binding: m,
+                        binding,
                         quality: vec![],
-                        idx: self.idx,
-                        subidx: self.subidx,
+                        index: self.index,
+                        subindex: self.subindex,
                     });
                 }
                 continue;
             }
 
-            // flog!(reader, "trying binding", format!("{:?}", m));
-            if self.try_peek_sequence(&m.key_name_style, &m.seq, &mut quality) {
-                // // A binding for just escape should also be deferred
-                // // so escape sequences take precedence.
-                let is_escape = m.seq == vec![Key::from_raw(key::ESCAPE)];
+            if self.try_peek_sequence(&binding.key_name_style, &binding.seq, &mut quality) {
+                // A binding for just escape should also be deferred
+                // so escape sequences take precedence.
+                let is_escape = binding.seq == [Key::from_raw(key::ESCAPE)];
                 let is_perfect_match = quality
                     .iter()
                     .all(|key_match| *key_match == KeyMatchQuality::Exact);
                 if !is_escape && is_perfect_match {
-                    return Some(m.clone());
+                    return Some(binding.clone());
                 }
                 if deferred
                     .as_ref()
                     .is_none_or(|matched| !is_escape && quality >= matched.quality)
                 {
                     deferred = Some(MatchedBinding {
-                        binding: m,
+                        binding,
                         quality: mem::take(&mut quality),
-                        idx: self.idx,
-                        subidx: self.subidx,
+                        index: self.index,
+                        subindex: self.subindex,
                     });
                 }
             }
@@ -757,500 +805,979 @@ impl<'q, Queuer: InputEventQueuer + ?Sized> EventQueuePeeker<'q, Queuer> {
             return None;
         }
 
-        deferred
-            .map(|matched| {
-                self.idx = matched.idx;
-                self.subidx = matched.subidx;
-                matched.binding
-            })
-            .cloned()
+        deferred.map(|matched| {
+            self.index = matched.index;
+            self.subindex = matched.subindex;
+            matched.binding.clone()
+        })
     }
 }
 
 impl<Queue: InputEventQueuer + ?Sized> Drop for EventQueuePeeker<'_, Queue> {
     fn drop(&mut self) {
         assert!(
-            self.idx == 0 && self.subidx == 0,
+            self.index == 0 && self.subindex == 0,
             "Events left on the queue - missing restart or consume?",
         );
-        self.event_queue.insert_front(self.peeked.drain(self.idx..));
+        self.event_queue.insert_front(self.peeked.drain(..));
     }
 }
 
-/// Support for reading keys from the terminal for the Reader.
-impl<'a> Reader<'a> {
-    /// Read a key from our fd.
-    pub fn read_char(&mut self) -> CharEvent {
-        // Clear the interrupted flag.
-        reader_reset_interrupted();
+/// Read a key from `queue`, the bindings applied: an event with no binding to run is returned,
+/// a bound key's commands are queued and read in turn.
+pub(super) fn read_char<Queue: InputEventQueuer + ?Sized>(queue: &mut Queue) -> CharEvent {
+    // Clear the interrupted flag.
+    reader_reset_interrupted();
 
-        // Search for sequence in binding tables.
-        loop {
-            let mut evt = self.readch();
-            match evt {
-                CharEvent::Readline(ref mut readline_event) => match readline_event.cmd {
-                    ReadlineCmd::SelfInsert
-                    | ReadlineCmd::SelfInsertNotFirst
-                    | ReadlineCmd::GetKey => {
-                        // Typically self-insert is generated by the generic (empty) binding.
-                        // However if it is generated by a real sequence, then insert that sequence.
-                        self.insert_front(std::mem::take(&mut readline_event.key_events));
-                        // Issue #1595: ensure we only insert characters, not readline functions. The
-                        // common case is that this will be empty.
-                        let mut res = self.read_character_matching(|evt| {
-                            use CharEvent::*;
-                            use ImplicitEvent::*;
-                            match evt {
-                                Key(_) => true,
-                                Implicit(Eof) => true,
-                                Readline(_) | Command(_) | Implicit(_) | QueryResult(_) => false,
-                            }
-                        });
-
-                        // Hackish: mark the input style.
-                        if readline_event.cmd == ReadlineCmd::SelfInsertNotFirst {
-                            if let CharEvent::Key(kevt) = &mut res {
-                                kevt.input_style = CharInputStyle::NotFirst;
-                            }
-                        }
-                        if readline_event.cmd == ReadlineCmd::GetKey {
-                            if let CharEvent::Key(kevt) = res {
-                                return CharEvent::Command(sprintf!(
-                                    "set -g fish_key %s",
-                                    escape(
-                                        &kevt
-                                            .key
-                                            .text_to_insert()
-                                            .map(WString::from_iter)
-                                            .unwrap_or_default()
-                                    )
-                                ));
-                            }
-                        }
-                        return res;
-                    }
-                    ReadlineCmd::FuncAnd | ReadlineCmd::FuncOr => {
-                        // If previous function has bad status, skip all functions that follow us.
-                        let fs = self.function_status();
-                        if (!fs && readline_event.cmd == ReadlineCmd::FuncAnd)
-                            || (fs && readline_event.cmd == ReadlineCmd::FuncOr)
-                        {
-                            self.drop_leading_readline_events();
-                        }
-                    }
-                    _ => {
-                        return evt;
-                    }
-                },
-                CharEvent::Command(_) => {
-                    return evt;
-                }
-                CharEvent::Key(ref kevt) => {
-                    flog!(
-                        reader,
-                        "Read char",
-                        kevt.key,
-                        format!(
-                            "-- {:?} -- {:?}",
-                            kevt.key,
-                            kevt.seq.chars().map(u32::from).collect::<Vec<_>>()
-                        )
+    // Search for sequence in binding tables.
+    loop {
+        let event = queue.readch();
+        match event {
+            CharEvent::Readline(mut readline_event) => match readline_event.cmd {
+                ReadlineCmd::SelfInsert | ReadlineCmd::SelfInsertNotFirst | ReadlineCmd::GetKey => {
+                    return self_insert(
+                        queue,
+                        readline_event.cmd,
+                        mem::take(&mut readline_event.key_events),
                     );
-                    self.push_front(evt);
-                    self.binding_execute_matching_or_generic();
                 }
-                CharEvent::Implicit(_) | CharEvent::QueryResult(_) => {
-                    return evt;
-                }
-            }
-        }
-    }
-
-    fn binding_execute_matching_or_generic(&mut self) {
-        let mut peeker = EventQueuePeeker::new(self);
-        // Check for ordinary bindings.
-        let bindings = bindings();
-        if let Some(binding) = peeker.find_binding(&bindings) {
-            flog!(
-                reader,
-                format!("Found binding {:?} from {:?}", &binding, &peeker.peeked)
-            );
-            let key_events = peeker.consume();
-            self.binding_execute(&binding, key_events);
-            return;
-        }
-        std::mem::drop(bindings);
-
-        if peeker.char_sequence_interrupted() {
-            // This may happen if we received a signal in the middle of an escape sequence or other
-            // multi-char binding. Move these non-char events to the front of the queue, handle them
-            // first, and then later we'll return and try the sequence again. See #8628.
-            peeker.consume();
-            self.promote_interruptions_to_front();
-            return;
-        }
-
-        flog!(reader, "no generic found, ignoring char...");
-        _ = peeker.next();
-        peeker.consume();
-    }
-
-    /// Pick through the queue of incoming characters until we get to one that matches.
-    fn read_character_matching(&mut self, predicate: impl Fn(&CharEvent) -> bool) -> CharEvent {
-        let mut saved_events = std::mem::take(&mut self.get_input_data_mut().event_storage);
-        assert!(saved_events.is_empty(), "event_storage should be empty");
-
-        let evt_to_return: CharEvent = loop {
-            let evt = self.readch();
-            if (predicate)(&evt) {
-                break evt;
-            }
-            saved_events.push(evt);
-        };
-
-        // Restore any readline functions
-        self.insert_front(saved_events.drain(..));
-        saved_events.clear();
-        self.get_input_data_mut().event_storage = saved_events;
-        evt_to_return
-    }
-
-    /// Perform the action of the specified binding.
-    fn binding_execute(&mut self, m: &Binding, key_events: Vec<CharEvent>) {
-        let has_command = m
-            .commands
-            .iter()
-            .any(|cmd| input_function_get_code(cmd).is_none());
-        if has_command {
-            self.push_front(CharEvent::from_check_exit());
-        }
-        for cmd in m.commands.iter().rev() {
-            let evt = match input_function_get_code(cmd) {
-                Some(code) => {
-                    self.function_push_args(code);
-                    CharEvent::from_readline(code, key_events.clone())
-                }
-                None => CharEvent::Command(cmd.clone()),
-            };
-            self.push_front(evt);
-        }
-        // Missing bind mode indicates to not reset the mode (#2871)
-        if let Some(mode) = m.sets_mode.as_ref() {
-            self.push_front(CharEvent::Command(sprintf!(
-                "set --global %s %s",
-                FISH_BIND_MODE_VAR,
-                escape(mode)
-            )));
-        }
-    }
-
-    fn function_push_arg(&mut self, arg: char) {
-        self.get_input_data_mut().input_function_args.push(arg);
-    }
-
-    pub fn function_pop_arg(&mut self) -> Option<char> {
-        self.get_input_data_mut().input_function_args.pop()
-    }
-
-    fn function_push_args(&mut self, code: ReadlineCmd) {
-        let arity = input_function_arity(code);
-        let mut skipped = std::mem::take(&mut self.get_input_data_mut().event_storage);
-        assert!(skipped.is_empty(), "event_storage should be empty");
-
-        for _ in 0..arity {
-            // Skip and queue up any function codes. See issue #2357.
-            let arg: char;
-            loop {
-                let evt = self.readch();
-                if let Some(kevt) = evt.get_key() {
-                    if let Some(mut cs) = kevt.key.text_to_insert() {
-                        // TODO forward the whole key
-                        arg = cs.next().unwrap();
-                        break;
+                ReadlineCmd::FuncAnd | ReadlineCmd::FuncOr => {
+                    // If previous function has bad status, skip all functions that follow us.
+                    if queue.function_status() != (readline_event.cmd == ReadlineCmd::FuncAnd) {
+                        queue.drop_leading_readline_events();
                     }
                 }
-                skipped.push(evt);
+                _ => return CharEvent::Readline(readline_event),
+            },
+            CharEvent::Key(ref key_event) => {
+                flog!(
+                    reader,
+                    "Read char",
+                    key_event.key,
+                    format!(
+                        "-- {:?} -- {:?}",
+                        key_event.key,
+                        key_event.seq.chars().map(u32::from).collect::<Vec<_>>()
+                    )
+                );
+                queue.push_front(event);
+                binding_execute_matching_or_generic(queue);
             }
-            self.function_push_arg(arg);
+            CharEvent::Command(_) | CharEvent::Implicit(_) | CharEvent::QueryResult(_) => {
+                return event;
+            }
         }
-
-        // Push the function codes back into the input stream.
-        self.insert_front(skipped.drain(..));
-        skipped.clear();
-        self.get_input_data_mut().event_storage = skipped;
     }
 }
 
-impl BindingSet {
-    /// Returns all binding names and modes.
-    pub fn get_names(&self, user: bool) -> Vec<BindingName> {
-        // Sort the bindings by the user specification order, so we can return them in the same order
-        // that the user specified them in.
-        let mut local_list = if user {
-            self.bindings.clone()
-        } else {
-            self.preset_bindings.clone()
-        };
-        local_list.sort_unstable_by_key(|m| m.specification_order);
-        local_list
-            .into_iter()
-            .map(|m| BindingName {
-                seq: m.seq,
-                mode: m.mode,
-            })
-            .collect()
+/// The key a self-insert (`cmd`) inserts: its triggering `key_events` first, else the next key
+/// read; `self-insert-notfirst` marks it, `get-key` turns it into a command setting `fish_key`.
+fn self_insert<Queue: InputEventQueuer + ?Sized>(
+    queue: &mut Queue,
+    cmd: ReadlineCmd,
+    key_events: Vec<CharEvent>,
+) -> CharEvent {
+    // Typically self-insert is generated by the generic (empty) binding.
+    // However if it is generated by a real sequence, then insert that sequence.
+    queue.insert_front(key_events);
+    // Issue #1595: ensure we only insert characters, not readline functions. The
+    // common case is that this will be empty.
+    let mut result = read_character_matching(queue, |event| {
+        matches!(
+            event,
+            CharEvent::Key(_) | CharEvent::Implicit(ImplicitEvent::Eof)
+        )
+    });
+
+    // Hackish: mark the input style.
+    match (&mut result, cmd) {
+        (CharEvent::Key(key_event), ReadlineCmd::SelfInsertNotFirst) => {
+            key_event.input_style = CharInputStyle::NotFirst;
+        }
+        (CharEvent::Key(key_event), ReadlineCmd::GetKey) => {
+            let text = key_event
+                .key
+                .text_to_insert()
+                .map_or_else(WString::new, WString::from_iter);
+            return CharEvent::Command(sprintf!("set -g fish_key %s", escape(&text)));
+        }
+        _ => (),
+    }
+    result
+}
+
+/// Runs the binding the next keys match, or drops the key no binding matches; a sequence
+/// interrupted by other events is put back behind them.
+fn binding_execute_matching_or_generic<Queue: InputEventQueuer + ?Sized>(queue: &mut Queue) {
+    let mut peeker = EventQueuePeeker::new(queue);
+    // Check for ordinary bindings.
+    let bindings = bindings();
+    let found = peeker.find_binding(&bindings);
+    drop(bindings);
+    if let Some(binding) = found {
+        flog!(
+            reader,
+            format!("Found binding {:?} from {:?}", &binding, &peeker.peeked)
+        );
+        let key_events = peeker.consume();
+        binding_execute(queue, &binding, &key_events);
+        return;
     }
 
-    /// Erase all bindings.
-    pub fn clear(&mut self, mode: Option<&wstr>, user: bool) {
-        let ml = if user {
-            &mut self.bindings
-        } else {
-            &mut self.preset_bindings
-        };
-        let should_erase = |m: &Binding| mode.is_none_or(|x| x == m.mode);
-        ml.retain(|m| !should_erase(m));
+    if peeker.char_sequence_interrupted() {
+        // This may happen if we received a signal in the middle of an escape sequence or other
+        // multi-char binding. Move these non-char events to the front of the queue, handle them
+        // first, and then later we'll return and try the sequence again. See #8628.
+        peeker.consume();
+        queue.promote_interruptions_to_front();
+        return;
     }
 
-    /// Erase binding for specified key sequence.
-    pub fn erase(&mut self, sequence: &[Key], mode: &wstr, user: bool) -> bool {
-        let ml = if user {
-            &mut self.bindings
-        } else {
-            &mut self.preset_bindings
-        };
-        let mut result = false;
-        for (idx, m) in ml.iter().enumerate() {
-            if m.seq == sequence && m.mode == mode {
-                ml.remove(idx);
-                result = true;
-                break;
+    flog!(reader, "no generic found, ignoring char...");
+    peeker.next_event();
+    peeker.consume();
+}
+
+/// Pick through the queue of incoming characters until we get to one that matches.
+fn read_character_matching<Queue: InputEventQueuer + ?Sized>(
+    queue: &mut Queue,
+    predicate: impl Fn(&CharEvent) -> bool,
+) -> CharEvent {
+    let mut saved_events = mem::take(&mut queue.get_input_data_mut().event_storage);
+    assert!(saved_events.is_empty(), "event_storage should be empty");
+
+    let event_to_return = loop {
+        let event = queue.readch();
+        if predicate(&event) {
+            break event;
+        }
+        saved_events.push(event);
+    };
+
+    // Restore any readline functions
+    queue.insert_front(saved_events.drain(..));
+    queue.get_input_data_mut().event_storage = saved_events;
+    event_to_return
+}
+
+/// Perform the action of the specified binding.
+fn binding_execute<Queue: InputEventQueuer + ?Sized>(
+    queue: &mut Queue,
+    binding: &Binding,
+    key_events: &[CharEvent],
+) {
+    let has_command = binding
+        .commands
+        .iter()
+        .any(|command| input_function_get_code(command).is_none());
+    if has_command {
+        queue.push_front(CharEvent::from_check_exit());
+    }
+    for command in binding.commands.iter().rev() {
+        let event = match input_function_get_code(command) {
+            Some(code) => {
+                function_push_args(queue, code);
+                CharEvent::from_readline(code, key_events.to_vec())
             }
-        }
-        result
-    }
-
-    /// Returns the command bound to the specified bind mode.
-    ///
-    /// If bind_mode is None, then binds from all modes are returned.
-    pub fn get<'a>(
-        &'a self,
-        sequence: &[Key],
-        bind_mode: Option<&wstr>,
-        user: bool,
-    ) -> Vec<&'a Binding> {
-        let ml = if user {
-            &self.bindings
-        } else {
-            &self.preset_bindings
+            None => CharEvent::Command(command.clone()),
         };
-
-        let ml = ml.iter().filter(|binding| binding.seq == sequence);
-        let mut bindings: Vec<_>;
-        if let Some(mode) = bind_mode {
-            bindings = ml.filter(|binding| binding.mode == mode).collect();
-            assert!(bindings.len() <= 1);
-        } else {
-            bindings = ml.collect();
-            bindings.sort_unstable_by_key(|binding| binding.specification_order);
-        }
-        bindings
+        queue.push_front(event);
     }
+    // Missing bind mode indicates to not reset the mode (#2871)
+    if let Some(mode) = binding.sets_mode.as_ref() {
+        queue.push_front(CharEvent::Command(sprintf!(
+            "set --global %s %s",
+            FISH_BIND_MODE_VAR,
+            escape(mode)
+        )));
+    }
+}
+
+/// Reads the arguments of the input function `code`: the first character of each next key,
+/// the events before it put back.
+fn function_push_args<Queue: InputEventQueuer + ?Sized>(queue: &mut Queue, code: ReadlineCmd) {
+    let arity = input_function_arity(code);
+    let mut skipped = mem::take(&mut queue.get_input_data_mut().event_storage);
+    assert!(skipped.is_empty(), "event_storage should be empty");
+
+    for _ in 0..arity {
+        // Skip and queue up any function codes. See issue #2357.
+        let argument = loop {
+            let event = queue.readch();
+            // TODO forward the whole key
+            let text = event
+                .get_key()
+                .and_then(|key_event| key_event.key.text_to_insert())
+                .and_then(|mut text| text.next());
+            if let Some(character) = text {
+                break character;
+            }
+            skipped.push(event);
+        };
+        queue
+            .get_input_data_mut()
+            .input_function_args
+            .push(argument);
+    }
+
+    // Push the function codes back into the input stream.
+    queue.insert_front(skipped.drain(..));
+    queue.get_input_data_mut().event_storage = skipped;
 }
 
 /// Returns a list of all existing input function names.
-pub fn input_function_get_names() -> Vec<&'static wstr> {
+pub(crate) fn input_function_get_names() -> Vec<&'static wstr> {
     // Note: the C++ cached this, but we don't to save memory.
     INPUT_FUNCTION_METADATA
         .iter()
-        .filter(|&md| !md.name.is_empty())
-        .map(|md| md.name)
+        .map(|metadata| metadata.name)
         .collect()
 }
 
-pub fn input_function_get_code(name: &wstr) -> Option<ReadlineCmd> {
+/// The input function of `name`.
+pub(crate) fn input_function_get_code(name: &wstr) -> Option<ReadlineCmd> {
     // `input_function_metadata` is required to be kept in asciibetical order, making it OK to do
     // a binary search for the matching name.
-    get_by_sorted_name(name, INPUT_FUNCTION_METADATA).map(|md| md.code)
+    get_by_sorted_name(name, INPUT_FUNCTION_METADATA).map(|metadata| metadata.code)
 }
-
-#[cfg(test)]
-pub(super) mod mock {
-    use crate::input::{InputData, InputEventQueuer};
-
-    pub struct MockInputEventQueuer {
-        pub input_data: InputData,
-        pub pending_input: &'static [u8],
-    }
-
-    impl MockInputEventQueuer {
-        pub fn new() -> Self {
-            MockInputEventQueuer {
-                input_data: InputData::new(i32::MAX, None), // value doesn't matter since we don't read from it
-                pending_input: b"",
-            }
-        }
-    }
-
-    impl InputEventQueuer for MockInputEventQueuer {
-        fn get_input_data(&self) -> &InputData {
-            &self.input_data
-        }
-        fn get_input_data_mut(&mut self) -> &mut InputData {
-            &mut self.input_data
-        }
-        fn read_sequence_byte(&mut self, buffer: &mut Vec<u8>) -> Option<u8> {
-            let (head, tail) = self.pending_input.split_at_checked(1)?;
-            self.pending_input = tail;
-            let head = head[0];
-            buffer.push(head);
-            Some(head)
-        }
-    }
-}
-#[cfg(test)]
-pub(super) use mock::MockInputEventQueuer;
 
 #[cfg(test)]
 mod tests {
     use super::{
-        BindingSet, EventQueuePeeker, KeyMatchQuality, KeyNameStyle, MockInputEventQueuer,
-        match_key_event_to_key,
+        BindingSet, DEFAULT_BIND_MODE, EventQueuePeeker, KeyMatchQuality, KeyNameStyle,
+        ReadlineCmd, add_presets_if_none, bindings, init_input, input_function_get_code,
+        input_function_get_names, input_get_bind_mode, match_key_event_to_key,
+        read_character_matching, self_insert,
     };
-    use crate::input::{CharEvent, InputEventQueuer as _, KeyEvent};
-    use crate::key::{Key, Modifiers};
-    use crate::prelude::*;
+    use crate::{
+        env::EnvNull,
+        input::{
+            CharEvent, CharInputStyle, ImplicitEvent, InputEventQueuer as _,
+            InputEventQueuerExt as _, KeyEvent, input::tests::PipeQueue,
+        },
+        key::{self, Key, Modifiers, alt, canonicalize_raw_escapes, ctrl},
+        prelude::{L, WString, wstr},
+        tests::prelude::{serial, test_init},
+    };
 
-    #[test]
-    fn test_match_key_event_to_key() {
-        macro_rules! validate {
-            ($evt:expr, $key:expr, $expected:expr) => {
-                assert_eq!(match_key_event_to_key(&$evt, &$key), $expected);
-            };
-        }
+    /// The bind mode the tests' bindings are in, apart from everyone else's.
+    const MODE: &wstr = L!("aoshm6-test-mode");
 
-        let none = Modifiers::default();
-        let shift = Modifiers::SHIFT;
-        let ctrl = Modifiers::CTRL;
-        let ctrl_shift = Modifiers {
-            ctrl: true,
-            shift: true,
-            ..Default::default()
-        };
-
-        let exact = KeyMatchQuality::Exact;
-        let modulo_shift = KeyMatchQuality::ModuloShift;
-        let base_layout = KeyMatchQuality::BaseLayout;
-        let base_layout_modulo_shift = KeyMatchQuality::BaseLayoutModuloShift;
-
-        validate!(KeyEvent::new(none, 'a'), Key::new(none, 'a'), Some(exact));
-        validate!(KeyEvent::new(none, 'a'), Key::new(none, 'A'), None);
-        validate!(KeyEvent::new(shift, 'a'), Key::new(shift, 'a'), Some(exact));
-        validate!(KeyEvent::new(shift, 'a'), Key::new(none, 'A'), None);
-        validate!(KeyEvent::new(shift, 'ä'), Key::new(none, 'Ä'), None);
-        // For historical reasons we canonicalize notation for ASCII keys like "shift-a" to "A",
-        // but not "shift-a" events - those should send a shifted key.
-        validate!(
-            KeyEvent::new(none, 'A'),
-            Key::new(shift, 'a'),
-            Some(modulo_shift)
-        );
-        validate!(KeyEvent::new(none, 'A'), Key::new(shift, 'A'), None);
-        validate!(KeyEvent::new(none, 'Ä'), Key::new(none, 'Ä'), Some(exact));
-        validate!(KeyEvent::new(none, 'Ä'), Key::new(shift, 'ä'), None);
-
-        // FYI: for codepoints that are not letters with uppercase/lowercase versions, we use
-        // the shifted key in the canonical notation, because the unshifted one may depend on the
-        // keyboard layout.
-        let text = Default::default();
-        let ctrl_shift_equals = KeyEvent::new_with(ctrl_shift, true, '=', Some('+'), None, text);
-        validate!(ctrl_shift_equals, Key::new(ctrl_shift, '='), Some(exact));
-        validate!(ctrl_shift_equals, Key::new(ctrl, '+'), Some(modulo_shift)); // canonical notation
-        validate!(ctrl_shift_equals, Key::new(ctrl_shift, '+'), None);
-        validate!(ctrl_shift_equals, Key::new(ctrl, '='), None);
-
-        // A event like capslock-shift-ä may or may not include a shifted codepoint.
-        //
-        // Without a shifted codepoint, we cannot easily match ctrl-Ä.
-        let caps_ctrl_shift_ä = KeyEvent::new(ctrl_shift, 'ä');
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl_shift, 'ä'), Some(exact)); // canonical notation
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl, 'ä'), None);
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl, 'Ä'), None); // can't match without shifted key
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl_shift, 'Ä'), None);
-        // With a shifted codepoint, we can match the alternative notation too.
-        let caps_ctrl_shift_ä = KeyEvent::new_with(ctrl_shift, true, 'ä', Some('Ä'), None, text);
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl_shift, 'ä'), Some(exact)); // canonical notation
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl, 'ä'), None);
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl, 'Ä'), Some(modulo_shift)); // matched via shifted key
-        validate!(caps_ctrl_shift_ä, Key::new(ctrl_shift, 'Ä'), None);
-
-        let ctrl_ц = KeyEvent::new_with(ctrl, true, 'ц', None, Some('w'), text);
-        let ctrl_shift_ц = KeyEvent::new_with(ctrl_shift, true, 'ц', Some('Ц'), Some('w'), text);
-        validate!(ctrl_ц, Key::new(ctrl, 'ц'), Some(exact));
-        validate!(ctrl_ц, Key::new(ctrl, 'w'), Some(base_layout));
-        validate!(ctrl_ц, Key::new(ctrl_shift, 'ц'), None);
-        validate!(ctrl_ц, Key::new(ctrl_shift, 'w'), None);
-        validate!(
-            ctrl_shift_ц,
-            Key::new(ctrl, 'W'),
-            Some(base_layout_modulo_shift)
-        );
-        validate!(ctrl_shift_ц, Key::new(ctrl, 'w'), None);
-
-        // Note that "bind ctrl-Ц" will win over "bind ctrl-shift-w".
-        // This is because we consider shift transformation to be less magic than base-key
-        // transformation.
-        validate!(ctrl_shift_ц, Key::new(ctrl, 'Ц'), Some(modulo_shift));
-        validate!(ctrl_shift_ц, Key::new(ctrl_shift, 'w'), Some(base_layout));
-
-        let dvorak_s = KeyEvent::new_with(none, false, 's', None, Some(';'), text);
-        validate!(dvorak_s, Key::new(none, 's'), Some(exact));
-        validate!(dvorak_s, Key::new(none, ';'), None);
+    /// The keys of `text`, each a raw key.
+    fn keys(text: &str) -> Vec<Key> {
+        text.chars().map(Key::from_raw).collect()
     }
 
-    #[test]
-    fn test_input() {
-        let mut input = MockInputEventQueuer::new();
-        // Ensure sequences are order independent. Here we add two bindings where the first is a prefix
-        // of the second, and then emit the second key list. The second binding should be invoked, not
-        // the first!
-        let prefix_binding: Vec<Key> = "qqqqqqqa".chars().map(Key::from_raw).collect();
-        let mut desired_binding = prefix_binding.clone();
-        desired_binding.push(Key::from_raw('a'));
-
-        let bind_mode = || input.get_bind_mode();
-
-        let mut bindings = BindingSet::default();
-        bindings.add1(
-            prefix_binding,
-            KeyNameStyle::Normal,
-            L!("up-line").to_owned(),
-            bind_mode(),
-            None,
+    /// Binds `seq` to `commands` in the tests' mode, for the user, in the global set.
+    fn bind(seq: Vec<Key>, style: KeyNameStyle, commands: &[&str], sets_mode: Option<&wstr>) {
+        bindings().add(
+            seq,
+            style,
+            commands.iter().map(|&command| command.into()).collect(),
+            MODE.to_owned(),
+            sets_mode.map(ToOwned::to_owned),
             true,
             None,
         );
-        bindings.add1(
-            desired_binding.clone(),
-            KeyNameStyle::Normal,
-            L!("down-line").to_owned(),
-            bind_mode(),
-            None,
-            true,
-            None,
-        );
+    }
 
-        // Push the desired binding to the queue.
-        for key in desired_binding {
-            input
-                .input_data
-                .queue_char(CharEvent::from_key(KeyEvent::from(key)));
+    /// A queue in the tests' mode holding `events`, its pipe closed.
+    fn queue_of(events: Vec<CharEvent>) -> PipeQueue {
+        let mut queue = PipeQueue::reading(b"");
+        queue.pipe.close();
+        queue.bind_mode = MODE.to_owned();
+        for event in events {
+            queue.push_back(event);
+        }
+        queue
+    }
+
+    /// The events `read_char` gives until the end, the tests' bindings cleared afterwards.
+    fn read_all(events: Vec<CharEvent>) -> Vec<CharEvent> {
+        let mut queue = queue_of(events);
+        let read = std::iter::from_fn(|| match queue.read_char() {
+            CharEvent::Implicit(ImplicitEvent::Eof) => None,
+            event => Some(event),
+        })
+        .collect();
+        bindings().clear(Some(MODE), true);
+        read
+    }
+
+    /// The key event of a code point.
+    fn char_event(character: char) -> CharEvent {
+        CharEvent::from_char(character)
+    }
+
+    mod matching {
+        use super::{
+            BindingSet, EventQueuePeeker, Key, KeyEvent, KeyMatchQuality, KeyNameStyle, MODE,
+            Modifiers, WString, char_event, keys, match_key_event_to_key, queue_of,
+        };
+
+        /// The modifier sets the matching tables use.
+        fn modifiers() -> [Modifiers; 4] {
+            let ctrl_shift = Modifiers {
+                ctrl: true,
+                shift: true,
+                ..Modifiers::default()
+            };
+            [
+                Modifiers::default(),
+                Modifiers::SHIFT,
+                Modifiers::CTRL,
+                ctrl_shift,
+            ]
         }
 
-        let mut peeker = EventQueuePeeker::new(&mut input);
-        let binding = peeker.find_binding(&bindings);
-        assert!(binding.is_some());
-        assert_eq!(binding.unwrap().commands, ["down-line"]);
-        peeker.restart();
+        /// Checks each event of `table` against its key.
+        fn check_matches(table: &[(KeyEvent, Key, Option<KeyMatchQuality>)]) {
+            for (event, key, quality) in table {
+                assert_eq!(
+                    match_key_event_to_key(event, key),
+                    *quality,
+                    "{event:?} {key:?}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn a_key_event_matches_a_bound_key_exactly_or_modulo_shift() {
+            let [none, shift, ctrl, ctrl_shift] = modifiers();
+            let exact = Some(KeyMatchQuality::Exact);
+            let modulo_shift = Some(KeyMatchQuality::ModuloShift);
+            let text = ['\0'; 4];
+            // A with umlaut, lower and upper case.
+            let (a_umlaut, a_umlaut_upper) = ('\u{e4}', '\u{c4}');
+            let ctrl_shift_equals =
+                KeyEvent::new_with(ctrl_shift, true, '=', Some('+'), None, text);
+            let caps_ctrl_shift_umlaut = KeyEvent::new(ctrl_shift, a_umlaut);
+            let caps_ctrl_shift_umlaut_shifted =
+                KeyEvent::new_with(ctrl_shift, true, a_umlaut, Some(a_umlaut_upper), None, text);
+            check_matches(&[
+                (KeyEvent::new(none, 'a'), Key::new(none, 'a'), exact),
+                (KeyEvent::new(none, 'a'), Key::new(none, 'A'), None),
+                (KeyEvent::new(shift, 'a'), Key::new(shift, 'a'), exact),
+                (KeyEvent::new(shift, 'a'), Key::new(none, 'A'), None),
+                (
+                    KeyEvent::new(shift, a_umlaut),
+                    Key::new(none, a_umlaut_upper),
+                    None,
+                ),
+                // For historical reasons we canonicalize notation for ASCII keys like
+                // "shift-a" to "A", but not "shift-a" events - those should send a shifted key.
+                (KeyEvent::new(none, 'A'), Key::new(shift, 'a'), modulo_shift),
+                (KeyEvent::new(none, 'A'), Key::new(shift, 'A'), None),
+                (
+                    KeyEvent::new(none, a_umlaut_upper),
+                    Key::new(none, a_umlaut_upper),
+                    exact,
+                ),
+                (
+                    KeyEvent::new(none, a_umlaut_upper),
+                    Key::new(shift, a_umlaut),
+                    None,
+                ),
+                // For code points that are not letters with uppercase/lowercase versions, we
+                // use the shifted key in the canonical notation, because the unshifted one may
+                // depend on the keyboard layout.
+                (ctrl_shift_equals, Key::new(ctrl_shift, '='), exact),
+                (ctrl_shift_equals, Key::new(ctrl, '+'), modulo_shift),
+                (ctrl_shift_equals, Key::new(ctrl_shift, '+'), None),
+                (ctrl_shift_equals, Key::new(ctrl, '='), None),
+                // Without a shifted codepoint, we cannot easily match ctrl-A-umlaut.
+                (
+                    caps_ctrl_shift_umlaut,
+                    Key::new(ctrl_shift, a_umlaut),
+                    exact,
+                ),
+                (caps_ctrl_shift_umlaut, Key::new(ctrl, a_umlaut), None),
+                (caps_ctrl_shift_umlaut, Key::new(ctrl, a_umlaut_upper), None),
+                (
+                    caps_ctrl_shift_umlaut,
+                    Key::new(ctrl_shift, a_umlaut_upper),
+                    None,
+                ),
+                // With a shifted codepoint, we can match the alternative notation too.
+                (
+                    caps_ctrl_shift_umlaut_shifted,
+                    Key::new(ctrl_shift, a_umlaut),
+                    exact,
+                ),
+                (
+                    caps_ctrl_shift_umlaut_shifted,
+                    Key::new(ctrl, a_umlaut),
+                    None,
+                ),
+                (
+                    caps_ctrl_shift_umlaut_shifted,
+                    Key::new(ctrl, a_umlaut_upper),
+                    modulo_shift,
+                ),
+                (
+                    caps_ctrl_shift_umlaut_shifted,
+                    Key::new(ctrl_shift, a_umlaut_upper),
+                    None,
+                ),
+            ]);
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn a_key_event_matches_a_bound_key_by_its_base_layout() {
+            let [none, _, ctrl, ctrl_shift] = modifiers();
+            let text = ['\0'; 4];
+            // The Cyrillic tse, lower and upper case.
+            let (tse, tse_upper) = ('\u{446}', '\u{426}');
+            let ctrl_tse = KeyEvent::new_with(ctrl, true, tse, None, Some('w'), text);
+            let ctrl_shift_tse =
+                KeyEvent::new_with(ctrl_shift, true, tse, Some(tse_upper), Some('w'), text);
+            let dvorak_s = KeyEvent::new_with(none, false, 's', None, Some(';'), text);
+            let exact = Some(KeyMatchQuality::Exact);
+            let base_layout = Some(KeyMatchQuality::BaseLayout);
+            check_matches(&[
+                (ctrl_tse, Key::new(ctrl, tse), exact),
+                (ctrl_tse, Key::new(ctrl, 'w'), base_layout),
+                (ctrl_tse, Key::new(ctrl_shift, tse), None),
+                (ctrl_tse, Key::new(ctrl_shift, 'w'), None),
+                (
+                    ctrl_shift_tse,
+                    Key::new(ctrl, 'W'),
+                    Some(KeyMatchQuality::BaseLayoutModuloShift),
+                ),
+                (ctrl_shift_tse, Key::new(ctrl, 'w'), None),
+                // "bind ctrl-TSE" wins over "bind ctrl-shift-w": shift transformation is
+                // less magic than base-key transformation.
+                (
+                    ctrl_shift_tse,
+                    Key::new(ctrl, tse_upper),
+                    Some(KeyMatchQuality::ModuloShift),
+                ),
+                (ctrl_shift_tse, Key::new(ctrl_shift, 'w'), base_layout),
+                (dvorak_s, Key::new(none, 's'), exact),
+                (dvorak_s, Key::new(none, ';'), None),
+            ]);
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn the_longest_binding_wins_over_its_prefix_whatever_the_order() {
+            let prefix = keys("qqqqqqqa");
+            let mut desired = prefix.clone();
+            desired.push(Key::from_raw('a'));
+            let mut set = BindingSet::default();
+            for (seq, command) in [(prefix, "up-line"), (desired.clone(), "down-line")] {
+                set.add(
+                    seq,
+                    KeyNameStyle::Normal,
+                    vec![command.into()],
+                    MODE.to_owned(),
+                    None,
+                    true,
+                    None,
+                );
+            }
+            let mut queue = queue_of(
+                desired
+                    .iter()
+                    .map(|key| char_event(key.codepoint))
+                    .collect(),
+            );
+            let mut peeker = EventQueuePeeker::new(&mut queue);
+            let binding = peeker.find_binding(&set).map(|binding| binding.commands);
+            peeker.restart();
+            drop(peeker);
+            assert_eq!(binding, Some(vec![WString::from("down-line")]));
+            assert_eq!(
+                queue.queued().len(),
+                desired.len(),
+                "the peeked keys are put back"
+            );
+        }
+    }
+
+    mod sets {
+        use super::{
+            BindingSet, DEFAULT_BIND_MODE, EnvNull, Key, KeyNameStyle, L, ReadlineCmd, WString,
+            add_presets_if_none, ctrl, init_input, input_function_get_code,
+            input_function_get_names, input_get_bind_mode, key, keys, serial, test_init,
+        };
+
+        /// Verifies: REQ-SHELL-125. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn bindings_are_added_replaced_listed_erased_and_cleared() {
+            let mut set = BindingSet::default();
+            let add = |set: &mut BindingSet, seq: &str, command: &str, mode: &str, user| {
+                set.add(
+                    keys(seq),
+                    KeyNameStyle::Normal,
+                    vec![command.into()],
+                    mode.into(),
+                    None,
+                    user,
+                    None,
+                );
+            };
+            add(&mut set, "b", "one", "first", true);
+            add(&mut set, "a", "two", "first", true);
+            add(&mut set, "a", "three", "second", true);
+            add(&mut set, "a", "four", "first", true);
+            add(&mut set, "c", "preset", "first", false);
+            let names: Vec<(Vec<Key>, WString)> = set
+                .get_names(true)
+                .into_iter()
+                .map(|name| (name.seq, name.mode))
+                .collect();
+            assert_eq!(
+                names,
+                [
+                    (keys("b"), WString::from("first")),
+                    (keys("a"), WString::from("first")),
+                    (keys("a"), WString::from("second")),
+                ],
+                "in the order given, a replaced binding in its first place"
+            );
+            let commands = |found: Vec<&super::super::Binding>| -> Vec<WString> {
+                found
+                    .into_iter()
+                    .flat_map(|binding| binding.commands.clone())
+                    .collect()
+            };
+            assert_eq!(
+                commands(set.get(&keys("a"), Some(L!("first")), true)),
+                ["four"]
+            );
+            assert_eq!(commands(set.get(&keys("a"), None, true)), ["four", "three"]);
+            assert_eq!(commands(set.get(&keys("c"), None, false)), ["preset"]);
+
+            assert!(set.erase(&keys("a"), L!("second"), true));
+            assert!(!set.erase(&keys("a"), L!("second"), true));
+            set.clear(Some(L!("first")), true);
+            assert!(set.get_names(true).is_empty());
+            set.clear(None, false);
+            assert!(set.get_names(false).is_empty());
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: partition. Oracle: specification.
+        #[test]
+        fn the_presets_bind_the_basic_keys_in_the_default_mode() {
+            let mut set = BindingSet::default();
+            add_presets_if_none(&mut set);
+            add_presets_if_none(&mut set);
+            let command = |seq: &[Key]| {
+                set.get(seq, Some(DEFAULT_BIND_MODE), false)
+                    .first()
+                    .map(|binding| binding.commands.clone())
+            };
+            assert_eq!(command(&[]), Some(vec![WString::from("self-insert")]));
+            assert_eq!(
+                command(&[Key::from_raw(key::ENTER)]),
+                Some(vec![WString::from("execute")])
+            );
+            assert_eq!(command(&[ctrl('d')]), Some(vec![WString::from("exit")]));
+            assert_eq!(
+                command(&[Key::from_raw(key::UP)]),
+                Some(vec![WString::from("up-line")])
+            );
+            assert_eq!(set.get_names(false).len(), 21);
+            assert!(set.get_names(true).is_empty());
+
+            let _serial = serial();
+            test_init();
+            init_input();
+            init_input();
+            assert_eq!(input_get_bind_mode(&EnvNull::new()), DEFAULT_BIND_MODE);
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: partition. Oracle: specification.
+        #[test]
+        fn input_functions_are_found_by_their_names() {
+            assert_eq!(
+                input_function_get_code(L!("forward-jump")),
+                Some(ReadlineCmd::ForwardJump)
+            );
+            assert_eq!(input_function_get_code(L!("echo")), None);
+            let names = input_function_get_names();
+            assert!(
+                names.is_sorted(),
+                "sorted, so that a name is found by halves"
+            );
+            assert!(names.contains(&L!("self-insert")));
+        }
+    }
+
+    mod reading {
+        use super::{
+            CharEvent, CharInputStyle, ImplicitEvent, Key, KeyEvent, KeyNameStyle, L, MODE,
+            Modifiers, PipeQueue, ReadlineCmd, WString, alt, bind, canonicalize_raw_escapes,
+            char_event, key, keys, queue_of, read_all, read_character_matching, self_insert,
+            serial,
+        };
+        use crate::input::InputEventQueuer as _;
+
+        /// The command event of `text`.
+        fn command(text: &str) -> CharEvent {
+            CharEvent::Command(WString::from(text))
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn the_generic_binding_inserts_keys_and_marks_them_for_not_first() {
+            let _serial = serial();
+            bind(
+                vec![],
+                KeyNameStyle::Normal,
+                &["self-insert-notfirst"],
+                None,
+            );
+            let read = read_all(vec![char_event('x')]);
+            assert!(
+                matches!(&read[..], [CharEvent::Key(key_event)] if key_event.key.codepoint == 'x' && key_event.input_style == CharInputStyle::NotFirst),
+                "{read:?}"
+            );
+            bind(vec![], KeyNameStyle::Normal, &["self-insert"], None);
+            let read = read_all(vec![char_event('y')]);
+            assert!(
+                matches!(&read[..], [CharEvent::Key(key_event)] if key_event.input_style == CharInputStyle::Normal),
+                "{read:?}"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_bound_command_runs_with_its_mode_and_a_check_to_exit() {
+            let _serial = serial();
+            bind(
+                keys("x"),
+                KeyNameStyle::Normal,
+                &["echo hi", "undo"],
+                Some(L!("insert")),
+            );
+            let read = read_all(vec![char_event('x')]);
+            assert_eq!(read[0], command("set --global fish_bind_mode insert"));
+            assert_eq!(read[1], command("echo hi"));
+            assert!(
+                matches!(&read[2], CharEvent::Readline(event) if event.cmd == ReadlineCmd::Undo)
+            );
+            assert_eq!(read[3], CharEvent::from_check_exit());
+            assert_eq!(read.len(), 4);
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn and_and_or_skip_the_functions_after_them_by_the_last_status() {
+            let _serial = serial();
+            bind(keys("a"), KeyNameStyle::Normal, &["and", "undo"], None);
+            bind(keys("o"), KeyNameStyle::Normal, &["or", "redo"], None);
+            let read = read_all(vec![char_event('a'), char_event('o')]);
+            // The status is false: "and" skips undo, "or" lets redo run.
+            assert!(
+                matches!(&read[..], [CharEvent::Readline(event)] if event.cmd == ReadlineCmd::Redo),
+                "{read:?}"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn and_runs_the_functions_after_it_on_a_true_status() {
+            let _serial = serial();
+            bind(keys("a"), KeyNameStyle::Normal, &["and", "undo"], None);
+            bind(keys("o"), KeyNameStyle::Normal, &["or", "redo"], None);
+            let mut queue = queue_of(vec![char_event('a'), char_event('o')]);
+            queue.get_input_data_mut().function_set_status(true);
+            let mut read = Vec::new();
+            loop {
+                match crate::input::InputEventQueuerExt::read_char(&mut queue) {
+                    CharEvent::Implicit(ImplicitEvent::Eof) => break,
+                    event => read.push(event),
+                }
+            }
+            crate::input::bindings().clear(Some(MODE), true);
+            assert!(
+                matches!(&read[..], [CharEvent::Readline(event)] if event.cmd == ReadlineCmd::Undo),
+                "{read:?}"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_jump_takes_the_next_keys_character_as_its_argument() {
+            let _serial = serial();
+            bind(keys("f"), KeyNameStyle::Normal, &["forward-jump"], None);
+            let mut queue = queue_of(vec![
+                char_event('f'),
+                CharEvent::from_readline(ReadlineCmd::Undo, vec![]),
+                char_event('z'),
+            ]);
+            let first = crate::input::InputEventQueuerExt::read_char(&mut queue);
+            let argument = crate::input::InputEventQueuerExt::function_pop_arg(&mut queue);
+            let second = crate::input::InputEventQueuerExt::read_char(&mut queue);
+            crate::input::bindings().clear(Some(MODE), true);
+            assert!(
+                matches!(first, CharEvent::Readline(event) if event.cmd == ReadlineCmd::ForwardJump)
+            );
+            assert_eq!(argument, Some('z'));
+            assert!(matches!(second, CharEvent::Readline(event) if event.cmd == ReadlineCmd::Undo));
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn get_key_sets_fish_key_to_the_text_of_the_key_it_was_bound_to() {
+            let _serial = serial();
+            bind(keys("g"), KeyNameStyle::Normal, &["get-key"], None);
+            let read = read_all(vec![char_event('g')]);
+            assert_eq!(read, [command("set -g fish_key g")]);
+            bind(vec![], KeyNameStyle::Normal, &["get-key"], None);
+            let mut queue = queue_of(vec![char_event('k')]);
+            let read = crate::input::InputEventQueuerExt::read_char(&mut queue);
+            let after = crate::input::InputEventQueuerExt::read_char(&mut queue);
+            crate::input::bindings().clear(Some(MODE), true);
+            assert_eq!(read, command("set -g fish_key k"));
+            assert_eq!(after, CharEvent::Implicit(ImplicitEvent::Eof));
+        }
+
+        /// Verifies: REQ-SHELL-127. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn self_insert_reads_the_next_key_and_puts_back_what_came_before_it() {
+            let mut queue = queue_of(vec![
+                CharEvent::from_readline(ReadlineCmd::Redo, vec![]),
+                char_event('k'),
+            ]);
+            let read = read_character_matching(&mut queue, CharEvent::is_char);
+            assert_eq!(read.get_char(), 'k');
+            assert!(
+                matches!(&queue.queued()[..], [CharEvent::Readline(event)] if event.cmd == ReadlineCmd::Redo)
+            );
+
+            let mut queue = queue_of(vec![]);
+            let read = self_insert(&mut queue, ReadlineCmd::SelfInsert, vec![char_event('s')]);
+            assert_eq!(read.get_char(), 's');
+            let read = self_insert(&mut queue, ReadlineCmd::GetKey, vec![]);
+            assert_eq!(
+                read,
+                CharEvent::Implicit(ImplicitEvent::Eof),
+                "nothing left to read"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_key_no_binding_takes_is_dropped_and_a_torn_sequence_waits() {
+            let _serial = serial();
+            bind(keys("ab"), KeyNameStyle::Normal, &["echo ab"], None);
+            let read = read_all(vec![
+                char_event('z'),
+                char_event('a'),
+                CharEvent::from_check_exit(),
+                char_event('b'),
+            ]);
+            assert_eq!(
+                read,
+                [
+                    CharEvent::from_check_exit(),
+                    command("echo ab"),
+                    CharEvent::from_check_exit()
+                ],
+                "z dropped; the check torn into a b comes first, then a b runs"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn an_exact_match_wins_and_a_lone_escape_waits_for_longer_sequences() {
+            let _serial = serial();
+            bind(
+                vec![Key::new(Modifiers::SHIFT, 'a')],
+                KeyNameStyle::Normal,
+                &["echo shifted"],
+                None,
+            );
+            bind(
+                vec![Key::from_raw(key::ESCAPE)],
+                KeyNameStyle::Normal,
+                &["echo escape"],
+                None,
+            );
+            bind(keys("A"), KeyNameStyle::Normal, &["echo exact"], None);
+            let read = read_all(vec![
+                char_event('A'),
+                CharEvent::from_key(KeyEvent::new_with(
+                    Modifiers::default(),
+                    false,
+                    'A',
+                    None,
+                    None,
+                    ['\0'; 4],
+                )),
+                CharEvent::from_key(KeyEvent::from(Key::from_raw(key::ESCAPE))),
+            ]);
+            let commands: Vec<&CharEvent> = read
+                .iter()
+                .filter(|event| matches!(event, CharEvent::Command(_)))
+                .collect();
+            assert_eq!(
+                commands,
+                [
+                    &command("echo exact"),
+                    &command("echo exact"),
+                    &command("echo escape")
+                ]
+            );
+
+            bind(
+                vec![Key::new(Modifiers::SHIFT, 'b')],
+                KeyNameStyle::Normal,
+                &["echo shifted"],
+                None,
+            );
+            let read = read_all(vec![char_event('B')]);
+            assert_eq!(
+                read[0],
+                command("echo shifted"),
+                "a shifted match is kept to the end"
+            );
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn a_lone_escape_waits_and_the_first_of_equal_matches_is_kept() {
+            let _serial = serial();
+            let escape = vec![Key::from_raw(key::ESCAPE)];
+            bind(
+                escape.clone(),
+                KeyNameStyle::Normal,
+                &["echo user escape"],
+                None,
+            );
+            crate::input::bindings().add(
+                escape,
+                KeyNameStyle::Normal,
+                vec![WString::from("echo preset escape")],
+                MODE.to_owned(),
+                None,
+                false,
+                None,
+            );
+            bind(vec![], KeyNameStyle::Normal, &["self-insert"], None);
+            let read = read_all(vec![CharEvent::from_key(KeyEvent::from(Key::from_raw(
+                key::ESCAPE,
+            )))]);
+            crate::input::bindings().clear(Some(MODE), false);
+            assert_eq!(read.first(), Some(&command("echo user escape")));
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: decision-table. Oracle: specification.
+        #[test]
+        fn a_shifted_match_wins_over_one_by_the_base_layout() {
+            let _serial = serial();
+            // The Cyrillic tse, lower and upper case, on the key of w.
+            let (tse, tse_upper) = ('\u{446}', '\u{426}');
+            let ctrl_shift = Modifiers {
+                ctrl: true,
+                shift: true,
+                ..Modifiers::default()
+            };
+            bind(
+                vec![Key::new(ctrl_shift, 'w')],
+                KeyNameStyle::Normal,
+                &["echo base layout"],
+                None,
+            );
+            bind(
+                vec![Key::new(Modifiers::CTRL, tse_upper)],
+                KeyNameStyle::Normal,
+                &["echo shifted"],
+                None,
+            );
+            let event =
+                KeyEvent::new_with(ctrl_shift, true, tse, Some(tse_upper), Some('w'), ['\0'; 4]);
+            let read = read_all(vec![CharEvent::from_key(event)]);
+            assert_eq!(read.first(), Some(&command("echo shifted")));
+        }
+
+        /// Verifies: REQ-SHELL-125. Technique: partition. Oracle: specification.
+        #[test]
+        fn a_key_in_a_mode_without_bindings_is_dropped() {
+            let _serial = serial();
+            assert_eq!(read_all(vec![char_event('z')]), [] as [CharEvent; 0]);
+        }
+
+        /// Verifies: REQ-SHELL-113. Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_raw_sequence_binding_matches_the_characters_the_keys_were_sent_by() {
+            let _serial = serial();
+            let raw = KeyNameStyle::RawEscapeSequence;
+            bind(
+                canonicalize_raw_escapes(keys("\x1b[A")),
+                raw.clone(),
+                &["echo up"],
+                None,
+            );
+            bind(vec![alt('x')], raw.clone(), &["echo alt-x"], None);
+            bind(
+                vec![Key::from_raw(key::ESCAPE), alt('y')],
+                raw.clone(),
+                &["echo escape alt-y"],
+                None,
+            );
+            bind(
+                canonicalize_raw_escapes(keys("\x1b")),
+                raw,
+                &["echo escape"],
+                None,
+            );
+            let sent =
+                |key: Key, seq: &str| CharEvent::from_key_seq(KeyEvent::from(key), seq.into());
+            let read = read_all(vec![
+                sent(Key::from_raw(key::UP), "\x1b[A"),
+                sent(alt('x'), "\x1bx"),
+                sent(Key::from_raw(key::ESCAPE), "\x1b"),
+                sent(Key::from_raw('x'), "x"),
+                sent(alt(key::ESCAPE), "\x1b\x1b"),
+                sent(Key::from_raw('y'), "y"),
+                sent(Key::from_raw(key::DOWN), "\x1b[B"),
+            ]);
+            let commands: Vec<&CharEvent> = read
+                .iter()
+                .filter(|event| matches!(event, CharEvent::Command(_)))
+                .collect();
+            assert_eq!(
+                commands,
+                [
+                    &command("echo up"),
+                    &command("echo alt-x"),
+                    &command("echo alt-x"),
+                    &command("echo escape alt-y"),
+                ],
+                "the escape of down's sequence alone does not take the whole key: {read:?}"
+            );
+
+            // An escape with nothing after it within the escape delay is the escape key.
+            bind(
+                canonicalize_raw_escapes(keys("\x1b[A")),
+                KeyNameStyle::RawEscapeSequence,
+                &["echo up"],
+                None,
+            );
+            bind(
+                vec![alt('x')],
+                KeyNameStyle::RawEscapeSequence,
+                &["echo alt-x"],
+                None,
+            );
+            bind(
+                canonicalize_raw_escapes(keys("\x1b")),
+                KeyNameStyle::RawEscapeSequence,
+                &["echo escape"],
+                None,
+            );
+            let mut queue = PipeQueue::reading(b"");
+            queue.bind_mode = MODE.to_owned();
+            queue.push_back(sent(Key::from_raw(key::ESCAPE), "\x1b"));
+            let read = crate::input::InputEventQueuerExt::read_char(&mut queue);
+            crate::input::bindings().clear(Some(MODE), true);
+            assert_eq!(read, command("echo escape"));
+        }
     }
 }
