@@ -2283,24 +2283,14 @@ mod tests {
         }
     }
 
-    /// `bytes` of `from` copied within the kernel into `into` at `at`
-    /// (`copy_file_range(2)`, which XFS answers by sharing blocks): the
-    /// first design's step, which measurement 0370 refused and which the
-    /// measurement above keeps for its rows alone.
+    /// `from`, of `bytes`, copied within the kernel into `into` at `at`
+    /// ([`atomos_syscall::fs::copy_whole`]'s `copy_file_range(2)`, which
+    /// XFS answers by sharing blocks): the first design's step, which
+    /// measurement 0370 refused and which the measurement above keeps for
+    /// its rows alone.
     fn copied_within_the_kernel(from: &std::fs::File, into: &std::fs::File, at: u64, bytes: u64) {
-        let (mut from_offset, mut to_offset) = (0, at);
-        while from_offset < bytes {
-            let length = usize::try_from(bytes - from_offset).unwrap_or(usize::MAX);
-            let copied = atomos_syscall::fs::copy_file_range(
-                from,
-                &mut from_offset,
-                into,
-                &mut to_offset,
-                length,
-            )
-            .expect("copied");
-            assert_ne!(copied, 0, "{from_offset} of {bytes} bytes copied");
-        }
+        let copied = atomos_syscall::fs::copy_whole(from, (into, at), 1 << 30, |_| true);
+        assert_eq!(copied.expect("copied"), bytes, "copied whole");
     }
 
     #[test]
