@@ -119,8 +119,10 @@ atomos-qemu = { workspace = true }
 atomos-secret = { workspace = true }
 # What a QEMU test keeps as its evidence holds no secret: the one
 # redaction, what the secrets scan finds withheld (the evidence module) --
-# the scan's crate alone, on regex, never the repository's rules.
-atomos-secret-patterns = { workspace = true }
+# the scan's crate alone, its feature `scan` on regex, never the
+# repository's rules -- and a journal's private key, its armour's lines
+# after it, by the one judgement of one.
+atomos-secret-patterns = { features = ["scan"], workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }

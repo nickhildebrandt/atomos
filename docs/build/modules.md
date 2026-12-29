@@ -535,11 +535,18 @@ a file says that package does not belong in `packages`. A key a `files:` copy
 brings is taken out of `files`, a secret the machine needs belongs in the
 vault, and somebody's own key is what `keys: [generate]` hands to the
 operator. The check is about
-contents rather than names. A text file is read whole for a line that opens a
-key — in a bundle the key comes after the certificates — while a line that only
-mentions the words, a script looking for them, opens nothing. A binary is asked
-about its beginning alone, because a library that reads keys carries the same
-words as a constant. It does not look for a secret somebody is hiding — it
+contents rather than names. A text file is read whole for a key — in a bundle
+the key comes after the certificates — by the one judgement of one, which the
+test daemon, the configuration, a variable's value and a test's journal are
+held to as well (`atomos_secret_patterns::private_key`): an armour whose label
+ends `PRIVATE KEY` (PKCS #8, plain or encrypted, RSA, EC, DSA, OpenSSH's) or is
+OpenPGP's `PGP PRIVATE KEY BLOCK`, its first line alone on its line, before its
+body (40 characters of Base64, on its line, after its headers or in a JSON
+string), or ending a line a body's line follows; an age identity wherever it
+stands; PuTTY's key file by its first line. A line that only mentions the
+words, a script looking for them, opens nothing. A
+binary is asked about its beginning alone, because a library that reads keys
+carries the same words as a constant. It does not look for a secret somebody is hiding — it
 guards against one somebody forgot.
 
 There is no exception: a key a package publishes, the same everywhere by

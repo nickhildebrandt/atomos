@@ -80,6 +80,55 @@ fn a_private_key_is_called_out_as_such() {
     );
 }
 
+/// Verifies: REQ-SEC-256. Technique: equivalence classes of what is
+/// pasted where a public key's line belongs -- an armour folded onto one
+/// line, one after a public key's comment, an age identity, OpenPGP's
+/// secret key, a line that only names the words, a public key whose comment
+/// names them. Oracle: the one judgement of a private key
+/// (`atomos_secret_patterns::private_key`) -- each key called out by its
+/// kind, the words alone no key: refused as the public key they are not, or
+/// accepted in a public key's comment.
+#[test]
+fn a_private_key_of_any_kind_is_called_out_by_its_kind_and_the_words_alone_are_not_one() {
+    let source = |key: &str| {
+        format!(
+            "users:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - {key:?}\n"
+        )
+    };
+    let (begin, end) = ("-----BEGIN", "-----END");
+    let body = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW";
+    let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+    for (key, kind) in [
+        (
+            format!("{begin} OPENSSH PRIVATE KEY----- {body} {end} OPENSSH PRIVATE KEY-----"),
+            "an OpenSSH private key",
+        ),
+        (
+            format!("{EXAMPLE_KEY} {begin} OPENSSH PRIVATE KEY----- {body}"),
+            "an OpenSSH private key",
+        ),
+        (age, "an age identity"),
+        (
+            format!("{begin} PGP PRIVATE KEY BLOCK-----\nlQOYBF\n{end} PGP PRIVATE KEY BLOCK-----"),
+            "an OpenPGP secret key",
+        ),
+    ] {
+        let invalid = expect_invalid(&source(&key));
+        assert_eq!(invalid.problem, "this is a private key", "{key}");
+        assert_eq!(invalid.found, kind, "{key}");
+        assert!(!invalid.found.contains("b3Bl"), "the key is not said");
+    }
+    let named = expect_invalid(&source("ssh-ed25519 PRIVATE KEY"));
+    assert_eq!(named.field, "ssh.users.keys");
+    assert_ne!(named.problem, "this is a private key", "{}", named.problem);
+    on_served(&format!(
+        "users:\n  - name: ada\n    service: false\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         ssh:\n  reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \"{EXAMPLE_KEY} PRIVATE KEY\"\n"
+    ))
+    .expect("a public key whose comment names the words is accepted");
+}
+
 #[test]
 fn keys_that_are_not_keys_are_rejected() {
     // A type sshd takes with a body that is not a key is a line pasted

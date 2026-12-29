@@ -2070,7 +2070,7 @@ can test.
 | `atomos-sysroot-check` | The check of atomos's sysroot before anything compiles: whether the sysroot `ATOMOS_SYSROOT` names is every component's pin, said in one line, and, asked, each component's release and pin, which the generator of the bindings reads; a program of the build host on `atomos-sysroot`, never shipped |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles', the Wayland protocols' code's, the PDF corpus's and the sysroot's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that compiles; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
-| `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
+| `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
@@ -4419,9 +4419,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-secret-patterns`, its records' redaction, `atomos-cli`'s tests,
   as a development dependency, read the table of budgets through
   `atomos-conformance` and plan the synthetic project, and product crates
-  depend on `atomos-dns` and `atomos-elf`, whose own edit alone can keep
+  depend on `atomos-dns`, `atomos-elf` and `atomos-secret-patterns` (its
+  judgement of a private key, without its feature `scan`), whose own edit alone can keep
   the driver from
-  building (decision 0200, amended 2026-12-24), and nothing but
+  building (decision 0200, amended 2026-12-24 and 2026-12-29), and nothing but
   `atomos-xtask` depends on `atomos-ci`. Decision 0200's table of the
   driver's crates is its closure -- a row for every crate a build of
   `atomos-xtask` links, through every crate between, each with every
@@ -4586,8 +4587,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-http` (decision 0336), and, for a QEMU test's evidence,
   `atomos-output`, the one writer of a timeline, and
   `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
-  -- a leaf on `regex` alone, never the repository's rules, which every
-  crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
+  -- a leaf on `memchr` and, by its feature `scan`, `regex`, never the
+  repository's rules, which every crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
