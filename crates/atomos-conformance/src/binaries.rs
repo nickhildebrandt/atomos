@@ -68,14 +68,20 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}10 own binaries",
     holds: "no Rust source of the crates names a path of the test build's directory but those \
             ci/own-binaries.tsv names with their reasons, and the list names no other",
-    // Measurement 0182 classes this a rule scan, with no construction it
-    // can be replaced by today. The positive property it approximates: a
-    // test locates its crate's binaries only through `CARGO_BIN_EXE_*`;
-    // its positive form, a testkit locator that is the one way to find
-    // one, is the testkit's to build (no lane named yet). What it holds
-    // here is positive in part: the list of exceptions matched to the
-    // sources, both ways.
-    class: Class::Positive,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "target/debug",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "llvm-cov-target",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

@@ -5894,16 +5894,18 @@ trait, naming the form that says its error; in `lint`,
 `atomos-conformance`'s rules §5d rule 22 strings fail a `Result<…, String>`
 or `Result<…, &str>` in non-test library code against
 `ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
-message prints what it returns as `source()`, and §5d rule 28 bytes
-written as hexadecimal by hand -- a format of one byte as two digits and nothing else, a table of the
-sixteen --, the kernel's mount table named outside `atomos-mounts`, and the
-kernel's randomness drawn by hashing with a `RandomState` made for it (`RandomState::new()` or
+message prints what it returns as `source()`, and §5d rule 28 the kernel's
+mount table named outside `atomos-mounts` and the kernel's randomness drawn
+by hashing with a `RandomState` made for it (`RandomState::new()` or
 `::default()` with a method called on it at once) -- decision 0074's two
 sources, `atomos_syscall_process::random` for what is not secret and
 `atomos_cryptography::random` for what is, are the one way -- a reader of
 the kernel's randomness is the typed `random::Source` -- and a state kept as
-a table's keys passes (rule
-28); C-HELPERS-2 (§5d rule 27) is a construction: an entry of no message,
+a table's keys passes (C-HELPERS-3) -- bytes written as hexadecimal by hand,
+a slip with no class of faults of its own, are review's
+([decision 0412](docs/decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+point 10; [decision 0053](docs/decisions/0053-hex.md) names the one codec);
+C-HELPERS-2 (§5d rule 27) is a construction: an entry of no message,
 `Entry::unidentified`, is refused by Clippy everywhere but in the files of
 `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17), debts that
 only shrink (C-LISTS-2); C-LINTS-1 (§5d rule 23) fails an `allow` or an `expect` without its reason -- an
@@ -9247,9 +9249,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   output, never edited by hand (roadmap M22.74, the Wayland protocols'
   code), held byte for byte to its generator by stage 2's `cargo xtask
   generate --check` (C-GENERATED-1, below), while the generator is measured
-  as all code is. That directory alone: the lint stage's rule C-GENERATED-2 (M22.74)
-  refuses a `src/generated/` in any other crate, which coverage would
-  measure. A line is covered by a test that claims something of
+  as all code is. That directory alone is left out
+  (`atomos_ci::coverage::GENERATED`): generated code anywhere else is
+  measured, and held to its generator by its row of `ci/generated.tsv`
+  (C-GENERATED-1). A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can
@@ -10241,11 +10244,28 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     6. **has breakers and passers**: a case for each kind of finding it
        makes, and a case it passes, run with it.
 
-    A rule's class is said by what it tests, never by its own word alone:
-    a construction names the type, owners row or lint it tests. No rule is
-    exempt by its name. The pipeline's own refusals and working rules are
-    held to the same six points at the pipeline's intake (decision 0279
-    §7), outside this repository.
+    A rule's class is said by what it tests, never by its own word alone
+    (C-RULES-2): a construction names the type, owners row, lint -- of
+    the manifest or of the clippy stage's command line -- or ban of
+    `deny.toml` it tests (`Class::Construction`), each found in the tree,
+    and never an item of `atomos-conformance`, for a check is no
+    construction; a rule names
+    every literal text it reads (`Rule::spellings`), each with why no
+    construction reaches it -- a name of the language, a library's macro
+    or the workspace's own item read in the syntax tree before any type
+    resolves, a key of a file's format, a word of a page, a name a person
+    chose -- or none, where a type, an owners row, a lint or a positive
+    oracle would make the text needless, and the rule is then a debt of
+    class R; and a rule of class R or H stands only as a row of
+    `ci/rule-debts.tsv`, its last day and the roadmap row that converts
+    it, a list that only shrinks. Which texts a rule reads is no word of
+    its own either: the registry's test renames each word of the rule's
+    cases, every place it stands at once, and a word whose renaming turns
+    a breaker into a passer or a passer into a breaker is a text the rule
+    reads, which it must name. No rule is exempt by its name. The
+    pipeline's own refusals and working rules are held to the same six
+    points at the pipeline's intake (decision 0279 §7), outside this
+    repository.
 
 ### Measured on machines
 
@@ -10279,13 +10299,182 @@ code to every region from llvm-cov's export; the mutation thresholds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones; rule 18 is held by review: until M0.2
 (01-standardsregistry), whose check finds a recording for each peer of a
-matrix (class T); rule 19 is held by review, until the registry checks
-what a rule says of its class (the block ruleclasses, decision 0412
-point 10); rule 20 is held by review until 04-measureenv builds the
-environment record and its invalidation in the one result record. The
-test-kinds table and the lint
+matrix (class T); rule 19's class of a rule is held where the crate
+compiles -- a construction that names none, a scan that names no text,
+and a text a construction reaches in a rule of an admitted class do not
+build -- by stage 1's rule C-RULES-2, which finds each construction a
+rule names in the tree and holds every rule of class R or H to its row
+of `ci/rule-debts.tsv` and every row to such a rule, and by the
+registry's test of the texts each rule's cases show it reading (decision
+0412 point 10); its other points are review's; rule 20 is held by review until
+04-measureenv builds the environment record and its invalidation in the
+one result record. The test-kinds table and the lint
 stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
+
+### Every rule by its class
+
+The registry's report (rule 19; decision 0412 point 10): every rule of
+`atomos-conformance`, over one tree and over a change, with the paragraph
+that states it, the stage that runs it, its class (decision 0279 §2: P
+positive, C construction, T test registry, B budget, S security
+invariant; R and H the debts) and what makes it of that class -- the
+constructions it names, the texts it reads, each with why no construction
+reaches it, and for a debt its row of `ci/rule-debts.tsv`.
+
+<!-- @generated by `cargo xtask bless atomos-conformance classes` from atomos_conformance::RULES and CHANGE_RULES and ci/rule-debts.tsv, from here to the next section; never edited by hand. -->
+
+Why no construction reaches a text a rule reads, by the number the table gives it:
+
+1. a word of the form of a page or a list of ours -- Markdown, a row, a mark -- which no type reaches.
+2. a key, a name or a directory of Cargo's manifest and layout, read as Cargo reads them: a file's text no type of the workspace reaches.
+3. a name of the workspace's own item, by which the rule knows a form in the syntax tree before any type resolves (decision 0279 §3).
+4. a name of Rust or of its standard library, read in the syntax tree to know a form before any type resolves (decision 0279 §3); no lint holds the form.
+5. a word of another program's file -- a unit's, a stylesheet, an interface definition, a settings schema, a tool's marker -- which no type of the workspace reaches.
+6. a digest's own method: whether it is fed a length or content no type tells apart (the rule's documentation).
+7. the rule's subject is a name a person chose, which no type chooses (§5d rules 14 to 19).
+8. a name of a library's macro, derive or attribute, read before it expands, where no type is yet.
+9. a symbol of the C library, declared or called by its name, which the linker resolves by name and no type or lint refuses.
+10. the name of the clippy stage's function in ci/legacy.sh, where the stage's command line is written until it is ported (decision 0200).
+11. a secret's word in a field's name: no type knows what a plain String or bytes hold (the rule's documentation, decision 0156).
+
+| Rule | Stated in | Stage | Class | What makes it of its class |
+| --- | --- | --- | --- | --- |
+| C-ACCURACY-1 | §7 accuracy statement | lint | P | reads `exact` (1), `within` (1) |
+| C-ADOPTED-1 | §5d rule 47 | deps | P | reads `wayland-backend` (2), `wayland_backend` (2), `workspace` (2) |
+| C-API-1 | §12g | docs | P | reads `withdrawn` (1) |
+| C-BEHAVIOUR-1 | §13 | lint | P | reads `version` (1), `wireless` (1) |
+| C-BINARIES-1 | §10 own binaries | lint | R | reads `target/debug` (a construction reaches it), `llvm-cov-target` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-BUDGETS-1 | §5d rule 45 | lint | P | reads `wall` (1) |
+| C-BUDGETS-2 | §5d rule 45 | lint, over a change | B | reads `seconds` (1), `steps` (1), `wall` (1) |
+| C-BUDGETS-3 | §5d rule 45 | lint | P | reads `budget` (3), `seconds` (1) |
+| C-CHECKSUMS-1 | §7 outer layers | lint | T | reads `bin` (2), `recomputed` (1) |
+| C-CODE-44 | C-CODE-44 | lint | P | reads `disallowed_methods` (4) |
+| C-COMMIT-1 | §9 | lint | P | reads `CONFLICT` (5) |
+| C-CRATES-1 | §5 | deps | P | reads `workspace` (2) |
+| C-CRATES-2 | §5 direction | deps | P | reads `workspace` (2) |
+| C-CRATES-3 | §5d.2 domain | deps | P | reads `workspace` (2) |
+| C-CRATES-4 | §5 what a release links | deps | P | reads `name` (2), `target` (2) |
+| C-CRATES-5 | §5 the driver's closure | deps | P | reads `Links` (1), `workspace` (2) |
+| C-CRYPTO-1 | C-CRYPTO-1 | deps | P | reads `dependencies` (2), `openssl` (2), `package` (2) |
+| C-CRYPTO-2 | C-CRYPTO-2 | deps | S | reads `features` (2), `package` (2), `tls` (2), `workspace` (2) |
+| C-CRYPTO-3 | C-CRYPTO-3 | deps | S | reads `package` (2) |
+| C-DATA-1 | §5d rule 7 | lint | P | reads `run` (1), `tests` (2) |
+| C-DATABASE-1 | §12g | docs | P | reads `DAS` (1), `DDS` (1) |
+| C-DEPS-1 | §4 | deps | P | reads `workspace` (2) |
+| C-DEPS-2 | §5d.1 | deps | P | reads `version` (2), `workspace` (2) |
+| C-DEPS-3 | §5d rule 4 | deps | P | reads `workspace` (2) |
+| C-DIGEST-1 | §13 digests | lint | C | `atomos_cryptography::digest::Framed`; reads `update` (6) |
+| C-DOCS-1 | C-DOCS-1 | docs | P | -- |
+| C-DOCS-3 | §8 pages of a fixed form | docs | P | reads `written` (1) |
+| C-DOCS-6 | §8 | docs | P | reads `mailto` (1) |
+| C-DOCS-7 | §12e | docs | P | reads `systemd` (1), `to` (1) |
+| C-DOCS-8 | §8 comments | docs | P | reads `html` (1) |
+| C-ERROR-1 | §5d.22 | lint | P | reads `Result` (4), `atomos_` (3) |
+| C-ERROR-2 | §5d rule 16 bindings | lint | P | reads `err` (7) |
+| C-ERROR-3 | §5d rule 16 | lint | P | reads `Error` (7) |
+| C-ERROR-4 | §5d rule 22 impls | lint | P | reads `Error` (4), `ser` (8) |
+| C-ERROR-5 | §5d rule 22 strings | lint | P | reads `std` (4), `str` (4), `String` (4) |
+| C-ERROR-6 | §6 causes | lint | P | reads `from` (8), `source` (8) |
+| C-ERROR-7 | §5d rule 39 | lint | P | reads `error` (4), `expect_err` (4), `format` (4), `panic` (4), `to_string` (4) |
+| C-ERROR-8 | §6 secret causes | lint | S | reads `package` (2), `secret` (3) |
+| C-ESCAPES-1 | §7a rule 14 | lint | P | reads `yes` (1) |
+| C-ESCAPES-2 | §7a rule 14 | lint | P | reads `workload` (1) |
+| C-EXAMPLES-1 | §5d rule 5's example | lint | T | reads `rust` (1) |
+| C-FORM-1 | §5d.2 | lint | P | reads `version` (2) |
+| C-FORM-2 | §5d.6 | lint | P | reads `cfg_attr` (4), `deny` (4), `expect` (4), `forbid` (4), `warn` (4) |
+| C-FORM-3 | §5d rule 24 | lint | P | reads `derive` (4) |
+| C-FORM-4 | §5d rule 25 | lint | P | reads `std` (4) |
+| C-FORM-5 | §5d rule 26 | lint | P | reads `macro_use` (4), `non_exhaustive` (4), `unreachable` (4) |
+| C-FORMATS-1 | §4 | lint | C | the ban of `brotli`; the ban of `image-webp`; the ban of `moxcms`; the ban of `netlink-packet-core`; the ban of `netlink-packet-route`; the ban of `png`; the ban of `xcursor`; the ban of `zune-jpeg`; reads `writes` (1) |
+| C-FORMATS-2 | §4 | lint | T | reads `reads` (1) |
+| C-FORMATS-3 | §13a | lint | P | reads `FIRST_LINE` (7), `format` (4), `from` (4), `HEADER` (7), `MAGIC` (7), `matches` (4), `reads` (1), `serde` (8), `to_vec` (4), `version` (7), `writes` (1) |
+| C-FUZZ-2 | §7 outermost readers | lint | T | reads `path` (2) |
+| C-GENERATED-1 | C-GENERATED-1 | lint | P | reads `ignored` (1) |
+| C-GOLDEN-1 | §5d rule 32 blessing | lint | R | reads `asked` (a construction reaches it), `golden` (a construction reaches it), `include_bytes` (4), `include_str` (4), `Mode` (a construction reaches it), `read_to_string` (4), `var` (4), `var_os` (4); a debt until 2027-03-29, converted by M0.155 |
+| C-HARDENING-1 | §12 baseline | lint | P | reads `these` (1) |
+| C-HARDENING-2 | §12 one unit writer | lint | R | reads `[Unit]` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-HARDENING-4 | §12 | lint | P | reads `workspace` (2) |
+| C-HELPERS-1 | §5d rule 8 | lint | P | reads `main` (4) |
+| C-HELPERS-3 | §5d rule 28 | lint | R | reads `/proc/self/mountinfo` (a construction reaches it), `RandomState` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-HELPERS-4 | §5d rule 32 build record | lint | R | reads `initramfs` (a construction reaches it), `outputs` (a construction reaches it), `steps` (a construction reaches it), `tooling` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-HELPERS-5 | §7 unit verifier | lint | R | reads `systemd-analyze verify` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-INVENTORY-1 | §7 test levels | lint | T | reads `new` (3) |
+| C-INVENTORY-2 | §7 core | lint | P | -- |
+| C-INVENTORY-3 | §7 test kinds | lint | T | reads `yes` (1) |
+| C-JOURNAL-1 | §12d | lint | R | reads `journalctl` (a construction reaches it), `.service` (a construction reaches it), `ssh` (a construction reaches it), `systemd` (a construction reaches it), `--unit` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-LANGUAGE-1 | §1 | lint | P | -- |
+| C-LENGTH-1 | §5d rule 10 | lint | P | -- |
+| C-LICENCE-2 | §11 headers | lint | P | reads `workspace` (2) |
+| C-LINTS-1 | §5d rule 23 | lint | P | reads `allow` (4), `cfg_attr` (4), `expect` (4) |
+| C-LISTS-1 | §10 | lint, over a change | P | reads `debt` (1), `M0` (1), `Open` (1) |
+| C-LISTS-2 | §10 | lint, over a change | B | reads `accepted` (1), `Open` (1), `workspace` (2) |
+| C-LISTS-3 | §10 | lint | P | reads `valid` (5), `version` (2) |
+| C-MACROS-1 | §5d rule 46 macros | lint | P | reads `proc` (2), `repetition` (1) |
+| C-MANIFEST-1 | §5d.2 | deps | P | reads `workspace` (2) |
+| C-MODULES-1 | Q-230 contract | lint | H | a debt until 2027-03-29, converted by M0.155 |
+| C-MODULES-2 | Q-230 | lint | T | reads `new` (3) |
+| C-MOTION-1 | §5d.49 | lint | R | reads `Easing` (a construction reaches it), `SpringAnimation` (a construction reaches it), `TimedAnimation` (a construction reaches it), `ease` (a construction reaches it), `cubic-bezier` (5), `keyframes` (5), `transition` (5); a debt until 2027-03-29, converted by M0.155 |
+| C-NAMES-1 | §5d rules 14 and 15 | lint | R | reads `msg` (a construction reaches it), `-ize` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-NAMES-2 | §5d rule 17 | lint | P | reads `from_text` (7), `parse` (7), `read` (7) |
+| C-NAMES-3 | §5d rule 18 | lint | P | reads `described` (7), `str` (4) |
+| C-NAMES-4 | §5d rule 19 | lint | P | -- |
+| C-ORACLES-1 | §7 | lint | P | reads `package` (2) |
+| C-ORACLES-2 | §7 | lint | P | reads `pinned` (3), `the` (1) |
+| C-ORIGIN-1 | §5d rule 47 | deps | P | reads `version` (2) |
+| C-OWNERS-1 | §7a rule 17 | lint | C | the lint `clippy::disallowed_methods`; the lint `clippy::disallowed_types`; the lint `clippy::disallowed_macros`; reads `xtask` (1) |
+| C-PANIC-1 | §6 | lint | R | reads `unwrap_used` (a construction reaches it), `expect_used` (a construction reaches it), `restriction` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-PORTS-1 | §5d rule 37 written ports | lint | R | reads `bind` (a construction reaches it), `unshare` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-PROCESS-2 | §3 starters | lint | S | reads `clone3` (9), `execve` (9), `link_name` (4), `syscall` (9) |
+| C-PROCESS-3 | §3 transient units | lint | R | reads `start_transient_unit` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-PROCESSOR-1 | §5 processor | lint | P | reads `xtask` (2) |
+| C-PROCESSOR-2 | §5 processor | lint | C | `atomos_hardware::level::BASELINE`; reads `xsave` (4) |
+| C-PROFILE-1 | §2 | deps | P | reads `zlib` (5) |
+| C-PROTECTION-1 | M5.69 | lint | P | -- |
+| C-QUARANTINE-1 | §10 | lint, over a change | P | reads `rs` (2) |
+| C-QUARANTINE-2 | §10 | lint, over a change | S | reads `bin` (2), `lib` (2), `M0` (1), `security` (1) |
+| C-RECORDS-1 | §8 records | lint | P | reads `withdrawn` (1) |
+| C-REFUSALS-1 | §6 | lint | P | reads `located` (1) |
+| C-RULES-1 | preamble | lint | P | reads `tests` (1) |
+| C-RULES-2 | §7a rule 19 | lint | P | reads `stage_clippy` (10) |
+| C-RUSTDOC-1 | §5d rule 5 | lint | P | reads `include` (4) |
+| C-RUSTDOC-2 | §5d rule 13 | lint | P | reads `doc` (4), `test` (4) |
+| C-SCHEMA-1 | §11c | lint | C | `atomos_config::schema::registry::Described`; reads `derive` (4), `serde` (8) |
+| C-SECRET-1 | §5d.48 | lint | S | reads `derive` (4), `private` (11), `str` (4), `u8` (4) |
+| C-SHIPPING-1 | §5 shipping | lint | P | reads `workspace` (2) |
+| C-SPEC-1 | §7a.1 | lint | P | reads `section` (1), `then` (1), `until` (1) |
+| C-SPEC-2 | §7a.2 | lint | P | reads `superseded` (1) |
+| C-SPEC-3 | §7a.10 | lint | P | reads `minor` (1) |
+| C-SURFACE-1 | §5d rule 11 | lint | P | reads `std` (4) |
+| C-TECHNOLOGY-1 | §13 | docs | P | reads `updates` (1) |
+| C-TECHNOLOGY-2 | §13 | lint, over a change | B | reads `gap` (1) |
+| C-TEST-35 | §5d rule 35 | lint | P | reads `from_hours` (4), `from_millis` (4), `from_mins` (4), `from_nanos` (4), `from_secs` (4), `from_secs_f64` (4) |
+| C-TEST-44 | C-TEST-44 | lint | P | reads `debt` (1), `disallowed_methods` (4) |
+| C-TESTCODE-1 | §5d rule 21 | lint | P | reads `test` (4) |
+| C-TESTCODE-19 | §5d rule 30 | lint | P | -- |
+| C-TESTCODE-2 | §5d rules 20 and 29 | lint | P | reads `test` (4), `tests` (7) |
+| C-TESTCODE-3 | §5d rule 30 | lint | P | reads `main` (4) |
+| C-TESTCODE-4 | §5d rule 33 | lint | P | reads `cfg_attr` (4), `ignored` (3), `with` (1) |
+| C-TESTCODE-5 | §5d rule 51 | lint | P | reads `proptest` (8), `with_cases` (3) |
+| C-TESTCODE-6 | §5d rule 34 | lint | H | reads `prop_` (one incident's), `proptest` (one incident's), `f32` (one incident's), `sboxed` (one incident's); a debt until 2027-03-29, converted by M24.9 |
+| C-TESTCODE-7 | §5d rule 27 said | lint | H | reads `harness` (one incident's), `new` (one incident's), `said` (one incident's); a debt until 2027-03-29, converted by M0.155 |
+| C-UNICODE-1 | §6b | lint | P | reads `xtask` (1), `wide` (5) |
+| C-UNICODE-2 | §6b | deps | P | reads `version` (2) |
+| C-UNSAFE-1 | §3 | unsafe | S | reads `unsafe_code` (4) |
+| C-UNSAFE-2 | §3 | unsafe | T | reads `Verifies` (1) |
+| C-WAITS-1 | §5d rule 44 deadlines | lint | R | reads `harness` (3), `now` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| C-WARNINGS-1 | §6a | docs | P | reads `entries` (1) |
+| C-WARNINGS-2 | §6a | docs | P | reads `Message` (3), `id` (3), `name` (3) |
+| C-WARNINGS-3 | §6a | docs | P | reads `word` (1) |
+| C-WORKSPACE-1 | §5 | deps | P | reads `package` (2), `workspace` (2) |
+| R1.8 | R1.8 | lint | P | reads `xmlns` (5) |
+| R13.4 | R13.4 | lint | P | reads `workspace` (2) |
+| R15.3 | R15.3 | lint | H | reads `str` (4); a debt until 2027-03-29, converted by M0.155 |
+| R22.61 | R22.61 | lint | R | reads `lock-enabled` (a construction reaches it), `disable-lock-screen` (a construction reaches it); a debt until 2027-03-29, converted by M0.155 |
+| R23.13 | R23.13 | lint | P | reads `window` (5) |
+| R23.4 | R23.4 | lint | R | reads `connect_search_changed` (a construction reaches it), `connect_previous_match` (a construction reaches it), `new` (3), `next-match` (5), `signal` (5); a debt until 2027-03-29, converted by M0.155 |
+| R6.5 | R6.5 | unsafe | S | reads `glib` (8) |
+| R9.5 | R9.5 | lint | P | reads `specification` (1) |
 
 ## §8 Documentation
 
@@ -11411,7 +11600,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9), a fix's fault named in the escape ledger's words and an escape's entry added by its own commit (§7a rule 14) | commit, feature, release |
 | `format` | rustfmt: in the commit tier over the packages the change touched since its newest ancestor on `develop`, where the tree has a staged or changed file; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the workspace's manifest, a configuration of rustfmt's out of every package or the job's own code (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its remedy typed (C-ESCAPES-2, §7a rule 14): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1, C-HARDENING-2 and C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its remedy typed (C-ESCAPES-2, §7a rule 14); and every construction a rule names found in the tree, and every rule of class R or H a row of `ci/rule-debts.tsv` (C-RULES-2, §7a rule 19): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`, in the commit tier over the crates the change touched since `develop` as the `format` stage judges its packages, every crate where it touches the workspace's manifest, `ci/tools.tsv` or the job's own code, and the fuzz targets always; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

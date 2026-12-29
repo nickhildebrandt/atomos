@@ -314,6 +314,20 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
             ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
             grant, a settled question",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "debt",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "M0",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "Open",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     places: &["ci/", ROADMAP, QUESTIONS],
     compared: None,
     held: Some(held_rows),
@@ -332,6 +346,22 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             or one of the owner's standing grants of rows; a debt whose columns go is paid \
             only where its list's own rule proves from the tree that its breach is over",
     class: Class::Budget,
+    spellings: &[
+        // A decision record's status, by which a record in force pays a
+        // debt (`PAID`).
+        crate::Spelling {
+            text: "accepted",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "Open",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
     // as in the tree before it. And the files a list's proof of a debt paid
