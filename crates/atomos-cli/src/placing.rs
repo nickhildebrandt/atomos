@@ -5,11 +5,12 @@
 //! One build writes the UKI, the system image and its verity partition
 //! (decision 0061), and a record and a bill of materials beside them, all
 //! named after one stem: `gw.efi`, `gw.root.raw`, `gw.root-verity.raw`,
-//! `gw.manifest.json`, `gw.cdx.json`. The files a build
-//! replaces are somebody's last working ones: truncating them before the build
-//! has succeeded would leave nothing at all when it fails. So each is written
-//! beside it, in the same directory, where nothing reads it
-//! ([`Replacement`]), and all of them are put in place at the end, each
+//! `gw.manifest.json`, `gw.cdx.json` -- and, for a single virtual machine,
+//! the settings it derived, `gw.derived.settings.yaml` (roadmap M11.8). The
+//! files a build replaces are somebody's last working ones: truncating them
+//! before the build has succeeded would leave nothing at all when it fails.
+//! So each is written beside it, in the same directory, where nothing reads
+//! it ([`Replacement`]), and all of them are put in place at the end, each
 //! whole and on the disk, or gone if the build did not finish.
 
 use std::path::{Path, PathBuf};
@@ -88,6 +89,15 @@ impl Named {
         })
     }
 
+    /// The settings a single virtual machine's build derived and bound it
+    /// by (roadmap M11.8): a settings file, which `--settings` reads, under
+    /// an ending no settings file a person writes for a machine takes --
+    /// `<machine>.settings.yaml` -- so that the build replaces no such file
+    /// and takes its own away where it derives none.
+    pub(crate) fn settings(&self) -> PathBuf {
+        self.ending("derived.settings.yaml")
+    }
+
     fn ending(&self, ending: &str) -> PathBuf {
         let mut name = self.stem.as_os_str().to_owned();
         name.push(".");
@@ -145,6 +155,7 @@ impl Named {
             self.loader(),
             self.record(),
             self.sbom(),
+            self.settings(),
         ] {
             if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
                 anyhow::bail!(
@@ -165,6 +176,9 @@ impl Named {
 pub(crate) struct Placing {
     /// Each file as it is being written, and where it goes.
     pending: Vec<(Replacement, PathBuf)>,
+    /// Each file of an earlier build this one does not write, taken away
+    /// once its own are in place.
+    taken_away: Vec<PathBuf>,
 }
 
 impl Placing {
@@ -211,17 +225,34 @@ impl Placing {
             .with_context(|| format!("cannot write {}", target.display()))
     }
 
+    /// `target`, a file an earlier build wrote and this one does not, taken
+    /// away once this build's files are in place: what stays beside an image
+    /// is of that image.
+    pub(crate) fn take_away(&mut self, target: &Path) {
+        self.taken_away.push(target.to_path_buf());
+    }
+
     /// Put every file in place, in the order they were begun: each on the
     /// disk before it has its name, so that a crash after a rename cannot leave
     /// a file of the right name and no content where the last working one was
     /// ([`Replacement::commit`]). Where one cannot be, those not yet in place
     /// go -- hundreds of megabytes nobody asked for, beside files that were
-    /// not replaced.
+    /// not replaced. Then each file [`Placing::take_away`] names, where it is
+    /// there.
     pub(crate) fn place(self) -> Result<(), Error> {
         for (replacement, target) in self.pending {
             replacement
                 .commit()
                 .with_context(|| format!("putting {} in place", target.display()))?;
+        }
+        for target in self.taken_away {
+            match std::fs::remove_file(&target) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error)
+                        .with_context(|| format!("cannot take {} away", target.display()));
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -304,6 +335,7 @@ mod tests {
         assert_eq!(named.system(), Path::new("out/gw.root.raw"));
         assert_eq!(named.verity(), Path::new("out/gw.root-verity.raw"));
         assert_eq!(named.sbom(), Path::new("out/gw.cdx.json"));
+        assert_eq!(named.settings(), Path::new("out/gw.derived.settings.yaml"));
         assert_eq!(Named::new(Some(Path::new("out/gw")), &several), named);
         // An ending that is not the UKI's is part of the name: a disk's is
         // no file a build writes (decision 0141).
@@ -332,6 +364,45 @@ mod tests {
         let other = Named::new(Some(&directory.join("other")), &several).can_go(&several);
         assert!(said.expect_err("refused").contains("is a directory"));
         assert!(other.is_ok());
+    }
+
+    #[test]
+    fn a_file_an_earlier_build_wrote_and_this_one_does_not_is_taken_away_once_its_own_are_placed() {
+        // Requirement: what stays beside an image is of that image -- the
+        // settings an earlier build of a virtual machine derived, where this
+        // one derives none (roadmap M11.8). Technique: partition -- a file
+        // there, none there, a directory there. Oracle: the files there
+        // after, and what is said.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-placing-away-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
+        let earlier = directory.join("gw.derived.settings.yaml");
+        std::fs::write(&earlier, "hostname: gw\n").expect("written");
+        let mut placing = Placing::default();
+        placing
+            .write(&directory.join("gw.manifest.json"), b"{}")
+            .expect("written");
+        placing.take_away(&earlier);
+        placing.take_away(&directory.join("never.derived.settings.yaml"));
+        placing.place().expect("placed");
+        assert!(directory.join("gw.manifest.json").is_file());
+        assert!(!earlier.exists(), "taken away");
+        // A directory there is no file a build wrote: said, and kept.
+        let kept = directory.join("kept.derived.settings.yaml");
+        std::fs::create_dir_all(kept.join("inside")).expect("made");
+        let mut placing = Placing::default();
+        placing.take_away(&kept);
+        let why = placing
+            .place()
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("refused");
+        assert!(
+            why.starts_with(&format!("cannot take {} away", kept.display())),
+            "{why}"
+        );
+        assert!(kept.is_dir());
     }
 
     #[test]

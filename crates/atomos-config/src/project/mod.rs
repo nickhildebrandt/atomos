@@ -22,6 +22,7 @@ mod assemble;
 mod backups;
 mod check;
 mod cluster;
+mod guests;
 mod host_keys;
 mod introduce;
 mod links;

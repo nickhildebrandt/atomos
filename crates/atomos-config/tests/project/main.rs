@@ -13,6 +13,7 @@ mod apart;
 mod classes;
 mod cluster;
 mod dns;
+mod guests;
 mod links;
 mod machines;
 mod neighbours;

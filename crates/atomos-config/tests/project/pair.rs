@@ -10,7 +10,7 @@ use super::{office_of, origin, refused};
 
 /// A project whose networks `gw`, a pair, provides: `lan`, handing addresses
 /// out, and `voice` at an address it writes; `files` a server on `lan`.
-const PAIRED: &str = "\
+pub(super) const PAIRED: &str = "\
 name: office
 domain: office.example.com
 sites:
@@ -37,7 +37,7 @@ machines:
 
 /// The pair's file, both members': `lan` and `voice` provided -- `voice` at
 /// the address it writes, the pair's there -- and an uplink by DHCP.
-const PAIR: &str = "\
+pub(super) const PAIR: &str = "\
 networks:
   - network: lan
     role: provider
@@ -56,7 +56,7 @@ vault:
 const PROVIDED: &str =
     "networks:\n  - network: lan\n    role: provider\n  - network: voice\n    role: provider\n";
 
-const FILES: &str = "networks:\n  - network: lan\n    role: consumer\n";
+pub(super) const FILES: &str = "networks:\n  - network: lan\n    role: consumer\n";
 
 fn paired(pair: &str) -> Result<Vec<atomos_config::schema::Config>, atomos_config::error::Error> {
     office_of(PAIRED, &[("gw-a", pair), ("gw-b", pair), ("files", FILES)])
