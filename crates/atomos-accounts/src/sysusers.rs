@@ -279,12 +279,8 @@ fn declaration(line: &str) -> Result<Declaration, Error> {
                 }
                 Some((uid, group)) => (fixed(uid)?, Primary::Named(self::name(group)?)),
             };
-            if let Some(gecos) = gecos
-                && gecos
-                    .chars()
-                    .any(|character| character == ':' || character.is_control())
-            {
-                return Err(Error::Gecos(gecos.to_owned()));
+            if let Some(gecos) = gecos {
+                described(gecos)?;
             }
             Ok(Declaration::User(User {
                 name,
@@ -315,8 +311,86 @@ fn fixed(id: &str) -> Result<u32, Error> {
         return Err(Error::Unfixed(id.to_owned()));
     }
     crate::id(id)
-        .filter(|id| *id != 65_535 && *id != u32::MAX)
+        .filter(|fixed| admitted_id(*fixed).is_ok())
         .ok_or_else(|| Error::Id(id.to_owned()))
+}
+
+/// A description a GECOS field holds: no colon, no control character.
+fn described(gecos: &str) -> Result<(), Error> {
+    if gecos
+        .chars()
+        .any(|character| character == ':' || character.is_control())
+    {
+        Err(Error::Gecos(gecos.to_owned()))
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether `name` is one a declaration may give an account or a group:
+/// systemd's `valid_user_group_name` in its strict form, as [`read`] takes
+/// a name field.
+///
+/// # Errors
+///
+/// [`Error::Name`] for one systemd refuses.
+pub fn admitted_name(name: &str) -> Result<(), Error> {
+    self::name(name).map(drop)
+}
+
+/// Whether `id` is one a declaration may fix: any of 32 bits but the two
+/// Linux reserves, 65535 and 4294967295 (`(uid_t) -1`).
+///
+/// # Errors
+///
+/// [`Error::Id`] for those two.
+pub fn admitted_id(id: u32) -> Result<(), Error> {
+    if id == 65_535 || id == u32::MAX {
+        Err(Error::Id(id.to_string()))
+    } else {
+        Ok(())
+    }
+}
+
+impl Declaration {
+    /// Whether the declaration is one [`read`] could have given: each name
+    /// systemd's, each id fixed and none Linux reserves, a description no
+    /// GECOS field refuses, a home and a shell absolute and normal -- what
+    /// holds a declaration made other than by reading a line.
+    ///
+    /// # Errors
+    ///
+    /// The [`Error`] [`read`] would refuse its line with.
+    pub fn admitted(&self) -> Result<(), Error> {
+        match self {
+            Self::Group { name, gid } => {
+                admitted_name(name)?;
+                admitted_id(*gid)
+            }
+            Self::Member { user, group } => {
+                admitted_name(user)?;
+                admitted_name(group)
+            }
+            Self::User(user) => {
+                admitted_name(&user.name)?;
+                admitted_id(user.uid)?;
+                match &user.group {
+                    Primary::Own => {}
+                    Primary::Id(gid) => admitted_id(*gid)?,
+                    Primary::Named(group) => admitted_name(group)?,
+                }
+                if let Some(gecos) = &user.gecos {
+                    described(gecos)?;
+                }
+                for (field, what) in [(&user.home, "home"), (&user.shell, "shell")] {
+                    if let Some(field) = field {
+                        path(field, what)?;
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
 }
 
 /// An absolute, normal path, as a home or a shell.
@@ -350,6 +424,9 @@ pub enum Unresolved {
     /// A membership of a user no declaration makes.
     #[error("{0}, a member of {1}, is declared nowhere")]
     NoUser(String, String),
+    /// A declaration no line of sysusers.d(5) holds.
+    #[error("a declaration is none a line of sysusers.d(5) holds")]
+    Refused(#[source] Error),
 }
 
 /// A user, resolved.
@@ -424,8 +501,9 @@ impl Accounts {
     ///
     /// # Errors
     ///
-    /// [`Unresolved`]: a name declared twice differently, an id two users
-    /// or two groups are given, a group or a member no declaration makes.
+    /// [`Unresolved`]: a declaration [`read`] would not give, a name
+    /// declared twice differently, an id two users or two groups are given,
+    /// a group or a member no declaration makes.
     pub fn resolve(declarations: &[Declaration]) -> Result<Self, Unresolved> {
         let mut seen: Vec<&Declaration> = Vec::new();
         let mut groups: Vec<Group> = Vec::new();
@@ -435,6 +513,7 @@ impl Accounts {
             if seen.contains(&declaration) {
                 continue;
             }
+            declaration.admitted().map_err(Unresolved::Refused)?;
             seen.push(declaration);
             match declaration {
                 Declaration::Group { name, gid } => {
@@ -622,7 +701,8 @@ fn claim(groups: &[Group], name: &str, gid: u32) -> Result<(), Unresolved> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Accounts, Databases, Declaration, Error, Primary, Refused, Unresolved, User, fields, read,
+        Accounts, Databases, Declaration, Error, Primary, Refused, Unresolved, User, admitted_id,
+        admitted_name, fields, read,
     };
 
     fn accounts(text: &str) -> Result<Accounts, Unresolved> {
@@ -907,6 +987,139 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-RESOURCE-59. Technique: boundary, partition. Oracle:
+    /// specification.
+    ///
+    /// What a declaration made other than by reading a line -- as the
+    /// accounts' composer makes a contribution's -- may name and fix, as
+    /// [`read`] takes it: a name of systemd's strict form, at most 31 bytes;
+    /// an id but 65535 and 4294967295.
+    #[test]
+    fn a_declaration_made_is_held_to_what_a_line_may_say() {
+        assert_eq!(admitted_name(&"a".repeat(31)), Ok(()));
+        assert_eq!(
+            admitted_name(&"a".repeat(32)),
+            Err(Error::Name("a".repeat(32)))
+        );
+        for refused in ["1a", "a@b", "a.b", "", "-a"] {
+            assert_eq!(admitted_name(refused), Err(Error::Name(refused.to_owned())));
+        }
+        for (id, admitted) in [(0, true), (65_534, true), (65_535, false), (65_536, true)] {
+            assert_eq!(admitted_id(id).is_ok(), admitted, "{id}");
+        }
+        assert_eq!(
+            admitted_id(u32::MAX),
+            Err(Error::Id("4294967295".to_owned()))
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-59. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Each field of each kind of declaration made other than by reading a
+    /// line, refused where [`read`] would refuse it, by itself and by
+    /// [`Accounts::resolve`].
+    #[test]
+    fn each_field_of_a_declaration_made_is_held_to_its_rule() {
+        let user = |change: &dyn Fn(&mut User)| {
+            let mut user = User {
+                name: "a".to_owned(),
+                uid: 7,
+                group: Primary::Own,
+                gecos: Some("A".to_owned()),
+                home: Some("/home/a".to_owned()),
+                shell: Some("/bin/sh".to_owned()),
+                locked: false,
+            };
+            change(&mut user);
+            Declaration::User(user)
+        };
+        assert_eq!(user(&|_| ()).admitted(), Ok(()));
+        for (declaration, error) in [
+            (
+                user(&|user| user.name = "a@b".to_owned()),
+                Error::Name("a@b".to_owned()),
+            ),
+            (
+                user(&|user| user.uid = 65_535),
+                Error::Id("65535".to_owned()),
+            ),
+            (
+                user(&|user| user.group = Primary::Id(u32::MAX)),
+                Error::Id("4294967295".to_owned()),
+            ),
+            (
+                user(&|user| user.group = Primary::Named("1".to_owned())),
+                Error::Name("1".to_owned()),
+            ),
+            (
+                user(&|user| user.gecos = Some("a:b".to_owned())),
+                Error::Gecos("a:b".to_owned()),
+            ),
+            (
+                user(&|user| user.home = Some("home".to_owned())),
+                Error::Path("home".to_owned(), "home"),
+            ),
+            (
+                user(&|user| user.shell = Some("/bin/../sh".to_owned())),
+                Error::Path("/bin/../sh".to_owned(), "shell"),
+            ),
+            (
+                Declaration::Group {
+                    name: "a b".to_owned(),
+                    gid: 7,
+                },
+                Error::Name("a b".to_owned()),
+            ),
+            (
+                Declaration::Group {
+                    name: "g".to_owned(),
+                    gid: u32::MAX,
+                },
+                Error::Id("4294967295".to_owned()),
+            ),
+            (
+                Declaration::Member {
+                    user: "1".to_owned(),
+                    group: "g".to_owned(),
+                },
+                Error::Name("1".to_owned()),
+            ),
+            (
+                Declaration::Member {
+                    user: "a".to_owned(),
+                    group: "1".to_owned(),
+                },
+                Error::Name("1".to_owned()),
+            ),
+        ] {
+            assert_eq!(
+                declaration.admitted(),
+                Err(error.clone()),
+                "{declaration:?}"
+            );
+            assert_eq!(
+                Accounts::resolve(&[declaration]),
+                Err(Unresolved::Refused(error))
+            );
+        }
+        for admitted in [
+            user(&|user| user.group = Primary::Id(7)),
+            user(&|user| user.group = Primary::Named("g".to_owned())),
+            user(&|user| {
+                user.gecos = None;
+                user.home = None;
+                user.shell = None;
+            }),
+        ] {
+            assert_eq!(admitted.admitted(), Ok(()), "{admitted:?}");
+        }
+        assert_eq!(
+            Unresolved::Refused(Error::Name("1".to_owned())).to_string(),
+            "a declaration is none a line of sysusers.d(5) holds"
+        );
+    }
+
     /// Requirement: the four databases are written as `systemd-sysusers
     /// --root` writes them into an empty tree. Technique: a worked example
     /// covering each rule of order and default. Oracle: the files
@@ -950,6 +1163,36 @@ mod tests {
             gshadow,
             "nobody:!*::\nzz:!*::\ntty:!*::\ngrp:!*::messagebus,plain,root,svc\nroot:!*::\n\
              messagebus:!*::\nplain:!*::\n"
+        );
+        // Each user's primary group is its passwd line's above.
+        assert_eq!(
+            accounts
+                .users()
+                .map(|made| (made.name, made.id))
+                .collect::<Vec<_>>(),
+            [
+                ("root", 0),
+                ("nobody", 65_534),
+                ("zz", 70),
+                ("messagebus", 101),
+                ("svc", 120),
+                ("plain", 130)
+            ]
+        );
+        assert_eq!(
+            accounts
+                .groups()
+                .map(|made| (made.name, made.id))
+                .collect::<Vec<_>>(),
+            [
+                ("nobody", 65_534),
+                ("zz", 7),
+                ("tty", 5),
+                ("grp", 300),
+                ("root", 0),
+                ("messagebus", 101),
+                ("plain", 130)
+            ]
         );
         assert_eq!(accounts.uid("svc"), Some(120));
         assert_eq!(accounts.uid("tty"), None);
