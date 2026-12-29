@@ -24,6 +24,14 @@ impl Day {
         Self(EPOCH).plus(days)
     }
 
+    /// The day, in UTC, of the moment `seconds` after 1970-01-01 00:00 UTC
+    /// -- before it, where negative: a commit's time as Git says it, or the
+    /// clock's.
+    #[must_use]
+    pub fn from_unix_seconds(seconds: i64) -> Self {
+        Self::from_unix_days(seconds.div_euclid(86_400))
+    }
+
     /// The day `days` after this one, held at the calendar's first or last
     /// day beyond them.
     #[must_use]
@@ -132,6 +140,28 @@ mod tests {
             Day::from_unix_days(0).plus(i64::MIN),
             Day::from_unix_days(i64::MIN)
         );
+    }
+
+    /// Boundary: a moment's day at the first and the last second of a day,
+    /// before the epoch too; the oracle is UTC's day of 86,400 seconds.
+    /// Verifies: C-LISTS-1
+    #[test]
+    fn a_moment_falls_on_its_day_in_utc() {
+        for (seconds, day) in [
+            (0, "1970-01-01"),
+            (86_399, "1970-01-01"),
+            (86_400, "1970-01-02"),
+            (-1, "1969-12-31"),
+            (-86_400, "1969-12-31"),
+            (-86_401, "1969-12-30"),
+            (1_798_761_599, "2026-12-31"),
+        ] {
+            assert_eq!(
+                Day::from_unix_seconds(seconds).to_string(),
+                day,
+                "{seconds}"
+            );
+        }
     }
 
     /// Boundary: the days between two days across a leap day, both ways,
