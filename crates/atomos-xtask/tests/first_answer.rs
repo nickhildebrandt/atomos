@@ -164,7 +164,7 @@ struct FourCrates {
 
 impl FourCrates {
     /// The four crates, their workspace and lock, and the lists the first
-    /// answer reads -- `ci/affected.py` the repository's own -- committed.
+    /// answer reads, committed.
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let mut fixture = Self {
@@ -194,10 +194,6 @@ impl FourCrates {
             (
                 ".gitignore",
                 "/target/\n/history/\n/order\n/mark\n".to_owned(),
-            ),
-            (
-                "ci/affected.py",
-                include_str!("../../../ci/affected.py").to_owned(),
             ),
             (
                 "ci/revision.py",

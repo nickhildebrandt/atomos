@@ -605,9 +605,9 @@ mod tests {
         for (written, exclude, crates, bare, files) in WORKSPACES {
             let manifest = format!("{header}members = [{written}]\nexclude = [{exclude}]\n");
             let root = workspace(&manifest, crates, bare, files);
-            // Without `--locked`: the workspace has no lock until cargo
-            // makes it, which it can offline, the workspace having no
-            // dependency.
+            // The workspace has no lock, and needs none: `--no-deps`
+            // resolves nothing, so that the driver's `--locked` refuses
+            // nothing here.
             let said = Program::cargo()
                 .args([
                     "metadata",

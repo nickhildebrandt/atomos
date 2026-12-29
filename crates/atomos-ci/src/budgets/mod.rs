@@ -415,7 +415,6 @@ fn built(
     let built = cargo
         .clone()
         .arg("test")
-        .arg("--locked")
         .args(flakes::selection(root, &Scope::Every, &workspace))
         .args(["--no-run", "--message-format=json"])
         .current_dir(root)

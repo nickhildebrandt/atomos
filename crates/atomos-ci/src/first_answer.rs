@@ -14,11 +14,10 @@
 //!    (`ATOMOS_AFFECTED_BASE`, or the driver's own,
 //!    [`crate::base::resolved`]), each given its **distance** from the
 //!    change ([`distances`]): the crates the change edits are 0, each crate
-//!    that uses one of them -- a dependency of any kind -- one more. Until
-//!    01-cirust6b's port asks both alike, a rename counts at its old path
-//!    too and a library is the one cargo's metadata names, where stage 2
-//!    reads a rename's new path alone and a library by its `src/lib.rs`
-//!    (docs/ci.md).
+//!    that uses one of them -- a dependency of any kind -- one more. A
+//!    rename counts at its old path as at its new, as stage 2 reads it;
+//!    a library is the one cargo's metadata names, where stage 2 reads a
+//!    library by its `src/lib.rs` (docs/ci.md).
 //! 2. **Checked**: `cargo check --locked` over them, their libraries,
 //!    programs and tests, with the words stage 2's affected tests are built
 //!    with ([`words`]); a crate that does not compile is the answer, before
@@ -781,12 +780,13 @@ fn answered(output: &Output) -> Result<Answer, Error> {
             base: resolved.to_string(),
         });
     };
-    let (selection, changed) = affected::selected(&root, &base)?;
+    let selection = affected::of(&root, &resolved, &Program::cargo())?;
+    let changed = crate::repository::changed(&root, resolved.compared())?;
     let found = metadata::members(&root, "the workspace", &Program::cargo())?;
     let members = members(&found, &root);
     let selected: Vec<String> = match selection {
         Selection::Every => members.iter().map(|member| member.name.clone()).collect(),
-        Selection::Crates(crates) => crates,
+        Selection::Crates(crates) => crates.into_iter().collect(),
     };
     if selected.is_empty() {
         return Ok(Answer::Nothing { base });

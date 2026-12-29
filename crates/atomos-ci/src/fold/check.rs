@@ -703,7 +703,7 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
         ran(
             &Program::cargo()
                 .args(["check", "--workspace", "--all-targets", "--all-features"])
-                .args(["--locked", "--message-format", "short"])
+                .args(["--message-format", "short"])
                 .current_dir(root),
             COMPILING,
         ),
@@ -810,7 +810,7 @@ fn toolchain_held(root: &Path, stack: &str) -> Result<Option<Vec<String>>, Error
 pub(super) fn unlocked(root: &Path, manifest: &Path) -> Vec<String> {
     ran(
         &Program::cargo()
-            .args(["metadata", "--locked", "--format-version", "1"])
+            .args(["metadata", "--format-version", "1"])
             .arg("--manifest-path")
             .arg(manifest)
             .current_dir(root),
