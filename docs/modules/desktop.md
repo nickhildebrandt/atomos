@@ -316,7 +316,12 @@ opens, and **the browser** it opens in, offline.
 - **The browser**: Chromium, Debian's package, installed as the
   [kiosk](kiosk.md) installs it (`atomos_modules::browser`): without its
   recommendations, always with its other languages, `chromium-l10n` (the
-  owner, 2026-12-20): a page may ask for its own.
+  owner, 2026-12-20): a page may ask for its own. It is given atomos's
+  managed policy (`/etc/chromium/policies/managed/atomos.json`): it
+  authenticates to a server by Basic and Digest alone, never by NTLM,
+  which Chromium builds in with no switch to leave it out ([decision
+  0300](../decisions/0300-the-exit-from-debian.md), point 3), nor by
+  Negotiate, Kerberos's.
 - **The browser as the default** for web pages, the freedesktop way: a
   `mimeapps.list` in `/usr/share/applications`, the place the MIME
   applications associations specification gives a distribution's defaults,

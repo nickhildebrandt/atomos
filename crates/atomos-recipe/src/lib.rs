@@ -175,6 +175,7 @@ pub mod compiler;
 pub mod effective;
 pub mod input;
 pub mod key;
+pub mod linked;
 pub mod list;
 pub mod options;
 pub mod outputs;
@@ -275,6 +276,14 @@ pub enum Contradiction {
          constraint of the profile reaches no compile line of it"
     )]
     KernelProfile,
+    /// A GN build's recipe that changes the profile, which reaches nothing
+    /// of it: GN takes its compiler and flags from its build files.
+    #[error(
+        "a gn build takes its compiler and every flag from its build files and its arguments: \
+         a departure or a constraint of the profile reaches no compile line of it; a measured \
+         departure is a switch of its own"
+    )]
+    GnProfile,
     /// A change of the profile that does not fit it.
     #[error(transparent)]
     Profile(#[from] profile::Unfit),
@@ -360,10 +369,14 @@ impl TryFrom<RawRecipe> for Recipe {
 
     fn try_from(raw: RawRecipe) -> Result<Self, Contradiction> {
         let language = raw.build.language();
-        if raw.build.kernel_s_own()
+        if raw.build.own_compiler()
             && !(raw.profile.departures.is_empty() && raw.profile.constraints.is_empty())
         {
-            return Err(Contradiction::KernelProfile);
+            return Err(if raw.build.kernel_s_own() {
+                Contradiction::KernelProfile
+            } else {
+                Contradiction::GnProfile
+            });
         }
         raw.profile.fit(language, &profile::PROFILE)?;
         // A switch a measurement chose departs from the project's release
@@ -432,22 +445,23 @@ impl TryFrom<RawRecipe> for Recipe {
 }
 
 /// Whether `outputs` fit `build`: a build that installs nothing itself --
-/// cargo's or Go's -- lays no directory whole and names where it leaves
+/// cargo's, Go's or GN's -- lays no directory whole and names where it leaves
 /// each file, one that installs names no such place, a file's `from`
 /// climbs no higher than the release's directory, and something is made.
 /// Returns the first contradiction found.
 fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
-    let installs_nothing = matches!(build, Build::Cargo(_) | Build::Go(_));
+    let installs_nothing = matches!(build, Build::Cargo(_) | Build::Go(_) | Build::Gn(_));
     // How deep in the release's directory a build that installs nothing
     // itself runs: so far and no farther may a file's `from` climb.
     let directory = match build {
         Build::Cargo(cargo) => Some(cargo.directory()),
         Build::Go(go) => go.directory(),
         _ => None,
-    };
+    }
+    .map(system::ReleasePath::as_str)
+    .or(matches!(build, Build::Gn(_)).then_some(system::GN_OUT));
     let depth = directory.map_or(0, |directory| {
         directory
-            .as_str()
             .split('/')
             .filter(|part| !part.is_empty() && *part != ".")
             .count()

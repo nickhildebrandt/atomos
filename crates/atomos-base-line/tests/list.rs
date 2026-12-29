@@ -3,8 +3,9 @@
 //! The recipe list (roadmap M24.8) across the repository: its plans held
 //! to the roadmap's open rows (rule C-RECIPES-3, class P), a program's
 //! `DT_NEEDED` held to it as the effect stage holds every program of
-//! atomos's, what it answers held to what was measured on a build host, and
-//! the fuzz target's seed.
+//! atomos's, what it answers held to what was measured on a build host,
+//! Chromium's `chrome` held to what it was measured to need, and the fuzz
+//! target's seed.
 
 use std::collections::BTreeSet;
 
@@ -69,6 +70,128 @@ const MEASURED: [(&str, &str); 38] = [
     ("libz.so.1", "zlib"),
     ("libzstd.so.1", "libzstd"),
 ];
+
+/// The dynamic section of `chrome` as the Chromium recipe's configuration
+/// built it, as `readelf -d` printed it: the evidence build of 2026-12-29
+/// on a build VM (the chromiumbuild report, "Evidence"), a measurement of
+/// the machine, not of the list.
+const CHROMIUM_DYNAMIC: &str = include_str!("fixtures/chromium/dynamic");
+
+/// Its dynamic symbols of libffi, as `nm -D` printed them in that build.
+const CHROMIUM_FFI: &str = include_str!("fixtures/chromium/ffi-symbols");
+
+/// Each library `chrome` needs, in its dynamic section's order, with the
+/// source the line's list names for it -- none where the line has no
+/// source of it yet: NSS and NSPR, ATK and at-spi2-core, D-Bus, alsa-lib.
+const CHROMIUM_NEEDED: [(&str, Option<&str>); 21] = [
+    ("libglib-2.0.so.0", Some("glib2.0")),
+    ("libgobject-2.0.so.0", Some("glib2.0")),
+    ("libnspr4.so", None),
+    ("libnss3.so", None),
+    ("libnssutil3.so", None),
+    ("libsmime3.so", None),
+    ("libgio-2.0.so.0", Some("glib2.0")),
+    ("libatk-1.0.so.0", None),
+    ("libatk-bridge-2.0.so.0", None),
+    ("libdbus-1.so.3", None),
+    ("libexpat.so.1", Some("expat")),
+    ("libxkbcommon.so.0", Some("libxkbcommon")),
+    ("libasound.so.2", None),
+    ("libffi.so.8", Some("libffi")),
+    ("libgbm.so.1", Some("mesa")),
+    ("libudev.so.1", Some("systemd")),
+    ("libm.so.6", Some("glibc")),
+    ("libatspi.so.0", None),
+    ("libgcc_s.so.1", Some("gcc-14")),
+    ("libc.so.6", Some("glibc")),
+    ("ld-linux-x86-64.so.2", Some("glibc")),
+];
+
+/// Requirement: `chrome` needs exactly the libraries measured, among them
+/// the system's libffi (`use_system_libffi`, D-20261223-2358) whose
+/// `ffi_call` it calls rather than a copy of its own, each library the
+/// source the line names or a gap named here, and it is linked to bind
+/// every symbol at load, as a position-independent program (the brief
+/// chromiumbuild, "an expected `DT_NEEDED` set"). Technique: the
+/// measurement read whole. Oracle: `readelf -d` and `nm -D` on the build
+/// VM, read off the binary, not off the list.
+#[test]
+fn chrome_needs_the_measured_libraries_and_calls_the_system_s_libffi() {
+    let needed: Vec<&str> = CHROMIUM_DYNAMIC
+        .lines()
+        .filter(|line| line.contains("(NEEDED)"))
+        .filter_map(|line| line.split_once("Shared library: ["))
+        .filter_map(|(_, library)| library.strip_suffix(']'))
+        .collect();
+    assert_eq!(needed, CHROMIUM_NEEDED.map(|(library, _)| library));
+    let list = list();
+    for (library, source) in CHROMIUM_NEEDED {
+        assert_eq!(
+            list.provider(library).map(Package::as_str),
+            source,
+            "{library}"
+        );
+    }
+    let ffi: Vec<(&str, &str)> = CHROMIUM_FFI
+        .lines()
+        .filter_map(|line| line.trim().split_once(' '))
+        .collect();
+    assert!(ffi.contains(&("U", "ffi_call@LIBFFI_BASE_8.0")), "{ffi:?}");
+    assert!(ffi.iter().all(|(kind, _)| *kind == "U"), "{ffi:?}");
+    assert!(
+        CHROMIUM_DYNAMIC
+            .lines()
+            .any(|line| line.contains("(FLAGS_1)") && line.ends_with("Flags: NOW PIE"))
+    );
+}
+
+/// Requirement: Chromium's own Vulkan loader, in Chromium's directory,
+/// provides nothing to the loader's search, so the line's vulkan-loader
+/// stays the one source of `libvulkan.so.1`; the same file laid in the
+/// line's library directory is refused as a library two sources provide
+/// (the coordinator's ruling 2 on chromiumbuild, 2026-12-29: WebGL must
+/// not be lost, one rule with systemd's private library, with a breaker).
+/// Technique: the line's list over its recipes, then over the same with
+/// Chromium's loader moved into `/usr/lib`. Oracle: ld.so's search by
+/// directory, `ld.so(8)`; the list's rule that a library is one source's.
+#[test]
+fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
+    assert_eq!(
+        list().provider("libvulkan.so.1").map(Package::as_str),
+        Some("vulkan-loader")
+    );
+    let text = include_str!("../data/recipes/chromium.yaml");
+    let own = "    - file: /usr/lib/chromium/libvulkan.so.1\n";
+    assert!(text.contains(own), "Chromium lays its own loader");
+    let searched = atomos_recipe::read(
+        "chromium",
+        &text.replace(own, "    - file: /usr/lib/libvulkan.so.1\n"),
+    )
+    .expect("a recipe");
+    let mut recipes: Vec<_> = (atomos_base_line::recipes().expect("the line's recipes"))
+        .into_iter()
+        .map(|recipe| {
+            if recipe.name.as_str() == "chromium" {
+                searched.clone()
+            } else {
+                recipe
+            }
+        })
+        .collect();
+    recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's"));
+    let modules = atomos_base_line::module_recipes().expect("the modules' recipes");
+    let refused =
+        atomos_recipe::list::read(LIST, &recipes, &modules, &atomos_base_line::BASE.layout)
+            .expect_err("a library twice");
+    assert!(
+        atomos_error::said(&refused).contains(
+            "libvulkan.so.1 is provided by chromium and by vulkan-loader: a library is one \
+             source's"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
 
 /// Requirement: a library is planned by a row of the roadmap that is not
 /// done, so that the plan is someone's work still to do (M24.8: "so no

@@ -32,7 +32,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch) or `go` -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go` or `gn` -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
@@ -55,6 +55,7 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | cargo | feature `x` | `default` only: `--no-default-features` | -- | -- |
 | kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` for a module (`m`) or a number, `CONFIG_X="v"` for every other value, as Kconfig writes a string | -- |
 | go | the build tag `x`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | `-X x=v`, a string its link sets | -- |
+| gn | the argument `x=true` | `x=false` | `x="v"`, a string in GN's quotes; a boolean is an enable's or a disable's | -- |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
@@ -348,6 +349,7 @@ real builds wrote ("What was read back", below).
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project, what a `variable` switch alone is held to; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
 | go | what `go version -m` prints of every program built, captured into `/effective/go-build-information` after the build: the record the go command embeds in each program; and what `go tool nm` prints of each, `/effective/go-symbols-<name>` | `CGO_ENABLED`, each build tag, each string `-ldflags` has the link set (`-X`) -- and the variable each string names, a data symbol of one of the programs: Go's record keeps `-ldflags` as given, and Go's linker ignores a string that names no variable without a word | `CGO_ENABLED` from the recipe's `cgo` switch, which every Go recipe has: Go's own default is whether the host has a C compiler |
+| gn | what `gn args out/Release --list --json` prints, captured into `/effective/gn-arguments` after `gn gen`: every argument the build files declare, with the value the build takes -- the one it is given, else its default -- as GN writes it | its argument's value; an argument the build files declare not is absent | `is_official_build=true`, Google's release configuration, and `use_siso=false`, ninja the executor: siso's default reads the build directory's state (`build/toolchain/siso.gni:5-21@159.0.8154.112`); and what the release configuration implies, held as the recipe writes it (`implied`). Only what is asked is kept: much of the rest -- the links run at once, by the host's memory -- is the host's |
 
 Where a record holds no form of a switch the golden says so beside it:
 OpenSSL's names features, not values, so where `--openssldir` points is
@@ -945,6 +947,7 @@ golden holds ([the toolchain](toolchain.md)).
 | `kernel` | `unpack*` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
 | `headers` | `unpack*` `run` |
 | `go` | `unpack*` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
+| `gn` | `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
 
 An autotools build's first `create` and `run` bootstrap a tag without
 its generated build (`bootstrap`: the files it lacks made empty, then
@@ -959,7 +962,10 @@ it declares. The kernel's `run*` moves the modules only the tests load
 apart and makes the indexes again (`depmod`), where it has such modules.
 A Go build's runs copy what its programs embed into place and build each
 program; it captures Go's record of them and each program's symbols,
-holds both, then installs and links what it declares.
+holds both, then installs and links what it declares. A GN build runs
+the release's `gn gen` into `out/Release`, captures GN's record of every
+argument, holds it, runs the release's ninja of its targets, then installs
+and links what it declares ([Chromium](#chromium)).
 
 ### Its inputs
 
@@ -1833,6 +1839,246 @@ versions (`libelf.so` 120, `libdw.so` 296, `libasm.so` 32), and Mesa's
 libgallium, where radeonsi lives, resolves every symbol it asks of libelf
 in it (atomos-build3, 2026-12-28).
 
+## Chromium
+
+Roadmap M24.24 builds Chromium 159.0.8154.112, the Stable release, from
+Google's own source release, as its project builds its browser
+(`data/recipes/chromium.yaml`): GN and ninja of the release, Google's
+official configuration, the toolchain its project fetched, its bundled
+libraries kept (D-20261224-0138-4), no patch and no unbundling.
+
+**The toolchain is in the release.** Chromium's packager runs the DEPS
+hooks before it packs the source release, so the archive already holds
+Google's clang (`third_party/llvm-build/Release+Asserts`, its revision
+`llvmorg-24-init-17044-gc3223914-1` in its own `cr_build_revision`), Rust
+1.101.0 of the same LLVM (`third_party/rust-toolchain`, with the archive
+it was unpacked from and that archive's SHA-256), gn 2616
+(`buildtools/linux64/gn`), ninja 1.12.1 (`third_party/ninja/ninja`) and
+the PGO profile (`chrome/build/pgo_profiles`). Measured on a build VM on
+2026-12-29: the clang tree is the clang archive on Google's storage file
+for file, and the Rust archive inside is Google's, its SHA-256 equal. So
+the recipe's one pinned file carries every input of the build, and
+nothing is fetched while it builds.
+
+**The GN kind.** GN takes its compiler and every flag from its build files
+and its arguments, never from the environment, so a `gn` build takes none
+of the line's profile, and its release configuration is what its build
+files make of
+`is_official_build=true` -- ThinLTO linked with `-Wl,--lto-O2` (browsergap:
+12 % in Speedometer 3.1), PGO by the profile the release carries, CFI --
+which the plan passes and holds, never a switch; so the ThinLTO cache,
+which Chromium's own build files say can make two builds of one release
+differ (`thin_lto_enable_cache=false`,
+`build/config/compiler/BUILD.gn:129-132@159.0.8154.112`). The release's
+security measures -- control flow integrity, MiraclePtr and its
+allocator, the hardened libc++, initialised stack variables -- no switch
+turns off or on: a recipe that names one is refused (decision 0300: the
+release unpatched, its protections kept). The plan generates the
+build in `out/Release` (two levels down, as Chromium's own build asks of
+a build that is the same in another place,
+`build/config/compiler/BUILD.gn:1390-1393@159.0.8154.112`) with ninja as
+its executor (`use_siso=false`: siso's default reads the state of the
+build directory, `build/toolchain/siso.gni:5-21`), captures
+`gn args out/Release --list --json` and, where the recipe names a target's
+link (`linked`), the flags GN gives that link
+(`gn desc out/Release <label> ldflags`), holds the one to the switches
+and the other to the flags named -- Chromium's `-Wl,--lto-O2` on
+`//chrome:chrome_initial`, which no argument shows -- runs ninja of
+`chrome`, and installs what the recipe declares. What the official configuration
+implies -- `is_cfi`, `use_thin_lto`, `chrome_pgo_phase`, MiraclePtr's
+`enable_backup_ref_ptr_support`, the hardened libc++ and the rest -- is
+written in the recipe as `implied` and held in GN's record as the
+switches are. GN's Python writes no bytecode (`PYTHONDONTWRITEBYTECODE`):
+a cache that names the build's directory and a script's moment is the one
+difference two builds in two directories had (chromiumrepeat,
+2026-12-24).
+
+**Where a `gn` build finds its inputs.** Only through the `pkg-config`
+its build files run, which the plan points at the inputs' `.pc` files;
+and those name the prefix their recipe was built for, `/usr`, as every
+kind's do ([its inputs](#its-inputs): taking the prefix from where the
+file was found is not yet shown on a real build), so today every input
+of a `gn` build is found in the root's `/usr`. Some are found there
+alone, whatever pkg-config says: a build file that names a library by
+`libs` and includes its header from the system's directories -- expat's
+`-lexpat` (`third_party/expat/BUILD.gn:23`), FFmpeg's `-lz`
+(`third_party/ffmpeg/BUILD.gn:384-402`), crashpad's `curl/curl.h`,
+OpenXR's `vulkan/vulkan.h` -- leaves the compiler and the linker to look
+in the root's `/usr` alone, where the plan points GN at nothing. So a
+`gn` build's inputs reach it from a root that lays them under `/usr`,
+the staging root (M24.8, item 1).
+
+**What is switched**, each at `file:line@159.0.8154.112` in the recipe:
+CUPS, Kerberos, X11, GTK and Pango-Cairo off; Ozone's Wayland the one
+platform; the sysroot off, the line's root instead; one build with H.264
+and AAC (`proprietary_codecs`, FFmpeg's `Chrome` branding;
+D-20261224-0147), no Widevine; PulseAudio on, for the one function only
+its backend has -- the system's sound captured for a shared screen
+(`media/audio/BUILD.gn:337-340`); WebRTC's PipeWire capture; the line's
+libffi.so.8 (`use_system_libffi`); and the release's warnings kept
+warnings (`treat_warnings_as_errors=false`), a detour, open under
+decision 0300: Linux links the system's expat
+(`third_party/expat/BUILD.gn:18-28`), whose headers mark functions Skia
+calls deprecated, which `-Werror` stopped the first build on
+(`SkXMLParser.cpp:182`, `SkFontMgr_android_parser.cpp:203`) -- measured
+with Debian 13's expat standing in for the line's, whose expat 2.11.0
+was not built against; and a warning the switch keeps from stopping a
+build is not seen.
+
+**What is lost by leaving GTK out, and its way back.** The colours do not
+follow the desktop's dark mode and accent colour
+(`ui/linux/fallback_linux_ui.cc:127-129`): the way back is a Linux UI of
+atomos's own UI library in place of GTK's, from browserdesign's blocks.
+The system print dialog is gone with CUPS and GTK; Chromium's own print
+preview stays, and the way back is M24.26's print dialogs through CPDB.
+The file chooser is the portal's, as ruled.
+
+**What is not reached, named.** No official argument raises the
+processor level on Linux: x64 always compiles with `-msse3`, and a
+`-march` is given only for ChromeOS (`build/config/compiler_cpu_abi.gn:50-63`),
+so x86-64-v3 is not taken; Thorium's settings, which might show
+another way, were not read (the report lists its pages). Without the
+sysroot the release falls back from FORTIFY 3 to FORTIFY 2 by itself
+(`build/config/compiler/BUILD.gn:2199-2222`), and no argument restores
+it. Measured in the generated build's 57,830 commands for `chrome`:
+`-D_FORTIFY_SOURCE=2` in 39,304 and `=3` in none;
+`-fstack-clash-protection` and `-fcf-protection` in none; CFI
+(`-fsanitize=cfi`) in 46,960, `-ftrivial-auto-var-init=zero` in 45,287,
+ThinLTO in 47,187 and PGO's profile in 47,026, and `--lto-O2` on the
+link of `chrome` (`obj/chrome/chrome_initial.ninja`). The three missing
+flags are gaps of the release configuration, never closed by a patch. The
+staging root the build is to see (M24.8, item 1) is not on develop: the
+evidence was built in a Debian 13 root with Debian's `-dev` packages
+standing in for the libraries the line has no recipe of yet -- GLib,
+D-Bus, at-spi2-core, ATK, alsa-lib, libxkbcommon, libpci and libpulse's
+headers -- and for the line's own inputs (libdrm, libva, Mesa's GBM,
+libffi, expat, zlib, libudev, libcurl's and Vulkan's headers), NSS and
+NSPR built in it from Mozilla's release by NSS's `build.sh`; with the
+line's libglvnd, which installs no
+`gl.pc`, Chromium's `gn gen` stops at
+`third_party/webrtc/modules/portal/BUILD.gn:35-38`. The source release
+unpacks to 25.1 GiB in 1,367,535 members: the runner's bound
+(`LARGEST_UNPACKED`, 4 GiB) and the archive reader's (a million members)
+both refuse it, which the facility that runs recipes (M24.4) settles.
+
+**What the build lays, and what it needs.** The recipe installs what
+Chromium's own Linux packaging takes of a build
+(`chrome/installer/linux/common/installer.py:569-802`) into
+`/usr/lib/chromium`: the program, its crash handler, ANGLE's `libEGL.so`
+and `libGLESv2.so`, SwiftShader's Vulkan driver and its manifest, the
+resources, ICU's data, V8's snapshot, the 220 locale files and the Media
+Engagement preload, and the Vulkan loader the release builds and
+packages, `libvulkan.so.1`: ANGLE's Vulkan back end, which WebGL takes
+through SwiftShader where no GPU is usable, looks for it in Chromium's
+directory alone (`third_party/angle/src/common/vulkan/libvulkan_loader.cpp:35-41`),
+while Chromium's own Vulkan loads the system's by name
+(`ui/ozone/platform/wayland/gpu/vulkan_implementation_wayland.cc:42`),
+the line's vulkan-loader's. The two do not meet, for the list's one rule
+on libraries: a library provides to the loader's search only when it
+lies in the line's library directory, `/usr/lib`, so one in a program's
+own directory -- systemd's private library, Chromium's loader -- provides
+nothing, and the same file laid in `/usr/lib` beside vulkan-loader's is
+refused as a library of two sources (`crates/atomos-recipe/src/list.rs`,
+`crates/atomos-base-line/tests/list.rs`). Built
+and laid by no packaging, so not installed: Dawn's Vulkan validation
+layer (65.8 MB) and mock driver, and the build's own tools. Measured on
+the evidence build: `chrome` needs 21 libraries, `libffi.so.8` among
+them, and calls libffi's `ffi_call` (`U ffi_call@LIBFFI_BASE_8.0`, none
+of its own); NSS and NSPR, ATK, at-spi2-core, D-Bus and alsa-lib have no
+source of the line yet (`crates/atomos-base-line/tests/list.rs` holds
+the set). It needs neither `libpci.so.3` nor `libspeechd.so.2` to load:
+ANGLE opens libpci by name to identify the GPU
+(`third_party/angle/src/gpu_info_util/SystemInfo_libpci.cpp:38-42`),
+which a page shown with no GPU never does (measured: a headless page
+loaded and read back with neither library on the machine, and neither
+opened); its effect on a machine with a GPU is open. Speech synthesis
+loads libspeechd only when Chromium is started with
+`--enable-speech-dispatcher` (`content/browser/speech/tts_linux.cc:436`):
+without it, as without the library, a page finds no voice (measured:
+`speechSynthesis.getVoices()` gives none). The release's link names more
+than the program keeps: `--as-needed` drops, among others, `-lpci`,
+`-lz` and `-ldrm`.
+
+**Debian's launcher goes with Debian's package.** Debian's
+`/usr/bin/chromium` is a shell script: it refuses a processor without
+SSE3, deletes crash reports older than 30 days, sources
+`/etc/chromium.d/*` -- Debian's Google API key and OAuth client, the
+flags `--show-component-extension-options`, `--enable-gpu-rasterization`,
+`--no-default-browser-check`, `--disable-pings`, `--media-router=0`,
+`--disable-dev-shm-usage` below 3.8 GB of `/dev/shm`, and
+`--enable-remote-extensions` with the extensions of
+`/usr/share/chromium/extensions` -- adds `--disable-background-networking`
+unless remote extensions are enabled, sets `CHROME_WRAPPER`,
+`CHROME_DESKTOP=chromium.desktop` and `CHROME_VERSION_EXTRA`, and offers
+`--debug` (gdb) and `--temp-profile`. The recipe ships none of it: it
+installs the program as `/usr/lib/chromium/chromium`, which the kiosk
+already starts itself, and the image that takes the recipe's browser in
+Debian's place starts it so from its desktop entry. What is to be carried
+over then, as the browser's own settings: the desktop file's name, which
+Chromium reads from `CHROME_DESKTOP` -- else `chromium-browser.desktop` --
+for its default-browser calls and its Wayland application id
+(`base/version_info/nix/version_extra_utils.cc:112-119`,
+`chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc:95-112`),
+so the image's own entry is named `chromium-browser.desktop`; and what of
+Debian's flags the image wants -- no pings, no default-browser check -- as
+managed policy beside `AuthSchemes`, which `atomos.json` alone carries
+today. Until that switch Debian's package and its launcher stay. Dropped
+then: the SSE3 check (the baseline is x86-64-v3), the
+crash-report cleanup (no crash reporter is uploaded to), Debian's API keys
+(Google's services stay off), the extension directory, `--debug` and
+`--temp-profile` (`--user-data-dir` does the latter), and the
+`/dev/shm` test (an image's `/dev/shm` is the kernel's default).
+
+**The GN arguments judged** (the owner's wish of 2026-12-23: leave out
+what atomos does not need by the release's own switches; never a
+security measure -- the sandbox, CFI, the hardened libc++, MiraclePtr --
+nor what an ordinary page or a video call needs). Each read in
+`gn args --list` of the pinned release, at its declaration. "Off" is
+the recipe's; "candidate" is a switch this block judged off but did not
+build, since its saving is measured only by a build without it, which
+this block did not make: the saving of each is not measured.
+
+| Argument (declared at) | What it brings | Needed by whom on atomos | Off or on |
+| --- | --- | --- | --- |
+| `use_cups` (`printing/buildflags/buildflags.gni:41`) | printing to CUPS queues | no one: atomos's print service has no CUPS (decision 0300) | off |
+| `use_kerberos` (`net/features.gni:22`) | Negotiate authentication by GSS-API | no one: no Kerberos (decision 0300) | off |
+| `ozone_platform_x11` (`build/config/ozone.gni:84`) | the X11 platform | no one: Wayland alone (Q-301) | off |
+| `use_gtk`, `use_pangocairo` (`build/config/linux/gtk/gtk.gni:9`, `pangocairo/pangocairo.gni:8`) | GTK's dialogs, theme and print dialog; Pango's text for X11 titles and printing | no one: no GTK in any image (ruled 2026-12-26) | off |
+| `enable_remoting` (`remoting/remoting_enable.gni:13`) | Chrome Remote Desktop's host | no one | off by default |
+| `enable_hangout_services_extension` (`chrome/common/features.gni:62`) | the Hangouts extension | no one | off by default |
+| `use_official_google_api_keys` (`google_apis/config.gni:21`) | Google's keys for its services (sync, sign-in, translation, location) | no one: no key is built in, and none is given at run time (Debian's launcher's are dropped) | off by default |
+| `enable_widevine` (`third_party/widevine/cdm/widevine.gni:14`) | the Widevine CDM | no one: no Widevine (D-20261224-0147) | off by default |
+| `enable_vr`, `enable_openxr` (`device/vr/buildflags/buildflags.gni:52`, `:35`) | WebXR through OpenXR runtimes | no one: no XR hardware in 1.0 | on; candidate, off in the next build by the owner's wish (and with it, if the build then asks for them nowhere, the recipe's input of Vulkan's headers: OpenXR's build alone asked the system for them in run all3) |
+| `enable_media_remoting` (`media/media_options.gni:376`) | playing a casted tab's media on the receiver | no one: atomos casts nothing | on; candidate, off in the next build by the owner's wish |
+| `enable_mdns` (`net/features.gni:32`) | multicast DNS in the network service: WebRTC's local addresses hidden behind `.local` names a page cannot read (`third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc:802-810`, `services/network/network_context.cc:3119-3129`) and a peer's `.local` candidates resolved (`services/network/p2p/socket_manager.cc:118-122`) | every video call: without it a page reads the machine's local addresses, or a peer's hidden ones are not reached | on |
+| `enable_service_discovery` (`chrome/common/features.gni:66`, `enable_mdns` by default) | Cast receivers and printers found by mDNS | Cast alone; atomos's print service finds printers itself | on; candidate |
+| `enable_compose` (`components/compose/features.gni:7`) | "Help me write", a Google service behind sign-in | no one: no Google service | on; candidate, off in the next build by the owner's wish |
+| `use_glib` (`build/config/ui.gni:34`; ATK and at-spi follow it, `:42`) | GLib, GObject and GIO in the browser, and with them the accessibility tree a screen reader reads through ATK and at-spi2 over D-Bus | people who use a screen reader; decision 0393 takes GLib out of atomos, and screen readers are not a goal of 1.0 (the owner) | on, for this block: kept while `chrome` is held to what it was built and measured with (a foreign program under M24.22's clause); the next build is made once with it off, to say what else is lost |
+| `enable_screen_ai_service` (`services/screen_ai/buildflags/features.gni:9`) | Screen AI, text read from images and PDFs for screen readers | people who use a screen reader | on |
+| `enable_on_device_translation` (`components/on_device_translation/buildflags/features.gni:8`) | translation on the machine, its models downloaded on use | people who translate a page | on |
+| `enable_ml_internal` (`services/on_device_model/on_device_model.gni:25`) | Google's internal on-device model | no one | off by default |
+| `enable_cast_receiver` (`build/config/cast.gni:29`) | a Chromecast build | no one | off by default |
+| `angle_enable_vulkan_validation_layers` (`third_party/angle/gni/angle.gni:378`) | ANGLE's use of the Vulkan validation layer | developers alone | off by default |
+| `dawn_enable_vulkan_validation_layers` (`third_party/dawn/scripts/dawn_features.gni:178`) | the Vulkan validation layer and its mock driver, built beside `chrome` (65.8 MB, measured) | developers alone | on by default: built, and laid by no packaging (`chrome/installer/linux/common/installer.py:569-802`), so the recipe installs it not; switching it off would save its build time alone |
+| `enable_swiftshader`, `enable_swiftshader_vulkan` (`ui/gl/features.gni:28`, `gpu/vulkan/features.gni:16`) | SwiftShader, WebGL and Vulkan in software where the GPU is blocked | a machine without a usable GPU -- every virtual machine without virgl | on |
+| `use_vaapi` (`media/gpu/args.gni:17`) | hardware video decoding and encoding through VA-API | every machine with Intel or AMD graphics | on by default |
+| `use_bundled_fontconfig` (`third_party/fontconfig/fontconfig.gni:10`) | Chromium's own fontconfig 2.18.3 (`third_party/fontconfig/README.chromium:3`), whose cache format atomos-font-index writes | the browser | on by default (D-20261224-0138-4) |
+
+**Codecs.** Chromium brings its own, each from its own tree and built
+into the browser: FFmpeg's decoders of H.264, AAC, MP3, FLAC, Vorbis and
+PCM, its parsers (VP9's too) and its demuxers of MP4, Matroska and WebM,
+Ogg, MP3, AAC, FLAC and WAV -- 29 components in all
+(`third_party/ffmpeg/chromium/config/Chrome/linux/x64/config_components.h`,
+read in the build) -- with Opus by libopus; VP8 and VP9 by libvpx
+(`media_use_libvpx`, `media/media_options.gni:42`), AV1 decoded by dav1d
+(`enable_dav1d_decoder`, `:112`) and encoded for WebRTC by libaom
+(`third_party/libaom/options.gni:6`), and H.264 encoded for WebRTC by
+OpenH264 (`media_use_openh264`, `media/media_options.gni:58`). HEVC
+plays only through the hardware (`enable_platform_hevc`, `:164`), AC-3
+and DTS not at all (`:74`, `:85`). Nothing beside the browser is needed
+but the graphics drivers: VA-API (`use_vaapi`, `media/gpu/args.gni:17`)
+for hardware decoding and encoding, through the line's libva and Mesa.
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data
@@ -1948,11 +2194,15 @@ takes off the hosts -- Debian's LLVM 19 among them, planned under M24.8,
 whose official release from the base replaces it (the r51 addendum).
 
 What the list answers is which source provides a library: the source whose
-recipe ships a file by that name -- a file or a link of its runtime part --
-or whose plan, replacement or module's recipe names it. It is refused
-where a library or a development package would be two sources', where an
-entry names a recipe the line does not have or a module's recipe the build
-registers none of, and where a recipe of the line is no entry's.
+recipe ships a file by that name in the line's library directory -- a file
+or a link of its runtime part -- or whose plan, replacement or module's
+recipe names it. A library laid in a directory of its own provides nothing
+to the loader's search, one rule for systemd's private library and
+Chromium's own Vulkan loader in `/usr/lib/chromium` ([Chromium](#chromium));
+laid in the library directory beside another source's, it is refused. It is
+refused where a library or a development package would be two sources',
+where an entry names a recipe the line does not have or a module's recipe
+the build registers none of, and where a recipe of the line is no entry's.
 
 A planned or a replaced library counts as provided until the base is laid
 from the recipes (the coordinator's ruling of 2026-12-27): the list says

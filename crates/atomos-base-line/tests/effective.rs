@@ -1153,6 +1153,49 @@ fn k3s_s_record_holds_every_switch_its_recipe_asks() {
     );
 }
 
+/// Requirement: Chromium's build took every switch its recipe asks, the
+/// plan's official configuration and executor, and what that
+/// configuration implies -- CFI, `ThinLTO`, PGO, `MiraclePtr` -- and its
+/// record says so; it keeps only what is asked, GN's other arguments being
+/// worked out from the host; and a switch the build took otherwise is
+/// refused by name (brief chromiumbuild). Technique: integration over the
+/// record `gn args out/A --list --json` printed after `gn gen` of the lab's
+/// build directory `out/A` with the recipe's arguments (in the lab's order,
+/// `use_siso=false` last), Chromium 159.0.8154.112 in a Debian 13 root on a
+/// build VM (2026-12-29). Oracle: GN's own record of the build's arguments.
+#[test]
+fn chromium_s_record_holds_every_switch_its_recipe_asks() {
+    let build = line_build("chromium");
+    let effective = line_held(&build, &record("gn-arguments")).expect("taken as asked");
+    for (entry, value) in [
+        ("is_official_build", "true"),
+        ("use_siso", "false"),
+        ("thin_lto_enable_cache", "false"),
+        ("is_cfi", "true"),
+        ("use_thin_lto", "true"),
+        ("chrome_pgo_phase", "2"),
+        ("enable_backup_ref_ptr_support", "true"),
+        ("ozone_platform", "\"wayland\""),
+        ("ffmpeg_branding", "\"Chrome\""),
+        ("use_gtk", "false"),
+        ("use_system_libffi", "true"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    assert!(!effective.entries.contains_key("concurrent_links"));
+    let text = include_str!("../data/recipes/chromium.yaml")
+        .replace("      - disable: use_cups\n", "      - enable: use_cups\n");
+    let with_cups = atomos_recipe::read("chromium", &text).expect("a recipe");
+    assert_eq!(
+        differences(line_held(&with_cups.build, &record("gn-arguments"))),
+        ["use_cups=true: requested true, effective false"]
+    );
+}
+
 /// Requirement: a string k3s's link sets that is a module's version, or the
 /// module that replaces it, is the module the build took -- so that a bump
 /// of the pin whose `go.mod` moves containerd fails where the recipe's
@@ -1414,6 +1457,7 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             "go-build-information",
             Format::Go,
         ),
+        ("read_gn_arguments", "gn-arguments", Format::Gn),
     ] {
         let text = record(file);
         format

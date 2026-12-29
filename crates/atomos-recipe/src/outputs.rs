@@ -67,6 +67,22 @@ impl Outputs {
             .filter_map(|output| output.path.as_str().rsplit('/').next())
     }
 
+    /// The file name of every file and link the image ships directly in
+    /// `directory`, in the order they are declared: what the loader finds
+    /// there by name, where it looks for a library ([`crate::Layout::libraries`]).
+    /// One below a directory of its own is none of them, a program's own
+    /// (Chromium's `/usr/lib/chromium/libvulkan.so.1`, which ANGLE loads
+    /// from its own directory) as much as a directory installed whole.
+    pub fn named_in<'a>(&'a self, directory: &'a str) -> impl Iterator<Item = &'a str> {
+        self.runtime
+            .iter()
+            .filter(|output| !matches!(output.kind, Kind::Directory))
+            .filter_map(move |output| {
+                let (parent, name) = output.path.as_str().rsplit_once('/')?;
+                (parent == directory).then_some(name)
+            })
+    }
+
     /// Every output as one line, its part first: `runtime file
     /// /usr/lib/libz.so.1 0644`, with its owner and group where it is not
     /// root's, and its licence where it has its own; then every path left
@@ -397,6 +413,34 @@ mod tests {
                 "development directory /b"
             ]
         );
+    }
+
+    /// Requirement: what the loader finds by name in a directory is what
+    /// lies in it, not below it, nor a directory installed whole (the
+    /// coordinator's ruling 2 on chromiumbuild, 2026-12-29: a library in a
+    /// program's own directory provides nothing to the loader's search).
+    /// Technique: equivalence partitioning -- a file and a link in the
+    /// directory, a file one level below, a directory, a file of a
+    /// directory whose name begins with it. Oracle: ld.so's search by
+    /// directory, `ld.so(8)`.
+    #[test]
+    fn only_what_lies_in_a_directory_is_named_in_it() {
+        let outputs: Outputs = atomos_yaml::read(
+            "runtime:\n  - file: /usr/lib/libz.so.1\n    mode: \"0644\"\n  - link: \
+             /usr/lib/libz.so\n    target: libz.so.1\n  - file: /usr/lib/chromium/libvulkan.so.1\n    \
+             mode: \"0644\"\n  - directory: /usr/lib/systemd\n  - file: /usr/lib64/libq.so.1\n    \
+             mode: \"0644\"\n",
+        )
+        .expect("outputs");
+        assert_eq!(
+            outputs.named_in("/usr/lib").collect::<Vec<_>>(),
+            ["libz.so.1", "libz.so"]
+        );
+        assert_eq!(
+            outputs.named_in("/usr/lib/chromium").collect::<Vec<_>>(),
+            ["libvulkan.so.1"]
+        );
+        assert_eq!(outputs.named_in("/usr").count(), 0);
     }
 
     /// Requirement: what a build installs and no image lays is the recipe's

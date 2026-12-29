@@ -59,7 +59,8 @@ impl Log {
             | Build::Cmake(_)
             | Build::Cargo(_)
             | Build::Headers(_)
-            | Build::Go(_) => None,
+            | Build::Go(_)
+            | Build::Gn(_) => None,
         }
     }
 }

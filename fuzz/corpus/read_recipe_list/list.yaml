@@ -65,6 +65,10 @@ brotli:
 bzip2:
   recipe: [libbz2-rs]
   development: [libbz2-dev]
+# The browser engine and Google's browser (M24.24): no library of it is
+# linked by another program.
+chromium:
+  recipe: [chromium]
 curl:
   recipe: [curl]
 expat:

@@ -1034,6 +1034,7 @@ fn a_record_is_held_to_the_switches_asked() {
                 log: Log::Meson,
             }),
             symbols: Vec::new(),
+            linked: None,
             asked: asked(value),
         }];
         let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
@@ -1066,6 +1067,7 @@ fn a_record_is_held_to_the_switches_asked() {
         format: Format::Kconfig,
         log: None,
         symbols: Vec::new(),
+        linked: None,
         asked: asked("CONFIG_A=y"),
     }];
     let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
@@ -1120,6 +1122,7 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
             format: Format::Go,
             log: None,
             symbols: vec!["/effective/go-symbols-a".to_owned()],
+            linked: None,
             asked: vec![Requested {
                 switch: "-X main.Version=1".to_owned(),
                 key: "-X main.Version".to_owned(),
@@ -1135,6 +1138,60 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
         Err(Failed::Step {
             index: 1,
             cause: Cause::Symbols(_),
+            ..
+        }) => {}
+        other => panic!("{other:?}"),
+    }
+    match hold(None) {
+        Err(Failed::Step { index: 1, .. }) => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Requirement: a GN build's hold step holds the flags GN gives a
+/// target's link to each the recipe names, and a flag the link lacks ends
+/// the build, as does a capture the build did not leave (the review of
+/// chromiumbuild, finding 4: `--lto-O2` read from the build). Technique:
+/// example-based, one hold kept and two refused. Oracle: `gn desc`'s
+/// output, a flag a line, and the cause.
+#[test]
+fn a_gn_build_s_link_is_held_to_the_flags_its_recipe_names() {
+    use atomos_recipe::effective::{Format, Requested};
+    use atomos_recipe::plan::Linked;
+    let record = r#"[{"name": "thin_lto_enable_optimizations", "current": {"value": "true"}}]"#;
+    let hold = |printed: Option<&str>| {
+        let root = root(&[]);
+        std::fs::create_dir_all(below(root.path(), "/effective")).expect("the records");
+        std::fs::write(below(root.path(), "/effective/gn-arguments"), record).expect("the record");
+        if let Some(printed) = printed {
+            std::fs::write(below(root.path(), "/effective/gn-ldflags"), printed)
+                .expect("the flags");
+        }
+        let steps = [Step::Hold {
+            record: "/effective/gn-arguments".to_owned(),
+            format: Format::Gn,
+            log: None,
+            symbols: Vec::new(),
+            linked: Some(Linked {
+                path: "/effective/gn-ldflags".to_owned(),
+                label: "//chrome:chrome_initial".to_owned(),
+                flags: vec!["-Wl,--lto-O2".to_owned()],
+            }),
+            asked: vec![Requested {
+                switch: "is_official_build=true implies thin_lto_enable_optimizations".to_owned(),
+                key: "thin_lto_enable_optimizations".to_owned(),
+                value: Some("true".to_owned()),
+            }],
+        }];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "no program is started for it");
+        ended
+    };
+    hold(Some("-fPIC\n-Wl,--lto-O2\n")).expect("the link takes the flag");
+    match hold(Some("-fPIC\n")) {
+        Err(Failed::Step {
+            index: 1,
+            cause: Cause::Linked(_),
             ..
         }) => {}
         other => panic!("{other:?}"),

@@ -697,6 +697,8 @@ impl Legacy for Desktop {
         // XML, which takes no `#` line before its declaration: its header is
         // a comment of its own.
         systemfile::install_value(build.image, &font_order())?;
+        // JSON, which takes no comment at all.
+        systemfile::install_value(build.image, &crate::browser::policy())?;
         for unit in units(&programs) {
             person::install(build.image, person, &unit)?;
         }
@@ -1076,7 +1078,7 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
 fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
     let mut places: Vec<Place> = files(programs)
         .into_iter()
-        .chain([font_order()])
+        .chain([font_order(), crate::browser::policy()])
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units(programs).iter().flat_map(person::written_by));

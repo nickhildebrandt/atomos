@@ -81,6 +81,23 @@
 //! after `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`), so the
 //! level is the one the compiler takes and the architecture's `-mno-sse`
 //! and `-mno-avx` stand (decision 0301; the coordinator, 2026-12-24).
+//!
+//! A GN build takes no profile either: GN takes its compiler and every
+//! flag from its build files and its arguments, never from the
+//! environment, so neither the compiler nor a flag of the line reaches it.
+//! Its project's toolchain comes inside the release, as its packager
+//! fetched it ([`super::system::Gn`]); the plan generates the build in
+//! [`super::system::GN_OUT`] with the arguments it passes itself
+//! ([`GN_PLANNED`]: the official configuration, ninja as its executor, the
+//! thin LTO's cache off) and the switches, captures what
+//! `gn args --list --json` says of every argument and what GN gives a
+//! target's link where the recipe holds it to flags
+//! ([`super::system::Linked`]), holds both, and runs ninja of the targets
+//! -- each by the release's own program. Its Python
+//! writes no bytecode beside the build's scripts
+//! (`PYTHONDONTWRITEBYTECODE`): a cache that names the build's directory
+//! and a script's moment is the one difference two builds in two
+//! directories had (chromiumrepeat, 2026-12-24).
 
 use std::fmt::{self, Write as _};
 
@@ -89,7 +106,7 @@ use super::effective::{Format, Requested};
 use super::key::INPUTS;
 use super::options;
 use super::outputs::{Kind, Outputs};
-use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Phase};
+use super::profile::{CMAKE_RELEASE, GN_PLANNED, Language, MESON_RELEASE, Phase};
 use super::system::{
     Autotools, Build, Configuration, DirectoryVariable, Kernel, Makefile, ReleasePath, Switch,
     Targets, Toggle,
@@ -179,6 +196,22 @@ pub struct Record {
     /// string the link sets is held ([`super::symbols::set`]): a Go
     /// build's, one a program; none for another kind.
     pub symbols: Vec<String>,
+    /// Where the plan captures the flags GN gives a target's link, and the
+    /// flags each held to be among them ([`super::linked::held`]): a GN
+    /// build's whose recipe names them; none otherwise.
+    pub linked: Option<Linked>,
+}
+
+/// The flags a target's link is held to: where the plan captures what GN
+/// gives the link, the target, and each flag.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Linked {
+    /// Where the plan captures them.
+    pub path: String,
+    /// The target, by its GN label.
+    pub label: String,
+    /// Each flag its link is to take.
+    pub flags: Vec<String>,
 }
 
 /// A configuration's log of its checks: where the build leaves it, and
@@ -208,6 +241,7 @@ impl Record {
             // write no record.
             Build::Headers(_) => return None,
             Build::Go(_) => format!("{EFFECTIVE}/go-build-information"),
+            Build::Gn(_) => format!("{EFFECTIVE}/gn-arguments"),
         };
         let format = Format::of(build)?;
         let log = Log::of(build).map(|log| Logged {
@@ -226,11 +260,22 @@ impl Record {
                 .collect(),
             _ => Vec::new(),
         };
+        let linked = match build {
+            Build::Gn(gn) => gn.linked().map(|linked| Linked {
+                path: format!("{EFFECTIVE}/gn-ldflags"),
+                label: linked.label.as_str().to_owned(),
+                flags: (linked.flags.iter())
+                    .map(|flag| flag.as_str().to_owned())
+                    .collect(),
+            }),
+            _ => None,
+        };
         Some(Self {
             path,
             format,
             log,
             symbols,
+            linked,
         })
     }
 }
@@ -273,9 +318,11 @@ pub enum Step {
     /// read is kept as the recipe's effective switches ([`SWITCHES`]). And
     /// the configuration's log of its checks, where its kind writes one,
     /// held to every run-check having run its program
-    /// ([`super::checks::ran`]); and each program's symbols, where its
+    /// ([`super::checks::ran`]); each program's symbols, where its
     /// kind's link sets strings, held to every one naming a variable
-    /// ([`super::symbols::set`]).
+    /// ([`super::symbols::set`]); and the flags GN gives a target's link,
+    /// where the recipe names some, held to each being among them
+    /// ([`super::linked::held`]).
     Hold {
         /// The record, where the build leaves it.
         record: String,
@@ -285,6 +332,8 @@ pub enum Step {
         log: Option<Logged>,
         /// Each program's symbols.
         symbols: Vec<String>,
+        /// The flags a target's link takes, and those it is held to.
+        linked: Option<Linked>,
         /// Each entry the record is held to with its value -- in the plan,
         /// and printed as the record says it ([`Requested::said`]), so that
         /// a recipe's key changes with what its build is held to.
@@ -391,8 +440,19 @@ impl fmt::Display for Step {
                 format,
                 log,
                 symbols,
+                linked,
                 asked,
-            } => write_hold(formatter, record, *format, log.as_ref(), symbols, asked),
+            } => write_hold(
+                formatter,
+                record,
+                *format,
+                Holds {
+                    log: log.as_ref(),
+                    symbols,
+                    linked: linked.as_ref(),
+                },
+                asked,
+            ),
             Self::Accepts { script, options } => {
                 write!(formatter, "hold {script} to taking every option asked:")?;
                 for option in options {
@@ -443,17 +503,29 @@ impl fmt::Display for Step {
     }
 }
 
+/// What a [`Step::Hold`] holds beside its record: the configuration's log,
+/// the programs' symbols, the flags of a target's link.
+struct Holds<'a> {
+    log: Option<&'a Logged>,
+    symbols: &'a [String],
+    linked: Option<&'a Linked>,
+}
+
 /// Writes a [`Step::Hold`] as a plan prints it: the record `record` in
-/// `format` held to the switches asked, the configuration's `log` to every
-/// run-check having run, the programs' `symbols` to the link's strings,
+/// `format` held to the switches asked, the configuration's log to every
+/// run-check having run, the programs' symbols to the link's strings, the
+/// flags of a target's link to each asked being among them ([`Holds`]),
 /// and each entry of `asked` on a line of its own, as the record says it.
 /// Returns what the formatter returns.
 fn write_hold(
     formatter: &mut fmt::Formatter<'_>,
     record: &str,
     format: Format,
-    log: Option<&Logged>,
-    symbols: &[String],
+    Holds {
+        log,
+        symbols,
+        linked,
+    }: Holds<'_>,
     asked: &[Requested],
 ) -> Result<(), fmt::Error> {
     write!(formatter, "hold {record}, {format}, to the switches asked")?;
@@ -467,6 +539,13 @@ fn write_hold(
             symbols.join(", ")
         );
         formatter.write_str(&named)?;
+    }
+    if let Some(Linked { path, label, flags }) = linked {
+        let taken = format!(
+            ", and {path}, the flags GN gives {label}'s link, to taking {}",
+            flags.join(" ")
+        );
+        formatter.write_str(&taken)?;
     }
     write!(formatter, ", and keep what it took as {SWITCHES}:")?;
     for entry in asked {
@@ -696,7 +775,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .iter()
         .map(|input| format!("{INPUTS}/{}", input.recipe))
         .collect();
-    if placement.profile && language == Language::C && !recipe.build.kernel_s_own() {
+    if placement.profile && language == Language::C && !recipe.build.own_compiler() {
         environment.extend(compile_line(recipe, line, &applied, &places, placement));
     }
     environment.extend(searched(line, &places));
@@ -735,6 +814,10 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         Build::Go(go) => {
             environment.extend(go_environment(go, line));
             go_steps(&given, go)
+        }
+        Build::Gn(gn) => {
+            environment.push(("PYTHONDONTWRITEBYTECODE".to_owned(), "1".to_owned()));
+            gn_steps(&given, gn)
         }
     });
     // Only what goes into the destination is the recipe's outputs: a pass
@@ -786,7 +869,7 @@ fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String
     // Every C and C++ compile of a recipe -- a cargo build's build scripts
     // and their `cc` crate too -- by its compiler; the kernel's Makefile
     // takes its own on each make line.
-    if placement.compiler && !recipe.build.kernel_s_own() {
+    if placement.compiler && !recipe.build.own_compiler() {
         environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
         environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
     }
@@ -930,6 +1013,7 @@ impl Given<'_> {
             format,
             log: record.log.clone(),
             symbols: record.symbols.clone(),
+            linked: record.linked.clone(),
             asked,
         })
     }
@@ -1598,6 +1682,67 @@ fn go_steps(given: &Given<'_>, go: &super::system::Go) -> Vec<Step> {
     steps
 }
 
+/// A GN build generated with the release configuration and the switches,
+/// GN's record of every argument captured and held, and ninja of the
+/// targets.
+fn gn_steps(given: &Given<'_>, gn: &super::system::Gn) -> Vec<Step> {
+    let program = |tool: &super::system::Tool| format!("{SOURCE}/{}", tool.path);
+    let mut steps = Vec::new();
+    let arguments = GN_PLANNED
+        .into_iter()
+        .chain(given.switches.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let generator = program(gn.gn());
+    steps.push(run(
+        SOURCE,
+        &[
+            &generator,
+            "gen",
+            super::system::GN_OUT,
+            &format!("--args={arguments}"),
+        ],
+    ));
+    steps.push(Step::Capture {
+        directory: SOURCE.to_owned(),
+        command: [
+            generator.as_str(),
+            "args",
+            super::system::GN_OUT,
+            "--list",
+            "--json",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        into: given.record_path(),
+    });
+    if let Some(linked) = given
+        .record
+        .as_ref()
+        .and_then(|record| record.linked.as_ref())
+    {
+        steps.push(Step::Capture {
+            directory: SOURCE.to_owned(),
+            command: [
+                generator.as_str(),
+                "desc",
+                super::system::GN_OUT,
+                linked.label.as_str(),
+                "ldflags",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            into: linked.path.clone(),
+        });
+    }
+    steps.extend(given.hold());
+    let ninja = program(gn.ninja());
+    let mut command = vec![ninja.as_str(), "-C", super::system::GN_OUT];
+    command.extend(gn.targets().targets.iter().map(Word::as_str));
+    steps.push(run(SOURCE, &command));
+    steps
+}
+
 /// The kernel's configuration -- the one the line carries, then its
 /// switches -- filled in by its own defaults, held to its switches, built
 /// for the line's architecture, its modules installed under the layout's
@@ -1693,13 +1838,14 @@ fn headers(given: &Given<'_>) -> Vec<Step> {
     )]
 }
 
-/// What a build that installs nothing itself (cargo's, Go's) leaves to the
-/// plan: each file it declares taken from where the build left it, then
+/// What a build that installs nothing itself (cargo's, Go's, GN's) leaves
+/// to the plan: each file it declares taken from where the build left it, then
 /// each link made -- to it, as a link's target is there by then.
 fn installed(recipe: &Recipe) -> Vec<Step> {
     let directory = match &recipe.build {
         Build::Cargo(cargo) => within(Some(cargo.directory())),
         Build::Go(go) => within(go.directory()),
+        Build::Gn(_) => format!("{SOURCE}/{}", super::system::GN_OUT),
         _ => return Vec::new(),
     };
     let files = recipe
@@ -1731,7 +1877,230 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
-    use super::quoted;
+    use super::{Step, plan, quoted};
+    use crate::effective::Format;
+    use crate::profile::PROFILE;
+    use crate::{LAYOUT, Line};
+
+    /// A GN recipe of Chromium's form: one switch, one implied argument,
+    /// its program installed from the build's directory and linked.
+    const GN: &str = r#"
+name: gnt
+version: 1.0.0
+tag: 1.0.0
+released: 2026-12-17T23:40:56Z
+licence:
+  expression: BSD-3-Clause
+  verified_in: [LICENSE:1]
+source:
+  url: https://example.org/gnt-1.0.0.tar.xz
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+  size: 1
+  unsigned:
+    reason: "a test's"
+    announced: https://example.org/
+watch:
+  chromium: Stable
+  fixes_in: point
+build:
+  gn:
+    gn: {path: buildtools/linux64/gn, verified_in: [DEPS:1]}
+    ninja: {path: third_party/ninja/ninja, verified_in: [DEPS:2]}
+    targets: {targets: [chrome], verified_in: [BUILD.gn:3]}
+    implied:
+      - {argument: is_cfi, value: "true", verified_in: [a.gni:4]}
+    linked:
+      label: //chrome:chrome_initial
+      flags: ["-Wl,--lto-O2"]
+      verified_in: [chrome/BUILD.gn:6]
+    switches:
+      - disable: use_cups
+        verified_in: [b.gni:5]
+        reason: {row: M24.24}
+profile:
+  kept: "its project's official configuration"
+outputs:
+  runtime:
+    - file: /usr/lib/gnt/gnt
+      mode: "0755"
+      from: chrome
+    - link: /usr/bin/gnt
+      target: ../lib/gnt/gnt
+"#;
+
+    /// Requirement: a GN build is generated by the release's own gn in
+    /// `out/Release` with the official configuration, ninja as its executor
+    /// and the switches; GN's record of every argument is captured, held to
+    /// what is asked and implied, and named as the build's record; then the
+    /// release's ninja builds the targets and the plan installs and links
+    /// what the recipe declares from the build's directory -- with no
+    /// compiler or flag of the line's in the environment, and no bytecode
+    /// written by its Python; thin LTO's cache passed off; and where the
+    /// recipe holds a target's link to flags, what GN gives that link
+    /// captured and held with the record (brief chromiumbuild; its review,
+    /// findings 3 and 4). Technique: one recipe of the kind, planned whole.
+    /// Oracle: GN's `gn help gen`,
+    /// `gn help args` (`--list --json`), `gn help desc` and ninja's `-C`.
+    #[test]
+    fn a_gn_build_is_generated_held_built_and_installed() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+        };
+        let recipe = crate::read("gnt", GN).expect("a recipe");
+        let planned = plan(&recipe, &line);
+        let names: Vec<&str> = planned
+            .environment
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert!(names.contains(&"PYTHONDONTWRITEBYTECODE"));
+        for owned in ["CC", "CXX", "CFLAGS", "LDFLAGS"] {
+            assert!(!names.contains(&owned), "{owned}");
+        }
+        let words = |step: &Step| -> Vec<String> {
+            match step {
+                Step::Run { command, .. } | Step::Capture { command, .. } => command.clone(),
+                Step::Install { from, to, .. } => vec![from.clone(), to.clone()],
+                Step::Link { path, target } => vec![path.clone(), target.clone()],
+                _ => Vec::new(),
+            }
+        };
+        let steps: Vec<Vec<String>> = planned.steps.iter().map(words).collect();
+        assert_eq!(
+            steps[0],
+            [
+                "/source/buildtools/linux64/gn",
+                "gen",
+                "out/Release",
+                "--args=is_official_build=true use_siso=false thin_lto_enable_cache=false \
+                 use_cups=false"
+            ]
+        );
+        assert_eq!(
+            steps[1],
+            [
+                "/source/buildtools/linux64/gn",
+                "args",
+                "out/Release",
+                "--list",
+                "--json"
+            ]
+        );
+        assert_eq!(
+            steps[2],
+            [
+                "/source/buildtools/linux64/gn",
+                "desc",
+                "out/Release",
+                "//chrome:chrome_initial",
+                "ldflags"
+            ]
+        );
+        assert!(
+            matches!(&planned.steps[2], Step::Capture { into, .. } if into == "/effective/gn-ldflags")
+        );
+        let linked = super::Linked {
+            path: "/effective/gn-ldflags".to_owned(),
+            label: "//chrome:chrome_initial".to_owned(),
+            flags: vec!["-Wl,--lto-O2".to_owned()],
+        };
+        assert!(
+            matches!(&planned.steps[3], Step::Hold { linked: Some(held), .. } if *held == linked)
+        );
+        assert!(planned.steps[3].to_string().contains(
+            ", and /effective/gn-ldflags, the flags GN gives //chrome:chrome_initial's link, to \
+             taking -Wl,--lto-O2, and keep"
+        ));
+        assert_eq!(
+            steps[4],
+            [
+                "/source/third_party/ninja/ninja",
+                "-C",
+                "out/Release",
+                "chrome"
+            ]
+        );
+        assert_eq!(
+            steps[5],
+            ["/source/out/Release/chrome", "/destination/usr/lib/gnt/gnt"]
+        );
+        assert_eq!(steps[6], ["/destination/usr/bin/gnt", "../lib/gnt/gnt"]);
+        assert!(matches!(planned.steps[7], Step::SeparateDebug));
+        assert_eq!(planned.steps.len(), 8);
+        let record = planned.effective.expect("its record");
+        assert_eq!(
+            (record.path.as_str(), record.format),
+            ("/effective/gn-arguments", Format::Gn)
+        );
+        assert!(record.log.is_none());
+        assert_eq!(record.linked, Some(linked));
+    }
+
+    /// Requirement: a GN recipe that holds no target's link to flags has
+    /// no capture of what GN gives a link, and its hold holds none (the
+    /// review of chromiumbuild, finding 4). Technique: the recipe above
+    /// without its `linked`. Oracle: the plan of the recipe with it.
+    #[test]
+    fn a_gn_build_that_holds_no_link_captures_none() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+        };
+        let (head, rest) = GN.split_once("    linked:\n").expect("its link");
+        let (_, tail) = rest.split_once("    switches:\n").expect("its switches");
+        let unlinked =
+            crate::read("gnt", &format!("{head}    switches:\n{tail}")).expect("a recipe");
+        let planned = plan(&unlinked, &line);
+        assert_eq!(planned.steps.len(), 7);
+        assert!(matches!(planned.steps[1], Step::Capture { .. }));
+        assert!(matches!(planned.steps[2], Step::Hold { linked: None, .. }));
+        assert!(!planned.to_string().contains("gn-ldflags"));
+        assert_eq!(planned.effective.and_then(|record| record.linked), None);
+    }
+
+    /// Requirement: a GN recipe changes no flag of the profile -- GN takes
+    /// its compiler and flags from its build files, so a departure or a
+    /// constraint would be a tuning row that does nothing -- and its
+    /// release departs only by a measured switch (brief chromiumbuild).
+    /// Technique: the recipe above with each of the profile's two kinds of
+    /// change, and the same recipe built as the kernel is, which is refused
+    /// for the kernel's own reason. Oracle: the profile's own rule that a
+    /// departure reaches the compile line (`profile.rs`), which neither a
+    /// GN build nor the kernel's has.
+    #[test]
+    fn a_gn_recipe_changes_no_flag_of_the_profile() {
+        for change in [
+            "  departures:\n    - remove: -O2\n      add: -O3\n      measurement: 468\n",
+            "  constraints:\n    - remove: -fstack-clash-protection\n      verified_in: [a:1]\n",
+        ] {
+            let text = GN.replace(
+                "profile:\n  kept: \"its project's official configuration\"\n",
+                &format!("profile:\n{change}"),
+            );
+            let refused = crate::read("gnt", &text).expect_err(change);
+            assert!(
+                atomos_error::said(&refused).contains("a gn build takes its compiler"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            let (head, rest) = text.split_once("  gn:\n").expect("the gn build");
+            let (_, tail) = rest.split_once("profile:\n").expect("the profile");
+            let kernel = format!(
+                "{head}  kernel:\n    configuration:\n      file: a.config\n      sha256: {}\n      \
+                 from: a\n    switches: []\nprofile:\n{tail}",
+                "0".repeat(64)
+            );
+            let refused = crate::read("gnt", &kernel).expect_err(change);
+            assert!(
+                atomos_error::said(&refused).contains("the kernel is built by its own"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
 
     /// Requirement: a plan's command, as printed, is the command a POSIX
     /// shell runs: each word read back as itself. Technique: equivalence

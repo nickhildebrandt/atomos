@@ -435,6 +435,7 @@ impl Legacy for Kiosk {
                     because: "what the kiosk's browser may do, and where it may go".to_owned(),
                 },
             )?;
+            systemfile::install_value(build.image, &crate::browser::policy())?;
         }
         systemd::in_memory(
             build.image,
@@ -531,12 +532,13 @@ impl<'a> Shown<'a> {
 }
 
 /// Every place the step writes, the packages it installs aside: the session's
-/// PAM service, the browser's policy for a page, the state's memory, and the
-/// units.
+/// PAM service, the browser's policies for a page, the state's memory, and
+/// the units.
 fn written(shown: &Shown<'_>) -> Vec<Place> {
     let mut places = vec![Place::path(PAM_FILE)];
     if let What::Page(_) = shown.what {
         places.push(Place::path(POLICY));
+        places.push(Place::path(crate::browser::POLICY));
     }
     places.extend(systemd::written_at_boot(&format!("/var/lib/{STATE}")));
     for unit in units(shown) {
