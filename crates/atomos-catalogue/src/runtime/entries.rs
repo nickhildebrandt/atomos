@@ -23,7 +23,7 @@ const POOL_UNREAD: Action = Action::run(
 /// What names a pool's disks and says its state as ZFS does.
 const POOL_STATE: &str = "atomos status storage.pool.<pool>";
 
-/// A pool whose blocks take much of its capacity.
+/// A pool whose datasets take much of the room they may fill.
 pub static POOL_ROOM: Entry = Entry {
     id: "pool-room",
     category: Category::Reliability,
@@ -35,12 +35,17 @@ pub static POOL_ROOM: Entry = Entry {
     check: Some(&Check {
         item: "storage.pool.<pool>",
         evaluator: "pool_room",
-        inputs: &["the pool's allocated bytes", "the pool's size in bytes"],
-        rule: Rule::Bounds(&rows::POOL_ALLOCATED),
-        explanation: "A pool's blocks take a large share of what it can hold. ZFS writes a \
-                      fuller pool more slowly, as it looks longer for free space, and a pool \
-                      that is full can no longer write anything, not even what would free \
-                      room.",
+        inputs: &[
+            "the pool's root dataset's `used`, in bytes",
+            "its `available`, in bytes",
+        ],
+        rule: Rule::Bounds(&rows::POOL_ROOM_USED),
+        explanation: "A pool's datasets take a large share of the room they may fill: what \
+                      they hold, each reservation counted whole, against what they could \
+                      hold. ZFS keeps a reserve of its own beyond this room, so a pool whose \
+                      blocks are far from all written may still be full. On a full pool \
+                      nothing more can be written but into a dataset's own reservation; ZFS \
+                      keeps its reserve for what frees room, such as a snapshot's removal.",
         unreadable: POOL_UNREAD,
     }),
 };
