@@ -1061,9 +1061,9 @@ fn a_misspelt_networks_or_pools_key_leaves_what_a_file_tells_unknown() {
 #[test]
 fn a_project_s_variable_is_used_by_what_a_refused_file_tells() {
     let source = "name: two\nsites:\n  - name: office\n    timezone: UTC\n    people: 1\nmachines:\n  \
-                  - name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: \
-                  true\nretention:\n  security_evidence: 90d\nvariables:\n  - name: release\n    \
-                  value: 2.4.1\norganisation: Example Studio\ntitle: Two machines\nlanguage: en\n";
+                  - name: a\n    instances: one\n  - name: b\n    instances: one\nretention:\n  \
+                  security_evidence: 90d\nvariables:\n  - name: release\n    value: 2.4.1\n\
+                  organisation: Example Studio\ntitle: Two machines\nlanguage: en\n";
     let values: Values = [("release".to_owned(), Datum::Text("2.4.1".to_owned()))]
         .into_iter()
         .collect();

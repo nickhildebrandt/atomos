@@ -147,15 +147,6 @@ pub(crate) fn recommended_backup_keep() -> String {
     format!("{}d", crate::schema::backup::KEEP_DAYS)
 }
 
-/// What atomos recommends for `proprietary`: everything proprietary taken
-/// (D2, rung 2), as [`proprietary`] proposes it.
-const PROPRIETARY: bool = true;
-
-/// What atomos recommends for `proprietary`, as a file writes it.
-pub(crate) fn recommended_proprietary() -> String {
-    PROPRIETARY.to_string()
-}
-
 /// What atomos recommends for a person's `shell`.
 pub(crate) fn recommended_shell() -> String {
     SHELL.to_owned()
@@ -239,8 +230,6 @@ pub enum Fill {
     Title,
     /// The project's `language`.
     Language(String),
-    /// The project's `proprietary`.
-    Proprietary(bool),
     /// The project's `location.lookup`.
     Location(crate::schema::location::Lookup),
     /// The project's `backup` block: `every` and `keep`, in days.
@@ -419,8 +408,6 @@ pub struct Chosen {
     pub retention: Periods,
     /// `file_cache`, where it has a pool.
     pub file_cache: Option<Spanned<Share>>,
-    /// Its project's `proprietary`.
-    pub proprietary: Spanned<bool>,
 }
 
 /// A backup's `every` and `keep`, as the project writes them.
@@ -619,19 +606,10 @@ impl Asked<'_> {
         self.state(missing)?;
         self.updates(missing)?;
         self.shells(missing);
-        // The project's, said once where it is missing (`project_choices`).
-        let proprietary = self.project.proprietary.clone();
         let retention = periods(self.project);
-        Ok(
-            match (site, target, keyboard, locale, retention, proprietary) {
-                (
-                    Some(site),
-                    Some(target),
-                    Some(keyboard),
-                    Some(locale),
-                    Some(retention),
-                    Some(proprietary),
-                ) => Some(Chosen {
+        Ok(match (site, target, keyboard, locale, retention) {
+            (Some(site), Some(target), Some(keyboard), Some(locale), Some(retention)) => {
+                Some(Chosen {
                     timezone: site.timezone.clone(),
                     country: site.country.clone(),
                     target,
@@ -640,11 +618,10 @@ impl Asked<'_> {
                     sleep,
                     retention,
                     file_cache,
-                    proprietary,
-                }),
-                _ => None,
-            },
-        )
+                })
+            }
+            _ => None,
+        })
     }
 
     /// Whether the machine provides anything others depend on its being up
@@ -1032,7 +1009,6 @@ fn project_choices(
 ) -> Result<Option<BackupDays>, Error> {
     metadata(project, path, missing);
     sites(project, path, missing);
-    proprietary(project, path, missing);
     retention(project, path, missing)?;
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
@@ -1265,38 +1241,6 @@ const PEOPLE_LINE: &str = "people: <count>  # how many people work from the site
 const PEOPLE_WHY: &str = "how many people work from a site is a fact only the project knows: the \
                           headcount the continuity model weighs an outage and a measure by \
                           (decision 0084), which nothing estimates";
-
-/// The project's `proprietary`: one consent for everything proprietary,
-/// written in every project (the owner, 2026-12-18; Q-521). `true` is
-/// recommended (D2, rung 2): the vendors' security fixes and hardware that
-/// starts; `false` is a weakening the project acknowledges
-/// ([`crate::warnings::PROPRIETARY_LEFT_OUT`]).
-fn proprietary(project: &Project, path: &str, missing: &mut Vec<Missing>) {
-    if project.proprietary.is_some() {
-        return;
-    }
-    missing.push(Missing {
-        path: path.to_owned(),
-        field: "proprietary".to_owned(),
-        after: project.ends,
-        replaces: None,
-        text: format!(
-            "proprietary: {PROPRIETARY}  # microcode, non-free firmware, patent-pool codecs; \
-             false: proprietary-left-out"
-        ),
-        recommended: Some(recommended_proprietary()),
-        why: "whether the project's images take what is not free is its own consent to give: \
-              true takes the processors' microcode -- their vendors' security fixes -- the \
-              firmware without which most wireless, graphics and audio hardware does not start, \
-              and codecs under patent pools (H.264, HEVC, AAC), whose licences for commercial \
-              use are the project's to hold; false keeps them out -- but for the H.264 and \
-              H.265 decoders Debian builds into Mesa, which a graphics card needs -- a \
-              weakening acknowledged as proprietary-left-out"
-            .to_owned(),
-        command: format!("atomos project set proprietary={PROPRIETARY}"),
-        fill: Fill::Proprietary(PROPRIETARY),
-    });
-}
 
 /// The classes the project keeps a kind of data of ([`Class::kept`]),
 /// whose periods it writes.
