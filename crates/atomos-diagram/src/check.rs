@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The geometric check every drawing passes before it is written
 //! (decision 0314 section 7): no text on another text or on a node not its
 //! own, no line through a node it does not end at, through a cluster's

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! One site's cluster, laid out in its own frame: its routers as bars
 //! left and right, its networks as buses between them top to bottom in the
 //! order [`super::order`] chooses, and its machines in boxes on stubs.
