@@ -26,10 +26,14 @@
 # snapshots' refreshes, which run in the setup, are the task program's own
 # (`cargo xtask schedule`), copied into the machine, which has no Rust: the
 # driver's where the pipeline runs this (ATOMOS_CI_DRIVER), else built
-# here. `cargo` there runs it, and cargo-deny, cargo-audit, curl and the
-# verifier of Rust's manifests are stand-ins that write what the real ones
-# would, without the network (the refresh itself:
-# crates/atomos-xtask/tests/advisory_snapshot.rs).
+# here. `cargo` there runs it, and cargo-deny and cargo-audit are
+# stand-ins that write what the real ones would, without the network (the
+# refresh itself: crates/atomos-xtask/tests/advisory_snapshot.rs). The
+# toolchain snapshot's refresh asks Rust's own servers through the task
+# program's one HTTPS client, as a person's setup does, and holds what they
+# answer to Rust's signature by the verifier, atomos-manual-build, built
+# here and copied in beside the task program: no program on the machine's
+# PATH can stand in for either (decision 0200, amended 2026-12-29).
 # The scripts are this checkout's ci/ and rust-toolchain.toml as they
 # stand, uncommitted changes included, with the members' manifests, from
 # which the snapshots' refresh derives the register of adopted code
@@ -40,7 +44,11 @@
 #
 # Nothing is downloaded here (docs/downloads.md): an image that is not there,
 # or is not the one pinned, fails with the command that fetches and checks
-# it. The machine fetches Debian's package acl, as a person's does.
+# it. The machine fetches Debian's package acl, as a person's does, and
+# libjemalloc2, the allocator the copied verifier links; its toolchain
+# snapshot's refresh fetches the list of Rust's manifests and the pinned
+# release's manifest and signature from static.rust-lang.org, and the next
+# release's candidate from dev-static.rust-lang.org.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
@@ -82,18 +90,25 @@ scripts="$WORK/slots-install.tar"
     | tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ \
         --null --files-from=- ci rust-toolchain.toml
 
-# The task program the setup's snapshot jobs run.
-program="${ATOMOS_CI_DRIVER:-}"
-if [ -z "$program" ]; then
-    program="$(cd "$REPO_ROOT" && cargo build --locked --quiet -p atomos-xtask --message-format=json \
+# A program of this checkout, built: the executable cargo names.
+built() {
+    (cd "$REPO_ROOT" && cargo build --locked --quiet -p "$1" --message-format=json \
         | python3 -I -c 'import json, sys
 for line in sys.stdin:
     said = json.loads(line)
     if said.get("executable"):
-        print(said["executable"])' | tail -n 1)" \
-        || { echo "slots-install: the task program could not be built" >&2; exit 2; }
+        print(said["executable"])' | tail -n 1)
+}
+# The task program the setup's snapshot jobs run, and the verifier its
+# toolchain refresh holds Rust's manifests to.
+program="${ATOMOS_CI_DRIVER:-}"
+if [ -z "$program" ]; then
+    program="$(built atomos-xtask)" || { echo "slots-install: the task program could not be built" >&2; exit 2; }
 fi
 [ -x "$program" ] || { echo "slots-install: no task program to copy into the machine: [$program]" >&2; exit 2; }
+verifier="$(built atomos-manual-build)" \
+    || { echo "slots-install: the verifier could not be built" >&2; exit 2; }
+[ -x "$verifier" ] || { echo "slots-install: no verifier to copy into the machine: [$verifier]" >&2; exit 2; }
 
 dir="$WORK/slots-install"
 say "debian-13 ($DEBIAN_13_IMAGE), $CLOUD_CPUS processors, $CLOUD_MEMORY"
@@ -103,6 +118,7 @@ trap cloud_machine_stop EXIT
 "${CLOUD_SSH[@]}" "cat /etc/debian_version" | sed 's/^/  machine: /'
 "${CLOUD_SCP[@]}" "$scripts" "t@127.0.0.1:atomos-ci.tar"
 "${CLOUD_SCP[@]}" "$program" "t@127.0.0.1:atomos-xtask"
+"${CLOUD_SCP[@]}" "$verifier" "t@127.0.0.1:atomos-manual-build"
 
 # The machine's part, as the person `t`, who may sudo.
 cat >"$dir/checks.sh" <<'CHECKS'
@@ -153,56 +169,33 @@ STAND_IN
 cat >~/.cargo/bin/cargo <<'STAND_IN'
 #!/bin/sh
 # `cargo xtask <task>`: the task program copied in. `cargo build --package
-# atomos-manual-build`, which the jobs' install asks for the verifier: its
-# stand-in, named as cargo names a program it built.
+# atomos-manual-build`, which the jobs' install asks for the verifier: the
+# one copied in, named as cargo names a program it built.
 case $1 in
     xtask) shift; exec "$HOME/atomos-xtask" "$@" ;;
     build)
         printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"executable":"%s"}\n' \
-            "$HOME/stand-ins/atomos-manual-build"
+            "$HOME/atomos-manual-build"
         exit 0 ;;
 esac
 echo "cargo: only xtask and the verifier's build run here" >&2
 exit 1
 STAND_IN
-cat >~/.cargo/bin/curl <<'STAND_IN'
-#!/bin/sh
-# Rust's release manifests and their signatures, as static.rust-lang.org
-# answers them, written where --output names, the status said as
-# --write-out '%{http_code}' asks; dev-static.rust-lang.org holds no
-# candidate (crates/atomos-ci/src/snapshot/toolchain.rs); and the list of
-# Rust's manifests, said (crates/atomos-ci/src/snapshot/mod.rs, RELEASES).
-while [ $# -gt 1 ]; do [ "$1" = --output ] && output=$2; shift; done
-case $1 in
-    https://static.rust-lang.org/manifests.txt)
-        echo static.rust-lang.org/dist/2026-12-22/channel-rust-1.101.0.toml; exit 0 ;;
-    https://dev-static.rust-lang.org/*) printf 404; exit 0 ;;
-    *.asc) echo signed >"$output" ;;
-    *) printf '[pkg.rust]\nversion = "1.101.0 (4fe83d837 2026-12-22)"\n' >"$output" ;;
-esac
-printf 200
-STAND_IN
-# `cargo xtask rust verify <manifest> <signature>`: a manifest the stand-in
-# signed is believed, and its release said as the one line of JSON the
-# refresh reads -- the stand-in cargo's build of it, and the copy the jobs'
-# install lays beside the task program, which the refresh before it asks.
-mkdir -p ~/stand-ins ~/.local/libexec/atomos
-cat >~/stand-ins/atomos-manual-build <<'STAND_IN'
-#!/bin/sh
-[ "$1 $2" = "rust verify" ] || { echo "atomos-manual-build: only rust verify runs here" >&2; exit 1; }
-[ "$(cat "$4")" = signed ] || { echo "error: $3 is not a release of Rust's as its project signs one" >&2; exit 1; }
-printf '{"version":"1.101.0","said":"1.101.0 (4fe83d837 2026-12-22)","digest":"%s","artefacts":{}}\n' \
-    "$(sha256sum "$3" | cut -d' ' -f1)"
-STAND_IN
-chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo ~/.cargo/bin/curl \
-    ~/stand-ins/atomos-manual-build
-cp ~/stand-ins/atomos-manual-build ~/.local/libexec/atomos/atomos-manual-build
+# The verifier the jobs' install asks cargo to build, as a person's
+# setup builds it: the real one, copied in beside the task program, laid
+# where the jobs' install lays it.
+mkdir -p ~/.local/libexec/atomos
+cp ~/atomos-manual-build ~/.local/libexec/atomos/atomos-manual-build
+chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo
 # shellcheck disable=SC2016 # the person's shell expands it
 printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
 # shellcheck disable=SC2016
 grep -qxF '. "$HOME/.cargo/env"' ~/.profile || echo '. "$HOME/.cargo/env"' >>~/.profile
 
 sudo apt-get update -q >/dev/null || exit 1
+# jemalloc's library, which every gate host has by ci/tools.tsv's
+# libjemalloc-dev and the copied verifier links (decision 0039).
+sudo apt-get install -y -q --no-install-recommends libjemalloc2 >/dev/null || exit 1
 for run in 1 2; do
     # shellcheck disable=SC2024 # the output is the person's file, on purpose
     sudo bash ci/host-setup.sh --slots "$slots" acl subordinate-ids >"$HOME/setup-$run.out" 2>&1
