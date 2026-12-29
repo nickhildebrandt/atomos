@@ -17,7 +17,7 @@ For part of the time every task that had work to do waited for memory: the machi
 
 ## How it is judged
 
-By the row `memory-stall-share` of the [table of thresholds](README.md#the-table-of-thresholds): the share of time in which every task that was not idle stalled waiting for memory (the kernel's pressure stall information, `full`), in ratio (the higher, the worse), read the average over 60 s; the study statusview's health (report §1.5, its prototype's rows): 5 % and 20 % of `full` stall; the monitor strand's row of `some` (§5.4) is another quantity, `memory-some-stall-share`.
+By the row `memory-stall-share` of the [table of thresholds](README.md#the-table-of-thresholds): the share of time in which every task that was not idle stalled waiting for memory (the kernel's pressure stall information, `full`), in ratio (the higher, the worse), read the average over 60 s; the study statusview's health (report §1.5, its prototype's rows): 5 % and 20 % of `full` stall; the monitor strand's `some` stall (§5.4) is another quantity.
 
 | Verdict | From |
 | --- | --- |
