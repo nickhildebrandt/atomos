@@ -1062,6 +1062,13 @@ pub(crate) fn is_test_attribute(body: &[flat::Token<'_>]) -> bool {
     meta(body).is_some_and(|meta| is_test_meta(&meta))
 }
 
+/// Whether an attribute's tokens within its brackets, `body`, of
+/// proc-macro2's -- a macro's tokens, within a syntax tree -- make what it
+/// is on a test's ([`is_test_attribute`]).
+pub(crate) fn is_test_attribute_of(body: TokenStream) -> bool {
+    syn::parse2(body).is_ok_and(|meta| is_test_meta(&meta))
+}
+
 /// `name` as it is spelt, without a raw identifier's `r#`: `r#loop` is
 /// `loop`.
 pub(crate) fn unraw(name: &impl std::fmt::Display) -> String {
