@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What every reader of a list ZFS answers shares: why an answer was not
-//! read, and the form a property's value comes in -- here a dataset's user
-//! properties, as `zfs_get_user_props()` answers them.
+//! read, the form a property's value comes in, and the list of failures a
+//! batch call answers beside its error.
 //!
 //! A reader of an answer refuses what is not of the form OpenZFS 2.4.5
 //! answers in, naming what it lacked, and never panics (held by the fuzz
-//! target `read_nvlist`, which hands it every list it reads).
+//! targets `read_zfs_answers` and `read_nvlist`, which hands it every list
+//! it reads).
 
 use crate::nvlist::{NvList, Value};
 
@@ -33,6 +34,71 @@ pub enum Unread {
         /// The pair.
         name: String,
     },
+}
+
+/// The number under `name` in `list`, of `what`, where ZFS answers a
+/// property as a list of its value: `{name: {value: <uint64>}}`
+/// (`dsl_prop_nvlist_add_uint64()`, `module/zfs/dsl_prop.c`).
+///
+/// # Errors
+///
+/// [`Unread`] where it is missing or not such a number.
+pub(crate) fn property(list: &NvList, name: &str, what: &'static str) -> Result<u64, Unread> {
+    match list.get(name) {
+        None => Err(Unread::Missing {
+            what,
+            name: name.to_owned(),
+        }),
+        Some(Value::NvList(property)) => match property.get(VALUE) {
+            Some(Value::Uint64(value)) => Ok(*value),
+            None => Err(Unread::Missing {
+                what,
+                name: format!("{name}'s {VALUE}"),
+            }),
+            Some(_) => Err(Unread::Kind {
+                what,
+                name: format!("{name}'s {VALUE}"),
+            }),
+        },
+        Some(_) => Err(Unread::Kind {
+            what,
+            name: name.to_owned(),
+        }),
+    }
+}
+
+/// A part of a batch call that failed: the name it was asked for, and the
+/// error number the kernel answered for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// What was asked: a snapshot's or a bookmark's name.
+    pub name: String,
+    /// The kernel's error number for it.
+    pub code: i32,
+}
+
+/// The failures of a batch call, as `lzc_snapshot()`, `lzc_hold()` and
+/// their kin answer them in their `errlist` (`<libzfs_core.h>`): each
+/// name that failed, with its error number as a 32-bit integer.
+///
+/// # Errors
+///
+/// [`Unread::Kind`] for a pair that is no such number.
+pub fn failures(answer: &NvList) -> Result<Vec<Failure>, Unread> {
+    answer
+        .pairs()
+        .iter()
+        .map(|(name, value)| match value {
+            Value::Int32(code) => Ok(Failure {
+                name: name.clone(),
+                code: *code,
+            }),
+            _ => Err(Unread::Kind {
+                what: "a list of failures",
+                name: name.clone(),
+            }),
+        })
+        .collect()
 }
 
 /// The user properties `answer` holds, as `zfs_get_user_props()`
@@ -71,10 +137,77 @@ pub fn user_properties(answer: &NvList) -> Result<Vec<(String, String)>, Unread>
 
 #[cfg(test)]
 mod tests {
-    use super::{Unread, user_properties};
+    use super::{Failure, Unread, failures, property, user_properties};
     use crate::nvlist::{NvList, Value};
 
-    /// Verifies: REQ-ZFS-20. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-ZFS-13. Technique: partition. Oracle: specification.
+    ///
+    /// A property's value as `dsl_prop_nvlist_add_uint64()` answers it, and
+    /// each way it is not: missing, its value missing, either of another
+    /// kind.
+    #[test]
+    fn a_property_is_read_as_its_value_or_refused_by_what_it_lacks() {
+        let answer = NvList::new()
+            .with(
+                "guid",
+                Value::NvList(NvList::new().with("value", Value::Uint64(7))),
+            )
+            .with("bare", Value::Uint64(7))
+            .with("empty", Value::NvList(NvList::new()))
+            .with(
+                "text",
+                Value::NvList(NvList::new().with("value", Value::String("7".to_owned()))),
+            );
+        assert_eq!(property(&answer, "guid", "a bookmark"), Ok(7));
+        assert_eq!(
+            property(&answer, "none", "a bookmark"),
+            Err(Unread::Missing {
+                what: "a bookmark",
+                name: "none".to_owned()
+            })
+        );
+        assert_eq!(
+            property(&answer, "bare", "a bookmark"),
+            Err(Unread::Kind {
+                what: "a bookmark",
+                name: "bare".to_owned()
+            })
+        );
+        assert!(
+            matches!(property(&answer, "empty", "a bookmark"), Err(Unread::Missing { name, .. }) if name == "empty's value")
+        );
+        assert!(
+            matches!(property(&answer, "text", "a bookmark"), Err(Unread::Kind { name, .. }) if name == "text's value")
+        );
+    }
+
+    /// Verifies: REQ-ZFS-13. Technique: partition. Oracle: specification.
+    ///
+    /// An `errlist` as `<libzfs_core.h>` documents it: a name and its
+    /// error number; none is no failure; another kind is refused.
+    #[test]
+    fn a_batch_s_failures_are_read_by_name_and_error_number() {
+        assert_eq!(failures(&NvList::new()), Ok(Vec::new()));
+        assert_eq!(
+            failures(&NvList::new().with("data/srv@s", Value::Int32(16))),
+            Ok(vec![Failure {
+                name: "data/srv@s".to_owned(),
+                code: 16
+            }])
+        );
+        assert!(failures(&NvList::new().with("data/srv@s", Value::Uint64(16))).is_err());
+        assert_eq!(
+            Unread::Kind {
+                what: "a list of failures",
+                name: "x".to_owned()
+            }
+            .to_string(),
+            "a list of failures holds x as another kind than ZFS answers it"
+        );
+    }
+
+    /// Verifies: REQ-ZFS-20, REQ-ZFS-13. Technique: partition. Oracle:
+    /// specification.
     ///
     /// `zfs_get_user_props()`'s answer: none; each property's value, sorted
     /// by name, its source beside it ignored; a property that is no list, a

@@ -118,6 +118,11 @@ LPC_SUCCESS
 LPC_UNKNOWN
 LZC_DATSET_TYPE_ZFS
 LZC_DATSET_TYPE_ZVOL
+LZC_SEND_FLAG_COMPRESS
+LZC_SEND_FLAG_EMBED_DATA
+LZC_SEND_FLAG_LARGE_BLOCK
+LZC_SEND_FLAG_RAW
+LZC_SEND_FLAG_SAVED
 NV_ENCODE_XDR
 POOL_SCAN_ERRORSCRUB
 POOL_SCAN_FUNCS
@@ -128,6 +133,14 @@ POOL_SCRUB_FLAGS_END
 POOL_SCRUB_FROM_LAST_TXG
 POOL_SCRUB_NORMAL
 POOL_SCRUB_PAUSE
+POOL_STATE_ACTIVE
+POOL_STATE_DESTROYED
+POOL_STATE_EXPORTED
+POOL_STATE_L2CACHE
+POOL_STATE_POTENTIALLY_ACTIVE
+POOL_STATE_SPARE
+POOL_STATE_UNAVAIL
+POOL_STATE_UNINITIALIZED
 POOL_TRIM_CANCEL
 POOL_TRIM_FUNCS
 POOL_TRIM_START
@@ -181,6 +194,17 @@ SPA_FEATURE_SPACEMAP_V2
 SPA_FEATURE_USEROBJ_ACCOUNTING
 SPA_FEATURE_ZILSAXATTR
 SPA_FEATURE_ZSTD_COMPRESS
+# How many transaction groups a free waits before its space is allocated
+# again (`<sys/txg.h>`).
+TXG_DEFER_SIZE
+VDEV_STATE_CANT_OPEN
+VDEV_STATE_CLOSED
+VDEV_STATE_DEGRADED
+VDEV_STATE_FAULTED
+VDEV_STATE_HEALTHY
+VDEV_STATE_OFFLINE
+VDEV_STATE_REMOVED
+VDEV_STATE_UNKNOWN
 ZFEATURE_FLAG_ACTIVATE_ON_ENABLE
 ZFEATURE_FLAG_MOS
 ZFEATURE_FLAG_NO_UPGRADE
@@ -473,12 +497,27 @@ lpc_error
 # The error of the search for a pool on its devices (`lpc_error_t`, LPC_*),
 # mapped completely by the safe layer.
 lpc_error_t
+lzc_bookmark
 # libzfs_core: datasets, initialised by `libzfs_init` and ended by
 # `libzfs_fini`.
 lzc_create
 lzc_dataset_type
+lzc_destroy_bookmarks
+lzc_destroy_snaps
 lzc_exists
+lzc_get_bookmarks
+lzc_get_holds
+lzc_hold
 lzc_load_key
+lzc_receive
+lzc_receive_resumable
+lzc_release
+lzc_rename
+lzc_send
+lzc_send_flags
+lzc_send_resume
+lzc_snapshot
+lzc_sync
 nvlist
 nvlist_free
 nvlist_pack
@@ -491,6 +530,8 @@ pool_scan_func
 pool_scan_func_t
 pool_scrub_cmd
 pool_scrub_cmd_t
+pool_state
+pool_state_t
 pool_trim_func
 pool_trim_func_t
 refresh_config_func_t
@@ -502,6 +543,8 @@ spa_feature_table
 trimflags
 trimflags_t
 uint_t
+vdev_state
+vdev_state_t
 zfeature_flags
 zfeature_flags_t
 zfeature_info
@@ -516,16 +559,23 @@ zfs_error
 # Every libzfs error (`zfs_error_t`, EZFS_*), mapped completely by the safe
 # layer.
 zfs_error_t
+zfs_get_fsacl
+zfs_get_name
 # libzfs: a dataset's user properties, the list its handle keeps -- the
 # record of a pool's datasets among them.
 zfs_get_user_props
 zfs_handle
 zfs_handle_t
+zfs_iter_f
+zfs_iter_snapshots_v2
 zfs_keyformat
 zfs_open
 zfs_prop_get
+zfs_prop_get_int
 zfs_prop_set
 zfs_prop_t
+zfs_send_resume_token_to_nvlist
+zfs_set_fsacl
 zfs_type_t
 zfs_version_userland
 zio_encrypt
@@ -542,6 +592,7 @@ zpool_get_status
 zpool_handle
 zpool_handle_t
 zpool_import_props
+zpool_in_use
 # libzfs: the features a pool's `compatibility` names, as `zpool create -o
 # compatibility=` reads them.
 zpool_load_compat
@@ -552,6 +603,10 @@ zpool_scan
 zpool_search_import
 zpool_status_t
 zpool_trim
+zpool_vdev_attach
+zpool_vdev_detach
+zpool_vdev_offline
+zpool_vdev_online
 zpool_wait
 zpool_wait_activity_t
 zprop_source_t

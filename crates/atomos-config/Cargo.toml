@@ -203,6 +203,10 @@ atomos-yaml = { workspace = true }
 # administrators' list and the recovery key is written by
 # (`schema::administrators::change`).
 atomos-yaml-edit = { workspace = true }
+# The permissions ZFS delegates, as one typed set (roadmap M10.24, M19.57):
+# the backup's accounts' sets are written once as that type, a leaf of
+# the binding's that links nothing.
+atomos-zfs-model = { workspace = true }
 # The digest of a held finding's facts, which its acknowledgement names,
 # written in hexadecimal (`warnings::Warning::digest`).
 hex = { workspace = true }

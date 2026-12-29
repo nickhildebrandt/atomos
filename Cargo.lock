@@ -1022,6 +1022,7 @@ dependencies = [
  "atomos-vault",
  "atomos-yaml",
  "atomos-yaml-edit",
+ "atomos-zfs-model",
  "hex",
  "indoc",
  "jiff",
@@ -5434,6 +5435,7 @@ name = "atomos-zfs"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-pools-model",
  "atomos-syscall",
  "atomos-sysroot",
  "atomos-testkit",

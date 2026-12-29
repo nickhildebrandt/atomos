@@ -7,3 +7,4 @@
 #include <sys/fs/zfs.h>
 #include <libzutil.h>
 #include <zfeature_common.h>
+#include <sys/txg.h>

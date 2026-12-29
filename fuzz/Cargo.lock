@@ -530,6 +530,7 @@ dependencies = [
  "atomos-vault",
  "atomos-yaml",
  "atomos-yaml-edit",
+ "atomos-zfs-model",
  "hex",
  "serde",
  "thiserror",

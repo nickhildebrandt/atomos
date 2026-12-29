@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing)"
+description = "What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, the names of datasets, snapshots, bookmarks, holds and user properties, the bookmarks and holds ZFS lists, the permissions atomos delegates and a receive's resume token, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing)"
 
 [package.metadata.atomos]
 domain = "foundation"

@@ -3,16 +3,24 @@
 //! An imported pool (`zpool_handle_t`, `<libzfs.h>`, OpenZFS 2.4.5): its
 //! state, read once from the configuration libzfs answers; why it is as it
 //! is; its size; its scrub and the trim of the disks ZFS can write to,
-//! each waited for; its history.
+//! each waited for; its members attached, replaced, detached, brought
+//! online and taken offline, never forced, as zpool-attach(8),
+//! zpool-replace(8), zpool-detach(8) and zpool-offline(8) describe them;
+//! its history.
 
+use std::fs::File;
+use std::io::{Seek, SeekFrom};
+use std::os::fd::AsFd;
 use std::time::Duration;
 
+use atomos_pools_model::signatures;
 use atomos_zfs_model::history::{self, Record};
 use atomos_zfs_model::nvlist::{self, NvList, Value};
-use atomos_zfs_model::state::{self, Device, PoolState, Scan, Scanned};
+use atomos_zfs_model::state::{self, Device, Health, PoolState, Scan, Scanned};
+use atomos_zfs_model::vdev::{Top, Tree};
 
 use crate::raw::{self, ffi};
-use crate::{Error, Zfs, codes, list};
+use crate::{Error, Zfs, c_string, codes, list};
 
 /// The first wait after a pool refused as busy; each after is twice the
 /// one before ([`Pool::export_waiting`]).
@@ -160,6 +168,48 @@ pub struct Trimmed {
     pub unsupported: Vec<String>,
     /// The leaves ZFS cannot write to, left to the health check.
     pub left: Vec<Device>,
+}
+
+/// How long a member taken offline stays so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offline {
+    /// Until it is brought online ([`Pool::online`]).
+    Lasting,
+    /// Until it is brought online, or the pool is next imported (`zpool
+    /// offline -t`).
+    UntilImport,
+}
+
+/// The tree `zpool_vdev_attach()` takes for the partition `path`: a root
+/// whose one child is its leaf, as `zpool attach` builds it.
+fn partition(path: &str) -> NvList {
+    Tree {
+        top: vec![Top::Partition(path.to_owned())],
+    }
+    .nvroot(None)
+}
+
+/// What holds a device to be attached to the pool `pool`, as
+/// `zpool_in_use()` answered `held` -- the pool that does and its state:
+/// none where no pool does, or where `replacing` and it is `pool`'s own
+/// spare, which takes a member's place as `zpool replace` lets it
+/// (`check_in_use`, `cmd/zpool/zpool_vdev.c`).
+fn pool_holding(
+    held: Option<(String, ffi::pool_state_t)>,
+    pool: &str,
+    replacing: bool,
+) -> Option<String> {
+    let (name, state) = held?;
+    match state {
+        ffi::POOL_STATE_SPARE if replacing && name == pool => None,
+        ffi::POOL_STATE_EXPORTED => Some(format!("a member of the exported pool {name}")),
+        ffi::POOL_STATE_SPARE => Some(format!("a spare of the pool {name}")),
+        ffi::POOL_STATE_L2CACHE => Some(format!("a cache device of the pool {name}")),
+        ffi::POOL_STATE_POTENTIALLY_ACTIVE => Some(format!(
+            "a member of the pool {name}, which another machine may have imported"
+        )),
+        _ => Some(format!("a member of the active pool {name}")),
+    }
 }
 
 impl<'a> Pool<'a> {
@@ -353,6 +403,157 @@ impl<'a> Pool<'a> {
         }
     }
 
+    /// The partition `new` attached to its member `member`: a mirror made
+    /// of a partition alone, or a mirror one member wider, resilvered from
+    /// the members it has (`zpool_vdev_attach()`, `<libzfs.h>`; as
+    /// `zpool attach`, zpool-attach(8)). Never forced, and a device in use
+    /// is refused before libzfs is asked, which has no check of one of its
+    /// own -- `zpool`'s guards it, which `-f` overrides -- while the kernel
+    /// refuses only a member of a pool that is imported (`vdev_inuse()`):
+    /// a pool's member, spare or cache device by its labels
+    /// (`zpool_in_use()`, as `zpool`'s `check_in_use` reads them), and a
+    /// file system or another format by its signature
+    /// (`atomos-pools-model`'s `signatures`, which the creation asks too).
+    /// Nothing is written to a device refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InUse`] for a device in use; [`Error::Unreadable`] for one
+    /// that cannot be opened or read; [`Error::Library`] -- `EZFS_BADTARGET`
+    /// for a member that cannot be mirrored, `EZFS_BADDEV` for a partition
+    /// too small, and for labels that cannot be read; [`Error::Nul`]; a
+    /// list that cannot be handed over.
+    #[doc(alias = "zpool_vdev_attach")]
+    pub fn attach(&self, member: &str, new: &str) -> Result<(), Error> {
+        self.attached(member, new, &partition(new), false)
+    }
+
+    /// The member `member` replaced by the partition `new` -- a new disk's,
+    /// or a spare's of the pool, which takes the failed member's place --
+    /// resilvered, the member detached once it is (`zpool_vdev_attach()`
+    /// replacing, `<libzfs.h>`; as `zpool replace`, zpool-replace(8)).
+    /// Never forced, and a device in use is refused, as [`Pool::attach`]
+    /// says -- but a spare of this pool, which a replace takes as `zpool
+    /// replace` does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pool::attach`].
+    #[doc(alias = "zpool_vdev_attach")]
+    pub fn replace(&self, member: &str, new: &str) -> Result<(), Error> {
+        self.attached(member, new, &partition(new), true)
+    }
+
+    /// `new`, the leaf of `tree`, attached to `member`, or in its place
+    /// where `replacing`.
+    pub(crate) fn attached(
+        &self,
+        member: &str,
+        new: &str,
+        tree: &NvList,
+        replacing: bool,
+    ) -> Result<(), Error> {
+        let (named, newly) = (c_string(member)?, c_string(new)?);
+        self.unused(new, replacing)?;
+        let act = if replacing {
+            "replacing"
+        } else {
+            "attaching to"
+        };
+        let doing = format!("{act} {member} of the pool {} {new}", self.name);
+        let code = self.handle.attach(&named, &newly, &list(tree)?, replacing);
+        self.zfs.refused_unless(code, doing)
+    }
+
+    /// Nothing, where the device `new` may be attached -- or, `replacing`,
+    /// take a member's place: no pool holds it, but this one as its spare
+    /// where it replaces, and no format the signatures know is on it.
+    fn unused(&self, new: &str, replacing: bool) -> Result<(), Error> {
+        let unread = |said| Error::Unreadable {
+            device: new.to_owned(),
+            said,
+        };
+        let mut device = File::open(new).map_err(unread)?;
+        let doing = format!("reading the labels of {new}");
+        let labels = self.zfs.library.in_use(device.as_fd());
+        let held = labels.map_err(|_| self.zfs.refused(doing))?;
+        let bytes = device.seek(SeekFrom::End(0)).map_err(unread)?;
+        let format = signatures::on(&mut device, bytes).map_err(unread)?;
+        match pool_holding(held, &self.name, replacing).or_else(|| format.map(str::to_owned)) {
+            Some(holds) => Err(Error::InUse {
+                device: new.to_owned(),
+                holds,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// The member `member` detached from its mirror, or a spare that took
+    /// over let go (`zpool_vdev_detach()`, `<libzfs.h>`; as `zpool detach`,
+    /// zpool-detach(8)): refused where no other copy of its data would be
+    /// left.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] -- `EZFS_NOREPLICAS` for the last copy,
+    /// `EZFS_BADTARGET` for a member of no mirror; [`Error::Nul`].
+    #[doc(alias = "zpool_vdev_detach")]
+    pub fn detach(&self, member: &str) -> Result<(), Error> {
+        let doing = format!("detaching {member} from the pool {}", self.name);
+        let code = self.handle.detach(&c_string(member)?);
+        self.zfs.refused_unless(code, doing)
+    }
+
+    /// The member `member` brought online, as `zpool online` brings it
+    /// (zpool-offline(8)): its health after, which is degraded while it
+    /// resilvers what it missed (`zpool_vdev_online()`, `<libzfs.h>`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`]; [`Error::Nul`].
+    #[doc(alias = "zpool_vdev_online")]
+    pub fn online(&self, member: &str) -> Result<Health, Error> {
+        let doing = format!("bringing {member} of the pool {} online", self.name);
+        let (code, state) = self.handle.online(&c_string(member)?);
+        self.zfs.refused_unless(code, doing)?;
+        Ok(Health::of(u64::from(state), 0))
+    }
+
+    /// The member `member` taken offline -- until it is brought online, or
+    /// until the pool is next imported where [`Offline::UntilImport`] --
+    /// refused where no other copy of its data would be left
+    /// (`zpool_vdev_offline()`, `<libzfs.h>`; as `zpool offline`,
+    /// zpool-offline(8)).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] -- `EZFS_NOREPLICAS` for the last copy;
+    /// [`Error::Nul`].
+    #[doc(alias = "zpool_vdev_offline")]
+    pub fn offline(&self, member: &str, until: Offline) -> Result<(), Error> {
+        let temporary = until == Offline::UntilImport;
+        let doing = format!("taking {member} of the pool {} offline", self.name);
+        let code = self.handle.offline(&c_string(member)?, temporary);
+        self.zfs.refused_unless(code, doing)
+    }
+
+    /// Waited until no member of it resilvers and no replacement is
+    /// pending (`zpool_wait()` of `ZPOOL_WAIT_RESILVER`, then of
+    /// `ZPOOL_WAIT_REPLACE`, `<libzfs.h>`): what follows an attach or a
+    /// replace.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`].
+    #[doc(alias = "zpool_wait")]
+    pub fn resilvered(&self) -> Result<(), Error> {
+        for activity in [ffi::ZPOOL_WAIT_RESILVER, ffi::ZPOOL_WAIT_REPLACE] {
+            let doing = format!("waiting for the pool {}'s resilver", self.name);
+            self.zfs.refused_unless(self.handle.wait(activity), doing)?;
+        }
+        Ok(())
+    }
+
     /// Its history, every record (`zpool_get_history()`, `<libzfs.h>`),
     /// read on until it ends.
     ///
@@ -415,11 +616,60 @@ fn scrubbed(doing: String, scan: Scan) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_zfs_model::nvlist::{NvList, Value};
     use atomos_zfs_model::state::{Scan, Scanned};
 
-    use super::{Status, configured, scrubbed, waited_for};
+    use super::{Status, configured, partition, pool_holding, scrubbed, waited_for};
     use crate::Error;
     use crate::raw::{self, ffi};
+
+    /// Verifies: REQ-ZFS-18. Technique: decision-table. Oracle:
+    /// specification (zpool's `check_in_use`).
+    ///
+    /// What holds a device to be attached, by the pool `zpool_in_use()`
+    /// names and its state: no pool, nothing; a member of an exported, an
+    /// active or a maybe active pool, a spare or a cache device, each
+    /// refused by what it is; a spare of the pool itself taken only by a
+    /// replace, and a spare of another pool never.
+    #[test]
+    fn a_device_a_pool_holds_is_refused_but_a_replace_s_own_spare() {
+        let held = |name: &str, state| Some((name.to_owned(), state));
+        assert_eq!(pool_holding(None, "tank", false), None);
+        assert_eq!(pool_holding(None, "tank", true), None);
+        assert_eq!(
+            pool_holding(held("old", ffi::POOL_STATE_EXPORTED), "tank", true).as_deref(),
+            Some("a member of the exported pool old")
+        );
+        assert_eq!(
+            pool_holding(held("tank", ffi::POOL_STATE_ACTIVE), "tank", true).as_deref(),
+            Some("a member of the active pool tank")
+        );
+        assert_eq!(
+            pool_holding(
+                held("far", ffi::POOL_STATE_POTENTIALLY_ACTIVE),
+                "tank",
+                false
+            )
+            .as_deref(),
+            Some("a member of the pool far, which another machine may have imported")
+        );
+        assert_eq!(
+            pool_holding(held("tank", ffi::POOL_STATE_L2CACHE), "tank", true).as_deref(),
+            Some("a cache device of the pool tank")
+        );
+        assert_eq!(
+            pool_holding(held("tank", ffi::POOL_STATE_SPARE), "tank", true),
+            None
+        );
+        assert_eq!(
+            pool_holding(held("tank", ffi::POOL_STATE_SPARE), "tank", false).as_deref(),
+            Some("a spare of the pool tank")
+        );
+        assert_eq!(
+            pool_holding(held("other", ffi::POOL_STATE_SPARE), "tank", true).as_deref(),
+            Some("a spare of the pool other")
+        );
+    }
 
     /// Verifies: REQ-ZFS-3. Technique: equivalence partitioning of what
     /// reading a pool's configuration answers: read, the pool gone, and
@@ -490,6 +740,31 @@ mod tests {
                 "{ended:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-ZFS-18. Technique: partition. Oracle: specification.
+    ///
+    /// The tree `zpool attach` and `zpool replace` hand
+    /// `zpool_vdev_attach()` for a partition (`make_root_vdev()`,
+    /// `cmd/zpool/zpool_vdev.c`, OpenZFS 2.4.5): a root whose one child is
+    /// the partition's leaf, not a whole disk.
+    #[test]
+    fn a_member_is_attached_as_the_one_leaf_of_a_root() {
+        assert_eq!(
+            partition("/dev/vdc1"),
+            NvList::new()
+                .with("type", Value::String("root".to_owned()))
+                .with(
+                    "children",
+                    Value::NvListArray(vec![
+                        NvList::new()
+                            .with("path", Value::String("/dev/vdc1".to_owned()))
+                            .with("type", Value::String("disk".to_owned()))
+                            .with("whole_disk", Value::Uint64(0))
+                            .with("is_log", Value::Uint64(0))
+                    ])
+                )
+        );
     }
 
     /// Verifies: REQ-ZFS-6, REQ-ZFS-11. Technique: equivalence
