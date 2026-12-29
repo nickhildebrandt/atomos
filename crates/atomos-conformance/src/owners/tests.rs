@@ -963,6 +963,27 @@ fn a_path_dependency_on_no_crate_of_the_workspace_is_found_at_its_line() {
     );
 }
 
+/// The one row of the repository's table that holds `item`: a method
+/// granted to `owners` alone, and refused by Clippy wherever no lift
+/// stands, as `clippy.toml`'s entry written from the row says.
+fn held_to(item: &str, owners: &[&str]) {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+        .expect("the table read");
+    let (table, unread) = read(&text);
+    assert_eq!(unread, []);
+    let rows: Vec<_> = table.rows.iter().filter(|row| row.item == item).collect();
+    assert_eq!(rows.len(), 1, "one row holds {item}");
+    assert_eq!(rows[0].kind, Kind::Method);
+    assert_eq!(rows[0].owners, owners);
+    assert!(
+        clippy_entries(&table).contains(&format!(
+            "{{ path = \"{item}\", reason = \"{}\", allow-invalid = true }}",
+            rows[0].reason
+        )),
+        "Clippy refuses {item} wherever no lift stands"
+    );
+}
+
 /// Verifies: the image's cache builders run in the build sandbox from
 /// the engine's stage that makes the image's caches alone: the one way
 /// through their door, `Cache::made`, is a row of the repository's
@@ -973,28 +994,28 @@ fn a_path_dependency_on_no_crate_of_the_workspace_is_found_at_its_line() {
 /// (CONTRIBUTING §3, §15.18; roadmap M15.127).
 #[test]
 fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
-        .expect("the table read");
-    let (table, unread) = read(&text);
-    assert_eq!(unread, []);
-    let step = "atomos_modulekit::sandbox::Cache::made";
-    let rows: Vec<_> = table.rows.iter().filter(|row| row.item == step).collect();
-    assert_eq!(rows.len(), 1, "one row holds {step}");
-    assert_eq!(rows[0].kind, Kind::Method);
-    assert_eq!(
-        rows[0].owners,
-        [
+    held_to(
+        "atomos_modulekit::sandbox::Cache::made",
+        &[
             "crates/atomos-engine/src/image_caches/mod.rs",
             "crates/atomos-engine/tests/sandbox.rs",
             "crates/atomos-modulekit/src/sandbox.rs",
-        ]
+        ],
     );
-    assert!(
-        clippy_entries(&table).contains(&format!(
-            "{{ path = \"{step}\", reason = \"{}\", allow-invalid = true }}",
-            rows[0].reason
-        )),
-        "Clippy refuses {step} wherever no lift stands"
+}
+
+/// Verifies: no program of an image opens a userfaultfd: the one way to
+/// one, `Userfaultfd::open` of atomos-syscall, is a row of the
+/// repository's table, refused by Clippy in every file but the process
+/// test that holds atomos-syscall-process's SC-20 to the kernel, so a
+/// program that calls it fails the `clippy` stage. Technique:
+/// specification-based. Oracle: specification (atomos-syscall-process's
+/// SC-20; the coordinator's ruling of 2026-12-29).
+#[test]
+fn a_userfaultfd_is_opened_by_the_tests_of_sc_20_alone() {
+    held_to(
+        "atomos_syscall::userfaultfd::Userfaultfd::open",
+        &["crates/atomos-syscall/tests/processes/system.rs"],
     );
 }
 

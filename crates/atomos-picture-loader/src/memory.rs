@@ -20,9 +20,10 @@
 //! bounded by its limit of a file's size.
 //!
 //! The pixels are written by `pwrite(2)` at the memory's start, not
-//! through a mapping: `atomos-syscall` wraps no `mmap(2)`, and this crate
-//! maps nothing without one, having no `unsafe` of its own (§3). The write
-//! costs one copy of a screen's frame.
+//! through a mapping: atomos lends a mapped file's bytes only for reading
+//! (`atomos_syscall_process::mapping::ReadOnly`), never for writing, and
+//! this crate maps nothing without it, having no `unsafe` of its own (§3).
+//! The write costs one copy of a screen's frame.
 
 use std::fs::File;
 use std::io;
