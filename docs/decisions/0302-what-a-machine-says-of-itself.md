@@ -289,7 +289,13 @@ the configuration is, naming the decision that took it
     power service's: a socket open to every account must not let one
     account exhaust the evaluator's descriptors and leave the machine's
     verdicts, and the fleet's `atomos_check_state`, stale. A connection
-    past the bound is refused and said; the others are served.
+    past the bound is refused and said; the others are served. Amended
+    2026-12-29: a connection that holds no stream and asks nothing for
+    30 s is ended, and where every slot of all but root is held, the
+    longest quiet connection of the user holding the most gives way
+    before a newcomer is refused -- a person's subordinate uid range,
+    which rootless containers use, makes several users cheap, so that
+    slots held and never used would otherwise shut everyone else out.
   - This is the socket of M17.14 and M17.40. It is a local socket, not a
     network listener. Its root view is M17.17's report body: one format.
 - **Root-only facts** are copied by oneshots that hold a capability only
