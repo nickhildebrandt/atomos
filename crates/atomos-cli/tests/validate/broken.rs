@@ -4,7 +4,8 @@
 //! `atomos validate .` says of the copy: the refusals' cases and a secret's
 //! in a field of text read the office the one way.
 
-use super::{atomos, seconds_elided};
+use super::atomos;
+use super::common::seconds_elided;
 
 /// `examples/office` copied, each of `changes` made in the copy -- a line
 /// of a file replaced, or the file removed where the line is empty -- and

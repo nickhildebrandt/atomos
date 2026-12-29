@@ -497,12 +497,45 @@ pub(crate) struct ReadAndPlanned {
     pub(crate) modules: atomos_modulekit::instances::Instances,
 }
 
+/// The six steps of reading, binding and planning a machine, put on a
+/// route before the first runs -- or none, where all of it is part of one
+/// step of the caller's ([`Planning::WITHIN`]).
+pub(crate) struct Planning {
+    /// Reading the configuration.
+    reading: Reading,
+    /// Gathering what the build reads.
+    gathering: Option<usize>,
+    /// Deriving the plan.
+    deriving: Option<usize>,
+}
+
+impl Planning {
+    /// No steps of its own: part of the step the caller runs it in.
+    pub(crate) const WITHIN: Self = Self {
+        reading: Reading::WITHIN,
+        gathering: None,
+        deriving: None,
+    };
+
+    /// The six steps, at the end of `route` as it is, and the route planned:
+    /// they are all of it.
+    pub(crate) fn on(route: &atomos_output::Route) -> Self {
+        let planning = Self {
+            reading: Reading::on(route),
+            gathering: Some(route.add("Gather the files and values the build reads")),
+            deriving: Some(route.add("Derive build plan")),
+        };
+        route.plan();
+        planning
+    }
+}
+
 /// The machine at `place` read, bound by what `keys` hold and by the
 /// settings at `settings` where they are named, as the build binds it
-/// ([`crate::claiming::bound`]), and planned on `route` -- six steps, put on
-/// the route before the first runs -- as a build reads, binds and plans it,
-/// and nothing built: its own keys, for `validate`; the project's, for both
-/// sides of `atomos diff`, whose baseline is a checkout, which has none.
+/// ([`crate::claiming::bound`]), and planned on `route` in the steps of
+/// `planning` as a build reads, binds and plans it, and nothing built: its
+/// own keys, for `validate`; the project's, for both sides of `atomos
+/// diff`, whose baseline is a checkout, which has none.
 /// The firewall's proof is the one `proofs`, the command's, kept of the
 /// same ruleset and all it is proved with, where it kept one.
 ///
@@ -514,13 +547,14 @@ pub(crate) fn read_and_planned(
     (keys, settings): (&reading::Keys, Option<&std::path::Path>),
     route: &atomos_output::Route,
     proofs: &Kept,
+    planning: &Planning,
 ) -> Result<ReadAndPlanned, Error> {
-    let reading = Reading::on(route);
-    let gathering = route.add("Gather the files and values the build reads");
-    let deriving = route.add("Derive build plan");
-    route.plan();
-
-    let (display, mut read) = reading::checked(place, route, &reading)?;
+    let Planning {
+        reading,
+        gathering,
+        deriving,
+    } = planning;
+    let (display, mut read) = reading::checked(place, route, reading)?;
     // What is refused past the reading at a value not run waits for the
     // build as what the reading refuses there does (R139-7).
     let waited = |error: Error| place.waited(error);
@@ -564,28 +598,26 @@ pub(crate) fn read_and_planned(
     // modules are read of its answers. A module that refuses the
     // configuration is said as the build would say it, reading what it
     // reads.
-    let (asked, aux) = route
-        .run(gathering, || {
-            atomos_engine::plan::Answers::of(
-                &Asking::new(config, proofs),
-                &registry,
-                &nothing_generated,
-            )
-            .and_then(|asked| {
-                asked
-                    .gather(&registry, &sources, None)
-                    .map(|aux| (asked, aux))
-            })
-            .with_context(|| format!("{display}: reading what the build would read"))
-        })
-        .map_err(waited)?;
-    let plan = route
-        .run(deriving, || {
+    let (asked, aux) = reading::ran(route, *gathering, || {
+        atomos_engine::plan::Answers::of(
+            &Asking::new(config, proofs),
+            &registry,
+            &nothing_generated,
+        )
+        .and_then(|asked| {
             asked
-                .derive(&registry, &aux)
-                .with_context(|| format!("{display}: working out what a build would do"))
+                .gather(&registry, &sources, None)
+                .map(|aux| (asked, aux))
         })
-        .map_err(waited)?;
+        .with_context(|| format!("{display}: reading what the build would read"))
+    })
+    .map_err(waited)?;
+    let plan = reading::ran(route, *deriving, || {
+        asked
+            .derive(&registry, &aux)
+            .with_context(|| format!("{display}: working out what a build would do"))
+    })
+    .map_err(waited)?;
     let modules = asked
         .modules(&registry)
         .with_context(|| format!("{display}: working out the machine's modules"))?;
@@ -605,6 +637,14 @@ pub(crate) struct Validated {
     pub(crate) exposure: Option<(String, String)>,
     /// The project's acknowledgements a finding of the machine answered.
     pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
+}
+
+/// The key of each step of `plan`, in its order.
+fn keys_of(plan: &atomos_engine::plan::Plan) -> Vec<String> {
+    plan.steps
+        .iter()
+        .map(|planned| planned.key.to_string())
+        .collect()
 }
 
 /// Check a configuration, and say what it is and what a build of it would
@@ -637,6 +677,7 @@ pub(crate) fn validate(
         (&place.bound_by(), machine.settings()),
         &route,
         proofs,
+        &Planning::on(&route),
     )?;
     // The keys a value not run feeds, where the plan is shown: those of
     // the plan read again with the other stand-in that differ.
@@ -652,15 +693,10 @@ pub(crate) fn validate(
                     (&second.bound_by(), machine.settings()),
                     &route,
                     proofs,
+                    &Planning::on(&route),
                 )
             })?;
-            let keys = |plan: &atomos_engine::plan::Plan| -> Vec<String> {
-                plan.steps
-                    .iter()
-                    .map(|planned| planned.key.to_string())
-                    .collect()
-            };
-            keyed_at_the_build(&keys(&plan), &keys(&again.plan))
+            keyed_at_the_build(&keys_of(&plan), &keys_of(&again.plan))
         }
         _ => Vec::new(),
     };

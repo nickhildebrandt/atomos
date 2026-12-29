@@ -731,6 +731,33 @@ pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
     said
 }
 
+/// `said` with each step's time, which differs from run to run, and the gap
+/// before it as one `[..]` after one space
+/// ([`atomos_terminal_text::transcript::time_as_field`]).
+pub(crate) fn seconds_elided(said: &str) -> String {
+    said.lines()
+        .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
+        .collect()
+}
+
+/// Every directory under `directory`, and it, at 0755: open to read as a
+/// checkout under umask 022 has them, where [`copied`] made them the
+/// builder's alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test opens the copy it just made as a checkout has it"
+)]
+pub(crate) fn readable_by_all(directory: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755)).expect("opened");
+    for entry in std::fs::read_dir(directory).expect("the directory") {
+        let entry = entry.expect("an entry");
+        if entry.file_type().expect("its type").is_dir() {
+            readable_by_all(&entry.path());
+        }
+    }
+}
+
 /// The directory `from` copied into `to`, every file of it, each keeping
 /// its mode, and every directory made the builder's alone.
 pub(crate) fn copied(from: &Path, to: &Path) {
