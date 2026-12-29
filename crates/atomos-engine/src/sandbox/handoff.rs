@@ -48,6 +48,16 @@ impl Shape {
         }
     }
 
+    /// How a sentence names it.
+    pub(super) fn said(self) -> &'static str {
+        match self {
+            Self::Packages => "the package path's run",
+            Self::Asked => "the package path's question",
+            Self::Recipe => "a recipe's build",
+            Self::Realise => "a recipe's plan",
+        }
+    }
+
     /// The ids its namespace is given.
     pub(super) fn ids(self) -> Ids {
         match self {
@@ -76,6 +86,14 @@ pub(super) struct Handed<C> {
     pub(super) shape: Shape,
     /// The programs, each a list of its words.
     pub(super) commands: C,
+    /// Where each program may write: the directories of the tree beneath
+    /// which its Landlock domain lets it write, one list for each of the
+    /// commands, in their order (`atomos_modulekit::sandbox::writable`;
+    /// the root for one that writes the whole tree). The package path's
+    /// alone: a recipe's places are its own sandbox's, and written only
+    /// where there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) writable: Vec<Vec<String>>,
     /// A plan's order: [`Shape::Realise`]'s alone, whose commands are none,
     /// so that nothing of it is a secret; written only where there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,11 +120,12 @@ const LONGEST_COMMANDS: usize = 16 << 20;
 /// brackets -- which so never grows.
 pub(super) fn encoded(
     shape: Shape,
-    commands: &[Vec<String>],
+    (commands, writable): (&[Vec<String>], &[Vec<String>]),
     order: Option<&super::realise::Ordered>,
 ) -> atomos_secret::Bytes {
-    let mut written =
-        atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
+    let mut written = atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(
+        longest_encoding(commands) + longest_encoding(writable),
+    )));
     // A shape, a list of lists of strings and an order of strings, numbers
     // and steps: nothing in it can fail to serialise.
     let _ = atomos_json::to_writer(
@@ -114,19 +133,21 @@ pub(super) fn encoded(
         &Handed {
             shape,
             commands,
+            writable: writable.to_vec(),
             order: order.cloned(),
         },
     );
     atomos_secret::bytes(written.expose_secret())
 }
 
-/// What JSON writes around the commands at most: the longest shape's name,
-/// and the two keys.
-const ENVELOPE: &str = r#"{"shape":"packages","commands":}"#;
+/// What JSON writes around the commands and where they write at most: the
+/// longest shape's name, and the three keys.
+const ENVELOPE: &str = r#"{"shape":"packages","commands":,"writable":}"#;
 
-/// The most bytes JSON writes `commands` as: each byte of a word escaped as
-/// at most six (`\u0001`), its two quotes and a comma; each command's
-/// brackets and comma; the list's brackets; the [`ENVELOPE`].
+/// The most bytes JSON writes `commands` as -- or where they write, a list
+/// of lists of words alike: each byte of a word escaped as at most six
+/// (`\u0001`), its two quotes and a comma; each command's brackets and
+/// comma; the list's brackets; the [`ENVELOPE`].
 fn longest_encoding(commands: &[Vec<String>]) -> usize {
     ENVELOPE.len()
         + 2
@@ -221,6 +242,25 @@ pub(super) fn decoded(
             why: "a plan's order is handed with a plan's sandbox, and only with one".to_owned(),
         });
     }
+    // Where each program may write comes with every program of the package
+    // path's, and with none of a recipe's, whose places are its sandbox's:
+    // a program is never left to write where nothing said it may.
+    let written_for = match shown.shape {
+        Shape::Packages | Shape::Asked => shown.commands.len(),
+        Shape::Recipe | Shape::Realise => 0,
+    };
+    if shown.writable.len() != written_for {
+        return Err(Error::Unavailable {
+            why: format!(
+                "{} programs of {} were handed with where {} of them may write, where {} \
+                 should be",
+                shown.commands.len(),
+                shown.shape.said(),
+                shown.writable.len(),
+                written_for
+            ),
+        });
+    }
     Ok(handed)
 }
 
@@ -267,16 +307,23 @@ mod tests {
             jobs: 4,
             placed: Vec::new(),
         };
-        for (shape, order) in [
-            (super::Shape::Packages, None),
-            (super::Shape::Asked, None),
-            (super::Shape::Recipe, None),
-            (super::Shape::Realise, Some(&order)),
+        let writable = [
+            vec!["/".to_owned()],
+            vec!["/etc".to_owned(), "/var/cache/a\"b".to_owned()],
+            Vec::new(),
+        ];
+        for (shape, writable, order) in [
+            (super::Shape::Packages, &writable[..], None),
+            (super::Shape::Asked, &writable[..], None),
+            (super::Shape::Recipe, &[][..], None),
+            (super::Shape::Realise, &[][..], Some(&order)),
         ] {
-            let handed = super::decoded(super::encoded(shape, &commands, order).expose_secret())
-                .expect("read back");
+            let handed =
+                super::decoded(super::encoded(shape, (&commands, writable), order).expose_secret())
+                    .expect("read back");
             assert_eq!(handed.expose_secret().shape, shape);
             assert_eq!(handed.expose_secret().commands, commands);
+            assert_eq!(handed.expose_secret().writable, writable);
             assert_eq!(handed.expose_secret().order.as_ref(), order);
         }
         // An order without a plan's sandbox, or a plan's sandbox without
@@ -285,12 +332,35 @@ mod tests {
             (super::Shape::Realise, None),
             (super::Shape::Recipe, Some(&order)),
         ] {
-            let refused = super::decoded(super::encoded(shape, &commands, order).expose_secret())
-                .expect_err("shape and order disagree");
+            let refused =
+                super::decoded(super::encoded(shape, (&commands, &[]), order).expose_secret())
+                    .expect_err("shape and order disagree");
             assert!(
                 atomos_error::said(&refused).contains("only with one"),
                 "{}",
                 atomos_error::said(&refused)
+            );
+        }
+        // A program of the package path's handed without where it may
+        // write, or a recipe's with it: refused as it is read, naming how
+        // many of each came.
+        for (shape, writable, order, should) in [
+            (super::Shape::Packages, &writable[..2], None, 3),
+            (super::Shape::Asked, &[][..], None, 3),
+            (super::Shape::Recipe, &writable[..], None, 0),
+            (super::Shape::Realise, &writable[..], Some(&order), 0),
+        ] {
+            let refused =
+                super::decoded(super::encoded(shape, (&commands, writable), order).expose_secret())
+                    .expect_err("not one for each");
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "the sandbox could not be set up: 3 programs of {} were handed with where {} \
+                     of them may write, where {should} should be",
+                    shape.said(),
+                    writable.len(),
+                )
             );
         }
         let refused = super::decoded(b"[[1]]").expect_err("no words");
@@ -379,17 +449,25 @@ mod tests {
                 proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
                 0..4,
             ),
+            writable in proptest::collection::vec(
+                proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
+                0..4,
+            ),
             recipe in proptest::bool::ANY,
         ) {
             let shape = if recipe { super::Shape::Recipe } else { super::Shape::Packages };
             let written = atomos_json::to_vec(&super::Handed {
                 shape,
                 commands: &commands,
+                writable: writable.clone(),
                 order: None,
             })
             .expect("written");
-            proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
-            let encoded = super::encoded(shape, &commands, None);
+            proptest::prop_assert!(
+                written.len()
+                    <= super::longest_encoding(&commands) + super::longest_encoding(&writable)
+            );
+            let encoded = super::encoded(shape, (&commands, &writable), None);
             proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }
     }
