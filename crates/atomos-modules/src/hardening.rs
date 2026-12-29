@@ -279,14 +279,7 @@ impl Legacy for Hardening {
                     .to_owned(),
             },
         )?;
-        systemfile::install_value(
-            image,
-            &SystemFile {
-                path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
-                contents: undriven_graphics_rules(),
-                because: "decision 0407: no driver takes an NVIDIA card, which sleeps".to_owned(),
-            },
-        )?;
+        undriven_graphics_sleeps(image)?;
 
         // No text login on any console (D-20261226-1715): logind starts
         // none on a virtual terminal a person switches to, and reserves
