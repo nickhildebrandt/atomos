@@ -73,6 +73,7 @@ fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
         grants: base,
         earlier: &[base],
         today: day(today),
+        written: Some(day(today)),
     };
     held(now, day(today))
         .into_iter()
@@ -857,6 +858,7 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
     let step = |name: &str, tree: Tree| Step {
         name: name.to_owned(),
         tree,
+        day: Some(day("2026-12-23")),
     };
     let base = tree(&[], &[entered(CAUSE, "2026-12-01")]);
     let mut broken = Tree::new();
