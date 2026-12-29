@@ -40,7 +40,10 @@ parallel and thrifty, never again hours or days stuck in a merge tier.
    proves a tree for a tier only where each run opened and closed on that tree (git's tree
    name, `ATOMOS_CI_TREE`) and that tier, and the union of their ended jobs covers the tier's
    own plan (`plan::plan`), each job passed or every failure in it classified. Parts of a run
-   are derived from the plan, never named by hand.
+   are derived from the plan, never named by hand. Git's tree name is the one key of a run and
+   of what a run measured of its tree (the per-test function map, M0.614); the tree's content
+   digest (`atomos-tree-digest`, M15.77) keys what a build is made from, never a run: two keys
+   for two things (the coordinator's ruling of 2026-12-29 on citestselect).
 2. **Six tiers, placed by what a change can affect.** E (the commit tier, stage 1) and C (the
    feature tier on the lane's tree) are the lane's; L (the same feature tier, in parts, with
    the QEMU acceptance selected by its key, on the candidate tree) is the queue's; P (what no

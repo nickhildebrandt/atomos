@@ -861,7 +861,7 @@ pub fn changed_lines(
 /// opening quote: the escapes `\"`, `\\`, `\a`, `\b`, `\t`, `\n`, `\v`,
 /// `\f`, `\r` and a byte in three octal digits read, the closing quote its
 /// end; none where it is out of that form.
-fn unquoted(quoted: &str) -> Option<String> {
+pub(crate) fn unquoted(quoted: &str) -> Option<String> {
     let mut bytes = Vec::new();
     let mut rest = quoted.bytes();
     loop {
@@ -895,66 +895,35 @@ fn unquoted(quoted: &str) -> Option<String> {
 }
 
 /// The lines of each file the new side of `difference`, `git diff
-/// --unified=0`'s answer, adds or alters: a hunk `@@ -a,b +c,d @@` holds the
-/// lines `c` to `c + d - 1` of its file, `d` one where it is not said, none
-/// where it is nought; a file the new side does not hold (`+++ /dev/null`)
-/// is none.
+/// --unified=0`'s answer, adds or alters ([`crate::unified::sides`]): a hunk `@@ -a,b +c,d
+/// @@` holds the lines `c` to `c + d - 1` of its file, `d` one where it is
+/// not said, none where it is nought; a file the new side does not hold
+/// (`+++ /dev/null`) is none.
 ///
 /// # Errors
 ///
-/// A hunk before any file, or a header out of its form.
+/// A hunk before any file, a hunk that puts lines into a file the new side
+/// does not hold, or a header out of its form.
 pub fn hunks(
     difference: &[u8],
 ) -> Result<std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>, Malformed> {
     let mut lines: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>> =
         std::collections::BTreeMap::new();
-    let mut file: Option<String> = None;
-    // A file's header runs from its `diff --git` line to its first hunk:
-    // within a hunk, a line added that begins `++ ` reads `+++ `.
-    let mut header = false;
-    let malformed = |line: &str| Malformed::Difference(line.to_owned());
-    for line in difference.split(|byte| *byte == b'\n') {
-        let line = String::from_utf8_lossy(line);
-        if line.starts_with("diff --git ") {
-            header = true;
-            file = None;
-        } else if let Some(path) = line.strip_prefix("+++ ").filter(|_| header) {
-            // Git ends the name of a file with a space in it by a tab, and
-            // quotes one with a quote, a backslash or a control character.
-            let path = path.strip_suffix('\t').unwrap_or(path);
-            let path = match path.strip_prefix('"') {
-                Some(quoted) => unquoted(quoted).ok_or_else(|| malformed(&line))?,
-                None => path.to_owned(),
-            };
-            file = match path.as_str() {
-                "/dev/null" => None,
-                _ => Some(
-                    path.strip_prefix("b/")
-                        .ok_or_else(|| malformed(&line))?
-                        .to_owned(),
-                ),
-            };
-        } else if let Some(hunk) = line.strip_prefix("@@ ") {
-            header = false;
-            let new = hunk
-                .split(' ')
-                .find_map(|part| part.strip_prefix('+'))
-                .ok_or_else(|| malformed(&line))?;
-            let number = |text: &str| text.parse::<usize>().map_err(|_| malformed(&line));
-            let (start, count) = match new.split_once(',') {
-                Some((start, count)) => (number(start)?, number(count)?),
-                None => (number(new)?, 1),
-            };
-            let Some(path) = &file else {
-                if count == 0 {
+    for file in crate::unified::sides(difference)? {
+        for hunk in &file.hunks {
+            let Some(path) = &file.new else {
+                if hunk.new_count == 0 {
                     continue;
                 }
-                return Err(malformed(&line));
+                return Err(Malformed::Difference(format!(
+                    "a hunk that puts {} line(s) into a file the new side does not hold",
+                    hunk.new_count
+                )));
             };
             lines
                 .entry(path.clone())
                 .or_default()
-                .extend(start..start + count);
+                .extend(hunk.new_start..hunk.new_start + hunk.new_count);
         }
     }
     Ok(lines)

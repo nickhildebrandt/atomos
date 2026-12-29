@@ -88,7 +88,10 @@
 //! reading of the measured machines' records ([`shares`], `cargo xtask
 //! shares`), and the effect stage's count of the claims its machine tests
 //! judged, each held to what its machines said (the program
-//! `atomos-claims`, `cargo xtask claims`).
+//! `atomos-claims`, `cargo xtask claims`); and the per-test function map
+//! the coverage build allows, with the selection of tests by it,
+//! backtested before any stage uses it ([`selection`], `cargo xtask
+//! selection`).
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]),
@@ -186,6 +189,7 @@ mod run_directory;
 pub mod sanitizers;
 pub mod schedule;
 pub mod secrets;
+pub mod selection;
 pub mod shares;
 pub mod skips;
 pub mod snapshot;
@@ -201,4 +205,5 @@ pub mod toolchain;
 pub mod tools;
 pub mod touched;
 pub mod unicode;
+pub mod unified;
 pub mod verdict;
