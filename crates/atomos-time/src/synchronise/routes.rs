@@ -195,17 +195,17 @@ pub(super) mod tests {
 
     #[test]
     fn a_unicast_route_made_says_a_way_and_nothing_else_does() {
-        assert!(says_a_way(&announced(made(UNICAST))));
+        assert!(says_a_way(&announced(&made(UNICAST))));
         // The kernel's own routes of an address, and a route that leads
         // nowhere.
         for kind in [LOCAL, BROADCAST, BLACKHOLE] {
-            assert!(!says_a_way(&announced(made(kind))), "{kind}");
+            assert!(!says_a_way(&announced(&made(kind))), "{kind}");
         }
         // The routes to a link's own link-local addresses, which the
         // kernel makes as it brings a link up, a network on it or not.
         for destination in ["fe80::/64", "169.254.0.0/16"] {
             assert!(
-                !says_a_way(&announced(made_to(UNICAST, destination, None))),
+                !says_a_way(&announced(&made_to(UNICAST, destination, None))),
                 "{destination}"
             );
         }
@@ -213,19 +213,19 @@ pub(super) mod tests {
         let RouteNetlinkMessage::NewRoute(gone) = made(UNICAST) else {
             unreachable!("a route made");
         };
-        assert!(!says_a_way(&announced(RouteNetlinkMessage::DeleteRoute(
+        assert!(!says_a_way(&announced(&RouteNetlinkMessage::DeleteRoute(
             gone
         ))));
         // A default route of IPv6, which names no destination, through a
         // router of the link.
-        assert!(says_a_way(&announced(made_to(
+        assert!(says_a_way(&announced(&made_to(
             UNICAST,
             "::/0",
             Some("fe80::1")
         ))));
         // Two announcements in one datagram, the way the second.
-        let mut both = announced(made(LOCAL));
-        both.extend(announced(made(UNICAST)));
+        let mut both = announced(&made(LOCAL));
+        both.extend(announced(&made(UNICAST)));
         assert!(says_a_way(&both));
         // A datagram that is no netlink message may have said one.
         assert!(says_a_way(&[1, 2, 3]));
@@ -249,8 +249,8 @@ pub(super) mod tests {
         assert_eq!(came(&heard), Ok(false));
         // A local route, then a unicast one, then a route taken away: a way
         // among them, and the socket empty after.
-        send(&announcing, &announced(made(LOCAL))).expect("sent");
-        send(&announcing, &announced(made(UNICAST))).expect("sent");
+        send(&announcing, &announced(&made(LOCAL))).expect("sent");
+        send(&announcing, &announced(&made(UNICAST))).expect("sent");
         assert_eq!(came(&heard), Ok(true));
         assert_eq!(came(&heard), Ok(false));
         // A datagram longer than a page: lost, and taken as a way.
