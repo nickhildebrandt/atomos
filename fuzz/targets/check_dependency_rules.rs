@@ -6,7 +6,8 @@
 //! of the input replaces -- a manifest, a lock, the contribution guide's
 //! table, `deny.toml` or a decision record. Whoever changes the checkout
 //! writes them. Whatever they are, the rules answer with findings, each in
-//! a file of the tree or at one of the rule's places, and never stop.
+//! a file of the tree or under one of the rule's places, as `Tree::under`
+//! takes a place, and never stop.
 //!
 //! Checksums: none.
 
@@ -34,7 +35,7 @@ fn exercise(data: &[u8]) {
     for finding in check(std::slice::from_ref(rule), &tree, Scope::Whole) {
         assert!(
             case.files.iter().any(|(path, _)| *path == finding.path)
-                || rule.places.contains(&finding.path.as_str()),
+                || rule.places.iter().any(|place| finding.path.starts_with(place)),
             "{finding}"
         );
     }
