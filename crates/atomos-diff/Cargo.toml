@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output"
+description = "The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, two texts' difference in the unified format, and the first name where two ordered lists of named values part -- the one comparison of two builds' results --, with no input or output"
 
 [package.metadata.atomos]
 domain = "foundation"

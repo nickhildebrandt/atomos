@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-38 jobs, started in this order as they fit:
+39 jobs, started in this order as they fit:
    1  commit/messages           1 core, 0.50 GiB; the release tier runs it
                                 the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt            1 core, 0.50 GiB; the release tier runs it
@@ -74,9 +74,11 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 bash ci/legacy.sh bench
   36  outstanding/legacy        1 core, 0.25 GiB; the release tier runs it
                                 bash ci/legacy.sh outstanding
-  37  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  37  outstanding/repeated      64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
+                                cargo test --locked -p atomos-cli --test qemu --features qemu -- --exact --test-threads 1 reproduced::the_same_configuration_built_twice_is_the_same_image reproduced::the_desktop_built_twice_is_the_same_image, started by the driver
+  38  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
-  38  budgets/reserved          64 cores, 128 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
+  39  budgets/reserved          64 cores, 128 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask job budgets/reserved
 
 left out, not in the release tier:

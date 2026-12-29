@@ -80,6 +80,13 @@ STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect pa
 # some six minutes).
 RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds
                     warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout)
+# The images built twice and compared (D-20261225-0413-5), which the
+# release tier's outstanding stage runs by the driver's job `repeated`
+# (atomos_ci::plan's REPEATED_TESTS, which holds this line to its names):
+# never the effect stage's too in that tier, so that a release builds each
+# image twice and no more. The effect stage named in another tier runs them.
+REPEATED_TESTS=(reproduced::the_same_configuration_built_twice_is_the_same_image
+                reproduced::the_desktop_built_twice_is_the_same_image)
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
@@ -4521,7 +4528,6 @@ stage_bench() {
 # shrinks, and a skip added to it needs the owner's consent.
 stage_outstanding() {
     skip "the update from the last release, with its fallback: not built yet (M9)"
-    skip "reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)"
     skip "the TLS audit beyond the claims a serving machine answers: not built yet"
 }
 
@@ -6415,6 +6421,12 @@ acceptance_tests() {
     if [ ${#tests[@]} -eq 0 ]; then
         skip "$what: the qemu feature compiled nothing in"
         return 0
+    fi
+    # In the release tier the images built twice are the outstanding
+    # stage's (REPEATED_TESTS), in atomos-cli's program of them alone.
+    if [ "$TIER" = release ] && [ "$crate/$name" = atomos-cli/qemu ]; then
+        mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${REPEATED_TESTS[@]}") \
+            <<<"$(printf '%s\n' "${tests[@]}")" || true)
     fi
     # Named alone, the stage leaves the release tier's own tests out; the
     # release tier boots them with every other.

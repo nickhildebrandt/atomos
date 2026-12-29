@@ -261,3 +261,249 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
     }
     panic!("Debian's archive moved twice while the flagship was built again");
 }
+
+/// The files of the image a build writes, by the ending of each beside its
+/// output's name: the UKI, the system, the system's verity tree and the
+/// loader -- not its record and its bill of materials, which say when it
+/// was built and which [`what_was_built`] and [`what_was_listed`] compare
+/// field by field, nor a machine's disk the installer wrote from them.
+const OF_THE_IMAGE: [&str; 4] = ["efi", "root.raw", "root-verity.raw", "loader.efi"];
+
+/// What the builds at `first` and `second` wrote, compared file by file by
+/// the comparer `release compare` holds two releases' files to
+/// ([`atomos_diff::first_unlike`], decision 0387 as amended 2026-12-29):
+/// every file of the image ([`OF_THE_IMAGE`]), and, where the system's
+/// file differs, every file the system holds, by its listing and its
+/// bytes ([`the_file_to_name`]). A difference fails, naming the file -- and
+/// one of the system the step of the second build that wrote it last and
+/// the key its result is kept under in that build's cache
+/// ([`atomos_engine::store::Cache::touched`]), or that no step did.
+pub(crate) fn the_same_file_by_file(first: &Path, second: &Path) {
+    let (one, other) = (image_files_in(first), image_files_in(second));
+    let Some(unlike) = the_file_to_name(&one, &other) else {
+        return;
+    };
+    let name = unlike.name();
+    assert!(
+        name == SYSTEM && matches!(unlike, atomos_diff::Unlike::Differs { .. }),
+        "the two builds differ in {name}: {}",
+        as_said(&unlike, "the image's file")
+    );
+    let (one, other) = (system_of(first), system_of(second));
+    let Some(unlike) = atomos_diff::first_unlike(&one, &other) else {
+        panic!(
+            "the two builds' {SYSTEM} differ, and every file of it is alike in its listing and \
+             its bytes: they differ in what no listing shows -- an extended attribute, or the \
+             file system's own layout"
+        );
+    };
+    let path = unlike.name();
+    panic!(
+        "the two builds differ in {path} of the system: {}; {}",
+        as_said(&unlike, "the system's file"),
+        the_step_that_wrote(second, path)
+    );
+}
+
+/// The system's file of a build, among [`image_files_in`].
+const SYSTEM: &str = "image.root.raw";
+
+/// Which of two builds' image files, `one` and `other` by name and digest,
+/// a difference is named by: the system wherever it differs -- its verity
+/// tree, and the UKI that holds its root hash, differ with it, and both come
+/// before it by name (`-` before `.`, `e` before `r`), so the first that
+/// differs would never be the file a step wrote -- and otherwise the first
+/// file that differs. None where they are alike.
+fn the_file_to_name<'a>(
+    one: &'a std::collections::BTreeMap<String, String>,
+    other: &'a std::collections::BTreeMap<String, String>,
+) -> Option<atomos_diff::Unlike<'a, String, String>> {
+    match (one.get_key_value(SYSTEM), other.get_key_value(SYSTEM)) {
+        (Some((name, first)), Some((_, second))) if first != second => {
+            Some(atomos_diff::Unlike::Differs {
+                name,
+                first,
+                second,
+            })
+        }
+        _ => atomos_diff::first_unlike(one, other),
+    }
+}
+
+/// The files of the image the build at `at` wrote ([`OF_THE_IMAGE`]), each
+/// by its name and its SHA-256, read as it streams: every one of them is
+/// there.
+fn image_files_in(at: &Path) -> std::collections::BTreeMap<String, String> {
+    OF_THE_IMAGE
+        .iter()
+        .map(|ending| {
+            let file = output(at, ending);
+            let name = file
+                .file_name()
+                .expect("a file's name")
+                .to_string_lossy()
+                .into_owned();
+            (name, sha256_streamed(&file))
+        })
+        .collect()
+}
+
+/// The SHA-256 of `file`, read as it streams: a system is a file of
+/// hundreds of megabytes.
+fn sha256_streamed(file: &Path) -> String {
+    let said = |error: std::io::Error| -> String {
+        format!("{}: {}", file.display(), atomos_error::said(&error))
+    };
+    let mut read = std::fs::File::open(file).unwrap_or_else(|error| panic!("{}", said(error)));
+    atomos_engine::manifest::digest_of(&mut read).unwrap_or_else(|error| panic!("{}", said(error)))
+}
+
+/// Every file of the system the build at `at` wrote, by its path from the
+/// root: what `unsquashfs -lln` says of it -- its kind and mode, owner,
+/// size, time and a link's target -- and a file's SHA-256, read from the
+/// system unpacked beside the build.
+fn system_of(at: &Path) -> std::collections::BTreeMap<String, String> {
+    let system = output(at, "root.raw");
+    let unpacked = at.join("system-unpacked");
+    let listed = atomos_testkit::run::command("/usr/bin/unsquashfs")
+        .args(["-lln", "-d", "@root"])
+        .arg(&system)
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
+        .args(["-no-xattrs", "-quiet", "-d"])
+        .arg(&unpacked)
+        .arg(&system)
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut files = std::collections::BTreeMap::new();
+    for line in String::from_utf8_lossy(&listed.stdout).lines() {
+        let Some((said, rest)) = line.split_once(" @root") else {
+            continue;
+        };
+        let path = rest.split_once(" -> ").map_or(rest, |(path, _)| path);
+        let path = if path.is_empty() { "/" } else { path };
+        let mut value = format!("{said}{}", &rest[path.len().min(rest.len())..]);
+        if said.starts_with('-') {
+            value.push(' ');
+            value.push_str(&sha256_streamed(
+                &unpacked.join(path.trim_start_matches('/')),
+            ));
+        }
+        files.insert(path.to_owned(), value);
+    }
+    files
+}
+
+/// A difference of two builds' files as a person reads it: what each
+/// holds of a file both have, or which build alone has it.
+fn as_said(unlike: &atomos_diff::Unlike<'_, String, String>, what: &str) -> String {
+    match unlike {
+        atomos_diff::Unlike::Differs { first, second, .. } => {
+            format!("{what} is {first} in the first build and {second} in the second")
+        }
+        atomos_diff::Unlike::Alone { value, side, .. } => {
+            let side = match side {
+                atomos_diff::Side::First => "first",
+                atomos_diff::Side::Second => "second",
+            };
+            format!("only the {side} build has it, {value}")
+        }
+    }
+}
+
+/// Which step of the build at `at` wrote `path` of its system last: the
+/// last of its record's steps whose result, kept in the build's cache under
+/// the key the record names (`stored`), touched the path -- by its place,
+/// its module and summary, and that key.
+fn the_step_that_wrote(at: &Path, path: &str) -> String {
+    let record = record_of(at);
+    let steps = record["steps"].as_array().expect("a list of steps");
+    let cache = match atomos_engine::store::Cache::at(at.join("cache")) {
+        Ok(cache) => cache,
+        Err(error) => {
+            return format!(
+                "which step wrote it is not known: the second build's cache could not be \
+                 opened: {}",
+                atomos_error::said(&error)
+            );
+        }
+    };
+    let total = steps.len();
+    for (index, step) in steps.iter().enumerate().rev() {
+        let Some(stored) = step["stored"].as_str() else {
+            continue;
+        };
+        if cache
+            .touched(stored)
+            .is_some_and(|touched| touched.contains(path))
+        {
+            return format!(
+                "step {} of {total} of the second build wrote it last, {} ({}), its result \
+                 kept under the key {stored}",
+                index + 1,
+                step["summary"],
+                step["module"]
+            );
+        }
+    }
+    format!(
+        "no step of the second build's {total} kept in its cache touched it: the build \
+         laid it after its steps, or a step whose result was kept nowhere wrote it"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{SYSTEM, the_file_to_name};
+
+    /// Two builds' image files, `differing` of them with another digest in
+    /// the second.
+    fn image_files(differing: &[&str]) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+        let names = [
+            "image.efi",
+            "image.loader.efi",
+            "image.root-verity.raw",
+            SYSTEM,
+        ];
+        let one: BTreeMap<String, String> = names
+            .iter()
+            .map(|name| ((*name).to_owned(), "a".repeat(64)))
+            .collect();
+        let mut other = one.clone();
+        for name in differing {
+            other.insert((*name).to_owned(), "b".repeat(64));
+        }
+        (one, other)
+    }
+
+    /// Verifies: REQ-CI-337. Technique: equivalence partitions -- the
+    /// system differing with its verity tree and UKI, the system alike and
+    /// another file differing, nothing differing. Oracle: the comparison's
+    /// documentation: a difference of the system is the one opened, so
+    /// that the file, its step and its store key are named.
+    #[test]
+    fn a_system_that_differs_is_named_before_the_files_that_hold_its_hash() {
+        let (one, other) = image_files(&["image.efi", "image.root-verity.raw", SYSTEM]);
+        let named = the_file_to_name(&one, &other).expect("a difference");
+        assert_eq!(named.name(), SYSTEM);
+        assert!(matches!(named, atomos_diff::Unlike::Differs { .. }));
+        let (one, other) = image_files(&["image.loader.efi"]);
+        let named = the_file_to_name(&one, &other).expect("a difference");
+        assert_eq!(named.name(), "image.loader.efi");
+        let (one, other) = image_files(&[]);
+        assert!(the_file_to_name(&one, &other).is_none());
+    }
+}

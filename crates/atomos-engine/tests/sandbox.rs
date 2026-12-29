@@ -71,6 +71,10 @@ mod limits;
 /// described by the sandbox.
 #[path = "sandbox/hermetic.rs"]
 mod hermetic;
+/// A recipe's plan seeing the described machine, and built twice by the
+/// variations harness.
+#[path = "sandbox/repeated.rs"]
+mod repeated;
 
 /// A program action: confined, its limits laid, its environment fixed, a
 /// call past the sandbox answered as one the kernel lacks.
@@ -278,6 +282,18 @@ const TESTS: &[common::Named] = &[
         "a program of a recipe's build reaches nothing of what answers for its machine, which \
          still answers it",
         hermetic::a_program_attaches_to_nothing_that_answers_for_it,
+    ),
+    (
+        "a recipe's plan sees the described machine, the same whatever it is handed",
+        repeated::a_plan_sees_the_described_machine_whatever_it_is_handed,
+    ),
+    (
+        "a repeatable plan built twice by the variations harness is one build",
+        repeated::a_repeatable_plan_built_twice_is_one_build,
+    ),
+    (
+        "each variation of the harness finds its breaker, naming the file",
+        repeated::each_variation_finds_its_breaker,
     ),
     (
         "the programs' network is a loopback that is up",

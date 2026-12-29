@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_engine::carried::{Carried, Concordance, Identity, ProjectKey};
 use atomos_testkit::qemu::workspace;
 
-use crate::acceptance::building::{built, db_certificate, the_project_keys_of};
+use crate::acceptance::building::{built, db_certificate, recipes_of_its_own, the_project_keys_of};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 
 /// What the image built into `at` carries, as its record says it, signed
@@ -21,15 +21,6 @@ fn carried_by(at: &Path) -> Carried {
         .expect("the record is beside the image");
     let key = ProjectKey::of_certificate(&db_certificate(&at.join("keys")));
     Carried::read(&record, &key).unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
-}
-
-/// A store of recipe results of the build into `at`'s own, made before the
-/// build: the acceptance tests otherwise share one across a run, where the
-/// first build of a pool compiles OpenZFS for every other.
-fn recipes_of_its_own(at: &Path) -> PathBuf {
-    let recipes = at.join("cache").join(atomos_cache::places::RECIPES);
-    std::fs::create_dir_all(&recipes).expect("a store of recipe results");
-    recipes
 }
 
 /// Every file under `directory`, by its place below it.

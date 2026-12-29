@@ -97,6 +97,7 @@ mod own;
 mod probe;
 mod realise;
 mod recipe;
+mod repeated;
 pub mod room;
 mod said;
 mod security_modules;
@@ -136,8 +137,9 @@ pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
 pub use realise::{Access, Laid, Realisation, Realised, Release};
+pub use repeated::Unrepeated;
 pub use subordinate::Unready;
-pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
+pub use tree::{Belongs, Changes, Laying, Manifest, materialise, read_upper, take_ownership};
 
 /// What the two halves call the files they share.
 ///
@@ -1962,7 +1964,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let handed = decoded(commands)?;
     // A plan's sandbox is handed its order and no other is ([`decoded`]).
     if let Some(order) = &handed.order {
-        return realise::first_process(work, commands, &order.placed);
+        return realise::first_process(work, commands, order);
     }
     if handed.shape == Shape::Recipe {
         return recipe::first_process(work, commands);
@@ -2248,10 +2250,10 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     } else {
         None
     };
-    // And, for a recipe, where it describes what a build sees (roadmap
-    // M24.72).
-    let recipe = handed.shape == Shape::Recipe;
-    let description = if recipe {
+    // And, for a recipe's build -- by its commands or by its plan --, where
+    // it describes what a build sees (roadmap M24.72).
+    let hermetic_view = handed.shape.hermetic();
+    let description = if hermetic_view {
         Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).map_err(at)?)
     } else {
         None
@@ -2285,11 +2287,11 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     .in_step(Step::Proc, "/proc could not be mounted in the tree")?;
     // A recipe's build sees the machine of the sandbox's own, never the
     // build machine (roadmap M24.72).
-    if recipe {
-        hermetic::the_machine_laid(work, &merged)?;
+    if hermetic_view {
+        hermetic::the_machine_laid(&handed.shape.place(work), &merged)?;
     }
     become_the_root(&merged)?;
-    if recipe {
+    if hermetic_view {
         hermetic::name_the_machine()?;
     } else {
         name_the_machine()?;
@@ -2315,16 +2317,21 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     )?;
     // Last, the confinement of a program action, which every program
     // this process starts inherits.
-    let (answered, answering) = hermetic::confine_answering(recipe)?;
+    let (answered, answering) = hermetic::confine_answering(hermetic_view)?;
     // The environment every program is given over what the build gives it
-    // (roadmap M15.93, the study's D-22; for a recipe, M24.72).
-    let fixed = if recipe {
+    // (roadmap M15.93, the study's D-22; for a recipe, M24.72): a plan's
+    // own over its programs' each ([`realise::carried_out`]).
+    let fixed = if hermetic_view {
         hermetic::environment(|name| std::env::var_os(name).is_some())
     } else {
         action::fixed()
     };
     if let Some(file) = description {
-        hermetic::described(file, &answered)?;
+        let apart = handed
+            .order
+            .as_ref()
+            .map_or_else(Vec::new, realise::Ordered::handed);
+        hermetic::described(file, &answered, &apart)?;
     }
     let ran = match &handed.order {
         Some(order) => realise::carried_out(order, &mut status_file),

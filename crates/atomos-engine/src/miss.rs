@@ -159,6 +159,7 @@ mod tests {
             module: "files",
             summary: summary.to_owned(),
             key: key.to_owned(),
+            stored: None,
             cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
             outcome,
         }

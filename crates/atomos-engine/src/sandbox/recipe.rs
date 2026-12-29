@@ -66,29 +66,19 @@ const ROOT: &str = "root";
 /// directory, a file system in memory, once it is mounted.
 const SOURCES: &str = "sources";
 
-/// Where the files of the machine a build sees are laid, in [`PLACE`]: a
-/// file system in memory of the programs' process's own, bound from
-/// ([`super::hermetic::lay_files`]).
-pub(super) const MACHINE: &str = "machine";
-
 /// Where the one file system in memory a recipe's places share is mounted,
 /// in [`PLACE`], each place a directory of it bound into the root.
-const WRITTEN: &str = "written";
+pub(super) const WRITTEN: &str = "written";
 
 /// The room of the step the recipe is built for, as the build wrote it
 /// ([`super::room::written`]), in [`PLACE`]: what the first process bounds
 /// that file system by.
-const ROOM: &str = "room";
+pub(super) const ROOM: &str = "room";
 
 /// What the sandbox mounts in a recipe's root besides the places a build
 /// writes ([`super::hermetic::PLACES`]): made in it, where missing, before
 /// it becomes read-only.
 pub(super) const MOUNTED: [&str; 3] = ["proc", "sys", "dev"];
-
-/// The files the sandbox binds over the recipe's root's own: the one
-/// account's databases ([`super::hermetic::files`]), made in it, where
-/// missing, before it becomes read-only.
-const BOUND_OVER: [&str; 2] = ["etc/passwd", "etc/group"];
 
 /// Lay `recipe` down in `place`, as the builder: its root, every mode as it
 /// says and every path the builder's own, with the places the sandbox mounts
@@ -118,10 +108,10 @@ pub(super) fn laid(
     for inside in MOUNTED {
         mount_point(&root, inside)?;
     }
-    for inside in BOUND_OVER {
+    for inside in super::hermetic::BOUND_OVER {
         file_to_mount_on(&root, inside)?;
     }
-    std::fs::create_dir(place.join(MACHINE))?;
+    std::fs::create_dir(place.join(super::hermetic::MACHINE))?;
     std::fs::create_dir(place.join(WRITTEN))?;
     // The programs' room besides what the sources take of the places.
     let sized = recipe
@@ -172,7 +162,7 @@ pub(super) fn one_name(name: &str) -> Result<&str, std::io::Error> {
 /// A file to bind over at `relative` in `root`, made empty where missing,
 /// in a directory [`mount_point`] makes: refused where it is anything but
 /// a file -- a link above all, which would put the bind wherever it led.
-fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
+pub(super) fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
     let (directory, name) = relative.rsplit_once('/').unwrap_or(("", relative));
     let parent = if directory.is_empty() {
         root.to_path_buf()
@@ -309,7 +299,7 @@ fn mount(place: &Path) -> Result<(PathBuf, super::room::Own), Error> {
 /// The room the build wrote in `place` ([`laid`]): what the inside bounds
 /// the places' file system by. Text that is no room mounts nothing -- a
 /// tmpfs without its bound is half the machine's memory.
-fn room(place: &Path) -> Result<super::room::Given, Error> {
+pub(super) fn room(place: &Path) -> Result<super::room::Given, Error> {
     let path = place.join(ROOM);
     let written = std::fs::read_to_string(&path).map_err(super::realise::io_at(&path))?;
     super::room::Given::read(&written).map_err(|unhanded| Error::Unavailable {
@@ -321,7 +311,7 @@ fn room(place: &Path) -> Result<super::room::Given, Error> {
 /// sandbox's alone: the same `statfs(2)`, the same order of a directory's
 /// entries and the same kinds of entry on every build machine, whatever
 /// its disk (roadmap M24.72).
-fn in_memory(target: &Path, given: super::room::Given) -> Result<(), Error> {
+pub(super) fn in_memory(target: &Path, given: super::room::Given) -> Result<(), Error> {
     use atomos_syscall::mount::MountFlags;
     atomos_syscall::mount::mount(
         "tmpfs",

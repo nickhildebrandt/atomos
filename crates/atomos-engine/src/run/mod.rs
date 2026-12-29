@@ -224,6 +224,14 @@ pub struct Report {
     /// (§11c), and what its golden files hold (Q-230).
     pub wrote: Vec<std::collections::BTreeSet<String>>,
 
+    /// For every step of the plan, in its order: the key the build's cache
+    /// keeps its result under -- past the packages beyond the archive's
+    /// state, for a step that signs beyond its signer too -- or none where
+    /// it may not be kept or could not be. What names, of two builds of one
+    /// image that differ in a file, the store key behind the step that
+    /// wrote it ([`crate::store::Cache::touched`]).
+    pub stored: Vec<Option<crate::keys::Key>>,
+
     /// The steps whose result could not be kept, and why.
     ///
     /// Not a failure: a build that produced an image and could not write it
@@ -252,6 +260,21 @@ pub struct Report {
 }
 
 impl Report {
+    /// Where the result of the step of `summary` that ran is kept, or why it
+    /// is not.
+    fn kept(&mut self, summary: &str, kept: Result<crate::keys::Key, crate::store::Error>) {
+        match kept {
+            Ok(stored) => self.stored.push(Some(stored)),
+            Err(error) => {
+                self.stored.push(None);
+                self.unstored.push(Unstored {
+                    summary: summary.to_owned(),
+                    why: error.to_string(),
+                });
+            }
+        }
+    }
+
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
     fn noted(&mut self, image: &mut Rootfs) {
@@ -1316,6 +1339,7 @@ pub fn watched(
             tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
             report.outcomes.push(Outcome::FromTheCache);
+            report.stored.push(stored);
             // Its time is the one its line says, by its key (REQ-BUILD-17):
             // a step from the cache runs no program, and costs nothing else.
             report.costs.push(None);
@@ -1350,7 +1374,9 @@ pub fn watched(
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
-            cache.keep(&stored, image, (&changed, &by_module), &references)
+            cache
+                .keep(&stored, image, (&changed, &by_module), &references)
+                .map(|()| stored)
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
@@ -1364,12 +1390,7 @@ pub fn watched(
         tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
-        if let Err(error) = kept {
-            report.unstored.push(Unstored {
-                summary: step.summary.clone(),
-                why: error.to_string(),
-            });
-        }
+        report.kept(&step.summary, kept);
         report.ran.push(step.summary.clone());
         report.outcomes.push(Outcome::Ran(miss));
         report.costs.push(Some(cost));

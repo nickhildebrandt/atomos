@@ -468,10 +468,7 @@ impl Cache {
     /// which lays the root from nothing, so that nothing else stands under a
     /// step (Q-375; until then, a base image's digest did, Q-078).
     fn address(key: &Key) -> String {
-        named(
-            "atomos step from nothing",
-            &[&crate::epoch::STEPS, key.bytes()],
-        )
+        address_of(key.bytes())
     }
 
     /// Put a step's stored result into the image, if there is one.
@@ -535,6 +532,32 @@ impl Cache {
             return false;
         };
         store.holds(&Self::address(key))
+    }
+
+    /// The paths the step whose result is kept under `stored` touched --
+    /// those it took away and those it left, each from the root as the
+    /// image names it (`/etc/hostname`) -- as a build's record names
+    /// the key (`steps[].stored`, [`crate::manifest::Step::stored`]): read
+    /// from its kept layer, without putting it anywhere. What names, of two
+    /// builds of one image that differ in a file, the step that wrote it:
+    /// the last of the record's steps whose result touched the file. None
+    /// where `stored` names no key or nothing usable is kept under it,
+    /// whether or not this cache serves.
+    #[must_use]
+    pub fn touched(&self, stored: &str) -> Option<BTreeSet<String>> {
+        let store = self.steps.as_ref()?;
+        let key: [u8; 32] = ::hex::decode(stored).ok()?.try_into().ok()?;
+        let address = address_of(&key);
+        let bytes = store.get(&address).ok()??;
+        let layer = opened(&address, &bytes)?;
+        let length = u64::try_from(layer.len()).ok()?;
+        let (gone, kept) = layer::read_from(layer, length).ok()?;
+        Some(
+            gone.into_iter()
+                .chain(kept.into_iter().map(|(path, _)| path))
+                .map(|path| format!("/{}", path.trim_start_matches('/')))
+                .collect(),
+        )
     }
 
     /// Keep what a step did, so the next build does not have to do it.
@@ -1133,6 +1156,12 @@ fn token_source_under(registry: &str, repository: &str) -> String {
         "atomos registry tokens from",
         &[registry.as_bytes(), repository.as_bytes()],
     )
+}
+
+/// Where the result of the step under the key of `bytes` is kept
+/// ([`Cache::address`]).
+fn address_of(bytes: &[u8; 32]) -> String {
+    named("atomos step from nothing", &[&crate::epoch::STEPS, bytes])
 }
 
 /// A name in the store: the [`framed`] digest of what kind of name it is

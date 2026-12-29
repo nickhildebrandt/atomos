@@ -816,6 +816,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
+ "atomos-diff",
  "atomos-dns",
  "atomos-ecosystem",
  "atomos-elf",
