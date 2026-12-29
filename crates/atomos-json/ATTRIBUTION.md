@@ -141,8 +141,7 @@ with the atomos test that ports it or why it does not apply. Every ported
 test is named for what it holds (§5d rule 21). Tests that needed a crate the
 workspace does not hold (`serde_bytes`, `indoc`, `automod`) are rewritten
 without it. Tests of removed features (`arbitrary_precision`, `raw_value`,
-`preserve_order`, `unbounded_depth`, `no_std`) and of removed items
-(`StreamDeserializer`) are declined.
+`preserve_order`, `unbounded_depth`, `no_std`) are declined.
 
 Where upstream's assertion is kept, the port asserts the same thing. Where
 upstream only ran code, the port asserts the result (`num.rs`, the
@@ -309,17 +308,25 @@ Upstream's `regression.rs` gathers the directory with `automod`. In atomos,
 
 ### `tests/stream.rs` (11 tests)
 
-Declined: `StreamDeserializer` and `Deserializer::into_iter` are not kept,
-and nothing in the workspace reads a stream of several values. The
-declined tests are `test_json_stream_newlines`,
-`test_json_stream_trailing_whitespaces`, `test_json_stream_truncated`,
-`test_json_stream_truncated_decimal`, `test_json_stream_truncated_negative`,
-`test_json_stream_truncated_exponent`, `test_json_stream_empty`,
-`test_json_stream_primitive`, `test_json_stream_invalid_literal`,
-`test_json_stream_invalid_number` and `test_error`. A single value read
-through a reader that stays open is held by
-`read.rs::a_value_is_read_from_a_stream_that_stays_open`, and a second
-value read after the first by `common::reads_as`.
+`StreamDeserializer` is kept, made by `Deserializer::into_stream` (serde_json's
+`into_iter`, renamed as Clippy asks), since jq reads
+its input as a stream of texts (roadmap M24.46); its byte offset is not
+taken, nothing asking for it. Ported to `stream.rs`, each over a slice and a
+reader, the offsets' assertions dropped:
+
+| Upstream test | atomos test |
+| --- | --- |
+| `test_json_stream_newlines` | `texts_follow_one_another_with_white_space_between_them_or_none` |
+| `test_json_stream_trailing_whitespaces` | `white_space_after_the_last_text_ends_the_stream` |
+| `test_json_stream_truncated` | `a_text_cut_short_is_an_error_at_the_end_of_the_input` |
+| `test_json_stream_truncated_decimal` | `a_text_cut_short_is_an_error_at_the_end_of_the_input` |
+| `test_json_stream_truncated_negative` | `a_text_cut_short_is_an_error_at_the_end_of_the_input` |
+| `test_json_stream_truncated_exponent` | `a_text_cut_short_is_an_error_at_the_end_of_the_input` |
+| `test_json_stream_empty` | `an_empty_stream_has_no_text` |
+| `test_json_stream_primitive` | `texts_of_every_kind_end_where_a_delimiter_begins` |
+| `test_json_stream_invalid_literal` | `a_literal_or_a_number_run_into_another_is_refused_where_it_runs_on` |
+| `test_json_stream_invalid_number` | `a_literal_or_a_number_run_into_another_is_refused_where_it_runs_on` |
+| `test_error` | `nothing_follows_the_first_error` |
 
 ### `tests/compiletest.rs` and `tests/ui/*` (10 cases)
 
@@ -416,7 +423,7 @@ own unit tests.
 
 ## Files
 
-- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer; `StreamDeserializer`, `from_str`'s and `new`'s public paths and the raw-value and arbitrary-precision paths left out
+- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer; `StreamDeserializer` without its byte offset, taken in for jq's stream of texts (roadmap M24.46); `from_str`'s and `new`'s public paths and the raw-value and arbitrary-precision paths left out
 - `serde_json:src/error.rs` -> `src/error.rs` -- the error and its category; the predicates no member asks left out
 - `serde_json:src/iter.rs` -> `src/iter.rs` -- the line and column counter of a stream read
 - `serde_json:src/lexical/algorithm.rs` -> `src/lexical/algorithm/mod.rs`
@@ -455,3 +462,4 @@ own unit tests.
 - `serde_json:src/value/partial_eq.rs` -> `src/value/partial_eq.rs`
 - `serde_json:src/value/ser.rs` -> `src/value/ser.rs`
 - own -> `src/canonical.rs` -- RFC 8785's canonical form, atomos's own: its writer and its reader on the crate's own reader
+- own -> `src/styled.rs` -- JSON written for a person to read, atomos's own (roadmap M24.46, jq's output): indented by a text of the caller's choice, every character beyond ASCII escaped where asked, each kind of value coloured on a terminal, on the crate's one serializer

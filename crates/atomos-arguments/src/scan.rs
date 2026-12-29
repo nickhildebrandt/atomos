@@ -289,6 +289,22 @@ impl<'t, 'w, K: Copy + PartialEq> Scanner<'t, 'w, K> {
         self.operands_only
     }
 
+    /// The next word, taken whole as one more argument of the option just
+    /// read: what a caller of `getopt_long` reads as `argv[optind++]` after
+    /// an option whose argument is two words. jq's `--arg NAME VALUE` and
+    /// its kin are the one grammar of the kind, named as a departure from
+    /// GNU's for jq alone (roadmap M24.46); no other program asks for it.
+    /// `None` at the end of the words, inside a cluster of letters, and
+    /// after a refusal.
+    pub fn take_word(&mut self) -> Option<&'w OsString> {
+        if self.done || self.cluster.is_some() {
+            return None;
+        }
+        let word = self.words.get(self.next)?;
+        self.next += 1;
+        Some(word)
+    }
+
     /// Reads up to the first operand and stops before it, leaving it and
     /// every word after it in [`Scanner::rest`]: the scan of a command with
     /// commands beneath it, whose first operand names one. A `--` is read
@@ -811,5 +827,37 @@ mod tests {
         let mut scanner = Scanner::new(TABLE, &nothing, Order::RequireOrder);
         assert_eq!(scanner.options_before_operand(), Ok(Vec::new()));
         assert_eq!(scanner.rest(), &nothing[..]);
+    }
+
+    /// Verifies: jq's two-word options (roadmap M24.46). Technique:
+    /// partition (after a long option, inside a cluster, at the end, after
+    /// a refusal). Oracle: specification (`getopt_long(3)`: a caller reads
+    /// `argv[optind]` and advances `optind` past it).
+    #[test]
+    fn a_word_taken_after_an_option_is_the_next_whole_word_and_the_scan_goes_on_after_it() {
+        let given = words(&["--take", "name", "value", "-a", "rest"]);
+        let mut scanner = Scanner::new(TABLE, &given, Order::Permute);
+        assert_eq!(
+            scanner.next(),
+            Some(Ok(option('t', Some("name"), Named::Whole("take"))))
+        );
+        assert_eq!(scanner.take_word(), Some(&OsString::from("value")));
+        assert_eq!(
+            scanner.next(),
+            Some(Ok(option('a', None, Named::Short(b'a'))))
+        );
+        assert_eq!(scanner.take_word(), Some(&OsString::from("rest")));
+        assert_eq!(scanner.take_word(), None, "the end of the words");
+        let cluster = words(&["-ab", "x"]);
+        let mut scanner = Scanner::new(TABLE, &cluster, Order::Permute);
+        assert_eq!(
+            scanner.next(),
+            Some(Ok(option('a', None, Named::Short(b'a'))))
+        );
+        assert_eq!(scanner.take_word(), None, "inside a cluster");
+        let refused = words(&["-x", "y"]);
+        let mut scanner = Scanner::new(TABLE, &refused, Order::Permute);
+        assert_eq!(scanner.next(), Some(Err(Refused::InvalidShort(b'x'))));
+        assert_eq!(scanner.take_word(), None, "after a refusal");
     }
 }

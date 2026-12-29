@@ -2436,6 +2436,7 @@ entered by the block that adds it.
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
+| M24.46 | amended 2026-12-29 | in force | REQ-JQ-1, REQ-JQ-2, REQ-JQ-3, REQ-JQ-4, REQ-JQ-5, REQ-JQ-6, REQ-JQ-7, REQ-JQ-8, REQ-JQ-9 |
 
 ## Paragraphs of CONTRIBUTING
 
