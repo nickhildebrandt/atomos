@@ -3801,3 +3801,11 @@ path = "targets/read_selinux_policy.rs"
 [[bin]]
 name = "decode_hexadecimal"
 path = "targets/decode_hexadecimal.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
