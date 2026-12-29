@@ -317,6 +317,7 @@ mod sent_packets {
         EcnCounts, EcnInconsistent, Instant, PacketSpace, SentPacket, StreamMetaVec,
         ThinRetransmits,
     };
+    use crate::congestion::delivery;
 
     /// A sent packet outside congestion control, ack-eliciting or not.
     fn packet(now: Instant, ack_eliciting: bool) -> SentPacket {
@@ -324,6 +325,7 @@ mod sent_packets {
             path_generation: 0,
             time_sent: now,
             size: 0,
+            delivery: None,
             ack_eliciting,
             largest_acked: None,
             retransmits: ThinRetransmits::default(),
@@ -336,11 +338,17 @@ mod sent_packets {
         EcnCounts { ect0, ect1, ce }
     }
 
-    /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-QUIC-6, REQ-QUIC-17. Technique: boundary. Oracle: specification.
+    ///
+    /// A sent packet's record is kept small, as one is held for every packet
+    /// in flight: upstream's 128 bytes, and the 48 of the delivery
+    /// estimator's mark, which BBR's model of the path needs.
     #[test]
-    fn the_sent_packet_record_stays_within_128_bytes() {
-        // A sent packet's record is kept minimal, and must not grow.
-        assert!(size_of::<SentPacket>() <= 128);
+    fn the_sent_packet_record_stays_within_176_bytes() {
+        let size = size_of::<SentPacket>();
+        assert!(size <= 176, "a sent packet's record of {size} bytes");
+        let mark = size_of::<Option<delivery::Mark>>();
+        assert!(mark <= 48, "a delivery mark of {mark} bytes");
     }
 
     /// Verifies: REQ-QUIC-6, REQ-QUIC-1. Technique: decision-table. Oracle: specification.
