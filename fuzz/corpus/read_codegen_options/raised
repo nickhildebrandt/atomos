@@ -1,0 +1,4 @@
+rustc 1.110.0-beta.2 (0 2027-08-01)
+    -C             cf-protection=val -- instrument
+    -C           stack-protector=val -- canaries
+    -C  embed-bitcode -- emit bitcode
