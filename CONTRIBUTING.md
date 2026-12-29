@@ -14016,7 +14016,11 @@ Whoever touches a file atomos writes — changes it, writes over it, takes it aw
 That is the default, and there is no switch for it on the command line. The one
 way past it is written in the configuration, where the file is named, so that
 it is visible to everybody who reads the file: `replaces_atomos: true` on a copy
-(Q-099). It is for one named file atomos writes of its own accord; a file
+(Q-099). It is atomos's module standing down for the person's file, a
+displacement the build holds as `conflict-displacement` until the machine's
+file acknowledges it with why, bound to the digest of what was displaced by
+whom (decision 0276, CD-F1 (a)); over a file of the locked core it is refused.
+It is for one named file atomos writes of its own accord; a file
 another block of the configuration describes is that block's to say, and the
 places the hardening lives have no exception at all — a copy there is refused
 outright, naming the field that says what is wanted instead.

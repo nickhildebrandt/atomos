@@ -284,24 +284,35 @@ finds, each said once whatever meets whatever.
 A copy onto any other file a module writes is stopped by the build: one file has
 one writer (§11c), and the build names both. **Unless the copy says so**, where
 it names the file: `replaces_atomos: true` lets one copy replace one file atomos
-writes of its own accord — `/etc/apt/sources.list`, say, or `/etc/motd`, the
-greeting of an SSH login the [identity](identity.md) module writes — and the
-build prints it with its decisions, every time. It is the configuration's to
-say and never a command line's; it is refused for a file another block of the
-configuration describes (two answers in one file), for a tree, where the
-hardening lives, and where atomos writes nothing (a field claiming what is not
-so). The project's own tests are no such block: a test under `tests:` that
-reads the replaced file checks the project's copy and writes nothing, so it is
-no second answer in the file, and the copy stands beside it -- the reference
-project's `motd-greets` reads its own greeting so (the coordinator's ruling
-of 2026-12-28 on Q-099).
+writes of its own accord — `/etc/motd`, say, the greeting of an SSH login the
+[identity](identity.md) module writes — and the build prints it with its
+decisions, every time. It is atomos's component standing down for the
+person's file, a displacement: the build holds it as
+[`conflict-displacement`](../warnings/conflict-displacement.md), about the file
+(`path:/etc/motd`), until the machine's file acknowledges it with why, bound
+to the digest of what was displaced by whom ([decision
+0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md),
+CD-F1 (a)); over a file of the locked core it is refused. It is the
+configuration's to say and never a command line's; it is refused for a file
+another block of the configuration describes (two answers in one file), for a
+tree, where the hardening lives, and where atomos writes nothing (a field
+claiming what is not so). The project's own tests are no such block: a test
+under `tests:` that reads the replaced file checks the project's copy and
+writes nothing, so it is no second answer in the file, and the copy stands
+beside it -- the reference project's `motd-greets` reads its own greeting so
+(the coordinator's ruling of 2026-12-28 on Q-099).
 
 ```yaml
 # gw01.atomos.yaml
 files:
-  - from: ./sources.list
-    to: /etc/apt/sources.list
+  - from: ./motd
+    to: /etc/motd
     replaces_atomos: true
+acknowledge:
+  - warning: conflict-displacement
+    subject: path:/etc/motd
+    digest: 9f8d5b4746e6e11e22f916f6283f994fadc0cc55991391ed8e279728477f2603
+    because: the greeting is the organisation's own, with its notice of use
 ```
 
 **An owner is an account the image will have.** One the configuration declares

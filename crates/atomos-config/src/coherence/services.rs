@@ -199,7 +199,8 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
 /// programs do. A query over the judgement ([`super::claims`]): the
 /// service's claim on the port contradicts an earlier service's, an
 /// access's or one of atomos's programs' behind their openings, in the
-/// openings' order.
+/// openings' order, said by its [`crate::conflicts::Conflict`] as every
+/// command says it.
 fn a_port_is_one_thing_s(
     path: &str,
     config: &Config,
@@ -214,7 +215,7 @@ fn a_port_is_one_thing_s(
     let ours = port.socket().map(atomos_objects::Object::Listen);
     // What contradicts the service on this port: the pairs of a finding are
     // its subject's object, then its other's.
-    let met: Vec<&Holder<'_>> = judged
+    let met: Vec<(&Holder<'_>, _)> = judged
         .contradicting(&this)
         .filter(|(_, finding)| {
             finding.objects.iter().any(|(subject, other)| {
@@ -226,15 +227,14 @@ fn a_port_is_one_thing_s(
                 ours.as_ref() == Some(held)
             })
         })
-        .map(|(other, _)| other)
         .collect();
-    let earlier = met.iter().find_map(|other| match other {
-        Holder::Service(at, earlier) if *at < index => Some(*earlier),
+    let earlier = met.iter().find_map(|(other, finding)| match other {
+        Holder::Service(at, earlier) if *at < index => Some((*earlier, *finding)),
         _ => None,
     });
-    let (taken_by, related) = if let Some(other) = earlier {
+    let (finding, related) = if let Some((other, finding)) = earlier {
         (
-            format!("the service {}", other.name.value),
+            finding,
             other
                 .ports()
                 .find(|(theirs, _)| theirs.overlaps(port))
@@ -245,40 +245,42 @@ fn a_port_is_one_thing_s(
                     note: format!("{} answers on {} in it", other.name.value, port.written()),
                 }),
         )
-    } else if let Some(opening) = judged.openings.iter().find(|opening| {
-        met.iter().any(|holder| match (holder, opening.of()) {
-            (Holder::Access(_, access), Of::WireGuard(network)) => access.network.value == *network,
-            (Holder::Opening(program), of) => *program == super::claims::program(of),
-            _ => false,
-        }) && Port {
-            protocol: opening.protocol(),
-            number: opening.port(),
-        }
-        .overlaps(port)
+    } else if let Some((opening, finding)) = judged.openings.iter().find_map(|opening| {
+        met.iter()
+            .find(|(holder, _)| match (holder, opening.of()) {
+                (Holder::Access(_, access), Of::WireGuard(network)) => {
+                    access.network.value == *network
+                }
+                (Holder::Opening(program), of) => *program == super::claims::program(of),
+                _ => false,
+            })
+            .filter(|_| {
+                Port {
+                    protocol: opening.protocol(),
+                    number: opening.port(),
+                }
+                .overlaps(port)
+            })
+            .map(|(_, finding)| (opening, *finding))
     }) {
-        (opening.because().to_owned(), whose(config, opening))
+        (finding, whose(config, opening))
     } else {
         return Ok(());
     };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "the service {name} answers on {}, which {taken_by} answers on already",
-            port.written()
-        ),
-        primary: Anchor {
+    Err(super::claims::refused(
+        path,
+        &judged.conflict(config, finding),
+        Anchor {
             file: None,
             location: location(written),
             field: "services.speaks".to_owned(),
             note: format!("{name} answers on {} in it", port.written()),
         },
-        related: related.into_iter().collect(),
-        remedy: "give the service a port of its own, written after its protocol: one program \
-                 binds a port on every address the machine has, whichever network it is opened \
-                 on, and the second would not start"
-            .to_owned(),
-    }
-    .at())
+        related.into_iter().collect(),
+        "give the service a port of its own, written after its protocol: one program binds a \
+         port on every address the machine has, whichever network it is opened on, and the \
+         second would not start",
+    ))
 }
 
 /// Where the configuration asks for what an opening of atomos's own is for,

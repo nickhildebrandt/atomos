@@ -656,5 +656,11 @@ acknowledge:
     subject: intranet
     digest: 3b8f54341b35091ebbcc03f4986e635c9a05b572f0a9da7da741b37b6a2e0a44
     because: the exporter answers a token alone, of an account that reads its status page
+  # The copy that replaces atomos's compressed swap (`files`, above): the
+  # memory module stands down for it, which the build holds until this.
+  - warning: conflict-displacement
+    subject: path:/etc/systemd/zram-generator.conf
+    digest: ac382391e83d65c27ae4abd5fa14df2cd36ec58d8d4500d3d6394a73306c868e
+    because: a quarter of the memory as swap leaves the rest to the services this machine runs
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
