@@ -12,7 +12,9 @@ and what bound holds the count once each configuration is asked once
 steps as its project assembles it and as bound differ?
 **Answer:** **1,961,000,000 instructions, `<= 1961000000`** (the row
 `validate-instructions-reference` of `ci/budgets.tsv`, lowered from
-2,721,000,000). Asking every module once for each configuration of a
+2,721,000,000; on stack 2b's top, 2026-12-29, the row moved to
+`<= 1971000000` over its 1,960.8 M, and the second part below lowers it
+to `<= 1644000000`). Asking every module once for each configuration of a
 machine takes 749.6 M instructions off the reference, 2,699.3 M to
 1,949.7 M (-27.8 %), and 1,731 M off the reference with 71 machines,
 7,735.2 M to 6,004.4 M (-22.4 %); what `validate` says is the same. The
@@ -144,3 +146,56 @@ brief needsonce's (the coordinator's ruling of 2026-12-29). No module declares a
 need in its project today (`Module::in_project`), so the judgement is met
 whatever the modules; its asking is what finds a machine whose modules
 refuse it, for every command.
+
+## Lowered again: every atom of a dimension filled by words (2026-12-29, landed 2026-12-30)
+
+**Question:** What bound holds `validate`'s count over the reference once
+a set of all of a dimension's atoms (`Atoms::all`, `atomos-ruleset`) is
+filled a word at a time instead of an atom at a time -- every class a proof
+of the firewall begins from is made of such sets?
+
+**Answer:** **`<= 1644000000`**, 0.5 % above the higher of two hosts'
+counts of the tree that lands, rounded up to a million -- the row's
+method (measurement 0492). The bound was first set at `<= 1649000000`
+over the atom sets' commit alone (the table below); it landed on the
+line on 2026-12-30 as the last commit of train F3's first landing, and
+is set over what that landing counts.
+
+**Input:** `a75bfb80b52` ("perf(ruleset): fill an atom set by words") and
+its base `7017fa84d1e` (stepsonce, `b290a9c7fc5`, with the grants Q-716 and
+Q-726, documents alone), each a worktree of its own on an Azure build VM of
+the same kind as above, each built by `cargo xtask release programs` and
+counted by `cargo xtask bench --count-validate <tree> --into <dir>`.
+
+| Host | Tree | Instructions |
+| --- | --- | --- |
+| build12 | `7017fa84d1e` | 1,962,405,959 |
+| build12 | `a75bfb80b52` | 1,640,018,265 |
+| build17 | `a75bfb80b52` | 1,639,543,400 |
+
+**Reading:** -322.4 M (-16.4 %) on one host; the second host counts the
+same tree 0.47 M lower, within the noise above. What `validate` says over
+the reference is the same byte for byte (its first form, `a15e504e953` on
+`246ed522347`, counted with symbols under callgrind against its base: the
+two outputs equal; libjemalloc -151.1 M -- an empty set's `calloc`, then
+every atom inserted by itself, where one allocation and a word fill now
+do -- libc -0.4 M, atomos's own code -332.5 M). Each set filled atom by atom
+again goes past the bound: +19.7 % over the tree that lowers it.
+
+**The landing's own counts (2026-12-30):** the landing's last tree and the
+line's tip beneath it (`4038788a4cf`), each built and counted as above,
+paired on one host; the second host counted the landing's code alone (the
+same release code, its tests and words aside).
+
+| Host | Tree | Instructions |
+| --- | --- | --- |
+| build12 | line tip `4038788a4cf` | 1,640,551,261 |
+| build12 | the landing | 1,635,211,131 |
+| build16 | the landing's code | 1,634,921,187 |
+
+**Reading:** -5.3 M (-0.33 %) beneath the tip on one host. The landing's
+two checks of an atom set were paired against none on one host: an atom
+outside its dimension refused at its insertion in every build costs
+3.95 M (0.24 %); two sets of different dimensions refused at every
+combination cost 10.6 M more (0.65 %), and is asked in debug builds alone,
+the combinations' algebra proven by a property test instead.
