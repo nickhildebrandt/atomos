@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One of the alarm sounds as the chooser shows it (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/sound.vala`; ported to Rust, a sound named by its word rather
+//! than a file's URI.
+//!
+//! One of the alarm sounds as the chooser shows it (GNOME Clocks'
 //! `Sound`, `src/sound.vala`): its name, and whether it is chosen and
 //! plays.
 

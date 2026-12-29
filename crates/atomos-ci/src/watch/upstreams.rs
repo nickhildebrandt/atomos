@@ -8,7 +8,9 @@
 //! atomos's own tar reader within its bounds and never unpacked
 //! ([`super::archive`]); every file's SHA-256 atomos's one, taken in the
 //! driver ([`crate::digest`]) of the bytes the archive held, in the form
-//! `ci/adopted/` keeps them in, nothing of an archive written to disk.
+//! `ci/adopted/` keeps them in, nothing of an archive written to disk; and
+//! the requests that brought a commit asked of its forge's REST interface,
+//! GitLab's or GitHub's, by the repository's host ([`FORGES`]).
 //! The driver starts each program through its one module that starts
 //! programs ([`crate::process`]) and links no network client of its own
 //! (decision 0200): until a fetch of the product's own reaches the driver
@@ -20,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::archive::{self, Contents, Packing};
-use super::feeds::{self, Commit, Entry, Tag};
+use super::feeds::{self, Change, Commit, Entry, Request, Tag};
 use crate::process::Program;
 
 /// The client name the watch asks with: nothing of the person running it
@@ -32,6 +34,80 @@ pub const CRATES_INDEX: &str = "https://index.crates.io";
 
 /// Where crates.io serves a release's `.crate`.
 pub const CRATES_DOWNLOADS: &str = "https://static.crates.io/crates";
+
+/// The kinds of forge whose REST interface the watch asks which requests
+/// brought a commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forge {
+    /// GitLab's interface, version 4:
+    /// `<api>/projects/<path>/repository/commits/<commit>/merge_requests`.
+    GitLab,
+    /// GitHub's: `<api>/repos/<owner>/<repository>/commits/<commit>/pulls`.
+    GitHub,
+}
+
+/// A forge by the host its repositories are served from: its kind and
+/// where its interface answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Host {
+    /// The host, as a repository's address names it.
+    pub host: String,
+    /// The forge's kind.
+    pub forge: Forge,
+    /// Where its REST interface answers, with no `/` at its end.
+    pub api: String,
+}
+
+/// The forges the upstreams the manifests declare are served from: every
+/// host a ported crate's repository is on, and the GitHub of the adopted
+/// and studied ones. A repository on a host not here is said unread, so
+/// that a port moved to a new forge is told, never read without its
+/// labels.
+pub const FORGES: &[(&str, Forge, &str)] = &[
+    (
+        "gitlab.gnome.org",
+        Forge::GitLab,
+        "https://gitlab.gnome.org/api/v4",
+    ),
+    (
+        "gitlab.freedesktop.org",
+        Forge::GitLab,
+        "https://gitlab.freedesktop.org/api/v4",
+    ),
+    (
+        "invent.kde.org",
+        Forge::GitLab,
+        "https://invent.kde.org/api/v4",
+    ),
+    ("github.com", Forge::GitHub, "https://api.github.com"),
+];
+
+/// The host of the repository address `url` and the repository's path on
+/// it, with no `.git` and no `/` at its end: `https://gitlab.gnome.org/
+/// GNOME/gnome-shell` is `gitlab.gnome.org` and `GNOME/gnome-shell`.
+#[must_use]
+pub fn host_and_path(url: &str) -> Option<(&str, &str)> {
+    let (_, rest) = url.split_once("://")?;
+    let (host, path) = rest.split_once('/')?;
+    let path = path.trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    (!host.is_empty() && !path.is_empty()).then_some((host, path))
+}
+
+/// The address the forge `host` answers at for the requests that brought
+/// `commit` of the repository at `path` on it.
+#[must_use]
+pub fn requests_address(host: &Host, path: &str, commit: &str) -> String {
+    match host.forge {
+        // GitLab names a project by its path, each `/` escaped.
+        Forge::GitLab => format!(
+            "{}/projects/{}/repository/commits/{commit}/merge_requests",
+            host.api,
+            path.replace('/', "%2F")
+        ),
+        Forge::GitHub => format!("{}/repos/{path}/commits/{commit}/pulls", host.api),
+    }
+}
 
 /// How long one fetch of a page or a file may take.
 const FETCH: Duration = Duration::from_mins(3);
@@ -122,6 +198,28 @@ pub trait Upstreams {
     /// revision, or its files could not be read.
     fn tree(&self, url: &str, revision: &str, units: &[String]) -> Result<Files, Unread>;
 
+    /// The commits of the repository at `url` reachable from any of `tips`
+    /// -- tags, or `refs/remotes/origin/HEAD`, its default branch's newest
+    /// -- and not from `since`, newest first by tip, each once, with its
+    /// whole message and the paths it changed; a commit whose change
+    /// `since` holds already as another commit -- a fix taken onto a stable
+    /// branch -- is none of them.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: the repository could not be fetched, or holds no
+    /// revision named.
+    fn history(&self, url: &str, since: &str, tips: &[String]) -> Result<Vec<Change>, Unread>;
+
+    /// The merge or pull requests the forge of the repository at `url`
+    /// says brought `commit`, with their labels.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: the repository's host is no forge the watch knows
+    /// ([`FORGES`]), or the forge did not answer, or not in its form.
+    fn requests(&self, url: &str, commit: &str) -> Result<Vec<Request>, Unread>;
+
     /// Where the repository or page at `url` answers from now, after every
     /// redirection.
     ///
@@ -148,6 +246,7 @@ pub struct Network {
     index: String,
     downloads: String,
     repositories: PathBuf,
+    forges: Vec<Host>,
     scratch: tempfile::TempDir,
     fetched: RefCell<BTreeSet<String>>,
     made: Cell<usize>,
@@ -177,10 +276,25 @@ impl Network {
             index: index.trim_end_matches('/').to_owned(),
             downloads: downloads.trim_end_matches('/').to_owned(),
             repositories: repositories.to_owned(),
+            forges: FORGES
+                .iter()
+                .map(|(host, forge, api)| Host {
+                    host: (*host).to_owned(),
+                    forge: *forge,
+                    api: (*api).to_owned(),
+                })
+                .collect(),
             scratch,
             fetched: RefCell::new(BTreeSet::new()),
             made: Cell::new(0),
         })
+    }
+
+    /// The network asking the forges `forges` instead of [`FORGES`]: a
+    /// forge of the test's own on the loopback.
+    #[must_use]
+    pub fn with_forges(self, forges: Vec<Host>) -> Self {
+        Self { forges, ..self }
     }
 
     /// `url` fetched into `to`: whether the server held something there --
@@ -346,6 +460,71 @@ impl Upstreams for Network {
             url,
         )?;
         feeds::commits(&listed).map_err(unread_by(url))
+    }
+
+    fn history(&self, url: &str, since: &str, tips: &[String]) -> Result<Vec<Change>, Unread> {
+        let place = self.repository(url)?;
+        let mut changes: Vec<Change> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for tip in tips {
+            // The commits of the tip's side alone, less those whose change
+            // the side of `since` holds already (git's patch identity).
+            let range = format!("{since}...{tip}");
+            let arguments = [
+                "-c",
+                // A path as it is, as `commits` asks it.
+                "core.quotePath=false",
+                "log",
+                &format!("--format={}", feeds::CHANGE_FORMAT),
+                "--name-only",
+                "--no-renames",
+                "--cherry-pick",
+                "--right-only",
+                &range,
+                // Revisions, never a path: what follows `--` is none.
+                "--",
+            ];
+            let listed = git(Some(&place), &arguments, &[], LOCAL, url)?;
+            let read = feeds::changes(&listed).map_err(unread_by(url))?;
+            changes.extend(
+                read.into_iter()
+                    .filter(|change| seen.insert(change.id.clone())),
+            );
+        }
+        Ok(changes)
+    }
+
+    fn requests(&self, url: &str, commit: &str) -> Result<Vec<Request>, Unread> {
+        let (name, path) =
+            host_and_path(url).ok_or_else(|| Unread::new(url, "it names no host and path"))?;
+        let host = self
+            .forges
+            .iter()
+            .find(|host| host.host == name)
+            .ok_or_else(|| {
+                Unread::new(
+                    url,
+                    format!(
+                        "{name} is no forge the watch knows the interface of (FORGES names {})",
+                        self.forges
+                            .iter()
+                            .map(|host| host.host.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                )
+            })?;
+        let address = requests_address(host, path, commit);
+        let to = self.scratch(&format!("requests-{commit}"));
+        if !Self::get(&address, &to)? {
+            return Err(Unread::new(&address, "the forge knows no such commit"));
+        }
+        let bytes = std::fs::read(&to).map_err(unread_by(&address))?;
+        match host.forge {
+            Forge::GitLab => feeds::gitlab_requests(&bytes),
+            Forge::GitHub => feeds::github_requests(&bytes),
+        }
+        .map_err(unread_by(&address))
     }
 
     fn tree(&self, url: &str, revision: &str, units: &[String]) -> Result<Files, Unread> {
@@ -543,8 +722,12 @@ mod tests {
 
     use super::super::archive::Contents;
     use super::super::archive::tests::{file, gzip, tar};
-    use super::{Files, Network, Upstreams, clone_name, digested, held, index_path, wanted};
+    use super::{
+        Files, Forge, Host, Network, Upstreams, clone_name, digested, held, host_and_path,
+        index_path, wanted,
+    };
     use crate::process::Program;
+    use crate::watch::feeds::Request;
 
     /// A program run to its end in `directory`, its output.
     fn ran(directory: &Path, program: &str, arguments: &[&str]) -> Vec<u8> {
@@ -907,6 +1090,188 @@ mod tests {
         assert!(Network::new(&address, &address, &scratch.path().join("file/r")).is_err());
     }
 
+    /// Verifies: REQ-DEP-279.
+    /// Technique: scenario -- a repository's history after a tag up to its
+    /// default branch and a newer tag on another branch: each commit once,
+    /// with its whole message and its paths; one reachable from the tag
+    /// followed, not listed, nor one whose change a stable point followed
+    /// holds already as its own commit; a revision that is none, unread.
+    /// Oracle: Git's `log --cherry-pick --right-only <since>...<tip>`.
+    #[test]
+    fn a_repository_s_history_is_read_with_whole_messages() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let upstream = scratch.path().join("upstream");
+        std::fs::create_dir_all(upstream.join("src")).expect("made");
+        ran(
+            &upstream,
+            "git",
+            &["init", "--quiet", "--initial-branch=main"],
+        );
+        for (name, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.invalid"),
+        ] {
+            ran(&upstream, "git", &["config", name, value]);
+        }
+        let commit = |path: &str, message: &str| {
+            std::fs::write(upstream.join(path), message).expect("written");
+            ran(&upstream, "git", &["add", "."]);
+            ran(&upstream, "git", &["commit", "--quiet", "-m", message]);
+        };
+        commit("src/a.c", "the first");
+        ran(&upstream, "git", &["tag", "50.0"]);
+        commit("src/a.c", "a: bound the read\n\nFixes CVE-2026-0001.");
+        ran(
+            &upstream,
+            "git",
+            &["checkout", "--quiet", "-b", "stable", "50.0"],
+        );
+        commit("src/b.c", "b: on the stable branch");
+        ran(&upstream, "git", &["tag", "50.1"]);
+        // The fix taken onto the stable branch as a commit of its own.
+        ran(&upstream, "git", &["cherry-pick", "main"]);
+        ran(&upstream, "git", &["tag", "50.2"]);
+        ran(&upstream, "git", &["checkout", "--quiet", "main"]);
+        commit("src/c.c", "c: later on the default branch");
+        let url = format!("file://{}", upstream.display());
+        let network = Network::new(
+            "http://unused",
+            "http://unused",
+            &scratch.path().join("repositories"),
+        )
+        .expect("ready");
+        let read = network
+            .history(
+                &url,
+                "50.0",
+                &["refs/remotes/origin/HEAD".to_owned(), "50.1".to_owned()],
+            )
+            .expect("read");
+        let mut said: Vec<(String, String, Vec<String>)> = read
+            .iter()
+            .map(|change| {
+                (
+                    change.message(),
+                    change.subject.clone(),
+                    change.paths.clone(),
+                )
+            })
+            .collect();
+        said.sort();
+        assert_eq!(
+            said,
+            [
+                (
+                    "a: bound the read\n\nFixes CVE-2026-0001.".to_owned(),
+                    "a: bound the read".to_owned(),
+                    vec!["src/a.c".to_owned()]
+                ),
+                (
+                    "b: on the stable branch".to_owned(),
+                    "b: on the stable branch".to_owned(),
+                    vec!["src/b.c".to_owned()]
+                ),
+                (
+                    "c: later on the default branch".to_owned(),
+                    "c: later on the default branch".to_owned(),
+                    vec!["src/c.c".to_owned()]
+                ),
+            ]
+        );
+        // A point on the stable branch that holds the fix: the fix on the
+        // default branch is not after it.
+        let after_the_backport: Vec<String> = network
+            .history(&url, "50.2", &["refs/remotes/origin/HEAD".to_owned()])
+            .expect("read")
+            .into_iter()
+            .map(|change| change.subject)
+            .collect();
+        assert_eq!(after_the_backport, ["c: later on the default branch"]);
+        assert!(
+            network
+                .history(&url, "49.0", &["refs/remotes/origin/HEAD".to_owned()])
+                .is_err()
+        );
+    }
+
+    /// Verifies: REQ-DEP-279.
+    /// Technique: partition -- the requests that brought a commit asked of
+    /// a GitLab and a GitHub of the test's own on the loopback, each by the
+    /// host its repository's address names: answered, the commit unknown
+    /// (404), an answer out of form, a host no forge of the table, an
+    /// address of no host. Oracle: GitLab's and GitHub's REST interfaces'
+    /// paths and answers.
+    #[test]
+    fn the_requests_that_brought_a_commit_are_asked_of_its_forge() {
+        let commit = "0123456789abcdef0123456789abcdef01234567";
+        let address = server(
+            [
+                (
+                    format!("/gl/projects/GNOME%2Fapp/repository/commits/{commit}/merge_requests"),
+                    (200, br#"[{"iid":3,"labels":["1. Security"]}]"#.to_vec()),
+                ),
+                (
+                    format!("/gl/projects/GNOME%2Fbad/repository/commits/{commit}/merge_requests"),
+                    (200, b"{}".to_vec()),
+                ),
+                (
+                    format!("/gh/repos/owner/repository/commits/{commit}/pulls"),
+                    (
+                        200,
+                        br#"[{"number":9,"labels":[{"name":"security"}]}]"#.to_vec(),
+                    ),
+                ),
+            ]
+            .into(),
+        );
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let network = Network::new(&address, &address, &scratch.path().join("r"))
+            .expect("ready")
+            .with_forges(vec![
+                Host {
+                    host: "gitlab.test".to_owned(),
+                    forge: Forge::GitLab,
+                    api: format!("{address}/gl"),
+                },
+                Host {
+                    host: "github.test".to_owned(),
+                    forge: Forge::GitHub,
+                    api: format!("{address}/gh"),
+                },
+            ]);
+        assert_eq!(
+            network.requests("https://gitlab.test/GNOME/app.git", commit),
+            Ok(vec![Request {
+                number: 3,
+                labels: vec!["1. Security".to_owned()],
+            }])
+        );
+        assert_eq!(
+            network.requests("https://github.test/owner/repository/", commit),
+            Ok(vec![Request {
+                number: 9,
+                labels: vec!["security".to_owned()],
+            }])
+        );
+        let why = |url: &str| network.requests(url, commit).expect_err("unread").why;
+        assert!(why("https://gitlab.test/GNOME/none").contains("knows no such commit"));
+        assert!(why("https://gitlab.test/GNOME/bad").contains("no list of requests"));
+        assert!(
+            why("https://elsewhere.test/a/b")
+                .contains("elsewhere.test is no forge the watch knows the interface of")
+        );
+        assert!(why("elsewhere").contains("names no host and path"));
+        // The table the job reads holds every forge the manifests' ported
+        // upstreams are served from.
+        let network = Network::new(&address, &address, &scratch.path().join("r2")).expect("ready");
+        assert!(
+            network
+                .forges
+                .iter()
+                .any(|host| host.host == "gitlab.gnome.org" && host.forge == Forge::GitLab)
+        );
+    }
+
     /// Verifies: REQ-DEP-269.
     /// Technique: partition -- crates.io's sparse index's paths by a name's
     /// length; a clone's directory; the files a unit takes.
@@ -925,5 +1290,11 @@ mod tests {
         assert!(wanted("lib/x/y.c", &units));
         assert!(!wanted("src/b.rs", &units));
         assert!(!wanted("src/a.rs.orig", &units));
+        assert_eq!(
+            host_and_path("https://gitlab.gnome.org/GNOME/gnome-shell.git/"),
+            Some(("gitlab.gnome.org", "GNOME/gnome-shell"))
+        );
+        assert_eq!(host_and_path("https://gitlab.gnome.org/"), None);
+        assert_eq!(host_and_path("gitlab.gnome.org/GNOME/x"), None);
     }
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The kiosk: the compositor showing one program and nothing else, what a
 //! kiosk machine runs instead of a desktop (roadmap M22.15) -- Weston's
 //! kiosk shell and gnome-kiosk play this part elsewhere.

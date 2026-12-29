@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What each monitor goes through where the screen passes from one session
 //! to the next -- the greeter to a person, one person to another at the
 //! lock (decision 0294, its point 5 as the owner's D-20261224-1344 amends

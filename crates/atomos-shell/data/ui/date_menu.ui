@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The date menu: gnome-shell's DateMenuButton's calendar column
-     (js/ui/dateMenu.js, js/ui/calendar.js, main at 9f080c59): today's
+     (js/ui/dateMenu.js, js/ui/calendar.js): today's
      weekday and date, and the month's calendar with its header. The
      notification list beside it, upstream's left column, comes with the
      notification daemon; the box "messages" is where it goes. Under the

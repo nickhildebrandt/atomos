@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-window.vala`; ported to Rust, tabs and the history pane
+//! beside them.
+//!
 //! The window's subclass: its template's children, its properties and its
-//! actions (GNOME Calculator 51.1's `MathWindow`, `src/math-window.vala`).
+//! actions (GNOME Calculator's `MathWindow`, `src/math-window.vala`).
 
 #![expect(
     clippy::disallowed_types,

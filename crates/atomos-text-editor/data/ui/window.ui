@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-window.ui. The open
+<!-- Converted from GNOME Text Editor's src/editor-window.ui. The open
      popover, the status bar and the properties panel are made in code
      (src/window/imp.rs) and put into the places named here; the fullscreen
      header is libadwaita's toolbar view's revealed top bars rather than

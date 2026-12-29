@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/load-graph.cpp`; ported to Rust as a GTK 4 subclass.
+//!
 //! The Resources page's subclass: its template's children and what it
 //! keeps between readings.
 

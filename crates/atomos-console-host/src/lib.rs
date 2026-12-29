@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Console's host-spawn service, `atomos-console-host`: the person's
 //! shell started on the host for the Console, whose window is sandboxed
 //! (the desktop's rulebook, R22.16; DQ-23, decided in the confinement

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor-config-manager.c`,
+//! `src/backends/meta-monitor-config-store.c`, `src/backends/meta-monitor-manager.c`; `kwin`:
+//! `src/outputconfigurationstore.cpp`; read in behaviour and not translated, every set's layout
+//! remembered, each person's own and the machine's last used, and chosen in one order of
+//! fallbacks.
+//!
 //! A set's layout -- the monitors shown, each one's mode, rotation and
 //! scale, their arrangement and the primary -- remembered per set, each
 //! person's own and the machine's last used (decision 0341, as the owner's

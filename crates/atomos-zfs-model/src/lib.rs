@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What atomos gives OpenZFS's libraries and what it reads of their
 //! answers, without the libraries themselves (decision 0054): the half of
 //! the binding `atomos-zfs` that links nothing, so that its logic is tested

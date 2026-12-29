@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/panel.js`, `js/ui/closeDialog.js`, `js/ui/status/volume.js`;
+//! their messages looked up in the shell's own domain, beside messages new in the port.
+//!
 //! The messages the program's code says, looked up in the shell's domain
 //! (the rulebook, R9.3); the templates' own are gnome-shell's, in
 //! `data/ui/`.

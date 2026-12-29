@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one OpenZFS release atomos builds, links and ships (decision 0054,
 //! Q-371): written once, here, and read by every side -- the build's
 //! recipe (`atomos-modules`' `zfs`), which fetches and builds it; the

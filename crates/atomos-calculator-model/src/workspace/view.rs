@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The views of a workspace: the Calculator's former modes, grown into
 //! views a person picks from the window's title (the research
 //! `calculator-mathematics` §7; roadmap M12.53).

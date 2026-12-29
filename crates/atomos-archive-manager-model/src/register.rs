@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a process leaves half-written until it is done, recorded so that
 //! the next start removes what a killed process left.
 //!

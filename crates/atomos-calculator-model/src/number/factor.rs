@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, GMP's prime test and Pollard's
+//! rho, every round charged to the budget.
+//!
 //! The prime factors of an integer: lib/number.vala's `factorize`, its
 //! primality test and its trial division.
 //!

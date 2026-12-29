@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Who calls a privileged method, as the bus says and the kernel proves
 //! (rulebook R22.35, decisions 0216 and 0219).
 //!

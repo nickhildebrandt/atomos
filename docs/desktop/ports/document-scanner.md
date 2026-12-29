@@ -1,4 +1,4 @@
-# Porting GNOME Document Scanner (main at 8c65342)
+# Porting GNOME Document Scanner
 
 The porting specification of `atomos-document-scanner` and
 `atomos-document-scanner-model` ([the playbook](../porting.md), step 0.2):
@@ -18,8 +18,8 @@ row asks beyond it is named in section 9.
 
 ## 1. Which upstream
 
-GNOME Document Scanner (`simple-scan`) at its `main` branch,
-**8c6534208ed9** (2026-12-17), whose `meson.build` says **50.0**. The
+GNOME Document Scanner (`simple-scan`) at its `main` branch, at the point
+the manifest follows (`crates/atomos-document-scanner/Cargo.toml`). The
 program is Vala on GTK 4 and libadwaita; it reaches a scanner through
 SANE's library, loaded into its own process. Upstream has no tests; its
 help pages are under `help/`.
@@ -422,7 +422,8 @@ The messages of the dropped dialogs leave the catalogues with them.
 ## 10. Improvement list
 
 Upstream's issues were not read for this slice: the lane that wrote it had
-no network. Every entry is from its source at 8c65342, with the file and
+no network. Every entry is from its source at the point the manifest
+follows (`crates/atomos-document-scanner/Cargo.toml`), with the file and
 line. Reading the open issues, and taking what they show into this list, is
 left in roadmap row M22.25 itself, before that row is done.
 

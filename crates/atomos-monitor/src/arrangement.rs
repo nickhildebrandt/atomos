@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Where the monitors stand beside one another, written without a scale
 //! (decision 0341).
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The layouts windows are given back (decision 0361): every window of
 //! every application opens where and as it was the last time -- its place,
 //! its size, maximised, tiled to a half or full screen, on its display and

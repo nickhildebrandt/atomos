@@ -17,7 +17,7 @@
 //! session, not an app.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Shell's (`main`, `po/<language>.po`) by context and identifier, a fuzzy
+//! Shell's (`po/<language>.po`) by context and identifier, a fuzzy
 //! one left behind; a message no upstream catalogue translates is translated
 //! from another GNOME catalogue that has its context and identifier, else by
 //! atomos, each with a translator's comment saying which (R9.5);

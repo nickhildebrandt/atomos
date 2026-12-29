@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `lib/libzfs/libzfs_pool.c`, `cmd/zpool/zpool_main.c`,
+//! `include/sys/fs/zfs.h`; read and written anew, no line translated: the
+//! state read once from the configuration, never from `zpool status`.
+//!
 //! A pool's state, read once from the configuration libzfs answers for it
 //! (`zpool_get_config()` of `<libzfs.h>`, OpenZFS 2.4.5): its health and
 //! each device's, the errors each device met, the scan that runs or ran

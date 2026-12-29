@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A name's activation: what waits for an activatable name that has no
 //! owner ("Message Bus Starting Services (Activation)" of the D-Bus
 //! Specification 0.43; decision 0228, amended 2026-12-26).
@@ -26,11 +28,11 @@
 //! the name taken and given up meanwhile -- is asked once that start is
 //! answered; a failure of that earlier start is not its own.
 //!
-//! **How long a start may take**: [`PATIENCE`], `dbus-daemon` 1.16's
+//! **How long a start may take**: [`PATIENCE`], `dbus-daemon`'s
 //! `service_start_timeout` of its session bus (`session.conf`), past which
 //! it answers `TimedOut` as the bus does. A unit whose start job ended
 //! `done` and that never takes its name -- one that ended at once, one that
-//! serves another name -- is told so by it; `dbus-broker` 37 has no bound,
+//! serves another name -- is told so by it; `dbus-broker` has no bound,
 //! and such a queue would wait as long as the bus runs.
 //!
 //! **Bounded per name and per principal** (CONTRIBUTING §12, "Everything
@@ -71,7 +73,7 @@ use super::principal::Principal;
 use super::{Limits, PeerId};
 
 /// How long a name's start may take before what waits for it is refused
-/// `TimedOut`: 120 s, `dbus-daemon` 1.16's `service_start_timeout` of its
+/// `TimedOut`: 120 s, `dbus-daemon`'s `service_start_timeout` of its
 /// session bus, which it sets for programs that start slowly on a cold
 /// cache.
 pub const PATIENCE: Duration = Duration::from_secs(120);

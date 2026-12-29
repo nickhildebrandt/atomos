@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `data/org.gnome.SimpleScan.gschema.xml`; the keys the port uses, by
+//! upstream's names and defaults, without brightness, contrast, the post-processing script and the
+//! window's size.
+//!
 //! The Document Scanner's settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.DocumentScanner.gschema.xml`, ported from GNOME
 //! Document Scanner's `data/org.gnome.SimpleScan.gschema.xml`).

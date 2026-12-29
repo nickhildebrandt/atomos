@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/proctable.cpp`; ported to Rust as a GTK 4 subclass.
+//!
 //! The Processes page's subclass: its template's children, its properties
 //! and its list.
 

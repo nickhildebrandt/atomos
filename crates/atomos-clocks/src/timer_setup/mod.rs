@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The setup of a new timer (GNOME Clocks 51.0's `Timer.Setup`,
+//! Follows `gnome-clocks`: `src/timer-setup.vala`, `data/ui/timer-setup.ui`; ported to Rust,
+//! the carry into the larger fields bounded at 99:59:59.
+//!
+//! The setup of a new timer (GNOME Clocks' `Timer.Setup`,
 //! `src/timer-setup.vala`, `data/ui/timer-setup.ui`): the quick starts and
 //! hours, minutes and seconds. The name and the colour are the dialog's
 //! rows (decision 0267).

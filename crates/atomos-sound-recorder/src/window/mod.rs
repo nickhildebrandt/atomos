@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/window.ts`, `src/recordingListWidget.ts`, `data/ui/window.ui`; ported
+//! to Rust, each deletion undone by its own toast and a recording finished before it goes.
+//!
 //! The window: the empty page, the list of recordings or the recorder, the
 //! toasts that take a deletion back, and the one place a failure is said
 //! (upstream's `Window`, `src/window.ts`, and `data/ui/window.ui`).
