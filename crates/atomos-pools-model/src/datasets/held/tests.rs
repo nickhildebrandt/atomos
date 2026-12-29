@@ -385,8 +385,9 @@ fn an_entry_the_directory_does_not_list_is_a_fact_not_read() {
 /// dataset's entry. Oracle: specification (decision 0256, the journal's
 /// catalogue). The pool's unit that says what it lost says each lost
 /// dataset as an instance of `dataset-missing` at the error level, the
-/// pool and the dataset in fields of their own, by which the dashboard and
-/// a test find it, never by its words; one held below a lost one, which
+/// pool and the dataset named in its text and no field beside it -- its
+/// unit says it by the stream, which carries the message's name and no
+/// field (decision 0256 as amended 2026-12-26); one held below a lost one, which
 /// its act said, it passes over; and it fails nothing.
 #[test]
 fn a_dataset_lost_is_said_as_the_catalogue_s_message_with_its_pool_and_name() {
@@ -407,13 +408,7 @@ fn a_dataset_lost_is_said_as_the_catalogue_s_message_with_its_pool_and_name() {
         Some(DATASET_MISSING.id)
     );
     assert_eq!(entry.priority, Priority::Error);
-    assert_eq!(
-        entry.fields,
-        [
-            ("ATOMOS_POOL".to_owned(), "data".to_owned()),
-            ("ATOMOS_DATASET".to_owned(), "data/srv".to_owned())
-        ]
-    );
+    assert!(entry.fields.is_empty(), "{entry:?}");
     assert_eq!(entry.text, crate::datasets::missing("data", "data/srv"));
     // Without a journal, as in a test of a unit's lines, the same line.
     let mut told = Told::default();

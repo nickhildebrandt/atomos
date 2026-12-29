@@ -1549,10 +1549,10 @@ fn holds(program: &mut ProgramManifest) {
 
 /// The pool `pool`'s unit that says each dataset its acts found lost
 /// (`atomos-pools lost`, [`atomos_pools_model::datasets::held::said`]):
-/// as the journal's catalogue's `dataset-missing`, the pool and the
-/// dataset in fields of their own, by which the health alert and the
-/// dashboard find it -- what its acts cannot say so, which run as root
-/// and reach no socket (§12b). A user of the moment, with local sockets
+/// as the journal's catalogue's `dataset-missing`, by its name, the pool and
+/// the dataset named in its text -- by the stream, as a unit whose program
+/// ends by itself says it (decision 0256 as amended 2026-12-26) -- what its
+/// acts cannot say so, which run as root and reach no socket (§12b). A user of the moment, with local sockets
 /// for the journal's and no device, once the import -- which it requires --
 /// and every unit of the pool that loads a key -- `after` -- have laid
 /// their facts; started with the machine's ordinary target, so that it
