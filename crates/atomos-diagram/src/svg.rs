@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The SVG writer: a [`Checked`] drawing as an SVG element for a page to
 //! hold inline (decision 0314 sections 5 and 7).
 //!
