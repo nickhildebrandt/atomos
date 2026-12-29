@@ -3,9 +3,9 @@
 # Changes here are replaced on the next build; change the configuration instead.
 smartd_opts="-q never"
 == /etc/smartd.conf  file, 0644, 0:0
-# Written by atomos: what smartd watches, and when each disk tests itself.
+# Written by atomos: what smartd watches: every disk, read alone.
 # Changes here are replaced on the next build; change the configuration instead.
-DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+DEVICESCAN -a -n standby,q
 == /etc/systemd/pstore.conf.d/atomos.conf  file, 0644, 0:0
 # Written by atomos: a panic's record read into the journal, and the firmware's store kept clear.
 # Changes here are replaced on the next build; change the configuration instead.
