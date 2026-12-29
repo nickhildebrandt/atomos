@@ -187,8 +187,8 @@ pub struct Places {
     /// Where Bluetooth is served, where the person has a runtime
     /// directory.
     pub bluetooth: Option<bluetooth::Place>,
-    /// The sound server's socket, where the person has a runtime
-    /// directory.
+    /// The person's runtime directory, where the sound server's socket
+    /// is, where they have one.
     pub sound: Option<PathBuf>,
     /// The person the daemon acts for.
     pub uid: u32,
@@ -212,9 +212,10 @@ impl Places {
     /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
     ///   directory, its callers read in `/proc`; none where no runtime
     ///   directory is named;
-    /// - the sound server's socket in the person's runtime directory,
-    ///   [`atomos_pulseaudio::socket`], where libpulse and the Settings find
-    ///   it; none where no runtime directory is named.
+    /// - the person's runtime directory, where PipeWire's socket is,
+    ///   [`atomos_pipewire::connection::SOCKET`], as PipeWire's own clients
+    ///   find it;
+    ///   none where no runtime directory is named.
     ///
     /// # Errors
     ///
@@ -236,7 +237,7 @@ impl Places {
             socket: directory.join(bluetooth::SOCKET),
             processes: PathBuf::from("/proc"),
         });
-        let sound = runtime.map(atomos_pulseaudio::socket);
+        let sound = runtime.map(Path::to_path_buf);
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
                 .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),

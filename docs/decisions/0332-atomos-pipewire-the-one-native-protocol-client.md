@@ -3,8 +3,9 @@
 **Date:** 2026-12-24 · **Status:** accepted 2026-12-24 (the lane
 pipewireaccess1's, within the owner's permission decision 0274 and its
 roadmap row M22.175; implementation details are the lane's, decided and
-reported) · **Paragraphs:** §3, §5, §7 · roadmap M22.175 (amended
-2026-12-24) · **Builds on:**
+reported; amended 2026-12-29 by the owner's ruling D-20261229-0241-2:
+the person's sound, and calls that never wait) · **Paragraphs:** §3,
+§5, §7 · roadmap M22.175 (amended 2026-12-24), M22.732 · **Builds on:**
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
 [0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md),
 [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
@@ -165,3 +166,36 @@ take effect, read back by `pw-cli` and seen by that client.
   interface is added when a user needs it, with its tests and its fuzzing.
 - Two fuzz targets hold the readers: `read_pipewire_pod` and
   `read_pipewire_message`.
+
+## Amended 2026-12-29: the person's sound, and calls that never wait
+
+The owner's ruling D-20261229-0241-2 makes this crate the one client of
+PipeWire for the person's sound as well
+([decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
+amended the same day). This amendment moves the settings daemon onto
+it; the Settings, `atomos-pulseaudio`'s one caller left, move in
+03-pipewirestream, which ends that crate. Two parts were added:
+
+- **Posted calls** (REQ-PIPEWIRE-16). A program whose loop waits on
+  other descriptors too -- the settings daemon's `poll(2)`; the
+  Settings' GLib loop from 03-pipewirestream on -- may not be held by a
+  daemon that hangs. A
+  connection started with `Connection::start` connects, greets and asks
+  for its registry without waiting; bind, enumerate, set a parameter,
+  set a metadata key, sync and release are posted, queued behind what
+  waits and written as the socket takes it, the program waiting for
+  writing too while `wants_write` says so. What is queued is bounded
+  (`MOST_QUEUED`, 1 MiB): a daemon that reads nothing ends the
+  connection (`Error::Backlog`), never the program's memory. The
+  waiting calls stay for the access agent and the policy, whose waits
+  are their own.
+- **The sound** (`sound`, REQ-PIPEWIRE-17 and -18): the graph of what a
+  person hears and records read whole into one model -- the session's
+  sinks and sources, cards with their profiles and routes, what plays
+  and records, the defaults -- each parameter read anew when its serial
+  turns and replaced at the sync after its enumeration, as
+  `pipewire-pulse`'s manager replaces it; and each change a person makes
+  written as `pipewire-pulse` writes it. The volume's scale is libpulse's
+  cubic one (`channels`), so the levels shown are the ones GNOME's and
+  libpulse's programs show. The streams a program plays or records
+  itself are no part of it: they are the stream module's.

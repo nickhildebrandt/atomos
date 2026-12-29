@@ -946,11 +946,11 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
         Places::of(1000, named, None).expect("named").bluetooth,
         None
     );
-    // The sound server's socket where libpulse and the Settings find it;
-    // with no runtime directory, none.
+    // The runtime directory, where PipeWire's socket is; with no runtime
+    // directory, none.
     assert_eq!(
         places.sound.as_deref(),
-        Some(std::path::Path::new("/run/user/1000/pulse/native"))
+        Some(std::path::Path::new("/run/user/1000"))
     );
     assert_eq!(Places::of(1000, named, None).expect("named").sound, None);
     let escaped = Places::of(1000, runtime("/run/a user,1"), None).expect("named");

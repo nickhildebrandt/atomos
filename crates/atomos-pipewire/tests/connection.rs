@@ -13,12 +13,13 @@ use std::fs::File;
 use std::os::fd::AsFd;
 use std::time::Duration;
 
-use atomos_pipewire::connection::{Connection, Error, MOST_DESCRIPTORS};
+use atomos_pipewire::connection::{Connection, Error, MOST_DESCRIPTORS, MOST_PAST, MOST_QUEUED};
 use atomos_pipewire::message::Footer;
 use atomos_pipewire::permissions::{Permission, Permissions, Target};
 use atomos_pipewire::pod::Value;
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{CoreMethod, Event, Interface, Refusal};
+use atomos_pipewire::sound::session::{MOST_EVENTS, Session};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_syscall_process::Errno;
@@ -1075,4 +1076,346 @@ fn a_bind_not_written_in_time_leaves_its_id_free_for_the_next() {
     assert_eq!(client.global(), 36);
     drop(connection);
     fake.ended();
+}
+
+/// A connection started on `fake`, its registry read whole: the sequence
+/// of the sync that ended it.
+fn started(fake: &Fake) -> (Connection, i32) {
+    let (mut connection, registry) =
+        Connection::start(fake.directory(), SOCKET, &Properties::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    loop {
+        match connection.receive(ANSWER) {
+            Ok(Some(Event::Done { id: 0, sequence })) if sequence == registry => break,
+            Ok(Some(_)) => {}
+            other => panic!("the registry's end: {other:?}"),
+        }
+    }
+    (connection, registry)
+}
+
+/// `message` as its bytes.
+fn encoded(message: &atomos_pipewire::message::Message) -> Vec<u8> {
+    message
+        .encode()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The connection's descriptor waited on until something came.
+fn readable(connection: &Connection) {
+    let mut watched = [PollFd::new(connection, PollFlags::IN)];
+    let timeout = atomos_syscall::time::Timespec::from(ANSWER);
+    atomos_syscall::event::poll(&mut watched, Some(&timeout)).expect("the wait");
+    assert!(watched[0].revents().contains(PollFlags::IN), "nothing came");
+}
+
+/// Verifies: REQ-PIPEWIRE-16. Technique: scenario. Oracle: specification
+/// (`protocol.dox`: each posted call laid out as its waiting form).
+#[test]
+fn posted_calls_wait_for_nothing_and_are_laid_out_as_the_waiting_ones() {
+    let fake = Fake::serve(|peer| {
+        let mut globals = graph();
+        globals.push(global(
+            41,
+            "PipeWire:Interface:Metadata",
+            &[("metadata.name", "default")],
+        ));
+        peer.welcome(&globals);
+        // The node bound and its Props enumerated and set; the metadata
+        // bound and a key set; a sync; the node let go of.
+        let bound = peer.method(2, 1);
+        assert_eq!(bound[0], Value::Int(31));
+        let Value::Int(node) = bound[3] else {
+            panic!("no proxy id: {bound:?}");
+        };
+        let node = node.cast_unsigned();
+        let asked = peer.method(node, 2);
+        assert_eq!(asked[1], Value::Id(2), "Props");
+        let set = peer.method(node, 3);
+        assert_eq!(set[0], Value::Id(2), "Props");
+        let bound = peer.method(2, 1);
+        assert_eq!(bound[0], Value::Int(41));
+        let Value::Int(metadata) = bound[3] else {
+            panic!("no proxy id: {bound:?}");
+        };
+        let key = peer.method(metadata.cast_unsigned(), 1);
+        assert_eq!(
+            key[1],
+            common::fake::string("default.configured.audio.sink")
+        );
+        peer.synchronise(Footer::default());
+        assert_eq!(peer.method(0, 7), vec![Value::Int(word(node))]);
+        peer.send(&event(0, 4, vec![Value::Int(word(node))]));
+        peer.synchronise(Footer::default());
+        assert!(peer.closed());
+    });
+    let (mut connection, _) = started(&fake);
+    let node = connection.post_bind(31).expect("bound");
+    let sequence = connection.post_enum_params(&node, 2).expect("asked");
+    let props = atomos_pipewire::param::Props {
+        mute: Some(true),
+        ..atomos_pipewire::param::Props::default()
+    };
+    let set = connection
+        .post_set_param(&node, 2, &props.value())
+        .expect("set");
+    assert_ne!(set, sequence, "a message's sequence, not the answer's");
+    let metadata = connection.post_bind(41).expect("bound");
+    let key = connection
+        .post_set_metadata(
+            &metadata,
+            0,
+            &"default.configured.audio.sink".parse().expect("a key"),
+            Some((
+                &"Spa:String:JSON".parse().expect("a type"),
+                &r#"{"name":"x"}"#.parse().expect("a value"),
+            )),
+        )
+        .expect("set");
+    assert!(key > set);
+    let synced = connection.post_sync().expect("posted");
+    assert!(!connection.wants_write(), "all of it written");
+    loop {
+        match connection.receive(ANSWER) {
+            Ok(Some(Event::Done { id: 0, sequence })) if sequence == synced => break,
+            Ok(Some(_)) => {}
+            other => panic!("the sync's end: {other:?}"),
+        }
+    }
+    connection.post_release(node).expect("let go of");
+    // Its id given back before the sync after it is done.
+    connection.roundtrip(ANSWER).expect("done");
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-16. Technique: boundary (the queue's bound).
+/// Oracle: specification (`MOST_QUEUED`).
+#[test]
+fn a_daemon_that_reads_nothing_ends_the_posted_calls_past_the_queue() {
+    let (read, reading) = std::sync::mpsc::channel::<()>();
+    let fake = Fake::serve(move |peer| {
+        peer.welcome(&graph());
+        // Nothing read until the client has failed.
+        let _ = reading.recv_timeout(ANSWER);
+    });
+    let (mut connection, _) = started(&fake);
+    let failed = loop {
+        match connection.post_sync() {
+            Ok(_) => {}
+            Err(error) => break error,
+        }
+    };
+    assert!(connection.wants_write(), "the socket full");
+    assert!(
+        matches!(failed, Error::Backlog(queued) if queued > MOST_QUEUED - 64),
+        "{failed:?}"
+    );
+    // A waiting call waits for what is queued first: past its deadline,
+    // it ends as one the daemon did not answer.
+    assert!(
+        matches!(
+            connection.roundtrip(Duration::from_millis(200)),
+            Err(Error::TimedOut(_))
+        ),
+        "the queue is written first"
+    );
+    // Written as far as it goes, and never more than the bound.
+    connection.flush().expect("as far as the socket takes it");
+    let _ = read.send(());
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-16. Technique: state transition (a queue the
+/// socket takes while a waiting call waits). Oracle: specification.
+#[test]
+fn a_waiting_call_waits_for_the_queue_the_daemon_reads_then_for_its_answer() {
+    let (count, counted) = std::sync::mpsc::channel::<usize>();
+    let fake = Fake::serve(move |peer| {
+        peer.welcome(&graph());
+        // Nothing read until the socket is full.
+        let posted = counted
+            .recv_timeout(ANSWER)
+            .expect("the posted calls counted");
+        for _ in 0..posted {
+            peer.method(0, 2);
+        }
+        peer.synchronise(Footer::default());
+        assert!(peer.closed());
+    });
+    let (mut connection, _) = started(&fake);
+    let mut posted = 0;
+    while !connection.wants_write() {
+        connection.post_sync().expect("queued");
+        posted += 1;
+    }
+    count.send(posted).expect("the daemon waits");
+    connection
+        .roundtrip(ANSWER)
+        .expect("the queue written, then the call answered");
+    assert!(!connection.wants_write());
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-16. Technique: boundary (a flood past the most
+/// one call reads). Oracle: specification (`MOST_PAST`, `MOST_EVENTS`).
+#[test]
+fn a_daemon_that_never_stops_sending_holds_a_posted_reader_a_bounded_while() {
+    let fake = Fake::serve(|peer| {
+        peer.welcome(&graph());
+        // Twice as many messages as one call reads past its deadline of
+        // those the connection passes over -- `Done`s of no object --,
+        // then one more global than a session takes in one serve.
+        let mut flood = Vec::new();
+        for _ in 0..MOST_PAST * 2 {
+            flood.extend(encoded(&event(0, 1, vec![Value::Int(-1), Value::Int(0)])));
+        }
+        for id in 0..=MOST_EVENTS {
+            let id = 100 + u32::try_from(id).expect("few");
+            flood.extend(encoded(&global(id, "PipeWire:Interface:Node", &[])));
+        }
+        peer.send_bytes(&flood);
+        assert!(peer.closed());
+    });
+    let (mut connection, registry) = started(&fake);
+    readable(&connection);
+    assert_eq!(connection.receive(Duration::ZERO).ok().flatten(), None);
+    assert!(connection.pending(), "the rest waits, whole");
+    assert_eq!(connection.receive(Duration::ZERO).ok().flatten(), None);
+    // The globals: a session takes as many as it may, and the rest at its
+    // next serve.
+    let mut session = Session::new(registry);
+    let nodes = |connection: &Connection| connection.registry().of(Interface::Node).count();
+    session.serve(&mut connection).expect("served");
+    assert_eq!(nodes(&connection), 1 + MOST_EVENTS, "one global left");
+    session.serve(&mut connection).expect("served");
+    assert_eq!(nodes(&connection), 1 + MOST_EVENTS + 1);
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-16. Technique: fault-injection (the daemon gone
+/// under posted calls). Oracle: observation.
+#[test]
+fn a_posted_call_to_a_daemon_gone_ends_the_connection_and_binds_nothing() {
+    let fake = Fake::serve(|peer| peer.welcome(&graph()));
+    let (mut connection, _) = started(&fake);
+    fake.ended();
+    readable(&connection);
+    let failed = connection.post_sync();
+    assert!(matches!(failed, Err(Error::Closed)), "{failed:?}");
+    let failed = connection.post_bind(31);
+    assert!(matches!(failed, Err(Error::Broken)), "{failed:?}");
+}
+
+/// Verifies: REQ-PIPEWIRE-17, REQ-PIPEWIRE-18. Technique: scenario (a
+/// change refused). Oracle: specification (`Core::Error` names the
+/// message's sequence).
+#[test]
+fn a_change_the_daemon_refuses_is_handed_back_by_the_session() {
+    let fake = Fake::serve(|peer| {
+        let mut globals = graph();
+        globals.push(global(
+            40,
+            "PipeWire:Interface:Node",
+            &[("media.class", "Audio/Sink"), ("node.name", "speakers")],
+        ));
+        peer.welcome(&globals);
+        let Value::Int(node) = peer.method(2, 1)[3] else {
+            panic!("no proxy id");
+        };
+        let node = node.cast_unsigned();
+        // Its information: its properties and its Props, readable and
+        // writable.
+        peer.send(&event(
+            node,
+            0,
+            vec![
+                Value::Int(40),
+                Value::Int(0),
+                Value::Int(1),
+                Value::Long(0b1_1000),
+                Value::Int(0),
+                Value::Int(0),
+                Value::Id(2),
+                Value::None,
+                common::fake::dictionary(&[
+                    ("media.class", "Audio/Sink"),
+                    ("node.name", "speakers"),
+                ]),
+                Value::Struct(vec![Value::Int(1), Value::Id(2), Value::Int(0b110)]),
+            ],
+        ));
+        let asked = peer.method(node, 2);
+        let props = atomos_pipewire::param::Props {
+            mute: Some(false),
+            channel_volumes: Some(vec![1.0, 1.0]),
+            ..atomos_pipewire::param::Props::default()
+        };
+        peer.send(&event(
+            node,
+            1,
+            vec![
+                asked[0].clone(),
+                Value::Id(2),
+                Value::Int(0),
+                Value::Int(1),
+                props.value(),
+            ],
+        ));
+        peer.synchronise(Footer::default());
+        // The muting refused, by its message's sequence.
+        let set = peer.message();
+        assert_eq!((set.id, set.opcode), (node, 3));
+        peer.send(&refusal_of(node, set.sequence, -2, "no such node"));
+        peer.synchronise(Footer::default());
+        assert!(peer.closed());
+    });
+    let (mut connection, registry) =
+        Connection::start(fake.directory(), SOCKET, &Properties::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut session = Session::new(registry);
+    served(&mut connection, &mut session, &|session, _| {
+        session.sound().is_some()
+    });
+    session
+        .change(
+            &mut connection,
+            &atomos_pipewire::sound::Change::Mute(
+                atomos_pipewire::sound::Direction::Output,
+                "speakers".to_owned(),
+                true,
+            ),
+        )
+        .expect("written");
+    let refused = served(&mut connection, &mut session, &|_, refused| {
+        !refused.is_empty()
+    });
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].result, -2);
+    served(&mut connection, &mut session, &|session, _| {
+        session.answered()
+    });
+    drop(connection);
+    fake.ended();
+}
+
+/// `session` served on `connection` until `done` says so of it and of what
+/// a serve handed back: what that serve handed back.
+fn served(
+    connection: &mut Connection,
+    session: &mut Session,
+    done: &dyn Fn(&Session, &[Refusal]) -> bool,
+) -> Vec<Refusal> {
+    let deadline = std::time::Instant::now() + ANSWER;
+    loop {
+        let refused = session.serve(connection).expect("served");
+        if done(session, &refused) {
+            return refused;
+        }
+        assert!(std::time::Instant::now() < deadline, "in vain");
+        readable(connection);
+    }
 }
