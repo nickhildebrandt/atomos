@@ -19,8 +19,8 @@ use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
     early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager,
     mapping, measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles,
-    provider, quorum, radios, read_cost, rest_trace, scanners, service_manager, settling, signer,
-    sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised,
+    provider, quorum, radios, read_cost, reloaded, rest_trace, scanners, service_manager, settling,
+    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised,
     usurped, way, woken, written,
 };
 
@@ -217,9 +217,12 @@ fn verify(path: &str) -> ExitCode {
     };
     asked::serve(
         opened,
-        endurance::serving(|command| {
-            on_the_line(command, &mut line);
-        }),
+        reloaded::serving(
+            &transcript,
+            endurance::serving(|command| {
+                on_the_line(command, &mut line);
+            }),
+        ),
     );
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
@@ -366,7 +369,8 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // (decision 0099), and an app opened as a person opens it, its
         // moments and what it holds (D-20261227-1526-4) -- said; the
         // prober's commands, the breaking run on a boot that asks for none,
-        // and the long run's sampling, which its own module answered before
+        // the long run's sampling and a lease's name asked again once the
+        // resolver was reloaded, which their own modules answered before
         // this, nothing.
         asked => line
             .transcript
