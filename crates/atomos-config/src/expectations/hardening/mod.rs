@@ -1080,8 +1080,10 @@ pub(super) const TENTHS_OF: &str =
 const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
-const NO_PROFILE_YET: &str = "atomos generates no AppArmor profile yet, and Debian's profiles \
-                              name programs an atomos server image does not run";
+const NO_PROFILE_YET: &str = "atomos loads no AppArmor profile yet: it lays one for each system \
+                              service with a manifest, and none for a daemon run from its \
+                              package's own unit (M4.290); and Debian's profiles name programs an \
+                              atomos server image does not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";

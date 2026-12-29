@@ -525,6 +525,54 @@ fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
     drop(ended_before_its_line(workspace.path(), &said));
 }
 
+/// Verifies: M4.97 (a machine judged by its journal fails on a refusal and
+/// on a gap there). Technique: fault injection -- a machine whose serial
+/// line is quiet, named to be judged by its journal, which holds what
+/// `AppArmor` refused, or a gap; ended and dropped. Oracle: the refusal
+/// and the gap named where the test ends.
+#[test]
+fn a_machine_judged_by_its_journal_fails_its_test_at_its_end_on_a_refusal_or_a_gap_there() {
+    let entry =
+        |message: &str| format!("_TRANSPORT=kernel\nSYSLOG_FACILITY=0\nMESSAGE={message}\n\n");
+    let booted = entry("Linux version 6.12.48+deb13-amd64")
+        + &entry(
+            "audit: type=2000 audit(1798123975.738:1): state=initialized audit_enabled=0 res=1",
+        );
+    let refused = entry(
+        "audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" operation=\"open\" \
+         profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" pid=812 comm=\"unbound\" \
+         requested_mask=\"r\" denied_mask=\"r\"",
+    );
+    let gap = entry("audit: type=1400 audit(1.000:4): apparmor=\"STATUS\"");
+    for (planted, expected) in [
+        (refused, "AppArmor refused"),
+        (
+            gap,
+            "the kernel's audit records 2 to 3 are not on the console: lost",
+        ),
+    ] {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::write(
+            workspace.path().join(crate::qemu::JOURNAL),
+            format!("{booted}{planted}"),
+        )
+        .expect("its journal");
+        let mut machine = ended_before_its_line(workspace.path(), &kernel_started("enabled"));
+        machine.judged_by_its_journal("a boot that prints records in complain mode");
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(machine)));
+        let said = ended.expect_err("it failed at its end");
+        let said = said
+            .downcast_ref::<String>()
+            .expect("a message of the judge's");
+        assert!(
+            said.starts_with(
+                "read from the machine's journal (a boot that prints records in complain mode):"
+            ) && said.contains(expected),
+            "{said}"
+        );
+    }
+}
+
 /// A machine whose QEMU ended before it opened its serial line, as
 /// [`Machine::start`] returns one, that said `said` first.
 pub(in crate::qemu) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
@@ -575,6 +623,8 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         picture: workspace.join("screen.ppm"),
         tpm: Some(ended_at_once()),
         monitors: None,
+        records: crate::qemu::Records::Console,
+        journal: workspace.join(crate::qemu::JOURNAL),
     }
 }
 
@@ -2809,6 +2859,8 @@ mod quitting {
             picture: directory.path().join("screen.ppm"),
             tpm: None,
             monitors: None,
+            records: crate::qemu::Records::Console,
+            journal: directory.path().join(crate::qemu::JOURNAL),
             _held: (
                 Directory::open(directory.path()).expect("its directory"),
                 atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),

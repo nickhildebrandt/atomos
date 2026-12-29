@@ -593,7 +593,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             ));
         }
     }
-    if service.program.mounting == Mounting::OwnNamespace
+    if matches!(service.program.mounting, Mounting::OwnNamespace { .. })
         && (!matches!(service.program.user, User::Root(_))
             || service.program.refused_calls.contains(&SystemCalls::Mount))
     {

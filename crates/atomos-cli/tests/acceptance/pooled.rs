@@ -172,6 +172,16 @@ pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting:
     pooled_built_in(at, laid, None)
 }
 
+/// [`pooled_built_laying`], in `form`'s form -- one of
+/// [`crate::common::fixtures::FORMS`] -- what it raises acknowledged.
+pub(crate) fn pooled_built_laying_as(
+    at: &Path,
+    laid: &[atomos_test_image::fitting::Laid],
+    form: &crate::common::fixtures::Form,
+) -> String {
+    pooled_built_in(at, laid, Some(form))
+}
+
 /// [`pooled_built_laying`], in `form`'s form where one is given.
 fn pooled_built_in(
     at: &Path,

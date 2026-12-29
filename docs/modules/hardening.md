@@ -567,6 +567,117 @@ A unit that is none of them fails `hardening:exposure/every_unit_held` on the
 running machine, and -- for the units atomos's modules write -- the in-process
 test over every example before any machine runs.
 
+## AppArmor
+
+Every process belongs to one class of the confinement architecture, and each
+class has one owner of its policy ([Q-576](../QUESTIONS.md), roadmap M4.9;
+[CONTRIBUTING §12](../../CONTRIBUTING.md#apparmor-holds-what-a-unit-cannot-say-finer-one-owner-per-class)):
+
+| Class | What it is | Its walls | AppArmor's part |
+| --- | --- | --- | --- |
+| S | a system service | its unit's (§12's baseline and its grants) | a profile compiled from its manifest and its trace |
+| T | a trusted service of a person's session: the compositor, the greeter, the session's manager, the shell's parts, the login stack's holder of a session's console | its unit's | a profile from the same compiler with what its session holds |
+| A | an app or a helper: a browser, a program the launcher starts | the atomos sandbox: namespaces, Landlock, seccomp, the bus's filter (M22.3) | one coarse backstop at exec, no file list |
+| U | the person | the person's account | none |
+
+Each layer decides what it alone can decide, and the profile only what no
+other layer decides finer:
+
+| Layer | Decides | Written from |
+| --- | --- | --- |
+| The unit | the user, namespaces, what of the file system is seen and written, the system calls, the devices, the address families, the addresses | the manifest ([decision 0323](../decisions/0323-one-description-per-program-on-systemd.md)) |
+| The profile | each file read, mapped and executed beyond what `ProtectSystem=strict` leaves readable; the capabilities; the families and socket types; mounting; another process read; signals -- across every exec | the same manifest, and a trace of the program |
+| The file system | who may connect to a local socket by its path: by its file's mode and the unit's groups -- the profile names the socket's path, which AppArmor asks as a write, where the trace saw the program connect | the manifest's groups |
+| Nobody, yet | who may connect to an abstract socket, which has no file: kernel 6.12's AppArmor mediates no local socket, and a service in the machine's own network namespace -- the resolver, the DHCP server, ingress, the time server -- reaches every abstract socket there; only a unit's own network namespace holds one | -- |
+| The bus | who may send what to whom on it | `atomos-bus-policy` |
+
+A profile says the last two in a rule each (`unix,` for the operations on
+its sockets and their peers, `dbus,`), so that a reader sees they are
+decided elsewhere and AppArmor never decides them twice.
+
+### How a profile is compiled
+
+`atomos_program_manifest::Profile` compiles a system service's profile from
+its manifest, rule by rule, each group under the field it comes from:
+
+| The manifest | The profile |
+| --- | --- |
+| every program | the loader's cache and the libraries, mapped; `/dev/null`, `zero`, `full`, `random`, `urandom`; the journal's stream it is handed, which it writes on and never makes |
+| its program and each command its manager runs (`ExecStart=` and the others) | each, mapped, as the manifest names it -- the kernel judges the path a link leads to (`/bin/sh` is `/usr/bin/dash`), which the trace sees, as resolving the link at build would read the image beyond what the installing step declares |
+| `StateDirectory=`, `RuntimeDirectory=` | read, written and locked; a user of the moment's state under `/var/lib/private` |
+| `ConfigurationDirectory=`, `ReadOnlyPaths=`, what it is shown of `/run` | read |
+| `ReadWritePaths=` | read, written and locked |
+| its credentials | read, where systemd puts them |
+| `WorkingDirectory=`, `EnvironmentFile=` | nothing: the manager enters and reads them before the exec the profile takes hold at |
+| `PrivateTmp=`, `/dev/shm` | its own files there |
+| `DeviceAllow=` | each node, or each node of the class, with its access; an update slot's link, which the profile cannot follow before the machine runs, as every partition of a disk the machine may start from -- which of them is the slot, the unit's `DeviceAllow=` holds: the one rule a profile allows beyond its unit |
+| `Type=notify`, a store of descriptors | `/run/systemd/notify`, written |
+| its unit's `ExecCondition=` and its socket unit | each condition's program, mapped; each socket handed it, by its family and type |
+| `CapabilityBoundingSet=` | the same capabilities, exactly |
+| `RestrictAddressFamilies=` | each family, with the socket types its protocols use; raw sockets of IP only with `CAP_NET_RAW` |
+| a mount in its own namespace, directly beneath the directory its manifest names (`Mounting::OwnNamespace { beneath }`) | `mount fstype=zfs -> <beneath>/*/`, `umount <beneath>/*/` -- a mount point there and nowhere else: the namespace holds systemd's walls too (`ProtectSystem=strict`'s read-only binds), which a mount elsewhere could cover or an unmount take away, and a service that mounts holds `CAP_SYS_ADMIN`, so the profile is the one layer that bounds it |
+| others' processes, where its unit shows them (`ProtectProc=` left out) | `ptrace (read)` and their `/proc` |
+| everything else | its own `/proc` alone; signals from its manager and among its own processes; being read by a process whose own profile lets it read others (`ptrace (readby)`: AppArmor asks both, and the reader's decides) |
+| its trace | each file it was seen to read, each program it was seen to execute, under the same profile, and each socket it was seen to connect to |
+
+Nothing of it is written by hand, and its property test holds that a
+profile allows no more than the manifest and the trace: no write its unit
+does not allow, no read the manifest, the trace or every program's start
+does not name, no execution its trace did not see, no capability outside
+its bounding set, no family outside its unit's, no other process read
+where its unit hides them. A path is said as itself --
+in quotes, each character of AppArmor's patterns escaped, where it holds one
+--, and one the kernel would judge otherwise -- not absolute, a control
+character, a `.` or `..` step -- refuses the service at build,
+naming it. The policy is written against AppArmor's ABI 4.0, so
+that a newer kernel mediates nothing more by surprise.
+
+A profile is named as its unit is, for the unit to attach
+(`AppArmorProfile=`, without `-`), never attached by the path of its
+program: `atomos-time` runs under five units with five manifests,
+`atomos-update` under some fifteen, and `/usr/bin/sh` under many, and an
+attachment by path would carry one unit's profile into every other, and
+onto a person who runs the program by hand. Attached so, no system service
+ever runs unconfined: a unit whose profile is not loaded does not start --
+systemd refuses the exec of an `AppArmorProfile=` without `-`. That this
+never leaves a machine unreachable holds by three things before the first
+unit is attached (the coordinator's ruling of 2026-12-29, [decision
+0323](../decisions/0323-one-description-per-program-on-systemd.md)): the
+profiles are loaded by the image's own parser for the image's own kernel,
+both laid in one image, and a claim on every image says every profile a
+unit names is loaded; a machine on trial after an update whose service does
+not start falls back to the version before, shown once in QEMU; and a
+breaker unloads a profile, its unit stops, and the message names the
+profile. And `apparmor.service` is to be ordered before every unit its
+profiles confine, a claim with its breaker holding that order (STD-SEC-77).
+
+The unit builder lays every system service's profile beside its unit, under
+`/etc/apparmor.d`, named as the unit is; the files Debian's packages ship
+there stay out of every image, by the package manager's filters (`apt`).
+Only a service with a manifest gets a profile: the daemons the image runs
+from their packages' own units -- ssh, dbus, journald, logind, udevd,
+hostnamed, NetworkManager, wpa_supplicant, zed, smartd -- get theirs with
+their manifests (roadmap M4.290). AppArmor 4.1's parser takes every
+profile of four examples' images, in 30 to 75 ms of one processor per image
+on a build machine ([measurement 0510](../measurements/0510-compiling-the-system-services-apparmor-profiles.md));
+inside a test guest at boot, compiled and loaded as root, a desktop's 21
+take 164 to 516 ms and a router's 42 from 426 ms to 2.1 s ([measurement
+0526](../measurements/0526-loading-the-system-services-apparmor-profiles-at-boot.md)).
+
+What the service does that its manifest does not say -- the libraries'
+own files, the time zone, the name service -- its trace says: taken in the
+QEMU tier, the pinned parser inside the test guest and the profiles loaded
+in complain mode by the test daemon, checked in as data from which the
+compiler reads it, a new access failing the QEMU tier's test, and Debian's own
+profiles read as its oracle. No parser runs on a host, neither in a test
+nor in the build (CONTRIBUTING section 15). No profile is enforced on any
+image before its trace is whole and the workflows of its service pass
+under it. These, the units' attachment and the claims' turn from debt to
+held are the rest of roadmap M4.9. Debian's profiles that only name a
+program (`flags=(unconfined)`) are not shipped; the container host's unit
+(§15.17) has no profile, as every wall of its baseline is lifted by the
+owner's grant and each container carries containerd's own.
+
 ## Cut to atomos
 
 **Checked:** 2026-10-23

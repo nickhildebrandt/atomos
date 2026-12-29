@@ -568,7 +568,7 @@ mod tests {
             "  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\ndomain: home.arpa\n";
         let gateway = "  - network: home\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
                        149.112.112.112]\n  dnssec: false\nvault:\n  unlock: passphrase\n\
-                       services:\n  - name: cache\n    command: [/usr/bin/valkey-server]\n    \
+                       services:\n  - name: sessions\n    command: [/usr/bin/valkey-server]\n    \
                        speaks: [redis]\n    reachable_from: [uplink]\n";
         let config = machine(project, gateway);
         assert_eq!(assess(&config).level, Severity::High);

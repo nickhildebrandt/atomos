@@ -218,6 +218,7 @@ fn step(service: &Declared) -> Step {
     step.reads(Place::path(format!("{PACKAGED}/{unit}")))
         .reads(Place::path(atomos_config::schema::services::state_of(name)))
         .writes(Place::path(format!("{DIRECTORY}/{unit}")))
+        .writes(crate::systemd::profile_beside(&unit))
         .writes(Place::path(format!(
             "{DIRECTORY}/{}.wants/{unit}",
             Stage::MultiUser.target()

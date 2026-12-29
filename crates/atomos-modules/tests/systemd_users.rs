@@ -490,14 +490,14 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
         // call that mounts.
         (
             ProgramManifest {
-                mounting: Mounting::OwnNamespace,
+                mounting: Mounting::OwnNamespace { beneath: "/tmp" },
                 ..plain()
             },
             "it mounts, which only root does",
         ),
         (
             ProgramManifest {
-                mounting: Mounting::OwnNamespace,
+                mounting: Mounting::OwnNamespace { beneath: "/tmp" },
                 user: User::Root(Root::Storage),
                 kind: Kind::Oneshot,
                 restart: Restart::Never,
