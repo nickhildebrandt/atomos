@@ -43,6 +43,7 @@ pub mod console_host;
 mod declaration;
 pub mod desktop;
 pub mod device_signer;
+pub mod disk_self_test;
 pub mod document_scanner;
 pub mod exchange_rates;
 pub mod files;
