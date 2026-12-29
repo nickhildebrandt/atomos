@@ -1207,29 +1207,80 @@ pub fn assemble_every<'p>(
     project_path: &str,
     read: Vec<(&'p Entry, String, ImageFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    assemble_without(project, project_path, read, &[])
+}
+
+/// A machine whose file is refused, as an assembly of the others has it:
+/// its entry, its file as it is said, and what its file tells the others,
+/// where that reads ([`super::told::facing`]).
+pub(super) type Apart<'a, 'f> = (&'a Entry, &'a str, Option<super::told::Seen<'f>>);
+
+/// The machines of `read` assembled as [`assemble_every`] assembles them,
+/// where the files of the machines `apart` are refused and so not among
+/// them: a site's cluster one of whose members is so is told to none of its
+/// members -- none is asked, as each is told of that one
+/// ([`super::told::Fact::Cluster`]) -- where [`assemble_every`] refuses a
+/// member read without the others. The project's own checks are asked of
+/// what is read: of `read` and of what each file of `apart` tells the
+/// others, its networks, its fixed addresses and the variables it uses --
+/// one that tells nothing may provide any network, and refuses nothing of
+/// the project by itself.
+///
+/// # Errors
+///
+/// As [`assemble_every`].
+pub(super) fn assemble_without<'p>(
+    project: &'p Project,
+    project_path: &str,
+    read: Vec<(&'p Entry, String, ImageFile)>,
+    apart: &[Apart<'_, '_>],
+) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    let left_out: BTreeSet<String> = apart
+        .iter()
+        .map(|(entry, ..)| entry.name.value.to_string())
+        .collect();
+    let known: BTreeSet<String> = apart.iter().map(|(entry, ..)| entry.known_as()).collect();
+    let seen: Vec<(&Entry, &str, &[Attachment])> = apart
+        .iter()
+        .filter_map(|(entry, file, seen)| Some((*entry, *file, seen.as_ref()?.networks)))
+        .collect();
     // A machine's own references first, every one refused at the line that
     // writes it: what is inferred of the project from its machines'
     // networks is inferred only from networks it has.
     let declared = declared_networks(project, &read)?;
     one_provider_each(&read)?;
-    every_variable_used(project, project_path, &read)?;
+    let used: Vec<Option<&BTreeSet<String>>> = apart
+        .iter()
+        .map(|(.., seen)| seen.as_ref().map(|seen| seen.used))
+        .collect();
+    every_variable_used(project, project_path, &read, &used)?;
     // Every choice written where it applies, every one missing said at once
     // (Q-518, decision 0100).
     let settled = crate::choices::settle(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
-    // tunnel -- is asked where every machine of the project is read.
-    if read.len() == project.machines.len() {
-        the_internet_said_where_nobody_provides(project, project_path, &read)?;
-        allowances_reach_their_clients(project, project_path, &read)?;
-        let all: Vec<(&str, &ImageFile)> = read
+    // tunnel -- is asked where every machine of the project is read, or
+    // refused and tells what it provides.
+    if read.len() + apart.len() == project.machines.len() {
+        let all: Vec<(&Entry, Option<&[Attachment]>)> = read
             .iter()
-            .map(|(_, path, machine)| (path.as_str(), machine))
+            .map(|(entry, _, machine)| (*entry, Some(machine.networks.as_slice())))
+            .chain(
+                apart
+                    .iter()
+                    .map(|(entry, _, seen)| (*entry, seen.as_ref().map(|seen| seen.networks))),
+            )
             .collect();
+        the_internet_said_where_nobody_provides(project, project_path, &all)?;
+        allowances_reach_their_clients(project, project_path, &all)?;
         network_plan::tunnels_ended(project, project_path, &all)?;
     }
     // Before any is assembled, as which hosts are free is every machine's
     // to say; checked with the rest after.
-    let named = network_plan::addresses_from_names(project, project_path, &read)?;
+    let attached: Vec<(&Entry, &[Attachment])> = read
+        .iter()
+        .map(|(entry, _, machine)| (*entry, machine.networks.as_slice()))
+        .collect();
+    let named = network_plan::addresses_from_names(project, project_path, &attached)?;
     network_plan::handed_where_handed_out(project, &read)?;
     let management = {
         let files: Vec<(&Entry, &str, &ImageFile)> = read
@@ -1269,12 +1320,16 @@ pub fn assemble_every<'p>(
     if let Some(refused) = Error::every(refused) {
         return Err(refused);
     }
-    network_plan::addresses_held_once(project, project_path, &assembled)?;
-    network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
+    network_plan::addresses_held_once(project, project_path, &assembled, &seen)?;
+    let on: Vec<(&Entry, &[Attachment])> = seen
+        .iter()
+        .map(|(entry, _, networks)| (*entry, *networks))
+        .collect();
+    network_plan::vlans_apart_on_each_site(project, project_path, &assembled, &on)?;
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
     guests::addresses_held_once(&assembled)?;
     pair::partnered(&mut assembled);
-    cluster::clustered(project, project_path, &mut assembled)?;
+    cluster::clustered(project, project_path, &mut assembled, &left_out)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     backups::derived(
@@ -1284,8 +1339,8 @@ pub fn assemble_every<'p>(
         &mut assembled,
     )?;
     introduce::told_what_they_open(&mut assembled)?;
-    if assembled.len() == project.machines.len() {
-        allowances_held_by_a_resolver(project, project_path, &assembled)?;
+    if assembled.len() + apart.len() == project.machines.len() {
+        allowances_held_by_a_resolver(project, project_path, &assembled, &known)?;
     }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;

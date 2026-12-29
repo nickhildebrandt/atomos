@@ -1692,6 +1692,76 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     );
 }
 
+/// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+///
+/// An entry no machine read refers to, beside a machine whose file is
+/// refused (R89-5, the brief onemachinefacts item 4): a reference only a
+/// refused file may make is said with its refusal, never as an entry no
+/// machine refers to, and never silently dropped.
+fn an_entry_a_refused_file_may_refer_to_is_said_with_its_refusal() {
+    let at = project_of_gw("unread");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+         desk\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    pppoe:\n      \
+         username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("a machine");
+    std::fs::write(at.join("desk.atomos.yaml"), "").expect("a machine");
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    for entry in ["isp", "stale"] {
+        let (ok, said) = stored(&at, &["--yes", "vault", "set", entry], (PHRASE, "a secret"));
+        assert!(ok, "{said}");
+    }
+    // The desk's file is refused as it is read: what it refers to is not
+    // known.
+    let desk = std::fs::read_to_string(at.join("desk.atomos.yaml")).expect("the desk");
+    std::fs::write(at.join("desk.atomos.yaml"), format!("{desk}colour: blue\n")).expect("refused");
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "validate",
+            "gw.atomos.yaml",
+            "--settings",
+            settings.as_str(),
+        ],
+        &[],
+    );
+    assert!(ok, "{said}");
+    assert!(!said.contains("warning[vault-entry-unused]"), "{said}");
+    let warned: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("warning[another-machine-refused]"))
+        .collect();
+    assert_eq!(warned.len(), 3, "{said}");
+    assert!(warned[0].contains("the file of desk is refused"), "{said}");
+    assert!(
+        warned[1].contains("the file of desk beyond what it tells"),
+        "{said}"
+    );
+    assert!(
+        warned[2].contains("holds stale, which no machine read refers to")
+            && !warned[2].contains("isp"),
+        "{said}"
+    );
+}
+
 /// `atomos validate` of each end of the link of
 /// [`a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end`]
 /// in `at`, as each is built: alone, its two networks the settings'
@@ -2522,6 +2592,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "an_entry_no_machine_of_the_project_refers_to_is_said",
         body: an_entry_no_machine_of_the_project_refers_to_is_said,
+    },
+    Test {
+        name: "an_entry_a_refused_file_may_refer_to_is_said_with_its_refusal",
+        body: an_entry_a_refused_file_may_refer_to_is_said_with_its_refusal,
     },
     Test {
         name: "a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end",

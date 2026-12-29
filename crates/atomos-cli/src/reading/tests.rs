@@ -67,7 +67,7 @@ fn a_machine_is_named_by_its_entry_and_a_file_of_its_own_by_nothing() {
 /// command that reads the project anew has it.
 fn assembled(project: &Path, name: &str) -> atomos_config::schema::Config {
     super::resolution(project)
-        .and_then(|project| Ok(project.machine(name)?.config.clone()))
+        .and_then(|project| Ok(project.machine(name)?.machine.config))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
 }
 
@@ -1368,7 +1368,7 @@ proptest::proptest! {
             let asked = project
                 .machine(&format!("m{machine}"))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
-            proptest::prop_assert_eq!(&format!("{:?}", asked.config), &expected[machine]);
+            proptest::prop_assert_eq!(&format!("{:?}", asked.machine.config), &expected[machine]);
         }
     }
 }

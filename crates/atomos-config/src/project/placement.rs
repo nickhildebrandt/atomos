@@ -45,7 +45,7 @@
 //! their cache and their data, so they are placed only on a single machine
 //! that has one. Among equals, the first machine the project lists.
 
-use super::{Entry, ImageFile, Instances, Project};
+use super::{Attachment, Entry, ImageFile, Instances, Project};
 use crate::choices::{Fill, Missing};
 use crate::error::Error;
 use crate::requirements::Waits;
@@ -98,6 +98,27 @@ enum Asleep {
     Recommended,
 }
 
+/// What puts a machine attached to `networks` of `project` on the
+/// perimeter, each reason as a person reads it: a network it serves, one
+/// the internet reaches it on.
+pub(crate) fn perimeter(project: &Project, networks: &[Attachment]) -> Vec<String> {
+    let mut perimeter = Vec::new();
+    for attachment in networks {
+        let network = &attachment.network.value;
+        if attachment.provides() {
+            perimeter.push(format!("it serves {network}"));
+        } else if attachment.pppoe.is_some()
+            || project
+                .network(network)
+                .and_then(|declared| declared.internet.as_ref())
+                .is_some_and(|internet| internet.value == Internet::Exposed)
+        {
+            perimeter.push(format!("the internet reaches it on {network}"));
+        }
+    }
+    perimeter
+}
+
 impl Facts {
     /// The facts of the machine `name` whose file `file` is, of `project`
     /// whose plane, written or recommended, is `plane`.
@@ -106,22 +127,8 @@ impl Facts {
         (name, file): (&str, &ImageFile),
         plane: Option<&str>,
     ) -> Self {
-        let mut perimeter = Vec::new();
-        for attachment in &file.networks {
-            let network = &attachment.network.value;
-            if attachment.provides() {
-                perimeter.push(format!("it serves {network}"));
-            } else if attachment.pppoe.is_some()
-                || project
-                    .network(network)
-                    .and_then(|declared| declared.internet.as_ref())
-                    .is_some_and(|internet| internet.value == Internet::Exposed)
-            {
-                perimeter.push(format!("the internet reaches it on {network}"));
-            }
-        }
         Self {
-            perimeter,
+            perimeter: perimeter(project, &file.networks),
             desktop: file.desktop.is_some(),
             unmirrored: !file.pools.iter().any(|pool| pool.survives() > 0),
             sleep: match &file.sleep {

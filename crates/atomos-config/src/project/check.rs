@@ -4,7 +4,7 @@
 //! names, its sites, its networks and its machines -- and the machines'
 //! files held together, where what one machine writes depends on another's.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
@@ -572,6 +572,7 @@ pub(super) fn every_variable_used(
     project: &Project,
     project_path: &str,
     read: &[(&Entry, String, ImageFile)],
+    apart: &[Option<&BTreeSet<String>>],
 ) -> Result<(), Error> {
     for (_, path, machine) in read {
         if let Some(unused) = machine
@@ -582,15 +583,20 @@ pub(super) fn every_variable_used(
             return Err(unused_variable(path, unused, "in this file"));
         }
     }
-    if read.len() < project.machines.len() {
+    // Asked where every machine's file is read, or tells the others what
+    // it uses: one that does not read at all may use any.
+    let apart: Option<Vec<&BTreeSet<String>>> = apart.iter().copied().collect();
+    let Some(apart) = apart.filter(|apart| read.len() + apart.len() == project.machines.len())
+    else {
         return Ok(());
-    }
+    };
     let unused = project.variables.iter().find(|variable| {
         let name = &variable.value.name.value;
         !project.used.contains(name)
             && read
                 .iter()
                 .all(|(_, _, machine)| !machine.used.contains(name))
+            && apart.iter().all(|used| !used.contains(name))
     });
     unused.map_or(Ok(()), |unused| {
         Err(unused_variable(
@@ -632,11 +638,15 @@ pub(super) fn allowances_held_by_a_resolver(
     project: &Project,
     project_path: &str,
     assembled: &[(&Entry, String, Config)],
+    apart: &BTreeSet<String>,
 ) -> Result<(), Error> {
+    // A machine whose file is refused is told the allowance as a fact of
+    // its file's, which stops what is told it ([`super::told::Fact`]).
     for machine in project
         .allowances
         .iter()
         .flat_map(|allowance| &allowance.machines)
+        .filter(|machine| !apart.contains(&machine.value))
     {
         let asks_upstream = assembled.iter().any(|(_, _, config)| {
             config.known_as() == machine.value && config.forwards_to().is_some()
@@ -672,7 +682,7 @@ pub(super) fn allowances_held_by_a_resolver(
 pub(super) fn allowances_reach_their_clients(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, ImageFile)],
+    machines: &[(&Entry, Option<&[Attachment]>)],
 ) -> Result<(), Error> {
     for allowance in &project.allowances {
         let held_on = |entry: &Entry| {
@@ -683,11 +693,8 @@ pub(super) fn allowances_reach_their_clients(
                     .any(|machine| machine.value == entry.known_as())
         };
         let unserved = allowance.networks.iter().find(|network| {
-            !machines.iter().any(|(entry, _, machine)| {
-                held_on(entry)
-                    && machine.networks.iter().any(|attachment| {
-                        attachment.network.value == network.value && attachment.provides()
-                    })
+            !machines.iter().any(|(entry, networks)| {
+                held_on(entry) && super::network_plan::may_provide(*networks, &network.value)
             })
         });
         if let Some(network) = unserved {
@@ -735,14 +742,12 @@ pub(super) fn allowances_reach_their_clients(
 pub(super) fn the_internet_said_where_nobody_provides(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, ImageFile)],
+    machines: &[(&Entry, Option<&[Attachment]>)],
 ) -> Result<(), Error> {
     for network in &project.networks {
-        let provided = machines.iter().any(|(_, _, machine)| {
-            machine.networks.iter().any(|attachment| {
-                attachment.network.value == network.name.value && attachment.provides()
-            })
-        });
+        let provided = machines
+            .iter()
+            .any(|(_, networks)| super::network_plan::may_provide(*networks, &network.name.value));
         if provided {
             continue;
         }

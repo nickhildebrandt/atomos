@@ -634,6 +634,39 @@ and then tells each what the derivation gives it
 where the pipeline reads it -- never in a field anybody writes -- and a claim
 derived from it is said of the line in the project file it follows from.
 
+A command about one machine -- `validate`, `build`, `publish`, `install`,
+`restore`, `journal verify` and every other command naming it, or naming a
+router pair or machines of a project -- is
+judged by the facts that machine is told, never refused for another
+machine's fault (archreview-r82 R82-12, R89-5, the coordinator's ruling of
+2026-12-27; `project::told`). Each fact is named by the rule that tells it:
+the machines on a network it provides and the provider of one it is on, its
+address derived from its name among the hosts the others hold, the clocks
+the internal CA certifies, its cluster's members, a link's far end, its
+site's backup hub or the machines it pulls, an allowance that names the
+other machine, held on its resolver, and -- for the plane on the
+perimeter -- where it would stand better. Another machine's file that is
+refused -- its text, its declarations, a variable it cannot fill, or what
+it says -- and says none of the facts the machine is told is said whole, as
+the warning [`another-machine-refused`](../warnings/another-machine-refused.md),
+and the machine is assembled from the project and the files that are not
+refused; one that says such a fact stops the command, naming the fact. What
+a refused file tells the others -- its networks and its pools -- is read on
+its own where the rest of it is refused; where that does not read either,
+or a key of the file's own reads as `networks` or `pools` misspelt, the
+file may say any of them. The project's own checks run over what is read
+and what each refused file tells the others: who provides a network and
+ends its tunnel, whom an allowance reaches, that no address is held twice
+and no VLAN id is two networks' on a site -- a file that does not read
+may provide any network, and so refuses nothing by itself. What they need
+of a refused file beyond that is said to wait for it. What the modules need of the project
+(Q-464) is judged over every machine assembled with it -- every machine of
+the project where no file is refused -- and a need only a refused machine
+may meet stops the command, naming that machine's file. A command about every
+machine of the project -- `atomos validate <project>`, `atomos build
+<project>` -- refuses the project for any machine's file, as that machine's
+own refusal.
+
 Built so far, of [the derivation](#derivation): **names.** The machine that
 runs a network is told of the project's other single machines on it, each
 with its address there or, on DHCP, its lease, and the sites it serves to the

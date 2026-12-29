@@ -20,7 +20,11 @@ use atomos_output::{Output, Summary};
 /// Nothing is placed across machines, and nothing is silent: `validate`
 /// asks before it says any machine valid, and every build before it builds
 /// -- judged once for the command, where it is met ([`crate::reading::Resolution::met`]).
-/// An image, which no project has, meets everything.
+/// Where a machine's file of the project is refused, a command about a
+/// machine alone, or a pair, judges the needs of every machine assembled
+/// with it ([`crate::reading::Resolution::machine`]), and a need only a
+/// machine whose file is refused may meet stops it, naming that file before
+/// its refusal. An image, which no project has, meets everything.
 ///
 /// Answers every need no machine meets
 /// ([`atomos_modulekit::registry::Unmet`]), apart from what kept the
@@ -34,11 +38,70 @@ pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), U
     let Some(crate::reading::Place::Machine { project, .. }) = places.first() else {
         return Ok(Ok(()));
     };
-    // Judged once for the command: every build of one of its machines asks.
-    project.met(|machines| {
-        let registry = atomos_modules::registry().context("building the module registry")?;
-        met(&registry, machines)
-    })
+    let alone: Vec<&str> = places
+        .iter()
+        .filter_map(|place| match place {
+            crate::reading::Place::Machine {
+                name, whole: false, ..
+            } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    met_of(
+        &|| atomos_modules::registry().context("building the module registry"),
+        project,
+        &alone,
+    )
+}
+
+/// [`needs_met`] of the project as `resolution` read it, the machines
+/// `alone` named each as a command about it alone has it, by the registry
+/// `registry` makes: where no machine's file of the project is refused,
+/// every machine's needs, judged once for the command; otherwise the needs
+/// of every machine assembled with each of `alone`
+/// ([`crate::reading::Resolution::beside`]) -- the first unmet, and where
+/// another machine's file is refused, which may meet it, a refusal naming
+/// that file before its refusals, as a fact the machine is told of it.
+fn met_of(
+    registry: &dyn Fn() -> Result<Registry, Error>,
+    resolution: &crate::reading::Resolution,
+    alone: &[&str],
+) -> Result<Result<(), Unmet>, Error> {
+    let mut beside = Vec::with_capacity(alone.len());
+    for name in alone {
+        match resolution.beside(name)? {
+            Some(assembled) => beside.push(assembled),
+            // No file of the project refused: every machine is assembled
+            // with every other.
+            None => break,
+        }
+    }
+    if beside.is_empty() {
+        // Judged once for the command: every build of one of its machines
+        // asks.
+        return resolution.met(|machines| met(&registry()?, machines));
+    }
+    let registry = registry()?;
+    for crate::reading::Beside { machines, refused } in beside {
+        let Err(unmet) = met(&registry, &machines)? else {
+            continue;
+        };
+        let mut refusals = refused.into_iter();
+        let Some(first) = refusals.next() else {
+            return Ok(Err(unmet));
+        };
+        let said = format!(
+            "{}; the file of {} is refused, and may have it",
+            atomos_error::said(&unmet),
+            first.machines.join(" and ")
+        );
+        let refusal = atomos_config::error::Error::several(
+            first.refusal,
+            refusals.map(|one| one.refusal).collect(),
+        );
+        return Err(Error::from(refusal).context(said));
+    }
+    Ok(Ok(()))
 }
 
 /// [`needs_met`] over `machines`, each read and assembled: each asked of
@@ -173,7 +236,7 @@ mod tests {
     use atomos_modulekit::step::Step;
     use atomos_output::Summary;
 
-    use super::{listed, met, needs_met, shown};
+    use super::{listed, met, met_of, needs_met, shown};
 
     const DASHBOARD: ModuleId = ModuleId::new("dashboard");
     const STORE: ModuleId = ModuleId::new("store");
@@ -406,6 +469,61 @@ mod tests {
         needs_met(&[crate::reading::Place::File(at.path().join("image.efi"))])
             .expect("no project")
             .expect("nothing to meet");
+    }
+
+    /// Verifies: REQ-CONFIG-377, REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    ///
+    /// A command about one machine judges the needs of every machine
+    /// assembled with it: with every file read, the project's, whichever
+    /// machine is asked (Q-464); with another machine's file refused, the
+    /// needs of those read, and a need only the refused machine may meet
+    /// stops it, naming that machine's file (R82-12).
+    #[test]
+    fn a_machine_asked_alone_is_judged_by_the_needs_of_the_machines_assembled_with_it() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-cli-module-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = project(at.path());
+        let planned = |store: &'static str| {
+            Registry::new(
+                vec![
+                    Box::new(Planning(DASHBOARD, "viewer", &[STORE])),
+                    Box::new(Planning(STORE, store, &[])),
+                ],
+                |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+            )
+            .map_err(anyhow::Error::from)
+        };
+        let unmet = |store: &'static str, asked: &str| {
+            let resolution = crate::reading::resolution(&file).expect("the project reads");
+            met_of(&|| planned(store), &resolution, &[asked])
+                .expect("every machine planned")
+                .map_err(|unmet| atomos_error::said(&unmet))
+        };
+        // The store on the storage: met, whichever is asked.
+        assert_eq!(unmet("storage", "viewer"), Ok(()));
+        assert_eq!(unmet("storage", "storage"), Ok(()));
+        // On no machine: the viewer's need refuses the storage too.
+        let why = unmet("elsewhere", "storage").expect_err("met by nobody");
+        assert!(why.starts_with("dashboard on viewer needs store"), "{why}");
+        // The storage's file refused: the viewer is told nothing of it, but
+        // its need of a store only the storage has stops it, naming the
+        // storage's file and its refusal.
+        let storage = at.path().join("storage.atomos.yaml");
+        let text = std::fs::read_to_string(&storage).expect("the storage");
+        std::fs::write(&storage, format!("{text}colour: blue\n")).expect("refused");
+        let resolution = crate::reading::resolution(&file).expect("the project reads");
+        let stopped = met_of(&|| planned("storage"), &resolution, &["viewer"])
+            .map(|_| ())
+            .expect_err("only storage meets it");
+        let why = atomos_error::said(stopped.as_ref());
+        assert!(why.starts_with("dashboard on viewer needs store"), "{why}");
+        assert!(
+            why.contains("the file of storage is refused, and may have it")
+                && why.contains("colour"),
+            "{why}"
+        );
     }
 
     /// Verifies: REQ-BUILD-770. Technique: fault-injection -- a module

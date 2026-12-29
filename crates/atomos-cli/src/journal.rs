@@ -35,7 +35,7 @@ use crate::scan::INCOMPLETE;
 /// not assemble.
 pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode, Error> {
     let Journals::Verify(arguments) = what;
-    let (name, config) = machine(arguments.config.as_deref())?;
+    let (name, config) = machine(arguments.config.as_deref(), output)?;
     match journal_seal(&config) {
         Some(unbuilt) => reading::warn(output, &unbuilt.warning()),
         None => output.note(&in_memory(&name)),
@@ -50,7 +50,7 @@ pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode, Erro
 ///
 /// A configuration that is not one machine of a project, or one that does
 /// not assemble.
-fn machine(config: Option<&std::path::Path>) -> Result<(String, Config), Error> {
+fn machine(config: Option<&std::path::Path>, output: &Output) -> Result<(String, Config), Error> {
     let places = reading::places(config)?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -61,7 +61,7 @@ fn machine(config: Option<&std::path::Path>) -> Result<(String, Config), Error> 
     let Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a journal is a machine's of a project: name the machine's file");
     };
-    Ok((name.clone(), project.machine(name)?.config.clone()))
+    Ok((name.clone(), project.alone(name, output)?.machine.config))
 }
 
 /// What the command says of the machine `name`, which keeps its journal in
@@ -139,10 +139,10 @@ mod tests {
                 file.display()
             );
         }
-        let (name, config) = machine(Some(&files)).expect("one machine");
+        let (name, config) = machine(Some(&files), &Output::new(false)).expect("one machine");
         assert_eq!(name, "files");
         assert!(config.journal_pool().is_some());
-        let (name, config) = machine(Some(&keeper)).expect("one machine");
+        let (name, config) = machine(Some(&keeper), &Output::new(false)).expect("one machine");
         assert_eq!(name, "keeper");
         assert!(config.journal_pool().is_none());
         let refused = format!(

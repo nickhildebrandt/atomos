@@ -506,6 +506,7 @@ space of the identifiers here.
 | [`contradiction`](contradiction.md) | configuration sense | Declarations contradict each other | refused | -- |
 | [`choice-not-written`](choice-not-written.md) | configuration sense | A choice the configuration has to make is not written | refused | -- |
 | [`finding-not-acknowledged`](finding-not-acknowledged.md) | configuration sense | A held finding is not acknowledged | refused | -- |
+| [`another-machine-refused`](another-machine-refused.md) | configuration sense | Another machine's file is refused, and tells this one nothing | operational | -- |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | configuration sense | An emergency contact reads like a person's name | held until acknowledged | emergency contact, by its duty or mail address |
 | [`test-repeats-a-claim`](test-repeats-a-claim.md) | configuration sense | A test asks exactly what a claim atomos derives asks | information | -- |
