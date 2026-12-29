@@ -646,6 +646,10 @@ fn the_limits_hold_the_largest_frame_and_the_list_reads() {
 /// growing, and one sealed against it. Oracle: `pwrite(2)` and `fcntl(2)`:
 /// the bytes from the memory's start, and `EPERM` where it may not grow.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's side seals the memory the helper filled, as atomos-picture's client does (decision 0247)"
+)]
 fn a_frames_pixels_are_written_from_the_start_of_the_memory_its_request_brought() {
     let frame = frames::memory();
     memory::written(&frame, &[1, 2, 3, 4]).expect("written");
@@ -690,6 +694,10 @@ fn answered(ours: &UnixDatagram, request: &[u8]) -> (Vec<(Message, usize)>, File
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's side seals the memory the helper filled, as atomos-picture's client does (decision 0247)"
+)]
 fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
     let (ours, theirs) = UnixDatagram::pair().expect("a channel");
     let jpeg = images::photo_jpeg(64, 48);

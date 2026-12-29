@@ -297,6 +297,10 @@ fn a_memfd_of_huge_pages_is_taken_as_a_pool() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a pool sealed against shrinking alone, as a client seals the memory it keeps drawing into"
+)]
 fn a_memfd_sealed_against_shrinking_is_taken_and_cannot_come_short() {
     let mut world = World::new();
     let mut neighbour = world.neighbour();
