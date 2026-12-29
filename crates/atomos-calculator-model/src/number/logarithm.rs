@@ -27,8 +27,9 @@
 //!
 //! The imaginary part of the logarithm of a negative real, `\u{3c0} / ln b`,
 //! is never rational and never zero, and is Ziv's loop's too. A complex
-//! argument or a base that is complex or negative is the quotient of
-//! MPC's logarithms in the same loop, whose parts are correctly rounded
+//! argument or a base that is complex or negative is the quotient of the
+//! complex logarithms (`Complex::natural_logarithm`, correctly rounded in
+//! each part) in the same loop, whose parts are correctly rounded
 //! wherever the test decides them; a part it cannot decide -- an exact
 //! zero, which no approximation tells from a tiny number, or a tie at the
 //! lowest precisions, `log(-1 + i; i)` of `3/2` at one bit -- ends the loop
@@ -67,9 +68,10 @@ pub const LAST_GUARD_BITS: u32 = 4096;
 const QUOTIENT_ERROR_BITS: u32 = 3;
 
 /// The bits by which a part of a complex quotient may err beyond the
-/// modulus's last place: MPC rounds each part of the two logarithms and of
-/// their quotient once, so each part is within a few units of the
-/// modulus's last place; six are allowed.
+/// modulus's last place: each part of the two logarithms is rounded once
+/// (`Complex::natural_logarithm`) and MPC rounds each part of their
+/// quotient once, so each part is within a few units of the modulus's last
+/// place; six are allowed.
 const COMPLEX_ERROR_BITS: u32 = 6;
 
 /// A positive rational number written `2^twos * numerator / denominator`
@@ -186,8 +188,9 @@ fn magnitude_logarithm(number: &Number, working: u32) -> (Float, i64) {
 /// its largest part: of a real whose float does not hold its exact
 /// rational, `ln|x|` as [`magnitude_logarithm`] takes it, within `2^k` units
 /// of `w` bits of that part, and `0` or `\u{3c0}` for its sign -- never
-/// MPC's logarithm of the rational rounded, which near one would be zero;
-/// of every other operand MPC's logarithm of its value, `0` bits more.
+/// the logarithm of the rational rounded, which near one would be zero;
+/// of every other operand the crate's complex logarithm of its value,
+/// correctly rounded, `0` bits more.
 fn complex_logarithm(number: &Number, working: u32) -> (Complex, i64) {
     if number.exact().is_some() && !held_exactly(number) {
         let (real, bits) = magnitude_logarithm(number, working);

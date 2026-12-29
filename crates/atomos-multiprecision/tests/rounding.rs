@@ -845,8 +845,7 @@ fn rows() -> impl Iterator<Item = (usize, &'static str)> {
 /// Holds the crate to every row of the table whose function `taken` takes,
 /// by `disagreement`: every one of `names` has a row, and no row
 /// disagrees; every disagreement is reported, with its row. Each row is
-/// written to `cases`, where it is given, before it runs ([`begin`]); a row
-/// of [`KNOWN`] is held the other way, still missed.
+/// written to `cases`, where it is given, before it runs ([`begin`]).
 fn hold_rows(
     names: &[&str],
     taken: fn(&str) -> bool,
@@ -868,16 +867,7 @@ fn hold_rows(
         if let Some(cases) = cases {
             begin(cases, &format!("row {number} of the table: {line}"));
         }
-        let missed = disagreement(line);
-        if let Some((row, _)) = KNOWN.iter().find(|(_, known)| *known == line) {
-            if missed.is_none() {
-                failures.push(format!(
-                    "row {number} is held now, which {row} mends: take it off KNOWN"
-                ));
-            }
-            continue;
-        }
-        if let Some(disagreement) = missed {
+        if let Some(disagreement) = disagreement(line) {
             let shown: Vec<String> = line.split('\t').map(shortened).collect();
             failures.push(format!(
                 "row {number} ({}): {disagreement}",
@@ -909,9 +899,7 @@ fn hold_rows(
 /// [`EXACT_FUNCTIONS`]: each part of the crate's value is the row's text to
 /// the last digit, its sign of zero included, at the precision asked. The
 /// table's rows are the oracle's; every disagreement is reported, with its
-/// row, and a row of a function of neither table is one. A row of
-/// [`KNOWN`] is held the other way: it is in the table, and the crate still
-/// misses it, until the roadmap row it names mends it.
+/// row, and a row of a function of neither table is one.
 ///
 /// The rows run in a bounded process of their own, as the property does
 /// ([`in_a_bounded_process`]): among them are the inputs on which MPC's
@@ -922,25 +910,8 @@ fn every_row_of_the_independent_oracle_holds() {
     in_a_bounded_process(TABLE, table);
 }
 
-/// The rows of the table the crate is known to miss, each with the roadmap
-/// row that mends it: MPC 1.3.1's and 1.4.1's logarithm misrounds its real
-/// part at a low precision, `ln|z|` of `1/32 + 2035/2048 i` at 2 bits
-/// `-0x2p-8` where it is `-0x1.8p-8` (mprunaway's hunt, 2026-12-27). The
-/// table holds that each is still missed, so that the block that mends one
-/// is told to take it off this list.
-const KNOWN: &[(&str, &str)] = &[(
-    "M12.113",
-    "Complex::natural_logarithm\t2\t11\t8@-2\tf.e6@-1\t-1.8@-2\t1.8@0",
-)];
-
 /// The table's rounded rows held, each written to `cases` before it runs.
 fn table(cases: &Path) {
-    let absent: Vec<String> = KNOWN
-        .iter()
-        .filter(|(_, known)| !VALUES.lines().any(|line| line == *known))
-        .map(|(row, known)| format!("the known row of {row} is no row of the table: {known}"))
-        .collect();
-    assert!(absent.is_empty(), "{}", absent.join("\n"));
     let names: Vec<&str> = FUNCTIONS.iter().map(|(name, _)| *name).collect();
     hold_rows(&names, |name| !is_exact(name), disagreement, Some(cases));
 }

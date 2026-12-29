@@ -454,3 +454,164 @@ the term `ulp(b)` is then missing from `err`. At `p = 12` the computed
 `e` is 2.0022 ulps from the exact value while `err` claims 2. The same
 holds for `c = 1 + y < 0` and for `a = 0` (`err = 2` stands in for
 `Exp(a)`). Counting `ulp(b)` and `ulp(d)` in `err` mends it."
+
+## Amendment of 2026-12-29: the logarithm's real part the crate's own, both infinities of the inverse cosines, and powers beyond the range
+
+The block that carries roadmap M12.113 read MPC's `src/log.c` (1.3.1 and
+1.4.1, the same there) and measured it on a build VM against MPC built
+from its release archives, as released and with each step put right. The
+amendment of 2026-12-27 on the inverse sine named the first loop, "fast,
+but unsafe"; that loop gives up on the found input as it should. Two steps
+of the second way, `ln |x| + ln(1 + (y/x)^2) / 2` with `|x| >= |y|`,
+misround:
+
+- **The larger part rounded and counted exact.** `mpfr_abs (w, x,
+  MPFR_RNDN); /* exact */` rounds `|x|` to the working precision, which is
+  exact only where the part has no more bits than that precision: at the
+  found input's first round of 7 bits, `2035/2048` becomes `127/128`, and
+  the uncounted error decides `-0x2p-8`. Taking `ln` of the part itself
+  mends that input.
+- **An error counted in the wrong unit.** The error of `ln(1 + (y/x)^2)
+  / 2`, 21.25 units of its own last place, is counted as
+  `5 + mpfr_get_exp (v)` lost bits of the sum, where its units are the
+  sum's only after `- mpfr_get_exp (w)` -- which matters where the sum
+  cancels, near the unit circle.
+
+Over two million operands near the unit circle and of up to 40 bits more
+than the result, at 2 to 24 bits, the released MPC 1.3.1 misrounds 5,659
+real parts and 1.4.1 5,031, some by a factor of sixteen or in sign; with the
+first step put right 1,385 and 795; with both none, in either. The
+logarithm is so no rare case at low precisions alone: it is the class of
+operands of more bits than the result near the unit circle.
+
+- **The real part is the crate's own** (`src/logarithm.rs`): `ln |z|` of
+  two finite parts other than zero is half the logarithm of the norm, the
+  norm rounded once with both squares exact (`mpfr_fmma`); where the larger
+  part's magnitude lies in `[1/2, 2)`, `log1p` of `(m - 1)(m + 1) + s^2`,
+  each factor exact, so that cancellation near one costs nothing. A loop of
+  Ziv's decides the rounding and its direction (`mpfr_can_round` toward
+  zero at one bit more, as MPFR's own functions ask it), or MPFR rounds the
+  value at once where the norm is exact; it ends, as `ln` of a rational
+  other than one is transcendental. It runs with MPFR's exponent range
+  widened, its result brought into the default range by `mpfr_check_range`
+  as MPFR brings its own (MP-10 now names this function beside
+  `float_of_power_of_two` and `float_argument_of_complement`, each behind
+  one guard that sets the range back
+  as it returns or unwinds), so that no square overflows, and a value
+  below the least float rounds to it or to zero as MPFR's manual says. The
+  imaginary part is the argument, `mpfr_atan2` as MPC's `log.c` and
+  `arg.c` take it, one function of MPFR's, correctly rounded; a part zero,
+  an infinity or NaN stays MPC's, one function of MPFR's a part.
+- **The known row is held as every row**, `tests/rounding.rs`'s list of
+  known rows gone with it, the Accuracy lines of `Complex::natural_logarithm`
+  and the Calculator's `Number::natural_logarithm` without their exception:
+  REQ-NUM-1 holds for the logarithm again. The Calculator's logarithm to a
+  base takes the crate's function and so holds with it.
+- **The power by a large integer is the crate's own within the range too.**
+  `mpc_pow` calls `mpc_log` at 64 bits or more and bounds its error
+  absolutely; over 160,000 decided operands of up to 300 bits more than the
+  result and exponents of 1 to 12 bits, near the unit circle a third of
+  them, the released and the corrected MPC 1.4.1 and the linked 1.3.1
+  misround none. Of exponents of 25 bits and more MPC 1.3.1 misrounds: of
+  bases within about `2^-20` of the unit circle -- `(1 - 111 * 2^-75) + 13 *
+  2^-44 i` by `974,171,427,430` at 34 bits among them -- `mpc_pow_si`,
+  `mpc_pow_fr` and `mpc_pow` give the same parts one or two units of the
+  last place off `e^A (cos B + i sin B)` of MPFR's functions and of
+  mpmath's; none of 15 million such operands by exponents of up to 24 bits
+  at results of 1 to 200 bits, nor of 2 million at 1 to 4,095 bits; from 25
+  bits on more the larger `|n|`, 2 to 5 of 160,000 at 25 bits, about 330 at
+  26, 1,400 at 40; and none of bases farther from the circle (measured on
+  build VMs 2026-12-29, MPFR's exponent range the default, as the crate
+  calls MPC in -- in the widened range MPC misrounds only from 57 bits).
+  `mpc_pow_fr` of `n + 1/2` misrounds likewise from `|n|` of `2^18` on, none
+  of 1.4 million below. The crate so takes the power by every integer `n` of
+  `|n|` at least `2^12` within the range too (`src/power.rs`), by the loop
+  of the powers beyond it: `L = ln |z|` its own (`src/logarithm.rs`), `t =
+  arg z`, `A = nL` and `B = nt` within bounds of their own, then `e^A` by
+  MPFR's `exp` and `cos B`, `sin B` by MPFR's, each part decided by Ziv's
+  test with its direction and the loop widened until it is; a power that is
+  exact -- of a base on a diagonal, where a factor is zero or `|x|` a power
+  of two, and of `n` above zero, a Gaussian integer scaled -- is taken
+  exactly. The bound lies six binades below the least exponent of either
+  kind found misrounded, where the misroundings begin at once in every
+  family of bases and precisions swept and grow with `|n|`. Below it MPC
+  answers, and of exponents that are no integers, whose misrounding from
+  `2^18` on the ruling of 2026-12-29 left out -- one of them exact where a
+  root is, `(3 + 4i)^((2^k + 1)/2) = (2 + i)^(2^k + 1)` -- MPC answers too,
+  the Accuracy lines of `Complex::power` and `Complex::power_by_real` naming
+  it. Thirteen rows of the table by mpmath of exponents of up to 63 bits --
+  `(1 + 2^-40 i)^(2^62)`, whose angle turns `2^22` radians, six more of
+  finite modulus, and six of a modulus beyond the default exponent range or
+  below it -- and a property of `z^n` of `n` of 40 to 63 bits by all three
+  functions at 1 to 64 bits against `e^A (cos B + i sin B)` of MPFR's
+  logarithm, arctangent and exponential and MPC's exponential of `Bi` hold
+  it, the property the one that found MPC's misrounding.
+- **Powers beyond the range are the crate's own** (archreview-r105
+  R105-15). `mpc_pow_si` of `(1 + i)^n` never returns for `n <=
+  -(2^63 - 2)` on 1.3.1 and 1.4.1, nor, of the combine target's inputs of
+  r86, `mpc_pow` of `(-1 - i)^(-2^63 - 1.24 * 2^-146 i)` at 488 bits, nor
+  `(-1 - i)^c` of `c = -2^63` -- the check `z^(c + 0i) = z^c` the target
+  asks after `z^w`, for `z^w = (-1 - i)^(-2^63 + 2^353 i)` itself
+  overflows and MPC answers it at once, at one and at 488 bits. Where the
+  time goes, measured by wrapping `mpc_exp` and `mpfr_exp` at link time:
+  `mpc_pow` takes `exp(w ln z)`, and with `Re(w ln z) / ln 2` at the
+  bottom of MPFR's greatest exponent range, `-(2^62 - 1/2)` for `(1 +
+  i)^-(2^63 - 1)`, `mpc_exp`'s one call never returns -- its loop calls
+  `mpfr_exp` at 202, 316, 488, ... bits, 100,912 at the sixteenth round,
+  each value a float, and never decides its rounding; of `(-1 - i)^(-2^63
+  - 1.24 * 2^-146 i)` at 206, 322, ... bits likewise, and the target's
+  stack ends in `mpfr_exp` under `mpc_exp` under `mpc_pow`. At `n = 2^63
+  - 1`, beyond the top, `mpfr_exp` overflows at once and MPC answers; from
+  `Re(w ln z) / ln 2 = -0.9 * 2^62` up it answers. The crate answers each
+  of the three powers first where `|Re(w ln z)|` is at least `2^59`
+  (`src/power.rs`), both ends alike: of a base with both parts finite and
+  other than zero -- a base on an axis MPC takes its own ways, and thirteen
+  such powers far below and beyond the range answered at once -- each part
+  an infinity of overflow or a zero of underflow of the sign of `cos` or
+  `sin` of `Im(w ln z)`, as MPFR rounds beyond the default range's ends,
+  by a loop of Ziv's in the widened exponent range (MP-10 now names
+  `parts_in_widened_range` too), whose time and memory grow with the
+  binades of `Im(w ln z)`, as MPC's reduction of it does; where that
+  factor is exactly zero -- only of a base on a diagonal and an even
+  integer exponent, by Baker's theorem -- a positive zero, as IEEE 754
+  gives an exact zero sum, where MPC's sign follows its way (`+0` from
+  `mpc_pow_si`, `-0` from `mpc_pow_fr` of a negative exponent). A property
+  holds the loop to MPC's parts where MPC answers, with the bound lowered
+  to `2^34`, and two the powers at the ends of `i64` -- by an integer, and
+  by a real `a` and a complex `a + bi` of `a` within 64 of `+-2^63` -- to
+  `e^A (cos B + i sin B)` at 1 to 10 bits; the table holds eleven such
+  powers by mpmath;
+  the combine target passes its edge integers to `power_by_integer`
+  unreduced, and three inputs are named seeds.
+- **Both infinities of the inverse cosines.** MPC 1.3.1's and 1.4.1's
+  `mpc_acos` of `-inf +- inf i` never returns at one bit: its loop for
+  `3pi/4` widens by `ceil(log2 p)`, nothing at `p = 1` (`src/acos.c`; the
+  stack in `mpc_acos`'s call of `mpfr_const_pi`), and `mpc_acosh` calls it.
+  The crate answers those two corners of each before MPC by ISO C99 G.6.1.1
+  and G.6.2.1 -- `3pi/4 -+ inf i`, `inf +- 3pi/4 i` -- with `3pi/4` by a loop
+  of its own; the fuzz target's input is a named seed of
+  `combine_multiprecision_numbers`, and a property holds both functions
+  about the infinite corners to C99 at 1 to 10 bits.
+- **MPC's own test inputs are rows of the table** (R105-15). The 44
+  `tests/*.dat` files of MPC 1.3.1's release archive (the brief counted 45)
+  hold 4,344 inputs rounded to the nearest of 28 MPC functions the crate has
+  under names of its own; `mpc-inputs.tsv` beside the generator keeps them,
+  MPC's expected values never read. The 66 whose operands' parts are all
+  finite and other than zero, of one result precision and decided, are rows
+  answered by mpmath or exact arithmetic as the random ones are. The other
+  4,278 are nearly all of a part infinite, NaN or zero, whose values Annex G
+  and the zero's sign decide, which mpmath does not know; they stay out,
+  counted in the table's header, until the special rows take them by hand.
+- **For the owner's reports upstream**, never sent by atomos, beside (1)
+  and (2) of the amendment of 2026-12-27 on the inverse sine: (3) `mpc_log`'s second way in `src/log.c`
+  rounds `|x|` and counts it exact, and counts `v`'s error in its own units,
+  1.3.1 and 1.4.1 (the found input, and `ln |(961 + 1809 i) / 2048|` at 5
+  bits); (4) `mpc_acos(-inf + inf i)` at one bit never returns, 1.3.1 and
+  1.4.1, `p += mpc_ceil_log2 (p)` staying at one; (5) `mpc_exp`'s loop
+  never ends where the real part's exponential lies at the bottom of the
+  greatest exponent range, and so `mpc_pow_si` of `(1 + i)^-(2^63 - 1)`,
+  1.3.1 and 1.4.1; (6) `mpc_pow_si`, `mpc_pow_fr` and `mpc_pow` of 1.3.1
+  misround powers by integers of 25 bits and more, and `mpc_pow_fr` by
+  other reals of `2^18` and more, of bases near the unit circle in the
+  default exponent range (`(1 - 111 * 2^-75) + 13 * 2^-44 i`
+  by `974,171,427,430` at 34 bits); whether it is told is the owner's.
