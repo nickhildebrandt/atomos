@@ -340,8 +340,12 @@ impl Profile {
                 derivation.scalar.word()
             )),
             Self::Mac(mac) => Some(format!(
-                "a key of any length the protocol gives; compared in constant time; {}-bit tags",
-                mac.digest.length() * 8
+                "a key of one byte or more, as the protocol gives it; compared in constant time; \
+                 {}-bit tags, or HMAC-{}'s or HMAC-{}'s where a protocol names that digest; \
+                 truncated where the protocol truncates them",
+                mac.digest.length() * 8,
+                Digest::Sha384.word(),
+                Digest::Sha512.word()
             )),
             Self::TlsClients => Some(format!(
                 "classical groups refused; a declared exception for one server, acknowledged, \
@@ -432,6 +436,15 @@ impl Digest {
             Self::Sha256 => 32,
             Self::Sha384 => 48,
             Self::Sha512 => 64,
+        }
+    }
+
+    /// The crate's digest of it, which computes it.
+    pub(crate) const fn sha2(self) -> crate::digest::Sha2 {
+        match self {
+            Self::Sha256 => crate::digest::Sha2::Sha256,
+            Self::Sha384 => crate::digest::Sha2::Sha384,
+            Self::Sha512 => crate::digest::Sha2::Sha512,
         }
     }
 
@@ -876,7 +889,8 @@ pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
 };
 
 /// How atomos makes a MAC where a protocol asks for one: HMAC-SHA-256
-/// (RFC 2104), TSIG's (RFC 8945).
+/// (RFC 2104), TSIG's (RFC 8945), and HMAC-SHA-384 or HMAC-SHA-512 where
+/// the protocol names that digest.
 pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
 };
@@ -892,7 +906,8 @@ pub const FOREIGN_SIGNATURES: ForeignSignatureProfile = ForeignSignatureProfile 
 
 /// HMAC-SHA-384, where a protocol fixes the digest: TPM 2.0's `KDFa` and a
 /// credential's integrity under a name algorithm of SHA-384 (TPM 2.0 Part
-/// 1, §11.4.10.2 and §24.5).
+/// 1, §11.4.10.2 and §24.5), and TLS 1.3's PSK binder under a suite that
+/// hashes with SHA-384 (RFC 8446 section 4.2.11.2).
 pub const MAC_SHA384: MacProfile = MacProfile {
     digest: Digest::Sha384,
 };

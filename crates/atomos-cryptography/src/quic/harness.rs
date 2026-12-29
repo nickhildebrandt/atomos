@@ -11,19 +11,21 @@
 //! manifest names `fuzzing-only` and no build of the main workspace turns
 //! on (C-CRYPTO-3, the `deps` stage's), the fuzz targets' alone.
 //!
-//! The binder's HMAC is OpenSSL's, called here, and not the crate's
-//! [`crate::mac::Key`]: that key is pinned to [`policy::MAC`], SHA-256,
-//! while the binder is the HMAC of the link's suite's hash, SHA-384, as
-//! TLS 1.3 makes it.
+//! The binder's HMAC is the crate's one, [`crate::mac::Key`], over the
+//! link's suite's hash, SHA-384, as TLS 1.3 makes it.
 
 use atomos_openssl::kdf;
-use atomos_openssl::pkey::PKey;
-use atomos_openssl::sign::Signer;
 use atomos_secret::Bytes;
 
 use super::ContactKey;
 use crate::Refused;
-use crate::policy;
+use crate::{mac, policy};
+
+/// The hash of the link's suite, which its binder is the HMAC of.
+const DIGEST: policy::Digest = policy::QUIC_PACKETS.link.digest();
+
+/// How long a binder is: the hash's length.
+const BINDER: usize = DIGEST.length();
 
 /// The identity the link's pre-shared key is named by, which a
 /// `ClientHello` offers with the binder [`binder`] makes: the answering end
@@ -45,8 +47,7 @@ pub const IDENTITY: &[u8] = super::handshake::IDENTITY;
 ///
 /// Where OpenSSL refuses a derivation.
 pub fn binder(contact: &ContactKey, truncated: &[u8]) -> Result<Vec<u8>, Refused> {
-    let digest = policy::QUIC_PACKETS.link.digest();
-    let length = digest.length();
+    let (digest, length) = (DIGEST, BINDER);
     let psk = contact.psk()?;
     let mut early = Bytes::new(vec![0; length].into_boxed_slice());
     kdf::hkdf_extract(
@@ -73,10 +74,9 @@ pub fn binder(contact: &ContactKey, truncated: &[u8]) -> Result<Vec<u8>, Refused
         finished.expose_secret_mut(),
     )?;
     let transcript = crate::digest::transcript(digest, truncated);
-    let key = PKey::hmac(finished.expose_secret())?;
-    let mut signer = Signer::new(digest.message_digest(), &key)?;
-    signer.update(&transcript)?;
-    Ok(signer.sign_to_vec()?)
+    let binder: [u8; BINDER] =
+        mac::Key::over(digest.sha2(), finished.expose_secret())?.sign(&transcript)?;
+    Ok(binder.to_vec())
 }
 
 #[cfg(test)]
