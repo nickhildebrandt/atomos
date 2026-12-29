@@ -1777,6 +1777,7 @@ dependencies = [
  "atomos-concordance",
  "atomos-config",
  "atomos-confinement",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-cyclonedx-form",

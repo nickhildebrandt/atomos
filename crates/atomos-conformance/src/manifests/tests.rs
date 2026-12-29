@@ -121,6 +121,34 @@ fn a_program_s_start_is_followed_by_its_library_s_name_and_each_program_it_build
     );
 }
 
+/// Verifies: REQ-CI-6169. Technique: partition. Oracle: specification.
+#[test]
+fn a_start_is_followed_through_a_crate_and_a_module_imported_under_other_names() {
+    // The library named in `main` through a rename, and the kit's
+    // module imported under another name in the body that calls it and
+    // at the module's top for its program's type: each resolved as the
+    // compiler resolves it.
+    let made = module(
+        "use atomos_desktop_kit::program as made;\n\npub static PROGRAM: made::Program = \
+         made::Program {};",
+        "use atomos_desktop_kit::program as kit;\n    kit::application(&PROGRAM, flags())",
+    );
+    assert_eq!(
+        reached(
+            "",
+            &[
+                (
+                    "src/main.rs",
+                    "use atomos_a as app;\n\nfn main() -> glib::ExitCode {\n    \
+                     app::made::run()\n}\n",
+                ),
+                ("src/made.rs", &made),
+            ],
+        ),
+        Reached::Kit
+    );
+}
+
 #[test]
 fn a_main_that_ends_in_no_call_of_a_library_s_module_reaches_nothing() {
     // Partition of the ends of `main` the rule does not follow: a
