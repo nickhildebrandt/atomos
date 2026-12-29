@@ -12,7 +12,7 @@ use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
     MOMENT, ORDERED, READ_WHOLE, REPLACED, RESTORED, STAGING, check_unit, fetch_unit,
-    order_check_unit, order_fetch_unit, order_restart_unit, release_unit, restore_unit,
+    order_check_unit, order_fetch_unit, order_restart_unit, pull_unit, release_unit, restore_unit,
 };
 use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
 use atomos_testkit::qemu::workspace;
@@ -21,11 +21,13 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
-    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, Stop, started_jobs,
+    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop,
+    started_jobs,
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::stop_ends::{Ended, UnitStop};
 use crate::acceptance::vaulted::PASSPHRASE;
+use crate::clocked::as_the_clock_starts;
 use crate::common::value_of;
 
 /// The restart's condition in a start that has nothing marked: checked, and
@@ -541,6 +543,159 @@ fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_chang
     assert_eq!(site.restart_condition(), NOTHING_MARKED);
     assert_eq!(site.witness(), None, "{}", site.held());
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+}
+
+/// Ten years, in seconds: how far ahead the clock that names one snapshot
+/// stands.
+const DECADE: u64 = 3652 * 86_400;
+
+/// The snapshot unit of [`POOL`], and the unit it starts first.
+const SNAPSHOTTING: [&str; 2] = [
+    "atomos-backup-snapshot-data.service",
+    "atomos-backup-mark-data.service",
+];
+
+/// `files`' wall clock set to `seconds` by root, and its pool snapshotted
+/// once by its unit, let start afresh: what the unit said in this boot --
+/// read again each second for half a minute at most until it holds its line
+/// of the newest snapshot's name, which journald may take in after the
+/// unit ended -- and the moment of the newest snapshot of the witness's
+/// dataset, by the order ZFS took them in.
+fn taken_by_the_clock_at(site: &Site, seconds: u64) -> (String, String) {
+    let [unit, marking] = SNAPSHOTTING;
+    let said = site.root(&format!(
+        "date --utc --set=@{seconds} >/dev/null && systemctl reset-failed {unit} {marking} && \
+         systemctl start {unit}; newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 \
+         {POOL}/srv | tail -n 1); for _ in $(seq 30); do said=$(journalctl -b -q --no-pager -o \
+         cat _SYSTEMD_UNIT={unit}); case $said in *\"@${{newest#*@}} by a clock\"*) break ;; \
+         esac; sleep 1; done; printf '%s\\n\\n%s\\n' \"$said\" \"$newest\""
+    ));
+    let newest = said
+        .lines()
+        .last()
+        .and_then(|line| line.strip_prefix(&format!("{POOL}/srv@{SNAPSHOT_PREFIX}")))
+        .unwrap_or_else(|| panic!("a snapshot of the backup's: {said}"))
+        .to_owned();
+    (said, newest)
+}
+
+#[test]
+fn a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest() {
+    // Verifies: REQ-BACKUP-194, REQ-BACKUP-196, REQ-BACKUP-197,
+    // REQ-BACKUP-198, REQ-BACKUP-201 on real ZFS and sshd (attack-r2-1,
+    // 2026-12-29; the coordinator's ruling 2 of 2026-12-29 on the review).
+    // Technique: fault injection of the clocks -- `files`' wall clock set
+    // ten years ahead by root for one snapshot, then back; the hub, `keeper`,
+    // started with its real-time clock ten years ahead and no time source as
+    // it pulls both, then started again with a time it trusts. Oracle: the
+    // order ZFS took them in, never their names: the hub receives the one
+    // named back after the one named ahead, marks both unjudged and warns of
+    // nothing while it trusts no time; its first trusted pull warns of the
+    // name ahead once, in its own journal, and the next not again -- the mark
+    // taken away; the machine's fetch of `newest` brings back the one it took
+    // last with no word of a moment the hub withholds; the snapshot unit says
+    // the names were given by a clock the time service does not trust. What
+    // would break it: the pull taking what is named after the hub's newest
+    // -- nothing, once the name ten years ahead is its newest -- the fetch
+    // the latest name, and a mark the hub's delegation cannot set or take
+    // away, which ends the pull.
+    let at = workspace();
+    let (mut site, _) = Site::backed_up(&at);
+    let now: u64 = site
+        .root("date +%s")
+        .trim()
+        .parse()
+        .expect("the machine's clock in seconds");
+    let (said, ahead) = taken_by_the_clock_at(&site, now + DECADE);
+    // Named a few seconds on, which the hub's trusted time has passed by the
+    // time it judges it, two starts of the hub later.
+    let (later, named_back) = taken_by_the_clock_at(&site, now + 5);
+    assert!(
+        named_back < ahead,
+        "the snapshot taken last is not named before the one named ahead: {ahead} {named_back}"
+    );
+    for (snapshot, said) in [(&ahead, &said), (&named_back, &later)] {
+        assert!(
+            said.contains(&format!(
+                "the datasets of {POOL} are named @{SNAPSHOT_PREFIX}{snapshot} by a clock the time \
+                 service does not trust"
+            )),
+            "{said}"
+        );
+    }
+    let pull = pull_unit(FILES);
+    let warned = |snapshot: &str| {
+        format!("{FILES} took {POOL}/srv@{SNAPSHOT_PREFIX}{snapshot} under a name later than")
+    };
+    let received = format!("the dataset {POOL}/srv of {FILES} is backed up as of");
+    // The hub with no time to trust: both received, no name judged.
+    let ahead_clock =
+        as_the_clock_starts(std::time::SystemTime::now() + std::time::Duration::from_secs(DECADE));
+    site.keeper_restarted("untrusted", (Some(&ahead_clock), true));
+    site.pulled();
+    let said = site.hub_said(&pull, |said| {
+        said.contains(&format!("{received} {SNAPSHOT_PREFIX}{named_back}"))
+    });
+    assert!(
+        said.contains(&format!("{received} {SNAPSHOT_PREFIX}{ahead}"))
+            && said.contains(&format!("{received} {SNAPSHOT_PREFIX}{named_back}"))
+            && !said.contains("stood ahead"),
+        "{said}"
+    );
+    // The hub with a time it trusts: its first pull that trusts it judges
+    // what it marked, and warns of the name ahead once; the next not again.
+    site.keeper_restarted("trusted", (None, false));
+    let mut said = String::new();
+    // The time service may trust its time only after the start's own pull:
+    // asked again until a pull judges.
+    for _ in 0..4 {
+        site.pulled();
+        said = site.hub_said(&pull, |said| said.contains(&warned(&ahead)));
+        if said.contains(&warned(&ahead)) {
+            break;
+        }
+    }
+    assert!(
+        said.lines()
+            .any(|line| line.starts_with(&warned(&ahead))
+                && line.contains("the time this hub trusts")),
+        "the hub's trusted pull did not judge the name ahead:\n{said}"
+    );
+    let pulls = said.matches("its newest already").count();
+    site.pulled();
+    let said = site.hub_said(&pull, |said| {
+        said.matches("its newest already").count() > pulls
+    });
+    assert!(
+        said.matches("its newest already").count() > pulls
+            && said.matches(&warned(&ahead)).count() == 1
+            && !said.contains(&warned(&named_back)),
+        "{said}"
+    );
+    let fetch = fetch_unit(POOL);
+    // Its own lines, after the journal's cursor before it -- the site's
+    // fetches as it was backed up said theirs -- its warnings, where it
+    // says any, before its last line, awaited: journald may take that in
+    // after the unit ended.
+    let fetched = site.root(&format!(
+        "cursor=$(journalctl -n 0 --show-cursor --quiet | sed -n 's/^-- cursor: //p'); systemctl \
+         start {fetch}; zfs get -H -o value -s local {MOMENT} {POOL}/{STAGING}; for _ in \
+         $(seq 30); do said=$(journalctl -q --no-pager -o cat --after-cursor=\"$cursor\" \
+         _SYSTEMD_UNIT={fetch}); case $said in *'are fetched from the hub as of'*) break ;; \
+         esac; sleep 1; done; printf '%s\\n' \"$said\"; systemctl start {}",
+        release_unit(POOL)
+    ));
+    assert_eq!(
+        fetched.lines().next(),
+        Some(format!("{SNAPSHOT_PREFIX}{named_back}").as_str()),
+        "the fetch did not bring back the snapshot the machine took last:\n{fetched}"
+    );
+    assert!(
+        fetched.contains(&format!("are fetched from the hub as of {named_back}"))
+            && !fetched.contains("which this machine took later")
+            && !fetched.contains("unconfirmed"),
+        "{fetched}"
+    );
 }
 
 /// Where the test lays the restore's check as it writes it, beside the two

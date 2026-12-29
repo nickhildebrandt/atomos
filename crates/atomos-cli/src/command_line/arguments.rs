@@ -1645,8 +1645,9 @@ pub struct RestoreArguments {
     pub pool: Vec<String>,
 
     /// The moment to restore, `YYYYMMDDTHHMMSSZ` in UTC, as the hub's
-    /// snapshots name it; the newest at which the hub holds every dataset
-    /// of the pool where none is named.
+    /// snapshots name it; where none is named, the machine's own newest
+    /// at which the hub holds every dataset of the pool, by the order the
+    /// machine took them in.
     #[arg(long)]
     pub at: Option<String>,
 

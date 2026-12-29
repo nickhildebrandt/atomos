@@ -586,6 +586,11 @@ grammar() {
     [ "$(printf '%s\n' "$2" | grep -cE '^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(@atomos-[0-9]{8}T[0-9]{6}Z [0-9]+ (-|[A-Za-z0-9+/=]+)|#atomos-[0-9]{8}T[0-9]{6}Z [0-9]+)$' || true)" = "$lines" ] ||
         { echo "<3>$1 listed what no backup's list is"; exit 1; }
 }
+judged() {
+    latest=$(date -u -d "@$(($3 + 3))" +%Y%m%dT%H%M%SZ)
+    [ "$1" \> "atomos-$latest" ] || return 0
+    echo "<4>$2 under a name later than $(date -u -d "@$3" +%Y%m%dT%H%M%SZ), the time $4 trusts, by more than 3 s: a clock that stood ahead named it"
+}
 pending() {
     [ -f "/etc/atomos/backup/restore/$1" ] || return 0
     read -r kind order moment < "/etc/atomos/backup/restore/$1" || true
@@ -617,16 +622,64 @@ fi
 /usr/lib/atomos/release-a-restore "$pool"
 listed=$(reach "$hub" list)
 grammar "the hub" "$listed"
-names=$(restored "$pool")
-count=$(printf '%s\n' "$names" | grep -c . || true)
-[ "$count" -gt 0 ] || { echo "<3>the pool $pool lists no dataset a restore puts back"; exit 1; }
-# One moment for the whole pool: one at which the hub holds every dataset.
-moments=$(for name in $names; do
-    printf '%s\n' "$listed" | sed -n "s|^$pool/$name@\(atomos-[0-9TZ]*\) .*|\1|p" | sort -u
-done | sort | uniq -c | sed -n "s|^ *$count ||p")
+names=$(restored "$pool" | tr '\n' ' ')
+first=${names%% *}
+[ -n "$first" ] || { echo "<3>the pool $pool lists no dataset a restore puts back"; exit 1; }
+# One moment for the whole pool: one at which the hub holds every dataset,
+# in the order it lists them, the order it received them in -- a name it
+# holds twice, a clock having given it again, at its last place.
+moments=$(printf '%s\n' "$listed" | awk -v pool="$pool" -v names="$names" '
+BEGIN { count = split(names, dataset, " "); first = pool "/" dataset[1] }
+{ split($1, at, "@") }
+at[2] == "" { next }
+{ has[at[1] " " at[2]] = 1 }
+at[1] == first { last[at[2]] = NR; order[NR] = at[2] }
+END {
+    for (i = 1; i <= NR; i++) {
+        if (!(i in order) || last[order[i]] != i) continue
+        whole = 1
+        for (d = 1; d <= count; d++) if (!((pool "/" dataset[d] " " order[i]) in has)) { whole = 0; break }
+        if (whole) print order[i]
+    }
+}')
 [ -n "$moments" ] || { echo "<4>the hub holds no moment at which it holds every dataset of $pool yet"; exit 75; }
+confirmed=
 if [ "$asked" = newest ]; then
-    moment=$(printf '%s\n' "$moments" | tail -n 1)
+    mine=$(for name in $names; do
+        { zfs list -H -p -o name,guid -t bookmark -s createtxg -d 1 "$pool/$name" 2>/dev/null || true; } | grep -F "#atomos-" || true
+    done)
+    chained=$({ printf '%s\n' "$listed"; echo --; printf '%s\n' "$mine"; } | awk -v pool="$pool" -v names="$names" '
+BEGIN { count = split(names, dataset, " "); first = pool "/" dataset[1] }
+$0 == "--" { mine = 1; next }
+!mine { split($1, at, "@"); held[at[1] " " at[2] " " $2] = 1; next }
+{
+    split($1, at, "#"); guid[at[1] " " at[2]] = $2
+    if (at[1] == first) taken[++marks] = at[2]
+}
+END {
+    for (i = marks; i > 0; i--) {
+        one = taken[i]; whole = 1
+        for (d = 1; d <= count; d++) {
+            name = pool "/" dataset[d]
+            if (!((name " " one) in guid) || !((name " " one " " guid[name " " one]) in held)) { whole = 0; break }
+        }
+        if (whole) { print one; print later; exit }
+        later = one (later == "" ? "" : " ") later
+    }
+}')
+    moment=$(printf '%s\n' "$chained" | head -n 1)
+    if [ -n "$moment" ]; then
+        confirmed=yes
+        later=$(printf '%s\n' "$chained" | sed -n 2p)
+        [ -z "$later" ] ||
+            echo "<4>the hub holds no backup of every dataset of $pool as of $(printf '%s' "$later" | sed 's/atomos-//g'), which this machine took later: the newest it holds, ${moment#atomos-}, is fetched, and atomos restore --at names another"
+    else
+        moment=$(printf '%s\n' "$moments" | tail -n 1)
+        echo "<4>no bookmark this machine keeps of $pool confirms a moment the hub holds: the last the hub received, ${moment#atomos-}, is fetched, unconfirmed by this machine"
+        kept=$(printf '%s\n' "$mine" | sed -n "s|^$pool/$first#atomos-\([0-9TZ]*\)	.*|\1|p" | tail -n 1)
+        [ -z "$kept" ] ||
+            echo "<4>this machine took $pool as of $kept the latest, by its bookmarks, and the hub lists none of what they hold: a hub that withholds every one chooses the moment fetched, and atomos restore --at names another"
+    fi
 else
     moment="atomos-$asked"
     printf '%s\n' "$moments" | grep -qx "$moment" || {
@@ -635,8 +688,14 @@ else
     }
 fi
 for name in $names; do
-    set -- $(printf '%s\n' "$listed" | sed -n "s|^$pool/$name@$moment \([0-9]*\) \(.*\)$|\1 \2|p" | head -n 1)
-    guid=$1 signed=$2
+    if [ -n "$confirmed" ]; then
+        guid=$(printf '%s\n' "$mine" | sed -n "s|^$pool/$name#$moment	\([0-9]*\)$|\1|p")
+        line=$(printf '%s\n' "$listed" | grep "^$pool/$name@$moment $guid " | tail -n 1)
+    else
+        line=$(printf '%s\n' "$listed" | grep "^$pool/$name@$moment " | tail -n 1)
+    fi
+    set -- $line
+    guid=$2 signed=$3
     fetched="$pool/atomos-restore/$name"
     reach "$hub" "send $pool/$name $moment" | zfs receive -u "$fetched"
     [ "$(zfs get -H -p -o value guid "$fetched@$moment")" = "$guid" ] ||
@@ -645,6 +704,9 @@ for name in $names; do
 done
 zfs set "atomos:restore-moment=$moment" "$pool/atomos-restore"
 echo "the datasets of $pool are fetched from the hub as of ${moment#atomos-}"
+trusted=0
+now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
+[ "$trusted" != 0 ] || judged "$moment" "the backups of $pool are fetched as of ${moment#atomos-}" "$now" "this machine"
 == /usr/lib/atomos/mark-a-pool  file, 0755, 0:0
 #!/bin/sh
 # Written by atomos: makes the directory of each moment marker of a pool the
@@ -683,6 +745,11 @@ grammar() {
     [ "$(printf '%s\n' "$2" | grep -cE '^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(@atomos-[0-9]{8}T[0-9]{6}Z [0-9]+ (-|[A-Za-z0-9+/=]+)|#atomos-[0-9]{8}T[0-9]{6}Z [0-9]+)$' || true)" = "$lines" ] ||
         { echo "<3>$1 listed what no backup's list is"; exit 1; }
 }
+judged() {
+    latest=$(date -u -d "@$(($3 + 3))" +%Y%m%dT%H%M%SZ)
+    [ "$1" \> "atomos-$latest" ] || return 0
+    echo "<4>$2 under a name later than $(date -u -d "@$3" +%Y%m%dT%H%M%SZ), the time $4 trusts, by more than 3 s: a clock that stood ahead named it"
+}
 below="$holding/atomos-backups/$machine"
 listed=$(reach "$address" list)
 grammar "$machine" "$listed"
@@ -695,12 +762,14 @@ for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
     zfs list -H -o name "$parent" >/dev/null 2>&1 || zfs create -u -p "$parent"
     snapshots=$(printf '%s\n' "$listed" | sed -n "s|^$dataset@\([^ ]*\) \(.*\)$|\1 \2|p")
     marks=$(printf '%s\n' "$listed" | sed -n "s|^$dataset#\([^ ]*\) \([0-9]*\)$|\1 \2|p")
-    generation=$(zfs list -H -o name -t filesystem -s name -d 1 "$parent" | tail -n +2 | tail -n 1)
-    have= since=
+    # The newest generation, the one the hub received last, and the
+    # snapshot it goes on from, the last received into it: by the order
+    # the hub received them in, never by a name.
+    generation=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent" | grep -vxF "$parent" | tail -n 1)
+    have=
     if [ -n "$generation" ]; then
         newest=$(zfs list -H -p -o name,guid -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)
-        have=${newest##*	} since=${newest%%	*}
-        since=${since#*@}
+        have=${newest##*	}
     fi
     step() {
         snapshot=$1 guid=$2 signed=$3
@@ -713,9 +782,11 @@ for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
         trusted=0
         now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
         case $trusted in
-            0|6) zfs set "atomos:backup-received=$now" "$here" ;;
-            5) ;;
-            *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: $here is not dated" ;;
+            0) zfs set "atomos:backup-received=$now" "$here" ;;
+            6) zfs set "atomos:backup-received=$now" "$here"; zfs set "atomos:backup-name-unjudged=yes" "$here" ;;
+            5) zfs set "atomos:backup-name-unjudged=yes" "$here" ;;
+            *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: $here is not dated"
+               zfs set "atomos:backup-name-unjudged=yes" "$here" ;;
         esac
         [ "$signed" = - ] || zfs set "atomos:backup-signed=$signed" "$here"
         zfs hold atomos-newest "$here"
@@ -726,26 +797,66 @@ for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
         done
         have=$guid
         echo "the dataset $dataset of $machine is backed up as of $snapshot"
+        [ "$trusted" != 0 ] || judged "$snapshot" "$machine took $dataset@$snapshot" "$now" "this hub"
     }
     whole() {
         set -- $(printf '%s\n' "$snapshots" | tail -n 1)
         generation="$parent/$1" have=
+        # A name an earlier generation has -- a clock that stood back named
+        # the snapshot the new one begins with -- and the new one is named
+        # for its GUID besides.
+        if zfs list -H -o name "$generation" >/dev/null 2>&1; then
+            generation="$parent/$1-$2"
+            echo "<4>an earlier generation of the backups of $dataset of $machine is named $1: the new one is $generation"
+        fi
         step "$@"
     }
     if [ -z "$have" ]; then
         whole
-        continue
-    fi
-    if ! printf '%s\n%s\n' "$snapshots" "$marks" | grep -q "^[^ ]* $have\( \|$\)"; then
+    elif ! printf '%s\n%s\n' "$snapshots" "$marks" | grep -q "^[^ ]* $have\( \|$\)"; then
         echo "<4>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole"
         whole
-        continue
+    else
+        # What the machine took after the snapshot the generation goes on
+        # from, in its order: the base's place among its bookmarks, and of
+        # each snapshot listed -- in the order it took them -- the place of
+        # its own bookmark, or its place after the base itself.
+        base=$(printf '%s\n' "$marks" | grep -n " $have$" | cut -d: -f1 | head -n 1)
+        newer=$(printf '%s\n' "$snapshots" | {
+            after=
+            while read -r snapshot guid signed; do
+                if [ "$guid" = "$have" ]; then after=yes; continue; fi
+                if [ -z "$after" ] && [ -n "$base" ]; then
+                    at=$(printf '%s\n' "$marks" | grep -n " $guid$" | cut -d: -f1 | head -n 1)
+                    [ -n "$at" ] ||
+                        echo "<4>$machine lists $dataset@$snapshot ($guid) and no bookmark of it: where it lies after the snapshot the backups go on from is unknown, and it is not received" >&2
+                    [ -z "$at" ] || [ "$at" -le "$base" ] || after=yes
+                fi
+                [ -z "$after" ] || echo "$snapshot $guid $signed"
+            done
+        })
+        if [ -z "$newer" ]; then
+            echo "the dataset $dataset of $machine is backed up as of its newest already"
+        else
+            printf '%s\n' "$newer" | while read -r snapshot guid signed; do
+                if zfs list -H -o name "$generation@$snapshot" >/dev/null 2>&1; then
+                    echo "<3>$machine took $dataset@$snapshot ($guid) after the snapshot $generation goes on from, under a name an earlier snapshot there holds: it is not received, and the next goes on from the one before it"
+                    continue
+                fi
+                step "$snapshot" "$guid" "$signed"
+            done
+        fi
     fi
-    newer=$(printf '%s\n' "$snapshots" | while read -r snapshot guid signed; do
-        [ "$snapshot" \> "$since" ] && echo "$snapshot $guid $signed" || true
-    done)
-    [ -n "$newer" ] || { echo "the dataset $dataset of $machine is backed up as of its newest already"; continue; }
-    printf '%s\n' "$newer" | while read -r snapshot guid signed; do step "$snapshot" "$guid" "$signed"; done
+    # What was received while no time was trusted, judged once one is.
+    unjudged=$(zfs list -H -o name,atomos:backup-name-unjudged -t snapshot -s createtxg -r "$parent" | grep -v '	-$' || true)
+    [ -n "$unjudged" ] || continue
+    trusted=0
+    now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
+    [ "$trusted" = 0 ] || continue
+    printf '%s\n' "$unjudged" | while IFS='	' read -r one _; do
+        judged "${one#*@}" "$machine took $dataset@${one#*@}" "$now" "this hub"
+        zfs inherit atomos:backup-name-unjudged "$one"
+    done
 done
 == /usr/lib/atomos/release-a-restore  file, 0755, 0:0
 #!/bin/sh
@@ -998,6 +1109,16 @@ if zfs list -H -o name "$1" >/dev/null 2>&1; then
     echo "<5>the datasets of $pool are snapshotted @$name already"
     exit 0
 fi
+# A moment a bookmark holds already, its snapshot thinned: the clock stood
+# back to it. Taken, the snapshot could be neither bookmarked nor signed --
+# the chain a hub goes on by, and what makes a backup this machine's --
+# so none is taken, and the next run names another moment.
+for one; do
+    if zfs list -H -p -o name,guid -t bookmark -d 1 "${one%@*}" | grep -q "^${one%@*}#$name	"; then
+        echo "<3>the clock names the datasets of $pool @$name, a moment a bookmark of ${one%@*} holds already: it stood back, and nothing is snapshotted"
+        exit 1
+    fi
+done
 # Each dataset a restore puts back marked with the moment first, inside its
 # encrypted data, where ZFS's MACs cover the marker with the rest: a hub
 # that sends a snapshot back under a later one's name or GUID cannot make it
@@ -1026,7 +1147,9 @@ trusted=0
 now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
 case $trusted in
     0) ;;
-    5|6) exit 0 ;;
+    5|6)
+        echo "<4>the datasets of $pool are named @$name by a clock the time service does not trust: the name says no moment they were taken at, and they carry no atomos:backup-taken until a trusted run dates them"
+        exit 0 ;;
     *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: nothing is dated or destroyed"; exit 1 ;;
 esac
 for one; do zfs set "atomos:backup-taken=$now" "$one"; done
@@ -1073,7 +1196,9 @@ case $trusted in
 esac
 for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/atomos-backups"); do
     case ${parent#"$holding/atomos-backups/"} in */*/*) ;; *) continue ;; esac
-    generations=$(zfs list -H -o name -t filesystem -s name -d 1 "$parent" | tail -n +2)
+    # In the order the hub received them in, never by a name: the current
+    # generation is the one received last.
+    generations=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent" | grep -vxF "$parent" || true)
     current=$(printf '%s\n' "$generations" | tail -n 1)
     for generation in $generations; do
         newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)

@@ -64,6 +64,18 @@ continues from the bookmark of it. A machine that holds neither -- a pool
 made anew, a restore -- begins a new *generation* on the hub, sent whole;
 the old one is kept as long as any backup is, and thinned away after.
 
+The hub goes on by the **order the machine took its snapshots in**, never
+by their names. A snapshot is named for the moment the machine's clock
+said, and a clock can stand anywhere until the machine's time service sets
+it -- a battery gone flat, a machine that started with no time source -- or
+be set by whoever controls the machine. So the hub finds the snapshot it
+last received among the machine's bookmarks, which keep that order, and
+takes every one taken after it; the newest generation is the one it began
+last. A name a clock gave twice is received once and the second said as an
+error, and a name from the future is received all the same and said as a
+warning, by the hub's own trusted time. The machine says, as it takes them,
+when its snapshots are named by a clock its time service does not trust.
+
 The hub thins by its own clock, never the machine's: a backup received
 longer ago than the project keeps is destroyed, never the newest. Each
 machine's part of the hub's pool is held to a quota, its share of nine
@@ -120,10 +132,12 @@ and refuses a backup whose marker names another moment than the one asked.
 
 What they **can** still do is **withhold**: keep the newest backups back and
 offer the older ones as all there is. A restore of `newest` then takes the
-newest the hub admits to. The check says how many snapshots behind the
-machine's own newest the backup is, from the machine's bookmarks -- a
-restore much further behind than expected is the sign -- but a pool made
-anew has no bookmarks left to compare. What the restore replaced is kept
+machine's own newest that the hub admits to, and says, at the warning level,
+each later one the machine took that the hub does not offer; the check says
+how many snapshots behind the machine's own newest the backup is, from the
+machine's bookmarks. A pool made anew has no bookmarks left to compare: its
+restore of `newest` takes the last backup the hub received and says it is
+unconfirmed by the machine. What the restore replaced is kept
 until it is confirmed, so nothing written since is lost.
 A second copy at another site, which atomos does not build yet, is what
 survives a hub that is lost or turned.
@@ -151,10 +165,14 @@ waits while what an earlier restore replaced is still kept, unconfirmed.
 {{#diagram restore}}
 
 As the machine starts with the order, it fetches the pool's backups from the
-hub, all of one moment: the one the order names (`--at`), or the newest at
-which the hub holds every dataset. It checks each, as root and with no
-network, beside the pool: that it is encrypted under a key of its own, as
-atomos makes every dataset; that it is a snapshot this machine took -- one a
+hub, all of one moment: the one the order names (`--at`), or its own newest
+at which the hub holds every dataset -- by the order the machine took its
+snapshots in, as its own bookmarks keep it, never by their names, which are
+what its clock said. Where it took later ones that the hub does not hold, it
+says so, names them, and restores the newest the hub holds; `atomos restore
+--at` names another moment. It checks each, as root and with no network,
+beside the pool: that it is encrypted under a key of its own, as atomos
+makes every dataset; that it is a snapshot this machine took -- one a
 bookmark of its own has the GUID of, or, on a pool made anew, one its own
 signature holds; and that every file reads with the pool's key, which
 verifies every block's authentication code. Then it starts again. Early in

@@ -78,6 +78,11 @@ const NO_TRUSTED_TIME: &str = "no time is trusted";
 /// And where the clock jumped, as `atomos_time::program::CLOCK_JUMPED` says.
 const CLOCK_JUMPED: &str = "the clock jumped ahead in this boot";
 
+/// What the snapshot program says of the names a clock the time service
+/// does not trust gave (REQ-BACKUP-197).
+const UNTRUSTED_NAME: &str =
+    "by a clock the time service does not trust: the name says no moment they were taken at";
+
 /// The hub's pool, which holds what it received.
 const HOLDING: &str = "backups";
 
@@ -591,7 +596,8 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
         member_started((&project, &FILES), "ahead", &own, (Some(&ahead), true));
     let before = snapshots_and_bookmarks(port, &root);
     assert!(before.contains(&second_newest), "{before:?}");
-    let said = snapshotted(port, &root, &[NO_TRUSTED_TIME]);
+    // The program's own line awaited, which it says after `atomos-time`'s.
+    let said = snapshotted(port, &root, &[UNTRUSTED_NAME]);
     destroyed_nothing(
         &said,
         &before,
@@ -599,6 +605,10 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
         "ten years ahead, no time source",
     );
     assert!(run_of(&said).contains(NO_TRUSTED_TIME), "{said}");
+    // And the snapshots it took said to be named by a clock the time
+    // service does not trust (REQ-BACKUP-197): their name, ten years
+    // ahead, says no moment they were taken at.
+    assert!(run_of(&said).contains(UNTRUSTED_NAME), "{said}");
     drop(machine);
 }
 
