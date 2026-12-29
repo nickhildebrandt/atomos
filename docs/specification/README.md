@@ -2362,6 +2362,7 @@ at the rates that measurement assumes.
 | crates/atomos-recipe/src/outputs.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/plan.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/profile.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-recipe/src/proof.rs | major | [0125](../decisions/0125-atomos-syscall.md) as amended 2026-12-28; M24.92 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/reason.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/source.rs | critical | REQ-SIGN-181 | it implements critical requirements |
 | crates/atomos-recipe/src/symbols.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
