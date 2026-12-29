@@ -42,7 +42,7 @@ use atomos_ntp::server::cookie::{KeySet, ROTATED_EVERY};
 use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
 use atomos_ntp::system::System;
 use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
-use atomos_syscall::net::{Shutdown, shutdown};
+use atomos_syscall::net::{self, AddressFamily, Shutdown, SocketType, shutdown, sockopt};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -841,8 +841,20 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let ntp = socket.local_addr().expect("its address");
     let copy = socket.try_clone().expect("a copy");
-    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let key_exchange = listener.local_addr().expect("its address");
+    // The key exchange's port held to the test's end by a socket of its
+    // own, bound and never listened on: the kernel hands no bind to port 0
+    // a port a socket is bound to, so that, once the server closed its
+    // listener, no listener of another test or program is at the port the
+    // test connects to -- and a port bound with no listener refuses a
+    // connection as a closed one does. std binds the server's listener with
+    // SO_REUSEADDR, which lets it share the port with sockets that do not
+    // listen.
+    let held = net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+    sockopt::set_socket_reuseaddr(&held, true).expect("bound beside");
+    net::bind(&held, &SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("a port of the loopback");
+    let key_exchange =
+        SocketAddr::try_from(net::getsockname(&held).expect("its address")).expect("IPv4's");
+    let listener = TcpListener::bind(key_exchange).expect("bound beside the port's holder");
     let (shared, journal) = Heard::journal();
     let credentials = directory.path().to_owned();
     let serving = std::thread::spawn(move || {
