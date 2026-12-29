@@ -128,7 +128,7 @@ impl fmt::Display for VarInt {
 
 /// A value of 2^62 or more, which no variable-length integer can hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("value too large for varint encoding")]
+#[error("the value is 2^62 or more, beyond what a QUIC variable-length integer holds")]
 pub struct VarIntBoundsExceeded;
 
 impl Codec for VarInt {

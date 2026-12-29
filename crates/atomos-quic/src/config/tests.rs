@@ -7,18 +7,16 @@
 //! service configures the transport by, held by the connection it shapes.
 
 use std::{
-    net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
+    net::{Ipv4Addr, SocketAddr},
     sync::Arc,
 };
-
-use bytes::Bytes;
 
 use crate::tests::pair::{
     Pair, client_config, earliest, endpoint_config, next_client_port, server_config, version,
 };
 use crate::{
-    AckFrequencyConfig, Datagram, Dir, Duration, IdleTimeout, Misconfigured, ServerConfig,
-    TransportConfig, Unsent, Unwritten, VarInt, VarIntBoundsExceeded, frame::FrameStruct,
+    Dir, Duration, IdleTimeout, Misconfigured, ServerConfig, TransportConfig, Unwritten, VarInt,
+    VarIntBoundsExceeded,
 };
 
 /// A server's configuration on the link of the tests' contact key, its
@@ -83,8 +81,6 @@ fn every_configuration_shows_its_settings_and_none_of_its_keys() {
         "ServerConfig {",
         "retry_token_lifetime: 15s",
         "migration: true",
-        "preferred_address_v4: None",
-        "preferred_address_v6: None",
         "max_incoming: 65536",
         "incoming_buffer_size: 10485760",
         "incoming_buffer_size_total: 104857600",
@@ -108,7 +104,6 @@ fn every_configuration_shows_its_settings_and_none_of_its_keys() {
             "packet_threshold: 3",
             "initial_rtt: 333ms",
             "keep_alive_interval: None",
-            "datagram_receive_buffer_size: Some(1250000)",
             "enable_segmentation_offload: true",
             "crypto: ",
         ] {
@@ -154,32 +149,6 @@ fn a_server_that_forbids_migration_drops_a_moved_client_s_datagram_unread() {
     assert_eq!(server.remote_address(), first);
 }
 
-/// Verifies: REQ-QUIC-14. Technique: decision-table. Oracle: specification.
-///
-/// A server asks its clients to move where it has a preferred address of
-/// either family, or both (RFC 9000 section 9.6), and not where it has none.
-#[test]
-fn a_server_offers_a_preferred_address_where_it_has_one_of_either_family() {
-    let v4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 4433);
-    let v6 = SocketAddrV6::new(Ipv6Addr::LOCALHOST, 4433, 0, 0);
-    for (address_v4, address_v6, offered) in [
-        (None, None, false),
-        (Some(v4), None, true),
-        (None, Some(v6), true),
-        (Some(v4), Some(v6), true),
-    ] {
-        let mut config = server_config();
-        config
-            .preferred_address_v4(address_v4)
-            .preferred_address_v6(address_v6);
-        assert_eq!(
-            config.has_preferred_address(),
-            offered,
-            "{address_v4:?} {address_v6:?}"
-        );
-    }
-}
-
 /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.
 ///
 /// The send window a server's transport is configured with bounds what its
@@ -203,37 +172,6 @@ fn a_configured_send_window_bounds_what_a_connection_s_streams_take() {
         pair.server_send(server_handle, stream).write(b"x"),
         Err(Unwritten::Blocked)
     );
-}
-
-/// Verifies: REQ-QUIC-2. Technique: partition. Oracle: specification.
-///
-/// The datagram receive buffer a server's transport is configured with is
-/// what its peer may send it, less a frame's bound (RFC 9221 section 3); with
-/// none, the peer learns the server takes no datagram and sends none.
-#[test]
-fn a_configured_datagram_receive_buffer_is_what_the_peer_may_send() {
-    const BUFFER: usize = 200;
-    for (buffer, largest) in [
-        (Some(BUFFER), Some(BUFFER - Datagram::SIZE_BOUND)),
-        (None, None),
-    ] {
-        let mut transport = TransportConfig::default();
-        transport.datagram_receive_buffer_size(buffer);
-        let mut pair = Pair::new(Arc::new(endpoint_config()), server_config_of(transport));
-        let (client_handle, _) = pair.connect();
-        assert_eq!(
-            pair.client_datagrams(client_handle).max_size(),
-            largest,
-            "{buffer:?}"
-        );
-        if largest.is_none() {
-            assert_eq!(
-                pair.client_datagrams(client_handle)
-                    .send(Bytes::new(), true),
-                Err(Unsent::UnsupportedByPeer)
-            );
-        }
-    }
 }
 
 /// Verifies: REQ-QUIC-5. Technique: scenario. Oracle: specification.
@@ -288,22 +226,4 @@ fn an_idle_timeout_is_counted_in_milliseconds_below_two_to_the_sixty_two() {
         IdleTimeout::try_from(longest + Duration::from_millis(1)),
         Err(VarIntBoundsExceeded)
     );
-}
-
-/// Verifies: REQ-QUIC-6. Technique: example. Oracle: specification.
-///
-/// The acknowledgement frequency a connection asks of its peer has a
-/// reordering threshold of 2 -- loss detection's packet threshold of 3 (RFC
-/// 9002 section 6.1.1) less one -- unless another is set.
-#[test]
-fn an_acknowledgement_frequency_asks_for_a_reordering_threshold_of_two_unless_set() {
-    let mut config = AckFrequencyConfig::default();
-    assert_eq!(config.reordering_threshold, VarInt(2));
-    assert_eq!(
-        TransportConfig::default().packet_threshold - 1,
-        2,
-        "the default is the packet threshold less one"
-    );
-    config.reordering_threshold(VarInt(0));
-    assert_eq!(config.reordering_threshold, VarInt(0));
 }

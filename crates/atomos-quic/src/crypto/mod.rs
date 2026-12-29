@@ -407,7 +407,7 @@ impl From<provider::Failed> for TransportError {
         Self {
             code: crate::TransportErrorCode::crypto(failed.alert().unwrap_or(HANDSHAKE_FAILURE)),
             frame: None,
-            reason: "the link's handshake failed".into(),
+            reason: crate::transport_error::reason::LINK_HANDSHAKE_FAILED.into(),
         }
     }
 }

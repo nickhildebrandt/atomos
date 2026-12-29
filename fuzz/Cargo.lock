@@ -2652,6 +2652,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-terminal-text",
  "bytes",
  "hex",
  "slab",

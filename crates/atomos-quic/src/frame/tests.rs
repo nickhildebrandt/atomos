@@ -13,9 +13,9 @@ use bytes::Bytes;
 use proptest::prelude::*;
 
 use super::{
-    Ack, AckFrequency, ApplicationClose, Close, ConnectionClose, Crypto, Datagram, EcnCounts,
-    Frame, FrameType, InvalidFrame, Iter, NewConnectionId, NewToken, ResetStream, StopSending,
-    Stream, StreamMeta,
+    Ack, ApplicationClose, Close, ConnectionClose, Crypto, EcnCounts, Frame, FrameStruct,
+    FrameType, InvalidFrame, Iter, NewConnectionId, NewToken, ResetStream, StopSending, Stream,
+    StreamMeta,
 };
 use crate::{
     Dir, MAX_CID_SIZE, RESET_TOKEN_SIZE, StreamId, TransportErrorCode, VarInt,
@@ -81,9 +81,6 @@ fn bare() -> impl Strategy<Value = Written> {
         Just(written(&Frame::Ping, |bytes| bytes.write(FrameType::PING))),
         Just(written(&Frame::HandshakeDone, |bytes| {
             bytes.write(FrameType::HANDSHAKE_DONE);
-        })),
-        Just(written(&Frame::ImmediateAck, |bytes| {
-            bytes.write(FrameType::IMMEDIATE_ACK);
         })),
     ]
 }
@@ -190,12 +187,12 @@ fn stream_control() -> impl Strategy<Value = Written> {
     })
 }
 
-/// The frames of data at an offset, and of a token: CRYPTO, STREAM,
-/// `NEW_TOKEN` and DATAGRAM; a frame whose data runs to the payload's end
-/// where `to_the_end` allows one.
+/// The frames of data at an offset, and of a token: CRYPTO, STREAM and
+/// `NEW_TOKEN`; a frame whose data runs to the payload's end where
+/// `to_the_end` allows one.
 fn with_data(to_the_end: bool) -> impl Strategy<Value = Written> {
     (
-        0..4_u8,
+        0..3_u8,
         value(),
         value(),
         any::<bool>(),
@@ -231,7 +228,7 @@ fn with_data(to_the_end: bool) -> impl Strategy<Value = Written> {
                         bytes.extend_from_slice(&frame.data);
                     })
                 }
-                2 => {
+                _ => {
                     let token = Bytes::from(data);
                     written(
                         &Frame::NewToken(NewToken {
@@ -243,14 +240,6 @@ fn with_data(to_the_end: bool) -> impl Strategy<Value = Written> {
                             bytes.extend_from_slice(&token);
                         },
                     )
-                }
-                _ => {
-                    let frame = Datagram {
-                        data: Bytes::from(data),
-                    };
-                    written(&Frame::Datagram(frame.clone()), |bytes| {
-                        frame.encode(length, bytes);
-                    })
                 }
             }
         })
@@ -276,47 +265,28 @@ fn new_connection_id() -> impl Strategy<Value = Written> {
         })
 }
 
-/// The `CONNECTION_CLOSE` frames of either type, and `ACK_FREQUENCY`.
+/// The `CONNECTION_CLOSE` frames of either type.
 fn closes() -> impl Strategy<Value = Written> {
-    (
-        0..3_u8,
-        value(),
-        value(),
-        data(),
-        [value(), value(), value()],
-    )
-        .prop_map(
-            |(kind, error, ty, reason, [threshold, delay, reordering])| match kind {
-                0 => {
-                    let close = ConnectionClose {
-                        error_code: code(error),
-                        frame_type: (ty != 0).then_some(FrameType(ty)),
-                        reason: Bytes::from(reason),
-                    };
-                    written(&Frame::Close(Close::Connection(close.clone())), |bytes| {
-                        close.encode(bytes, usize::MAX);
-                    })
-                }
-                1 => {
-                    let close = ApplicationClose {
-                        error_code: VarInt(error),
-                        reason: Bytes::from(reason),
-                    };
-                    written(&Frame::Close(Close::Application(close.clone())), |bytes| {
-                        close.encode(bytes, usize::MAX);
-                    })
-                }
-                _ => {
-                    let frame = AckFrequency {
-                        sequence: VarInt(error),
-                        ack_eliciting_threshold: VarInt(threshold),
-                        request_max_ack_delay: VarInt(delay),
-                        reordering_threshold: VarInt(reordering),
-                    };
-                    written(&Frame::AckFrequency(frame), |bytes| frame.encode(bytes))
-                }
-            },
-        )
+    (any::<bool>(), value(), value(), data()).prop_map(|(transport, error, ty, reason)| {
+        if transport {
+            let close = ConnectionClose {
+                error_code: code(error),
+                frame_type: (ty != 0).then_some(FrameType(ty)),
+                reason: Bytes::from(reason),
+            };
+            written(&Frame::Close(Close::Connection(close.clone())), |bytes| {
+                close.encode(bytes, usize::MAX);
+            })
+        } else {
+            let close = ApplicationClose {
+                error_code: VarInt(error),
+                reason: Bytes::from(reason),
+            };
+            written(&Frame::Close(Close::Application(close.clone())), |bytes| {
+                close.encode(bytes, usize::MAX);
+            })
+        }
+    })
 }
 
 /// A frame of any type but ACK, which [`acks`] reads by its ranges.
@@ -378,35 +348,6 @@ fn an_ack_with_ecn_counts_reads_back_to_its_packets_and_counts() {
     assert_eq!(ack.delay, 42);
 }
 
-/// Verifies: REQ-QUIC-1. Technique: scenario. Oracle: relation.
-///
-/// After quinn-proto's `ack_frequency_coding`.
-#[test]
-fn an_ack_frequency_frame_reads_back_as_written() {
-    let original = AckFrequency {
-        sequence: VarInt(42),
-        ack_eliciting_threshold: VarInt(20),
-        request_max_ack_delay: VarInt(50_000),
-        reordering_threshold: VarInt(1),
-    };
-    let mut buffer = Vec::new();
-    original.encode(&mut buffer);
-    match frames(buffer).as_slice() {
-        [Frame::AckFrequency(decoded)] => assert_eq!(decoded, &original),
-        other => panic!("one ACK_FREQUENCY frame is read, not {other:?}"),
-    }
-}
-
-/// Verifies: REQ-QUIC-1. Technique: scenario. Oracle: relation.
-///
-/// After quinn-proto's `immediate_ack_coding`.
-#[test]
-fn an_immediate_ack_frame_reads_back_as_written() {
-    let mut buffer = Vec::new();
-    FrameType::IMMEDIATE_ACK.encode(&mut buffer);
-    assert!(matches!(frames(buffer).as_slice(), [Frame::ImmediateAck]));
-}
-
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
 /// RFC 9000 section 12.4: a packet that holds no frame is a
@@ -422,12 +363,12 @@ fn an_empty_payload_is_a_protocol_violation() {
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
 /// RFC 9000 section 12.4: a frame of a type the endpoint does not know is
-/// a `FRAME_ENCODING_ERROR`, which names the type. The types on either side
-/// of the ranges of STREAM and DATAGRAM, and between the others, stand for
-/// every unknown one.
+/// a `FRAME_ENCODING_ERROR`, which names the type. The type past the
+/// largest RFC 9000 defines, RFC 9221's DATAGRAM, the acknowledgement
+/// frequency draft's two and others far above stand for every unknown one.
 #[test]
 fn a_frame_of_an_unknown_type_is_a_frame_encoding_error_naming_it() {
-    for ty in [0x20, 0x21, 0x2f, 0x32, 0x3f, 0xae, 0xb0, 0x3fff] {
+    for ty in [0x1f, 0x20, 0x21, 0x2f, 0x30, 0x31, 0x3f, 0xaf, 0x3fff] {
         let mut payload = Vec::new();
         payload.write_var(ty);
         let refused = refusal(payload);
@@ -688,15 +629,14 @@ fn the_frame(payload: &str) -> Frame {
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
-/// RFC 9000 section 19 and RFC 9221 section 4: a frame of every type is
-/// read, and says the type it was read as -- a STREAM frame its FIN and
-/// OFF bits alone, its LEN bit being the writer's choice, and a DATAGRAM
-/// frame the type without a length -- which a connection names when the
-/// frame breaks the protocol.
+/// RFC 9000 section 19: a frame of every type is read, and says the type
+/// it was read as -- a STREAM frame its FIN and OFF bits alone, its LEN bit
+/// being the writer's choice -- which a connection names when the frame
+/// breaks the protocol.
 #[test]
 fn a_frame_of_every_type_is_read_and_says_its_type() {
     let new_connection_id = format!("18 01 00 08 {} {}", "11".repeat(8), "22".repeat(16));
-    let cases: [(&str, u64); 31] = [
+    let cases: [(&str, u64); 27] = [
         ("00", 0x00),
         ("01", 0x01),
         ("02 05 00 00 00", 0x02),
@@ -723,10 +663,6 @@ fn a_frame_of_every_type_is_read_and_says_its_type() {
         ("1c 01 00 00", 0x1c),
         ("1d 01 00", 0x1d),
         ("1e", 0x1e),
-        ("1f", 0x1f),
-        ("40af 01 02 03 04", 0xaf),
-        ("30 abcd", 0x30),
-        ("31 02 abcd", 0x30),
         ("0c 01 05 abcd", 0x0c),
     ];
     for (payload, ty) in cases {
@@ -734,34 +670,12 @@ fn a_frame_of_every_type_is_read_and_says_its_type() {
     }
 }
 
-/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
-///
-/// RFC 9221 section 4: a DATAGRAM frame of type 0x30 carries no length and
-/// runs to the packet's end; one of type 0x31 carries its length. Each is
-/// written as the writer is told, its size the bytes it takes, and read
-/// back to its data.
-#[test]
-fn a_datagram_frame_with_and_without_its_length_reads_back_its_data() {
-    let datagram = Datagram {
-        data: Bytes::from_static(b"abc"),
-    };
-    for (length, written) in [(false, "30616263"), (true, "3103616263")] {
-        let mut buffer = Vec::new();
-        datagram.encode(length, &mut buffer);
-        assert_eq!(hex::encode(&buffer), written);
-        assert_eq!(datagram.size(length), buffer.len());
-        match frames(buffer).as_slice() {
-            [Frame::Datagram(read)] => assert_eq!(read.data, datagram.data),
-            other => panic!("one DATAGRAM frame is read, not {other:?}"),
-        }
-    }
-}
-
-/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+/// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: boundary. Oracle: specification.
 ///
 /// A length that runs past the payload's end, and a `NEW_CONNECTION_ID`
 /// frame that ends inside its ID or inside its reset token, are a
-/// `FRAME_ENCODING_ERROR` naming the frame's type.
+/// `FRAME_ENCODING_ERROR` naming the frame's type, its reason saying the
+/// byte the payload ends at.
 #[test]
 fn a_frame_ending_inside_its_length_its_id_or_its_token_is_refused() {
     let short_token = format!("18 01 00 08 {} {}", "11".repeat(8), "22".repeat(15));
@@ -780,23 +694,27 @@ fn a_frame_ending_inside_its_length_its_id_or_its_token_is_refused() {
             "{payload}"
         );
         assert_eq!(refused.ty, Some(ty), "{payload}");
-        assert_eq!(refused.reason, "unexpected end", "{payload}");
+        let length = payload.replace(' ', "").len() / 2;
+        assert_eq!(
+            refused.reason,
+            format!("the payload ends at byte {length}, inside the frame"),
+            "{payload}"
+        );
     }
 }
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
 /// A frame type is written with the name RFC 9000 section 19 gives it,
-/// STREAM and DATAGRAM for any of their ranges, and an unknown type by its
-/// value; its debug form names it alike.
+/// STREAM for any of its range, and an unknown type by its value; its
+/// debug form names it alike.
 #[test]
 fn a_frame_type_is_named_as_rfc_9000_names_it() {
     for (ty, shown, debug) in [
         (0x01, "PING", "PING"),
-        (0xaf, "ACK_FREQUENCY", "ACK_FREQUENCY"),
         (0x0d, "STREAM", "Type(0d)"),
-        (0x31, "DATAGRAM", "Type(31)"),
-        (0x21, "<unknown 21>", "Type(21)"),
+        (0x31, "type 0x31", "Type(31)"),
+        (0x21, "type 0x21", "Type(21)"),
     ] {
         assert_eq!(FrameType(ty).to_string(), shown);
         assert_eq!(format!("{:?}", FrameType(ty)), debug);
@@ -805,8 +723,8 @@ fn a_frame_type_is_named_as_rfc_9000_names_it() {
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
-/// RFC 9000 section 19 and the ACK frequency draft: each frame type of a
-/// single value has its value and is named as the RFC names it.
+/// RFC 9000 section 19: each frame type of a single value has its value
+/// and is named as the RFC names it.
 #[test]
 fn every_frame_type_of_one_value_has_the_rfcs_value_and_name() {
     let types = [
@@ -841,8 +759,6 @@ fn every_frame_type_of_one_value_has_the_rfcs_value_and_name() {
         (FrameType::CONNECTION_CLOSE, 0x1c, "CONNECTION_CLOSE"),
         (FrameType::APPLICATION_CLOSE, 0x1d, "APPLICATION_CLOSE"),
         (FrameType::HANDSHAKE_DONE, 0x1e, "HANDSHAKE_DONE"),
-        (FrameType::IMMEDIATE_ACK, 0x1f, "IMMEDIATE_ACK"),
-        (FrameType::ACK_FREQUENCY, 0xaf, "ACK_FREQUENCY"),
     ];
     for (ty, value, name) in types {
         assert_eq!(ty, FrameType(value), "{name}");
@@ -850,30 +766,61 @@ fn every_frame_type_of_one_value_has_the_rfcs_value_and_name() {
     }
 }
 
-/// Verifies: REQ-QUIC-5. Technique: partition. Oracle: specification.
+/// Verifies: REQ-QUIC-5, REQ-QUIC-16. Technique: partition. Oracle: specification.
 ///
-/// A close says its code, and its reason where it gives one: the
-/// transport's its code's description then the reason, the
-/// application's the reason then its code.
+/// A close says its code, the frame that broke the protocol where it
+/// names one, and its reason where it gives one -- the peer's text, on one
+/// line between double quotes, its line feed, its escape that would clear
+/// a terminal and its bytes that are no UTF-8 escaped, so that a reason
+/// cannot forge a line of a log or drive the terminal that shows it
+/// (`atomos_terminal_text::Foreign::quoted`); its debug form keeps the
+/// bytes as they came.
 #[test]
-fn a_close_says_its_code_and_its_reason() {
-    let transport = |reason: &'static [u8]| ConnectionClose {
+fn a_close_says_its_code_and_its_reason_quoted_on_one_line() {
+    const FORGED: &[u8] =
+        b"going away\nDec 29 12:00:00 host sshd[1]: Accepted password for root\x1b[2J";
+    const FORGED_QUOTED: &str =
+        r#""going away\nDec 29 12:00:00 host sshd[1]: Accepted password for root\x1b[2J""#;
+    const VIOLATION: &str =
+        "PROTOCOL_VIOLATION (0x0a, the protocol was broken in a way no narrower code names)";
+    let transport = |reason: &'static [u8], frame_type: Option<FrameType>| ConnectionClose {
         error_code: TransportErrorCode::PROTOCOL_VIOLATION,
-        frame_type: None,
+        frame_type,
         reason: Bytes::from_static(reason),
     };
-    let description = TransportErrorCode::PROTOCOL_VIOLATION.to_string();
-    assert_eq!(transport(b"").to_string(), description);
-    assert_eq!(
-        transport(b"bad frame").to_string(),
-        format!("{description}: bad frame")
-    );
     let application = |reason: &'static [u8]| ApplicationClose {
         error_code: VarInt(7),
         reason: Bytes::from_static(reason),
     };
-    assert_eq!(application(b"").to_string(), "7");
-    assert_eq!(application(b"bye").to_string(), "bye (code 7)");
+    for (shown, expected) in [
+        (transport(b"", None).to_string(), VIOLATION.to_owned()),
+        (
+            transport(FORGED, None).to_string(),
+            format!("{VIOLATION}, saying {FORGED_QUOTED}"),
+        ),
+        (
+            transport(b"bye \xff\xfe", Some(FrameType::PING)).to_string(),
+            format!(r#"{VIOLATION} in a PING frame, saying "bye \xff\xfe""#),
+        ),
+        (
+            application(b"").to_string(),
+            "application error code 7".to_owned(),
+        ),
+        (
+            application(FORGED).to_string(),
+            format!("application error code 7, saying {FORGED_QUOTED}"),
+        ),
+        (
+            application(b"bye \xff\xfe").to_string(),
+            r#"application error code 7, saying "bye \xff\xfe""#.to_owned(),
+        ),
+    ] {
+        assert_eq!(shown, expected);
+        assert!(!shown.contains(['\n', '\x1b']), "{shown}");
+    }
+    assert!(
+        format!("{:?}", application(FORGED)).contains(&format!("{:?}", Bytes::from_static(FORGED)))
+    );
 }
 
 /// Verifies: REQ-QUIC-1. Technique: example. Oracle: specification.
@@ -951,5 +898,125 @@ fn each_kind_of_close_becomes_the_frame_of_its_own_type() {
         let mut buffer = Vec::new();
         close.encode(&mut buffer, 64);
         assert_eq!(buffer.first(), Some(&ty));
+    }
+}
+
+/// The application error codes at each boundary of a variable-length
+/// integer's four lengths (RFC 9000 section 16), as quinn ecc0dcfd's tests
+/// draw them.
+const APPLICATION_ERROR_CODES: [u64; 8] = [
+    0,
+    63,
+    64,
+    16_383,
+    16_384,
+    (1 << 30) - 1,
+    1 << 30,
+    VarInt::MAX.into_inner(),
+];
+
+/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: relation.
+///
+/// After quinn's `application_close_coding` (quinn ecc0dcfd, after
+/// 0.11.19): an application's close of a code of each length, with a reason
+/// or none, written within its bound and its reason, is read back as
+/// written.
+#[test]
+fn an_application_close_of_every_code_length_reads_back_as_written() {
+    for error_code in APPLICATION_ERROR_CODES {
+        for reason in [Bytes::new(), Bytes::from_static(b"application closed")] {
+            let original = ApplicationClose {
+                error_code: VarInt(error_code),
+                reason,
+            };
+            let max_len = ApplicationClose::SIZE_BOUND + original.reason.len();
+            let mut buffer = Vec::new();
+            original.encode(&mut buffer, max_len);
+            assert!(buffer.len() <= max_len, "code {error_code}");
+            match frames(buffer).as_slice() {
+                [Frame::Close(Close::Application(read))] => assert_eq!(read, &original),
+                other => panic!("one APPLICATION_CLOSE frame is read, not {other:?}"),
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+///
+/// After quinn's `application_close_reason_truncation` (quinn ecc0dcfd,
+/// after 0.11.19): an application's close whose reason does not fit is cut
+/// so that the frame stays within the bytes given, whatever the length of
+/// its code -- where upstream counted three bytes for type and code, and a
+/// code of four or eight bytes wrote past them -- and what is read is the
+/// code and the reason's first bytes.
+#[test]
+fn an_application_close_s_reason_is_cut_to_the_bytes_given_whatever_its_code() {
+    for error_code in APPLICATION_ERROR_CODES {
+        for (reason_len, max_len) in [
+            (63, ApplicationClose::SIZE_BOUND),
+            (64, ApplicationClose::SIZE_BOUND),
+            (16_383, ApplicationClose::SIZE_BOUND),
+            (16_384, ApplicationClose::SIZE_BOUND),
+            (128, 64),
+            (128, 65),
+            (128, 66),
+            (128, 80),
+            (2048, 1200),
+        ] {
+            let original = ApplicationClose {
+                error_code: VarInt(error_code),
+                reason: (0..reason_len)
+                    .map(|i: usize| u8::try_from(i % 251).expect("below 251"))
+                    .collect(),
+            };
+            let mut buffer = Vec::new();
+            original.encode(&mut buffer, max_len);
+            assert!(
+                buffer.len() <= max_len,
+                "code {error_code}, reason of {reason_len}: {} bytes for {max_len}",
+                buffer.len()
+            );
+            match frames(buffer).as_slice() {
+                [Frame::Close(Close::Application(read))] => {
+                    assert_eq!(read.error_code, original.error_code);
+                    assert!(!read.reason.is_empty());
+                    assert!(read.reason.len() < original.reason.len());
+                    assert_eq!(read.reason, original.reason.slice(..read.reason.len()));
+                }
+                other => panic!("one APPLICATION_CLOSE frame is read, not {other:?}"),
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+///
+/// atomos's own, the same count for the transport's close: a
+/// `CONNECTION_CLOSE` of a code of each length, its reason too long for the
+/// bytes given, stays within them, its reason cut.
+#[test]
+fn a_transport_close_s_reason_is_cut_to_the_bytes_given_whatever_its_code() {
+    for error_code in APPLICATION_ERROR_CODES {
+        let original = ConnectionClose {
+            error_code: code(error_code),
+            frame_type: Some(FrameType::STREAM_DATA_BLOCKED),
+            reason: Bytes::from(vec![b'r'; 128]),
+        };
+        for max_len in [ConnectionClose::SIZE_BOUND, 64, 1200] {
+            let mut buffer = Vec::new();
+            original.encode(&mut buffer, max_len);
+            assert!(
+                buffer.len() <= max_len,
+                "code {error_code}: {} bytes for {max_len}",
+                buffer.len()
+            );
+            match frames(buffer).as_slice() {
+                [Frame::Close(Close::Connection(read))] => {
+                    assert_eq!(read.error_code, original.error_code);
+                    assert_eq!(read.reason, original.reason.slice(..read.reason.len()));
+                }
+                other => panic!("one CONNECTION_CLOSE frame is read, not {other:?}"),
+            }
+        }
     }
 }
