@@ -591,7 +591,7 @@ impl Checkout<'_> {
             .environment
             .iter()
             .find(|(name, _)| name == "CARGO")
-            .map_or_else(Program::cargo, |(_, cargo)| Program::new(cargo));
+            .map_or_else(Program::cargo, |(_, cargo)| Program::cargo_at(cargo));
         self.within(cargo)
     }
 }
@@ -670,7 +670,7 @@ pub fn plan_of(
         asked(
             &checkout
                 .cargo()
-                .args(["fetch", "--locked", "--manifest-path", manifest]),
+                .args(["fetch", "--manifest-path", manifest]),
             Duration::from_mins(30),
         )?;
     }

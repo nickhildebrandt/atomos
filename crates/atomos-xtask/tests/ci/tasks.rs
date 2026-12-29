@@ -173,3 +173,113 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("latin1.rs"), "{said:?}");
 }
+
+/// What `cargo xtask affected` said in a repository of the test's own at
+/// `root` -- a workspace of no crate -- `base` the base named, where one
+/// is: its status, what it answered and what it said of why not.
+fn affected_in(root: &std::path::Path, base: Option<&str>) -> (Option<i32>, String, String) {
+    let run = atomos_testkit::run::Run::new(crate::PROGRAM)
+        .args(["affected", root.to_str().expect("a path")])
+        .current_dir(root)
+        .env_remove(atomos_ci::base::VARIABLE)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .timeout(atomos_testkit::timeout::Timeout::Start);
+    let run = match base {
+        Some(base) => run.env(atomos_ci::base::VARIABLE, base),
+        None => run,
+    };
+    let said = run.output().expect("the driver ran");
+    (
+        said.status.code(),
+        String::from_utf8_lossy(&said.stdout).into_owned(),
+        String::from_utf8_lossy(&said.stderr).into_owned(),
+    )
+}
+
+/// `git` asked `arguments` in `directory`, where it ended 0: what it said.
+fn git_in(directory: &std::path::Path, arguments: &[&str]) -> String {
+    let said = atomos_testkit::run::Run::new("git")
+        .args(arguments)
+        .current_dir(directory)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .timeout(atomos_testkit::timeout::Timeout::Answer)
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git {arguments:?}: {said:?}");
+    String::from_utf8_lossy(&said.stdout).trim().to_owned()
+}
+
+/// Verifies: REQ-CI-654. Technique: state transition of the repository --
+/// develop's first commit, develop gone, a base named. Oracle: REQ-CI-654
+/// -- the selection asks the driver's one resolver: at the history's start
+/// it compares with nothing, and the whole tree is the change, every
+/// crate's; without develop and a base named it refuses, saying why and how
+/// to give one, never taking every crate; a base named is compared with.
+#[test]
+fn the_affected_selection_has_its_base_from_the_driver_and_is_refused_without_one() {
+    let directory =
+        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let root = directory.path();
+    std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = []\n").expect("written");
+    std::fs::write(root.join(".gitignore"), "/Cargo.lock\n/target\n").expect("written");
+    atomos_testkit::repository::made(root, &["-b", "develop"]);
+    git_in(root, &["add", "-A"]);
+    git_in(
+        root,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            "first",
+        ],
+    );
+    // Develop's first commit, nothing changed: all of it is the change --
+    // the workspace's manifest among it, every crate's.
+    let (status, answered, said) = affected_in(root, None);
+    assert_eq!(status, Some(0), "{said}");
+    assert_eq!(answered, "*\n", "{said}");
+    // Develop gone, no base named: refused, why and how, and no crate.
+    git_in(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
+    let (status, answered, said) = affected_in(root, None);
+    assert_eq!(status, Some(1), "{said}");
+    assert_eq!(answered, "", "{said}");
+    assert!(
+        said.contains(
+            "the change has no base to compare with: ATOMOS_AFFECTED_BASE is not set, and the \
+             repository has no branch develop to part from"
+        ) && said.contains("git fetch <remote> develop:develop"),
+        "{said}"
+    );
+    // A base named: compared with, and nothing changed since.
+    let head = git_in(root, &["rev-parse", "HEAD"]);
+    let (status, answered, said) = affected_in(root, Some(&head));
+    assert_eq!(status, Some(0), "{said}");
+    assert_eq!(answered, "", "{said}");
+    // A use of the task it does not take.
+    let misused = atomos_testkit::run::Run::new(crate::PROGRAM)
+        .args(["affected", ".", "more"])
+        .current_dir(root)
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("the driver ran");
+    let (status, said) = (
+        misused.status.code(),
+        String::from_utf8_lossy(&misused.stderr).into_owned(),
+    );
+    assert_eq!(status, Some(3), "{said}");
+    assert!(
+        said.contains("affected takes the repository at most: cargo xtask affected [<root>]"),
+        "{said}"
+    );
+}
