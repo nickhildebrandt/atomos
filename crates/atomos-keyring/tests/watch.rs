@@ -54,7 +54,7 @@ fn systemd_s_bus(topic: &str) -> Bus {
 /// data an entry names -- a unit, a date -- is read from its text.
 fn heard(said: &[Said]) -> Vec<(Priority, &'static str)> {
     said.iter()
-        .map(|(priority, message, _)| (*priority, message.name))
+        .map(|(priority, message, _)| (*priority, message.id))
         .collect()
 }
 
@@ -231,8 +231,8 @@ fn a_server_s_certificate_is_issued_again_before_it_ends_and_its_units_restarted
     assert_eq!(
         heard(&said),
         [
-            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.id)
         ],
         "{said:?}"
     );
@@ -286,7 +286,7 @@ fn a_server_s_certificate_is_issued_again_before_it_ends_and_its_units_restarted
     let said = watch.look(later(made, 57));
     assert_eq!(
         heard(&said),
-        [(Priority::Notice, KEYRING_UNIT_RESTARTED.name)],
+        [(Priority::Notice, KEYRING_UNIT_RESTARTED.id)],
         "{said:?}"
     );
     assert!(said[0].2.contains("signer.service"), "{said:?}");
@@ -349,7 +349,7 @@ fn the_machine_s_intermediate_is_said_to_end_every_day_from_thirty_days_before()
         let said = watch.look(moment);
         assert_eq!(
             heard(&said),
-            [(Priority::Critical, message.name)],
+            [(Priority::Critical, message.id)],
             "{moment:?}: {said:?}"
         );
         let text = &said[0].2;
@@ -453,8 +453,8 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     // Issued again, and -- no systemd on this bus -- its unit said not
     // restarted.
     let again = [
-        (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-        (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name),
+        (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+        (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.id),
     ];
 
     // A certificate that ends an hour after it is issued: kept by the long
@@ -542,7 +542,7 @@ fn a_certificate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_
     );
     assert_eq!(
         heard(&said),
-        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
+        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.id)],
         "{said:?}"
     );
     assert!(said[0].2.contains(&written(first.begins)), "{said:?}");
@@ -554,8 +554,8 @@ fn a_certificate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_
     assert_eq!(
         heard(&said),
         [
-            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-            (Priority::Notice, KEYRING_UNIT_RESTARTED.name)
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+            (Priority::Notice, KEYRING_UNIT_RESTARTED.id)
         ],
         "{said:?}"
     );
@@ -608,7 +608,7 @@ fn a_certificate_not_issued_again_is_said_to_end_as_critical() {
     );
     assert_eq!(
         heard(&said),
-        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
+        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.id)],
         "{said:?}"
     );
     assert!(said[0].2.contains(&written(ends)), "{said:?}");
@@ -697,10 +697,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     let said = watch.look(made);
     assert_eq!(
         heard(&said),
-        [(
-            Priority::Critical,
-            KEYRING_PAIR_CERTIFICATE_FROM_BEFORE.name
-        )],
+        [(Priority::Critical, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE.id)],
         "{said:?}"
     );
     assert!(restarts.try_recv().is_err());
@@ -718,8 +715,8 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     assert_eq!(
         heard(&said),
         [
-            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-            (Priority::Notice, KEYRING_UNIT_RESTARTED.name)
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+            (Priority::Notice, KEYRING_UNIT_RESTARTED.id)
         ],
         "{said:?}"
     );
@@ -801,9 +798,9 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     assert_eq!(
         heard(&said),
         [
-            (Priority::Warning, KEYRING_PAIR_CERTIFICATE_NOT_KEPT.name),
-            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+            (Priority::Warning, KEYRING_PAIR_CERTIFICATE_NOT_KEPT.id),
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.id)
         ],
         "{said:?}"
     );
@@ -928,8 +925,8 @@ fn a_member_issued_again_while_the_device_vault_is_not_placed_is_not_said_unkept
     assert_eq!(
         heard(&said),
         [
-            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
-            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.id),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.id)
         ],
         "{said:?}"
     );

@@ -273,7 +273,7 @@ fn problems(
 /// row reads, at `priority`.
 fn said(row: &atomos_node::security::Mapping, priority: &str) -> Entry {
     let mut fields = vec![
-        ("MESSAGE_ID".to_owned(), format!("{:032x}", row.message)),
+        ("MESSAGE_ID".to_owned(), row.message.to_string()),
         (UNIT.to_owned(), row.unit.to_owned()),
         ("PRIORITY".to_owned(), priority.to_owned()),
         ("MESSAGE".to_owned(), "said".to_owned()),

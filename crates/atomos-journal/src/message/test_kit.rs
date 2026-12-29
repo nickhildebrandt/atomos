@@ -5,15 +5,16 @@
 //! test runs, which the display of a test program and a test's capture
 //! hear.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A golden file, written where it was blessed or made.
-    GOLDEN_WRITTEN = Message {
-        id: 0x5af7_8226_be18_433b_a838_795a_61d8_5a58,
-        name: "golden-written",
-        subject: "A golden file was written",
+    GOLDEN_WRITTEN = {
+        id: "golden-written",
+        message_id: 0x5af7_8226_be18_433b_a838_795a_61d8_5a58,
+        kind: Operational,
+        category: Test,
+        title: "A golden file was written",
         explanation: "A test run blessed, with ATOMOS_BLESS=1, wrote what it \
                       made to its golden file where the file held other \
                       bytes or none: the line says what was written, and \

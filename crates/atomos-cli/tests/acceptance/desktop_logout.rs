@@ -35,7 +35,6 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_CONCEALED_LATE,
     COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_LAYOUTS_NOT_READ,
@@ -78,7 +77,7 @@ const UNIT: &str = "atomos-desktop.service";
 /// `STOP_BOUND_US`, the manager's answer and the clients' leaving by
 /// `ending::ASKING` and `ending::ENDING` -- so a run that never gets past
 /// one is named by it.
-const ENDING_STEPS: [(&[&Message], &str); 4] = [
+const ENDING_STEPS: [(&[&atomos_catalogue::Entry], &str); 4] = [
     (&[&COMPOSITOR_STOPPING], "to be asked to stop"),
     (
         &[&COMPOSITOR_CONTENT_CONCEALED, &COMPOSITOR_CONCEALED_LATE],
@@ -120,7 +119,7 @@ fn waiting_for(entries: &[CompositorEntry]) -> &'static str {
 
 /// How many entries of `message` the compositors of this boot said, as
 /// root reads them.
-fn how_many(port: u16, root: &Path, message: &Message) -> usize {
+fn how_many(port: u16, root: &Path, message: &atomos_catalogue::Entry) -> usize {
     compositor::read_through(&|script| as_root(port, root, script), &[message]).len()
 }
 
@@ -137,7 +136,12 @@ fn said_by(port: u16, root: &Path, cursor: &str, leader: u32) -> Vec<CompositorE
 /// The `short-unix` lines of the compositor's entries of `message` after
 /// `cursor`, found by their identity ([`entries`]): a line each, its
 /// program named.
-fn lines_of(port: u16, root: &Path, cursor: &str, message: &Message) -> Vec<String> {
+fn lines_of(
+    port: u16,
+    root: &Path,
+    cursor: &str,
+    message: &atomos_catalogue::Entry,
+) -> Vec<String> {
     let asked = entries::command(
         &format!("--after-cursor='{cursor}' SYSLOG_IDENTIFIER={IDENTIFIER}"),
         &["_PID"],
@@ -708,7 +712,7 @@ fn not_logged_in_again(
          served {served} times before the logout, {} times now; every entry of {}:\n\
          {serving}\n{}\n{unit}\n{stops}\n{}",
         how_many(port, root, &COMPOSITOR_SERVING),
-        COMPOSITOR_SERVING.name,
+        COMPOSITOR_SERVING.id,
         compositor::Listing(&compositor),
         tail(&plain(&machine.said()))
     );

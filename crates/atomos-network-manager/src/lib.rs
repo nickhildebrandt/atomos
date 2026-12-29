@@ -82,6 +82,7 @@ pub mod enumeration;
 pub mod explain;
 pub mod hosting;
 pub mod intended;
+pub mod journal;
 pub mod kernel;
 pub mod model;
 pub mod netlink;

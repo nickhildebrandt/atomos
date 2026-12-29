@@ -40,8 +40,8 @@
 //! watchdog.moved();
 //! let hang = heard.recv_timeout(Timeout::Answer.duration())?;
 //! assert_eq!(
-//!     hang.message.map(|message| message.name),
-//!     Some(MAIN_LOOP_DID_NOT_ANSWER.name)
+//!     hang.message.map(|message| message.id),
+//!     Some(MAIN_LOOP_DID_NOT_ANSWER.id)
 //! );
 //! // The loop returns: the hang's end is said too.
 //! watchdog.returned();
@@ -802,7 +802,7 @@ mod tests {
         fn record(&mut self, entry: &Entry<'_>) {
             let _ = self.0.send(Said {
                 priority: entry.priority,
-                identity: entry.identity.map(|message| message.name),
+                identity: entry.identity.map(|message| message.id),
                 message: entry.message.to_owned(),
                 fields: entry
                     .fields
@@ -906,7 +906,7 @@ mod tests {
     fn a_main_loop_that_blocks_is_said_with_its_handler_and_the_call_it_waits_in() {
         let (hanging, answered) = a_hang_on_a_pipe(true);
         assert!(hung_in_a_report_reading_a_pipe(&hanging), "{hanging:?}");
-        assert_eq!(hanging.identity, Some(MAIN_LOOP_DID_NOT_ANSWER.name));
+        assert_eq!(hanging.identity, Some(MAIN_LOOP_DID_NOT_ANSWER.id));
         assert_eq!(hanging.priority, Priority::Notice);
         assert_eq!(hanging.field("ATOMOS_ANSWERED"), Some("no"));
         assert_eq!(hanging.field("ATOMOS_APP_ID"), Some("org.example.Hangs"));
@@ -1124,7 +1124,9 @@ mod tests {
         // one vocabulary with the compositor's record.
         for (word, _) in words {
             assert!(
-                MAIN_LOOP_DID_NOT_ANSWER.explanation.contains(word),
+                MAIN_LOOP_DID_NOT_ANSWER
+                    .logged
+                    .is_some_and(|logged| logged.explanation.contains(word)),
                 "{word} is not in the catalogue's explanation"
             );
         }

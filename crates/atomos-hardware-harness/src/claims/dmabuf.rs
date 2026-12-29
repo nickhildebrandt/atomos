@@ -87,8 +87,7 @@
 //! journal holds no entry of the offer, the app was not read, or its
 //! environment forces software and it drew on the GPU all the same.
 
-use atomos_journal::message::Message;
-use atomos_journal::message::compositor::{COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED};
+use atomos_journal::message::compositor::Dmabuf;
 use atomos_programs::{CALCULATOR, Program};
 
 use super::app_memory::{self, Gpu};
@@ -141,13 +140,10 @@ pub fn offered(read: &renderer::Read) -> Offer {
         .iter()
         .rev()
         .find_map(|said| {
-            if said.is(&COMPOSITOR_DMABUF_SERVED) {
-                Some(Offer::Served(said.text.clone()))
-            } else if said.is(&COMPOSITOR_DMABUF_NOT_SERVED) {
-                Some(Offer::NotServed(said.text.clone()))
-            } else {
-                None
-            }
+            Dmabuf::said(|message| said.is(message)).map(|dmabuf| match dmabuf {
+                Dmabuf::Served => Offer::Served(said.text.clone()),
+                Dmabuf::NotServed => Offer::NotServed(said.text.clone()),
+            })
         })
         .unwrap_or_else(|| Offer::Unsaid(read.unread.clone()))
 }
@@ -306,11 +302,12 @@ fn measures(drawing: &Drawing) -> Vec<Measure> {
 ///
 /// The claim's record, where the offer decides it.
 pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Record> {
-    let said =
-        |message: &Message, text: &str| format!("the compositor said [{}] {text}", message.name);
+    let said = |message: &atomos_catalogue::Entry, text: &str| {
+        format!("the compositor said [{}] {text}", message.id)
+    };
     match offer {
         Offer::Served(text) => Ok(vec![
-            said(&COMPOSITOR_DMABUF_SERVED, text),
+            said(Dmabuf::Served.message(), text),
             format!(
                 "the compositor draws on a GPU ({}), as the renderer claim holds: it serves \
                  version 5, the GPU its feedback's main device and tranche",
@@ -325,7 +322,7 @@ pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Re
             Verdict::Failed,
             Vec::new(),
             vec![
-                said(&COMPOSITOR_DMABUF_NOT_SERVED, text),
+                said(Dmabuf::NotServed.message(), text),
                 "the compositor serves no zwp_linux_dmabuf_v1 on a machine with a GPU: no \
                  app's buffers reach it as DMA-BUFs"
                     .to_owned(),
@@ -565,7 +562,6 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
         COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_DRAWS_IN_SOFTWARE,
         COMPOSITOR_DRAWS_ON_THE_GPU,
@@ -882,10 +878,10 @@ mod tests {
 
     /// One entry of a compositor's: an instance of `message`, saying
     /// `text`, naming the DRM node `node` where it names one.
-    fn entry(message: Option<&Message>, node: Option<&str>, text: &str) -> Said {
+    fn entry(message: Option<&atomos_catalogue::Entry>, node: Option<&str>, text: &str) -> Said {
         Said {
             pid: 77,
-            message: message.map(Message::id),
+            message: message.map(atomos_journal::message::id),
             identifier: None,
             node: node.map(str::to_owned),
             text: text.to_owned(),

@@ -125,7 +125,7 @@ use std::time::Duration;
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
 use atomos_journal::field::{Field, Technical};
-use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE};
+use atomos_journal::message::compositor::COMPOSITOR_OVERVIEW_LATE;
 use atomos_secret::Zeroize;
 use atomos_wayland::access;
 use atomos_wayland::compositor::surface_tree;
@@ -966,9 +966,8 @@ impl Desktop {
                 Dropped::Elsewhere => Priority::Notice,
                 Dropped::Bound | Dropped::Gone | Dropped::Full => Priority::Warning,
             };
-            self.said.push((
+            self.said.push(crate::journal::overview_held(
                 priority,
-                &COMPOSITOR_OVERVIEW_HELD,
                 format!(
                     "what was given as the overview opened was dropped, never handed on: {}",
                     why.why()

@@ -7,16 +7,17 @@
 //! are: [`super::desktop::APP_TRANSLATIONS_NOT_BOUND`] and
 //! [`super::desktop::APP_WORK_PANICKED`].
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not start, and ended: no alarm rings until it
     /// starts again.
-    ALARMS_SERVICE_NOT_STARTED = Message {
-        id: 0x23f3_1e3a_d05a_4410_b26b_09a9_dbca_7736,
-        name: "alarms-service-not-started",
-        subject: "The alarm service could not start",
+    ALARMS_SERVICE_NOT_STARTED = {
+        id: "alarms-service-not-started",
+        message_id: 0x23f3_1e3a_d05a_4410_b26b_09a9_dbca_7736,
+        kind: Operational,
+        category: Reliability,
+        title: "The alarm service could not start",
         explanation: "The Clocks' alarm service, which keeps a person's \
                       alarms and timers and rings them while the Clocks are \
                       closed, could not start, for the reason the entry says: \
@@ -42,10 +43,12 @@ messages! {
 
     /// The kernel refused the service a reading of its clocks or a timer:
     /// an alarm or a timer may ring late.
-    ALARMS_CLOCKS_REFUSED = Message {
-        id: 0xa7ee_994f_dc77_4405_bc77_3ede_682c_6277,
-        name: "alarms-clocks-refused",
-        subject: "The kernel refused the alarm service a clock or a timer",
+    ALARMS_CLOCKS_REFUSED = {
+        id: "alarms-clocks-refused",
+        message_id: 0xa7ee_994f_dc77_4405_bc77_3ede_682c_6277,
+        kind: Operational,
+        category: Reliability,
+        title: "The kernel refused the alarm service a clock or a timer",
         explanation: "The alarm service reads the wall clock and the time \
                       since boot, and sets a timer on each for the next \
                       alarm or timer to ring. The kernel refused one of \
@@ -64,10 +67,12 @@ messages! {
 
     /// The machine's time zone could not be read or watched: the service
     /// keeps the zone it has, or UTC at its start.
-    ALARMS_ZONE_NOT_FOLLOWED = Message {
-        id: 0x6afb_153b_61d3_441e_848b_8700_b678_ebd2,
-        name: "alarms-zone-not-followed",
-        subject: "The alarm service could not follow the machine's time zone",
+    ALARMS_ZONE_NOT_FOLLOWED = {
+        id: "alarms-zone-not-followed",
+        message_id: 0x6afb_153b_61d3_441e_848b_8700_b678_ebd2,
+        kind: Operational,
+        category: Reliability,
+        title: "The alarm service could not follow the machine's time zone",
         explanation: "An alarm rings at a time of day in the machine's time \
                       zone, which the service reads as it starts and again \
                       whenever /etc/localtime changes. The zone could not be \
@@ -85,10 +90,12 @@ messages! {
     };
 
     /// The machine's time zone changed, and the service follows it.
-    ALARMS_ZONE_CHANGED = Message {
-        id: 0x1f37_9558_9f2e_4b32_b2e6_c098_84c8_b044,
-        name: "alarms-zone-changed",
-        subject: "The alarm service follows a new time zone of the machine's",
+    ALARMS_ZONE_CHANGED = {
+        id: "alarms-zone-changed",
+        message_id: 0x1f37_9558_9f2e_4b32_b2e6_c098_84c8_b044,
+        kind: Information,
+        category: Build,
+        title: "The alarm service follows a new time zone of the machine's",
         explanation: "The machine's time zone (/etc/localtime) changed, and \
                       the alarm service read it again: every alarm rings at \
                       its time of day in the zone the entry names, by its \
@@ -99,10 +106,12 @@ messages! {
     };
 
     /// Alarms or timers kept in the service's file were left out.
-    ALARMS_KEPT_LEFT_OUT = Message {
-        id: 0x0358_1dc9_1ec9_4636_849f_2a18_39be_3103,
-        name: "alarms-kept-left-out",
-        subject: "Alarms or timers kept by the alarm service were left out",
+    ALARMS_KEPT_LEFT_OUT = {
+        id: "alarms-kept-left-out",
+        message_id: 0x0358_1dc9_1ec9_4636_849f_2a18_39be_3103,
+        kind: Operational,
+        category: Reliability,
+        title: "Alarms or timers kept by the alarm service were left out",
         explanation: "The alarm service keeps its alarms and timers in a \
                       file of the person's state directory \
                       (atomos-clocks/alarms) and reads it as it starts. The \
@@ -121,10 +130,12 @@ messages! {
 
     /// The alarms and timers could not be written to the service's file:
     /// a change is lost when the service ends.
-    ALARMS_SCHEDULE_NOT_WRITTEN = Message {
-        id: 0x42fa_6ed7_cc71_40da_804e_d2a0_e104_b7cd,
-        name: "alarms-schedule-not-written",
-        subject: "The alarm service could not keep its alarms and timers",
+    ALARMS_SCHEDULE_NOT_WRITTEN = {
+        id: "alarms-schedule-not-written",
+        message_id: 0x42fa_6ed7_cc71_40da_804e_d2a0_e104_b7cd,
+        kind: Operational,
+        category: Reliability,
+        title: "The alarm service could not keep its alarms and timers",
         explanation: "The alarm service writes its alarms and timers to a \
                       file of the person's state directory \
                       (atomos-clocks/alarms) after every change. The write \
@@ -137,10 +148,12 @@ messages! {
     };
 
     /// An alarm's or a timer's bell could not ring, or fell silent.
-    ALARMS_BELL_SILENT = Message {
-        id: 0xe47c_4e8e_95e6_4c53_a8f0_5c85_cf82_2e64,
-        name: "alarms-bell-silent",
-        subject: "An alarm's or a timer's bell could not ring",
+    ALARMS_BELL_SILENT = {
+        id: "alarms-bell-silent",
+        message_id: 0xe47c_4e8e_95e6_4c53_a8f0_5c85_cf82_2e64,
+        kind: Operational,
+        category: Reliability,
+        title: "An alarm's or a timer's bell could not ring",
         explanation: "The alarm service rings an alarm's sound, looped, and \
                       a timer's, once, through GStreamer on the session's \
                       speakers. The sound could not be played, or failed as \
@@ -155,10 +168,12 @@ messages! {
 
     /// The service could not tell the session bus a change: the Clocks or
     /// the shell may show what no longer holds.
-    ALARMS_BUS_NOT_TOLD = Message {
-        id: 0x2de9_eb4d_0821_484d_b5cb_dd8b_c6a1_deaf,
-        name: "alarms-bus-not-told",
-        subject: "The alarm service could not tell the session bus a change",
+    ALARMS_BUS_NOT_TOLD = {
+        id: "alarms-bus-not-told",
+        message_id: 0x2de9_eb4d_0821_484d_b5cb_dd8b_c6a1_deaf,
+        kind: Operational,
+        category: Reliability,
+        title: "The alarm service could not tell the session bus a change",
         explanation: "The alarm service says each change of its alarms and \
                       timers on the session bus -- to the Clocks, by its \
                       Changed signal, and to the shell's top bar, as its live \
@@ -174,10 +189,12 @@ messages! {
 
     /// A button of a notification or a live item could not be carried
     /// out.
-    ALARMS_ACTION_NOT_CARRIED_OUT = Message {
-        id: 0xeb67_33f1_57dd_4415_a81a_380c_c29a_bbaf,
-        name: "alarms-action-not-carried-out",
-        subject: "A button of an alarm's notification could not be carried out",
+    ALARMS_ACTION_NOT_CARRIED_OUT = {
+        id: "alarms-action-not-carried-out",
+        message_id: 0xeb67_33f1_57dd_4415_a81a_380c_c29a_bbaf,
+        kind: Operational,
+        category: Reliability,
+        title: "A button of an alarm's notification could not be carried out",
         explanation: "A notification of a ringing alarm or a timer, or a \
                       live item in the shell's top bar, carries buttons -- \
                       Stop, Snooze, Pause, Start, Reset -- which the alarm \
@@ -192,10 +209,12 @@ messages! {
 
     /// No notification server answered, so the Clocks were opened for a
     /// ringing alarm.
-    ALARMS_CLOCKS_OPENED = Message {
-        id: 0x1c67_c2c7_02ce_4eae_9350_47a9_8386_3d2d,
-        name: "alarms-clocks-opened",
-        subject: "The Clocks were opened for a ringing alarm",
+    ALARMS_CLOCKS_OPENED = {
+        id: "alarms-clocks-opened",
+        message_id: 0x1c67_c2c7_02ce_4eae_9350_47a9_8386_3d2d,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks were opened for a ringing alarm",
         explanation: "A ringing alarm is shown in a notification with its \
                       Stop and Snooze buttons. No notification server owned \
                       the name the entry says on the session bus, so that \
@@ -211,10 +230,12 @@ messages! {
 
     /// The Clocks could not be opened for a ringing alarm no notification
     /// server shows.
-    ALARMS_CLOCKS_NOT_OPENED = Message {
-        id: 0x5089_66da_ba60_47b1_a421_6a5b_f6d6_08cf,
-        name: "alarms-clocks-not-opened",
-        subject: "The Clocks could not be opened for a ringing alarm",
+    ALARMS_CLOCKS_NOT_OPENED = {
+        id: "alarms-clocks-not-opened",
+        message_id: 0x5089_66da_ba60_47b1_a421_6a5b_f6d6_08cf,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not be opened for a ringing alarm",
         explanation: "With no notification server on the session bus, the \
                       alarm service opens the Clocks for a ringing alarm, \
                       by D-Bus activation. The activation failed, for the \
@@ -230,10 +251,12 @@ messages! {
 
     /// The wake broker does not hold the service's wake: the machine may
     /// not wake from standby for the next alarm.
-    ALARMS_WAKE_NOT_HELD = Message {
-        id: 0x8641_ce39_98c8_41b4_97a9_8fc5_0d04_c5e0,
-        name: "alarms-wake-not-held",
-        subject: "The machine may not wake from standby for an alarm",
+    ALARMS_WAKE_NOT_HELD = {
+        id: "alarms-wake-not-held",
+        message_id: 0x8641_ce39_98c8_41b4_97a9_8fc5_0d04_c5e0,
+        kind: Operational,
+        category: Reliability,
+        title: "The machine may not wake from standby for an alarm",
         explanation: "The alarm service asks atomos-wake, a broker of the \
                       machine's, to wake the machine from standby for the \
                       next alarm or timer. The entry says what kept the wake \
