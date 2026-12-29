@@ -10,8 +10,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::layer;
+use atomos_modulekit::base::{Fixed, Laid, RecipeBase};
 use atomos_modulekit::packages::{Built, Implied};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, UnitGrant};
+use atomos_objects::{RecipeName, RecipeVersion};
 
 /// An image with something already in it, as a laid root would be.
 #[expect(
@@ -72,6 +74,28 @@ fn noted_directory() -> Implied {
         target: "usr/bin".to_owned(),
         directory: "usr/bin".to_owned(),
     }
+}
+
+/// A base laid from the line's recipes, as a lay notes one: two recipes,
+/// an account and the group of its name.
+fn noted_base() -> Laid {
+    let name = |text: &str| RecipeName::read(text).expect("a recipe's name");
+    let version = |text: &str| RecipeVersion::read(text).expect("a recipe's version");
+    let fixed = || Fixed {
+        id: 0,
+        recipe: name("base-files"),
+        version: version("13.8_1"),
+        file: "/usr/lib/sysusers.d/basic.conf".to_owned(),
+    };
+    Laid::Recipes(RecipeBase {
+        recipes: [
+            (name("base-files"), version("13.8_1")),
+            (name("systemd"), version("v263")),
+        ]
+        .into(),
+        accounts: [("root".to_owned(), fixed())].into(),
+        groups: [("root".to_owned(), fixed())].into(),
+    })
 }
 
 fn same(worked: &Rootfs, restored: &Rootfs) {
@@ -153,6 +177,85 @@ fn the_packages_a_step_noted_are_noted_again_when_its_layer_is_applied() {
             .any(|path| path.contains("atomos")),
         "nothing of them is in the tree"
     );
+}
+
+/// Requirement: how a step laid the image's base is noted again when its
+/// layer is applied, so that a build whose root step came from the cache
+/// holds its accounts to the base that step laid (the review of
+/// recipeaccounts, finding 3). Technique: round trip, over each way a step
+/// lays a base and none. Oracle: the note before encoding.
+#[test]
+fn the_base_a_step_noted_is_noted_again_when_its_layer_is_applied() {
+    for base in [None, Some(Laid::Debian), Some(noted_base())] {
+        let (worked, mut restored) = round_trip(|image| {
+            if let Some(base) = base.clone() {
+                image.note_base(base);
+            }
+        });
+        assert_eq!(restored.base(), worked.base());
+        assert_eq!(restored.take_base(), base);
+        assert_eq!(restored.base(), None, "taken, and then forgotten");
+    }
+}
+
+/// A layer whose notes are none but how the base was laid, which `base`
+/// spells, and whose paths are none.
+fn based(base: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"atomos-layer\n");
+    out.extend_from_slice(&0u64.to_le_bytes());
+    out.extend_from_slice(&0u64.to_le_bytes());
+    out.extend_from_slice(base);
+    out
+}
+
+/// One length-prefixed field, as a layer writes it.
+fn spelled(text: &str) -> Vec<u8> {
+    let mut out = (text.len() as u64).to_le_bytes().to_vec();
+    out.extend_from_slice(text.as_bytes());
+    out
+}
+
+/// Requirement: a layer that notes a base no lay writes -- a kind of base
+/// this version does not know, a recipe outside the line's grammar -- is
+/// refused, never read as some base (the review of recipeaccounts, finding
+/// 3). Technique: error guessing, one breaker for each. Oracle: the
+/// refusal said.
+#[test]
+fn a_base_no_lay_notes_is_refused() {
+    let recipes = |name: &str, version: &str| {
+        let mut out = vec![2];
+        out.extend_from_slice(&1u64.to_le_bytes());
+        out.extend(spelled(name));
+        out.extend(spelled(version));
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out
+    };
+    for (base, said) in [
+        (
+            vec![3],
+            "not a layer: it does not begin with \"atomos-layer\"",
+        ),
+        (
+            recipes("Systemd", "263"),
+            "a layer that notes a base laid from \"Systemd\", which is no recipe's name",
+        ),
+        (
+            recipes("systemd", "1:263"),
+            "a layer that notes a base laid from \"1:263\", which is no recipe's version",
+        ),
+    ] {
+        let mut image = Rootfs::new();
+        assert_eq!(
+            layer::apply(&mut image, &based(&base)).map_err(|error| error.to_string()),
+            Err(said.to_owned())
+        );
+        assert_eq!(image.base(), None);
+    }
+    let mut image = Rootfs::new();
+    layer::apply(&mut image, &based(&recipes("systemd", "263"))).expect("a base the line lays");
+    assert!(matches!(image.base(), Some(Laid::Recipes(_))));
 }
 
 /// Verifies: REQ-ENGINE-7. Technique: round trip. Oracle: the noted
@@ -558,6 +661,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
         .expect("written");
     image.note_built(noted_package());
     image.note_implied(noted_directory());
+    image.note_base(noted_base());
     let changed = image.take_changes();
     let whole = layer::encode(&image, &changed, &changed);
     // A layer whose paths are cut off whole, after its notes, is a layer of
@@ -565,6 +669,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
     let mut only_noted = Rootfs::new();
     only_noted.note_built(noted_package());
     only_noted.note_implied(noted_directory());
+    only_noted.note_base(noted_base());
     let notes = layer::encode(&only_noted, &BTreeSet::new(), &BTreeSet::new()).len();
 
     for length in (9..whole.len()).filter(|length| *length != notes) {
@@ -583,6 +688,8 @@ fn forged(path: &[u8], kind: u8, tail: &[u8]) -> Vec<u8> {
     out.extend_from_slice(b"atomos-layer\n");
     out.extend_from_slice(&0u64.to_le_bytes());
     out.extend_from_slice(&0u64.to_le_bytes());
+    // No base laid.
+    out.push(0);
     out.extend_from_slice(&(path.len() as u64).to_le_bytes());
     out.extend_from_slice(path);
     out.push(kind);
@@ -640,6 +747,8 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     forged.extend_from_slice(b"atomos-layer\n");
     forged.extend_from_slice(&0u64.to_le_bytes());
     forged.extend_from_slice(&0u64.to_le_bytes());
+    // No base laid.
+    forged.push(0);
     let path = b"../outside";
     forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
     forged.extend_from_slice(path);

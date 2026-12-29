@@ -30,6 +30,7 @@ use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::{deliver, material, outputs};
+use atomos_modulekit::base::Laid;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
@@ -634,6 +635,9 @@ fn installs_and_says(work: &Path) {
     // Every step ran, and said so in its order.
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert!(built.report.reused.is_empty(), "{:?}", built.report);
+    // The root step noted the base it laid, from Debian's packages: what
+    // the image's accounts were held to.
+    assert_eq!(built.report.base, Some(Laid::Debian));
     let from_the_cache: Vec<bool> = (built.report.outcomes.iter())
         .map(atomos_engine::miss::Outcome::from_the_cache)
         .collect();
@@ -782,6 +786,9 @@ fn from_the_cache(work: &Path) {
 
     assert!(built.report.ran.is_empty(), "{:?}", built.report);
     assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
+    // The root step from the cache notes its base again, as it did when it
+    // ran.
+    assert_eq!(built.report.base, Some(Laid::Debian));
     assert!(
         built
             .manifest
@@ -1256,9 +1263,20 @@ fn undeclared_account(work: &Path) {
     let build::Error::Undeclared(undeclared) = &error else {
         panic!("{}", atomos_error::said(&error));
     };
-    let atomos_engine::derived::Undeclared::Differs { differences } = undeclared else {
+    let atomos_engine::derived::Undeclared::Differs {
+        differences,
+        explained,
+    } = undeclared
+    else {
         panic!("{}", atomos_error::said(&error));
     };
+    // The build's record says its base was laid from Debian's packages, so
+    // its fixed accounts are base-passwd's (roadmap M15.108, the brief
+    // recipeaccounts).
+    assert!(
+        explained.starts_with("An account or a group is Debian's -- base-passwd's"),
+        "{explained}"
+    );
     assert_eq!(
         *differences,
         [atomos_engine::derived::Difference::Undeclared {

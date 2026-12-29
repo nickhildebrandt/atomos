@@ -39,11 +39,26 @@ Before anything is packed, the build holds the finished image's
 roadmap M15.108), in both directions: every account and group in them is one
 it derives, and every one it derives is in them.
 
+- **The base's**, by how it was laid, as the build's own record of it says
+  (`atomos_modulekit::base::Laid`, noted by the step that lays the base and
+  kept with the step's result in the cache), never as the image's content
+  suggests. A build no step of which laid a base is refused: nothing says
+  what it fixes. A base laid from Debian's packages fixes
+  base-passwd's, by its table. A base laid from the line's recipes fixes
+  what its recipes' sysusers.d(5) files declare ([the
+  recipes](recipes.md), "The base laid from the recipes"): a name they do
+  not declare is refused, one they declare and the image lacks is missing,
+  naming the recipe that declares it, and one with another id is refused
+  naming the file that gives the id. Each recipe is a package atomos
+  builds, `component:local:<name>@<version>`, spelled in the line's own
+  grammar, and each name the package of the recipe that declares it.
 - **Debian's**: base-passwd's, and each name the packages' list gives a
-  package the image installs. A name one of whose makers is installed is
-  there; one none of whose makers is installed is not -- a package whose
-  scripts made a name its row does not give, or a list of an older release,
-  stops the build here rather than shipping an account nobody looked at.
+  package the image installs -- on either base, so that a package laid from
+  Debian on a base laid from the recipes keeps its names. A name one of whose
+  makers is installed is there; one none of whose makers is installed is not
+  -- a package whose scripts made a name its row does not give, or a list of
+  an older release, stops the build here rather than shipping an account
+  nobody looked at.
 - **The configuration's**: each account `users` declares, with the group of
   its own name; and each membership `users.groups` declares is there, and no
   other. And what the project's own services are given
@@ -59,14 +74,16 @@ it derives, and every one it derives is in them.
 
 Each name is one line of its file, whatever a second line says: the C
 library answers the first, and a tool the last, so a second `ada` with uid 0
-is a second root under a name the configuration declares. base-passwd's
-names keep the ids its table gives them -- `root` 0, `sudo` 27 -- and no
-other name holds one of those ids. A line that is no entry of its file is
+is a second root under a name the configuration declares. The base's
+names keep the ids that fix them -- base-passwd's table, `root` 0 and
+`sudo` 27, or the recipes' declarations, `kvm` 18 and `systemd-resolve` 127
+-- and no other name holds one of those ids. A line that is no entry of its file is
 refused by its number, since the C library reads past it.
 
 A declared account under a name Debian's list gives a package the image
-installs is refused there too: the module needs Debian's account, and
-declares no second one (C-COMPOSITION-8).
+installs, or one the base laid from the recipes fixes, is refused there too:
+the module needs that account, and declares no second one
+(C-COMPOSITION-8).
 
 ## How the packages' list is made
 

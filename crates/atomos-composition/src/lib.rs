@@ -80,7 +80,7 @@ pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
 pub use kernel::{KernelModules, Undrawn};
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
-    ResourceIdentity, ResourceKind, Slot, Tree,
+    Recipe, ResourceIdentity, ResourceKind, Slot, Tree,
 };
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};

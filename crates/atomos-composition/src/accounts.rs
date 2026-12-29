@@ -21,7 +21,7 @@
 //!
 //! A module that needs such an account or group states a need on it; a
 //! module that declares a resource for one is refused (C-COMPOSITION-8,
-//! [`crate::Error::Debian`]), so that no second list of them exists. How a
+//! [`crate::Error::Made`]), so that no second list of them exists. How a
 //! module may change an account Debian makes is left open (decision 0264,
 //! "Left").
 //!

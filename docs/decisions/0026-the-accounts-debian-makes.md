@@ -1,7 +1,7 @@
 # 0026 — The accounts Debian makes, carried rather than looked up
 
 **Date:** 2026-10-07 ·
-**Status:** amended; accepted (Q-090); amended 2026-12-24 (roadmap M15.108: the tables are what every image's accounts are held to, both ways, below) ·
+**Status:** amended; accepted (Q-090); amended 2026-12-24 (roadmap M15.108: the tables are what every image's accounts are held to, both ways, below); amended 2026-12-29 (recipeaccounts: an image laid from the recipes held to their sysusers.d(5) declarations instead, below) ·
 **Paragraphs:** §3, §6, §12c ·
 **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-24, roadmap
 M24.3: an image laid from the base line's recipes takes its fixed accounts
@@ -105,6 +105,11 @@ built with a warning saying so, and the release oracle says to run the script.
 Roadmap M15.108, decision 0264 as amended the same day. The tables are no
 longer a list of names that *may* exist: every build holds the finished
 image's accounts and groups to them, both ways, before anything is packed.
+*(Amended 2026-12-29, recipeaccounts, decision 0264 as amended that day:
+an image whose base the build's record says was laid from the line's
+recipes is held to its recipes' sysusers.d(5) declarations in place of
+base-passwd's table; a package laid from Debian on it keeps the second
+table's names.)*
 A name one of whose makers the image installs must be in it, and a name in
 it must be base-passwd's, one of a package the image installs, declared, or
 one of atomos's own. So a row that names a package which makes the name
