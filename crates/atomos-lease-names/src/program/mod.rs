@@ -182,18 +182,10 @@ pub type Parts<'a> = (
     &'a mut dyn Wait,
 );
 
-/// The leases of `networks` named, round after round, until `SIGTERM` (0),
-/// or until the source or the resolver fails (1) -- or for `rounds`, a
-/// test's.
-pub fn run(
-    context: &Context,
-    networks: &[String],
-    (source, resolver, supervisor, wait): Parts<'_>,
-    journal: &mut dyn Journal,
-    rounds: Option<u64>,
-) -> u8 {
-    let kept = context.state.join(told::FILE);
-    let mut told = match std::fs::read_to_string(&kept) {
+/// What the program told the resolver before, as `kept` holds it: nothing
+/// where no file is kept, and nothing, said, where the file is unread.
+fn told_before(kept: &Path, journal: &mut dyn Journal) -> Named {
+    match std::fs::read_to_string(kept) {
         Ok(text) => told::read(&text).unwrap_or_else(|error| {
             journal.say(
                 Priority::Warning,
@@ -207,7 +199,21 @@ pub fn run(
             Named::default()
         }),
         Err(_) => Named::default(),
-    };
+    }
+}
+
+/// The leases of `networks` named, round after round, until `SIGTERM` (0),
+/// or until the source or the resolver fails (1) -- or for `rounds`, a
+/// test's.
+pub fn run(
+    context: &Context,
+    networks: &[String],
+    (source, resolver, supervisor, wait): Parts<'_>,
+    journal: &mut dyn Journal,
+    rounds: Option<u64>,
+) -> u8 {
+    let kept = context.state.join(told::FILE);
+    let mut told = told_before(&kept, journal);
     // What the resolver may hold of the program's: what it was told, or
     // nothing, where it started anew. Told whole at the first round.
     let mut answered = sink::records(&told);
