@@ -93,13 +93,17 @@ use atomos_secret::Zeroize;
 use atomos_wayland::access;
 use atomos_wayland::compositor::surface_tree;
 use atomos_wayland::seat::Modifiers;
+use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::Modifier;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{ObjectId, Resource as _};
+use xkbcommon::xkb;
 
 use super::handover::REVEAL_DEADLINE_US;
 use super::overview::ANIMATION_US;
 use super::shell::ShellSurface;
 use super::{Changed, Desktop};
+use crate::input::keyboard::Resolution;
+use crate::input::milliseconds;
 
 /// How long an opening of the overview awaits its component's first
 /// picture before it opens without it: the handover frame's wait for
@@ -127,14 +131,18 @@ const TYPED_HELD: usize = 512;
 /// What was typed while an opening awaited its component: no `Debug`, no
 /// copy, wiped where it is held ([`Held`]).
 pub(super) enum Typed {
-    /// A key pressed or released at its time, in milliseconds.
+    /// A key pressed or released at its time, and what it meant as it
+    /// was typed: read from the keyboard's state then, which the keys
+    /// after it change.
     Key {
-        /// Its time.
-        time: u32,
+        /// Its time, in microseconds of `CLOCK_MONOTONIC`.
+        time_us: i64,
         /// Its code.
         code: u32,
         /// Pressed, or released.
         pressed: bool,
+        /// What it meant: its keysyms, modifiers and text.
+        resolution: Resolution,
     },
     /// The modifiers changed to these.
     Modifiers(Modifiers),
@@ -144,13 +152,20 @@ impl Zeroize for Typed {
     fn zeroize(&mut self) {
         match self {
             Self::Key {
-                time,
+                time_us,
                 code,
                 pressed,
+                resolution,
             } => {
-                time.zeroize();
+                time_us.zeroize();
                 code.zeroize();
                 pressed.zeroize();
+                resolution.text.zeroize();
+                resolution.hex_digit = None;
+                resolution.keysym = xkb::Keysym::from(xkb::keysyms::KEY_NoSymbol);
+                resolution.latin_keysym = xkb::Keysym::from(xkb::keysyms::KEY_NoSymbol);
+                resolution.modifiers = Modifier::empty();
+                resolution.consumed = Modifier::empty();
             }
             Self::Modifiers(modifiers) => {
                 modifiers.depressed.zeroize();
@@ -364,6 +379,13 @@ impl Desktop {
         self.configure_held_once_revealed();
     }
 
+    /// Whether what is typed is held for the component an opening awaits
+    /// now: asked before a key's meaning is copied into the hold
+    /// ([`Desktop::hold_typed`]).
+    pub(super) fn holds_typed(&mut self) -> bool {
+        self.management.overview.typing.held().is_some()
+    }
+
     /// Holds `typed` for the component an opening awaits, in order, where
     /// the one rule holds what is typed for it
     /// ([`Desktop::typed_follows_the_keyboard`]): whether it was held. A
@@ -407,16 +429,25 @@ impl Desktop {
                 && self.seat.keyboard_focus() == self.overview_surface(),
             "what was held for the overview's component handed on where it has no keyboard"
         );
+        // Handed on now: a key the input method takes waits for its answer
+        // from the hand-on -- the later of the last input and the clients'
+        // requests read now --, never from when it was typed, which a hold
+        // of up to `OVERVIEW_AWAITED_US` lies before; the time the client
+        // is told stays the key's own.
+        let typed_us = self.input_us;
+        self.input_us = self.dispatched_us.max(typed_us);
         for typed in &held.0 {
-            match *typed {
+            match typed {
                 Typed::Key {
-                    time,
+                    time_us,
                     code,
                     pressed,
-                } => self.key(time, code, pressed),
-                Typed::Modifiers(modifiers) => self.modifiers_changed(modifiers),
+                    resolution,
+                } => self.key(*time_us, *code, *pressed, resolution),
+                Typed::Modifiers(modifiers) => self.modifiers_changed(*modifiers),
             }
         }
+        self.input_us = typed_us;
     }
 
     /// The one rule of what is typed while an opening awaits the overview's
@@ -487,22 +518,23 @@ impl Desktop {
     /// keyboard's, told anew to whoever takes the keyboard next.
     fn drop_typed(&mut self, held: &Held) {
         for typed in &held.0 {
-            match *typed {
+            match typed {
                 Typed::Key {
                     code,
                     pressed: true,
                     ..
-                } => self.seat.withhold_key(code, true),
+                } => self.seat.withhold_key(*code, true),
                 Typed::Key {
-                    time,
+                    time_us,
                     code,
                     pressed: false,
+                    resolution,
                 } => {
-                    if !self.key_to_input_method(time, code, false) {
-                        if self.seat.is_held(code) {
-                            self.key_to_client(time, code, false);
+                    if !self.key_to_input_method(*time_us, *code, false, resolution) {
+                        if self.seat.is_held(*code) {
+                            self.type_to_client(milliseconds(*time_us), *code, false, resolution);
                         } else {
-                            self.seat.withhold_key(code, false);
+                            self.seat.withhold_key(*code, false);
                         }
                     }
                 }

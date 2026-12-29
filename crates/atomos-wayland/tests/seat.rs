@@ -137,7 +137,10 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     let (_keyboard, _pointer, surface) = seated(&mut world, SEAT_VERSION);
     let seat = &world.server.seat;
     // A key held before the focus came is in the entry's array.
-    assert_eq!(seat.key(1, 30, true), None);
+    assert_eq!(
+        seat.key(1, 30, true, &common::server::unresolved_key()),
+        None
+    );
     seat.set_modifiers(Modifiers {
         depressed: 1,
         ..Modifiers::default()
@@ -163,11 +166,19 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
         } if modifiers == *serial
     ));
     let seat = &world.server.seat;
-    let released = seat.key(20, 30, false).expect("a client told");
-    assert!(seat.key(21, 31, true).is_some());
+    let released = seat
+        .key(20, 30, false, &common::server::unresolved_key())
+        .expect("a client told");
+    assert!(
+        seat.key(21, 31, true, &common::server::unresolved_key())
+            .is_some()
+    );
     assert!(seat.is_held(31) && !seat.is_held(30));
     // A press of a key already held is not counted twice.
-    assert!(seat.key(22, 31, true).is_some());
+    assert!(
+        seat.key(22, 31, true, &common::server::unresolved_key())
+            .is_some()
+    );
     seat.set_modifiers(Modifiers {
         locked: 2,
         group: 1,
@@ -209,7 +220,10 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     // Leaving says so; keys and modifiers then go nowhere.
     let seat = &world.server.seat;
     seat.set_keyboard_focus(None);
-    assert_eq!(seat.key(30, 32, true), None);
+    assert_eq!(
+        seat.key(30, 32, true, &common::server::unresolved_key()),
+        None
+    );
     seat.set_modifiers(Modifiers::default());
     let heard = keyboard_events(world.heard());
     assert!(
@@ -226,7 +240,13 @@ fn keys_go_to_the_focused_client_alone_and_the_focus_moves_between_clients() {
     let mut seated = world.seated_neighbour();
     let _ = world.neighbour_heard(&mut seated.neighbour);
     world.server.seat.set_keyboard_focus(Some(&ours));
-    assert!(world.server.seat.key(1, 30, true).is_some());
+    assert!(
+        world
+            .server
+            .seat
+            .key(1, 30, true, &common::server::unresolved_key())
+            .is_some()
+    );
     assert!(
         keyboard_events(world.neighbour_heard(&mut seated.neighbour)).is_empty(),
         "a key of another client's"
@@ -274,7 +294,13 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
     let mut seated = world.seated_neighbour();
     let _ = world.neighbour_heard(&mut seated.neighbour);
     world.server.seat.set_keyboard_focus(Some(&ours));
-    assert!(world.server.seat.key(1, 30, true).is_some());
+    assert!(
+        world
+            .server
+            .seat
+            .key(1, 30, true, &common::server::unresolved_key())
+            .is_some()
+    );
     let _ = world.heard();
     world
         .server
@@ -288,11 +314,41 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
     assert!(!world.server.seat.is_held(30));
     // The key held before repeats for nobody, goes up for nobody, and is
     // never pressed again until it was released.
-    assert_eq!(world.server.seat.key(2, 30, true), None);
-    assert_eq!(world.server.seat.key(2, 30, false), None);
-    assert!(world.server.seat.key(3, 31, true).is_some());
-    assert!(world.server.seat.key(4, 31, false).is_some());
-    assert!(world.server.seat.key(5, 30, true).is_some());
+    assert_eq!(
+        world
+            .server
+            .seat
+            .key(2, 30, true, &common::server::unresolved_key()),
+        None
+    );
+    assert_eq!(
+        world
+            .server
+            .seat
+            .key(2, 30, false, &common::server::unresolved_key()),
+        None
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(3, 31, true, &common::server::unresolved_key())
+            .is_some()
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(4, 31, false, &common::server::unresolved_key())
+            .is_some()
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(5, 30, true, &common::server::unresolved_key())
+            .is_some()
+    );
     let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
     let keys: Vec<(u32, wl_keyboard::KeyState)> = theirs
         .iter()
@@ -326,7 +382,13 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
     assert!(world.server.seat.is_held(30));
     world.server.seat.set_keyboard_focus_afresh(Some(&ours));
     world.server.seat.forget_keys();
-    assert!(world.server.seat.key(6, 30, true).is_some());
+    assert!(
+        world
+            .server
+            .seat
+            .key(6, 30, true, &common::server::unresolved_key())
+            .is_some()
+    );
     let _ = seated.keyboard;
     let _ = seated.pointer;
     let _ = seated.surface;
@@ -349,8 +411,20 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
     let mut seated = world.seated_neighbour();
     let _ = world.neighbour_heard(&mut seated.neighbour);
     world.server.seat.set_keyboard_focus(Some(&ours));
-    assert!(world.server.seat.key(1, 30, true).is_some());
-    assert!(world.server.seat.key(1, 33, true).is_some());
+    assert!(
+        world
+            .server
+            .seat
+            .key(1, 30, true, &common::server::unresolved_key())
+            .is_some()
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(1, 33, true, &common::server::unresolved_key())
+            .is_some()
+    );
     let _ = world.heard();
     world.server.seat.withhold_key(31, true);
     world.server.seat.withhold_key(32, true);
@@ -363,7 +437,13 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
     assert!(world.server.seat.is_held(33));
     assert!(!world.server.seat.is_held(31));
     // Where the focus stays, a key told goes up for it.
-    assert!(world.server.seat.key(2, 33, false).is_some());
+    assert!(
+        world
+            .server
+            .seat
+            .key(2, 33, false, &common::server::unresolved_key())
+            .is_some()
+    );
     world
         .server
         .seat
@@ -373,9 +453,27 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
         matches!(&theirs[0], wl_keyboard::Event::Enter { keys, .. } if keys == &30_u32.to_ne_bytes()),
         "{theirs:?}"
     );
-    assert_eq!(world.server.seat.key(3, 31, false), None);
-    assert!(world.server.seat.key(4, 30, false).is_some());
-    assert!(world.server.seat.key(5, 32, true).is_some());
+    assert_eq!(
+        world
+            .server
+            .seat
+            .key(3, 31, false, &common::server::unresolved_key()),
+        None
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(4, 30, false, &common::server::unresolved_key())
+            .is_some()
+    );
+    assert!(
+        world
+            .server
+            .seat
+            .key(5, 32, true, &common::server::unresolved_key())
+            .is_some()
+    );
     let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
     let keys: Vec<(u32, wl_keyboard::KeyState)> = theirs
         .iter()
@@ -728,7 +826,10 @@ fn released_instances_are_forgotten_and_a_destroyed_focus_tells_nobody() {
     world.pump();
     assert!(!on_server.is_alive());
     let seat = &world.server.seat;
-    assert_eq!(seat.key(1, 30, true), None);
+    assert_eq!(
+        seat.key(1, 30, true, &common::server::unresolved_key()),
+        None
+    );
     assert_eq!(seat.pointer_button(1, 0x110, true), None);
     // Leaving a surface that is gone tells nobody, and fails nothing.
     seat.set_keyboard_focus(None);

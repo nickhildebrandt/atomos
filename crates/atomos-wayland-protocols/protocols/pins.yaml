@@ -151,3 +151,7 @@ protocols:
     sides: [server, client]
     path: atomos-motion-v1.xml
     sha256: 48a4fcf117e9584a666f47d6abe6cb05785b1743172057ed3379e82d7ed95382
+  - module: atomos_keys
+    sides: [server, client]
+    path: atomos-keys-v1.xml
+    sha256: f8cd25b00d97ec70ddd4f127003a4394d6a72daf89c57c849566bdb58f6a3148

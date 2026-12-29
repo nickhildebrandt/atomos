@@ -381,6 +381,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/quota.rs`
 - own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
 - own -> `src/seat/gestures.rs` -- pointer-gestures, from its specification; Mutter's `meta-wayland-pointer-gesture-*.c` read for what a client is told, no line translated
+- own -> `src/seat/resolved.rs` -- atomos's private protocol, `atomos_keys_v1`: each key as the compositor resolved and composed it
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`

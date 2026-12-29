@@ -111,6 +111,8 @@ use std::sync::Arc;
 
 use atomos_compositor::cursor;
 use atomos_compositor::desktop::{Desktop, ShellSurface};
+use atomos_compositor::input::keyboard::Keyboard;
+use atomos_compositor::input::layout::Layout;
 use atomos_display_scale::Scale;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
@@ -122,6 +124,7 @@ use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1;
 use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
     self, AtomosDesktopShellV1,
 };
@@ -235,6 +238,7 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         ZwpVirtualKeyboardManagerV1::interface(),
         ExtSessionLockManagerV1::interface(),
         AtomosDesktopShellV1::interface(),
+        AtomosKeysV1::interface(),
     ]
     .into_iter()
     .find(|interface| interface.name == name)
@@ -308,8 +312,9 @@ fn carried(text: &str) -> WireString {
 }
 
 impl Driven {
-    /// A compositor whose pointer shows `pointer`, and a client connected.
-    fn new(pointer: Option<&cursor::Theme>) -> Self {
+    /// A compositor whose pointer shows `pointer` and whose keys are read by
+    /// `keyboard`, and a client connected.
+    fn new(pointer: Option<&cursor::Theme>, keyboard: &Keyboard) -> Self {
         let display = Display::<Desktop>::new().expect("a display");
         let output = Output::new(
             Identity {
@@ -334,6 +339,7 @@ impl Driven {
             &display.handle(),
             vec![output],
             keymap,
+            keyboard.typing(),
             pointer.cloned().ok_or(cursor::Error::Missing),
         );
         let mut driven = Self {
@@ -1035,11 +1041,16 @@ thread_local! {
     /// The pointer's image, read once from the cursor theme: the same for
     /// every input, and never changed by one.
     static POINTER: Option<cursor::Theme> = cursor::load().ok();
+    /// The keyboard the seat's composer reads keys by, compiled once: the
+    /// default US layout, no compose table.
+    static KEYBOARD: Keyboard = Keyboard::new(&Layout::default()).expect("the US keymap");
 }
 
 /// One run, against a compositor of its own.
 fn exercise(data: &[u8]) {
-    POINTER.with(|pointer| Driven::new(pointer.as_ref()).drive(data));
+    POINTER.with(|pointer| {
+        KEYBOARD.with(|keyboard| Driven::new(pointer.as_ref(), keyboard).drive(data));
+    });
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

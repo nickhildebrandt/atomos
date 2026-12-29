@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atomos_keys_v1">
+  <copyright>
+    SPDX-License-Identifier: Apache-2.0
+
+    The atomos project's own protocol; written for atomos, derived from no
+    other protocol.
+  </copyright>
+
+  <description summary="keys resolved once, by the compositor">
+    The atomos compositor reads every key through the seat's keymap and
+    composes text from it once, for every client: the keysym the key
+    gives, the modifiers in effect and those the key consumed, and the
+    text it types after dead keys, the compose key and Unicode entry by
+    Ctrl+Shift+U. A client that binds this protocol reads keys by it and
+    needs no keymap of its own; a client that does not bind it reads
+    wl_keyboard alone, as before.
+
+    Each key event of this protocol is sent immediately before the
+    wl_keyboard.key event of the same key, to the same client, as
+    zwp_input_timestamps_v1 sends its timestamps: the wl_keyboard.key that
+    follows carries the key's serial, its time and whether it went down or
+    up, and this protocol's event what the key means. Every
+    wl_keyboard.key of a wl_keyboard that has an atomos_keyboard_v1 is so
+    preceded, the keys an input method types back through its virtual
+    keyboard included. Keys the compositor keeps for itself and keys an
+    input method's keyboard grab takes reach the client in neither
+    protocol.
+
+    The compositor composes keys once, for the seat: never twice, never
+    in two places. While an input method holds the keyboard for the
+    field with the focus, the keys go to it uncomposed, and the keys it
+    types back pass the composer untouched; a password field, or any
+    field the text input protocol marks hidden or sensitive, is never
+    handed to an input method and is composed by the compositor alone.
+
+    The protocol sends keys to clients and takes none from them: no
+    request carries more than an object.
+  </description>
+
+  <interface name="atomos_keys_v1" version="1">
+    <description summary="the global that resolves keys for a client">
+      A client binds it once and asks it for one atomos_keyboard_v1 for
+      each wl_keyboard it reads keys from.
+    </description>
+
+    <enum name="error">
+      <entry name="keyboard_taken" value="0"
+             summary="the wl_keyboard has an atomos_keyboard_v1 already"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="the global unbound">
+        The atomos_keyboard_v1 objects made from it stay.
+      </description>
+    </request>
+
+    <request name="get_keyboard">
+      <description summary="the resolved keys of a wl_keyboard">
+        Makes an atomos_keyboard_v1 for keyboard, a wl_keyboard of the
+        client's. A second one for the same wl_keyboard, while the first
+        lives, is the error keyboard_taken.
+      </description>
+      <arg name="id" type="new_id" interface="atomos_keyboard_v1"
+           summary="the new keyboard's resolved keys"/>
+      <arg name="keyboard" type="object" interface="wl_keyboard"
+           summary="the wl_keyboard whose keys are resolved"/>
+    </request>
+  </interface>
+
+  <interface name="atomos_keyboard_v1" version="1">
+    <description summary="the resolved keys of one wl_keyboard">
+      Tells what each key of its wl_keyboard means, immediately before
+      the wl_keyboard.key event of that key. It ends with its
+      wl_keyboard: once that is released, nothing more is told.
+    </description>
+
+    <enum name="modifier" bitfield="true">
+      <description summary="the modifiers, by what they do">
+        Each modifier of the seat's keymap by its function. The values are
+        the bits of XKB's eight real modifiers in their fixed order, which
+        the compositor's keymaps, compiled with XKB's evdev rules, map the
+        functions to: Alt to Mod1, Num Lock to Mod2, the fifth level to
+        Mod3, the logo key to Mod4 and the third level (AltGr) to Mod5.
+      </description>
+      <entry name="shift" value="0x1" summary="Shift"/>
+      <entry name="caps_lock" value="0x2" summary="Caps Lock, XKB's Lock"/>
+      <entry name="control" value="0x4" summary="Control"/>
+      <entry name="alt" value="0x8" summary="Alt, XKB's Mod1"/>
+      <entry name="num_lock" value="0x10" summary="Num Lock, XKB's Mod2"/>
+      <entry name="level5" value="0x20" summary="the fifth level, XKB's Mod3"/>
+      <entry name="logo" value="0x40" summary="the logo key, Super, XKB's Mod4"/>
+      <entry name="level3" value="0x80" summary="the third level, AltGr, XKB's Mod5"/>
+    </enum>
+
+    <enum name="handling">
+      <description summary="whose the key is">
+        Whether the key is the client's to act on, or the composer took
+        it.
+      </description>
+      <entry name="client" value="0">
+        <description summary="the client's key">
+          The key is the client's: it types the text given, where there is
+          any, and acts on the key as its keysym and modifiers say -- a
+          shortcut, a movement, an edit -- where they name an action.
+        </description>
+      </entry>
+      <entry name="composer" value="1">
+        <description summary="a key the composer took">
+          The key took part in a composition -- a dead key, the compose
+          key, a key of a compose sequence or of Unicode entry, or the
+          release of such a key. The client types the text given, where
+          there is any, and acts on the key in no other way: no shortcut,
+          no movement, no edit.
+        </description>
+      </entry>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="no more resolved keys"/>
+    </request>
+
+    <event name="key">
+      <description summary="what the next key means">
+        Sent immediately before the wl_keyboard.key event of the same key,
+        whose code key is.
+
+        keysym is the keysym the key gives with the modifiers in effect,
+        Caps Lock applied, in the layout in effect: the one keysym of
+        xkb_state_key_get_one_sym, 0 (NoSymbol) where the key gives none
+        or several.
+
+        latin_keysym is what shortcuts are matched by, so that Ctrl+C is
+        found on a Cyrillic or a Greek layout: keysym itself where it is a
+        Latin-1 keysym (0x20 to 0xff), else the Latin-1 keysym the same key
+        gives at the same level in the first of the keymap's other layouts
+        that has one, else keysym.
+
+        modifiers are the modifiers in effect as the key went down or up:
+        held, latched or locked. consumed are those of them the key's
+        translation to keysym used, in XKB's own mode: Shift for a capital
+        letter, AltGr for the at sign on a German keyboard. A shortcut is
+        matched by the modifiers in effect that were not consumed.
+
+        text is what the key types, in UTF-8: on a press -- or on the
+        release of Control or Shift that ends Unicode entry --, after dead
+        keys, the compose key and Unicode entry; empty where the key types
+        nothing, where Control, Alt or the logo key in effect and not
+        consumed make it a shortcut, and for a key whose text would be a
+        control character -- Return, Tab, Backspace, Escape, Delete --
+        which the client acts on by its keysym. A key that breaks a
+        composition types what was pending, followed by its own text, so
+        that nothing typed is lost: a dead acute and q type "´q". handling
+        says whether the client acts on the key beyond typing its text.
+
+        A client that repeats a held key, as wl_keyboard.repeat_info says,
+        repeats a key handled client by its keysym -- the keysym's own
+        character, never text, which may hold what a composition left --
+        and repeats no key handled composer.
+      </description>
+      <arg name="key" type="uint" summary="the key's code, as wl_keyboard.key's"/>
+      <arg name="keysym" type="uint" summary="its keysym in the layout in effect"/>
+      <arg name="latin_keysym" type="uint" summary="its keysym for shortcuts"/>
+      <arg name="modifiers" type="uint" enum="modifier" summary="the modifiers in effect"/>
+      <arg name="consumed" type="uint" enum="modifier" summary="those the key consumed"/>
+      <arg name="handling" type="uint" enum="handling" summary="whose the key is"/>
+      <arg name="text" type="string" summary="what it types, or empty"/>
+    </event>
+
+    <event name="composing">
+      <description summary="the composition pending">
+        The text of the composition pending, which a field shows in place
+        of the text to come, as an input method's preedit is shown: a dead
+        key as its spacing character (^ for the dead circumflex), the
+        compose key as a middle dot (U+00B7) where it is the only key so
+        far, is not the first or is one of several, as GTK shows it, every
+        other key of a sequence as its character -- a middle dot too where
+        it stands for none --, and Unicode entry as u followed by the
+        hexadecimal digits typed. Empty where none is pending: the
+        composition was ended, by its text or by its cancellation.
+
+        Sent when the composition changes: immediately before the key
+        event of the key that changed it, or alone, where it ended without
+        a key -- an input method took the keyboard, or the layout
+        changed. A client the keyboard's focus leaves drops what it shows;
+        the composer starts anew for the client the focus goes to.
+      </description>
+      <arg name="text" type="string" summary="the composition pending, or empty"/>
+    </event>
+  </interface>
+</protocol>

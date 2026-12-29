@@ -9,7 +9,10 @@
 //! A key goes through XKB first ([`keyboard`]), so that the modifiers are
 //! known; then the switcher has it while it chooses ([`switcher`]); then a
 //! binding of the compositor's may take it ([`bindings`]); and what none
-//! of them took goes to the client with the keyboard's focus. A key whose
+//! of them took goes to the client with the keyboard's focus, resolved
+//! from the keyboard's state before the key and composed by the seat's one
+//! composer ([`composition`]), or to the input method that holds the
+//! keyboard, uncomposed. A key whose
 //! press the compositor took never reaches a client, nor does its release:
 //! the client never saw it go down. The Super key pressed and let go with
 //! no other key or button between opens or leaves the activities overview,
@@ -33,6 +36,7 @@
 
 pub mod bindings;
 pub mod capabilities;
+pub mod composition;
 pub mod gate;
 pub mod keyboard;
 pub mod layout;
@@ -467,7 +471,6 @@ impl Input {
         pressed: bool,
         desktop: &mut Desktop,
     ) -> Option<Request> {
-        let time = milliseconds(time_us);
         let symbol = self.keyboard.base_symbol(code);
         let held = self.keyboard.held();
         // Locked, or a question of the protected dialog shown: the
@@ -535,13 +538,14 @@ impl Input {
             } else {
                 false
             };
+        let resolution = self.keyboard.resolve(code);
         self.keyboard.update(code, pressed);
         if taken {
             self.taken.push(code);
         } else if !pressed && self.taken.contains(&code) {
             self.taken.retain(|other| *other != code);
         } else {
-            desktop.key(time, code, pressed);
+            desktop.key(time_us, code, pressed, &resolution);
         }
         desktop.set_modifiers(self.keyboard.modifiers());
         if toggle {
