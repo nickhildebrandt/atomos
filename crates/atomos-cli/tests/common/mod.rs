@@ -327,14 +327,17 @@ fn given_in(
 /// path is decides what a test finds. A cell in the last column of its row: a
 /// column after it would be read between the lines of the cell.
 pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
-    let bare = |text: &str| -> String {
-        text.chars()
-            .filter(|character| {
-                !character.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(character)
-            })
-            .collect()
-    };
-    bare(said).contains(&bare(phrase))
+    unframed(said).contains(&unframed(phrase))
+}
+
+/// `text` as [`says_whole`] reads it: a summary's borders and every space
+/// and line break taken out.
+pub(crate) fn unframed(text: &str) -> String {
+    text.chars()
+        .filter(|character| {
+            !character.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(character)
+        })
+        .collect()
 }
 
 /// Whether `said` holds `command` as a summary's block (decision 0028,
