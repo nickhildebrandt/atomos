@@ -456,6 +456,11 @@ const TESTS: &[common::Named] = &[
         limits::ended_past_its_limit,
     ),
     (
+        "a run of the sandbox is given a group of its own where the build's is delegated, its \
+         processor time read from it, and the group taken away as it ends",
+        limits::a_run_s_processor_time_is_read_from_a_group_of_its_own,
+    ),
+    (
         "a module's dpkg step runs in the sandbox behind the trait, and hears its refusal as a \
          module's",
         module::as_a_module_runs_it,
