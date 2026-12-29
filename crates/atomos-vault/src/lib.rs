@@ -72,6 +72,28 @@ pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey};
 /// keyring reads them from (decision 0367).
 pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 
+/// The longest name a credential is given under: a file's name in the
+/// unit's credentials directory (`NAME_MAX`).
+pub const LONGEST_CREDENTIAL_NAME: usize = 255;
+
+/// Whether `name` is a credential's name, the one grammar of it: what the
+/// build writes into a unit's `LoadCredential=` and the keyring's table
+/// ([`CREDENTIAL_TABLES`]), and what the keyring reads back -- letters,
+/// digits, `.`, `_` and `-`, not beginning with `.`, at most
+/// [`LONGEST_CREDENTIAL_NAME`] bytes. Narrower than systemd's (any file
+/// name), as each place it is said in reads more: a `/` is no file's name,
+/// a `:` ends it in `LoadCredential=`, a `%` is a unit's specifier, and a
+/// space or a tab ends a field of the table.
+#[must_use]
+pub fn usable_credential_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= LONGEST_CREDENTIAL_NAME
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+}
+
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a
 /// secret have been, and a key derived for nothing.
@@ -781,6 +803,38 @@ mod tests {
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(Box::from(text))
+    }
+
+    /// Requirement Q-128 (credentials given by name): one grammar of a
+    /// credential's name, what each place it is said in reads. Technique:
+    /// partition over the characters (letters, digits, `.`, `_`, `-`; a
+    /// slash, a colon, a specifier, a space, a tab, a leading dot, nothing)
+    /// and boundary on the length (255, 256); oracle: systemd.exec(5)
+    /// (`LoadCredential=ID:PATH`, a file's name), systemd.unit(5)
+    /// specifiers and the keyring's table's fields.
+    #[test]
+    fn a_credential_s_name_is_one_every_place_it_is_said_in_can_say() {
+        use crate::{LONGEST_CREDENTIAL_NAME, usable_credential_name};
+        for name in ["auth-key", "nts.pem", "receiver.key", "a_b", "K9"] {
+            assert!(usable_credential_name(name), "{name}");
+        }
+        assert!(usable_credential_name(&"a".repeat(LONGEST_CREDENTIAL_NAME)));
+        for name in [
+            "",
+            "a/b",
+            "a:b",
+            "%n",
+            "a b",
+            "a\tb",
+            ".hidden",
+            "..",
+            "caf\u{e9}",
+        ] {
+            assert!(!usable_credential_name(name), "{name:?}");
+        }
+        assert!(!usable_credential_name(
+            &"a".repeat(LONGEST_CREDENTIAL_NAME + 1)
+        ));
     }
 
     /// A vault file whose passphrase opens a master key of `master`'s
