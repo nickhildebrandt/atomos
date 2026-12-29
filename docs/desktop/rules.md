@@ -1818,13 +1818,18 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | M22.32; M0.142; ESC-2 | in force; not met until M0.142 | performance.time-behaviour | major | test: boundary |
-- **R16.4** *(the owner, 2026-12-24, D-20261224-1434-10; roadmap M7.81;
-  one asker, the coordinator's ruling of 2026-12-26)* When the compositor
-  pings a client (`xdg_wm_base.ping`) -- which only its liveness does,
-  never on a timer (R22.5), on the events the compositor's porting record
-  names in its §8: a press of a key or a button sent to it, a request to
-  close a window of it, a part of the shell's surface due to show -- and
-  the client has not answered 250 ms after the ping, the compositor shall
+- **R16.4** *(the owner, 2026-12-24, D-20261224-1434-10; roadmap M7.81
+  and M22.446; one asker, the coordinator's ruling of 2026-12-26)* When
+  the compositor pings a client (`xdg_wm_base.ping`) -- which only its
+  liveness does, never on a timer (R22.5), on the events the compositor's
+  porting record names in its §8: a press of a key or a button or a frame
+  of scrolling sent to it, a configure of a window of it the person laid
+  out anew (maximised, restored or tiled by a key or a drag, resized by
+  the pointer; never its mapping, a change of focus or its client's own
+  request) -- a scroll and a configure at most once a refresh of the
+  output since its last answer --, a request to close a window of it, a
+  part of the shell's surface due to show -- and the client has not
+  answered 250 ms after the ping, the compositor shall
   say `app-did-not-answer` then, once, its answer pending, and again as
   it answers or goes -- unless it was asked to close and asked nothing
   else, which it then did before it was ever marked unanswered --; each

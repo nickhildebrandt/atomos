@@ -47,8 +47,9 @@
 //! gives no safe hook into every dispatch. A hang there opens no wait --
 //! the main thread, caught in it, marks nothing, and input given to the
 //! app meanwhile waits unread -- and only the compositor can see it: its
-//! liveness pings the app as it sends it a press of a key or a button or
-//! asks it to close a window (`atomos-compositor`'s `liveness` and
+//! liveness pings the app as it sends it a press of a key or a button or a
+//! frame of scrolling, configures a window of it the person laid out anew,
+//! or asks it to close a window (`atomos-compositor`'s `liveness` and
 //! `responsiveness`), so such a hang is recorded once one of those comes,
 //! and not before.
 
