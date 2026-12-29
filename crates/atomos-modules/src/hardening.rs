@@ -77,8 +77,8 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings,
-    udisks_declared, udisks_mount_options,
+    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, enforced_on, graphics_device_rules,
+    kernel_settings, udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -184,6 +184,55 @@ pub fn message_drop_in(unit: &str) -> String {
     format!("{}/{unit}.d/{MESSAGE_DROP_IN}.conf", systemd::DIRECTORY)
 }
 
+/// `AppArmor`'s package, whose parser loads each enforced profile into the
+/// kernel at every start (roadmap M4.9): installed on a machine that runs a
+/// system service whose profile is enforced
+/// ([`atomos_config::expectations::enforced_on`]), and on no other -- the
+/// coordinator's ruling of 2026-12-29, which takes Debian's package as every
+/// package of an image comes until the base builds it (M24.29).
+pub const APPARMOR: &str = "apparmor";
+
+/// What of [`APPARMOR`] an image keeps, each named: the parser, which a
+/// profile's loader alone runs; the ABI every profile is written against;
+/// and the library of functions its maintainer script reads as it
+/// configures the package, which nothing on a machine runs. Its
+/// documentation, manual pages and translations stay too, as every
+/// package's (the owner, 2026-12-20); everything else of it dpkg leaves out
+/// ([`APPARMOR_NOT_UNPACKED`]), and a test of real dpkg holds the package
+/// to these files.
+pub const APPARMOR_KEPT: [&str; 3] = [
+    atomos_program_manifest::facts::PARSER,
+    "/etc/apparmor.d/abi/4.0",
+    "/usr/lib/apparmor/rc.apparmor.functions",
+];
+
+/// What of [`APPARMOR`] dpkg leaves out, each by its name beside
+/// `/etc/apparmor.d`'s, which every package's profiles are left out by
+/// (but the ABI of [`APPARMOR_KEPT`]): its own unit and the script it runs,
+/// which load every profile of the directory and which atomos's loaders
+/// replace, one for each enforced profile; its tools, of which no machine
+/// runs any; the parser's settings, whose defaults the loaders take; the
+/// features it would compile for without a kernel, where every profile is
+/// compiled for the running kernel's own; and its hook of Ubuntu's crash
+/// reporter.
+pub const APPARMOR_NOT_UNPACKED: [&str; 15] = [
+    "/etc/apparmor/parser.conf",
+    "/usr/bin/aa-enabled",
+    "/usr/bin/aa-exec",
+    "/usr/bin/aa-features-abi",
+    "/usr/lib/apparmor/apparmor.systemd",
+    "/usr/lib/apparmor/profile-load",
+    "/usr/lib/systemd/system/apparmor.service",
+    "/usr/sbin/aa-load",
+    "/usr/sbin/aa-remove-unknown",
+    "/usr/sbin/aa-status",
+    "/usr/sbin/aa-teardown",
+    "/usr/sbin/apparmor_status",
+    "/usr/share/apparmor-features/features",
+    "/usr/share/apport/package-hooks/source_apparmor.py",
+    "/var/cache/apparmor",
+];
+
 /// The module.
 #[derive(Debug)]
 pub struct Hardening;
@@ -213,6 +262,13 @@ impl Legacy for Hardening {
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
+        // And whether a service's profile is enforced, which AppArmor's
+        // parser loads (roadmap M4.9).
+        let packages: &[&str] = if enforced_on(config).is_empty() {
+            &[PROCPS]
+        } else {
+            &[PROCPS, APPARMOR]
+        };
 
         let step = apt::installing(
             Step::new(
@@ -224,7 +280,7 @@ impl Legacy for Hardening {
                 },
                 crate::limits::INSTALLS,
             ),
-            [PROCPS],
+            packages.iter().copied(),
         )
         .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(GRAPHICS_DEVICE_RULES))
@@ -346,7 +402,7 @@ impl Legacy for Hardening {
                 ],
             )?;
         }
-        apt::install(build, &Request::of([PROCPS])?)
+        apt::install(build, &Request::declared(step)?)
     }
 }
 

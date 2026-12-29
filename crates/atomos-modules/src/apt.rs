@@ -697,6 +697,29 @@ const DPKG_SCRIPT_RUNNER: &str = "\
 # owner, 2026-12-26 17:07).
 ";
 
+/// What of `AppArmor`'s package dpkg is told (roadmap M4.9): the ABI the
+/// profiles are written against taken back from `/etc/apparmor.d`'s filter,
+/// and the rest of the package but what an image keeps of it
+/// ([`crate::hardening::APPARMOR_KEPT`]) left out, each by its name
+/// ([`crate::hardening::APPARMOR_NOT_UNPACKED`]).
+const DPKG_APPARMOR: &str = "\
+# AppArmor's own package, on an image where a system service's profile is
+# enforced (roadmap M4.9; the coordinator, 2026-12-29): the parser, which a
+# profile's loader runs, the ABI the profiles are written against, and the
+# functions its maintainer script reads as it configures the package. Its
+# unit and the script it runs, which load every profile of the directory,
+# its tools, the parser's settings, the features it would compile for
+# without a kernel and its crash reporter's hook are not unpacked: each
+# enforced profile is loaded by a unit of atomos's own, compiled for the
+# running kernel's features with the parser's defaults. The ABI's directory
+# is taken back by its own name: dpkg keeps an excluded directory for an
+# included path beneath it only where the include's text up to its first
+# wildcard begins with the directory's, which `abi/4.0`'s does not, and the
+# ABI's unpacking failed for want of it (2026-12-29).
+path-include /etc/apparmor.d/abi
+path-include /etc/apparmor.d/abi/4.0
+";
+
 /// What of `network-manager` is not unpacked: its script runner, as the
 /// running machine's claims ask it
 /// ([`atomos_config::expectations::DISPATCHER_NOT_UNPACKED`]). dpkg still
@@ -710,8 +733,8 @@ const RUNNER_NOT_UNPACKED: [&str; 5] = atomos_config::expectations::DISPATCHER_N
 /// each blocked kernel module, one for each package's bus policy that
 /// atomos's own replaces, one for each of [`NO_CALLER`], one for each path
 /// of a package a module's own unit takes the place of ([`NOT_UNPACKED`]),
-/// and one for each of NetworkManager's script runner
-/// ([`RUNNER_NOT_UNPACKED`]).
+/// one for each of NetworkManager's script runner
+/// ([`RUNNER_NOT_UNPACKED`]), and `AppArmor`'s ([`DPKG_APPARMOR`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -733,6 +756,10 @@ fn dpkg_settings() -> String {
     }
     let _ = write!(settings, "\n{DPKG_SCRIPT_RUNNER}");
     for path in RUNNER_NOT_UNPACKED {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
+    let _ = write!(settings, "\n{DPKG_APPARMOR}");
+    for path in crate::hardening::APPARMOR_NOT_UNPACKED {
         let _ = writeln!(settings, "path-exclude {path}");
     }
     settings
@@ -1868,7 +1895,20 @@ mod tests {
             ("/etc/apparmor.d/abstractions/base", true),
             ("/etc/apparmor.d", false),
             ("/etc/apparmor.d.dpkg-old/usr.sbin.unbound", false),
-            ("/etc/apparmor/parser.conf", false),
+            // AppArmor's own package: the ABI the profiles are written
+            // against taken back, its others left out; its parser and the
+            // functions its maintainer script reads kept, the rest of it
+            // left out by name.
+            ("/etc/apparmor.d/abi", false),
+            ("/etc/apparmor.d/abi/4.0", false),
+            ("/etc/apparmor.d/abi/3.0", true),
+            ("/etc/apparmor.d/abi/kernel-5.4-vanilla", true),
+            ("/usr/sbin/apparmor_parser", false),
+            ("/usr/lib/apparmor/rc.apparmor.functions", false),
+            ("/etc/apparmor/parser.conf", true),
+            ("/usr/sbin/aa-status", true),
+            ("/usr/lib/systemd/system/apparmor.service", true),
+            ("/usr/share/doc/apparmor/copyright", false),
             // The message of the day's scripts, and their directory.
             ("/etc/update-motd.d", true),
             ("/etc/update-motd.d/10-uname", true),

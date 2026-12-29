@@ -375,6 +375,10 @@ atomos-power.service 0.8
     UserOrDynamicUser
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-profile@atomos-zfs-arc.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
 atomos-realtime.service 1.2
     CapabilityBoundingSet_CAP_SYS_NICE_RESOURCE
     ProtectProc

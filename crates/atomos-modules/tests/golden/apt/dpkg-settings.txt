@@ -449,3 +449,34 @@ path-exclude /usr/lib/systemd/system/NetworkManager-dispatcher.service
 path-exclude /usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service
 path-exclude /usr/share/dbus-1/system.d/nm-dispatcher.conf
 path-exclude /usr/share/man/*/NetworkManager-dispatcher.8.gz
+
+# AppArmor's own package, on an image where a system service's profile is
+# enforced (roadmap M4.9; the coordinator, 2026-12-29): the parser, which a
+# profile's loader runs, the ABI the profiles are written against, and the
+# functions its maintainer script reads as it configures the package. Its
+# unit and the script it runs, which load every profile of the directory,
+# its tools, the parser's settings, the features it would compile for
+# without a kernel and its crash reporter's hook are not unpacked: each
+# enforced profile is loaded by a unit of atomos's own, compiled for the
+# running kernel's features with the parser's defaults. The ABI's directory
+# is taken back by its own name: dpkg keeps an excluded directory for an
+# included path beneath it only where the include's text up to its first
+# wildcard begins with the directory's, which `abi/4.0`'s does not, and the
+# ABI's unpacking failed for want of it (2026-12-29).
+path-include /etc/apparmor.d/abi
+path-include /etc/apparmor.d/abi/4.0
+path-exclude /etc/apparmor/parser.conf
+path-exclude /usr/bin/aa-enabled
+path-exclude /usr/bin/aa-exec
+path-exclude /usr/bin/aa-features-abi
+path-exclude /usr/lib/apparmor/apparmor.systemd
+path-exclude /usr/lib/apparmor/profile-load
+path-exclude /usr/lib/systemd/system/apparmor.service
+path-exclude /usr/sbin/aa-load
+path-exclude /usr/sbin/aa-remove-unknown
+path-exclude /usr/sbin/aa-status
+path-exclude /usr/sbin/aa-teardown
+path-exclude /usr/sbin/apparmor_status
+path-exclude /usr/share/apparmor-features/features
+path-exclude /usr/share/apport/package-hooks/source_apparmor.py
+path-exclude /var/cache/apparmor

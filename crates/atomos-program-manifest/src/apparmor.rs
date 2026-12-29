@@ -35,8 +35,8 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use crate::{
-    AddressFamily, Capability, Device, Exception, Kind, Mounting, ProgramManifest, Root, Slice,
-    User,
+    AddressFamily, Capability, Device, Exception, Kind, Mounting, Preserved, ProgramManifest, Root,
+    Slice, User,
 };
 
 /// The policy ABI every profile is written against: what `AppArmor` 4.0 and
@@ -57,9 +57,11 @@ pub enum Access {
     Map,
     /// `rw`: read and write it, and make and remove what it holds.
     Write,
-    /// `rwk`: read, write and lock it -- a directory of the program's own,
-    /// where it keeps what it locks.
-    WriteLock,
+    /// `rwkl`: read, write, lock and link it -- a place of the program's
+    /// own, where it keeps what it locks and puts a file it wrote whole in
+    /// the place of the one before by a link (`link(2)`, which `AppArmor`
+    /// asks as `l` of the new name; a rename is a write of both names).
+    Own,
     /// `w`: write it alone -- a device it only writes, a socket it only
     /// sends to.
     WriteOnly,
@@ -76,7 +78,7 @@ impl Access {
             Self::Read => "r",
             Self::Map => "mr",
             Self::Write => "rw",
-            Self::WriteLock => "rwk",
+            Self::Own => "rwkl",
             Self::WriteOnly => "w",
             Self::Execute => "mrix",
         }
@@ -85,7 +87,7 @@ impl Access {
     /// Whether it lets the program change what the path holds.
     #[must_use]
     pub const fn writes(self) -> bool {
-        matches!(self, Self::Write | Self::WriteLock | Self::WriteOnly)
+        matches!(self, Self::Write | Self::Own | Self::WriteOnly)
     }
 
     /// Whether it lets the program execute what the path holds.
@@ -269,6 +271,30 @@ pub enum Class {
     /// confined by its own -- containerd's profile among them (M5.88) --,
     /// and k3s itself by none, as no wall of the unit's holds it.
     ContainerHost,
+    /// What loads a system service's profile before the service starts
+    /// ([`Root::Policy`]): `AppArmor`'s parser, which writes the kernel's
+    /// policy and so precedes every profile it could run under. Its unit
+    /// holds it -- one capability, the one file it reads, no socket -- and
+    /// no profile of its own.
+    PolicyLoader,
+}
+
+/// Whether a system service's `AppArmor` profile holds it (roadmap M4.9;
+/// decision 0323 as amended 2026-12-29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Enforcement {
+    /// Laid beside its unit, neither loaded nor attached: a profile whose
+    /// trace is not whole yet, or whose service's workflows have not passed
+    /// under it.
+    #[default]
+    Laid,
+    /// Enforced: loaded into the kernel by a unit of its own before the
+    /// service starts ([`ProgramManifest::loader`]), which its unit requires
+    /// and is ordered after, and attached by `AppArmorProfile=` without
+    /// `-`, so that the service never runs unconfined -- where its profile
+    /// is not loaded, systemd does not start it, and says so naming the
+    /// profile.
+    Enforced,
 }
 
 /// A path the profile cannot say as it is: `AppArmor` would read it as a
@@ -338,6 +364,25 @@ const CLASSES: &[(&str, &[&str])] = &[
             "/dev/swradio[0-9]*",
         ],
     ),
+];
+
+/// What libzfs reads of OpenZFS's module as it opens `/dev/zfs`
+/// ([`Device::Zfs`]): the module's version, and the features and
+/// properties the running module supports, each a directory of a file for
+/// each (OpenZFS's `zfs_sysfs`), which every program of ZFS's reads before
+/// its first question -- `zpool`, `zfs` and atomos's own through the
+/// library. Read alone: the module's parameters are root's to write, a
+/// writable path of its own where a unit is granted one.
+const ZFS_MODULE: &[&str] = &[
+    "/sys/module/zfs/version",
+    "/sys/module/zfs/features.pool/",
+    "/sys/module/zfs/features.pool/**",
+    "/sys/module/zfs/properties.dataset/",
+    "/sys/module/zfs/properties.dataset/**",
+    "/sys/module/zfs/properties.pool/",
+    "/sys/module/zfs/properties.pool/**",
+    "/sys/module/zfs/properties.vdev/",
+    "/sys/module/zfs/properties.vdev/**",
 ];
 
 /// The partitions an update slot's link ([`Device::Slot`]) may name, which
@@ -634,18 +679,28 @@ impl Compiler<'_> {
         } else {
             "/var/lib"
         };
+        // So is its runtime directory where it outlives a run, under
+        // /run/private, which /run/<name> links to: a directory kept for
+        // a uid the next service may be given is kept where no other
+        // service reaches it (systemd's `exec_directory_is_private`).
+        let runtime_root =
+            if program.user == User::Dynamic && directories.runtime_preserved != Preserved::No {
+                "/run/private"
+            } else {
+                "/run"
+            };
         for (directive, root, names, access) in [
             (
                 "StateDirectory",
                 state_root,
                 &directories.state,
-                Access::WriteLock,
+                Access::Own,
             ),
             (
                 "RuntimeDirectory",
-                "/run",
+                runtime_root,
                 &directories.runtime,
-                Access::WriteLock,
+                Access::Own,
             ),
             (
                 "ConfigurationDirectory",
@@ -704,7 +759,7 @@ impl Compiler<'_> {
             (
                 "ReadWritePaths",
                 program.writable.iter().map(bare).collect::<Vec<_>>(),
-                Access::WriteLock,
+                Access::Own,
             ),
             (
                 "ReadOnlyPaths",
@@ -720,7 +775,7 @@ impl Compiler<'_> {
                     .filter(|shown| shown.writable)
                     .map(|shown| shown.path.clone())
                     .collect(),
-                Access::WriteLock,
+                Access::Own,
             ),
             (
                 "BindReadOnlyPaths (its own /run)",
@@ -785,7 +840,7 @@ impl Compiler<'_> {
                     Rule::File {
                         owner: true,
                         path: format!("{path}/**"),
-                        access: Access::WriteLock,
+                        access: Access::Own,
                     },
                 ]
             })
@@ -855,6 +910,14 @@ impl Compiler<'_> {
                     access,
                 }));
                 said.push(directive);
+            }
+            if device == Device::Zfs {
+                rules.extend(ZFS_MODULE.iter().map(|path| Rule::File {
+                    owner: false,
+                    path: (*path).to_owned(),
+                    access: Access::Read,
+                }));
+                said.push("and what libzfs reads of its module".to_owned());
             }
         }
         Ok((!rules.is_empty()).then(|| Grant {
@@ -1060,6 +1123,7 @@ impl ProgramManifest {
         match self.exception {
             Some(Exception::Browser) => Class::App,
             Some(Exception::ContainerHost) => Class::ContainerHost,
+            _ if self.user == User::Root(Root::Policy) => Class::PolicyLoader,
             _ if self.session.is_some()
                 || self.console.is_some()
                 || self.user == User::Root(Root::ConsoleHolder)
@@ -1071,6 +1135,16 @@ impl ProgramManifest {
             }
             _ => Class::System,
         }
+    }
+
+    /// The unit that loads its profile into the kernel before it starts
+    /// ([`crate::facts::profile_loader`]), for a system service whose
+    /// profile is enforced ([`Enforcement::Enforced`]); none for any other,
+    /// whose profile, if it has one, is laid alone.
+    #[must_use]
+    pub fn loader(&self) -> Option<String> {
+        (self.apparmor == Enforcement::Enforced && self.class() == Class::System)
+            .then(|| crate::facts::profile_loader(&self.name))
     }
 
     /// Its `AppArmor` profile ([`Profile::of`]).

@@ -18,11 +18,11 @@ profile "atomos-consoles" {
   /usr/lib/atomos/atomos-init mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/fb0 w
   /dev/fb0 w,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -53,18 +53,18 @@ profile "atomos-drawing" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-compositor mr,
   # RuntimeDirectory=atomos-drawing
-  /run/atomos-drawing/ rwk,
-  /run/atomos-drawing/** rwk,
+  /run/atomos-drawing/ rwkl,
+  /run/atomos-drawing/** rwkl,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/dri/renderD128 rw
   /dev/dri/renderD128 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -102,16 +102,16 @@ profile "atomos-ingress" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-ingress mr,
   # ReadWritePaths=/run/atomos-ingress/bpf
-  /run/atomos-ingress/bpf rwk,
-  /run/atomos-ingress/bpf/ rwk,
-  /run/atomos-ingress/bpf/** rwk,
+  /run/atomos-ingress/bpf rwkl,
+  /run/atomos-ingress/bpf/ rwkl,
+  /run/atomos-ingress/bpf/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=net_admin bpf
@@ -150,11 +150,11 @@ profile "atomos-ingress-assessment" {
   /run/atomos-ingress/bpf/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -191,19 +191,19 @@ profile "atomos-ingress@home" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-ingress mr,
   # RuntimeDirectory=atomos-ingress/protected/home
-  /run/atomos-ingress/protected/home/ rwk,
-  /run/atomos-ingress/protected/home/** rwk,
+  /run/atomos-ingress/protected/home/ rwkl,
+  /run/atomos-ingress/protected/home/** rwkl,
   # ReadWritePaths=/run/atomos-ingress/bpf
-  /run/atomos-ingress/bpf rwk,
-  /run/atomos-ingress/bpf/ rwk,
-  /run/atomos-ingress/bpf/** rwk,
+  /run/atomos-ingress/bpf rwkl,
+  /run/atomos-ingress/bpf/ rwkl,
+  /run/atomos-ingress/bpf/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=net_admin bpf
@@ -243,18 +243,18 @@ profile "atomos-node-health" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-node-health mr,
   # RuntimeDirectory=atomos-node-health
-  /run/atomos-node-health/ rwk,
-  /run/atomos-node-health/** rwk,
+  /run/private/atomos-node-health/ rwkl,
+  /run/private/atomos-node-health/** rwkl,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX AF_NETLINK
@@ -297,15 +297,15 @@ profile "atomos-power" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-power mr,
   # StateDirectory=atomos-power
-  /var/lib/atomos-power/ rwk,
-  /var/lib/atomos-power/** rwk,
+  /var/lib/atomos-power/ rwkl,
+  /var/lib/atomos-power/** rwkl,
   # ReadWritePaths=/sys/devices/system/cpu /sys/firmware/acpi/platform_profile
-  /sys/devices/system/cpu rwk,
-  /sys/devices/system/cpu/ rwk,
-  /sys/devices/system/cpu/** rwk,
-  /sys/firmware/acpi/platform_profile rwk,
-  /sys/firmware/acpi/platform_profile/ rwk,
-  /sys/firmware/acpi/platform_profile/** rwk,
+  /sys/devices/system/cpu rwkl,
+  /sys/devices/system/cpu/ rwkl,
+  /sys/devices/system/cpu/** rwkl,
+  /sys/firmware/acpi/platform_profile rwkl,
+  /sys/firmware/acpi/platform_profile/ rwkl,
+  /sys/firmware/acpi/platform_profile/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/systemd/sessions /run/systemd/users
   /run/systemd/sessions r,
   /run/systemd/sessions/ r,
@@ -318,11 +318,11 @@ profile "atomos-power" {
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX AF_NETLINK
@@ -362,11 +362,11 @@ profile "atomos-realtime" {
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
   /proc/ r,
   /proc/[0-9]*/** r,
@@ -411,11 +411,11 @@ profile "atomos-search-feed" {
   /usr/lib/atomos/atomos-search-feed mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=sys_admin
@@ -449,11 +449,11 @@ profile "atomos-session-places-nick" {
   /usr/bin/systemd-tmpfiles mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -482,12 +482,12 @@ profile "atomos-setup" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-setup mr,
   # RuntimeDirectory=atomos-setup
-  /run/atomos-setup/ rwk,
-  /run/atomos-setup/** rwk,
+  /run/atomos-setup/ rwkl,
+  /run/atomos-setup/** rwkl,
   # ReadWritePaths=/sys/firmware/efi/efivars
-  /sys/firmware/efi/efivars rwk,
-  /sys/firmware/efi/efivars/ rwk,
-  /sys/firmware/efi/efivars/** rwk,
+  /sys/firmware/efi/efivars rwkl,
+  /sys/firmware/efi/efivars/ rwkl,
+  /sys/firmware/efi/efivars/** rwkl,
   # ReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem
   /efi r,
   /efi/ r,
@@ -500,11 +500,11 @@ profile "atomos-setup" {
   /usr/lib/atomos/secure-boot-db.pem/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw, block-device-mapper r
   /dev/sd[a-z]* rw,
   /dev/vd[a-z]* rw,
@@ -538,11 +538,11 @@ profile "atomos-setup-restart" {
   network unix stream,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -573,18 +573,18 @@ profile "atomos-ssh-host-key-agent" {
   /usr/bin/ssh-add mr,
   /usr/bin/ssh-agent mr,
   # RuntimeDirectory=atomos-ssh-host-key-agent
-  /run/atomos-ssh-host-key-agent/ rwk,
-  /run/atomos-ssh-host-key-agent/** rwk,
+  /run/atomos-ssh-host-key-agent/ rwkl,
+  /run/atomos-ssh-host-key-agent/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-ssh-host-key-agent.service/ r,
   /run/credentials/atomos-ssh-host-key-agent.service/* r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX
@@ -625,16 +625,16 @@ profile "atomos-ssh-host-key-directory" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/bin/mkdir mr,
   # ReadWritePaths=/efi/EFI/atomos
-  /efi/EFI/atomos rwk,
-  /efi/EFI/atomos/ rwk,
-  /efi/EFI/atomos/** rwk,
+  /efi/EFI/atomos rwkl,
+  /efi/EFI/atomos/ rwkl,
+  /efi/EFI/atomos/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -679,16 +679,16 @@ profile "atomos-ssh-host-key-open" {
   /usr/bin/rm mr,
   /usr/bin/systemd-creds mr,
   # ReadWritePaths=/etc/ssh
-  /etc/ssh rwk,
-  /etc/ssh/ rwk,
-  /etc/ssh/** rwk,
+  /etc/ssh rwkl,
+  /etc/ssh/ rwkl,
+  /etc/ssh/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -723,19 +723,19 @@ profile "atomos-ssh-host-key-seal" {
   /usr/bin/sync mr,
   /usr/bin/systemd-creds mr,
   # ReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh
-  /etc/ssh rwk,
-  /etc/ssh/ rwk,
-  /etc/ssh/** rwk,
-  /efi/EFI/atomos/ssh rwk,
-  /efi/EFI/atomos/ssh/ rwk,
-  /efi/EFI/atomos/ssh/** rwk,
+  /etc/ssh rwkl,
+  /etc/ssh/ rwkl,
+  /etc/ssh/** rwkl,
+  /efi/EFI/atomos/ssh rwkl,
+  /efi/EFI/atomos/ssh/ rwkl,
+  /efi/EFI/atomos/ssh/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -784,12 +784,12 @@ profile "atomos-time" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-time mr,
   # RuntimeDirectory=atomos-time
-  /run/atomos-time/ rwk,
-  /run/atomos-time/** rwk,
+  /run/atomos-time/ rwkl,
+  /run/atomos-time/** rwkl,
   # ReadWritePaths=/var/lib/systemd/timesync
-  /var/lib/systemd/timesync rwk,
-  /var/lib/systemd/timesync/ rwk,
-  /var/lib/systemd/timesync/** rwk,
+  /var/lib/systemd/timesync rwkl,
+  /var/lib/systemd/timesync/ rwkl,
+  /var/lib/systemd/timesync/** rwkl,
   # ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
   /etc/atomos/time.yaml r,
   /etc/atomos/time.yaml/ r,
@@ -799,11 +799,11 @@ profile "atomos-time" {
   /usr/share/publicsuffix/public_suffix_list.dat/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
@@ -846,16 +846,16 @@ profile "atomos-time-retain-journal" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-time mr,
   # ReadWritePaths=/run/log/journal
-  /run/log/journal rwk,
-  /run/log/journal/ rwk,
-  /run/log/journal/** rwk,
+  /run/log/journal rwkl,
+  /run/log/journal/ rwkl,
+  /run/log/journal/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -889,11 +889,11 @@ profile "atomos-time-steer" {
   /etc/atomos/time.yaml/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=sys_time
@@ -929,11 +929,11 @@ profile "atomos-time-wait" {
   /usr/lib/atomos/atomos-time mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -967,11 +967,11 @@ profile "atomos-wake" {
   /run/systemd/users/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=wake_alarm

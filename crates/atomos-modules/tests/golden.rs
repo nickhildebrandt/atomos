@@ -1067,6 +1067,86 @@ fn the_examples_profiles_are_held_to_their_goldens() {
     }
 }
 
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: scenario, over the
+/// examples whose profiles are held to their goldens. Oracle: the claims'
+/// own list (`atomos_config::expectations::enforced_on`).
+///
+/// The units an example's image writes with `AppArmorProfile=` are exactly
+/// those the claims ask enforced on that machine -- the manifests'
+/// `Enforcement` and the claims' list are one fact -- each named by its own
+/// profile, requiring and ordered after the one loader of it, whose unit
+/// runs the parser on that profile alone; and the image installs
+/// `AppArmor`'s parser where one is, and only there.
+#[test]
+fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
+    for example in [
+        "office/gw01.atomos.yaml",
+        "studio/router.atomos.yaml",
+        "studio/files.atomos.yaml",
+        "laptop-desktop/kq7zvx.atomos.yaml",
+    ] {
+        let built = common::built_example(example);
+        let mut attached = Vec::new();
+        for (path, _) in built.image.under("/etc/systemd/system") {
+            // A unit's own file, directly in the directory: not a link of a
+            // target's wants, nor a drop-in.
+            let Some(unit) = path
+                .strip_prefix("etc/systemd/system/")
+                .filter(|unit| unit.ends_with(".service") && !unit.contains('/'))
+            else {
+                continue;
+            };
+            let Some(text) = built
+                .image
+                .read(&format!("/{path}"))
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+            else {
+                continue;
+            };
+            let profiles: Vec<&str> = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("AppArmorProfile="))
+                .collect();
+            if profiles.is_empty() {
+                continue;
+            }
+            let profile = unit.trim_end_matches(".service");
+            assert_eq!(profiles, [profile], "{example}: {unit}");
+            let loader = atomos_config::expectations::profile_loader_unit(unit);
+            for directive in ["Requires", "After"] {
+                assert!(
+                    text.lines()
+                        .any(|line| line == format!("{directive}={loader}")),
+                    "{example}: {unit} says {directive}={loader}"
+                );
+            }
+            let loading = built.text(&format!("/etc/systemd/system/{loader}"));
+            assert!(
+                loading.lines().any(|line| line
+                    == format!(
+                        "ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- \
+                         /etc/apparmor.d/{profile}"
+                    )),
+                "{example}: {loading}"
+            );
+            attached.push(unit.to_owned());
+        }
+        attached.sort();
+        let mut claimed = atomos_config::expectations::enforced_on(&built.config);
+        claimed.sort();
+        assert_eq!(attached, claimed, "{example}");
+        assert_eq!(
+            built.plan.steps.iter().any(|planned| planned
+                .step
+                .installs
+                .iter()
+                .any(|name| name == "apparmor")),
+            !claimed.is_empty(),
+            "{example}"
+        );
+    }
+}
+
 /// The plan each machine of the examples the project's layout was tried on
 /// builds (decision 0282, amended 2026-12-25, L7): the studio, the office,
 /// the lobby and the company, each step's module and summary in the order

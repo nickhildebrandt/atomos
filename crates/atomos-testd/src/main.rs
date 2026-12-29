@@ -71,6 +71,7 @@ mod dhcp;
 mod disc;
 mod dns;
 mod early;
+mod enforced;
 mod evidence;
 mod fill;
 mod fixtures;

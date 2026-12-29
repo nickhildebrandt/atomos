@@ -80,6 +80,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .or_else(|| unsayable_own_home(service))
         .or_else(|| unsayable_starts(service))
         .or_else(|| a_nul_in_its_commands(service))
+        .or_else(|| super::profile::unsayable(service))
     {
         return Some(problem);
     }

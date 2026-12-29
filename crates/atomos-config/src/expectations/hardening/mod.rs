@@ -25,6 +25,7 @@
 
 mod command_line;
 mod consoles;
+mod enforced;
 mod helpers;
 mod io_uring;
 mod media;
@@ -45,6 +46,7 @@ use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Role};
 use command_line::command_line;
 use consoles::consoles;
+use enforced::enforced_profiles;
 use helpers::{confined_helpers, helper_layers};
 use io_uring::io_uring_refused;
 
@@ -54,6 +56,7 @@ pub use consoles::{
     MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SessionKind,
     console_session,
 };
+pub use enforced::PARSER_RUN_BY_LOADERS_ALONE;
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
@@ -208,6 +211,44 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 /// as every key that starts `X-` (systemd.unit(5)); the running machine reads
 /// it (`hardening:exposure/every_unit_held`, `hardening:confined/<unit>`).
 pub const CEILING: &str = "X-AtomosExposure";
+
+/// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
+/// decision 0323 as amended 2026-12-29): each runs under its profile,
+/// loaded into the kernel by a unit of its own before it starts
+/// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
+/// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
+/// from its manifest's `Enforcement`, which the unit builder writes, and
+/// which atomos-modules' tests hold to this list on every example. No row
+/// of [`UNPROFILED`] names one: its processes are profiled, and
+/// `hardening:apparmor/every_process_profiled` finds them enforced.
+pub const ENFORCED: &[&str] = &[crate::schema::storage::ARC_UNIT];
+
+/// The units of [`ENFORCED`] a machine of `config` runs.
+#[must_use]
+pub fn enforced_on(config: &Config) -> Vec<String> {
+    enforced_among(&confined_daemons(config))
+}
+
+/// The units of [`ENFORCED`] among `daemons`.
+fn enforced_among(daemons: &[String]) -> Vec<String> {
+    daemons
+        .iter()
+        .filter(|unit| ENFORCED.contains(&unit.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The unit that loads the profile of the enforced unit `unit`
+/// (`<name>.service`): `atomos-profile@<name>.service`.
+#[must_use]
+pub fn profile_loader_unit(unit: &str) -> String {
+    format!(
+        "{}.service",
+        atomos_program_manifest::facts::profile_loader(
+            unit.strip_suffix(".service").unwrap_or(unit)
+        )
+    )
+}
 
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
@@ -1154,7 +1195,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SUPPLICANT_UNIT),
     unprofiled(RESOLVER_UNIT),
     unprofiled("zfs-zed.service"),
-    unprofiled(crate::schema::storage::ARC_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled(crate::schema::SSH_UNIT),
     unprofiled("dbus.service"),
@@ -1713,6 +1753,19 @@ fn ingress(config: &Config) -> Vec<String> {
 /// power service on every machine too, the network backend where there are
 /// networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<String> {
+    let mut daemons = confined_daemons(config);
+    // And the loader of each enforced profile, which runs to its end before
+    // the service it loads for (roadmap M4.9).
+    let loaders: Vec<String> = enforced_among(&daemons)
+        .iter()
+        .map(|unit| profile_loader_unit(unit))
+        .collect();
+    daemons.extend(loaders);
+    daemons
+}
+
+/// [`confined`]'s daemons but the loaders of their profiles.
+fn confined_daemons(config: &Config) -> Vec<String> {
     let mut daemons = timekeeping(config);
     daemons.push(super::health::UNIT.to_owned());
     // The power service, on every machine as the sleep module lays it
@@ -1980,6 +2033,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(resolver_s_own_unit(config));
     every_unit_held(config, &mut out);
     out.push(nothing_denied());
+    out.extend(enforced_profiles(config));
     if config.desktop.is_none() && config.kiosk.is_none() {
         out.push(every_process_profiled(config));
     }

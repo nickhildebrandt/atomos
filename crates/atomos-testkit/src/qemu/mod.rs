@@ -58,7 +58,8 @@ use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use refusals::{
-    FITTING, Records, Refused, judged, refused_nothing, refused_nothing_in_the_journal,
+    FITTING, Records, Refused, judged, judged_provoking, refused_nothing,
+    refused_nothing_in_the_journal,
 };
 pub use said::{DAEMON, Said, TRANSCRIPT, Transcript};
 pub use unheard::{Cut, Unheard};
@@ -612,6 +613,12 @@ pub struct Machine {
     /// Where its end reads the kernel's records from: its serial line, but
     /// where a test names its journal ([`Self::judged_by_its_journal`]).
     records: Records,
+    /// The profile whose refusals the test provokes, where it does
+    /// ([`Self::provoking`]): each excused at its end, and wanted.
+    provoked: Option<&'static str>,
+    /// The refusals the test may provoke and need not ([`Self::excusing`]):
+    /// each excused where it came.
+    excused: Vec<atomos_test_world::refusal::Provoked>,
     /// The file its journal leaves it into ([`JOURNAL`], in its workspace).
     journal: PathBuf,
 }
@@ -707,6 +714,8 @@ impl Machine {
             monitors,
             _held: (prepared.directory, prepared.reservation),
             records: Records::Console,
+            provoked: None,
+            excused: Vec::new(),
             journal: workspace.join(JOURNAL),
         };
         // Held until its monitors are told (`Machine::arguments`).
@@ -1358,6 +1367,23 @@ impl Machine {
     pub fn judged_by_its_journal(&mut self, why: &'static str) {
         self.records = Records::Journal { why };
     }
+
+    /// The machine's refusals by the profile `profile` provoked by the
+    /// test -- a profile made to refuse its own service: each excused at
+    /// its end, and none at all failing the test, as what it provokes did
+    /// not happen. Every other profile's refusal fails it as ever.
+    pub fn provoking(&mut self, profile: &'static str) {
+        self.provoked = Some(profile);
+    }
+
+    /// The refusal `provoked` declares, which the test may provoke and need
+    /// not -- the kernel's record of a start systemd refuses for want of
+    /// its profile, which it does not make every time: excused at the
+    /// machine's end where it came. Every other refusal fails the test as
+    /// ever.
+    pub fn excusing(&mut self, provoked: atomos_test_world::refusal::Provoked) {
+        self.excused.push(provoked);
+    }
 }
 
 impl Drop for Machine {
@@ -1372,10 +1398,11 @@ impl Drop for Machine {
         // the run. Read as heard, not through `said`, whose Secure Boot
         // verdict a test that provokes a breach has already read and caught.
         if !std::thread::panicking()
-            && let Err(error) = judged(
+            && let Err(error) = judged_provoking(
                 self.records,
                 whole_lines(&heard(&self.serial)),
                 &self.journal,
+                (self.provoked, &self.excused),
             )
         {
             panic!("{}", atomos_error::said(&error));

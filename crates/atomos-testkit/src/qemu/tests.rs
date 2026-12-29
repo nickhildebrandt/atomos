@@ -628,6 +628,8 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         tpm: Some(ended_at_once()),
         monitors: None,
         records: crate::qemu::Records::Console,
+        provoked: None,
+        excused: Vec::new(),
         journal: workspace.join(crate::qemu::JOURNAL),
     }
 }
@@ -2873,6 +2875,8 @@ mod quitting {
             tpm: None,
             monitors: None,
             records: crate::qemu::Records::Console,
+            provoked: None,
+            excused: Vec::new(),
             journal: directory.path().join(crate::qemu::JOURNAL),
             _held: (
                 Directory::open(directory.path()).expect("its directory"),
