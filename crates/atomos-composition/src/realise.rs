@@ -171,7 +171,12 @@ pub trait View {
     fn project(&mut self, path: &ProjectPath) -> Option<Vec<u8>>;
 
     /// Every contribution to an aggregate ([`Read::Contributions`]), in the
-    /// catalogue's order: what its owner composes.
+    /// catalogue's order: what its owner composes -- every resource whose
+    /// footprint contributes to it but the aggregate's owner itself, whose
+    /// footprint contributes what it makes of its own (the base's fixed
+    /// accounts, as claims of their own) and which its composer reads from
+    /// its parameters; a view that hands the owner too is held to that by
+    /// the composer, which passes it over.
     fn contributions(&mut self, aggregate: &Aggregate) -> Vec<Resource>;
 
     /// The SHA-256 the lock pins a download's bytes to ([`Read::Pin`]).
