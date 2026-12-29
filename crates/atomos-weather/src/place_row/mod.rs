@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A row of the places popover (GNOME Weather 50.0's `LocationRow`,
+//! Follows `gnome-weather`: `src/app/locationRow.ts`, `src/app/locationRow.ui`; ported to Rust,
+//! every place kept removable.
+//!
+//! A row of the places popover (GNOME Weather's `LocationRow`,
 //! `src/app/locationRow.ts`): a place's name over its state and country,
 //! a mark where its forecast is shown, and the button that removes a place
 //! kept -- `win.remove-place` with the place's identifier -- or, on the

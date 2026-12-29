@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-item.vala`; ported to Rust, the sun's state its elevation
+//! now, by one computation of its position in place of two algorithms.
+//!
 //! The sun at a place: how high it stands there, the light that follows
 //! from it -- the colour of a world clock's time, the Weather's day or
 //! night -- and the day's sunrise and sunset. It replaces GNOME Clocks'

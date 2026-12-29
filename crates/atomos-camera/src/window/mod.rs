@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/window.rs`, `src/widgets/camera.rs`,
+//! `data/resources/ui/window.ui`, `data/resources/ui/camera.ui`; ported to Rust, what the window
+//! shows following from the model's states alone.
+//!
 //! The window: the viewfinder, the mode toggles, the gallery, the shutter
 //! and the camera's switch, the countdown and the main menu, and the pages
 //! where there is no camera to show (upstream's `Window` and `Camera`,
@@ -828,7 +832,7 @@ impl Window {
     }
 
     /// Holds the screen on while the viewfinder shows a camera in a window
-    /// that is not suspended (upstream 51, `src/widgets/camera.rs:585`),
+    /// that is not suspended (upstream's `src/widgets/camera.rs:585`),
     /// and the session's end and sleep off while a video is recorded,
     /// through the kit's one way ([`atomos_desktop_kit::inhibit`]); lets
     /// each go as its reason ends.

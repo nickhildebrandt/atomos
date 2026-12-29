@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-filename-utilities.c`, `src/nautilus-file-operations.c`;
+//! ported to Rust, a name kept free rather than a conflict asked, nothing replaced.
+//!
 //! A name kept free: what a copy is called beside what it would replace.
 //!
 //! GNOME Files never names two things alike, and neither does atomos: a
 //! file copied or moved to a folder where its name is taken keeps both,
-//! the newcomer under a name of its own. The names are upstream main's
+//! the newcomer under a name of its own. The names are upstream's
 //! (`src/nautilus-filename-utilities.c`):
 //!
 //! - a name taken in another folder is kept free as the conflict dialog

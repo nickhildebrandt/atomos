@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The settings daemon's interface on the session bus (decision 0215),
 //! for the shell's quick settings, the brightness keys and Settings:
 //! `de.ts13.atomos.SettingsDaemon.Power` at

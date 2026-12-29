@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/background/cc-background-panel.c`,
+//! `panels/background/cc-background-panel.blp`, `panels/background/cc-background-chooser.c`,
+//! `panels/background/bg-recent-source.c`, `panels/background/gnome-background-panel.desktop.in`;
+//! ported to Rust, without the accent colours.
+//!
 //! The Appearance page (roadmap M22.18, decision 0340): light or dark,
 //! and the background picture -- GNOME Settings' background panel
 //! (`panels/background/cc-background-panel.c` and `.blp`, its chooser

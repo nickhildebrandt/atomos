@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The record of the windows' layouts in the person's own state directory,
 //! `$XDG_STATE_HOME/atomos-compositor`: XDG's place for "the current state
 //! of the application that can be reused on a restart (view, layout, open

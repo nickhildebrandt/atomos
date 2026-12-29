@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`; ported to Rust, counted from the service's fetch.
+//!
 //! How long ago the forecast was fetched: GNOME Weather's
 //! `formatUpdatedTime` (`src/app/city.ts:283-329`).
 //!

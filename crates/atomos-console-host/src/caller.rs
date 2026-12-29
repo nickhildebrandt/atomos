@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Who calls: the process behind a caller's connection, identified as the
 //! desktop's rulebook asks of every privileged method (R22.35) -- by a
 //! descriptor of the process, and the unit the person's service manager

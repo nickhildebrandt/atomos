@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A type's refusal of a value as it is read, handed to the reader whole.
 //!
 //! serde lets a type refuse what it is handed only through its

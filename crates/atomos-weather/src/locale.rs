@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The units the locale writes values in: its measurement system and its
 //! numbers, as the kit reads them once for the program from the C
 //! library's locale (decision 0206 §6, D1: upstream read the measurement

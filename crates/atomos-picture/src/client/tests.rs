@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The decode helper's answer held to the protocol and the request, and
 //! its frame's memory to its seals: the client's checks, fed the messages
 //! a helper of the test's says and the memory it writes. The channel, the

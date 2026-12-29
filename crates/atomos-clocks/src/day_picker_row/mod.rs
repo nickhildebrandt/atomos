@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-day-picker-row.vala`,
+//! `data/ui/alarm-day-picker-row.ui`; ported to Rust, a set of days in place of a property
+//! per weekday.
+//!
 //! The row of the alarm dialog that picks the days an alarm repeats on: a
 //! round toggle per day, from the locale's first weekday on, each showing
-//! the day's letter and named by the day's name (GNOME Clocks 51.0's
+//! the day's letter and named by the day's name (GNOME Clocks'
 //! `Alarm.DayPickerRow`, `src/alarm-day-picker-row.vala`,
 //! `data/ui/alarm-day-picker-row.ui`).
 //!

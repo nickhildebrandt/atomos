@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The close dialog: gnome-shell's `CloseDialog` (`js/ui/closeDialog.js`,
-//! main at 9f080c59) -- "“%s” Is Not Responding", why, and Force Quit and
+//! Follows `gnome-shell`: `js/ui/closeDialog.js`; ported to Rust and GTK 4, a component of its
+//! own, Wait the default.
+//!
+//! The close dialog: gnome-shell's `CloseDialog` (`js/ui/closeDialog.js`)
+//! -- "“%s” Is Not Responding", why, and Force Quit and
 //! Wait -- shown over a window whose client has not answered the
 //! compositor's ping. The compositor decides when it shows, where -- centred
 //! over the window, directly above it -- and that it takes the keys the

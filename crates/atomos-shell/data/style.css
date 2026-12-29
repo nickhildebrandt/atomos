@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The shell's look: gnome-shell's stylesheet (data/theme/gnome-shell-sass,
- * main at 9f080c59; 48.7 as Debian ships it) ported to GTK's CSS, its dark
+ * The shell's look: gnome-shell's stylesheet (data/theme/gnome-shell-sass)
+ * ported to GTK's CSS, its dark
  * variant, as the shell is always dark. Each value names the file and line
  * of upstream's it comes from; a colour is upstream's SCSS expression
  * computed once:
@@ -244,7 +244,7 @@ popover.datemenu-popover > contents {
 }
 
 /* Quick settings (widgets/_quick-settings.scss, _slider.scss,
-   _popovers.scss; main at 119761e). The button colours are button()'s
+   _popovers.scss). The button colours are button()'s
    (_drawing.scss:160-230) on the popover's $bg_color #36363a: a button
    st-mix($fg_color, $bg_color, 9%) = #48484c ($background_mix_factor,
    _default-colors.scss:33), lightened 4% on hover; a checked toggle
@@ -494,10 +494,10 @@ window.overview-window {
   margin-top: 2.2em;
 }
 
-/* The search entry: .search-entry (_search-entry.scss:2-15, main at
-   119761e) extends %system_entry (_common.scss:337-345), entry() with
-   $c $system_fg_color #fafafb and $bc $system_bg_color #2e2e33, always
-   dark (_drawing.scss:85-156):
+/* The search entry: .search-entry (_search-entry.scss:2-15) extends
+   %system_entry (_common.scss:337-345), entry() with $c $system_fg_color
+   #fafafb and $bc $system_bg_color #2e2e33, always dark
+   (_drawing.scss:85-156):
      normal  background mix(#fafafb, #2e2e33, 9%) = #404045 (:95,
              $background_mix_factor 9%, _default-colors.scss:33), text
              transparentize(#fafafb, .3) (:128-130)
@@ -590,11 +590,11 @@ window.overview-window {
      second one inside it. */
 }
 
-/* The search's results (_search-results.scss, main at 119761e;
-   js/ui/search.js): the apps' icons bare on the overview, each list
-   provider's results on a card of its own as wide as the results, at
-   most 1044px (MaxWidthBox, search.js:48-63), and "No results" in the
-   middle of the results' place, on no card. */
+/* The search's results (_search-results.scss; js/ui/search.js): the apps'
+   icons bare on the overview, each list provider's results on a card of
+   its own as wide as the results, at most 1044px (MaxWidthBox,
+   search.js:48-63), and "No results" in the middle of the results' place,
+   on no card. */
 
 .search-results-view {
   /* #searchResults: margin 0 $base_margin, _search-results.scss:4-6 */
@@ -859,7 +859,7 @@ window.switcher-popup {
   border-spacing: 6px;
 }
 
-/* Close dialog (gnome-shell-dark.css of gnome-shell-common 48.7, "Modal
+/* Close dialog (gnome-shell-dark.css of Debian 13's gnome-shell-common, "Modal
    Dialogs" and "Message Dialog"; widgets/_dialogs.scss upstream) */
 
 window.close-dialog-window {

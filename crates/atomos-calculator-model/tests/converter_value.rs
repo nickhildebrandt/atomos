@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A converter's entry read as a value (GNOME Calculator 51.1's
+//! A converter's entry read as a value (GNOME Calculator's
 //! `MathConverter`, `src/math-converter.vala`): what reads, and each way a
 //! text does not read, said by its own failure.
 

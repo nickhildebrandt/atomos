@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/utils.rs`, `aperture/src/lib.rs`; ported to Rust, chosen
+//! on the model's offers, sizes and rates offered for a choice.
+//!
 //! A camera's modes, and the one the viewfinder and every capture use
 //! (Aperture's `utils::caps`: `best_mode`, `filter_caps` and `limit_fps`,
 //! `aperture/src/utils.rs:28-157`; its

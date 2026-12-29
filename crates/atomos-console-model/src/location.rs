@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-file-closures.h`; ported to Rust, the directory read first by
+//! atomos's one reader of a `file` URI.
+//!
 //! Where a shell is: the working directory it reports with the escape
 //! sequence OSC 7, read as the `file` URI it is (RFC 8089) and held to
 //! what a working directory can be.

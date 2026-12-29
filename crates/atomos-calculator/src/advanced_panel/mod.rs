@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-advanced.vala`; ported to Rust, the basic keys the
+//! shared keypad's, written once for three panels.
+//!
 //! The keys of the advanced mode: the basic keys and the functions --
 //! trigonometry, powers, logarithms, complex parts, the angle unit and the
-//! factorisation (GNOME Calculator 51.1's `AdvancedButtonPanel`,
+//! factorisation (GNOME Calculator's `AdvancedButtonPanel`,
 //! `src/buttons-advanced.vala`).
 
 mod imp;

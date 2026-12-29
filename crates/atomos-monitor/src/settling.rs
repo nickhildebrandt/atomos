@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Arrivals and departures settled before anything moves (decision 0341).
 //!
 //! Mutter, `KWin` and kanshi configure every set the kernel reports, as soon

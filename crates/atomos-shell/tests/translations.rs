@@ -28,8 +28,8 @@
 //! definition's.
 //!
 //! Every catalogue is a language's translations taken over by context and
-//! identifier, a fuzzy one left behind, from gnome-shell 48.7's catalogue
-//! and, for the clock's formats, gnome-desktop 44.1's (Debian's
+//! identifier, a fuzzy one left behind, from gnome-shell's catalogue
+//! and, for the clock's formats, gnome-desktop's (Debian 13's
 //! `gnome-shell.mo` and `gnome-desktop-3.0.mo`, read back with `msgunfmt` as
 //! a developer's step); a message no upstream catalogue translates is
 //! translated from another GNOME catalogue that has its context and

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the large-file policy weighs of a text (measurement 0202): how many
 //! characters it has, and how many its longest line has -- counted over the
 //! slices the text comes in, as a read moves them into the document, so

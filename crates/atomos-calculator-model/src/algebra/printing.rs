@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! An [`Expression`] written as text: in Giac's language, to be handed to
 //! Giac, or in the Calculator's, to be shown and read back. One writer for
 //! both, which differ only in the words of a [`Dialect`], so that the

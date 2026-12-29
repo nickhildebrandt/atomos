@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Saving the document to its file by itself (new in the port, roadmap
 //! M12.22; upstream saves drafts alone): where the preference `autosave`
 //! is on, a document that has a file is saved as long after its last edit

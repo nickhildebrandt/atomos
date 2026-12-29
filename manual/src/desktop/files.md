@@ -10,7 +10,7 @@ awaiting:
 
 Files shows your folders and the files in them, opens a file with the app
 for its type, and copies, moves, renames and puts files in the trash. It
-is GNOME Files 52.alpha, GNOME's file manager, rewritten in Rust. This
+is GNOME Files, GNOME's file manager, rewritten in Rust. This
 first part of Files browses and manages files; disk usage, the drives'
 health, archives opened as folders, tabs and the network come in later
 parts (see [What Files does not do yet](#what-files-does-not-do-yet)).

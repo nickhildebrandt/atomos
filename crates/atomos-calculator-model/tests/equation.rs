@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! GNOME Calculator 51.1's tests/test-equation.vala, row by row: each
+//! GNOME Calculator's tests/test-equation.vala, row by row: each
 //! expression evaluated in its block's settings and written fixed with nine
 //! trailing digits (or automatic), or failing with the error kind upstream
 //! expects. The rows are in tests/fixtures/equation/rows.tsv, with the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document-statistics.c`; ported to Rust as a
+//! gtk-rs subclass.
+//!
 //! The statistics' subclass.
 
 use std::cell::{Cell, RefCell};

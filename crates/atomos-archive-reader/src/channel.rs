@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The reader's end of its channel: the one framed channel of the
 //! desktop's helpers (`atomos_confinement::channel`, decision 0350), each
 //! request read as one message of [`Requests`] -- one that breaks the

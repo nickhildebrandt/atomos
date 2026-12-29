@@ -7,16 +7,16 @@
 This crate, the program's side of the decode helper of the atomos Desktop
 (decision 0247), takes the place of the client of **glycin** (repository
 <https://gitlab.gnome.org/GNOME/glycin>), the sandboxed image loading GNOME
-uses, as the crates `glycin` 2.2.6, `glycin-core` 4.0.5, `glycin-common`
-2.0.0 and `glycin-utils` 5.0.1 publish it (MPL-2.0 OR LGPL-2.1-or-later).
+uses, as the crates `glycin`, `glycin-core`, `glycin-common`
+and `glycin-utils` publish it (MPL-2.0 OR LGPL-2.1-or-later).
 GNOME is named here as the origin only.
 
 What it takes from upstream is behaviour, read and rewritten, not code:
 
 | Upstream file | What is followed | atomos file |
 | --- | --- | --- |
-| `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its stride exactly a row, its memory's length | `src/client.rs` (`checked`, `sealed`) |
-| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file sealed against every change before the client reads them | `src/client.rs` (`SEALS`, `sealed`) |
+| `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its stride exactly a row, its memory's length | `src/client/mod.rs` (`checked`, `sealed`) |
+| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file sealed against every change before the client reads them | `src/client/mod.rs` (`SEALS`, `sealed`) |
 | `glycin-common/src/memory_format.rs` | GDK's memory formats, their channels, alpha and sample bits | `src/protocol.rs` (`MemoryFormat`) |
 
 Where it departs from upstream, deliberately: the transport is a datagram

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One line of a `.gitignore` file read as the pattern it is, and matched
 //! against an entry's name or its path: gitignore(5) of Git 2.47, with the
 //! wildcards of its wildmatch.c, decided byte by byte as Git decides them.

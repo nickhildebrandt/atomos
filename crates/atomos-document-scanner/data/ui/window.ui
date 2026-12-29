@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Document Scanner's data/ui/app-window.ui (main at 8c65342): the
+<!-- Ported from GNOME Document Scanner's data/ui/app-window.ui: the
      header's Stop, Scan and scan options at the start, Save and the main menu at the
      end; the status page that searches for scanners and lets one be chosen; and the
      document: its pages side by side above the action bar of the page selected. The

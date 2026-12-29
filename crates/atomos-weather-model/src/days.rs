@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/dailyForecast.ts`, `data/day-entry.ui`, `src/misc/util.ts`;
+//! ported to Rust, the days from today split in the place's zone and each part the step nearest its
+//! hour.
+//!
 //! The daily view: GNOME Weather's `DailyForecastBox` and `DayEntry`
 //! (`src/app/dailyForecast.ts:77-203`), its days split in the place's zone.
 //!

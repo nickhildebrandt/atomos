@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! polkit's agent helper protocol, as `polkit-agent-helper-1
 //! --socket-activated` speaks it on `/run/polkit/agent-helper.socket`
 //! (polkit 127 and later; `src/polkitagent/polkitagenthelper-pam.c` and

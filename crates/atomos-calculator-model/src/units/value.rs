@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-converter.vala`; ported to Rust, the engine's reader,
+//! which says why a text failed.
+//!
 //! A value as a converter's entry writes it: a number of the entry's base,
-//! in the person's notation, perhaps times pi (GNOME Calculator 51.1's
+//! in the person's notation, perhaps times pi (GNOME Calculator's
 //! `MathConverter`, `src/math-converter.vala`, which read it with
 //! `mp_set_from_string`).
 //!

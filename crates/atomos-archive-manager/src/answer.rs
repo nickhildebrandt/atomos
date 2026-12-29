@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A dialog's answer, awaited: the program's own dialogs are asked as
 //! `adw::AlertDialog::choose` is, the answer given when the person
 //! confirms, and nothing when they close the dialog.

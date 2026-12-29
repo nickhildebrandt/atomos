@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The greeter's command line, `atomos-greeter --login-socket=PATH`, read
 //! by its tree in `atomos-arguments`' model before anything else it does
 //! (the owner, 2026-12-23, D-20261223-0659-4), so that `--help` and

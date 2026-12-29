@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Earlier versions of a file or folder (roadmap M22.23; the owner,
 //! 2026-12-18): what the snapshots of the ZFS dataset it lies in kept of
 //! it, read by Files itself from the dataset's snapshot directory, by the

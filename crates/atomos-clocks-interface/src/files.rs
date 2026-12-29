@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The files the Clocks keep a person's state in, under
 //! `$XDG_STATE_HOME/atomos-clocks/` (decision 0138), the XDG Base Directory
 //! specification's place for "data that should persist between restarts":

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/windowPreview.js`; the close button drawn by the compositor
+//! itself, not by an actor of the shell's.
+//!
 //! What the compositor draws of its own over a window: the close button
 //! GNOME's overview shows on the window under the pointer or the keyboard
-//! (`windowPreview.js`), as gnome-shell 48's theme draws `.window-close` --
+//! (`windowPreview.js`), as gnome-shell's theme draws `.window-close` --
 //! a disc of `rgba(63, 63, 70, 0.98)`, `rgba(80, 80, 89, 0.98)` under the
 //! pointer, 32 pixels with 3 of padding round it, a shadow `0 2px 4px
 //! rgba(0, 0, 0, 0.2)`, and the icon `preview-close-symbolic` at 24 pixels

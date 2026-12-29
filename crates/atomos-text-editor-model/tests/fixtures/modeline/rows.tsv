@@ -1,4 +1,4 @@
-# What a document's modelines say: GNOME Text Editor 51.0's src/modelines/modeline-parser.c (MP below),
+# What a document's modelines say: GNOME Text Editor's src/modelines/modeline-parser.c (MP below),
 # src/modelines/language-mappings (LM) and src/modelines/editor-modeline-settings-provider.c (SP). Upstream has
 # no test of them; each row derives its expectation from the line it names, and a row marked "fixed" is where
 # this port corrects upstream (the module's documentation says how).

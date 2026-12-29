@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/hourlyForecast.ts`, `data/hour-entry.ui`; ported to Rust as
+//! one widget drawn with GSK's paths, its colours the stylesheet's.
+//!
 //! The hourly graph's subclass: its report, its columns, its style nodes
 //! and its drawing.
 

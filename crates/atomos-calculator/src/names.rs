@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-variables.vala`, `lib/function-manager.vala`; ported to
+//! Rust, each tab's workspace with names of its own, the scope's logic the engine's.
+//!
 //! The person's variables and functions in one workspace: the scope every
 //! view of a tab shares (the owner's decision Q5 of 2026-12-20), which the
 //! tab's equation solves with and the popovers list.

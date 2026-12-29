@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-compositor`: the atomos Desktop's compositor.
 //!
 //! `atomos-compositor` draws on the first DRM device's displays, in the

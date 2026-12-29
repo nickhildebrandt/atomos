@@ -18,7 +18,11 @@
 //! are for reading, and a release a project's own word speaks of is taken
 //! only when the rule makes it due (the coordinator's ruling attack-r23
 //! D2 and its ruling of 2026-12-30 20:55 on the review of fastlane,
-//! finding 2 (a)). Each change is
+//! finding 2 (a)). What a port's upstream changed that speaks of no
+//! security is upkeep, which roadmap M22.34 counts from 1.0: listed with no
+//! deadline, never overdue. The items are kept the most urgent first, by
+//! deadline within each urgency, so that a security fix stands at the head
+//! of the list. Each change is
 //! said once: an item opened, raised to urgent, unread past its day to be
 //! read, past its deadline, closed
 //! where the crate has reached its release, or withdrawn where upstream
@@ -53,7 +57,7 @@ pub const URGENT_DAYS: i64 = 2;
 pub const READ_DAYS: i64 = 2;
 
 /// The items file's word for a day there is none of.
-const NONE: &str = "-";
+pub(crate) const NONE: &str = "-";
 
 /// Days a source may go unread before it is said stale: the watch runs
 /// daily, and a second run that cannot read it leaves what is known of it
@@ -64,11 +68,12 @@ pub const LIFETIME_DAYS: i64 = 2;
 const ITEMS_HEAD: &str = "\
 # The upstream watch's open work items (decision 0125 §6, changed
 # 2026-12-22; decision 0412 point 3; roadmap M24.9), kept by `cargo xtask
-# schedule run upstream-watch` -- not a gate. Each line: the day first
-# found, the day due, the day by which an urgent item is read (or -), the
-# deadline, the urgency (urgent or routine), what the job has said of it
-# (opened, read-overdue, overdue), the day a person said it read (`cargo
-# xtask schedule read-item`, or -), the kind of part (source, credential,
+# schedule run upstream-watch` -- not a gate -- the most urgent first. Each
+# line: the day first found, the day due, the day by which an urgent item
+# is read (or -), the deadline (- for upkeep, roadmap M22.34), the urgency
+# (urgent, routine or upkeep), what the job has said of it (opened,
+# read-overdue, overdue), the day a person said it read (`cargo xtask
+# schedule read-item`, or -), the kind of part (source, credential,
 # departure, service), the trigger (version, weakness, embargoed, date),
 # the crate, lock or page, the upstream or subject, the release, commit or
 # day, and the work, tab-separated -- the work one quoted value, its
@@ -82,9 +87,13 @@ const READ_HEAD: &str = "\
 # lifetime. Each line: the day, a tab, the source as one quoted value.
 ";
 
-/// How soon an item is due.
+/// How soon an item is due, the least urgent first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Urgency {
+    /// A port's upstream changed what the port follows, and nothing of it
+    /// speaks of security: upkeep, counted from 1.0 (roadmap M22.34),
+    /// listed with no deadline.
+    Upkeep,
     /// Nothing in it speaks of security.
     Routine,
     /// A line it changes speaks of security, or what the crate follows
@@ -97,17 +106,20 @@ impl Urgency {
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
+            Self::Upkeep => "upkeep",
             Self::Routine => "routine",
             Self::Urgent => "urgent",
         }
     }
 
-    /// Days from its due day to its deadline.
+    /// Days from its due day to its deadline; none for upkeep, which has
+    /// no deadline.
     #[must_use]
-    pub const fn days(self) -> i64 {
+    pub const fn days(self) -> Option<i64> {
         match self {
-            Self::Routine => ROUTINE_DAYS,
-            Self::Urgent => URGENT_DAYS,
+            Self::Upkeep => None,
+            Self::Routine => Some(ROUTINE_DAYS),
+            Self::Urgent => Some(URGENT_DAYS),
         }
     }
 }
@@ -225,7 +237,8 @@ pub struct Key {
     pub directory: String,
     /// The upstream.
     pub upstream: String,
-    /// The release, the commit, or where a moved upstream answers.
+    /// The release, the commit, where a moved upstream answers, or the
+    /// file or point a port's record names wrongly.
     pub release: String,
 }
 
@@ -292,8 +305,8 @@ pub struct Item {
     /// The day by which a person has read it, an urgent item's: [`READ_DAYS`]
     /// after the day it was found urgent.
     pub read_by: Option<Date>,
-    /// The day by which the work is done.
-    pub deadline: Date,
+    /// The day by which the work is done; none for upkeep.
+    pub deadline: Option<Date>,
     /// How soon.
     pub urgency: Urgency,
     /// What the job has said of it.
@@ -378,13 +391,16 @@ impl fmt::Display for Said {
         let read_by = item
             .read_by
             .map_or_else(String::new, |day| format!("read by {day}, "));
+        let deadline = item.deadline.map_or_else(
+            || "no deadline (upkeep, M22.34)".to_owned(),
+            |deadline| format!("deadline {deadline}"),
+        );
         write!(
             formatter,
-            "{}\t{}\tdue {}, {read_by}deadline {}\t{} {} {}: {}",
+            "{}\t{}\tdue {}, {read_by}{deadline}\t{} {} {}: {}",
             self.change.word(),
             item.urgency.word(),
             item.due,
-            item.deadline,
             item.key.directory,
             item.key.upstream,
             item.key.release,
@@ -446,19 +462,44 @@ fn of_one_lag(one: &Key, other: &Key) -> bool {
 }
 
 /// The day by which an item found `urgency` on `day` is read: an urgent
-/// one's [`READ_DAYS`] after; none of a routine one.
+/// one's [`READ_DAYS`] after; none of a routine one or of upkeep.
 fn read_by(urgency: Urgency, day: Date) -> Option<Date> {
     (urgency == Urgency::Urgent).then(|| after(day, READ_DAYS))
 }
 
 /// The deadline of an item opened by `trigger`, due on `due`, first found
 /// on `found`, as urgent as `urgency`: a dated fact's the day before it
-/// lapses; any other's its days after the later of the two.
-fn deadline_of(trigger: Trigger, due: Date, found: Date, urgency: Urgency) -> Date {
+/// lapses; any other's its days after the later of the two, none for
+/// upkeep.
+fn deadline_of(trigger: Trigger, due: Date, found: Date, urgency: Urgency) -> Option<Date> {
     match trigger {
-        Trigger::Date { lapses } => before(lapses, 1),
-        Trigger::Version | Trigger::Weakness { .. } => after(due.max(found), urgency.days()),
+        Trigger::Date { lapses } => Some(before(lapses, 1)),
+        Trigger::Version | Trigger::Weakness { .. } => {
+            urgency.days().map(|days| after(due.max(found), days))
+        }
     }
+}
+
+/// The earlier of two deadlines, where none is later than any.
+fn earlier(one: Option<Date>, other: Option<Date>) -> Option<Date> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one.min(other)),
+        (one, other) => one.or(other),
+    }
+}
+
+/// The keys of the items `carried` whose own release is found again, in
+/// `found`, under a key grouped anew.
+fn regrouped<'a>(carried: &[&'a Item], found: &BTreeSet<&Key>) -> BTreeSet<&'a Key> {
+    carried
+        .iter()
+        .filter(|old| {
+            found
+                .iter()
+                .any(|key| key.release == old.key.release && of_one_lag(&old.key, key))
+        })
+        .map(|old| &old.key)
+        .collect()
 }
 
 /// What a run makes of the items: `previous` those kept, by key; `current`
@@ -471,9 +512,11 @@ fn deadline_of(trigger: Trigger, due: Date, found: Date, urgency: Urgency) -> Da
 /// new item of a version of the same crate or lock -- the newest release
 /// only asked, and a newer one out -- is carried into the new one: the lag
 /// keeps the day first found, its due day and its deadline, the earlier of
-/// each. An item of a weakness or a date no longer found is closed: the
-/// advisory or the fact is gone, or its day was written anew, and nothing
-/// of it is carried.
+/// each; an item of upkeep keeps none, and is carried into upkeep alone.
+/// Where the crates are grouped anew and the release itself is found
+/// again, it is carried into that release's item alone. An item of a
+/// weakness or a date no longer found is closed: the advisory or the fact
+/// is gone, or its day was written anew, and nothing of it is carried.
 pub fn merge(
     previous: &BTreeMap<Key, Item>,
     current: Vec<Found>,
@@ -491,6 +534,13 @@ pub fn merge(
         })
         .map(|(_, item)| item)
         .collect();
+    let regrouped = regrouped(&carried, &found_keys);
+    // Upkeep carries into upkeep alone: it has no day to lend a dated item.
+    let carried_into = |old: &Item, key: &Key, urgency: Urgency| {
+        (old.urgency == Urgency::Upkeep) == (urgency == Urgency::Upkeep)
+            && of_one_lag(&old.key, key)
+            && (old.key.release == key.release || !regrouped.contains(&old.key))
+    };
     let mut superseded: BTreeSet<Key> = BTreeSet::new();
     let mut items = Vec::new();
     let mut said = Vec::new();
@@ -503,7 +553,7 @@ pub fn merge(
                 item: item.clone(),
             });
         }
-        if item.deadline < today && item.told < Told::Overdue {
+        if item.deadline.is_some_and(|deadline| deadline < today) && item.told < Told::Overdue {
             item.told = Told::Overdue;
             said.push(Said {
                 change: Change::Overdue,
@@ -518,7 +568,12 @@ pub fn merge(
         let what = std::mem::take(&mut found.what);
         let item = match previous.get(&found.key) {
             None => {
-                let item = opened(found, what, today, &carried, &mut superseded);
+                let lags: Vec<&Item> = carried
+                    .iter()
+                    .copied()
+                    .filter(|old| carried_into(old, &found.key, found.urgency))
+                    .collect();
+                let item = opened(found, what, today, &lags, &mut superseded);
                 said.push(Said {
                     change: Change::Opened,
                     item: item.clone(),
@@ -526,21 +581,7 @@ pub fn merge(
                 item
             }
             Some(old) if found.urgency > old.urgency => {
-                let due = old.due.min(found.due);
-                let item = Item {
-                    due,
-                    read_by: read_by(found.urgency, today),
-                    deadline: old.deadline.min(deadline_of(
-                        found.trigger,
-                        due,
-                        old.found,
-                        found.urgency,
-                    )),
-                    urgency: found.urgency,
-                    trigger: found.trigger,
-                    what,
-                    ..old.clone()
-                };
+                let item = raised(old, &found, what, today);
                 said.push(Said {
                     change: Change::Raised,
                     item: item.clone(),
@@ -575,13 +616,43 @@ pub fn merge(
             });
         }
     }
-    items.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
+    ordered(&mut items);
     (items, said)
 }
 
+/// `old` raised to `found`'s urgency `today`, its work now `what`: the
+/// earlier of the two due days and deadlines.
+fn raised(old: &Item, found: &Found, what: String, today: Date) -> Item {
+    let due = old.due.min(found.due);
+    Item {
+        due,
+        read_by: read_by(found.urgency, today),
+        deadline: earlier(
+            old.deadline,
+            deadline_of(found.trigger, due, old.found, found.urgency),
+        ),
+        urgency: found.urgency,
+        trigger: found.trigger,
+        what,
+        ..old.clone()
+    }
+}
+
+/// `items` in the order the items file keeps them: the most urgent first,
+/// by deadline within each urgency, then by key.
+pub fn ordered(items: &mut [Item]) {
+    items.sort_by(|one, other| {
+        (std::cmp::Reverse(one.urgency), one.deadline, &one.key).cmp(&(
+            std::cmp::Reverse(other.urgency),
+            other.deadline,
+            &other.key,
+        ))
+    });
+}
+
 /// The item `found` opens `today`, its work `what`: an item of a version
-/// carries the lag of each of `carried` of its crate or lock and upstream,
-/// which it supersedes.
+/// carries the lag of each of `carried`, the items of its crate or lock and
+/// upstream it is carried into, which it supersedes.
 fn opened(
     found: Found,
     what: String,
@@ -605,10 +676,12 @@ fn opened(
     if item.trigger != Trigger::Version {
         return item;
     }
-    for old in carried.iter().filter(|old| of_one_lag(&old.key, &item.key)) {
+    for old in carried {
         item.found = item.found.min(old.found);
         item.due = item.due.min(old.due);
-        item.deadline = item.deadline.min(old.deadline);
+        if item.deadline.is_some() {
+            item.deadline = earlier(item.deadline, old.deadline);
+        }
         superseded.insert(old.key.clone());
     }
     item
@@ -627,7 +700,7 @@ pub fn written(items: &[Item]) -> String {
             item.found,
             item.due,
             day_or_none(item.read_by),
-            item.deadline,
+            day_or_none(item.deadline),
             item.urgency.word(),
             item.told.word(),
             day_or_none(item.read),
@@ -677,9 +750,9 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         }
         let malformed = Malformed {
             line: number + 1,
-            what: "an item: two days, a day or -, a day, routine or urgent, opened, \
-                   read-overdue or overdue, a day or -, a kind of part, a trigger, and four \
-                   fields",
+            what: "an item: two days, a day or -, a day (- alone for upkeep), upkeep, routine \
+                   or urgent, opened, read-overdue or overdue, a day or -, a kind of part, a \
+                   trigger, and four fields",
         };
         if line
             .chars()
@@ -718,27 +791,26 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
             text => day(text).map(Some),
         };
         let urgency = match *urgency {
+            "upkeep" => Urgency::Upkeep,
             "routine" => Urgency::Routine,
             "urgent" => Urgency::Urgent,
             _ => return Err(malformed),
         };
-        let told = match *told {
-            "opened" => Told::Opened,
-            "read-overdue" => Told::ReadOverdue,
-            "overdue" => Told::Overdue,
+        // A deadline is there exactly where the urgency has one.
+        let deadline = match (*deadline, urgency.days()) {
+            (NONE, None) => None,
+            (deadline, Some(_)) => Some(day(deadline)?),
+            (_, None) => return Err(malformed),
+        };
+        let told = match (*told, deadline) {
+            ("opened", _) => Told::Opened,
+            ("read-overdue", _) => Told::ReadOverdue,
+            // Only an item with a deadline can be past it.
+            ("overdue", Some(_)) => Told::Overdue,
             _ => return Err(malformed),
         };
         let part = Part::of(part).ok_or_else(|| malformed.clone())?;
-        let deadline = day(deadline)?;
-        let trigger = match *trigger {
-            "version" => Trigger::Version,
-            "weakness" => Trigger::Weakness { embargoed: false },
-            "embargoed" => Trigger::Weakness { embargoed: true },
-            "date" => Trigger::Date {
-                lapses: after(deadline, 1),
-            },
-            _ => return Err(malformed),
-        };
+        let trigger = trigger_of(trigger, deadline).ok_or_else(|| malformed.clone())?;
         if [directory, upstream, release]
             .iter()
             .any(|field| field.is_empty())
@@ -767,6 +839,21 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         }
     }
     Ok(items)
+}
+
+/// The trigger an items file's `word` names, of an item whose deadline is
+/// `deadline`: none where it names none, or a dated fact without a day.
+fn trigger_of(word: &str, deadline: Option<Date>) -> Option<Trigger> {
+    match (word, deadline) {
+        ("version", _) => Some(Trigger::Version),
+        ("weakness", _) => Some(Trigger::Weakness { embargoed: false }),
+        ("embargoed", _) => Some(Trigger::Weakness { embargoed: true }),
+        // A dated fact lapses the day after its deadline.
+        ("date", Some(deadline)) => Some(Trigger::Date {
+            lapses: after(deadline, 1),
+        }),
+        _ => None,
+    }
 }
 
 /// What a run says of its sources, against the days each was last read.
@@ -926,7 +1013,7 @@ mod tests {
             found: date(2099, 1, 1),
             due,
             read_by: None,
-            deadline,
+            deadline: Some(deadline),
             urgency: Urgency::Routine,
             told: Told::Opened,
             read: None,
@@ -1014,7 +1101,7 @@ mod tests {
             (
                 date(2099, 1, 1),
                 date(2098, 12, 1),
-                date(2098, 12, 15),
+                Some(date(2098, 12, 15)),
                 Told::Overdue
             )
         );
@@ -1042,6 +1129,74 @@ mod tests {
                 (Change::Closed, "another".to_owned(), "1.1.0".to_owned()),
             ]
         );
+    }
+
+    /// Verifies: REQ-DEP-280.
+    /// Technique: scenario -- a port's crates grouped anew (a second crate
+    /// follows the app's upstream): the security fix found again keeps its
+    /// first day and deadline, a new fix of the same upstream opens with its
+    /// own, and the item of upkeep keeps no deadline, so the items file
+    /// reads back.
+    #[test]
+    fn a_port_grouped_anew_carries_each_item_into_its_own_alone() {
+        let one = |release: &str| Key::new("crates/atomos-a", "upstream", release);
+        let both =
+            |release: &str| Key::new("crates/atomos-a and crates/atomos-b", "upstream", release);
+        let fix = Item {
+            key: one("fix"),
+            found: date(2098, 12, 30),
+            urgency: Urgency::Urgent,
+            ..item("fix", date(2098, 12, 30), date(2099, 1, 1))
+        };
+        let upkeep = Item {
+            key: one("50.0"),
+            found: date(2098, 12, 30),
+            urgency: Urgency::Upkeep,
+            deadline: None,
+            ..item("50.0", date(2098, 12, 30), date(2099, 1, 1))
+        };
+        let (kept_items, said) = merge(
+            &kept(&[fix, upkeep]),
+            vec![
+                Found {
+                    key: both("fix"),
+                    ..found("fix", Urgency::Urgent, date(2098, 12, 30))
+                },
+                Found {
+                    key: both("another"),
+                    ..found("another", Urgency::Urgent, TODAY)
+                },
+                Found {
+                    key: both("50.0"),
+                    ..found("50.0", Urgency::Upkeep, TODAY)
+                },
+            ],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        let dates: Vec<(&str, Date, Option<Date>)> = kept_items
+            .iter()
+            .map(|item| (item.key.release.as_str(), item.found, item.deadline))
+            .collect();
+        assert_eq!(
+            dates,
+            [
+                ("fix", date(2098, 12, 30), Some(date(2099, 1, 1))),
+                ("another", TODAY, Some(date(2099, 1, 12))),
+                ("50.0", date(2098, 12, 30), None),
+            ]
+        );
+        assert_eq!(
+            words(&said),
+            [
+                Change::Opened,
+                Change::Overdue,
+                Change::Opened,
+                Change::Opened
+            ]
+        );
+        assert_eq!(read(&written(&kept_items)), Ok(kept(&kept_items)));
     }
 
     fn merged(
@@ -1074,7 +1229,7 @@ mod tests {
             TODAY,
         );
         assert_eq!(said, [Change::Opened]);
-        assert_eq!(items[0].deadline, date(2099, 1, 24));
+        assert_eq!(items[0].deadline, Some(date(2099, 1, 24)));
         assert_eq!(items[0].found, TODAY);
         let held = date(2099, 1, 15);
         let (items, said) = merged(
@@ -1085,7 +1240,10 @@ mod tests {
             TODAY,
         );
         assert_eq!(said, [Change::Opened]);
-        assert_eq!((items[0].due, items[0].deadline), (held, date(2099, 1, 17)));
+        assert_eq!(
+            (items[0].due, items[0].deadline),
+            (held, Some(date(2099, 1, 17)))
+        );
         // A release long out, found for the first time: due long ago, its
         // deadline counted from today, so it is told before it is overdue.
         let long_ago = date(2098, 6, 1);
@@ -1105,7 +1263,10 @@ mod tests {
                 .iter()
                 .map(|item| (item.due, item.deadline))
                 .collect::<Vec<_>>(),
-            [(long_ago, date(2099, 1, 12)), (long_ago, date(2099, 1, 24))]
+            [
+                (long_ago, Some(date(2099, 1, 12))),
+                (long_ago, Some(date(2099, 1, 24)))
+            ]
         );
     }
 
@@ -1142,7 +1303,7 @@ mod tests {
         assert_eq!(said, [Change::Raised, Change::Overdue]);
         assert_eq!(
             (items[0].urgency, items[0].due, items[0].deadline),
-            (Urgency::Urgent, date(2099, 1, 5), date(2099, 1, 7))
+            (Urgency::Urgent, date(2099, 1, 5), Some(date(2099, 1, 7)))
         );
         let urgent = Item {
             urgency: Urgency::Urgent,
@@ -1504,7 +1665,7 @@ mod tests {
             TODAY,
         );
         assert_eq!(said.len(), 1);
-        assert_eq!(items[0].deadline, date(2099, 2, 28));
+        assert_eq!(items[0].deadline, Some(date(2099, 2, 28)));
         assert_eq!(items[0].part, Part::Credential);
         // Raised, a dated fact keeps its own deadline.
         let routine = Item {
@@ -1519,7 +1680,7 @@ mod tests {
             TODAY,
         );
         assert_eq!(words(&said), [Change::Raised]);
-        assert_eq!(raised[0].deadline, date(2099, 2, 28));
+        assert_eq!(raised[0].deadline, Some(date(2099, 2, 28)));
         let weakness = |embargoed| Found {
             trigger: Trigger::Weakness { embargoed },
             ..found("RUSTSEC-2099-0001", Urgency::Urgent, TODAY)
@@ -1554,11 +1715,11 @@ mod tests {
             .map(|(at, (part, trigger))| Item {
                 part,
                 trigger,
-                deadline: if matches!(trigger, Trigger::Date { .. }) {
+                deadline: Some(if matches!(trigger, Trigger::Date { .. }) {
                     date(2099, 2, 28)
                 } else {
                     date(2099, 1, 24)
-                },
+                }),
                 ..item(&format!("1.{at}.0"), TODAY, TODAY)
             })
             .collect();
@@ -1618,12 +1779,12 @@ mod tests {
         let lapses = date(2099, 3, 1);
         let dated = Item {
             trigger: Trigger::Date { lapses },
-            deadline: date(2099, 2, 28),
+            deadline: Some(date(2099, 2, 28)),
             ..item("2099-03-01", TODAY, TODAY)
         };
         let advised = Item {
             trigger: Trigger::Weakness { embargoed: false },
-            deadline: date(2099, 1, 12),
+            deadline: Some(date(2099, 1, 12)),
             ..item("RUSTSEC-2099-0001", TODAY, TODAY)
         };
         let (closed, said) = merge(
@@ -1639,7 +1800,87 @@ mod tests {
         );
         assert_eq!(
             (closed.len(), closed[0].found, closed[0].deadline),
-            (1, TODAY, date(2099, 1, 24))
+            (1, TODAY, Some(date(2099, 1, 24)))
+        );
+    }
+
+    /// Verifies: REQ-DEP-280.
+    /// Technique: state transition -- upkeep opened with no deadline,
+    /// never overdue however late; raised to urgent, dated two days after
+    /// the day first found; kept the most urgent first whatever the
+    /// deadlines. Oracle: desktop rule R19.3 as roadmap M22.34 bounds it --
+    /// a port's security fix a dated item, its other upkeep listed with no
+    /// date -- and the brief's "shown first".
+    #[test]
+    fn upkeep_has_no_deadline_and_a_security_fix_stands_first() {
+        let late = date(2100, 1, 1);
+        let (items, said) = merged(
+            &[],
+            vec![found("1.1.0", Urgency::Upkeep, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Opened]);
+        assert_eq!(items[0].deadline, None);
+        let (_, said) = merged(
+            &items,
+            vec![found("1.1.0", Urgency::Upkeep, TODAY)],
+            false,
+            false,
+            late,
+        );
+        assert_eq!(said, []);
+        let (raised, said) = merged(
+            &items,
+            vec![found("1.1.0", Urgency::Urgent, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Raised]);
+        assert_eq!(raised[0].deadline, Some(date(2099, 1, 12)));
+        // A routine item due sooner, an urgent one due later and upkeep:
+        // the urgent one first.
+        let (items, _) = merged(
+            &[],
+            vec![
+                found("1.0.0", Urgency::Upkeep, date(2099, 1, 1)),
+                found("1.1.0", Urgency::Routine, date(2098, 1, 1)),
+                found("1.2.0", Urgency::Urgent, TODAY),
+            ],
+            false,
+            false,
+            TODAY,
+        );
+        let order: Vec<Urgency> = items.iter().map(|item| item.urgency).collect();
+        assert_eq!(order, [Urgency::Urgent, Urgency::Routine, Urgency::Upkeep]);
+        let text = written(&items);
+        assert!(text.contains("\t-\tupkeep\topened\t"), "{text}");
+        assert_eq!(read(&text), Ok(kept(&items)));
+        // A deadline stands exactly where the urgency has one; upkeep is
+        // never overdue.
+        for broken in [
+            "2099-01-01\t2099-01-01\t-\t-\troutine\topened\t-\tsource\tversion\td\tu\t1.0\t\"w\"",
+            "2099-01-01\t2099-01-01\t-\t2099-01-03\tupkeep\topened\t-\tsource\tversion\td\tu\t1.0\t\
+             \"w\"",
+            "2099-01-01\t2099-01-01\t-\t-\tupkeep\toverdue\t-\tsource\tversion\td\tu\t1.0\t\"w\"",
+        ] {
+            let refused = read(broken).expect_err(broken);
+            assert_ne!(refused.what, EARLIER, "{broken}");
+        }
+        assert_eq!(
+            merge(
+                &BTreeMap::new(),
+                vec![found("1.1.0", Urgency::Upkeep, TODAY)],
+                &BTreeSet::new(),
+                |_| false,
+                TODAY,
+            )
+            .1[0]
+                .to_string(),
+            "OPENED\tupkeep\tdue 2099-01-10, no deadline (upkeep, M22.34)\tcrates/atomos-a upstream \
+             1.1.0: \"w\""
         );
     }
 
@@ -1666,7 +1907,8 @@ mod tests {
             let (items, _) = merge(&BTreeMap::new(), current.clone(), &BTreeSet::new(), |_| false, TODAY);
             for item in &items {
                 let from = item.due.max(item.found);
-                prop_assert_eq!(item.deadline, from.checked_add(jiff::Span::new().days(item.urgency.days())).expect("a day"));
+                let days = item.urgency.days().expect("a dated urgency");
+                prop_assert_eq!(item.deadline, Some(from.checked_add(jiff::Span::new().days(days)).expect("a day")));
             }
             let (again, said) = merge(&kept(&items), current, &BTreeSet::new(), |_| false, TODAY);
             prop_assert_eq!(said, []);

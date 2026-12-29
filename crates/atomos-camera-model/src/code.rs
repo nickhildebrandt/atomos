@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/qr_bottom_sheet.rs`; ported to Rust, a link offered to
+//! open only where it is `http` or `https` in printable ASCII.
+//!
 //! A QR code the viewfinder read: what it says and what the person may do
 //! with it (upstream's `qr_bottom_sheet.rs`: the contents shown, Copy, and
 //! Open Link where the contents are a link).

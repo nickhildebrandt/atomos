@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The launcher's command line, `atomos-bus-launch system [--monitored]`
 //! or `atomos-bus-launch session USER-ID [--monitored]`: the bus it
 //! serves -- the machine's, or the person's of that user ID, its unit's

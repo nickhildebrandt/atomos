@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a list box bound to a list model of items makes for each item: the
 //! item's row, or, for an object of another kind, which no list of the
 //! program holds, an empty label rather than a panic.

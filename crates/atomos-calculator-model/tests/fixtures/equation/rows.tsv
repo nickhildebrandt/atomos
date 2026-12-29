@@ -1,4 +1,4 @@
-# test-equation.vala of GNOME Calculator 51.1, row by row in the order main() runs them.
+# test-equation.vala of GNOME Calculator, row by row in the order main() runs them.
 # line	base	word_size	angle	variables	conversions	kind	expression	expected	error	reason
 168	10	32	degrees	no	yes	fixed	100 gradians in degrees	90		
 171	10	32	degrees	no	yes	fixed	1 meter in mm	1000		

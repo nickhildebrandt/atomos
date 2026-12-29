@@ -8,7 +8,7 @@ This crate, the bus's policy (decisions 0228 and 0240), reads the
 configuration `dbus-daemon` reads -- the subset the images' packages
 write -- compiles it into one typed policy per bus, and judges by it
 whether a connection may own a name, send a message or receive one. Its
-standard is dbus-daemon(1) of **dbus** 1.16 (repository
+standard is dbus-daemon(1) of **dbus** (repository
 <https://gitlab.freedesktop.org/dbus/dbus>), "CONFIGURATION FILE", and
 the busconfig DTD; each module's documentation says where it departs
 from them, and why.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The shell's command line, `atomos-shell ROLE`: the component a process
 //! is, one word of its [`Role`]s, read by its tree in `atomos-arguments`'
 //! model before anything starts (the owner, 2026-12-23,

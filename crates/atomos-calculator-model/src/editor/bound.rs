@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The bound on what the display holds: no edit leaves an expression longer
 //! than an evaluation reads.
 //!

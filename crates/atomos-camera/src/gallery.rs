@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/gallery_button.rs`; ported to Rust, a capture opened in its
+//! type's app, its thumbnail kept in memory.
+//!
 //! The gallery: the last picture or video the Camera wrote, shown round
 //! beside the shutter and opened in its type's app (roadmap M22.91: the
 //! Image Viewer, M22.27, and the Video Player, M22.28).

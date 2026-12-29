@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`, `src/misc/util.ts`; ported to Rust, every value the
+//! forecast's step in force and none shown as 0.
+//!
 //! What the top of a place's page shows now: GNOME Weather's
 //! `WeatherWidget.update` (`src/app/city.ts:240-280`) -- the condition, the
 //! temperature, "Feels like" -- with today's range and the details.

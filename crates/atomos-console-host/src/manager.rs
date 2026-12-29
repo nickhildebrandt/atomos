@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The person's service manager -- systemd's user instance, on the session
 //! bus -- as the service asks it, through the one client of systemd's
 //! manager (`atomos-systemd-client`): the unit loaded of a name, the

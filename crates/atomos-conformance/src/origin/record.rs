@@ -7,7 +7,8 @@
 //! each upstream's documentation examples are counted once; each name's
 //! line pairs files `## Files` pairs, and the crate's side of it is
 //! declared there; and each Rust file of `src/` opens its documentation
-//! with the origin its lines derive.
+//! with the origin its lines derive -- as a ported crate's does, and a
+//! studied crate's with an origin in the form (desktop rule R19.1).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -365,8 +366,9 @@ fn included(tree: &Tree, directory: &str) -> BTreeSet<String> {
 
 /// Each Rust file of the crate's `src/` that `## Files` names: the first
 /// paragraph of its documentation the origin its lines derive -- of its
-/// leading comment, where another file `include!`s it.
-fn held_headers(tree: &Tree, crate_: &Crate<'_>, found: &mut Vec<Finding>) {
+/// leading comment, where another file `include!`s it. An adopted or a
+/// ported crate's.
+pub(super) fn held_headers(tree: &Tree, crate_: &Crate<'_>, found: &mut Vec<Finding>) {
     let mut origins: BTreeMap<&str, Option<header::Origin>> = BTreeMap::new();
     for listed in crate_.read.files.iter().flatten() {
         let origin = origins.entry(listed.file.as_str()).or_insert(None);
@@ -426,9 +428,57 @@ fn held_headers(tree: &Tree, crate_: &Crate<'_>, found: &mut Vec<Finding>) {
     }
 }
 
+/// Each Rust file of the `src/` of the studied crate at `directory`, whose
+/// manifest declares the upstreams `declared`: the first paragraph of its
+/// documentation -- of its leading comment, where another file
+/// `include!`s it -- an origin in the form, atomos's own or upstream files
+/// of a declared upstream and what atomos changed; a studied crate has no
+/// file list to derive it from.
+pub(super) fn held_studied_headers(
+    tree: &Tree,
+    directory: &str,
+    declared: &[&str],
+    found: &mut Vec<Finding>,
+) {
+    let included = included(tree, directory);
+    let source = format!("{directory}/src/");
+    for (path, bytes) in tree
+        .under(&[source.as_str()])
+        .filter(|(path, _)| is_rust(path))
+    {
+        let leader = if included.contains(&path[directory.len() + 1..]) {
+            "//"
+        } else {
+            "//!"
+        };
+        let text = String::from_utf8_lossy(bytes);
+        let opening = header::paragraph(&text, leader);
+        if opening
+            .as_ref()
+            .and_then(|(said, _)| header::stated(said, declared))
+            .is_none()
+        {
+            let (said, line) = opening.unwrap_or_else(|| ("nothing".to_owned(), 0));
+            found.push(finding(
+                path,
+                line,
+                format!(
+                    "opens its documentation with {said:?}, not its origin: {:?}, or ``Follows \
+                     `<upstream>`: `<path>`; <what atomos changed>.`` of an upstream the \
+                     manifest declares ({})",
+                    header::OWN,
+                    declared.join(", ")
+                ),
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Crate, held_changes, held_citations, held_headers, held_tests};
+    use super::{
+        Crate, held_changes, held_citations, held_headers, held_studied_headers, held_tests,
+    };
     use crate::origin::attribution::{Attribution, template};
     use crate::origin::citations::CITATIONS;
     use crate::{Finding, Tree};
@@ -632,6 +682,72 @@ mod tests {
                 "opens with no // paragraph; the first is to say its origin, as \
                  crates/atomos-a/ATTRIBUTION.md's `## Files` derives it: atomos's own."
             )]
+        );
+    }
+
+    /// Verifies: REQ-CI-6163 (a studied crate's files state their origin).
+    /// Technique: partition, a file of atomos's own, one following a
+    /// declared upstream, one `include!`d stating it in its leading
+    /// comment, one of no Rust, and each way out: no paragraph, a paragraph
+    /// of no origin, an upstream not declared, upstream files without the
+    /// clause of what atomos changed. Oracle: specification (CONTRIBUTING
+    /// §5d rule 47, desktop rule R19.1).
+    #[test]
+    fn a_studied_crate_s_file_states_an_origin_in_the_form() {
+        let tree = tree(&[
+            (
+                "crates/atomos-s/src/lib.rs",
+                "//! atomos's own.\n\ninclude!(\"table.rs\");\n",
+            ),
+            (
+                "crates/atomos-s/src/policy.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! Follows `dbus`: `bus/policy.c`; its rules\n//! read anew.\n",
+            ),
+            (
+                "crates/atomos-s/src/table.rs",
+                "// Follows `dbus`: `bus/table.c`; a table.\n\nconst T: u8 = 0;\n",
+            ),
+            ("crates/atomos-s/src/table.dat", "no Rust\n"),
+            ("crates/atomos-s/src/bare.rs", "fn f() {}\n"),
+            ("crates/atomos-s/src/prose.rs", "//! The policy of dbus.\n"),
+            (
+                "crates/atomos-s/src/other.rs",
+                "//! Follows `dbus-broker`: `src/policy.c`; read anew.\n",
+            ),
+            (
+                "crates/atomos-s/src/unsaid.rs",
+                "//! Follows `dbus`: `bus/policy.c`.\n",
+            ),
+        ]);
+        let mut found = Vec::new();
+        held_studied_headers(&tree, "crates/atomos-s", &["dbus"], &mut found);
+        let wanted = |said: &str| {
+            format!(
+                "opens its documentation with {said:?}, not its origin: \"atomos's own.\", or \
+                 ``Follows `<upstream>`: `<path>`; <what atomos changed>.`` of an upstream the \
+                 manifest declares (dbus)"
+            )
+        };
+        assert_eq!(
+            said(&found),
+            [
+                ("crates/atomos-s/src/bare.rs", 0, wanted("nothing").as_str()),
+                (
+                    "crates/atomos-s/src/other.rs",
+                    1,
+                    wanted("Follows `dbus-broker`: `src/policy.c`; read anew.").as_str()
+                ),
+                (
+                    "crates/atomos-s/src/prose.rs",
+                    1,
+                    wanted("The policy of dbus.").as_str()
+                ),
+                (
+                    "crates/atomos-s/src/unsaid.rs",
+                    1,
+                    wanted("Follows `dbus`: `bus/policy.c`.").as_str()
+                ),
+            ]
         );
     }
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The seat a session on a screen has: its session in logind, which opens
 //! the devices, and its input devices read through it.
 

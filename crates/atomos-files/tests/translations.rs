@@ -34,16 +34,16 @@
 //! definition's; a comment just before a desktop entry's key is one of the
 //! key's.
 //!
-//! Every catalogue is a language's translations taken over from GNOME
-//! Files's by context and identifier, a fuzzy one left behind -- 52.alpha's,
-//! and where it leaves a message untranslated the latest stable release's,
-//! 51.2 (`ATTRIBUTION.md`); a message no upstream catalogue translates is
-//! translated from another GNOME catalogue that has its context and
-//! identifier, else by atomos, each with a translator's comment saying which
-//! (R9.5); `untranslated.tsv` holds, one row each, `context`, `identifier`
-//! and the release that translates it, a message new in the port only until
-//! the next release; and every language of the
-//! desktop's translates every message the list does not name.
+//! Every catalogue is a language's translations taken over from GNOME Files's
+//! by context and identifier, a fuzzy one left behind -- those of the tree
+//! followed, and where it leaves a message untranslated the latest stable
+//! release's (`ATTRIBUTION.md`); a message no upstream catalogue translates is
+//! translated from another GNOME catalogue that has its context and identifier,
+//! else by atomos, each with a translator's comment saying which (R9.5);
+//! `untranslated.tsv` holds, one row each, `context`, `identifier` and the
+//! release that translates it, a message new in the port only until the next
+//! release; and every language of the desktop's translates every message
+//! the list does not name.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-files --test translations` writes the
 //! template, merges every catalogue with it -- a translation kept by its

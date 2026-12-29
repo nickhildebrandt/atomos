@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-financial.vala`; ported to Rust, without the
+//! currency conversion key.
+//!
 //! The financial panel's subclass.
 
 use std::cell::OnceCell;

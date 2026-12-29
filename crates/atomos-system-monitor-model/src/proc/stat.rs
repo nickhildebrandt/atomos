@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/util.cpp`; ported to Rust, the state's name beside the
+//! port's own parser of the line.
+//!
 //! `/proc/<pid>/stat` (`proc_pid_stat(5)`): a process's ID, name, state,
 //! processor times and start.
 //!

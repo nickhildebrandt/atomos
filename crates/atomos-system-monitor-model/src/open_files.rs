@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/open-file.cpp`, `src/openfiles.cpp`; ported to Rust,
+//! no name looked up and what the socket tables do not name still listed.
+//!
 //! A process's open files, as upstream's Open Files window lists them
 //! (`src/openfiles.cpp`, `src/open-file.cpp`): each descriptor, what kind of
 //! thing it is open on, and which.

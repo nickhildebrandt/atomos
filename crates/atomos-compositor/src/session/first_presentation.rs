@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the session says of an application's window shown the first time
 //! (roadmap M22.32; desktop-quality SP-5): once the frame that first showed
 //! it is presented -- the moment its client is answered the first

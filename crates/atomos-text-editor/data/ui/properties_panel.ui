@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Text Editor 51.0's src/editor-properties-panel.ui, ported:
+<!-- GNOME Text Editor's src/editor-properties-panel.ui, ported:
      the properties object is the panel's own child, its models are the
      properties' lists, and the decorative images are presentation. -->
 <interface domain="atomos-text-editor">

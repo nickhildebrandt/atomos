@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a desktop entry declares by `Implements=` (decision 0262, point
 //! 2, as decision 0329 hardens it), read once for the shell's providers
 //! and the file actions Files and the viewers offer: only an entry the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/disk.c`; ported to Rust, the sizes' texts bound to the
+//! labels.
+//!
 //! A file system as the File Systems page lists it (upstream's `GsmDisk`,
 //! `src/disk.c`): an item of its `gio::ListModel`, the model's value as
 //! properties, which the columns' sorters read, and the texts of its sizes,

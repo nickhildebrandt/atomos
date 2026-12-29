@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust, made only when something rings
+//! and its state read off its stream.
+//!
 //! A bell: a sound of the Clocks' resource, rung once or until it is
-//! stopped (GNOME Clocks 51.0's `Utils.Bell`, `src/utils.vala`), through
+//! stopped (GNOME Clocks' `Utils.Bell`, `src/utils.vala`), through
 //! GTK's media stream, as upstream.
 //!
 //! Upstream made a bell for every alarm when its name was set, also while it

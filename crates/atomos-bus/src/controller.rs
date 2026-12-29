@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The controller: what the bus's launcher and its broker say to each
 //! other over the socket pair the launcher starts the broker with (roadmap
 //! M22.37), as `dbus-broker-launch` and `dbus-broker` speak over theirs.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Clocks' side of the alarm service (decision 0138): the alarms and
 //! timers are the service's, which keeps them, rings them and wakes the
 //! machine for them while Clocks is closed; Clocks shows them and asks for

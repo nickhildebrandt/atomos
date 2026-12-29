@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The dialog that adds a stopwatch, or names and colours one (new in the
 //! port, the owner, 2026-12-22; decision 0267): the alarm's dialog with
 //! fewer settings -- a name and a colour -- Cancel and Add in its header,

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/dlg-add.c`, `src/gio-utils.c`, `src/fr-archive.c`,
+//! `src/fr-archive-libarchive.c`; ported to Rust, walked by open folder, never by path, and a
+//! symbolic link stored as one, never followed.
+//!
 //! The files and folders a person adds to an archive, gathered before
 //! anything is written (upstream's `src/dlg-add.c` options and
 //! `fr_archive_add_files`'s walk of `src/gio-utils.c`).

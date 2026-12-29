@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; ported to Rust, the real name read
+//! from the account's GECOS where upstream asks `AccountsService`.
+//!
 //! The identities polkitd offers, named: a user ID as the account the
 //! helper is told to authenticate and the name the dialog shows, read from
 //! the account database `/etc/passwd` (passwd(5)), where atomos writes

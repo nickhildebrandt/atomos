@@ -8,7 +8,7 @@ offscreen: [Keys, From a terminal, How it computes]
 
 Calculator solves what you type or press, from a sum to a function of a
 complex number. It converts between units and between number bases, and
-holds the formulas of finance. It is GNOME Calculator 51.1, rewritten in
+holds the formulas of finance. It is GNOME Calculator, rewritten in
 Rust: the same language of expressions and the same keys, arranged in
 views, with tabs.
 

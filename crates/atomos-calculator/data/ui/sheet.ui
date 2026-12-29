@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- A tab's page: its workspace's display, converter and keys. The window's
-     content below the header of GNOME Calculator 51.1's
+     content below the header of GNOME Calculator's
      src/ui/math-window.blp, moved into each tab (roadmap M12.54); the
      history pane of the workspace stays beside the tabs, in the window. -->
 <interface domain="atomos-calculator">

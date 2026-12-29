@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The frame a screen draws, whichever screen it is: the clients' buffers
 //! uploaded, the desktop's elements, what of them changed since the frame
 //! the target's back buffer holds -- its age -- and that drawn

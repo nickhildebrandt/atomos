@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The hourly view as one graph (GNOME Weather 50.0's
+//! Follows `gnome-weather`: `src/app/hourlyForecast.ts`, `data/hour-entry.ui`; ported to Rust as
+//! one graph over 48 hours, the band and the bars new.
+//!
+//! The hourly view as one graph (GNOME Weather's
 //! `HourlyForecastBox`, `src/app/hourlyForecast.ts:65-305`): a column for
 //! each point of the engine's hours -- its time, "Now" for the first, the
 //! condition's small picture and the temperature -- the temperature's

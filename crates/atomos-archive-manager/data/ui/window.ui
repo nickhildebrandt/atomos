@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The window File Roller 44.8 builds in code (src/fr-window.c, fr_window_init and -->
+<!-- The window File Roller builds in code (src/fr-window.c, fr_window_init and -->
 <!-- fr_window_construct), its menus from src/ui/gears-menu.ui and src/ui/menus.ui. -->
 <!-- The layout is the desktop's for an app of locations (the rulebook, R23.1, R23.4 and -->
 <!-- R23.5): a folder sidebar with the primary menu in its header and the operations -->

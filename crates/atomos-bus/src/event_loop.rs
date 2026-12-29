@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The bus's one thread: its listening socket and every connection's,
 //! waited on together, the bytes and descriptors moved between them and
 //! the [`Broker`].

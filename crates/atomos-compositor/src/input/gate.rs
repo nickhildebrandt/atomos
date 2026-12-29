@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a change of who takes the keyboard leaves behind: the events read
 //! before it and taken after it are not handed on.
 //!

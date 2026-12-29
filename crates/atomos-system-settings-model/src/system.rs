@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/system/cc-system-panel.c`,
+//! `panels/system/cc-system-panel.blp`, `panels/system/about/cc-about-page.c`,
+//! `panels/system/about/cc-about-page.blp`; ported to Rust, shown and never changed, About
+//! the system's version alone.
+//!
 //! The System page and its About subpage: GNOME Settings'
 //! `panels/system/cc-system-panel.blp` and `about/cc-about-page.blp`.
 //!

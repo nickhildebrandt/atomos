@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor-config-manager.c`,
+//! `src/backends/meta-monitor-config-store.c`; read in behaviour and not translated, a set's
+//! layout laid out as the configuration shown.
+//!
 //! The configuration a set is shown in: its layout laid out, each monitor
 //! shown with its mode, rotation, scale and logical area, and the primary
 //! among them -- what the compositor applies in one atomic commit and what

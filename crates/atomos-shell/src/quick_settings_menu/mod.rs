@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/quickSettings.js`, `js/ui/status/system.js`,
+//! `js/ui/status/volume.js`, `js/ui/status/brightness.js`, `js/ui/status/doNotDisturb.js`;
+//! ported to Rust and GTK 4, a submenu a revealer under its row, keep awake added.
+//!
 //! The quick settings menu the top bar's system area opens: gnome-shell's
-//! `QuickSettingsMenu` (`js/ui/quickSettings.js`, main at 119761e) -- the
+//! `QuickSettingsMenu` (`js/ui/quickSettings.js`) -- the
 //! grid of two columns, the system row with its power menu
 //! (`js/ui/status/system.js`), the volume's sliders (`status/volume.js`),
 //! the brightness slider (`status/brightness.js`), Do Not Disturb

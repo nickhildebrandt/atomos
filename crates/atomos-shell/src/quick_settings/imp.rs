@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The quick settings' `ViewModel`'s subclass.
 
 use std::cell::{Cell, RefCell};

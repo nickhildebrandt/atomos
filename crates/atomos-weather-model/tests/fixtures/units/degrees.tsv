@@ -1,5 +1,5 @@
-# The temperature now, the big number of GNOME Weather's page, src/app/city.ts:254 (50.0): '%d°'.format(Math.round(tempValue)).
-# The rows depart from 50.0 as atomos writes a temperature (CONTRIBUTING §5d rule 55): with its unit after a no-break space, written \u00a0 here; U+2212 MINUS SIGN, written \u2212, where 50.0 wrote a hyphen-minus and -0° (lg#145, gw#374), and no negative zero; and a half rounded away from nought, where Math.round rounds it up (-2.5 to -3, not -2).
+# The temperature now, the big number of GNOME Weather's page, src/app/city.ts:254: '%d°'.format(Math.round(tempValue)).
+# The rows depart from upstream as atomos writes a temperature (CONTRIBUTING §5d rule 55): with its unit after a no-break space, written \u00a0 here; U+2212 MINUS SIGN, written \u2212, where upstream wrote a hyphen-minus and -0° (lg#145, gw#374), and no negative zero; and a half rounded away from nought, where Math.round rounds it up (-2.5 to -3, not -2).
 # line	degrees Celsius	system	expected
 254	13.6	metric	14\u00a0°C
 254	14.5	metric	15\u00a0°C

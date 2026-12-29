@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`; ported to Rust as the view model of the place's
+//! page, every value the forecast's step in force.
+//!
 //! The forecast of the place shown, as the place's page shows it (GNOME
-//! Weather 50.0's `WeatherWidget.update`, `src/app/city.ts:240-280`): the
+//! Weather's `WeatherWidget.update`, `src/app/city.ts:240-280`): the
 //! view model the window's template binds its labels to (R4.2). It holds
 //! the engine's forecast and writes every text from it once, at the time it
 //! is made, in the place's zone, the locale's units and the desktop's clock

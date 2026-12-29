@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Makes the sounds of the Clocks' GResource (decision 0109) from GNOME
-# Clocks 51.0's tree, whose path is the one argument: each alarm sound of
+# Clocks' tree at the point the manifest follows, whose path is the one
+# argument: each alarm sound of
 # data/sounds/alarms/*.flac encoded to Ogg Vorbis as upstream's build does
 # (data/sounds/alarms/meson.build: oggenc with the stream's serial number 0,
 # as the default serial is random), and the timer's data/sounds/complete.oga
@@ -11,7 +12,7 @@
 # `cargo xtask bless --ignored atomos-clocks window
 # the_compiled_resource_is_glib_s` compiles the resource again.
 #
-#     data/resources/make-sounds.sh /path/to/gnome-clocks-51.0
+#     data/resources/make-sounds.sh /path/to/gnome-clocks
 set -eu
 [ "$#" -eq 1 ] || { echo "usage: $0 <path to GNOME Clocks 51.0's source tree>" >&2; exit 2; }
 upstream="$1"

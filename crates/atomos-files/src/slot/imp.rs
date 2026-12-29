@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window-slot.c`,
+//! `src/nautilus-files-view.c`; ported to Rust as the tab's template's
+//! subclass.
+//!
 //! The slot's subclass: its template's children, its properties and what
-//! it keeps of the place it shows (GNOME Files 52.alpha's
+//! it keeps of the place it shows (GNOME Files's
 //! `NautilusWindowSlot`, `src/nautilus-window-slot.c`, with its view's
 //! parts, `src/nautilus-files-view.c`).
 

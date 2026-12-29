@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! atomos's own YAML reader: the subset of YAML 1.2 every configuration,
 //! settings file and template of atomos is written in, read by one grammar
 //! ([decision 0126](../../../docs/decisions/0126-atomos-yaml.md)).

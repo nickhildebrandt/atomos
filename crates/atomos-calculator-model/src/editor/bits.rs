@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, what upstream asserted
+//! leaving the display as it is.
+//!
 //! The programming mode's bits: lib/math-equation.vala's `word_size`
 //! property, `apply_word_size` and `toggle_bit`.
 //!

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
-<!-- Ported from GNOME Clocks 51.0's AppStream metainfo (data/org.gnome.clocks.metainfo.xml.in.in). -->
+<!-- Ported from GNOME Clocks' AppStream metainfo (data/org.gnome.clocks.metainfo.xml.in.in). -->
 <component type="desktop-application">
   <id>de.ts13.atomos.Clocks</id>
   <metadata_license>CC0-1.0</metadata_license>

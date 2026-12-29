@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
-<!-- Ported from GNOME Camera's AppStream metainfo (Snapshot, main at 6a81ba8); its
+<!-- Ported from GNOME Camera's AppStream metainfo (Snapshot); its
      screenshots and release notes are upstream's and not ported. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.Camera</id>

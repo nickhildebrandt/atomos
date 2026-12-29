@@ -1,4 +1,4 @@
-# get_time_difference_message of GNOME Clocks 51.0, src/utils.vala:54-83: the local offset minus the place's, in seconds, and the English message filled.
+# get_time_difference_message of GNOME Clocks, src/utils.vala:54-83: the local offset minus the place's, in seconds, and the English message filled.
 # Whole hours as %.0f, a half as %.1f, anything else as %.2f; the plural counts the whole hours, truncated ((int) diff).abs ().
 # A fraction of one whole hour counts 1 and takes the singular ("1.5 hour behind"), as upstream's count does; kept as upstream has it.
 # line	seconds	radix	expected

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/function-manager.vala`, `lib/math-function.vala`; ported to
+//! Rust, a static table on the engine's numbers.
+//!
 //! The built-in functions: lib/function-manager.vala's
 //! `FUNCTION_CATEGORIES` and the hidden aliases, and lib/math-function.vala's
 //! `evaluate_built_in_function`.

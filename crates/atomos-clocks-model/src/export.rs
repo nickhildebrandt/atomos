@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A stopwatch's laps as text for other programs (the owner, 2026-12-20;
 //! desktop-unification §5.2): Copy Laps puts a table on the clipboard, and
 //! Export Laps writes a file. Upstream had neither.

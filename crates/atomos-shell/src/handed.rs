@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The person's settings a part's unit was handed -- her settings'
 //! directory, which systemd binds in read-only below the unit's own runtime
 //! directory, as root, from a path through directories of hers --, judged

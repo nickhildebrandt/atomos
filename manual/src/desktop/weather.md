@@ -14,7 +14,7 @@ comes into the images together with them, which no image has yet.
 
 Weather shows the weather of the places you keep and of where you are:
 the conditions now, up to the next 48 hours, the next ten days and what
-is about to change. It is GNOME Weather 50.0, rewritten in Rust. The
+is about to change. It is GNOME Weather, rewritten in Rust. The
 forecasts are MET Norway's, the Norwegian Meteorological Institute's,
 licensed under the Creative Commons Attribution 4.0 International
 licence; every page that shows them says so, and the about dialog names

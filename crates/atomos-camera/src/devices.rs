@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/device_provider.rs`; ported to Rust, which device is a
+//! camera the model's, the microphone beside the cameras.
+//!
 //! Where pictures and sound come from: the cameras the `PipeWire` remote
 //! the portal opened shows, listed by `GStreamer`'s device provider for
 //! `PipeWire`, and the microphone a video records its sound from.

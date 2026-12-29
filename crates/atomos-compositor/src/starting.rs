@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session's start (roadmap M0.203): what the compositor does once it
 //! serves, as its session's display server, the counterpart of its end
 //! ([`crate::ending`]). It asks the person's service manager, on the

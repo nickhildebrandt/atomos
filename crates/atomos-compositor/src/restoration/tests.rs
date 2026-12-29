@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The record and the fitting, by themselves: what a window is given back,
 //! and what a record read holds.
 

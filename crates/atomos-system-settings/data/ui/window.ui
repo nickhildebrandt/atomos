@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Settings' window (shell/cc-window.blp, 52.alpha): the panels in a sidebar -->
+<!-- GNOME Settings' window (shell/cc-window.blp): the panels in a sidebar -->
 <!-- with the search above them and the primary menu in its header, and beside it a view -->
 <!-- stack of one navigation view per panel of the sidebar, made as the panel is first -->
 <!-- shown: the stack crossfades from panel to panel, and a panel's navigation view -->

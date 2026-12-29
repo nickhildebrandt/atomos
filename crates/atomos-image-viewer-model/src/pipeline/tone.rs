@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 3: white balance, exposure, the light and the curves.
 //!
 //! Every one of them maps a channel's value to a new one without looking

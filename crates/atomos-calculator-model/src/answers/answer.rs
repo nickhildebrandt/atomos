@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The answers helper's answer to a question: the value written, or none
 //! and why. One datagram: `=` and the value; `~` where the value is the
 //! expression itself; `!` and the word of the error's kind

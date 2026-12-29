@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/search.js`; ported to Rust without a screen, every provider
+//! kept by its name and its path.
+//!
 //! The overview's search over its providers (decision 0262, point 6): what
 //! each search provider is asked as the person types, which answers are
 //! taken, and where each provider's section stands -- the state a view

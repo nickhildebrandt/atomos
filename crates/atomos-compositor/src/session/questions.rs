@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session's questions: the compositor's connection to the login
 //! daemon as the session's leader, on which a connection the daemon makes
 //! for a live question of this session is served in the Prompt role while

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- From GNOME Clocks 51.0's data/ui/timer-setup-dialog.ui, in the shape of
+<!-- From GNOME Clocks' data/ui/timer-setup-dialog.ui, in the shape of
      the alarm's dialog (decision 0267): Cancel and Start in the header, then
      the duration with its quick starts, the name and the colour. Editing a
      timer shows the name and the colour alone. -->

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-page-settings.c`,
+//! `src/editor-page-settings-provider.h`, `src/editor-page-gsettings.c`; ported to Rust,
+//! every value typed and held to its range.
+//!
 //! The settings of one page, and how they are resolved from the layers
 //! that answer them: src/editor-page-settings.c,
 //! src/editor-page-settings-provider.h and src/editor-page-gsettings.c of
-//! GNOME Text Editor 51.0.
+//! GNOME Text Editor.
 //!
 //! Upstream asks its providers, in order, for each setting, and takes the
 //! answer of the first that gives one:

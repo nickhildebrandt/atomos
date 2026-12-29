@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2014 Richard Hughes, Paolo Bacchilega -->
-<!-- Ported from File Roller 44.8's AppStream metainfo. -->
+<!-- Ported from File Roller's AppStream metainfo. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.ArchiveManager</id>
   <metadata_license>CC0-1.0</metadata_license>

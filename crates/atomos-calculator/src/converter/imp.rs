@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-converter.vala`; ported to Rust, without the
+//! currencies.
+//!
 //! The converter's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

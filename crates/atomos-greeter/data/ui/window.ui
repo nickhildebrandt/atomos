@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- GNOME's login screen as gnome-shell draws it in gdm mode (js/gdm/loginDialog.js, the -->
-<!-- top bar of js/ui/panel.js, 48.7): the top bar with the clock in its middle and the -->
+<!-- top bar of js/ui/panel.js): the top bar with the clock in its middle and the -->
 <!-- power menu at its end, and below it one page at a time - the list -->
 <!-- of people with "Not listed?", or the prompt. Its texts are the code's, which sets each -->
 <!-- from the model's messages. -->

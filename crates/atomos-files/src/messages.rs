@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/resources/ui/shortcuts-dialog.blp`; the messages
+//! ported to Rust untranslated, in the desktop's one message type.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME Files
-//! 52.alpha writes it (`src/*.c`, `src/resources/ui/shortcuts-dialog.blp`)
+//! writes it (`src/*.c`, `src/resources/ui/shortcuts-dialog.blp`)
 //! or as the port adds it, and the one way a message is translated: looked
 //! up in the program's domain, then filled.
 //!
