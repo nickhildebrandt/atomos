@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accounting;
+pub mod actions;
 pub mod audit;
 pub mod base;
 pub mod bootstrap;

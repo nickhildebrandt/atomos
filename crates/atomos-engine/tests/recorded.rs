@@ -32,6 +32,7 @@ fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
         variables: Vec::new(),
         steps: Vec::new(),
         packages,
+        expected: atomos_engine::actions::Expectations::default(),
     }
 }
 
