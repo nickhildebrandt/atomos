@@ -310,6 +310,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "acceptance" => crate::admission::main(rest, output),
         "adopted" => crate::adopted::main(rest, output),
         "conservation" => conservation(rest, output),
+        "selection" => crate::selection::main(rest, output),
         "shares" => shares(rest, output),
         "coverage" => crate::coverage::main(rest, output),
         crate::after_landing::TASK => crate::after_landing::main(rest, output),

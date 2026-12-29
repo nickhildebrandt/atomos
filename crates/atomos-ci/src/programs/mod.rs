@@ -159,7 +159,10 @@ const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argum
 /// The values of `names` in `words`, in the order of `names`: none where a
 /// word is no name of them, a name has no value, or a name is given twice
 /// or not at all.
-fn named<'a, const N: usize>(words: &'a [String], names: &[&str; N]) -> Option<[&'a String; N]> {
+pub(crate) fn named<'a, const N: usize>(
+    words: &'a [String],
+    names: &[&str; N],
+) -> Option<[&'a String; N]> {
     let mut values: [Option<&String>; N] = [None; N];
     let mut words = words.iter();
     while let Some(word) = words.next() {

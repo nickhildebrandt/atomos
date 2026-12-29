@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An lcov export, as `cargo llvm-cov report --lcov` writes it: a record a
-//! source file, `SF:<path>`, then a line `DA:<line>,<count>` for each line
-//! that holds code, then `end_of_record`.
+//! source file, `SF:<path>`, then a line `FN:<line>,<name>` for each
+//! function -- its first line and the name its profile records it by,
+//! `FN:<line>,<last line>,<name>` in lcov's second form -- and a line
+//! `DA:<line>,<count>` for each line that holds code, then
+//! `end_of_record`.
 //!
 //! The export is lcov rather than llvm-cov's JSON summary, which counts a
 //! generic function's body once for each of its instances: one the tests
@@ -27,6 +30,9 @@ pub struct Export {
     /// Each line whose count reads below zero, by its file and line: read
     /// as reached by none.
     pub below_zero: Vec<(String, usize)>,
+    /// Each function under the root, by the name its profile records it
+    /// by: its file, from the root, and its first line.
+    pub functions: BTreeMap<String, (String, usize)>,
 }
 
 /// The export `text`, named `name`, of the tree at `root`: a file outside
@@ -72,6 +78,22 @@ pub fn read(text: &str, root: &Path, name: &str) -> Export {
                 .entry(number)
                 .or_insert(0);
             *kept = kept.saturating_add(count);
+        } else if let (Some(said), Some(path)) = (line.strip_prefix("FN:"), &current) {
+            // The first line, then the last where lcov's second form says
+            // it, then the name, which may hold a comma itself.
+            let Some((first, after)) = said.split_once(',') else {
+                continue;
+            };
+            let Ok(first) = first.trim().parse::<usize>() else {
+                continue;
+            };
+            let name = match after.split_once(',') {
+                Some((last, name)) if last.trim().parse::<usize>().is_ok() => name,
+                _ => after,
+            };
+            export
+                .functions
+                .insert(name.to_owned(), (path.clone(), first));
         } else if line == "end_of_record" {
             current = None;
         }
