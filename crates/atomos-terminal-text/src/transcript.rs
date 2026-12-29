@@ -23,7 +23,8 @@
 //!   number: the reader learns that the run failed either way.
 //! - **A step's time** (`[1/6] Read configuration ... 0.4 s`) is left
 //!   out, said or left open: it is one run's on one machine, and no test
-//!   holds it; a failed step's `failed after <time>` is `failed`.
+//!   holds it; a failed step's `failed after <time>` is `failed`, and
+//!   `no answer after <time>` is `no answer`.
 //! - **Any other field** is shown as an ellipsis; one with two spaces or
 //!   more after it keeps its column, so that a table or a box's side stays
 //!   where the page aligned it.
@@ -224,7 +225,8 @@ fn line_shown(line: &str) -> String {
 }
 
 /// `line` without its time where it is a step's line that ends in one:
-/// the time left out, and `failed after <time>` said as `failed`.
+/// the time left out, and `failed after <time>` said as `failed`,
+/// `no answer after <time>` as `no answer`.
 fn untimed(line: &str) -> Option<&str> {
     if !is_step(line) {
         return None;
@@ -233,7 +235,7 @@ fn untimed(line: &str) -> Option<&str> {
     Some(
         before
             .strip_suffix(" after")
-            .filter(|failed| failed.ends_with(" failed"))
+            .filter(|ended| ended.ends_with(" failed") || ended.ends_with(" no answer"))
             .unwrap_or(before),
     )
 }
@@ -375,6 +377,11 @@ mod tests {
             "a failed step says it failed",
             "   [2/6] Check schema and coherence        failed after [..] s\n",
             "   [2/6] Check schema and coherence        failed\n",
+        ),
+        (
+            "a step no answer came to says so without its time",
+            "   [4/6] Ask the machine                   no answer after [..] s\n",
+            "   [4/6] Ask the machine                   no answer\n",
         ),
         (
             "a step's words that end in `s` are no time",
