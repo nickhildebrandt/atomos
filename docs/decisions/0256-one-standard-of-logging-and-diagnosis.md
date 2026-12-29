@@ -155,6 +155,19 @@ identity or fields, from its one `say` (rule 27):
   failed (`MESSAGE_ID` and the program's name still find it). The remedy
   is roadmap M0.206; for a process that ends by itself, M0.472 (amended
   2026-12-26, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)).
+  A run's invocation is lost the same way, by the stream too (added
+  2026-12-29, M0.618, [measurement
+  0523](../measurements/0523-a-run-s-invocation-once-it-has-ended.md)):
+  a stream journald takes up only once its run has ended -- the last lines
+  a program wrote just before it ended, while journald was busy -- keeps
+  its unit and carries no invocation, or the next run's where one has
+  begun. With journald held, three runs' lines were read by their
+  invocation none, by their unit after a cursor every one. Whether the
+  later lines of a stream journald took up while the run lasted keep the
+  run's invocation after it ended was not measured, and no reader counts
+  on it. A run is therefore read by
+  its unit after a cursor taken before its start, and one that goes on by
+  its unit and main process; never by its invocation (C-JOURNAL-1).
 - **One journal a process.** `say`, `record` and `Process` -- the
   `Journal` a program hands through its code -- all reach one `System`
   of the process: one socket and one limit, however many parts say.

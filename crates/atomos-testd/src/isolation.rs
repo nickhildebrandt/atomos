@@ -15,8 +15,10 @@
 //! to its discard port, which the rule judges every other entry by -- empty,
 //! so that it says nothing in the clear for the capture of what the machine
 //! sends to hold against it (`traffic:encrypted`). Then it reads
-//! the journal of the observer's present run, its unit's invocation, for
-//! the catalogue's `isolation-leak` naming the network: said in this run,
+//! the journal of the observer's present run -- its unit's lines this boot
+//! of its main process, which goes on, never of the run's invocation, which
+//! a stream journald takes up once a run has ended does not carry (decision
+//! 0256 §1) -- for the catalogue's `isolation-leak` naming the network: said in this run,
 //! for this peer or any other -- one finding for a network however many
 //! devices prove it (Q-338) -- and explained by `journalctl --catalog` with
 //! the catalogue's subject, which the image's compiled catalogue alone
@@ -60,8 +62,8 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 /// Whether the observer, running, said the leak of `network` in its run,
 /// with a peer written where it reaches the machine directly.
 fn said(network: &str, provider: &str) -> Answer {
-    let invocation = match running() {
-        Ok(invocation) => invocation,
+    let process = match running() {
+        Ok(process) => process,
         Err(why) => return Answer::Failed(why),
     };
     if let Err(why) = resolved(provider) {
@@ -82,18 +84,18 @@ fn said(network: &str, provider: &str) -> Answer {
     ]) {
         return Answer::Failed(why);
     }
-    let found = match leaks_said(&invocation, network) {
+    let found = match leaks_said(&process, network) {
         Ok(found) => found,
         Err(why) => return Answer::Failed(why),
     };
     let Some(first) = found.first() else {
         return Answer::Failed(format!(
-            "{UNIT} said no isolation-leak of {network} in its run {invocation}, with {peer} \
-             written there under {PEER_HARDWARE}: {}",
+            "{UNIT} said no isolation-leak of {network} in its run, its process {process}, with \
+             {peer} written there under {PEER_HARDWARE}: {}",
             table(network)
         ));
     };
-    let explained = match journal(&invocation, network, &["--catalog", "--output=short"]) {
+    let explained = match journal(&process, network, &["--catalog", "--output=short"]) {
         Ok(explained) => explained,
         Err(why) => return Answer::Failed(why),
     };
@@ -112,32 +114,34 @@ fn said(network: &str, provider: &str) -> Answer {
     Answer::Ok(crate::answer::value(first))
 }
 
-/// The observer's present run: its invocation's identifier, where it is
-/// active.
+/// The observer's present run: its main process, where it is active and
+/// the process runs.
 fn running() -> Result<String, String> {
     let shown = run(&[
         "systemctl",
         "show",
         "--property=ActiveState",
-        "--property=InvocationID",
+        "--property=MainPID",
         UNIT,
     ])?;
-    invocation_of(&shown).ok_or_else(|| format!("{UNIT} is not running: {}", shown.trim()))
+    process_of(&shown).ok_or_else(|| format!("{UNIT} is not running: {}", shown.trim()))
 }
 
-/// The invocation `systemctl show` names, where it says the unit is
-/// active.
-fn invocation_of(shown: &str) -> Option<String> {
+/// The main process `systemctl show` names, where it says the unit is
+/// active and names one: `MainPID` 0 is none.
+fn process_of(shown: &str) -> Option<String> {
     let mut active = false;
-    let mut invocation = None;
+    let mut process = None;
     for line in shown.lines() {
         match line.split_once('=') {
             Some(("ActiveState", "active")) => active = true,
-            Some(("InvocationID", id)) if !id.is_empty() => invocation = Some(id.to_owned()),
+            Some(("MainPID", pid)) if pid.parse::<u32>().is_ok_and(|pid| pid > 0) => {
+                process = Some(pid.to_owned());
+            }
             _ => {}
         }
     }
-    invocation.filter(|_| active)
+    process.filter(|_| active)
 }
 
 /// The provider's address resolved: an empty datagram sent to its discard
@@ -163,12 +167,12 @@ fn resolved(provider: &str) -> Result<(), String> {
 }
 
 /// The entries of the catalogue's `isolation-leak` naming `network` that
-/// the observer's run `invocation` said, their texts: each entry's message
+/// the observer's present run, its main process `process`, said, their texts: each entry's message
 /// found by the journal's one function ([`atomos_journal::identity`]), by
 /// its `MESSAGE_ID` or by the name at the head of its text.
-fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
+fn leaks_said(process: &str, network: &str) -> Result<Vec<String>, String> {
     journal(
-        invocation,
+        process,
         network,
         &[
             "--output=json",
@@ -203,15 +207,18 @@ fn leak(entry: &atomos_json::Value) -> Option<String> {
 }
 
 /// What `journalctl`, with `shown` saying how, prints of the entries naming
-/// `network` that the observer's run `invocation` said: which are the
-/// catalogue's `isolation-leak` its reader judges ([`leak`]), the field
-/// they name the network by being the entry's own.
-fn journal(invocation: &str, network: &str, shown: &[&str]) -> Result<String, String> {
+/// `network` that the observer's present run said, this boot's of its unit
+/// and its main process `process`: which are the catalogue's
+/// `isolation-leak` its reader judges ([`leak`]), the field they name the
+/// network by being the entry's own. The run goes on, so journald finds its
+/// unit in the process as it reads each line, which says it natively.
+fn journal(process: &str, network: &str, shown: &[&str]) -> Result<String, String> {
     let named = format!("ATOMOS_NETWORK={network}");
-    let run = format!("_SYSTEMD_INVOCATION_ID={invocation}");
-    let mut argv = vec!["journalctl", "--quiet"];
+    let unit = format!("_SYSTEMD_UNIT={UNIT}");
+    let run = format!("_PID={process}");
+    let mut argv = vec!["journalctl", "--quiet", "--boot"];
     argv.extend_from_slice(shown);
-    argv.extend([named.as_str(), run.as_str()]);
+    argv.extend([named.as_str(), unit.as_str(), run.as_str()]);
     let ran = output_within(&argv, PATIENCE)?;
     if !ran.worked || !ran.whole {
         return Err(format!(
@@ -264,25 +271,27 @@ fn run(argv: &[&str]) -> Result<String, String> {
 mod tests {
     use atomos_journal::message::node::ISOLATION_LEAK;
 
-    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, invocation_of, leak};
+    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, leak, process_of};
     use crate::answer::Answer;
 
-    /// Verifies: the observer's run is the invocation of an active unit,
-    /// and none where it is not active or has none. Technique: partition
+    /// Verifies: the observer's run is the main process of an active unit,
+    /// and none where it is not active or names none. Technique: partition
     /// over systemd's states. Oracle: `systemctl show`'s properties.
     #[test]
-    fn the_observer_s_run_is_an_active_unit_s_invocation() {
+    fn the_observer_s_run_is_an_active_unit_s_main_process() {
         assert_eq!(
-            invocation_of("ActiveState=active\nInvocationID=0123abcd\n"),
-            Some("0123abcd".to_owned())
+            process_of("ActiveState=active\nMainPID=812\n"),
+            Some("812".to_owned())
         );
         for shown in [
-            "ActiveState=inactive\nInvocationID=0123abcd\n",
-            "ActiveState=active\nInvocationID=\n",
+            "ActiveState=inactive\nMainPID=812\n",
+            "ActiveState=active\nMainPID=0\n",
+            "ActiveState=active\nMainPID=\n",
+            "ActiveState=active\nMainPID=x\n",
             "ActiveState=failed\n",
             "",
         ] {
-            assert_eq!(invocation_of(shown), None, "{shown:?}");
+            assert_eq!(process_of(shown), None, "{shown:?}");
         }
     }
 

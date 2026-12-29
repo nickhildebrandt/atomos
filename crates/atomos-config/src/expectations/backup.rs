@@ -138,10 +138,10 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
         level: Level::Three,
         origin: sent(backup),
         // The run's lines waited for, as journald reads them from its stream
-        // after the run has ended, and read whole.
+        // after the run has ended, and read whole: the unit's after a cursor
+        // taken before the start ([`run`]).
         check: script(format!(
-            "systemctl start {unit} && run=$(systemctl show --property=InvocationID --value \
-             {unit}) && {said} && said=$({read}) \
+            "cursor=$({cursor}) && systemctl start {unit} && {said} && said=$({read}) \
              && taken=$(printf '%s\\n' \"$said\" | sed -n 's/.*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\) \
              {SNAPSHOTTED}.*/\\1/p') && [ -n \"$taken\" ] && while read -r name _; do \
              case $name in '#'*|'') continue ;; esac; \
@@ -154,15 +154,21 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
              \"{NAMESPACE} $machine {pool}/$name@$taken $guid\" | ssh-keygen -q -Y verify -f \
              {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null || exit 1; \
              done < {DATASETS}/{pool}",
-            said = reading::says(RUN, &[&quoted(SNAPSHOTTED)], reading::LATE),
-            read = reading::read(RUN),
+            cursor = reading::cursor(),
+            said = reading::says(&run(&unit), &[&quoted(SNAPSHOTTED)], reading::LATE),
+            read = reading::read(&run(&unit)),
         )),
     }
 }
 
-/// The lines of the run whose invocation is `$run`, as a script asks the
-/// journal for them.
-const RUN: &str = "--quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\"";
+/// The lines of `unit`'s run that a script started after it took the
+/// journal's cursor (`cursor=$(...)`), as it asks the journal for them: its
+/// processes' lines after the cursor ([`reading::run_of`]), never the run's
+/// invocation, which a stream journald takes up once the run has ended
+/// does not carry (measurement 0523).
+fn run(unit: &str) -> String {
+    format!("--quiet --output=cat {}", reading::run_of(unit))
+}
 
 /// What the endpoint's account may do with a pool's datasets, as the kernel
 /// holds it: send a snapshot raw, and nothing that is not -- a stream in
@@ -269,10 +275,7 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
     let after =
         |unit: &str| format!("--quiet --output=cat --unit={unit} --after-cursor=\"$cursor\"");
     let checked = after(&check_unit(pool));
-    let own_error = format!(
-        "--quiet --output=cat _SYSTEMD_UNIT={} --after-cursor=\"$cursor\" --priority=err",
-        check_unit(pool)
-    );
+    let own_error = format!("{} --priority=err", run(&check_unit(pool)));
     let fetch = fetch_unit(pool);
     let text = format!(
         "cursor=$({cursor}) && systemctl start {snapshot} && \
@@ -566,12 +569,12 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
              result=$(systemctl show --property=Result --value {unit}) && \
              if [ ! -e {mark} ]; then : > {mark}; [ \"$result\" != start-limit-hit ] || {{ echo \
              \"{unit} hit its start limit before this start's first ask of the claim, by \
-             itself: $was, its last result $result\" >&2; exit 1; }}; fi && {{ systemctl \
-             reset-failed {unit} && systemctl start {unit} || {{ echo \"{unit} did not pull; \
-             {before}\" >&2; exit 1; }}; }} && run=$(systemctl show --property=InvocationID \
-             --value {unit}) && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
-             exit 1; }}; }}",
-            reading::says(RUN, &[&quoted(PULLED)], reading::LATE)
+             itself: $was, its last result $result\" >&2; exit 1; }}; fi && cursor=$({}) && {{ \
+             systemctl reset-failed {unit} && systemctl start {unit} || {{ echo \"{unit} did not \
+             pull; {before}\" >&2; exit 1; }}; }} && {{ {} || {{ echo \"{unit} pulled nothing it \
+             said; {before}\" >&2; exit 1; }}; }}",
+            reading::cursor(),
+            reading::says(&run(&unit), &[&quoted(PULLED)], reading::LATE)
         )),
     }
 }
