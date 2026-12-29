@@ -446,17 +446,24 @@ pub enum Command {
 
     /// Show what a change of the project changes in each image
     ///
-    /// Before anything is built: each machine of the project and of its
-    /// baseline is read and planned as `atomos validate` reads and plans
-    /// it, by its name in both, and the two are compared, machine by
-    /// machine -- the steps a build takes anew, and why each, its first
-    /// change named by every step built on it; the packages its steps
-    /// install, added or gone; every decision that is
-    /// another, from what to what; what the firewall opens, on which
-    /// network; every claim the image makes added, gone or asking
-    /// otherwise, with the line it comes from; every finding added or gone;
-    /// and the risk where it is another. A line that moved and says the
-    /// same is no change. Reads both and the files they name, runs the
+    /// The baseline is the project as it was: an earlier commit's checkout,
+    /// say. Nothing is built. Each machine of either project is read and
+    /// planned as `atomos validate` reads and plans it, and compared with
+    /// the machine of the same name in the other.
+    ///
+    /// A step of the build that is new, changed or gone is a change. Each
+    /// is said once, numbered, with the file and the line that ask for it
+    /// and how many later steps run again because they are built on it: a
+    /// step after two changes is counted under both. Each of those steps
+    /// names the first change before it by its number.
+    ///
+    /// Then what else differs: the packages installed or no longer, the
+    /// decisions answered otherwise, the ports the firewall opens or
+    /// closes, the claims the image's test checks, the findings, and the
+    /// risk. A line that moved and says the same is no change.
+    ///
+    /// Where the baseline is a project of another name, the answer says so
+    /// first. It reads both projects and the files they name, runs the
     /// commands their variables name as `atomos validate` runs them, asks
     /// nothing of the network itself, and writes nothing.
     ///

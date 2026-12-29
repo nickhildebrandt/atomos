@@ -13,7 +13,8 @@ Each part is what atomos derives already, said where it changed:
 
 | Section | What it says |
 | --- | --- |
-| **Build** | Each step a build takes anew, and why: a new step, the step changed (with what it said before, where its summary is another), or built on the first step before it that is new, changed or gone -- a step's key chains every step before it ([the plan](plan.md)), so one change early takes every step after it with it; then each step gone. The steps that keep their keys are counted: a build takes their results from the cache where it holds them |
+| **Steps changed** | Each step of the build that is new or changed -- with its place in the plan, and what it said before where its summary is another -- or gone, numbered once per machine -- the project's in its order, then those gone -- with how many steps after it run again because of what they are built on, and where it is written. A step's key chains every step before it ([the plan](plan.md)), so one change early takes every step after it with it: that is said once here, as a count, not once a step. Each change counts every such step after it, so a step after two changes is counted under both, as the count row says; that row's number is each step once |
+| **Built again** | Each step that runs again only because of what it is built on, by its place in the plan, naming the first change before it by its number -- or saying that only the order of the steps before it is another |
 | **Packages** | Each Debian package a step installs now, or no longer, with the line that asks for the step |
 | **Decisions** | Each decision of the summary whose answer is another, from what to what, and those new or gone |
 | **Openings** | Each port the firewall opens or no longer opens, on which network, and why, with the line that asks for it: the list the firewall writes its rules from (`atomos_config::openings`), not a second account of them. It is what the machine itself answers; what crosses it -- a route and its ports, an echo -- and a narrowing to countries are told under **Reaches** |
@@ -21,22 +22,42 @@ Each part is what atomos derives already, said where it changed:
 | **Reaches** | Who reaches what: each claim of who reaches the machine or crosses it -- each route and its ports, each pair of networks kept closed, each echo, each service from the networks it is reached from and those it is not, the operator's own tests of a port, a route or an echo -- that the ruleset answers otherwise, or that is new or gone, with the answer: `reached`, `depends` (on a set the machine fills at run time, such as a country's addresses, a limit or what a packet carries, said as `when ...`), `partly` or `unreached`, and the rule or policy that decides. The answers are the ruleset's own, read as the kernel will load it ([the firewall](../modules/firewall.md#who-reaches-what-before-the-build)), and the ones planning worked out: nothing is asked again; a rule is known by its text and comment, never by its line |
 | **Findings** | Each finding of the catalogue raised now, or no longer, with the line that raises it |
 
-The summary's first rows say the files, how many steps run anew and how
-many are gone, and the risk where its level is another. A thing is known across the two by what it
+A place is said as the configuration's refusals say theirs --
+`path:line:column`, the field after it, `gw.atomos.yaml:22:11: keyboard`
+-- so that the file is named: the machine's own, or the project's where
+the machine takes the value from there; the column where it is known -- a
+claim's origin mostly knows its line alone. A value nobody wrote is said as its
+field and `(default)`, and names no file. The summary's first rows say the files, how many
+changes there are and how many steps run again because of them, and the
+risk where its level is another. A thing is known across the two by what it
 is, never by where it is written: a line that moved and says the same is no
 change. It reads both and the files they name, runs the commands their
 variables name as `validate` runs them, asks nothing of the network itself,
-and writes nothing. The baseline is read by this atomos: a machine either
-side of which `validate` refuses -- a checkout older than a change of the
-configuration's form, say -- is said with what refused it, in a summary of
-its own and as a member `{"machine", "refused": {"baseline" or "project":
-why}}`; every other machine is compared all the same, and the command then
-fails. With every machine compared, it exits with 0 whether or not anything
-changed; `--json` answers every change as one document on standard output,
-its members those of the summary.
+and writes nothing. The progress is one route, `Compare <project> with
+<baseline>`, a step a machine and a side. The baseline is read by this
+atomos: a machine either side of which `validate` refuses -- a checkout
+older than a change of the configuration's form, say -- is said with what
+refused it, in a summary of its own and as a member `{"machine",
+"refused": {"baseline" or "project": why}}`; every other machine is
+compared all the same, and the command then fails. With every machine
+compared, it exits with 0 whether or not anything changed; `--json`
+answers every change as one document on standard output, its members those
+of the summary: every step that runs anew is a member, a change with its
+number as `cause`, a step built on one with that number as `on`.
+
+A baseline is compared whatever it is a baseline of; where its name in its
+`atomos.project.yaml` is another than the project's, the answer says first
+that it is another project (`--json` gives both names, always, as `names`): the
+name is what a project is called by everywhere, which no ordinary change
+touches, where its administrators' keys change with every administrator
+admitted or renewed, and a project may have none.
 
 Both sides are projects, each named by its directory or its
-`atomos.project.yaml`; `-m` names the machines to compare. The baseline is
+`atomos.project.yaml`; `-m` names the machines to compare. A side that
+names none is refused as that side -- `the baseline, ../nowhere, does not
+exist`, `holds no project`, `is a machine's file` (with its project and the
+`-m` to give) -- with what makes one: `atomos init <PATH>` a project, `git
+worktree add <PATH> <COMMIT>` a baseline. The baseline is
 a directory, never a Git revision: no part of atomos reads a Git repository
 ([CONTRIBUTING](../../CONTRIBUTING.md) §5). `git worktree add ../baseline
 HEAD` makes the last commit's. What a build wrote beside the project --
@@ -48,53 +69,43 @@ is never built, and a key renewed since is no reason to refuse its past.
 
 ```
 $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseline
-Plan gw from docs/listings/diff/baseline/gw.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                             [..] s
- ✓ [2/6] Check schema and coherence                                                           [..] s
- ✓ [3/6] Check build inputs on this machine                                                   [..] s
- ✓ [4/6] Check secret references against the vault                                            [..] s
- ✓ [5/6] Gather the files and values the build reads                                          [..] s
- ✓ [6/6] Derive build plan                                                                    [..] s
-Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                             [..] s
- ✓ [2/6] Check schema and coherence                                                           [..] s
- ✓ [3/6] Check build inputs on this machine                                                   [..] s
- ✓ [4/6] Check secret references against the vault                                            [..] s
- ✓ [5/6] Gather the files and values the build reads                                          [..] s
- ✓ [6/6] Derive build plan                                                                    [..] s
+Compare docs/listings/diff/project with docs/listings/diff/baseline · 2 steps
+ ✓ [1/2] Plan the baseline's gw                                                               [..] s
+ ✓ [2/2] Plan the project's gw                                                                [..] s
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  9 run anew, 0 gone; 13 keep their keys, and a build takes their results from the    │
-│              cache where it holds them                                                           │
-├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ Step  Does                          Why                           From                           │
-│ 14.   Install packages: tcpdump     a new step                    packages:10                    │
-│ 15.   Set hostname: gw              built on "Install packages:                                  │
-│                                     tcpdump", which is new                                       │
-│ 16.   Configure the journal: in     the step changed; was                                        │
-│       memory, 30 days               "Configure the journal: in                                   │
-│                                     memory, 90 days"                                             │
-│ 17.   Write atomos Setup's target,  built on "Install packages:                                  │
-│       its install program's         tcpdump", which is new                                       │
-│       service and what the image                                                                 │
-│       declares its installation                                                                  │
-│       lays out                                                                                   │
-│ 18.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
-│                                     tcpdump", which is new        machines.name:16               │
-│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
-│                                     tcpdump", which is new                                       │
-│ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
-│                                     tcpdump", which is new        sites.timezone:8               │
-│ 21.   Place the base and the        built on "Install packages:                                  │
-│       workload in slices, PID 1     tcpdump", which is new                                       │
-│       beside the base                                                                            │
-│ 22.   Install the power service:    built on "Install packages:                                  │
-│       the power profiles and the    tcpdump", which is new                                       │
-│       empty battery's power-off                                                                  │
+│ Build steps  2 changes; 7 steps built on them run again, and a step can be counted under more    │
+│              than one change; 13 keep their keys, and a build takes their results from the cache │
+│              where it holds them                                                                 │
+├─ Steps changed ──────────────────────────────────────────────────────────────────────────────────┤
+│ Change  Does                         What                         From                           │
+│ 1       Install packages: tcpdump    new at step 14; 7 steps                                     │
+│                                      built on it run again                                       │
+│ docs/listings/diff/project/gw.atomos.yaml:10:5: packages                                         │
+│ 2       Configure the journal: in    changed at step 16, was                                     │
+│         memory, 30 days              "Configure the journal: in                                  │
+│                                      memory, 90 days"; 6 steps                                   │
+│                                      built on it run again                                       │
+├─ Built again ────────────────────────────────────────────────────────────────────────────────────┤
+│ Step  Does                             Why                                                       │
+│ 15.   Set hostname: gw                 built on change 1                                         │
+│ 17.   Write atomos Setup's target,     built on change 1                                         │
+│       its install program's service                                                              │
+│       and what the image declares its                                                            │
+│       installation lays out                                                                      │
+│ 18.   Write OS identification: gw      built on change 1                                         │
+│ 19.   Set system locale: C.UTF-8       built on change 1                                         │
+│ 20.   Set timezone: UTC                built on change 1                                         │
+│ 21.   Place the base and the workload  built on change 1                                         │
+│       in slices, PID 1 beside the                                                                │
+│       base                                                                                       │
+│ 22.   Install the power service: the   built on change 1                                         │
+│       power profiles and the empty                                                               │
+│       battery's power-off                                                                        │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │
-│ added   tcpdump  packages:10                                                                     │
+│ added   tcpdump  docs/listings/diff/project/gw.atomos.yaml:10:5: packages                        │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision  Decided                             Before                              Why            │
 │ journal   in memory, at most 64 MiB, 30 days  in memory, at most 64 MiB, 90 days                 │
@@ -102,8 +113,9 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ project's `retention.security_evidence` says 30 days, line 13 of its file                        │
 ├─ Claims ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ Change   Claim                       From                                                        │
-│ changed  journal:keep                atomos.project.yaml: retention.security_evidence:13         │
-│ added    packages:installed/tcpdump  packages:10                                                 │
+│ changed  journal:keep                docs/listings/diff/project/atomos.project.yaml:13:          │
+│                                      retention.security_evidence                                 │
+│ added    packages:installed/tcpdump  docs/listings/diff/project/gw.atomos.yaml:10: packages      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -112,6 +124,10 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
 ...
 {
   "result": {
+    "names": {
+      "project": "diff",
+      "baseline": "diff"
+    },
     "machines": [
       {
         "machine": "gw",
@@ -120,14 +136,24 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
         "steps": [
           {
             "change": "added",
+            "cause": 1,
             "position": 14,
             "module": "packages",
             "summary": "Install packages: tcpdump",
             "declared": {
               "field": "packages",
+              "file": "docs/listings/diff/project/gw.atomos.yaml",
               "line": 10,
-              "in_project": false
-            }
+              "column": 5
+            },
+            "runs_again": 7
+          },
+          {
+            "change": "built_on",
+            "on": 1,
+            "position": 15,
+            "module": "hostname",
+            "summary": "Set hostname: gw"
           },
 ...
         ],
@@ -138,8 +164,9 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
             "name": "tcpdump",
             "from": {
               "field": "packages",
+              "file": "docs/listings/diff/project/gw.atomos.yaml",
               "line": 10,
-              "in_project": false
+              "column": 5
             }
           }
         ],
@@ -153,7 +180,27 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
           }
         ],
         "openings": [],
-...
+        "claims": [
+          {
+            "change": "changed",
+            "id": "journal:keep",
+            "from": {
+              "field": "retention.security_evidence",
+              "file": "docs/listings/diff/project/atomos.project.yaml",
+              "line": 13
+            }
+          },
+          {
+            "change": "added",
+            "id": "packages:installed/tcpdump",
+            "from": {
+              "field": "packages",
+              "file": "docs/listings/diff/project/gw.atomos.yaml",
+              "line": 10
+            }
+          }
+        ],
+        "reaches": [],
         "findings": []
       }
     ]
