@@ -300,8 +300,8 @@ messages! {
         name: "dataset-missing",
         subject: "A dataset of a pool is missing",
         explanation: "The pool's record of its datasets -- the user property \
-                      atomos:made of its root dataset -- says that ATOMOS_DATASET was \
-                      made or found on the pool ATOMOS_POOL, and the pool does not have \
+                      atomos:made of its root dataset -- says that the dataset the entry \
+                      names was made or found on its pool, and the pool does not have \
                       it: what it kept was lost, or a person destroyed it. atomos does \
                       not make it again, empty, which would start its services on \
                       nothing: its mount is held, and every service that keeps its \
