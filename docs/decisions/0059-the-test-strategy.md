@@ -56,7 +56,9 @@ coordinator's ruling of 2026-12-28 (mutation leaves the router);
 [0414](0414-one-system-for-testing-measuring-and-debugging.md) (2026-12-28:
 stage 3's lab job, the update from the newest published version);
 [0427](0427-quality-assurance-and-integration-as-one-whole.md) (2026-12-28:
-where each check runs, and on which machine)
+where each check runs, and on which machine);
+[0438](0438-landing-until-1-0.md) (until 1.0, `develop` receives what
+passed the landing's part before it, the rest proven on `develop` after)
 
 > **Amended 2026-12-28** by [decision
 > 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
@@ -195,7 +197,9 @@ after *Roles*); the development machine still boots no virtual machine.
 
 No virtual machines, no fuzzing, and no mutation beyond the core's
 changed lines (amended 2026-12-23). Commits on a feature branch
-may be unfinished; `develop` receives only what passed stage 2.
+may be unfinished; `develop` receives only what passed stage 2 (until
+1.0, what passed the part [decision 0438](0438-landing-until-1-0.md)
+proves before a landing; the rest on `develop` after it).
 
 **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
 point 2): stage 2 is the feature tier, run twice on the same definition
