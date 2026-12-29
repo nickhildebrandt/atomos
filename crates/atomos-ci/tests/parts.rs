@@ -7,7 +7,10 @@
 //! writes them: each run's events open with what the run is, hold its
 //! division and what it ran before its job's end and close with its tree
 //! read again, and the one verdict over both runs passes them -- and fails
-//! either alone.
+//! either alone. The stage enters an image its test built into the run's
+//! directory, as the acceptance tests do (decision 0318): each run's events
+//! name it, and the verdict holds both parts' images to one build of what
+//! they share.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,20 +23,46 @@ use atomos_ci::model::Stage;
 use atomos_ci::partition::{self, Part, Ran, Times};
 use atomos_ci::plan::{self, Asked, GIB};
 use atomos_ci::run::{Outcome, Setting, execute};
+use atomos_concordance::{Build, Carried, Identity, Kind};
 use atomos_output::Output;
 use atomos_testkit::run::Run;
 
 /// The effect stage: what its part is told and where its division goes
 /// said back, and the division and the tests it ran the test hands it
 /// written there -- with a line that is no division's after them where the
-/// test asks for one.
+/// test asks for one -- and the image the test hands it entered into the
+/// run's directory as a build enters it.
 const LEGACY: &str = r#"#!/bin/bash
 [ "$1" = effect ] || exit 3
 echo "part $ATOMOS_CI_PART"
 printf '%s\n%s\n' "$ATOMOS_FIXTURE_DIVISION" "$ATOMOS_FIXTURE_RAN" >>"$ATOMOS_CI_DIVISION"
 [ -z "$ATOMOS_FIXTURE_GARBLED" ] || printf 'garbled\n' >>"$ATOMOS_CI_DIVISION"
+mkdir -p "$ATOMOS_CI_RUN/concordance"
+printf '%s' "$ATOMOS_FIXTURE_IMAGE" >"$ATOMOS_CI_RUN/concordance/part$ATOMOS_FIXTURE_PART.json"
 exit 0
 "#;
+
+/// What the image a part's test builds carries: the program
+/// `atomos-pools` of the bytes `sha256`.
+fn image(sha256: &str) -> Carried {
+    Carried {
+        image: "gw".to_owned(),
+        things: vec![(
+            Identity::Laid {
+                thing: "atomos-pools".to_owned(),
+                kind: Kind::Program,
+                path: None,
+                atomos: "0.1.0".to_owned(),
+                commit: Some("0123456789".to_owned()),
+            },
+            Build {
+                sha256: sha256.to_owned(),
+                origin: None,
+            },
+        )],
+        unverified: Vec::new(),
+    }
+}
 
 /// A repository with the stage above, staged, and the name Git gives its
 /// tree.
@@ -59,10 +88,18 @@ fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
     (directory, root, tree)
 }
 
-/// Part `part` of the effect stage run in `run`, its division of `t/q`'s
-/// tests a, b and c by their times written by the stage, a garbled line
-/// after it where `garbled`: the run's events.
-fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> String {
+/// Part `part` of the effect stage run in `run` on the machine
+/// `build<part>`, its division of `t/q`'s tests a, b and c by their times
+/// written by the stage, a garbled line after it where `garbled`, the image
+/// `built` entered: the run's events.
+fn part_ran(
+    root: &Path,
+    tree: &str,
+    run: &Path,
+    part: Part,
+    garbled: bool,
+    built: &Carried,
+) -> String {
     let plan = plan::plan(
         &Asked {
             stages: vec![Stage::Effect],
@@ -72,7 +109,7 @@ fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> S
         &Machine {
             cores: 2,
             memory: 16 * GIB,
-            key: "builder".to_owned(),
+            key: format!("build{}", part.index()),
         },
         atomos_ci::inputs::Inputs::default(),
     );
@@ -91,6 +128,9 @@ fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> S
         ("ATOMOS_CI_PART".to_owned(), part.to_string()),
         ("ATOMOS_FIXTURE_DIVISION".to_owned(), line),
         ("ATOMOS_FIXTURE_RAN".to_owned(), ran.line().expect("a line")),
+        ("ATOMOS_CI_RUN".to_owned(), run.display().to_string()),
+        ("ATOMOS_FIXTURE_IMAGE".to_owned(), built.summary()),
+        ("ATOMOS_FIXTURE_PART".to_owned(), part.index().to_string()),
     ];
     if garbled {
         environment.push(("ATOMOS_FIXTURE_GARBLED".to_owned(), "1".to_owned()));
@@ -148,18 +188,26 @@ fn kinds(events: &str) -> Vec<String> {
 // Requirement: M0.306 and decision 0424 point 1, a part's run opens its
 // events with what it is, as every run does,
 // writes its job's division and the tests it ran into them before the
-// job's end, closes them with its tree read again, and the stage is told
-// its part. Technique: state, a run followed through. Oracle: the events'
-// order and fields, the brief's evidence.
+// job's end, names the images its tests entered and closes them with its
+// tree read again, and the stage is told its part. Technique: state, a run
+// followed through. Oracle: the events' order and fields, the brief's
+// evidence.
 #[test]
 fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     let (directory, root, tree) = effect_repository();
     let part = Part::new(1, 2).expect("a part");
-    let events = part_ran(&root, &tree, &directory.path().join("run"), part, false);
+    let events = part_ran(
+        &root,
+        &tree,
+        &directory.path().join("run"),
+        part,
+        false,
+        &image("01"),
+    );
     assert_eq!(
         kinds(&events),
         [
-            "opened", "started", "divided", "ran", "ended", "closed", "exited"
+            "opened", "started", "divided", "ran", "ended", "carried", "closed", "exited"
         ]
     );
     let lines: Vec<atomos_json::Value> = events
@@ -169,7 +217,7 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     assert_eq!(lines[0]["part"], 1);
     assert_eq!(lines[0]["of"], 2);
     assert_eq!(lines[0]["tree"], tree.as_str());
-    assert_eq!(lines[0]["machine"]["key"], "builder");
+    assert_eq!(lines[0]["machine"]["key"], "build1");
     assert_eq!(lines[0]["jobs"], atomos_json::json!(["effect/legacy"]));
     assert_eq!(lines[2]["job"], "effect/legacy");
     assert_eq!(lines[2]["target"], "t/q");
@@ -178,6 +226,10 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     assert_eq!(lines[3]["ran"], atomos_json::json!(["a"]));
     assert_eq!(
         lines[5],
+        atomos_json::json!({"event": "carried", "images": ["part1"]})
+    );
+    assert_eq!(
+        lines[6],
         atomos_json::json!({"event": "closed", "tree": tree})
     );
     let log = std::fs::read_to_string(directory.path().join("run/effect-legacy.log"))
@@ -192,15 +244,23 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
 #[test]
 fn the_verdict_over_both_parts_runs_is_one_exit_code() {
     let (directory, root, tree) = effect_repository();
-    let evidence = |name: &str, part: usize, garbled: bool| Evidence {
-        place: name.to_owned(),
-        events: part_ran(
+    let evidence = |name: &str, part: usize, garbled: bool| {
+        let run = directory.path().join(name);
+        let events = part_ran(
             &root,
             &tree,
-            &directory.path().join(name),
+            &run,
             Part::new(part, 2).expect("a part"),
             garbled,
-        ),
+            &image("01"),
+        );
+        Evidence {
+            place: name.to_owned(),
+            events,
+            entered: atomos_ci::evidence::at(&run)
+                .expect("the run's evidence")
+                .entered,
+        }
     };
     let first = evidence("first", 1, false);
     let second = evidence("second", 2, false);
@@ -216,4 +276,64 @@ fn the_verdict_over_both_parts_runs_is_one_exit_code() {
     let garbled = partition::judged(&[first, evidence("garbled", 2, true)], &tree);
     assert_eq!(garbled.reds, ["garbled: line 5 divides no target"]);
     assert_eq!(garbled.status(), 1);
+}
+
+/// Verifies: REQ-BUILD-757. Technique: scenario. Oracle: specification.
+///
+/// Two parts' runs, each on its own machine, whose tests entered an image
+/// of one program: one build of it passes; a planted second build fails
+/// the stage, naming the program, each build and the part and machine whose
+/// image carries it; a part whose record did not come home with its events
+/// is no pass.
+#[test]
+fn the_parts_images_are_held_to_one_build_across_their_machines() {
+    let (directory, root, tree) = effect_repository();
+    let ran = |name: &str, part: usize, sha256: &str| {
+        let run = directory.path().join(name);
+        part_ran(
+            &root,
+            &tree,
+            &run,
+            Part::new(part, 2).expect("a part"),
+            false,
+            &image(sha256),
+        );
+        atomos_ci::evidence::at(&run).expect("the run's evidence")
+    };
+    let first = ran("first", 1, "01");
+    let one = partition::judged(&[first.clone(), ran("second", 2, "01")], &tree);
+    assert_eq!(one.reds, Vec::<String>::new());
+    assert_eq!(
+        one.said.last().map(String::as_str),
+        Some(
+            "the images: 2 image(s) of 2 run(s) carry 1 thing(s), each of one build (decision \
+             0318)"
+        )
+    );
+    let planted = partition::judged(&[first.clone(), ran("planted", 2, "02")], &tree);
+    assert_eq!(
+        planted.reds,
+        [
+            "the program atomos-pools of atomos 0.1.0 (0123456789) is more than one build where \
+             the parts share it: 01 in part 1 of 2 on build1 (1 image(s)); 02 in part 2 of 2 on \
+             build2 (1 image(s))"
+        ]
+    );
+    assert_eq!(planted.status(), 1);
+    // The second part's events as they came home, its record left behind.
+    let mut lost = ran("lost", 2, "01");
+    std::fs::remove_dir_all(directory.path().join("lost/concordance")).expect("removed");
+    lost.entered = atomos_ci::evidence::at(&directory.path().join("lost"))
+        .expect("the run's events")
+        .entered;
+    let place = lost.place.clone();
+    let red = partition::judged(&[first, lost], &tree);
+    assert_eq!(
+        red.reds,
+        [format!(
+            "{place}: 1 of the 1 image(s) its events name are not beside them in concordance/, \
+             the first part2: its record is not whole"
+        )]
+    );
+    assert_eq!(red.status(), 1);
 }

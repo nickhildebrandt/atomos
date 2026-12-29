@@ -36,6 +36,11 @@ atomos-cargo-workspace = { workspace = true }
 # the search for unsteady tests draws by, and the digest a test's file
 # stands for in the watch's survey.
 atomos-checksum = { workspace = true }
+# One build in every image (decision 0318): the images every part of a
+# stage's run entered, read back and held to one concordance by the
+# verdict over the parts -- a leaf beneath the engine, which the driver
+# links in its place (decision 0200).
+atomos-concordance = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }

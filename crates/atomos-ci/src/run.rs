@@ -634,6 +634,12 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         )]
         std::thread::sleep(LOOK);
     }
+    if setting.opening.parted().is_some() {
+        written_text(
+            &mut events,
+            crate::evidence::ImageRecord::of(setting.directory).line(),
+        )?;
+    }
     closed(&mut events, setting.root)?;
     relay(&mut slots, head, setting.output, true)?;
     let unread = kept_named(&mut events, setting, &kept_before)?;
