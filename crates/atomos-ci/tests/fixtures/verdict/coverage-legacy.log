@@ -1,0 +1,33 @@
+
+== coverage
+        1931 property test(s), each skipped by a name no other test holds
+        a socket of a name of one byte under the coverage build's tmp/ is 140 bytes long, beyond the 107 an address holds: a test binding one there fails
+---- stand-ins/src/lib.rs - Renderer (line 5) stdout ----
+---- stand-ins/src/lib.rs - ScanoutBuffer (line 13) stdout ----
+---- stand-ins/src/lib.rs - Giac (line 21) stdout ----
+---- closes stdout ----
+error: test failed: /tmp/.tmpEy54K3/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmp5NHoib/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmpWhns0p/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmp2oLgG3/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmpTKd64K/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmp88RAWD/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmp2kCa1x/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmpicVeuW/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmpr9m513/window-01 of atomos-files ended with status 101
+---- closes stdout ----
+error: test failed: /tmp/.tmpKjHzge/window-01 of atomos-files ended with status 101
+FAILED: earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place
+error: test failed: /w/target/llvm-cov-continuous/deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds/debug/build/atomos-files/107e4e2f01c87154/out/window-107e4e2f01c87154 of atomos-files ended with status 101
+  FAIL  a test failed while coverage was measured (§7)
+        → the test named above, the whole run in target/coverage-failed-20261228T232717.log: run it alone; one that fails only under instrumentation is timing on something
+  1 finding(s) in stage coverage
+note: the job's tests judged: 31905 named, 0 run again in 0.0 s (decision 0259 §9)
