@@ -63,6 +63,7 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
+use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -2276,99 +2277,6 @@ fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
     }
 }
 
-/// The TPM of the machine started in `at` ([`seeded`]) as atomos Setup
-/// leaves it, its minimum version counted to the day of `version`, before
-/// the machine first starts: the minimum's counter and the brake's anchor
-/// and the record of its begin defined, each of the attributes atomos
-/// defines it with, and the counter counted to the day. The record of the
-/// last version marked good, whose write policy holds the Secure Boot
-/// state the machine measures -- which the host's emulator, measuring
-/// none, never has -- is left out: with an index of atomos's already there,
-/// the stand-in for Setup lays nothing at the first start, and nothing at
-/// run time defines the record.
-fn minimum_kept(at: &Path, version: &str) {
-    use atomos_tpm_model::{NvIndex, SIZE};
-    let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
-    let words: Vec<[String; 7]> = [
-        NvIndex::Minimum,
-        NvIndex::LedgerAnchor,
-        NvIndex::AnchorBegun,
-    ]
-    .into_iter()
-    .map(|index| {
-        [
-            format!("{:#x}", index.handle()),
-            "-C".to_owned(),
-            "o".to_owned(),
-            "-s".to_owned(),
-            SIZE.to_string(),
-            "-a".to_owned(),
-            format!("{:#x}", index.attributes()),
-        ]
-    })
-    .collect();
-    let defines: Vec<Vec<&str>> = words
-        .iter()
-        .map(|words| words.iter().map(String::as_str).collect())
-        .collect();
-    let minimum = format!("{:#x}", NvIndex::Minimum.handle());
-    let increment = ["-C", minimum.as_str(), minimum.as_str()];
-    let mut seed: Vec<(&str, &[&str])> = defines
-        .iter()
-        .map(|words| ("tpm2_nvdefine", words.as_slice()))
-        .collect();
-    for _ in 0..target {
-        seed.push(("tpm2_nvincrement", &increment));
-    }
-    seeded(at, &seed);
-    assert_eq!(minimum_in(at), target, "the minimum seeded");
-}
-
-/// The count the minimum's counter of the TPM of the machine in `at`
-/// ([`seeded`]) holds, read on the host by its own empty authorization.
-fn minimum_in(at: &Path) -> u64 {
-    use atomos_tpm_model::{NvIndex, SIZE};
-    let read = at.join("minimum-read");
-    let minimum = format!("{:#x}", NvIndex::Minimum.handle());
-    let into = read.display().to_string();
-    let size = SIZE.to_string();
-    seeded(
-        at,
-        &[(
-            "tpm2_nvread",
-            &["-C", &minimum, "-s", &size, "-o", &into, &minimum],
-        )],
-    );
-    let count = std::fs::read(&read).expect("read");
-    let _ = std::fs::remove_file(&read);
-    u64::from_be_bytes(count.try_into().expect("a count of eight bytes"))
-}
-
-/// The minimum's counter of the TPM of the machine in `at` ([`seeded`]),
-/// as atomos Setup laid it, counted on to the day of `version`, as a
-/// process that may open the TPM counts it ahead of the clock (decision
-/// 0078, "The residual risk").
-fn minimum_counted_to(at: &Path, version: &str) {
-    let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
-    let minimum = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
-    let increment = ["-C", minimum.as_str(), minimum.as_str()];
-    let seed: Vec<(&str, &[&str])> = (minimum_in(at)..target)
-        .map(|_| ("tpm2_nvincrement", &increment[..]))
-        .collect();
-    seeded(at, &seed);
-    assert_eq!(minimum_in(at), target, "the minimum counted on");
-}
-
-/// The minimum's counter of the TPM of the machine in `at` ([`seeded`])
-/// taken away, as a system that holds the owner's empty authorization
-/// takes it.
-fn minimum_taken_away(at: &Path) {
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
-    seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
-}
-
 /// The TPM of the machine started in `at` as atomos Setup leaves it once it
 /// installed `version`: every index of atomos's laid, the minimum counted to
 /// its day and the record of the last version marked good written with it,
@@ -3008,3 +2916,8 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
 pub(crate) fn starting(version: &str) -> String {
     format!("atomos-init: the version is {version}")
 }
+
+// The minimum's counter of the TPM, laid, read, counted and taken away on
+// the host (split from this file, CONTRIBUTING.md §5d rule 10).
+#[path = "slots_minimum.rs"]
+mod minimum;

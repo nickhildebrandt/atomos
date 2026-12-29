@@ -86,6 +86,10 @@ use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
 use journal::{JournalEntry, entries_read_by_root, kept_on_the_stream};
+use said::{
+    Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
+    the_time_service_s,
+};
 
 /// The words of the steerer's entry of each step it makes, as a console
 /// shows them -- the step follows, in nanoseconds: what a machine with no
@@ -2263,24 +2267,6 @@ fn marked_good_without_waiting_for_the_clock(
     );
 }
 
-/// The entry systemd-boot started this boot from, as it told the
-/// firmware's variable (`LoaderEntrySelected`: four bytes of attributes,
-/// then the name in UTF-16), asked as root through `port` by the key
-/// `root`: in lower case, as systemd-boot may give it. Read through a
-/// pipe, as efivarfs lets no reader seek.
-fn the_entry_started(port: u16, root: &Path) -> String {
-    as_root(
-        port,
-        root,
-        &format!(
-            "cat /sys/firmware/efi/efivars/{} | tail -c +5 | tr -d '\\000'",
-            atomos_init::slot::LOADER_ENTRY_SELECTED
-        ),
-    )
-    .trim()
-    .to_ascii_lowercase()
-}
-
 /// The start that follows a version's trial offline, of the machine built
 /// in `at` with `version` on trial and `before` beside it
 /// ([`built_on_trial`]): a virtual machine whose clock the hypervisor's
@@ -2543,68 +2529,6 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     );
 }
 
-/// What systemd says as it starts a unit, on the console.
-const STARTED: &str = "systemd[1]: Started ";
-
-/// The instances of the search feed the console in `said` says systemd
-/// started, each once.
-fn the_feed_s_instances(said: &str) -> Vec<&str> {
-    let mut instances: Vec<&str> = said
-        .lines()
-        .filter_map(|line| {
-            let at = line.find(&format!("{STARTED}atomos-search-feed@"))?;
-            let rest = &line[at + STARTED.len()..];
-            let end = rest.find(".service")?;
-            Some(&rest[..end + ".service".len()])
-        })
-        .collect();
-    instances.sort_unstable();
-    instances.dedup();
-    instances
-}
-
-/// What an instance of the search feed is, as the machine says it once the
-/// version is marked good ([`fed`]).
-#[derive(Debug, PartialEq, Eq)]
-enum Fed {
-    /// Still serving its connection, which the person's search service
-    /// holds for the whole session -- or in its end, past what this test
-    /// reads.
-    Serving,
-    /// Ended successfully.
-    Ended,
-}
-
-/// The one ask, as root, of what each of `instances` is: a line each of
-/// its name, systemd's `LoadState`, `ActiveState` and `Result`, and how
-/// many times the boot's journal says it was deactivated successfully --
-/// which alone tells of one already collected.
-fn the_feed_asked(instances: &[&str]) -> String {
-    format!(
-        "for unit in {}; do echo \"$unit $(systemctl show -P LoadState $unit) \
-         $(systemctl show -P ActiveState $unit) $(systemctl show -P Result $unit) \
-         $(journalctl -b -q -o cat -u $unit | grep -c 'Deactivated successfully')\"; done",
-        instances.join(" ")
-    )
-}
-
-/// Judges one line of [`the_feed_asked`]: serving, or ended successfully
-/// -- by its unit's result while loaded, by its journal once collected --,
-/// or the line itself when it is neither, a failed instance's among them.
-fn fed(line: &str) -> Result<Fed, String> {
-    let words: Vec<&str> = line.split_whitespace().collect();
-    match words.as_slice() {
-        [_, "loaded", "active" | "deactivating", "success", _] => Ok(Fed::Serving),
-        [_, "loaded", "inactive", "success", _] => Ok(Fed::Ended),
-        [_, "not-found", "inactive", _, deactivated]
-            if deactivated.parse::<u32>().is_ok_and(|times| times > 0) =>
-        {
-            Ok(Fed::Ended)
-        }
-        _ => Err(line.to_owned()),
-    }
-}
-
 /// The machine whose clock the world's time servers alone set: on one
 /// network the internet is behind, two operators' servers in its project.
 const SKEWED_CONFIGURATION: &str = "data/machines/skewed/skewed.atomos.yaml";
@@ -2737,29 +2661,6 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
     .collect()
 }
 
-/// The time service's lines in what a machine said on its console, each
-/// after [`ON_THE_CONSOLE`]: the words alone, which are all a console
-/// carries of an entry.
-fn the_time_service_s(said: &str) -> String {
-    said.lines()
-        .filter(|line| line.contains(ON_THE_CONSOLE))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// That each claim of `claims` was answered held in what a machine `said`.
-fn each_held(said: &str, claims: &[&str]) {
-    for claim in claims {
-        assert!(
-            reported(said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not held:\n{}",
-            tail(said)
-        );
-    }
-}
-
 #[test]
 fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree() {
     // Decision 0207, narrowed 2026-12-22, end to end: the clock two months
@@ -2861,6 +2762,12 @@ mod networks;
 // The time service's entries in the journal, found by their identity.
 #[path = "clocked_journal.rs"]
 mod journal;
+
+// What the machine said on its console, read: the search feed's instances
+// and the time service's lines (split from this file, CONTRIBUTING.md
+// §5d rule 10).
+#[path = "clocked_said.rs"]
+mod said;
 
 #[cfg(test)]
 mod tests {
