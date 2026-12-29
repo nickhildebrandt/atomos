@@ -227,6 +227,11 @@ networks:
     # A limit on what its clients start through its provider, every route
     # from it taken together, each way alike. Default: none, not held.
     rate: 50MiB/s
+    # The security level its asset owner sets for it as a zone, 1 to 4
+    # (IEC 62443-3-2's SL-T): the release document sets it beside the level
+    # the zone is capable of and names each foundational requirement below
+    # it. Default: none, and the document says no target is set.
+    target_security_level: 2
   - name: guests
     range: 192.168.20.0/24
     vlan: 20

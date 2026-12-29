@@ -20,6 +20,16 @@
 //! - [`grundschutz`]: the BSI's Grundschutz++, its user catalogue pinned
 //!   by the SHA-256 of the OSCAL document it is published as, and the
 //!   requirements atomos carries.
+//! - [`iec62443`]: IEC 62443-3-3:2013's 51 system requirements, each with
+//!   its enhancements and the security level each first counts at, and
+//!   IEC 62443-3-2:2020's seven zone and conduit requirements; and the
+//!   security level a zone is capable of ([`iec62443::capability`]),
+//!   derived from the mechanisms present in it.
+//! - [`nis2`]: the ten measures of Article 21(2) of Directive (EU)
+//!   2022/2555, each with the point of § 30 (2) BSIG that transposes it
+//!   into German law: one measure, one row.
+//! - [`privacy`]: the technical measures of Article 32(1) of the GDPR, a
+//!   view of Annex A's rows and no row of its own.
 //!
 //! **A requirement is in one row.** Each framework's rows are a table of
 //! this crate's Rust, checked as it compiles: Annex A's is an array of
@@ -28,11 +38,18 @@
 //! across its releases and its label, each of the catalogue's form, given
 //! once, and held to the pinned release by `cargo xtask compliance check`.
 //!
-//! **A row says how its requirement was read.** Annex A's controls were
-//! mapped from their published titles alone -- the standard's text is paid
-//! -- and Grundschutz++'s from the catalogue's text ([`Reading`], decision
-//! 0088's consequence): a reader of an Annex A row knows that no clause's
-//! text was checked.
+//! **A row says how its requirement was read.** Annex A's controls and
+//! IEC 62443's requirements were mapped from their published titles alone
+//! -- the standards' texts are paid -- and Grundschutz++'s and NIS2's from
+//! their texts ([`Reading`], decision 0088's consequence): a reader of an
+//! Annex A or an IEC 62443 row knows that no clause's text was checked.
+//!
+//! **A row names what carries it by kind** (decision 0088: "the decision,
+//! the rule, the code and the test"): the decisions, the rules of the
+//! specification, the crates of the workspace and the tests, each held by
+//! the crate's tests to its registry -- the decisions' index,
+//! `docs/specification`, the workspace's members and the tests' own
+//! `Verifies:` lines -- and the claims a built machine is held to.
 //!
 //! **The words are atomos's own.** ISO's and IEC's texts are paid: a
 //! control is named by its number and the title of the standard's
@@ -63,6 +80,9 @@ use std::fmt;
 
 pub mod annex_a;
 pub mod grundschutz;
+pub mod iec62443;
+pub mod nis2;
+pub mod privacy;
 
 /// A framework whose requirements the data set maps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,11 +92,24 @@ pub enum Framework {
     /// The BSI's Grundschutz++, its user catalogue (BSI-Standard 300-1,
     /// published 2026-10-26).
     GrundschutzPlusPlus,
+    /// IEC 62443-3-3:2013, its system security requirements.
+    Iec62443SystemRequirements,
+    /// IEC 62443-3-2:2020, its zone and conduit requirements.
+    Iec62443ZoneRequirements,
+    /// Directive (EU) 2022/2555 (NIS2), the measures of its Article 21(2),
+    /// with § 30 (2) BSIG, which transposes them.
+    Nis2,
 }
 
 impl Framework {
     /// Every framework, in the order the release document shows them.
-    pub const ALL: [Self; 2] = [Self::Iso27001AnnexA, Self::GrundschutzPlusPlus];
+    pub const ALL: [Self; 5] = [
+        Self::Iso27001AnnexA,
+        Self::GrundschutzPlusPlus,
+        Self::Iec62443SystemRequirements,
+        Self::Iec62443ZoneRequirements,
+        Self::Nis2,
+    ];
 
     /// Its name, as a reader knows it.
     #[must_use]
@@ -84,6 +117,9 @@ impl Framework {
         match self {
             Self::Iso27001AnnexA => "ISO/IEC 27001:2022 Annex A",
             Self::GrundschutzPlusPlus => "BSI Grundschutz++",
+            Self::Iec62443SystemRequirements => "IEC 62443-3-3:2013",
+            Self::Iec62443ZoneRequirements => "IEC 62443-3-2:2020",
+            Self::Nis2 => "NIS2 Article 21(2) and § 30 BSIG",
         }
     }
 
@@ -91,8 +127,10 @@ impl Framework {
     #[must_use]
     pub const fn reading(self) -> Reading {
         match self {
-            Self::Iso27001AnnexA => Reading::TitleOnly,
-            Self::GrundschutzPlusPlus => Reading::Text,
+            Self::Iso27001AnnexA
+            | Self::Iec62443SystemRequirements
+            | Self::Iec62443ZoneRequirements => Reading::TitleOnly,
+            Self::GrundschutzPlusPlus | Self::Nis2 => Reading::Text,
         }
     }
 }
@@ -116,6 +154,12 @@ pub enum Requirement {
     AnnexA(annex_a::Control),
     /// A requirement of the Grundschutz++ catalogue.
     Grundschutz(grundschutz::Requirement),
+    /// A system requirement of IEC 62443-3-3.
+    System(iec62443::SystemRequirement),
+    /// A zone and conduit requirement of IEC 62443-3-2.
+    Zone(iec62443::ZoneRequirement),
+    /// A measure of NIS2's Article 21(2).
+    Nis2(nis2::Measure),
 }
 
 impl Requirement {
@@ -125,17 +169,38 @@ impl Requirement {
         match self {
             Self::AnnexA(_) => Framework::Iso27001AnnexA,
             Self::Grundschutz(_) => Framework::GrundschutzPlusPlus,
+            Self::System(_) => Framework::Iec62443SystemRequirements,
+            Self::Zone(_) => Framework::Iec62443ZoneRequirements,
+            Self::Nis2(_) => Framework::Nis2,
         }
     }
 
     /// The identifier its framework gives it and a reader looks it up by:
-    /// `8.24`; `KONF.2.1`. Within a framework no two requirements share
-    /// one.
+    /// `8.24`; `KONF.2.1`; `SR 5.1`; `ZCR 6`; `21(2)(e)`. Within a
+    /// framework no two requirements share one.
     #[must_use]
     pub fn identifier(&self) -> String {
         match self {
             Self::AnnexA(control) => control.to_string(),
             Self::Grundschutz(requirement) => requirement.label.to_owned(),
+            Self::System(requirement) => requirement.to_string(),
+            Self::Zone(requirement) => requirement.to_string(),
+            Self::Nis2(measure) => measure.to_string(),
+        }
+    }
+
+    /// Its title, where the data set may hold one: the published table of
+    /// contents' for ISO's and IEC's, atomos's short name of the law's
+    /// point for NIS2's; none for Grundschutz++'s, whose text is under a
+    /// licence the repository holds none of (CONTRIBUTING §11).
+    #[must_use]
+    pub const fn title(&self) -> Option<&'static str> {
+        match self {
+            Self::AnnexA(control) => Some(control.title),
+            Self::Grundschutz(_) => None,
+            Self::System(requirement) => Some(requirement.title),
+            Self::Zone(requirement) => Some(requirement.title),
+            Self::Nis2(measure) => Some(measure.title),
         }
     }
 }
@@ -183,9 +248,25 @@ pub enum Standing {
     },
 }
 
+impl Standing {
+    /// What atomos carries of the requirement, or supplies to it; none
+    /// where it does not apply.
+    #[must_use]
+    pub const fn carrying(&self) -> Option<&Carrying> {
+        match self {
+            Self::Implemented(carrying)
+            | Self::Partial { carrying, .. }
+            | Self::Organisational(carrying) => Some(carrying),
+            Self::NotApplicable { .. } => None,
+        }
+    }
+}
+
 /// What atomos carries of a requirement, or supplies to the operator who
-/// answers it: how, the decisions that settle it and the claims a built
-/// machine is held to it by.
+/// answers it: how, and each kind of what carries it decision 0088 names --
+/// the decisions that settle it, the rules of the specification that state
+/// it, the code that does it and the tests that hold it -- and the claims a
+/// built machine is held to it by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carrying {
     /// How, in atomos's words.
@@ -195,6 +276,12 @@ pub struct Carrying {
     /// The claims a built machine is held to it by: evidence on every
     /// machine of a project that has what the claim is about.
     pub claims: &'static [Claim],
+    /// The requirements of atomos's specification that state it.
+    pub rules: &'static [Rule],
+    /// The crates of the workspace that do it.
+    pub code: &'static [Crate],
+    /// The tests that hold it.
+    pub tests: &'static [Test],
 }
 
 /// A decision of atomos's, by its number: `docs/decisions/0074-...`.
@@ -241,6 +328,22 @@ impl Claim {
     }
 }
 
+/// A requirement of atomos's specification, by its identifier:
+/// `REQ-FIREWALL-3` (`docs/specification`, decision 0259).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Rule(pub &'static str);
+
+/// A crate of the workspace, by its package's name: `atomos-firewall`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Crate(pub &'static str);
+
+/// A test, by the name a run of tests knows it by (CONTRIBUTING §9's
+/// form, `ci/obsolete.tsv`'s): `<crate>/<lib|test>/<target>/<its full
+/// name>`:
+/// `atomos-compliance/test/data_set/every_requirement_is_in_one_row_of_the_one_data_set`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Test(pub &'static str);
+
 /// A row of the roadmap, by its identifier: `M4.76`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RoadmapRow(pub &'static str);
@@ -248,5 +351,10 @@ pub struct RoadmapRow(pub &'static str);
 /// Every row of the data set: each framework's, in [`Framework::ALL`]'s
 /// order, each in its framework's own.
 pub fn rows() -> impl Iterator<Item = &'static Row> {
-    annex_a::ROWS.iter().chain(grundschutz::ROWS.iter())
+    annex_a::ROWS
+        .iter()
+        .chain(grundschutz::ROWS.iter())
+        .chain(iec62443::SYSTEM_ROWS.iter())
+        .chain(iec62443::ZONE_ROWS.iter())
+        .chain(nis2::ROWS.iter())
 }

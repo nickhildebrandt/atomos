@@ -332,6 +332,9 @@ fn of(requirement: atomos_compliance::grundschutz::Requirement) -> Row {
             how: "",
             decisions: &[],
             claims: &[],
+            rules: &[],
+            code: &[],
+            tests: &[],
         }),
     }
 }
