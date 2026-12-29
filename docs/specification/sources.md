@@ -97,7 +97,7 @@ entered by the block that adds it.
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | REQ-NET-31, REQ-NET-32, REQ-NET-33, REQ-NET-34, REQ-NET-35, REQ-NET-36, REQ-NET-37, REQ-NET-38, REQ-NET-39, REQ-NET-40, REQ-NET-41, REQ-NET-42, REQ-NET-43, REQ-NET-44, REQ-NET-45, REQ-NET-46, REQ-NET-47, REQ-NET-48, REQ-NET-550, REQ-NET-551, REQ-NET-556, REQ-SEC-50, REQ-SEC-51, REQ-SEC-52, REQ-SEC-53, REQ-SEC-54, REQ-TIME-112, REQ-TIME-126 |
 | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force | REQ-CI-555, REQ-CI-570, REQ-CI-762, REQ-CI-6084, REQ-TEST-41, REQ-TEST-42, REQ-TEST-43, REQ-TEST-44, REQ-TEST-45, REQ-TEST-223, REQ-TEST-475 |
 | [0078](../decisions/0078-the-tpm-anchored-minimum-version.md) | amended by [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md); amended 2026-12-27 | in force | REQ-BOOT-67, REQ-BOOT-68, REQ-BOOT-71, REQ-BOOT-189, REQ-BOOT-191, REQ-FIREWALL-18, REQ-FIREWALL-143, REQ-INSTALL-75, REQ-INSTALL-170, REQ-MIGRATIONS-69, REQ-NET-642, REQ-SIGN-106, REQ-SIGN-107, REQ-SIGN-108, REQ-SIGN-109, REQ-SIGN-110, REQ-SIGN-111, REQ-SIGN-112, REQ-SIGN-113, REQ-SIGN-114, REQ-SIGN-115, REQ-SIGN-163, REQ-SIGN-165, REQ-SIGN-190, REQ-SIGN-227, REQ-TEST-563, REQ-TPM-23, REQ-UPDATE-8, REQ-UPDATE-20, REQ-UPDATE-21, REQ-UPDATE-22, REQ-UPDATE-23, REQ-UPDATE-24, REQ-UPDATE-25, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-55, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-66, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-69, REQ-UPDATE-70, REQ-UPDATE-71, REQ-UPDATE-72, REQ-UPDATE-73, REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-76, REQ-UPDATE-77, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-80, REQ-UPDATE-81, REQ-UPDATE-82, REQ-UPDATE-83, REQ-UPDATE-84, REQ-UPDATE-85, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-189, REQ-UPDATE-190, REQ-UPDATE-197, REQ-UPDATE-205, REQ-UPDATE-213, REQ-UPDATE-230, REQ-UPDATE-247, REQ-UPDATE-250, REQ-VAULT-122 |
-| [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | superseded by Q-424, in its own amendment of 2026-12-20, and [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | REQ-CLUSTER-9, REQ-CLUSTER-10, REQ-CLUSTER-11, REQ-CLUSTER-12, REQ-VAULT-101, REQ-VAULT-102, REQ-VM-4, REQ-VM-5, REQ-VM-6, REQ-VM-7 |
+| [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended 2026-12-29 | superseded by Q-424, in its own amendment of 2026-12-20, and [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | REQ-CLUSTER-9, REQ-CLUSTER-10, REQ-CLUSTER-11, REQ-CLUSTER-12, REQ-VAULT-101, REQ-VAULT-102, REQ-VM-4, REQ-VM-5, REQ-VM-6, REQ-VM-7 |
 | [0080](../decisions/0080-physical-access-and-the-pin.md) | amended 2026-12-20 | in force in part; superseded in part by Q-585 | REQ-BOOT-129, REQ-CONFIG-77, REQ-CONFIG-78, REQ-CONFIG-79, REQ-CONFIG-80, REQ-CONFIG-81, REQ-CONFIG-637, REQ-LOGIN-136, REQ-UPDATE-50, REQ-UPDATE-51, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-96, REQ-VM-6 |
 | [0081](../decisions/0081-the-site-switch-by-majority.md) | amended 2026-12-26 | in force | REQ-BACKUP-33, REQ-BACKUP-36, REQ-BACKUP-37, REQ-BACKUP-38, REQ-CLUSTER-13, REQ-CLUSTER-14, REQ-CLUSTER-15, REQ-CLUSTER-126, REQ-VAULT-209 |
 | [0082](../decisions/0082-no-compatibility-before-1-0.md) | amended by [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | in force | REQ-CI-737, REQ-CLI-201, REQ-CLI-240, REQ-CONFIG-12, REQ-CONFIG-14, REQ-CONFIG-82, REQ-CONFIG-83, REQ-CONFIG-84, REQ-CONFIG-351, REQ-CONFIG-606, REQ-CRYPTO-150, REQ-CRYPTO-164, REQ-FORMAT-224, REQ-IDENTITY-143, REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-TESTIMAGE-10, REQ-UPDATE-214, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272, REQ-IDENTITY-309 |
@@ -722,7 +722,7 @@ entered by the block that adds it.
 | Q-431 | amended by Q-585 | in force in part; superseded in part by Q-585 | REQ-CONFIG-77, REQ-VAULT-94, REQ-VAULT-96 |
 | Q-432 | amended by Q-585 | in force | REQ-CONFIG-637, REQ-VAULT-96, REQ-VM-6 |
 | Q-433 | - | in force | REQ-VM-7 |
-| Q-434 | amended 2026-12-20 | superseded by Q-434, as amended 2026-12-20 | REQ-CLUSTER-9, REQ-CLUSTER-10, REQ-VAULT-101, REQ-VAULT-102, REQ-VM-4, REQ-VM-5 |
+| Q-434 | amended 2026-12-29 | superseded by Q-434, as amended 2026-12-20 | REQ-CLUSTER-9, REQ-CLUSTER-10, REQ-VAULT-101, REQ-VAULT-102, REQ-VM-4, REQ-VM-5 |
 | Q-435 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended 2026-12-26 | superseded by Q-435, as amended 2026-12-20 | REQ-CLUSTER-11, REQ-CLUSTER-12, REQ-CLUSTER-280, REQ-VM-45 |
 | Q-436 | amended by Q-491 | in force | REQ-FLEET-5, REQ-FLEET-9, REQ-FLEET-10, REQ-FLEET-11, REQ-IDENTITY-150, REQ-VAULT-189 |
 | Q-437 | amended by Q-491 | in force | REQ-FLEET-1, REQ-FLEET-2, REQ-FLEET-3, REQ-FLEET-4, REQ-FLEET-6 |
@@ -1269,7 +1269,7 @@ entered by the block that adds it.
 | M3.96 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-631, REQ-BUILD-632, REQ-BUILD-633 |
 | M3.97 | - | in force | REQ-CONFIG-568 |
 | M3.98 | - | in force | REQ-TEST-571 |
-| M3.99 | 2026-12-22 | in force | none: every area it names records why it yields none there |
+| M3.99 | amended 2026-12-29 | in force | none: every area it names records why it yields none there |
 | M3.100 | - | in force | REQ-CI-578, REQ-CI-583 |
 | M3.101 | - | in force | REQ-DEP-19, REQ-DEP-20, REQ-DEP-21, REQ-DEP-252, REQ-DEP-253 |
 | M3.102 | amended 2026-12-20 | in force | REQ-DEP-95, REQ-DEP-162, REQ-DEP-182, REQ-DEP-183, REQ-DEP-254, REQ-DEP-255, REQ-DEP-256, REQ-DEP-257, REQ-FORMAT-131, REQ-TEST-38 |
@@ -1468,7 +1468,7 @@ entered by the block that adds it.
 | M5.34 | amended 2026-12-27 | superseded by [0311](../decisions/0311-no-plugins-and-no-webassembly.md), Q-709 | REQ-BUILD-429, REQ-CONTAINER-25, REQ-CONTAINER-28, REQ-MODULE-46, REQ-MODULE-119, REQ-SIGN-43 |
 | M5.35 | amended 2026-12-27 | in force | REQ-CONTAINER-26, REQ-CONTAINER-27, REQ-CONTAINER-29, REQ-DEP-199, REQ-DEP-200, REQ-DEP-201, REQ-SIGN-41 |
 | M5.36 | 2026-12-25 | in force | REQ-CLUSTER-133, REQ-CLUSTER-134, REQ-CLUSTER-135, REQ-CLUSTER-136, REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10 |
-| M5.37 | amended 2026-12-20 | in force | REQ-CLUSTER-137, REQ-CLUSTER-138, REQ-CLUSTER-139, REQ-CLUSTER-140, REQ-CLUSTER-141, REQ-CLUSTER-154, REQ-KUBERNETES-8 |
+| M5.37 | amended 2026-12-29 | in force | REQ-CLUSTER-137, REQ-CLUSTER-138, REQ-CLUSTER-139, REQ-CLUSTER-140, REQ-CLUSTER-141, REQ-CLUSTER-154, REQ-KUBERNETES-8 |
 | M5.38 | amended 2026-12-20 | in force | REQ-BACKUP-39, REQ-CLUSTER-142, REQ-CLUSTER-143, REQ-OBSERVE-226 |
 | M5.39 | amended 2026-12-20 | superseded by [0084](../decisions/0084-the-continuity-model.md) | REQ-CLUSTER-20, REQ-CLUSTER-144 |
 | M5.40 | amended 2026-12-20 | superseded by [0063](../decisions/0063-one-machine-type.md) | REQ-CLUSTER-21, REQ-STORAGE-136, REQ-STORAGE-137 |
@@ -1872,7 +1872,7 @@ entered by the block that adds it.
 | M11.11 | amended 2026-12-20 | in force in part; superseded in part by M11.18 | REQ-INSTALL-109, REQ-VAULT-101, REQ-VAULT-271, REQ-VM-20 |
 | M11.12 | amended 2026-12-22 | in force | REQ-IMAGE-81, REQ-IMAGE-157, REQ-IMAGE-158, REQ-INSTALL-17, REQ-INSTALL-27, REQ-VM-15, REQ-VM-22, REQ-VM-27, REQ-VM-28 |
 | M11.13 | amended 2026-12-22 | in force | REQ-TEST-517 |
-| M11.14 | amended 2026-12-20 | superseded by M11.18 | REQ-VAULT-101, REQ-VM-4 |
+| M11.14 | amended 2026-12-29 | superseded by M11.18 | REQ-VAULT-101, REQ-VM-4 |
 | M11.15 | amended 2026-12-20 | superseded by M11.18 | REQ-CLUSTER-9, REQ-CLUSTER-10, REQ-VAULT-102, REQ-VM-5 |
 | M11.16 | amended 2026-12-20 | superseded by M5.114 | REQ-CLUSTER-11, REQ-CLUSTER-280 |
 | M11.17 | amended 2026-12-20 | superseded by M11.4 | REQ-CLUSTER-12, REQ-VM-45 |
