@@ -318,7 +318,7 @@ struct Laid<'p> {
     durations: Vec<u64>,
     /// Each instance's units, where it takes them out, brings them back or
     /// holds them out: what its windows are those of.
-    units: Vec<Vec<Unit>>,
+    units: Vec<BTreeSet<Unit>>,
     /// The holds.
     holds: Vec<Hold>,
     /// Each unit's site.
@@ -472,6 +472,45 @@ impl Rules<'_> {
     }
 }
 
+/// The units a run holds out of service at a moment, each with how many of
+/// its holds keep it out: a member of two groups whose exclusive passes
+/// overlap is stopped by both, and is back in service only when the last
+/// of them brings it back (REQ-MIGRATIONS-64: what a budget counts is the
+/// members out, whichever holds keep them out).
+#[derive(Debug, Default)]
+struct Out {
+    /// Each unit out, and how many holds keep it out: never none.
+    holding: BTreeMap<Unit, usize>,
+    /// The units out: the keys of `holding`, as the budgets and caps read
+    /// them.
+    units: BTreeSet<Unit>,
+}
+
+impl Out {
+    /// `units` taken out by one more hold.
+    fn take(&mut self, units: &[Unit]) {
+        for &unit in units {
+            *self.holding.entry(unit).or_default() += 1;
+            self.units.insert(unit);
+        }
+    }
+
+    /// `units` brought back by one of the holds that took them out: each
+    /// back in service where no other hold keeps it out.
+    fn bring_back(&mut self, units: &[Unit]) {
+        for unit in units {
+            match self.holding.get_mut(unit) {
+                // Another hold keeps it out still.
+                Some(holds) if *holds > 1 => *holds -= 1,
+                _ => {
+                    self.holding.remove(unit);
+                    self.units.remove(unit);
+                }
+            }
+        }
+    }
+}
+
 /// A run of the list: each instance's start and end in the run's own time
 /// (from its origin, forwards or backwards), every constraint that refused
 /// an instance, and the makespan.
@@ -485,10 +524,12 @@ impl<'p> Laid<'p> {
     fn new(plan: &'p Plan, observed: &Observed, costs: &Costs) -> Self {
         let instances = plan.instances();
         let durations = instances.iter().map(|i| costs.of(i).most()).collect();
-        let mut units: Vec<Vec<Unit>> = vec![Vec::new(); instances.len()];
+        let mut units: Vec<BTreeSet<Unit>> = vec![BTreeSet::new(); instances.len()];
         let mut holds = Vec::new();
         // An exclusive pass: its stop holds its moved members out until its
-        // start; each hop in it holds nothing of its own.
+        // start; each hop in it holds nothing of its own. A hop two passes
+        // stop -- of a member of both groups -- runs while both hold their
+        // members out: its windows are those of every unit either holds.
         let mut inside: BTreeSet<usize> = BTreeSet::new();
         for (stop, instance) in instances.iter().enumerate() {
             let (Act::Stop, Subject::Group(group)) = (&instance.act, &instance.subject) else {
@@ -510,7 +551,7 @@ impl<'p> Laid<'p> {
                 .filter_map(|&hop| instances[hop].subject.unit())
                 .collect();
             for &place in hops.iter().chain(&start).chain([&stop]) {
-                units[place].clone_from(&held);
+                units[place].extend(held.iter().copied());
             }
             inside.extend(&hops);
             holds.push(Hold {
@@ -524,7 +565,7 @@ impl<'p> Laid<'p> {
             if let (Act::Hop { .. }, Subject::Unit(unit)) = (&instance.act, &instance.subject)
                 && !inside.contains(&place)
             {
-                units[place] = vec![*unit];
+                units[place] = BTreeSet::from([*unit]);
                 holds.push(Hold {
                     open: place,
                     close: place,
@@ -748,7 +789,7 @@ impl<'p> Laid<'p> {
             )
         };
         let mut spans = vec![(0, 0); self.durations.len()];
-        let mut out: BTreeSet<Unit> = BTreeSet::new();
+        let mut out = Out::default();
         let mut running: BTreeMap<(u64, usize), atomos_graph::Running> = BTreeMap::new();
         let mut refused: BTreeSet<Constraint> = BTreeSet::new();
         let mut now: u64 = 0;
@@ -765,7 +806,7 @@ impl<'p> Laid<'p> {
                     let Some(&hold) = opens.get(&place) else {
                         return true;
                     };
-                    match rules.admits(&out, &self.holds[hold], &self.sites) {
+                    match rules.admits(&out.units, &self.holds[hold], &self.sites) {
                         Ok(()) => true,
                         Err(constraint) => {
                             held_back.insert(constraint.clone());
@@ -779,7 +820,7 @@ impl<'p> Laid<'p> {
                 };
                 let place = graph[running_node.node()];
                 if let Some(&hold) = opens.get(&place) {
-                    out.extend(self.holds[hold].units.iter().copied());
+                    out.take(&self.holds[hold].units);
                 }
                 let end = now.saturating_add(self.durations[place]);
                 spans[place] = (now, end);
@@ -810,9 +851,7 @@ impl<'p> Laid<'p> {
                 }
                 list.finish(entry.remove());
                 if let Some(&hold) = closes.get(&place) {
-                    for unit in &self.holds[hold].units {
-                        out.remove(unit);
-                    }
+                    out.bring_back(&self.holds[hold].units);
                 }
             }
         }
@@ -1082,23 +1121,25 @@ impl<'p> Laid<'p> {
             let window = (spans[hold.open].start, spans[hold.close].end);
             for &unit in &hold.units {
                 for group in redundancy.groups_of(unit) {
-                    // Each hold of the group's members: when, and how many
-                    // of them it holds.
-                    let held: Vec<(Moment, Moment, usize)> = self
+                    // Each hold of the group's members: when, and which of
+                    // them it holds.
+                    let held: Vec<(Moment, Moment, Vec<Unit>)> = self
                         .holds
                         .iter()
                         .map(|other| {
-                            let members = other
+                            let members: Vec<Unit> = other
                                 .units
                                 .iter()
-                                .filter(|member| redundancy.groups_of(**member).any(|g| g == group))
-                                .count();
+                                .copied()
+                                .filter(|&member| redundancy.groups_of(member).any(|g| g == group))
+                                .collect();
                             (spans[other.open].start, spans[other.close].end, members)
                         })
-                        .filter(|&(.., members)| members > 0)
+                        .filter(|(.., members)| !members.is_empty())
                         .collect();
                     // The most out at once is reached where one of them
-                    // starts within the window, or at its start.
+                    // starts within the window, or at its start; a member
+                    // two holds keep out is out once.
                     let out: usize = std::iter::once(window.0)
                         .chain(
                             held.iter()
@@ -1108,8 +1149,9 @@ impl<'p> Laid<'p> {
                         .map(|at| {
                             held.iter()
                                 .filter(|&&(start, end, _)| start <= at && at < end)
-                                .map(|&(.., members)| members)
-                                .sum()
+                                .flat_map(|(.., members)| members)
+                                .collect::<BTreeSet<_>>()
+                                .len()
                         })
                         .max()
                         .unwrap_or(1);
