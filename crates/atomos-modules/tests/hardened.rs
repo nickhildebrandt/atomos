@@ -141,7 +141,8 @@ fn the_resolver_lists_the_machine_s_addresses_where_its_sockets_are_named() {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    let (directive, unit) = ("interface:", resolver_unit_file().as_str());
+    let unit_file = resolver_unit_file();
+    let (directive, unit) = ("interface:", unit_file.as_str());
     assert!(
         said.iter().any(|line| line.starts_with(directive)),
         "a served network's resolver names its sockets by {directive}"
