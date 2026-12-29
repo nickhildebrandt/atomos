@@ -25,15 +25,18 @@ pub(crate) const BUILT_WITHOUT_ITS_SETTINGS: &[&str] = &[
 /// Why a network's own claim cannot hold on the gateway built without its
 /// settings: the network is bound to no socket, its installer's to bind
 /// (Q-052, Q-119), and the image carries no profile of it.
-pub(crate) const NO_PROFILE: &str = "bound to no socket, the installer's to bind (Q-052, Q-119): no profile";
+pub(crate) const NO_PROFILE: &str =
+    "bound to no socket, the installer's to bind (Q-052, Q-119): no profile";
 
 /// Why what is served on a network, or reached through it, cannot: no
 /// profile brings the network up, so there is no device of it.
-pub(crate) const NO_DEVICE: &str = "no profile brings the network up: no device to attach to, serve or ask on";
+pub(crate) const NO_DEVICE: &str =
+    "no profile brings the network up: no device to attach to, serve or ask on";
 
 /// Why what asks the world past the way out cannot: only `external` reaches
 /// it, which is bound to nothing.
-pub(crate) const NO_WORLD: &str = "the world past the way out, which only the unbound `external` reaches";
+pub(crate) const NO_WORLD: &str =
+    "the world past the way out, which only the unbound `external` reaches";
 
 /// Why the clock's claims, and those of what waits for it, cannot: only a
 /// server past the way out sets it, and the updater's writer waits for it at
