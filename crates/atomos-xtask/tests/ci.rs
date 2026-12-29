@@ -780,11 +780,21 @@ fn said_run_events(said: &common::Said) -> Vec<atomos_json::Value> {
         .collect()
 }
 
+/// The records of the images its tests built that the run `said` says
+/// ended 0 names in its events (REQ-BUILD-757).
+fn records(said: &common::Said) -> Vec<atomos_json::Value> {
+    run_events(said)
+        .into_iter()
+        .filter(|event| event["event"] == "carried")
+        .collect()
+}
+
 // Requirement: M0.306 and decision 0424 point 1, every run opens its
 // events with what it is -- the tree Git names, its tier, whether it is
 // the tier's whole run, its part, the revision, the machine, its jobs --
 // and closes them with its tree read again; a part's run tells the stage
-// its part. Technique: state, runs on a clean tree, on one a stage changes
+// its part and names its record of the images its tests built before its
+// closing (REQ-BUILD-757). Technique: state, runs on a clean tree, on one a stage changes
 // beneath the run, and on one with an untracked file. Oracle: the
 // decision's evidence, and `git write-tree` asked of the fixture by the
 // test itself, every file staged.
@@ -859,6 +869,12 @@ fn every_run_opens_its_events_with_what_it_is_and_closes_them_with_its_tree() {
         closing(&said),
         atomos_json::json!({"event": "closed", "tree": tree})
     );
+    // A part names its record of the images its tests built, none here,
+    // before its closing (REQ-BUILD-757); a whole run names none.
+    assert_eq!(
+        records(&said),
+        [atomos_json::json!({"event": "carried", "images": []})]
+    );
     // A whole run of a tier opens alike, without a part, whatever the
     // caller's environment holds.
     let said = fixture.xtask(&["ci", "effect"], &[("ATOMOS_CI_PART", "1/2")]);
@@ -870,6 +886,7 @@ fn every_run_opens_its_events_with_what_it_is_and_closes_them_with_its_tree() {
         "{opened}"
     );
     assert_eq!(closing(&said)["tree"], tree.as_str());
+    assert_eq!(records(&said), Vec::<atomos_json::Value>::new());
     let said = fixture.xtask(&["ci", "--strict", "effect"], &[]);
     assert_eq!(opening(&said)["strict"], true);
     // A stage that writes a file beneath the run: its close names the new

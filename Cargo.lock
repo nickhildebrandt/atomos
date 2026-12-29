@@ -622,6 +622,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
+ "atomos-concordance",
  "atomos-conformance",
  "atomos-cryptography",
  "atomos-debian",
@@ -678,6 +679,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-compositor-interface",
+ "atomos-concordance",
  "atomos-config",
  "atomos-conformance",
  "atomos-cryptography",
@@ -1004,6 +1006,19 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-concordance"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "tempfile",
  "thiserror",
 ]
 
@@ -1622,6 +1637,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-catalogue",
  "atomos-composition",
+ "atomos-concordance",
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",

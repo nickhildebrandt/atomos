@@ -117,7 +117,9 @@ shipped image with the test's layer over it (Q-184).
 
 ## What checks it
 
-`atomos_engine::carried`: an image's record names what it carries -- each
+`atomos_concordance`, beneath the engine and the CI's driver
+(decision 0200, amendment of 2026-12-29), with what reads an image's record
+into it, `atomos_engine::carried`: an image's record names what it carries -- each
 package of its system and initramfs by name, version and architecture with
 the SHA-256 of its `.deb` and the source it was built from; each program
 and object atomos laid by its name, wherever it lays it -- were
@@ -151,6 +153,23 @@ its measurement's own; outside a run of the CI driver, the test process is
 the run) and only then reads every file there, so that of any two builds
 the later reads both, and a second build of a thing it carries fails it,
 naming the image that carries the other.
+
+**Every part of a stage run on several machines** (block partsconcordance,
+M15.150, REQ-BUILD-757; QA's finding of 2026-12-28 on the landing look of
+8d0b2706f7, whose part 2 held its 46 images to one another and to none of
+the other four parts'): a stage run as parts is several runs, each with a
+directory of its own, so each part's run names in its events every image
+its tests entered there, and `cargo xtask parts verdict` -- and the
+verdict a landing moves develop by, where its runs are parts -- reads every
+part's beside its events and holds all of them to one concordance, as one
+run of the whole stage is held. What a machine of its own gives a part --
+the db keys its tests generate and sign under -- is told apart by point
+4's ruling above, and by nothing else; a part whose events name no record,
+or whose record did not come home whole, is no pass. A difference is a
+finding about reproducible builds: a red a thing, naming it, the first of
+its files that differs (a tree's by its place; a package's file is its
+`.deb`, the one file its record names) and each build of that file with
+the parts and machines whose images carry it.
 
 **What is not joined.** The images `atomos test` builds of a configuration
 itself -- the release tier's pairwise variants and the machines of the

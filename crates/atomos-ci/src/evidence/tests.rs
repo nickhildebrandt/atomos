@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    CLOSED, Closing, EXITED, Ended, Ends, Evidence, OPENED, Opening, Unfound, Verdict, at,
-    each_judged, exited, exited_line, gathered, read, said,
+    CARRIED, CLOSED, Closing, EXITED, Ended, Ends, Evidence, ImageRecord, OPENED, Opening, Unfound,
+    Verdict, at, each_judged, exited, exited_line, gathered, read, said,
 };
 use crate::machine::Machine;
 use crate::task::{CLASSIFIED, INCOMPLETE};
@@ -51,6 +51,7 @@ fn evidence(place: &str, lines: &[String]) -> Evidence {
             events.push('\n');
             events
         }),
+        entered: Ok(Vec::new()),
     }
 }
 
@@ -432,6 +433,145 @@ fn the_runs_named_are_gathered_and_each_unread_one_said() {
     assert!(
         unread[0].starts_with(&missing.display().to_string()),
         "{unread:?}"
+    );
+}
+
+/// The record of an image `gw` that carries nothing, as a run's tests enter
+/// it.
+fn nothing_carried() -> atomos_concordance::Carried {
+    atomos_concordance::Carried {
+        image: "gw".to_owned(),
+        things: Vec::new(),
+        unverified: Vec::new(),
+    }
+}
+
+/// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+///
+/// A part's record of its images: each image its tests entered by its
+/// file's name, in the order of the names, none where they built none,
+/// and why where the run's directory of them does not read -- written as
+/// one line and read back as written. The classes of the run's directory:
+/// none, two images entered out of the order of their names, a file that
+/// is no image.
+#[test]
+fn a_part_s_record_names_every_image_its_tests_entered_and_reads_back() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let run = directory.path().join("run");
+    let back = |record: &ImageRecord| {
+        let mut written = lines(&opening(), r#""outcome":"passed""#, &tree_closing());
+        written.insert(3, record.line().expect("a line"));
+        let mut reds = Vec::new();
+        let read = read(&evidence("run", &written), &mut reds);
+        assert_eq!(reds, Vec::<String>::new());
+        read.carried
+    };
+    let none = ImageRecord::of(&run);
+    assert_eq!(none, ImageRecord::Named(Vec::new()));
+    assert_eq!(
+        none.line().expect("a line"),
+        format!(r#"{{"event":"{CARRIED}","images":[]}}"#)
+    );
+    assert_eq!(back(&none), Some(none));
+    let entered = run.join(atomos_concordance::RUN_DIRECTORY);
+    std::fs::create_dir_all(&entered).expect("made");
+    for name in ["b2", "a1"] {
+        std::fs::write(
+            entered.join(format!("{name}.json")),
+            nothing_carried().summary(),
+        )
+        .expect("entered");
+    }
+    let two = ImageRecord::of(&run);
+    assert_eq!(
+        two,
+        ImageRecord::Named(vec!["a1".to_owned(), "b2".to_owned()])
+    );
+    assert_eq!(
+        two.line().expect("a line"),
+        r#"{"event":"carried","images":["a1","b2"]}"#
+    );
+    assert_eq!(back(&two), Some(two));
+    std::fs::write(entered.join("stray"), "").expect("a stray file");
+    let unread = ImageRecord::of(&run);
+    assert_eq!(
+        unread,
+        ImageRecord::Unread(format!(
+            "the run's images entered could not be read at {}: it is no image entered, whose \
+             files end in .json",
+            entered.join("stray").display()
+        ))
+    );
+    assert!(
+        unread
+            .line()
+            .expect("a line")
+            .starts_with(r#"{"event":"carried","why":"the run's images"#)
+    );
+    assert_eq!(back(&unread), Some(unread));
+}
+
+/// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+///
+/// A record of the images out of its form is a red, named with its line,
+/// and a record named twice is one. The invalid classes: a record that
+/// names neither images nor why, one that names both, one named twice.
+#[test]
+fn a_record_of_the_images_out_of_its_form_or_named_twice_is_a_red() {
+    let mut written = lines(&opening(), r#""outcome":"passed""#, &tree_closing());
+    for (at, line) in [
+        r#"{"event":"carried"}"#,
+        r#"{"event":"carried","images":[],"why":"both"}"#,
+        r#"{"event":"carried","images":[]}"#,
+        r#"{"event":"carried","images":["a1"]}"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        written.insert(3 + at, line.to_owned());
+    }
+    let mut reds = Vec::new();
+    let run = read(&evidence("run", &written), &mut reds);
+    assert_eq!(
+        reds,
+        [
+            "run: line 4 names no record of its images",
+            "run: line 5 names no record of its images",
+            "run: its events name its images' record twice"
+        ]
+    );
+    assert_eq!(run.carried, Some(ImageRecord::Named(vec!["a1".to_owned()])));
+}
+
+/// Verifies: REQ-BUILD-757. Technique: partition. Oracle: specification.
+///
+/// A run's images are read beside its events, in its directory's
+/// `concordance/`, wherever the events are found; or why they do not read.
+/// The classes: no directory of images, one image, a file that is no
+/// image.
+#[test]
+fn a_run_s_images_are_read_beside_its_events() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let run = directory.path().join("1-1");
+    std::fs::create_dir_all(&run).expect("made");
+    std::fs::write(run.join("events.jsonl"), "{}\n").expect("written");
+    assert_eq!(at(&run).expect("the run").entered, Ok(Vec::new()));
+    let entered = run.join(atomos_concordance::RUN_DIRECTORY);
+    std::fs::create_dir_all(&entered).expect("made");
+    std::fs::write(entered.join("a1.json"), nothing_carried().summary()).expect("entered");
+    assert_eq!(
+        at(directory.path()).expect("the run beneath").entered,
+        Ok(vec![atomos_concordance::Entered {
+            name: "a1".to_owned(),
+            image: nothing_carried(),
+        }])
+    );
+    std::fs::write(entered.join("stray"), "").expect("a stray file");
+    assert!(
+        at(&run)
+            .expect("the run")
+            .entered
+            .is_err_and(|why| why.contains("it is no image entered")),
     );
 }
 
