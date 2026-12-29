@@ -107,10 +107,20 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: ID,
     holds: "nothing of atomos reads, writes or defaults a key that switches the screen lock off",
-    // Security (decision 0279): that no key switches the lock off is the
-    // property itself (decision 0340); its delay is a construction,
-    // atomos-settingsd's LockDelay.
-    class: Class::Security,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "lock-enabled",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "disable-lock-screen",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     // A file's findings rest on that file alone: its strings outside its
     // own tests, or its lines under `data/`.

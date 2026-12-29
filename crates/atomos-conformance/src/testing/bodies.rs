@@ -63,6 +63,7 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): each test's body is one of its own,
     // matched against the list of the exceptions both ways.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES, LIST],

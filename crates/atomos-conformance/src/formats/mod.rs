@@ -68,7 +68,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Kind, Row, is_crate};
-use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree, syntax};
+use crate::{Class, Construction, Finding, Reach, Reads, Rule, Set, Tree, syntax};
 
 /// The id of the rule over the owners.
 const OWNERSHIP: &str = "C-FORMATS-1";
@@ -1096,8 +1096,22 @@ pub(crate) const OWNERS: Rule = Rule {
             depends on no library whose row does not name it",
     // A construction (decision 0279 §2): cargo-deny refuses each library to
     // every crate but its owner over the resolved graph, from the entries
-    // this table generates (§7a rule 17); this holds the table to the tree.
-    class: Class::Construction,
+    // this table generates (§7a rule 17) -- the bans named, one each of the
+    // table's libraries; this holds the table to the tree.
+    class: Class::Construction(&[
+        Construction::Ban("brotli"),
+        Construction::Ban("image-webp"),
+        Construction::Ban("moxcms"),
+        Construction::Ban("netlink-packet-core"),
+        Construction::Ban("netlink-packet-route"),
+        Construction::Ban("png"),
+        Construction::Ban("xcursor"),
+        Construction::Ban("zune-jpeg"),
+    ]),
+    spellings: &[crate::Spelling {
+        text: "writes",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: OWNERSHIP_PLACES,
@@ -1117,6 +1131,10 @@ pub(crate) const FUZZ: Rule = Rule {
     // A property over the inventory of the tests (decision 0279 §2): every
     // reader of a format has a fuzz target.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "reads",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: FUZZING_PLACES,

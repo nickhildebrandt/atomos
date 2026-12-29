@@ -86,7 +86,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Construction, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub mod debt;
 mod dependencies;
@@ -1300,10 +1300,19 @@ pub(crate) const RULE: Rule = Rule {
             of a refusal stands in a file the table grants and names what the table grants it \
             alone, every granted file lifts one, every path dependency is a crate of the \
             workspace, and every fuzz target's main is one call of the fuzz harness",
-    // A construction (decision 0279): the refusals by resolved path and over
-    // the dependency graph make the wrong call impossible; this holds them
-    // to the one table, and the table's grants to the code.
-    class: Class::Construction,
+    // A construction (decision 0279): the refusals by resolved path --
+    // clippy.toml's lists, which the clippy stage denies -- and over the
+    // dependency graph make the wrong call impossible; this holds them to
+    // the one table, and the table's grants to the code.
+    class: Class::Construction(&[
+        Construction::Lint("clippy::disallowed_methods"),
+        Construction::Lint("clippy::disallowed_types"),
+        Construction::Lint("clippy::disallowed_macros"),
+    ]),
+    spellings: &[crate::Spelling {
+        text: "xtask",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

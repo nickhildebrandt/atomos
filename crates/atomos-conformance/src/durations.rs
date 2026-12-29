@@ -477,6 +477,32 @@ pub(crate) const RULE: Rule = Rule {
     // A table matched to the tree (decision 0279's classes), both ways, as
     // C-TEST-44's.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "from_hours",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_millis",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_mins",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_nanos",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_secs",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from_secs_f64",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     // Whether a file is test code rests on the module that declares it,
     // and a row on the file it names: the tree's reach, as C-TEST-44's.
     reach: crate::Reach::Tree,
@@ -493,6 +519,14 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a literal timeout in the tests of a crate in its domain's folder",
             files: &[("crates/foundation/atomos-b/tests/t.rs", WAITS)],
+            links: &[],
+        },
+        Case {
+            name: "an hour written as a timeout in a crate's tests",
+            files: &[(
+                "crates/a/tests/t.rs",
+                "fn waits(r: R) {\n    r.recv_timeout(std::time::Duration::from_hours(1));\n}\n",
+            )],
             links: &[],
         },
         Case {

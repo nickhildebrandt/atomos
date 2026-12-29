@@ -63,6 +63,10 @@ pub(crate) const RULE: Rule = Rule {
     // module has the golden test's cases, or the test's own word that it
     // needs none.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "new",
+        unreached: Some(crate::classes::OWN_ITEM),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

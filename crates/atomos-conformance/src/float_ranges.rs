@@ -543,9 +543,27 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}5d rule 34",
     holds: "a property test draws a float from a range by atomos_testkit::floats::within, never \
             by proptest's sampler of a range of floats",
-    // A construction (decision 0279): the testkit's strategy is the one way,
-    // and no property test bypasses it.
-    class: Class::Construction,
+    // A debt of class H (decision 0412 point 10): it holds one incident's
+    // symptom; its row of ci/rule-debts.tsv names what ends it.
+    class: Class::Historical,
+    spellings: &[
+        crate::Spelling {
+            text: "prop_",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "proptest",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "f32",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "sboxed",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

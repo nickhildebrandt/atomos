@@ -68,6 +68,10 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every link of every documentation comment to a path of the repository resolves from its file",
     // The links matched to the tree they name.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "html",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     // A link holds by the file it names, anywhere in the tree.
     reach: Reach::Tree,
