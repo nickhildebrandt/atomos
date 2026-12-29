@@ -633,10 +633,12 @@ pub enum Docs {
     /// output as `model.json` holds it: canonical JSON by RFC 8785, with no
     /// line end after it, so that what is stored is what its digest is
     /// taken of. Its schema is in the manual's reference. It holds the
-    /// project's metadata, the sites and machines, each machine's risk
-    /// analysis and findings, the claims each test image carries and the
-    /// emergency contacts, and each image's bill of materials named by
-    /// `--bill`. Reads the configuration and the bills, and writes nothing.
+    /// project's metadata, the sites and machines, each machine's
+    /// protection matrix, its risk analysis and findings, the claims each
+    /// test image carries and the emergency contacts, and each image's bill
+    /// of materials named by `--bill`. Reads the configuration, the keys
+    /// kept beside the project that bind each machine as a build does, and
+    /// the bills, and writes nothing.
     Show(DocShowArguments),
 }
 

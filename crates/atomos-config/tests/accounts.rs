@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The accounts Debian makes, as copied into this crate (Q-090), and the
-//! ids a configuration's own are given (Q-125).
+//! The accounts Debian makes, as copied into this crate (Q-090), the ids a
+//! configuration's own are given (Q-125), and the claims that name one
+//! (Q-489).
 
-use std::collections::BTreeMap;
+mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_config::expectations::subjects::{self, Naming};
 use atomos_config::schema::User;
 
 /// base-passwd's two lists, against base-passwd's own as an image installs
@@ -370,4 +374,99 @@ fn change() -> impl proptest::strategy::Strategy<Value = Change> {
         3 => ("p[a-z]{1,4}q", any::<bool>()).prop_map(|(name, service)| Change::Declared(name, service)),
         1 => any::<usize>().prop_map(Change::Removed),
     ]
+}
+
+/// A machine that writes its account's home, `/home/anna`, into every path
+/// a machine's file can: a file and a tree copied there, a dataset mounted
+/// there -- which no configuration the project documents does, and each a
+/// claim's identifier holds. A service reads nothing there: that is
+/// refused (`services.reads`).
+const HOMES: &str = "\
+users:
+  - name: anna
+    shell: /bin/bash
+    service: false
+files:
+  - from: ./notes.txt
+    to: /home/anna/notes.txt
+    owner: anna
+  - from: ./music
+    to: /home/anna/music
+    recursive: true
+    dot_files: false
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: archive
+        path: /home/anna/archive
+";
+
+/// Verifies: REQ-DOCUMENT-5. Technique: exhaustive over every configuration there is, and fault injection. Oracle: specification.
+/// Every claim whose identifier holds a name one of its machine's accounts
+/// has -- as a run of the characters a name is written with -- is of a kind
+/// judged (`expectations::subjects`), over every configuration the project
+/// documents and [`HOMES`], which writes the account's home wherever a path
+/// goes; every judgement is met: one of no account where a name stands
+/// there, and every other where an account stands at the place it says --
+/// so that none stands for a kind no longer derived, or places an account
+/// where its kind never writes one. A name at another place of such a kind
+/// -- a dataset at `/srv/anna` -- is the path's, which no judgement asks.
+#[test]
+fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_its_place() {
+    let homes = atomos_config::recommended::alone("homes.atomos.yaml", "homes", HOMES)
+        .unwrap_or_else(|error| panic!("HOMES reads: {}", atomos_error::said(&error)));
+    let mut configurations = common::configurations();
+    configurations.push(("HOMES".to_owned(), homes));
+    let (mut held, mut placed) = (BTreeSet::new(), BTreeSet::new());
+    for (path, config) in configurations {
+        let accounts: Vec<&str> = config
+            .users
+            .iter()
+            .map(|user| user.name.value.as_str())
+            .collect();
+        for claim in atomos_config::expectations::derive(&config) {
+            let subject = claim
+                .id
+                .split_once(':')
+                .map_or(claim.id.as_str(), |(_, subject)| subject);
+            let holds = subject
+                .split(|character: char| {
+                    !(character.is_ascii_lowercase()
+                        || character.is_ascii_digit()
+                        || character == '-')
+                })
+                .any(|name| accounts.contains(&name));
+            if !holds {
+                continue;
+            }
+            let kind = subjects::kind(&claim.id);
+            assert!(
+                subjects::KINDS.iter().any(|(judged, _)| *judged == kind),
+                "{path}: `{}` holds an account's name, and its kind {kind} is judged nowhere in \
+                 expectations::subjects::KINDS",
+                claim.id
+            );
+            held.insert(kind.to_owned());
+            if !subjects::accounts_in(&claim.id, &accounts).is_empty() {
+                placed.insert(kind.to_owned());
+            }
+        }
+    }
+    let unmet: Vec<&str> = subjects::KINDS
+        .iter()
+        .filter(|(kind, naming)| {
+            let met = if *naming == Naming::Nothing {
+                &held
+            } else {
+                &placed
+            };
+            !met.contains(*kind)
+        })
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert!(
+        unmet.is_empty(),
+        "a judgement no configuration meets: {unmet:?}"
+    );
 }

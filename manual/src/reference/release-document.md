@@ -14,7 +14,8 @@ Every release of a project carries its document, and the document's one source i
 - **No empty field.** A text holds a character that is not white space, a list one item at least. A list that may be empty is either `of` its items or `none` with the reason. A part of the document is `present` with its content, or `not_applicable` with the reason it does not apply.
 - **Only what is built.** A part whose source atomos does not build yet is not in the model, and nothing in the model names it.
 - **Only the values a field's kind admits.** A count is 0 or more, a claim's level 1 to 4, a language a tag of BCP 47 and a digest 128 hexadecimal digits in small letters.
-- **Pseudonymous.** The model names no administrator, account or acknowledgement's reason. An administrator is `Admin #n`, and a claim that names an account names it as `account-<n>`, its place among the machine's accounts. An acknowledgement says who signed it and until when; its reason stands in an export's names annex. What the model takes as written is what the project writes for it: an emergency contact's telephone number and mail address, which `atomos validate` warns of where a mailbox reads like a person's name, and the names of machines and WireGuard peers, which an operator chooses.
+- **Pseudonymous.** The model names no administrator, account or acknowledgement's reason. An administrator is `Admin #n`, and a claim that names an account names it as `account-<n>`, its place among the machine's accounts. An acknowledgement says who signed it and until when; its reason stands in an export's names annex. What the model takes as written is what the project writes for it: an emergency contact's telephone number and mail address, which `atomos validate` warns of where a mailbox reads like a person's name; the names of machines, WireGuard peers, networks and links, which an operator chooses; and what a flow of the protection matrix goes toward, its addresses and ports. A name of these that an account has too stays as written: only a claim of a kind that names an account gives it by its place.
+- **The protection matrix.** Each machine's flows, per network and flow class, and what each layer is for each, as `atomos protection show` says them of the machine bound as its image is: present by a claim, absent by design, another machine's, known at run time, not built yet or a gap. A layer not built yet is said to be so, with the roadmap row that builds it, and never as present. A cell present by a claim names the claim as the test evidence lists it, so that a reader goes from the cell to the claim and how it is broken. A machine no flow passes says so.
 - **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It is how the plan the approvers sign names the design, once that plan is built (M9.16).
 
 ## The schema
@@ -199,6 +200,86 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
           },
           "required": [
             "unbreakable"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "cell_kind": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "present": {
+              "$ref": "#/$defs/presence"
+            }
+          },
+          "required": [
+            "present"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "absent_by_design": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "absent_by_design"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "other_machine": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "other_machine"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at_run_time": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "at_run_time"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not_built": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "not_built"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "gap": {
+              "$ref": "#/$defs/gap"
+            }
+          },
+          "required": [
+            "gap"
           ],
           "type": "object"
         }
@@ -410,6 +491,96 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
       ],
       "type": "object"
     },
+    "flow": {
+      "additionalProperties": false,
+      "properties": {
+        "cells": {
+          "items": {
+            "$ref": "#/$defs/protection_cell"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "class": {
+          "enum": [
+            "client_to_client",
+            "client_to_server",
+            "server_to_server",
+            "routed",
+            "unrouted",
+            "outbound",
+            "inbound",
+            "unsolicited",
+            "provider_opening",
+            "provider_closed",
+            "control_plane",
+            "discovery",
+            "tunnel",
+            "site_link"
+          ],
+          "type": "string"
+        },
+        "network": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "toward": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "class",
+        "network",
+        "toward",
+        "cells"
+      ],
+      "type": "object"
+    },
+    "gap": {
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "subject": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "present": {
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "present"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "not_applicable": {
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "not_applicable"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "required": [
+        "finding",
+        "subject"
+      ],
+      "type": "object"
+    },
     "machine": {
       "additionalProperties": false,
       "properties": {
@@ -455,6 +626,53 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
       "required": [
         "machine",
         "claims"
+      ],
+      "type": "object"
+    },
+    "machine_protection": {
+      "additionalProperties": false,
+      "properties": {
+        "flows": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "of": {
+                  "items": {
+                    "$ref": "#/$defs/flow"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "of"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "none": {
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "none"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "machine": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine",
+        "flows"
       ],
       "type": "object"
     },
@@ -560,6 +778,44 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
           },
           "required": [
             "system_context"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "protection_matrix": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "present": {
+                      "$ref": "#/$defs/protection_matrix"
+                    }
+                  },
+                  "required": [
+                    "present"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not_applicable": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "not_applicable"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "protection_matrix"
           ],
           "type": "object"
         },
@@ -716,6 +972,67 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
           "type": "object"
         }
       ]
+    },
+    "presence": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "mechanism": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mechanism",
+        "claim"
+      ],
+      "type": "object"
+    },
+    "protection_cell": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/cell_kind"
+        },
+        "layer": {
+          "enum": [
+            "admission",
+            "isolation",
+            "firewall",
+            "threat_lists",
+            "ingress_program",
+            "intrusion_detection",
+            "decoys",
+            "rate_limits",
+            "destination_host"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "protection_matrix": {
+      "additionalProperties": false,
+      "properties": {
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/machine_protection"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "machines"
+      ],
+      "type": "object"
     },
     "reach": {
       "oneOf": [

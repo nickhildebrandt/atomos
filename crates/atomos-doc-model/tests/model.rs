@@ -12,10 +12,12 @@
 //! and nothing else.
 
 use atomos_doc_model::{
-    Acknowledgement, Answer, Applicability, Bill, Breaker, Claim, Contact, Control, Count, Design,
-    Disordered, Document, EmergencyContacts, Factor, Finding, Instances, Language, Level, List,
-    Listing, Machine, MachineClaims, MachineRisk, Part, Parts, Reach, RiskAnalysis, Scale,
-    Severity, Sha512, Site, SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
+    Acknowledgement, Answer, Applicability, Bill, Breaker, CellKind, Claim, Contact, Control,
+    Count, Design, Disordered, Document, EmergencyContacts, Factor, Finding, Flow, FlowClass, Gap,
+    Instances, Language, Level, List, Listing, Machine, MachineClaims, MachineProtection,
+    MachineRisk, Part, Parts, Presence, ProtectionCell, ProtectionLayer, ProtectionMatrix, Reach,
+    RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext, TestEvidence,
+    Text, Tier,
 };
 use atomos_json::Value;
 use atomos_json::canonical::{self, EXACT, Integer};
@@ -100,6 +102,42 @@ fn contexts() -> impl Strategy<Value = SystemContext> {
     (lists(sites), lists(machines)).prop_map(|(sites, machines)| SystemContext { sites, machines })
 }
 
+/// The protection matrix: machines with flows or none, each cell of any
+/// kind.
+fn protections() -> impl Strategy<Value = ProtectionMatrix> {
+    let kinds = prop_oneof![
+        (texts(), texts())
+            .prop_map(|(mechanism, claim)| CellKind::Present(Presence { mechanism, claim })),
+        texts().prop_map(CellKind::AbsentByDesign),
+        texts().prop_map(CellKind::OtherMachine),
+        texts().prop_map(CellKind::AtRunTime),
+        texts().prop_map(CellKind::NotBuilt),
+        (texts(), applicable(texts()))
+            .prop_map(|(finding, subject)| CellKind::Gap(Gap { finding, subject })),
+    ];
+    let cells = (prop::sample::select(ProtectionLayer::ALL.to_vec()), kinds)
+        .prop_map(|(layer, kind)| ProtectionCell { layer, kind });
+    let flows = (
+        prop::sample::select(FlowClass::ALL.to_vec()),
+        texts(),
+        texts(),
+        lists(cells),
+    )
+        .prop_map(|(class, network, toward, cells)| Flow {
+            class,
+            network,
+            toward,
+            cells,
+        });
+    let flows = prop_oneof![
+        lists(flows).prop_map(Listing::Of),
+        texts().prop_map(Listing::None),
+    ];
+    let machines =
+        (texts(), flows).prop_map(|(machine, flows)| MachineProtection { machine, flows });
+    lists(machines).prop_map(|machines| ProtectionMatrix { machines })
+}
+
 /// The risk analysis.
 fn analyses() -> impl Strategy<Value = RiskAnalysis> {
     let factors =
@@ -179,6 +217,7 @@ fn contacts() -> impl Strategy<Value = EmergencyContacts> {
 fn parts() -> impl Strategy<Value = Parts> {
     (
         proptest::option::of(applicable(contexts()).prop_map(Part::SystemContext)),
+        proptest::option::of(applicable(protections()).prop_map(Part::ProtectionMatrix)),
         proptest::option::of(applicable(analyses()).prop_map(Part::RiskAnalysis)),
         proptest::option::of(applicable(inventories()).prop_map(Part::SoftwareInventory)),
         proptest::option::of(applicable(evidence()).prop_map(Part::TestEvidence)),
@@ -186,8 +225,8 @@ fn parts() -> impl Strategy<Value = Parts> {
     )
         .prop_filter_map(
             "one part at least",
-            |(context, analysis, inventory, evidence, contacts)| {
-                let present = [context, analysis, inventory, evidence, contacts]
+            |(context, protection, analysis, inventory, evidence, contacts)| {
+                let present = [context, protection, analysis, inventory, evidence, contacts]
                     .into_iter()
                     .flatten()
                     .collect();
@@ -459,8 +498,17 @@ fn page() -> String {
          signed it and until when; its reason stands in an export's names annex. What the model \
          takes as written is what the project writes for it: an emergency contact's telephone \
          number and mail address, which `atomos validate` warns of where a mailbox reads like a \
-         person's name, and the names of machines and WireGuard peers, which an operator \
-         chooses.\n\
+         person's name; the names of machines, WireGuard peers, networks and links, which an \
+         operator chooses; and what a flow of the protection matrix goes toward, its addresses \
+         and ports. A name of these that an account has too stays as written: only a claim of a \
+         kind that names an account gives it by its place.\n\
+         - **The protection matrix.** Each machine's flows, per network and flow class, and \
+         what each layer is for each, as `atomos protection show` says them of the machine \
+         bound as its image is: present by a claim, absent by design, another machine's, \
+         known at run time, not built yet or a gap. A layer not built yet is said to be so, \
+         with the roadmap row that builds it, and never as present. A cell present by a claim \
+         names the claim as the test evidence lists it, so that a reader goes from the cell to \
+         the claim and how it is broken. A machine no flow passes says so.\n\
          - **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It \
          is how the plan the approvers sign names the design, once that plan is built \
          (M9.16).\n\n\
@@ -567,6 +615,70 @@ fn every_risk() -> RiskAnalysis {
     }
 }
 
+/// A protection matrix of two machines, one with a flow whose cells are
+/// each kind there is, one no flow passes.
+fn every_protection() -> ProtectionMatrix {
+    let cell = |layer, kind| ProtectionCell { layer, kind };
+    let cells = vec![
+        cell(
+            ProtectionLayer::Admission,
+            CellKind::NotBuilt(said("M5.72")),
+        ),
+        cell(
+            ProtectionLayer::Isolation,
+            CellKind::AtRunTime(said("M5.74")),
+        ),
+        cell(
+            ProtectionLayer::Firewall,
+            CellKind::Present(Presence {
+                mechanism: said("the drop between its clients"),
+                claim: said("networks:peers_counted/lan"),
+            }),
+        ),
+        cell(
+            ProtectionLayer::ThreatLists,
+            CellKind::Gap(Gap {
+                finding: said("threat-feed-left-out"),
+                subject: Applicability::NotApplicable(said("raised for the machine")),
+            }),
+        ),
+        cell(
+            ProtectionLayer::IngressProgram,
+            CellKind::Gap(Gap {
+                finding: said("clients-not-isolated"),
+                subject: Applicability::Present(said("lan")),
+            }),
+        ),
+        cell(
+            ProtectionLayer::RateLimits,
+            CellKind::AbsentByDesign(said("nothing is reflected")),
+        ),
+        cell(
+            ProtectionLayer::DestinationHost,
+            CellKind::OtherMachine(said("the destination machine")),
+        ),
+    ];
+    let flow = Flow {
+        class: FlowClass::ClientToClient,
+        network: said("lan"),
+        toward: said("its other clients"),
+        cells: List::new(cells).expect("seven"),
+    };
+    let machines = vec![
+        MachineProtection {
+            machine: said("gw01"),
+            flows: Listing::Of(one(flow)),
+        },
+        MachineProtection {
+            machine: said("ws01"),
+            flows: Listing::None(said("no flow passes a network of this machine's")),
+        },
+    ];
+    ProtectionMatrix {
+        machines: List::new(machines).expect("two"),
+    }
+}
+
 /// A document with each part present, and each variant of each choice in
 /// it: what no property test is needed to reach.
 fn every_variant() -> Document {
@@ -618,6 +730,7 @@ fn every_variant() -> Document {
     };
     let parts = vec![
         Part::SystemContext(Applicability::Present(context)),
+        Part::ProtectionMatrix(Applicability::Present(every_protection())),
         Part::RiskAnalysis(Applicability::Present(every_risk())),
         Part::SoftwareInventory(Applicability::Present(inventory)),
         Part::TestEvidence(Applicability::Present(evidence)),
@@ -631,7 +744,7 @@ fn every_variant() -> Document {
                 project: said("office"),
                 language: Language::new("en").expect("a language"),
             },
-            parts: Parts::new(List::new(parts).expect("five")).expect("in order"),
+            parts: Parts::new(List::new(parts).expect("six")).expect("in order"),
         },
     }
 }
@@ -660,7 +773,7 @@ fn renamed(value: &mut Value, name: &str, other: &str) -> bool {
 #[test]
 fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
     let document = every_variant();
-    assert_eq!(document.design.parts.items().len(), 5);
+    assert_eq!(document.design.parts.items().len(), 6);
     let written = document.canonical().expect("canonical");
     let value: Value = canonical::from_slice(written.as_bytes()).expect("canonical");
     // The design digest is the SHA-512 of the design member's canonical
@@ -679,6 +792,8 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
         ("unacknowledged", "undecided"),
         ("unbreakable", "untested"),
         ("mail", "post"),
+        ("not_built", "unbuilt"),
+        ("protection_matrix", "protection"),
         ("emergency_contacts", "contacts"),
     ] {
         let mut changed = value.clone();
@@ -750,6 +865,22 @@ fn each_word_is_written_as_its_type_and_its_schema_name_it() {
     assert_eq!(
         *machine,
         atomos_json::json!(Instances::ALL.map(Instances::word))
+    );
+    for class in FlowClass::ALL {
+        assert_eq!(written(&class), format!("\"{}\"", class.word()));
+    }
+    for layer in ProtectionLayer::ALL {
+        assert_eq!(written(&layer), format!("\"{}\"", layer.word()));
+    }
+    let classes = &schema["$defs"]["flow"]["properties"]["class"]["enum"];
+    assert_eq!(
+        *classes,
+        atomos_json::json!(FlowClass::ALL.map(FlowClass::word))
+    );
+    let layers = &schema["$defs"]["protection_cell"]["properties"]["layer"]["enum"];
+    assert_eq!(
+        *layers,
+        atomos_json::json!(ProtectionLayer::ALL.map(ProtectionLayer::word))
     );
     let model: Value =
         atomos_json::from_str(&every_variant().canonical().expect("canonical")).expect("JSON");
@@ -881,12 +1012,12 @@ const WRONG: [Wrong; 13] = [
     },
     Wrong {
         keyword: "enum",
-        within: ("scale", "/design/parts/1/risk_analysis/present/scale"),
+        within: ("scale", "/design/parts/2/risk_analysis/present/scale"),
         found: "enum",
         by: "Validation 6.1.2: an instance is valid only if its value is equal to one of the \
              elements in the keyword's array",
         change: |model| {
-            *at(model, "/design/parts/1/risk_analysis/present/scale/tier") = "huge".into();
+            *at(model, "/design/parts/2/risk_analysis/present/scale/tier") = "huge".into();
         },
     },
     Wrong {
@@ -900,7 +1031,7 @@ const WRONG: [Wrong; 13] = [
         keyword: "maximum",
         within: (
             "claim",
-            "/design/parts/3/test_evidence/present/machines/0/claims/0",
+            "/design/parts/4/test_evidence/present/machines/0/claims/0",
         ),
         found: "maximum",
         by: "Validation 6.2.2: a number is valid only if it is less than or exactly equal to \
@@ -908,7 +1039,7 @@ const WRONG: [Wrong; 13] = [
         change: |model| {
             *at(
                 model,
-                "/design/parts/3/test_evidence/present/machines/0/claims/0/level",
+                "/design/parts/4/test_evidence/present/machines/0/claims/0/level",
             ) = 5.into();
         },
     },
@@ -937,11 +1068,11 @@ const WRONG: [Wrong; 13] = [
     },
     Wrong {
         keyword: "oneOf",
-        within: ("part", "/design/parts/2"),
+        within: ("part", "/design/parts/3"),
         found: "oneOf",
         by: "Core 10.2.1.3: an instance is valid only if it is valid against exactly one of \
              the schemas",
-        change: |model| *at(model, "/design/parts/2/software_inventory") = atomos_json::json!({}),
+        change: |model| *at(model, "/design/parts/3/software_inventory") = atomos_json::json!({}),
     },
     Wrong {
         keyword: "pattern",

@@ -57,6 +57,7 @@ mod sockets;
 mod ssh;
 mod state;
 mod storage;
+pub mod subjects;
 mod system;
 mod telemetry;
 pub(crate) mod time;
