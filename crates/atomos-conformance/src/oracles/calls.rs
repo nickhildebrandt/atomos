@@ -26,7 +26,9 @@
 //! -- which are read as tokens, since a macro's arguments are no syntax
 //! tree. A path is resolved as written in its file:
 //! `crate::`, `self::`, `super::` and `Self::` from the module it stands
-//! in; a first segment a `use` of the file names, as that `use` names it;
+//! in; a first segment a `use` in scope names, as the file's imports
+//! resolve it where it is written ([`crate::imports`]: renamed or not, an
+//! import of an import, a function's own `use`);
 //! a first segment that is a crate of the workspace (`atomos_testkit::`),
 //! in that crate's library; any other path of two segments or more, among
 //! the items of the file's own crate and side whose path ends with it; a
@@ -46,12 +48,15 @@
 //! another name. Where two items have one name and path ending, both are
 //! taken: what is read is the most a path can name, never less.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
+use std::rc::Rc;
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree};
 use syn::visit::Visit;
 
+use crate::imports::{By, Imports};
 use crate::syntax::{is_test_function_meta, parsed, place};
 use crate::{Finding, Tree};
 
@@ -65,10 +70,11 @@ pub(crate) enum Side {
 }
 
 /// A path a body names, as written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 enum Reference {
-    /// A path, its segments as written.
-    Path(Vec<String>),
+    /// A path, its segments as written, with what the file's imports
+    /// resolve it to where it is written.
+    Path(Named),
     /// A method called on `self`, by its name.
     OnSelf(String),
     /// A method called on another value, by its name.
@@ -79,8 +85,35 @@ impl Reference {
     /// The name the path ends with: what an item it resolves to is named.
     fn name(&self) -> &str {
         match self {
-            Self::Path(segments) => segments.last().map_or("", String::as_str),
+            Self::Path(named) => named.written.last().map_or("", String::as_str),
             Self::OnSelf(name) | Self::Method(name) => name,
+        }
+    }
+}
+
+/// A path as written, where it is written: the file's imports resolve it
+/// ([`crate::imports`]) only when an item it may name is asked for, which
+/// spares the paths no item is looked up by.
+#[derive(Debug, Clone)]
+struct Named {
+    /// Its segments as written.
+    written: Vec<String>,
+    /// The place of its first segment, where the file's imports read it.
+    at: Span,
+    /// Whether it is written from the root, `::a::b`.
+    global: bool,
+}
+
+impl Named {
+    /// The path `path` names, where it is written.
+    fn of(path: &syn::Path) -> Self {
+        Self {
+            written: segments(path),
+            at: path
+                .segments
+                .first()
+                .map_or_else(Span::call_site, |first| first.ident.span()),
+            global: path.leading_colon.is_some(),
         }
     }
 }
@@ -109,6 +142,8 @@ pub(crate) struct Item<'t> {
     /// or of a program (`src/main.rs`, `src/bin/`), which no other crate
     /// and no other side of its own links.
     alone: bool,
+    /// The imports of its file, which resolve the paths its body names.
+    imports: Rc<Imports>,
     /// What its body names.
     references: Vec<Reference>,
 }
@@ -180,16 +215,11 @@ struct Target<'t> {
     ending: bool,
 }
 
-/// What a file's `use`s name: each name a `use` brings in, with what it
-/// names, and each module a glob `use` brings every name of.
+/// The names a file writes: a method called on a value is one of a type
+/// the file names.
 #[derive(Debug, Default)]
-struct Uses<'t> {
-    /// The names, each with every target a `use` of the file gives it.
-    named: HashMap<String, Vec<Target<'t>>>,
-    /// The glob `use`s' modules.
-    globs: Vec<Target<'t>>,
-    /// Every name the file writes: a method called on a value is one of a
-    /// type the file names.
+struct Uses {
+    /// Every name the file writes.
     mentioned: HashSet<String>,
 }
 
@@ -296,8 +326,8 @@ pub(crate) struct Index<'t> {
     pub(crate) items: Vec<Item<'t>>,
     /// Every test ignored as an oracle.
     pub(crate) tests: Vec<OracleTest>,
-    /// Each file's `use`s.
-    uses: HashMap<&'t str, Uses<'t>>,
+    /// The names each file writes.
+    uses: HashMap<&'t str, Uses>,
     /// The items of each crate by their names.
     by_name: HashMap<(&'t str, String), Vec<usize>>,
     /// The items of each file by their names.
@@ -340,8 +370,10 @@ impl<'t> Index<'t> {
             .into_iter()
             .filter_map(|(path, file)| Some((path, placed(tree, path)?, file)));
         for (path, place, file) in files {
+            let imports = Imports::laid(tree, path, &file, &place.module);
             let mut reader = Reader {
                 index: &mut index,
+                imports,
                 place,
                 owner: None,
                 within: None,
@@ -393,10 +425,10 @@ impl<'t> Index<'t> {
     /// Every item that reaches `seed` through what the bodies name, each
     /// with the item it names next on its way there; `seed` with itself.
     pub(crate) fn reaching(&self, seed: usize) -> HashMap<usize, usize> {
-        let mut naming: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+        let mut naming: HashMap<Cow<'_, str>, Vec<(usize, usize)>> = HashMap::new();
         for (at, item) in self.items.iter().enumerate() {
             for (reference, named) in item.references.iter().enumerate() {
-                for key in self.keys(item, named) {
+                for key in Self::keys(item, named) {
                     naming.entry(key).or_default().push((at, reference));
                 }
             }
@@ -423,22 +455,24 @@ impl<'t> Index<'t> {
 
     /// The names of the items `reference`, of the body of `item`, may
     /// resolve to: the name it ends with, and where it is a single name a
-    /// `use` of the file renames, the name the `use` brings in under it.
-    fn keys<'a>(&'a self, item: &Item<'_>, reference: &'a Reference) -> Vec<&'a str> {
-        let mut keys = vec![reference.name()];
-        if let Reference::Path(segments) = reference
-            && let [name] = segments.as_slice()
-            && let Some(targets) = self
-                .uses
-                .get(item.file)
-                .and_then(|uses| uses.named.get(name))
+    /// `use` in scope renames, the name the `use` brings in under it --
+    /// resolved only where a `use` of the file binds the name at all.
+    fn keys<'r>(item: &Item<'_>, reference: &'r Reference) -> Vec<Cow<'r, str>> {
+        let mut keys = vec![Cow::Borrowed(reference.name())];
+        if let Reference::Path(named) = reference
+            && let [name] = named.written.as_slice()
+            && item.imports.binds(name)
         {
+            let resolved = item
+                .imports
+                .resolve_written(named.at, &named.written, named.global);
             keys.extend(
-                targets
-                    .iter()
-                    .filter_map(|target| target.path.last())
-                    .map(String::as_str)
-                    .filter(|renamed| renamed != name),
+                resolved
+                    .path
+                    .last()
+                    .filter(|renamed| resolved.by == By::Import && *renamed != name)
+                    .cloned()
+                    .map(Cow::Owned),
             );
         }
         keys
@@ -468,34 +502,46 @@ impl<'t> Index<'t> {
                     })
                     .collect()
             }
-            Reference::Path(segments) => match segments.as_slice() {
-                [name] => {
-                    let uses = self.uses.get(item.file);
-                    let mut found: Vec<usize> = self
-                        .by_file
-                        .get(&(item.file, name.clone()))
-                        .cloned()
-                        .unwrap_or_default();
-                    for target in uses
-                        .and_then(|uses| uses.named.get(name))
-                        .into_iter()
-                        .flatten()
-                    {
-                        found.extend(self.found(item, target));
+            Reference::Path(named) => {
+                // Resolved here, where an item it may name is asked for.
+                let resolved = item
+                    .imports
+                    .resolve_written(named.at, &named.written, named.global);
+                let mut found: Vec<usize> = Vec::new();
+                let mut paths: Vec<Vec<String>> = Vec::new();
+                match (named.written.as_slice(), resolved.by) {
+                    // A name of the file's own, or one only a glob in
+                    // scope may bring.
+                    ([name], by) => {
+                        found.extend(
+                            self.by_file
+                                .get(&(item.file, name.clone()))
+                                .into_iter()
+                                .flatten(),
+                        );
+                        match by {
+                            By::Import => paths.push(resolved.path),
+                            By::Written { globs } => {
+                                paths.extend(globs.iter().map(|glob| {
+                                    let mut path = glob.clone();
+                                    path.push(name.clone());
+                                    path
+                                }));
+                            }
+                            By::Module => {}
+                        }
                     }
-                    for glob in uses.into_iter().flat_map(|uses| &uses.globs) {
-                        let mut target = glob.clone();
-                        target.path.push(name.clone());
+                    // A path the imports resolve in full, or one of
+                    // another crate as written.
+                    _ => paths.push(resolved.path),
+                }
+                for path in &paths {
+                    for target in self.normalised(item, path) {
                         found.extend(self.found(item, &target));
                     }
-                    found
                 }
-                _ => self
-                    .normalised(item, segments)
-                    .iter()
-                    .flat_map(|target| self.found(item, target))
-                    .collect(),
-            },
+                found
+            }
         }
     }
 
@@ -532,7 +578,7 @@ impl<'t> Index<'t> {
             .collect()
     }
 
-    /// What the path `segments`, of two segments or more, in the body of
+    /// What the path `segments`, in full or as written in the body of
     /// `item`, names.
     fn normalised(&self, item: &Item<'t>, segments: &[String]) -> Vec<Target<'t>> {
         let place = Place {
@@ -545,14 +591,7 @@ impl<'t> Index<'t> {
                 && item.module.first().is_none_or(|first| first != "bin"),
             unit: item.unit,
         };
-        let uses = self.uses.get(item.file);
-        normalise(
-            segments,
-            &place,
-            item.owner.as_deref(),
-            &self.crates,
-            uses.map(|uses| &uses.named),
-        )
+        normalise(segments, &place, item.owner.as_deref(), &self.crates)
     }
 }
 
@@ -564,18 +603,18 @@ fn sees(viewer: &Item<'_>, item: &Item<'_>) -> bool {
         && (item.unit.is_empty() || item.unit == viewer.unit)
 }
 
-/// What `segments` name, written in a body or a `use` at `place` within
-/// `owner`'s items: absolute where they start from the crate, a module or
-/// a type, or another crate of the workspace (`crates`); through a `use`
-/// of the file (`named`) where their first segment is one; and otherwise
-/// among the items of the place's crate whose paths end with them. A path
-/// of another crate -- `std::` -- names nothing of the workspace.
+/// What `segments` name, a path of a body at `place` within `owner`'s
+/// items as the file's imports resolve it ([`crate::imports`]: `self`,
+/// `super` and a `use` in scope read already): absolute where they start
+/// from the crate or a type, or another crate of the workspace (`crates`);
+/// and otherwise among the items of the place's crate whose paths end with
+/// them. A path of another crate -- `std::` -- names nothing of the
+/// workspace.
 fn normalise<'t>(
     segments: &[String],
     place: &Place<'t>,
     owner: Option<&str>,
     crates: &HashMap<String, &'t str>,
-    named: Option<&HashMap<String, Vec<Target<'t>>>>,
 ) -> Vec<Target<'t>> {
     let Some((first, rest)) = segments.split_first() else {
         return Vec::new();
@@ -592,39 +631,12 @@ fn normalise<'t>(
     };
     match first.as_str() {
         "crate" => from(Vec::new(), place.exact),
-        "self" => from(place.module.clone(), place.exact),
         "Self" => {
             let mut base = place.module.clone();
             base.extend(owner.map(str::to_owned));
             from(base, place.exact)
         }
-        "super" => {
-            let ups = segments.iter().take_while(|each| *each == "super").count();
-            let mut base = place.module.clone();
-            base.truncate(base.len().saturating_sub(ups));
-            let mut path = base;
-            path.extend(segments[ups..].iter().cloned());
-            vec![Target {
-                krate: place.krate,
-                side: place.side,
-                path,
-                ending: !place.exact,
-            }]
-        }
         _ => {
-            if let Some(targets) = named
-                .and_then(|named| named.get(first))
-                .filter(|targets| !targets.is_empty())
-            {
-                return targets
-                    .iter()
-                    .map(|target| {
-                        let mut target = target.clone();
-                        target.path.extend(rest.iter().cloned());
-                        target
-                    })
-                    .collect();
-            }
             if let Some(krate) = crates.get(first) {
                 // A crate alone, `use atomos_testkit::{self as kit}`, is
                 // the start of the paths through it.
@@ -662,8 +674,10 @@ struct Reader<'i, 't> {
     tested: bool,
     /// Whether an ignore's reason is an oracle's.
     oracle: fn(&str) -> bool,
-    /// The file's `use`s.
-    uses: Uses<'t>,
+    /// The file's imports, which resolve the paths its bodies name.
+    imports: Rc<Imports>,
+    /// The names the file writes.
+    uses: Uses,
     /// The identifier last read, as written: kept for the next, so that a
     /// name the file mentions again is not written out anew.
     written: String,
@@ -683,6 +697,7 @@ impl Reader<'_, '_> {
             name: crate::syntax::unraw(name),
             method,
             alone: self.tested || program(&self.place),
+            imports: Rc::clone(&self.imports),
             references: Vec::new(),
         });
         let outer = self.within.replace(at);
@@ -695,63 +710,6 @@ impl Reader<'_, '_> {
     fn names(&mut self, reference: Reference) {
         if let Some(at) = self.within {
             self.index.items[at].references.push(reference);
-        }
-    }
-
-    /// The `use` tree `tree` read, below the path `prefix`.
-    fn used(&mut self, tree: &syn::UseTree, prefix: &mut Vec<String>) {
-        let bring = |reader: &mut Self, alias: String, path: Vec<String>| {
-            let targets = normalise(
-                &path,
-                &reader.place,
-                reader.owner.as_deref(),
-                &reader.index.crates,
-                None,
-            );
-            reader.uses.named.entry(alias).or_default().extend(targets);
-        };
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(crate::syntax::unraw(&path.ident));
-                self.used(&path.tree, prefix);
-                prefix.pop();
-            }
-            syn::UseTree::Name(name) => {
-                let mut path = prefix.clone();
-                if name.ident != "self" {
-                    path.push(crate::syntax::unraw(&name.ident));
-                }
-                let alias = path.last().cloned().unwrap_or_default();
-                bring(self, alias, path);
-            }
-            syn::UseTree::Rename(rename) => {
-                let mut path = prefix.clone();
-                if rename.ident != "self" {
-                    path.push(crate::syntax::unraw(&rename.ident));
-                }
-                bring(self, crate::syntax::unraw(&rename.rename), path);
-            }
-            syn::UseTree::Glob(_) => {
-                let mut path = prefix.clone();
-                // A module's every name: what `path` and a name name.
-                path.push(String::new());
-                let targets = normalise(
-                    &path,
-                    &self.place,
-                    self.owner.as_deref(),
-                    &self.index.crates,
-                    None,
-                );
-                for mut target in targets {
-                    target.path.pop();
-                    self.uses.globs.push(target);
-                }
-            }
-            syn::UseTree::Group(group) => {
-                for each in &group.items {
-                    self.used(each, prefix);
-                }
-            }
         }
     }
 
@@ -793,7 +751,11 @@ impl Reader<'_, '_> {
                         || segments.len() > 1
                         || segments.last().is_some_and(|last| constant_like(last));
                     if kept && !segments.is_empty() {
-                        self.names(Reference::Path(segments));
+                        self.names(Reference::Path(Named {
+                            written: segments,
+                            at: tokens[at].span(),
+                            global: false,
+                        }));
                     }
                     at = end.max(at + 1);
                 }
@@ -1011,15 +973,15 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         });
     }
 
-    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-        self.used(&item.tree, &mut Vec::new());
-    }
+    // A `use` names no item of a body: what it imports is read where a
+    // path is resolved.
+    fn visit_item_use(&mut self, _: &'ast syn::ItemUse) {}
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         if let syn::Expr::Path(callee) = &*call.func
             && callee.qself.is_none()
         {
-            self.names(Reference::Path(segments(&callee.path)));
+            self.names(Reference::Path(Named::of(&callee.path)));
             for argument in &call.args {
                 self.visit_expr(argument);
             }
@@ -1029,11 +991,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_expr_path(&mut self, path: &'ast syn::ExprPath) {
-        let named = segments(&path.path);
+        let named = &path.path.segments;
         if path.qself.is_none()
-            && (named.len() > 1 || named.last().is_some_and(|last| constant_like(last)))
+            && (named.len() > 1
+                || named
+                    .last()
+                    .is_some_and(|last| constant_like(&crate::syntax::unraw(&last.ident))))
         {
-            self.names(Reference::Path(named));
+            self.names(Reference::Path(Named::of(&path.path)));
         }
         syn::visit::visit_expr_path(self, path);
     }
@@ -1128,9 +1093,10 @@ mod tests {
         ),
     ];
 
-    /// Verifies: REQ-CI-6084. Technique: partition (a call by the full
-    /// path, through a `use`, a renamed type's and function's `use`, a
-    /// crate's renamed `use`, a glob `use`, `crate::`,
+    /// Verifies: REQ-CI-6084, REQ-CI-6169. Technique: partition (a call by
+    /// the full path, through a `use`, a renamed type's and function's
+    /// `use`, a crate's renamed `use`, an import of a module imported under
+    /// another name, a body's own `use`, a glob `use`, `crate::`,
     /// `super::`, `Self::`, a method on `self`, a path in a macro's
     /// arguments, a helper of the same file, of `tests/common/`, and of
     /// the crate's library; a constant of another module of one name, a
@@ -1174,6 +1140,12 @@ mod tests {
                  fn by_a_renamed_crate() { kit::run::pinned(\"sh\"); }\n",
             ),
             (
+                "crates/atomos-a/tests/through.rs",
+                "use atomos_testkit::run as runs;\nuse runs::pinned as started;\n\
+                 fn by_an_import_of_a_renamed_module() { started(\"sh\"); }\n\
+                 fn by_a_body_s_own_use() { use runs::pinned as begun; begun(\"sh\"); }\n",
+            ),
+            (
                 "crates/atomos-a/src/lib.rs",
                 "pub mod nested;\npub fn ran() { crate::nested::inner::deeper(); }\n\
                  #[cfg(test)]\nmod tests {\n    use super::*;\n    \
@@ -1205,6 +1177,8 @@ mod tests {
             "by_a_method_in_a_macro",
             "by_a_renamed_function",
             "by_a_renamed_crate",
+            "by_an_import_of_a_renamed_module",
+            "by_a_body_s_own_use",
         ] {
             assert!(reaches(&index, reaching), "{reaching}");
         }
@@ -1531,10 +1505,7 @@ mod tests {
             exact: true,
             unit: "",
         };
-        assert_eq!(
-            normalise(&[], &place, None, &HashMap::new(), None),
-            Vec::new()
-        );
+        assert_eq!(normalise(&[], &place, None, &HashMap::new()), Vec::new());
     }
 
     /// Verifies: REQ-CI-6084. Technique: partition (an oracle in a test
