@@ -867,11 +867,11 @@ mod tests {
         field.extend_from_slice(&epoch);
         let text = Step::realising(FILES, vec![directory]).canonical();
         assert!(text.windows(field.len()).any(|window| window == field));
-        let group = resource("(group staff (fixed 50))");
-        let mut unmade = group.canonical().into_bytes();
+        let link = resource("(link /etc/localtime /usr/share/zoneinfo/UTC yes)");
+        let mut unmade = link.canonical().into_bytes();
         unmade.extend_from_slice(&0_u64.to_le_bytes());
         assert!(
-            Step::realising(FILES, vec![group])
+            Step::realising(FILES, vec![link])
                 .canonical()
                 .ends_with(&unmade)
         );
