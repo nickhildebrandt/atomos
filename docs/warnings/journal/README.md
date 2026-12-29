@@ -182,6 +182,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-monitor-on-another-gpu`](#compositor-monitor-on-another-gpu) | `atomos-compositor` | A monitor connected to a second GPU is not shown |
 | [`compositor-other-gpus-not-read`](#compositor-other-gpus-not-read) | `atomos-compositor` | Whether a monitor is on a second GPU is not known |
 | [`compositor-draws-on-the-gpu`](#compositor-draws-on-the-gpu) | `atomos-compositor` | The compositor draws on the GPU |
+| [`compositor-headless-node-not-told`](#compositor-headless-node-not-told) | `atomos-compositor` | The compositor without a screen tells its clients no GPU |
 | [`compositor-draws-in-software`](#compositor-draws-in-software) | `atomos-compositor` | The compositor draws in software |
 | [`compositor-dmabuf-served`](#compositor-dmabuf-served) | `atomos-compositor` | The compositor takes clients' buffers by DMA-BUF |
 | [`compositor-dmabuf-not-served`](#compositor-dmabuf-not-served) | `atomos-compositor` | Clients draw in software, into shared memory |
@@ -3092,11 +3093,23 @@ sysfs is the kernel's and always there on a machine: report the entry as a defec
 
 ### What it says
 
-The compositor made its renderer on the card logind handed it, and Mesa answered there with a GPU's own driver: the entry names the renderer and the card's node it draws on, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.
+The compositor made its renderer on the card logind handed it -- or, started without a screen, on its surfaceless display --, and Mesa answered there with a GPU's own driver: the entry names the renderer and the node it draws on, in its text and, on a screen, in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.
 
 ### What to do
 
 Nothing.
+
+## compositor-headless-node-not-told
+
+**The compositor without a screen tells its clients no GPU.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d97d09a0ecd24f178bcb6013b25fa3b6`
+
+### What it says
+
+The compositor started without a screen draws on its surfaceless display with a GPU's own driver, but the display's EGL device named no render node its clients may be told -- none at all, or a file that is no DRM render node --, for the reason the entry says. Its clients are told no device, and draw in software beside a compositor that draws on the GPU.
+
+### What to do
+
+Read the cause the entry names. Where the machine's GPU has a render node under /dev/dri, report the entry with the GPU's name as a defect of atomos.
 
 ## compositor-draws-in-software
 
@@ -3104,7 +3117,7 @@ Nothing.
 
 ### What it says
 
-The renderer Mesa made for the compositor on the card logind handed it is one of Mesa's software rasterisers, as on a machine without a GPU: every frame costs the processor, and drawing is slower and takes more power than on a GPU. The entry names the renderer and the card's node, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; the drawing step's compositor-drawing-decided says why.
+The renderer Mesa made for the compositor on the card logind handed it -- or, started without a screen, on its surfaceless display -- is one of Mesa's software rasterisers, as on a machine without a GPU: every frame costs the processor, and drawing is slower and takes more power than on a GPU. The entry names the renderer and the node, in its text and, on a screen, in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; there the drawing step's compositor-drawing-decided says why.
 
 ### What to do
 
