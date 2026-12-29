@@ -2322,7 +2322,7 @@ can test.
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
-| `atomos-image` | squashfs, initramfs and UKI encoders |
+| `atomos-image` | squashfs, initramfs and UKI encoders, and the packs the release publishes (decision 0306) |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
@@ -2449,7 +2449,7 @@ can test.
 | `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds |
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
-| `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
+| `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429); the packs the release publishes of its components (decision 0306), and where a release lies, written through the write-once store |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
@@ -3679,11 +3679,14 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
   `atomos-ledger`, whose signed note, its one signing and its one trust are
-  every note's of atomos (decision 0307), and `atomos-hexadecimal`, in
-  which a digest is written and read. It knows no recipe and no
-  build: whoever builds a line hands it each recipe's moment, key and
-  digest, the release signer signs through its requests, and a reader
-  holds what it fetched to the release key through it.
+  every note's of atomos (decision 0307) and whose write-once store a
+  release is published through, `index/<line>/<version>` and
+  `packs/<sha256>` (decision 0306), and `atomos-hexadecimal`, in which a
+  digest is written and read. It knows no recipe, no build and no pack's
+  insides: whoever builds a line hands it each recipe's moment, key and
+  digest and each pack's table's digest and length, the release signer
+  signs through its requests, and a reader holds what it fetched to the
+  release key through it.
 - `atomos-recipe` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
@@ -4751,8 +4754,11 @@ inherited from the workspace, each by the crate it is:
   0251 as amended 2026-12-28), write through it, and the Archive Manager's
   model, which writes compressed archives and decodes none (decision 0114
   as amended 2026-12-20), depends on it and on no compression's crate, so
-  that a compression's decoder is a name it cannot reach. It is a
-  foundation, one encoder per format for every program that writes one.
+  that a compression's decoder is a name it cannot reach; and
+  `atomos-image`'s squashfs writer compresses an image's blocks and a
+  pack's runs through its one frame of a whole block (decision 0306). It
+  is a foundation, one encoder per format for every program that writes
+  one.
   Each method is named once, by its type with its settings --
   `atomos-archive-methods`' types, which the decoder reads by too -- so
   that a program that writes one links that library alone whatever

@@ -36,7 +36,9 @@ every image's system sorted by one key, and the writer's new version asked
 to rank first);
 [0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
 (2026-12-30: a version reaches the writer by its assignment, fetched, or by
-the stick; with a plane nothing is pushed and no receiver listens)
+the stick; with a plane nothing is pushed and no receiver listens);
+[0306](0306-image-native-packs.md) (2026-12-29: a version's run lists,
+roadmap M9.74)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -507,6 +509,12 @@ the stick; with a plane nothing is pushed and no receiver listens)
 > stays, valid in an administrator-signed assignment only (decision 0449
 > item 2). Below, where a version "is pushed into the same writer", this
 > is what changed; the writer, its checks and its order of writing stand.
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): a version's manifest will name the
+> runs and packs its slot is composed of, and the writer take the runs it
+> already has from its running slot; roadmap M9.74 (pieceupdate) carries
+> that change, and amends this record in its words when it is built.
 
 ## Context
 
