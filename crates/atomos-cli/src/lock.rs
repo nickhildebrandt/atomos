@@ -1251,7 +1251,7 @@ mod tests {
     fn a_lock_list_raised_is_written_and_one_that_did_not_change_exits_apart() {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         // Nothing changed: nothing written, and the exit says so.
         assert_eq!(
             concluded(&path, &pinned_vim(), pinned_vim(), &output).expect("concluded"),
@@ -1278,7 +1278,7 @@ mod tests {
     fn a_build_that_keeps_the_lock_list_writes_it_back_as_a_step_of_its_route() {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let route = output.route("Build");
         let taking = Taking {
             written_to: Some(path.clone()),
@@ -1364,7 +1364,7 @@ mod tests {
         let at = temporary.path();
         an_office(at);
         let update = updating(at, "cache");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let seen = std::cell::RefCell::new(Vec::new());
         let leaving = |left: Option<Lock>| {
             let seen = &seen;
@@ -1446,7 +1446,7 @@ mod tests {
         let temporary = directory();
         let at = temporary.path();
         an_office(at);
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let failing = |_: &Place,
                        (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                        _: crate::program::Inputs<'_>,

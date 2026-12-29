@@ -2259,7 +2259,7 @@ mod tests {
         assert_eq!(super::super::steps::Boots::claims(&boot), CLAIMED);
         assert_eq!(super::super::steps::Boots::display(&boot), "gw.efi");
         assert!(super::super::steps::Boots::unbroken(&boot).is_empty());
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Take tests:t in a world of its own");
         let again = super::super::steps::Boots::planned(&boot, &route);
         assert!(again.standing.is_some() && again.probing.is_some());
@@ -2916,7 +2916,7 @@ mod tests {
     /// (docs/boot/testd.md).
     #[test]
     fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_summary() {
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let run = Path::new("/run/steps/t");
         let image = Saying::new("TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed\n");
         let prober = Saying::new(

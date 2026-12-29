@@ -90,7 +90,7 @@ fn the_entry_shows_its_task_on_the_process_s_own_streams() {
         assert_eq!(exit, std::process::ExitCode::from(super::USAGE));
         return;
     }
-    let said = atomos_testkit::run::test_output(
+    let said = atomos_testkit::child_output::test_output(
         "task::tests::the_entry_shows_its_task_on_the_process_s_own_streams",
         ENTERING,
         "1",

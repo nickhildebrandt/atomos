@@ -1750,7 +1750,7 @@ pub(super) mod tests {
             .open(&unused)
             .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
             .expect("aged");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let asking = crate::vault::Asking::new(true);
         let (named, listed) = (config.as_path(), lock.as_path());
         let made = |failing: bool| {

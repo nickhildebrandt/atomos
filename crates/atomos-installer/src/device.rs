@@ -1851,7 +1851,7 @@ mod tests {
                     &device,
                     ("medium", &laid),
                     || Ok(beside.clone()),
-                    &atomos_output::Output::new(false),
+                    &atomos_output::Output::kept(false).0,
                 )
                 .expect_err("too small"),
         );
@@ -1879,7 +1879,7 @@ mod tests {
                 &made,
                 ("medium", &laid),
                 || Ok(directory.path().to_owned()),
-                &atomos_output::Output::new(false),
+                &atomos_output::Output::kept(false).0,
             )
             .expect("written");
         assert_eq!(said, made.display().to_string());
@@ -1895,7 +1895,7 @@ mod tests {
                     &made_later,
                     ("medium", &laid),
                     || Ok(directory.path().to_owned()),
-                    &atomos_output::Output::new(false),
+                    &atomos_output::Output::kept(false).0,
                 )
                 .expect_err("there now"),
         );
@@ -2403,7 +2403,7 @@ mod tests {
         moved(Name::path(&other), Name::path(&image), Existing::Replaced)
             .expect("put in its place");
         let device = directory.path().join("device");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let disk = stood_in(&device, 8 * 4096, sector::Size::Bytes4096);
         assert_eq!(
             (disk.bytes, disk.sector, disk.to_string()),
@@ -2445,7 +2445,7 @@ mod tests {
         let image = directory.path().join("disk.raw");
         std::fs::write(&image, vec![0x11; 4 * 4096]).expect("written");
         let device = directory.path().join("device");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let small = atomos_error::said(
             &stood_in(&device, 2 * 4096, sector::Size::Bytes512)
                 .written(

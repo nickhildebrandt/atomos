@@ -41,6 +41,9 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # A failure said whole, with its causes (§5d rule 39).
 atomos-error = { workspace = true }
+# A pseudo-terminal, the standard error of a test program a test starts
+# where a display draws (outputonce's review, finding 1).
+atomos-syscall = { workspace = true }
 # The one way a test starts a program, the fixture among them, and how long
 # a test waits for another (§5d rules 35 and 45).
 atomos-testkit = { workspace = true }
