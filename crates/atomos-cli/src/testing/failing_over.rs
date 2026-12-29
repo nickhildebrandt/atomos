@@ -6,13 +6,15 @@
 //! plugged back until it leaves by the first again, each within its bound,
 //! how long each took said. What is asked, waited for and judged is here;
 //! the machine it is asked of is a [`Wire`], which a machine under QEMU is
-//! and a test's stand-in is too.
+//! and a test's stand-in is too, with the clock the time it is given is
+//! counted on: the machine's own, or a test's that only the test moves.
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::Error;
+use atomos_monotonic::Clock;
 use atomos_test_world::answer::Speaker;
 
 use super::plan::Failover;
@@ -62,11 +64,9 @@ pub(crate) trait Wire: Asked {
     /// When it cannot be.
     fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error>;
 
-    /// The time now, by which what it takes is measured.
-    fn now(&self) -> Instant;
-
-    /// Leave it `how_long` before asking again.
-    fn pause(&mut self, how_long: Duration);
+    /// The clock the time it is given is counted on, and its pauses
+    /// taken through: what it takes is measured by its reading.
+    fn clock(&self) -> &dyn Clock;
 }
 
 /// Every cable of the machine's `cards` pulled out, [`PULLED`] waited, and
@@ -79,7 +79,9 @@ pub(crate) fn unplugged(wire: &mut impl Wire, cards: usize) -> Result<(), Error>
     for card in 0..cards {
         wire.cable(card, false)?;
     }
-    wire.pause(PULLED);
+    // The while the scenario lets pass: the cables kept out, so that every
+    // link is seen down -- no event of the guest's says when it was.
+    wire.clock().pause(PULLED);
     for card in 0..cards {
         wire.cable(card, true)?;
     }
@@ -143,7 +145,7 @@ fn carried_again(
     if links.is_empty() {
         return Ok(None);
     }
-    let started = wire.now();
+    let started = wire.clock().now();
     for id in links {
         loop {
             let line = wire.told(&format!("ask {id}"), SAYING, &|line| {
@@ -152,16 +154,18 @@ fn carried_again(
             let Err(why) = holds(&line) else {
                 break;
             };
-            if wire.now() - started >= LINKED_AGAIN {
+            if wire.clock().now() - started >= LINKED_AGAIN {
                 anyhow::bail!(
                     "{id} did not hold again by the next way out within {}: {why}",
                     atomos_output::duration(LINKED_AGAIN)
                 );
             }
-            wire.pause(ASKED_AGAIN);
+            // A second between two questions to a guest that says nothing
+            // when its links change.
+            wire.clock().pause(ASKED_AGAIN);
         }
     }
-    Ok(Some(wire.now() - started))
+    Ok(Some(wire.clock().now() - started))
 }
 
 /// Whether the claim the daemon's `line` answers holds, and why not.
@@ -183,18 +187,20 @@ fn gone_by(
     world: Ipv4Addr,
     bound: Duration,
 ) -> Result<Duration, Error> {
-    let started = wire.now();
+    let started = wire.clock().now();
     let mut last = String::new();
-    while wire.now() - started < bound {
+    while wire.clock().now() - started < bound {
         let line = wire.told(&format!("way {world}"), SAYING, &|line| {
             way(line, world).is_some()
         })?;
         let said = way(&line, world).unwrap_or_default();
         if said == expected {
-            return Ok(wire.now() - started);
+            return Ok(wire.clock().now() - started);
         }
         last = said;
-        wire.pause(ASKED_AGAIN);
+        // A second between two questions to a guest that says nothing when
+        // its way out changes.
+        wire.clock().pause(ASKED_AGAIN);
     }
     anyhow::bail!(
         "the world was not reached by {expected} within {}: the machine said {:?} last",
@@ -215,9 +221,10 @@ fn way(line: &str, world: Ipv4Addr) -> Option<String> {
 mod tests {
     use std::collections::{BTreeMap, VecDeque};
     use std::net::Ipv4Addr;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use anyhow::Error;
+    use atomos_monotonic::{Clock, Moved};
 
     use super::{
         ASKED_AGAIN, FAILING_BACK, FAILING_OVER, LINKED_AGAIN, PULLED, SAYING, Wire, failed_over,
@@ -226,13 +233,12 @@ mod tests {
     use crate::testing::plan::Failover;
     use crate::testing::qemu::Asked;
 
-    /// A machine that answers what it is told from a script, in order, and
-    /// whose time passes only as it is left.
+    /// A machine that answers what it is told from a script, in order, on a
+    /// clock whose time passes only as it answers and is left.
     struct Scripted {
         answers: VecDeque<&'static str>,
         done: Vec<String>,
-        started: Instant,
-        passed: Duration,
+        clock: Moved,
     }
 
     impl Scripted {
@@ -240,8 +246,7 @@ mod tests {
             Self {
                 answers: answers.iter().copied().collect(),
                 done: Vec::new(),
-                started: Instant::now(),
-                passed: Duration::ZERO,
+                clock: Moved::new(),
             }
         }
     }
@@ -253,12 +258,8 @@ mod tests {
             Ok(())
         }
 
-        fn now(&self) -> Instant {
-            self.started + self.passed
-        }
-
-        fn pause(&mut self, how_long: Duration) {
-            self.passed += how_long;
+        fn clock(&self) -> &dyn Clock {
+            &self.clock
         }
     }
 
@@ -295,7 +296,7 @@ mod tests {
                 .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))?;
             assert!(answered(answer), "{answer:?} is no answer to {line:?}");
             // Each answer takes a second of the machine's.
-            self.passed += ASKED_AGAIN;
+            self.clock.advance(ASKED_AGAIN);
             Ok(answer.to_owned())
         }
     }
@@ -475,6 +476,6 @@ mod tests {
             machine.done,
             ["card0 out", "card1 out", "card0 in", "card1 in", "ask"]
         );
-        assert_eq!(machine.passed, PULLED);
+        assert_eq!(machine.clock.passed(), PULLED);
     }
 }

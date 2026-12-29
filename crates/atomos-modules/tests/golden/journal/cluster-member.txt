@@ -7201,6 +7201,14 @@ The program held a connection after a run of connections it closed as they came,
 
 What to do: Nothing.
 
+-- 071b53b9ffa67d954ec21f207a083236
+Subject: Connections were severed for a failure
+Defined-By: atomos
+
+A thread of the program's server ended connections because a step of theirs failed: the kernel could not name their peer, their TLS session could not be begun or its handshake failed, reading or sending failed, the thread's event loop could not watch them, their sending could not be shut, or they hung up while they waited for memory. The entry names the cause, the error the kernel or TLS answered, and how many connections the thread severed for it so far; a cause is said at its first, second, fourth and eighth connection and on. Peers that go away mid-request are common on any network and end here too.
+
+What to do: A few are the network's and need nothing. Many of one cause point at it: handshakes that fail for clients that offer no protocol or cipher the server allows, reads and sends that fail for a network that drops connections, connections that wait for memory for a server whose buffers are too few for its load. The server's counts by cause say which.
+
 -- 6a0525d5058d44ad9d26ade487873f30
 Subject: GStreamer could not start
 Defined-By: atomos

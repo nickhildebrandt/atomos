@@ -1073,6 +1073,7 @@ at the rates that measurement assumes.
 | crates/atomos-dbus/src/specified.rs | major | [0150](../decisions/0150-atomos-dbus.md); [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | the D-Bus specification's own names, constants; a wrong one names an interface or an error nobody answers to, visibly |
 | crates/atomos-dbus/src/signature.rs | critical | [0150](../decisions/0150-atomos-dbus.md); REQ-BUS-13; REQ-BUS-16 | the type system's signatures; a fault refuses a message, visibly; it implements critical requirements |
 | crates/atomos-dbus/src/value.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a value of each type; data only |
+| crates/atomos-dbus/src/waiting.rs | major | [0150](../decisions/0150-atomos-dbus.md), amended 2026-12-29; REQ-BUS-155 | a connection as a source of the event loop, which no wait sleeps over while it holds a message read already; a fault leaves a caller unanswered until more comes, visibly by its timeout |
 | crates/atomos-debian/ | major | [0273](../decisions/0273-debian-s-formats-read-once.md) | Debian's own formats, read once; the signatures over them are checked elsewhere |
 | crates/atomos-debian/src/deb.rs | critical | REQ-FORMAT-110 | it implements critical requirements |
 | crates/atomos-debian/src/digest.rs | critical | REQ-FORMAT-107 | it implements critical requirements |
@@ -1968,7 +1969,7 @@ at the rates that measurement assumes.
 | crates/atomos-monitor/src/set.rs | major | REQ-DISPLAY-1 | a set of monitors recognised by who they are; a fault takes one set for another, visibly |
 | crates/atomos-monitor/src/settling.rs | critical | REQ-DISPLAY-5 | arrivals and departures settled before anything moves; a fault moves every window for a link that bounced |
 | crates/atomos-monitor/src/trial.rs | major | REQ-DISPLAY-8 | a change by hand taken back unless confirmed; a fault keeps a change the person could not see to confirm, until changed again |
-| crates/atomos-monotonic/ | major | CONTRIBUTING §5d rule 28; M0.217 | the one clock a wait counts on and takes its pauses through; a fault ends a wait early or late, visibly |
+| crates/atomos-monotonic/ | major | CONTRIBUTING §5d rule 28; M0.217 | the one reading of now -- the monotonic clock, in the kernel's form too, and the boot clock -- that waits, timers and screens count on, the pauses a wait takes, and a deadline on it; a fault ends a wait early or late, visibly |
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |
@@ -2358,7 +2359,7 @@ at the rates that measurement assumes.
 | crates/atomos-quic/src/transport_error.rs | major | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | the transport's error codes; a fault says a wrong reason |
 | crates/atomos-quic/src/transport_parameters/ | critical | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | the peer's transport parameters read from its handshake; a fault misreads or panics on a peer's bytes |
 | crates/atomos-quic/src/varint/ | critical | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | QUIC's variable-length integers read from a peer's bytes; a fault misreads them |
-| crates/atomos-reactor/ | major | [0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md) | the one engine every server and proxy moves its bytes on; a fault stalls, drops or mixes up connections, and a bound it misses lets one peer take a thread's memory or time |
+| crates/atomos-reactor/ | major | [0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md); REQ-SERVING-3; REQ-SERVING-11; REQ-SERVING-12 | the one engine every server and proxy moves its bytes on; a fault stalls, drops or mixes up connections, and a bound it misses lets one peer take a thread's memory or time |
 | crates/atomos-realtime/ | major | [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) | realtime scheduling granted within bounds by the one process with CAP_SYS_NICE |
 | crates/atomos-recipe/ | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | the recipes of the base line read, planned and keyed: a person's recipe file read, a fault plans or keys a build otherwise, which the engine's verification of the source and the build's own checks see |
 | crates/atomos-base-line/ | major | [0300](../decisions/0300-the-exit-from-debian.md); M24.2; M24.4 | the base line's recipes, toolchain, keys and tag objects compiled in and read: a fault builds the line otherwise than its files say, which each recipe's key and the engine's verification of each source against its pinned digest and key see |

@@ -352,6 +352,7 @@ fn played(role: &OsStr) -> ExitCode {
         }
         Some("hiding") => hiding(),
         Some("hidden") => hidden(),
+        Some("unstarted") => unstarted(),
         Some("holding") => {
             // Read until the bus closes the connection, or the test's
             // patience ends.
@@ -480,6 +481,30 @@ fn hidden() -> ExitCode {
         Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
         atomos_bus::launcher::Places::machine(),
         &mut std::io::stderr(),
+        &mut atomos_journal::notify::Systemd::default(),
+    ))
+}
+
+/// The launcher of a person's bus run on a listening socket of its own
+/// with no broker there to start, from its one thread, as the program
+/// runs it. Its status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the launcher played writes its journal to its standard error, as the program does (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
+fn unstarted() -> ExitCode {
+    let directory = atomos_testkit::shallow::directory("unstarted").expect("a directory");
+    let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
+    ExitCode::from(atomos_bus::launcher::run(
+        atomos_bus::launcher::Launch {
+            bus: atomos_bus::launcher::Bus::Session { person: 1000 },
+            monitored: false,
+        },
+        OwnedFd::from(listener),
+        Path::new("/nonexistent/atomos-bus"),
+        atomos_bus::launcher::Places::machine(),
+        &mut std::io::stderr(),
+        &mut atomos_journal::notify::Systemd::default(),
     ))
 }
 
@@ -2303,6 +2328,7 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
             ..atomos_bus::launcher::Places::machine()
         },
         &mut journal,
+        &mut atomos_journal::notify::Systemd::default(),
     );
     let text = String::from_utf8_lossy(&journal);
     if status != atomos_bus::launcher::HIDDEN
@@ -2409,23 +2435,14 @@ fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
             return Err(format!("{arguments:?}: {code:?} {text}").into());
         }
     }
-    // A broker that is not there: the launcher ends, unstarted.
-    let directory = atomos_testkit::shallow::directory("unstarted").expect("a directory");
-    let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
-    let mut journal = Vec::new();
-    let status = atomos_bus::launcher::run(
-        atomos_bus::launcher::Launch {
-            bus: atomos_bus::launcher::Bus::Session { person: 1000 },
-            monitored: false,
-        },
-        OwnedFd::from(listener),
-        Path::new("/nonexistent/atomos-bus"),
-        atomos_bus::launcher::Places::machine(),
-        &mut journal,
-    );
-    let text = String::from_utf8_lossy(&journal);
-    if status != atomos_bus::launcher::UNSTARTED || !text.contains("the bus could not be started") {
-        return Err(format!("{status}: {text}").into());
+    // A broker that is not there: the launcher ends, unstarted -- run as
+    // the program runs, on its one thread, where its loop and its signals'
+    // sources are made before the broker is started.
+    let (code, text) = run(&[], "unstarted");
+    if code != Some(i32::from(atomos_bus::launcher::UNSTARTED))
+        || !text.contains("the bus could not be started: its broker could not be started")
+    {
+        return Err(format!("{code:?}: {text}").into());
     }
     Ok(())
 }
