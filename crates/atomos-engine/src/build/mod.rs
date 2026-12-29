@@ -499,6 +499,10 @@ pub struct Delivery<'a> {
     /// ([`crate::accounting`]): the one the sandbox moves each step's
     /// programs into its group by.
     pub accounting: &'a crate::accounting::Accounting,
+    /// For one machine of a run that builds several at once, its seat in
+    /// the run and what its steps are expected to cost
+    /// ([`crate::actions`]); none for a machine built alone.
+    pub beside: Option<run::Beside<'a>>,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -784,6 +788,100 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 
+/// The image's actions after the steps, as a run of several machines
+/// takes each in its turn (roadmap M15.79): by its phase's word on the
+/// timeline, and what it does.
+pub const AFTER: [(&str, &str); 3] = [
+    (
+        progress::Kind::Assemble.phase(),
+        "make the tree ready and judge it",
+    ),
+    (progress::Kind::Pack.phase(), "pack the image"),
+    (
+        progress::Kind::Boot.phase(),
+        "put the unified kernel image together and sign it",
+    ),
+];
+
+/// Of [`AFTER`], the tree made ready and judged: the verdict.
+const VERDICT: usize = 0;
+
+/// Of [`AFTER`], the packing, whose end lets the tree go.
+pub const PACKED: usize = 1;
+
+/// Of [`AFTER`], the UKI.
+const SIGNED: usize = 2;
+
+/// The turn of the image's action `at` of [`AFTER`], after the plan's
+/// `steps`, where the machine is one of several built at once `beside`
+/// each other: its lease, to end when the action has; none for a machine
+/// built alone.
+///
+/// # Errors
+///
+/// [`Error::Run`] with [`run::Error::Stopped`] where a step of another
+/// machine failed first.
+fn image_action(
+    beside: Option<run::Beside<'_>>,
+    steps: usize,
+    at: usize,
+) -> Result<Option<crate::actions::Lease<'_>>, Error> {
+    let total = steps + AFTER.len();
+    let (_, summary) = AFTER[at];
+    let (lease, _) = run::turned(beside, steps + at, (steps + at + 1, total, summary))
+        .map_err(|stopped| Error::Run(Box::new(stopped)))?;
+    Ok(lease)
+}
+
+/// An image's action ended, where it was taken in its turn.
+fn ended(lease: Option<crate::actions::Lease<'_>>) {
+    if let Some(lease) = lease {
+        lease.ended(false);
+    }
+}
+
+/// The tree packed and the unified kernel image made of it and signed, each
+/// of the image's actions in its turn where the machine is one of several
+/// built at once: the root filesystem's size, the system, the UKI, and
+/// what the tree held before it was packed -- what the next build of the
+/// machine expects it to hold.
+fn packed_and_signed(
+    (config, cache): (&Config, &Cache),
+    assembled: &mut Assembled,
+    (ingredients, kernel, booting): (deliver::Ingredients, &deliver::Kernel, (String, Vec<u8>)),
+    (delivery, at): (&Delivery<'_>, &At),
+) -> Result<(u64, System, Vec<u8>, u64), Error> {
+    let (watching, steps) = (delivery.progress, assembled.plan.len());
+    let tree_bytes = assembled.rootfs.file_bytes();
+    let packing = image_action(delivery.beside, steps, PACKED)?;
+    let (root, system) = progress::stage(watching, at.pack, || {
+        packed(config, assembled, cache, booting)
+    })?;
+    ended(packing);
+    let signing = image_action(delivery.beside, steps, SIGNED)?;
+    let bootable = progress::stage(watching, at.boot, || {
+        let bootable = bootable(config, (ingredients, kernel), delivery, &system)?;
+        // Signed last, whole: the signature covers every byte the firmware
+        // loads -- the command line with the system's root hash on it
+        // (Q-137, decision 0061).
+        signed(delivery, bootable)
+    })?;
+    ended(signing);
+    Ok((root, system, bootable, tree_bytes))
+}
+
+/// Every finding of a build, raised by the time its tree is whole, each
+/// answered with the configuration's acknowledgement, and each
+/// acknowledgement nothing answered said -- and the build stopped, before
+/// anything is packed or written, at a held one nobody acknowledged or a
+/// refused one (decision 0154): what only the tree shows, or an
+/// acknowledgement that answers nothing.
+fn findings_held(config: &Config, file: &str, raised: Vec<Warning>) -> Result<Vec<Said>, Error> {
+    let said = warnings::said(config, raised, Some(atomos_catalogue::Known::Tree));
+    warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))?;
+    Ok(said)
+}
+
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
@@ -798,8 +896,10 @@ fn held(
         (cache, delivery.accounting),
         prepared,
         at,
-        watching,
+        (watching, delivery.beside),
     )?;
+    // The image's actions, each in its turn (roadmap M15.79): the verdict first.
+    let judging = image_action(delivery.beside, assembled.plan.len(), VERDICT)?;
     // Before anything is packed: the kernel travels in the UKI's own section,
     // and a second copy inside the root filesystem would be twelve megabytes
     // of every slot that nothing reads.
@@ -840,19 +940,9 @@ fn held(
     let accounts = manifest::Accounts::of(&assembled.rootfs);
     assembled.warnings.extend(told);
     accounts::accounts_held(config, delivery.file, &assembled.ids)?;
-    // Every finding is raised by now: each answered with the
-    // configuration's acknowledgement, and each acknowledgement nothing
-    // answered said -- and the build stops, before anything is packed or
-    // written, at a held one nobody acknowledged or a refused one (decision
-    // 0154): what only the tree shows, or an acknowledgement that answers
-    // nothing.
-    let said = atomos_config::warnings::said(
-        config,
-        std::mem::take(&mut assembled.warnings),
-        Some(atomos_catalogue::Known::Tree),
-    );
-    atomos_config::warnings::held(delivery.file, config, &said)
-        .map_err(|error| Error::Held(Box::new(error)))?;
+    // Every finding is raised by now.
+    let raised = std::mem::take(&mut assembled.warnings);
+    let said = findings_held(config, delivery.file, raised)?;
     let entries = assembled.rootfs.len();
     // What the workload's units declare of tasks, read before the tree is
     // packed: held to the workload's bound once the image, whose size the
@@ -863,16 +953,13 @@ fn held(
     starts_within_their_tasks(config, delivery.file, &assembled.rootfs)?;
 
     let (moment, booting) = booting(delivery, &ingredients, version)?;
-    let (root, system) = progress::stage(watching, at.pack, || {
-        packed(config, &mut assembled, cache, booting)
-    })?;
-    let bootable = progress::stage(watching, at.boot, || {
-        let bootable = bootable(config, (ingredients, &kernel), delivery, &system)?;
-        // Signed last, whole: the signature covers every byte the firmware
-        // loads -- the command line with the system's root hash on it
-        // (Q-137, decision 0061).
-        signed(delivery, bootable)
-    })?;
+    ended(judging);
+    let (root, system, bootable, tree_bytes) = packed_and_signed(
+        (config, cache),
+        &mut assembled,
+        (ingredients, &kernel, booting),
+        (delivery, at),
+    )?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
@@ -901,16 +988,19 @@ fn held(
     // The system for a slot is recorded beside them; the caller writes it.
     files.extend(system.recorded());
 
-    let manifest = the_record(
-        (config, moment, &system.version),
-        &assembled,
-        &said,
-        delivery,
-        (&bootable, &system.verity.verity),
-        files.clone(),
-        &release,
-        (packages, tooling, placed, accounts),
-    );
+    let manifest = Manifest {
+        tree_bytes: Some(tree_bytes),
+        ..the_record(
+            (config, moment, &system.version),
+            &assembled,
+            &said,
+            delivery,
+            (&bootable, &system.verity.verity),
+            files.clone(),
+            &release,
+            (packages, tooling, placed, accounts),
+        )
+    };
 
     Ok(Built {
         report: assembled.report,
@@ -1590,7 +1680,7 @@ pub fn assemble(
                 (cache, &accounting),
                 prepared,
                 stages.at(),
-                watching,
+                (watching, None),
             )
         },
     );
@@ -1641,7 +1731,7 @@ pub fn recipes(
                 (cache, &accounting),
                 prepared,
                 stages.at(),
-                watching,
+                (watching, None),
             )
         },
     );
@@ -1813,6 +1903,22 @@ fn warned(
         .collect())
 }
 
+/// Every action of the machine said to the run, before the first, where it
+/// is one of several built at once `beside` each other: the plan's steps
+/// from `first`, and the image's after them.
+fn said_beside(
+    beside: Option<run::Beside<'_>>,
+    (plan, registry): (&plan::Plan, &Registry),
+    (cache, supplies): (&Cache, &run::Supplies<'_>),
+    first: usize,
+) {
+    if let Some(beside) = beside {
+        let after = AFTER.map(|(phase, _)| phase);
+        let taken = (first, after.as_slice(), Some(PACKED));
+        run::said(beside, plan, registry, (cache, Some(supplies)), taken);
+    }
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
@@ -1820,7 +1926,7 @@ fn assembled(
     (cache, accounting): (&Cache, &crate::accounting::Accounting),
     mut prepared: Prepared,
     at: &At,
-    progress: &dyn Progress,
+    (progress, beside): (&dyn Progress, Option<run::Beside<'_>>),
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
@@ -1881,18 +1987,25 @@ fn assembled(
     // never refuses a build, and never goes unsaid).
     let left = sandbox.left_behind();
     ahead((&plan, sandbox), &supplies, first);
+    // Where the machine is one of several built at once: every action it
+    // will take said to the run before the first, the image's after its
+    // steps (roadmap M15.79).
+    said_beside(beside, (&plan, registry), (&cache, &supplies), first);
     let started = std::time::Instant::now();
-    let mut report = run::watched(
+    let mut report = run::stepped(
         &plan,
         registry,
         &mut rootfs,
         sources,
         (sandbox, Some(&supplies)),
         (&cache, accounting),
-        &Shifted {
-            first: at.steps,
-            to: progress,
-        },
+        (
+            &Shifted {
+                first: at.steps,
+                to: progress,
+            },
+            beside,
+        ),
     )
     .map_err(Box::new)?;
     // A package a mirror tampered with or lost, taken from the next place:

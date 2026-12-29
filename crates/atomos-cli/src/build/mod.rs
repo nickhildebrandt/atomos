@@ -14,6 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context as _, Error};
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_engine::actions::Seat;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
@@ -694,7 +695,9 @@ impl<'a> Steps<'a> {
 /// What the engine is handed to build the image of `read`, said as
 /// `display`: the programs and the vault the image carries, the keys it is
 /// signed with and the version asked, and the leg that watches its stages,
-/// with what `ends` a stage stuck past its limit.
+/// with what `ends` a stage stuck past its limit -- and, for one machine of
+/// several built at once, its `seat` in their run and what its steps are
+/// `expected` to cost.
 fn delivery<'a>(
     (read, display): (&'a Read, &'a str),
     (booted, programs, vaulted, crates): (
@@ -704,10 +707,14 @@ fn delivery<'a>(
         &'a atomos_engine::sbom::crates::Lists,
     ),
     (keys, version): (&'a Signing, Option<&'a str>),
-    (leg, ends, accounting): (
+    (leg, ends, accounting, (seat, expected)): (
         &'a Leg<'_>,
         &'a atomos_engine::watchdog::Ends<'a>,
         &'a atomos_engine::accounting::Accounting,
+        (
+            Option<&'a Seat<'a>>,
+            &'a atomos_engine::actions::Expectations,
+        ),
     ),
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
@@ -726,6 +733,7 @@ fn delivery<'a>(
         policy: &keys.policy,
         ends: Some(ends),
         accounting,
+        beside: seat.map(|seat| atomos_engine::run::Beside { seat, expected }),
     }
 }
 
@@ -739,7 +747,7 @@ pub(crate) fn build(
     inputs: Inputs<'_>,
     wanted: Wanted,
     (output, asking): (&Output, &crate::vault::Asking),
-    afterwards: Afterwards,
+    (afterwards, seat): (Afterwards, Option<&Seat<'_>>),
 ) -> Result<Made, Error> {
     // A version asked of the build is the person's to have written right:
     // refused before anything is read, fetched or made.
@@ -780,6 +788,8 @@ pub(crate) fn build(
         (&route, output, asking),
     )?;
     let config = &read.config;
+    // The image, by its machine's name: what the lock list pins for it.
+    let image = config.name.value.to_string();
 
     let steps = Steps::planned(
         &route,
@@ -790,20 +800,18 @@ pub(crate) fn build(
 
     let leg = Leg::from(&route, steps.first);
     let ends = leg.ending(output, &display);
+    let expected = crate::together::expected_of(&named);
     let mut placing = placing::Placing::default();
     let mut built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
-        prepared.locked(crate::lock::locking(
-            taking.as_ref(),
-            &config.name.value.to_string(),
-        )),
+        prepared.locked(crate::lock::locking(taking.as_ref(), &image)),
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),
             (&keys, version.as_deref()),
-            (&leg, &ends, &accounting),
+            (&leg, &ends, &accounting, (seat, &expected)),
         ),
         &mut placing::Opening {
             named: &named,
@@ -826,7 +834,7 @@ pub(crate) fn build(
         })?,
         None => Vec::new(),
     };
-    let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
+    let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;
     let earlier = placed_with_record(
         (&route, &leg.keys()),
         (steps.recording, steps.placing),

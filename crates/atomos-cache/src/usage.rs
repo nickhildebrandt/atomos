@@ -20,6 +20,12 @@
 //! used while a result is made is noted in a [`Scope`] of its own, kept
 //! beside the result, and noted again whenever the result is served: the
 //! references of a store path in Nix, which keep its closure alive.
+//!
+//! A scope is bound to the work it is the scope of: what notes into it is
+//! the handle [`Scope::usage`] gives, handed to that work and to nothing
+//! else. Two results made at once each hold what their own work used and
+//! nothing of the other's, however the two are timed; what a scope's work
+//! opens a scope for in turn -- a recipe a step asks for -- notes into both.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -148,10 +154,15 @@ pub fn written<'a>(references: impl IntoIterator<Item = &'a Reference>) -> Strin
 }
 
 /// What a build used, noted as it goes: shared between the clones a build
-/// hands its stores and the code that keeps its packages.
+/// hands its stores and the code that keeps its packages -- and, for the
+/// handle a [`Scope`] gives, what one piece of work used besides.
 #[derive(Debug, Clone, Default)]
 pub struct Usage {
     shared: Arc<Mutex<Noted>>,
+    /// The scopes this handle notes into besides the whole build's, by
+    /// their numbers: none for the build's own handle; for a scope's, its
+    /// own and those of the scopes it was opened within.
+    within: Arc<[u64]>,
 }
 
 /// What a [`Usage`]'s clones share.
@@ -178,13 +189,17 @@ impl Usage {
     }
 
     /// Each of `references` was used: what a result served from the cache
-    /// used when it was made, among them.
+    /// used when it was made, among them. Noted for the whole build and in
+    /// the scopes this handle is bound to; a scope that has ended takes
+    /// nothing more.
     pub fn note_all(&self, references: impl IntoIterator<Item = Reference>) {
         let mut noted = self.noted();
         let Noted { used, scopes, .. } = &mut *noted;
         for reference in references {
-            for scope in scopes.values_mut() {
-                scope.insert(reference.clone());
+            for number in self.within.iter() {
+                if let Some(scope) = scopes.get_mut(number) {
+                    scope.insert(reference.clone());
+                }
             }
             used.insert(reference);
         }
@@ -196,8 +211,10 @@ impl Usage {
         self.noted().used.clone()
     }
 
-    /// A scope that notes, besides, what is used from now until it ends:
-    /// what one result was made of.
+    /// A scope of its own for one piece of work: what is noted through its
+    /// handle ([`Scope::usage`]) until it ends, which is what one result was
+    /// made of. Opened through a scope's handle, it is within that scope:
+    /// what it notes, the scope around it notes too.
     #[must_use]
     pub fn scope(&self) -> Scope {
         let mut noted = self.noted();
@@ -205,7 +222,10 @@ impl Usage {
         noted.next += 1;
         noted.scopes.insert(number, BTreeSet::new());
         Scope {
-            usage: self.clone(),
+            usage: Self {
+                shared: Arc::clone(&self.shared),
+                within: self.within.iter().copied().chain([number]).collect(),
+            },
             number,
         }
     }
@@ -215,16 +235,26 @@ impl Usage {
     }
 }
 
-/// What is used while it is open ([`Usage::scope`]): ended by
-/// [`Scope::ended`], or forgotten where it is dropped before.
+/// What one piece of work used while it is open ([`Usage::scope`]): noted
+/// through its own handle ([`Scope::usage`]), ended by [`Scope::ended`], or
+/// forgotten where it is dropped before.
 #[derive(Debug)]
 pub struct Scope {
+    /// The handle bound to it.
     usage: Usage,
     number: u64,
 }
 
 impl Scope {
-    /// What was used while it was open.
+    /// The handle that notes into this scope, for the work it is the scope
+    /// of and for nothing else: what is noted through it is noted for the
+    /// whole build too.
+    #[must_use]
+    pub fn usage(&self) -> &Usage {
+        &self.usage
+    }
+
+    /// What its work used while it was open.
     #[must_use]
     pub fn ended(self) -> BTreeSet<Reference> {
         self.usage
@@ -295,31 +325,65 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BUILD-743. Technique: state-transition. Oracle: specification.
+    ///
+    /// Nested scopes opened, noted into and ended: a scope holds what is noted
+    /// through its own handle or a handle within it, the usage everything.
     #[test]
-    fn a_scope_notes_what_is_used_while_it_is_open_and_the_usage_all_of_it() {
+    fn a_scope_notes_what_its_own_handle_notes_and_the_usage_all_of_it() {
         let usage = Usage::new();
         usage.note("steps", "aa");
         let outer = usage.scope();
-        usage.note("recipes", "bb");
-        let inner = usage.scope();
-        usage.note_all([Reference::new("blobs", "cc")]);
+        outer.usage().note("recipes", "bb");
+        let inner = outer.usage().scope();
+        inner.usage().note_all([Reference::new("blobs", "cc")]);
+        usage.note("steps", "ff");
         assert_eq!(
             inner.ended(),
             [Reference::new("blobs", "cc")].into_iter().collect()
         );
-        usage.note("packages/pool", "dd.deb");
+        outer.usage().note("packages/pool", "dd.deb");
         assert_eq!(
             outer
                 .ended()
                 .into_iter()
                 .map(|reference| reference.to_string())
                 .collect::<Vec<_>>(),
-            ["blobs cc", "packages/pool dd.deb", "recipes bb"]
+            ["blobs cc", "packages/pool dd.deb", "recipes bb"],
+            "what the inner scope's work used, its own, and nothing noted outside both"
         );
         let dropped = usage.scope();
+        let kept = dropped.usage().clone();
         drop(dropped);
-        usage.note("steps", "ee");
-        assert_eq!(usage.used().len(), 5, "every entry, once");
+        kept.note("steps", "ee");
+        assert_eq!(usage.used().len(), 6, "every entry, once");
         assert!(usage.noted().scopes.is_empty(), "no scope left open");
+    }
+
+    /// Verifies: REQ-BUILD-743. Technique: scenario. Oracle: invariant.
+    ///
+    /// Two pieces of work on threads of their own, each noting many times:
+    /// each result's references its own work's, however the two are timed
+    /// (archreview-r79 P-4).
+    #[test]
+    fn two_scopes_open_at_once_each_hold_only_what_their_own_work_used() {
+        let usage = Usage::new();
+        let (first, second) = (usage.scope(), usage.scope());
+        std::thread::scope(|threads| {
+            for (scope, place) in [(&first, "steps"), (&second, "recipes")] {
+                let noting = scope.usage().clone();
+                threads.spawn(move || {
+                    for name in 0..200 {
+                        noting.note(place, &format!("n{name}"));
+                    }
+                });
+            }
+        });
+        let (first, second) = (first.ended(), second.ended());
+        assert_eq!(first.len(), 200, "{first:?}");
+        assert!(first.iter().all(|reference| reference.place == "steps"));
+        assert_eq!(second.len(), 200, "{second:?}");
+        assert!(second.iter().all(|reference| reference.place == "recipes"));
+        assert_eq!(usage.used().len(), 400, "the build used both");
     }
 }

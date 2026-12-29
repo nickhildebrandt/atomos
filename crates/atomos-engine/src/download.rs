@@ -136,6 +136,21 @@ impl<'a> Fetching<'a> {
             files,
         }
     }
+
+    /// The same, keeping in `cache` and noting through it: a step's own,
+    /// whose stores note into the step's scope
+    /// ([`Cache::noting_through`]).
+    #[must_use]
+    pub fn noting_in<'b>(&self, cache: &'b Cache) -> Fetching<'b>
+    where
+        'a: 'b,
+    {
+        Fetching {
+            cache,
+            fetch: self.fetch,
+            files: self.files,
+        }
+    }
 }
 
 impl std::fmt::Debug for Fetching<'_> {
