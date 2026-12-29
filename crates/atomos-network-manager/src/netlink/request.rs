@@ -21,7 +21,8 @@ use netlink_packet_route::address::{
 };
 use netlink_packet_route::link::{
     AfSpecInet, AfSpecUnspec, BondLacpRate, InetDevConf, InfoBond, InfoBridge, InfoData, InfoKind,
-    InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
+    InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanFlags,
+    MacVlanMode, VlanFlags,
 };
 use netlink_packet_route::route::RouteScope;
 
@@ -134,13 +135,19 @@ fn created(name: &str, made: &Made) -> LinkMessage {
             None,
         ),
         Made::Dummy => (InfoKind::Dummy, None, None),
-        Made::Macvlan { parent, mode } => (
-            InfoKind::MacVlan,
-            Some(InfoData::MacVlan(vec![InfoMacVlan::Mode(macvlan_mode(
-                *mode,
-            ))])),
-            Some(*parent),
-        ),
+        Made::Macvlan { parent, mode } => {
+            let mut data = vec![InfoMacVlan::Mode(macvlan_mode(*mode))];
+            // The one link of its parent leaves the parent's filter of
+            // hardware addresses as it is (`MacvlanMode::Passthru`).
+            if *mode == MacvlanMode::Passthru {
+                data.push(InfoMacVlan::Flags(MacVlanFlags::NoPromisc));
+            }
+            (
+                InfoKind::MacVlan,
+                Some(InfoData::MacVlan(data)),
+                Some(*parent),
+            )
+        }
         Made::Wireguard => (InfoKind::Wireguard, None, None),
     };
     let mut info = vec![LinkInfo::Kind(kind)];
@@ -171,6 +178,7 @@ fn macvlan_mode(mode: MacvlanMode) -> MacVlanMode {
         MacvlanMode::Private => MacVlanMode::Private,
         MacvlanMode::Vepa => MacVlanMode::Vepa,
         MacvlanMode::Bridge => MacVlanMode::Bridge,
+        MacvlanMode::Passthru => MacVlanMode::Passthrough,
     }
 }
 
@@ -236,7 +244,8 @@ mod tests {
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
     };
     use netlink_packet_route::link::{
-        AfSpecInet, AfSpecUnspec, InetDevConf, LinkAttribute, LinkFlags, LinkMessage,
+        AfSpecInet, AfSpecUnspec, InetDevConf, InfoData, InfoMacVlan, LinkAttribute, LinkFlags,
+        LinkInfo, LinkMessage, MacVlanFlags,
     };
     use netlink_packet_route::route::{RouteAttribute, RouteScope, RouteType};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
@@ -316,12 +325,35 @@ mod tests {
                 None,
             ));
         }
-        for mode in [MacvlanMode::Private, MacvlanMode::Vepa, MacvlanMode::Bridge] {
+        for mode in [
+            MacvlanMode::Private,
+            MacvlanMode::Vepa,
+            MacvlanMode::Bridge,
+            MacvlanMode::Passthru,
+        ] {
             cases.push((
                 Made::Macvlan { parent: 4, mode },
                 KernelKind::Macvlan { mode: Some(mode) },
                 Some(4),
             ));
+        }
+        // The one link of its parent leaves the card's filter as it is:
+        // `nopromisc` on a `passthru` link alone, which the kernel reads.
+        for mode in [MacvlanMode::Bridge, MacvlanMode::Passthru] {
+            let (message, _) = of(&Action::Create {
+                name: "made0".to_owned(),
+                made: Made::Macvlan { parent: 4, mode },
+            });
+            let RouteNetlinkMessage::NewLink(link) = wire(message) else {
+                panic!("a new link");
+            };
+            let flagged = link.attributes.iter().any(|attribute| {
+                matches!(attribute, LinkAttribute::LinkInfo(info) if info.iter().any(|info| {
+                    matches!(info, LinkInfo::Data(InfoData::MacVlan(data))
+                        if data.contains(&InfoMacVlan::Flags(MacVlanFlags::NoPromisc)))
+                }))
+            });
+            assert_eq!(flagged, mode == MacvlanMode::Passthru, "{mode:?}");
         }
         for (made, kind, parent) in cases {
             let (message, flags) = of(&Action::Create {

@@ -64,13 +64,27 @@
  * every packet tap of the port, Kea's packet socket among them, sees the
  * frame before the kernel hands it to the VLAN's interface, so it is judged
  * here as that VLAN's -- by its protections, its budgets and its clients.
- * A tag for a VLAN the port carries for nobody leaves the frame the port's
- * own network's, judged by what lies behind every tag it carries; a tag
- * within the one that named the network is read through the same way. A
- * frame of more tags than TAGS is dropped: no VLAN of a machine's lies
- * that deep, and judging it by less than all of them would let a tag within
- * a tag go unjudged. The program runs on ports alone: no frame reaches a
- * VLAN's interface that did not pass its port's program first.
+ * A tag for a VLAN the port carries for no network of the machine's leaves
+ * the frame the port's own network's, judged by what lies behind every tag
+ * it carries -- a PPPoE session's VLAN, which has no entry, among them. So
+ * does a first tag of 802.1ad's (a service tag, 0x88a8), whatever its
+ * number: the kernel looks a VLAN device up by the tag's protocol and its
+ * number, and atomos makes 802.1Q's alone. But a DHCP message -- to a
+ * server or to a client, UDP to port 67 or 68 -- or a neighbour's LLDP
+ * announcement tagged for such a VLAN is dropped, whether or not the port
+ * carries a network untagged: no VLAN device takes it, so the kernel hands
+ * it, its tag kept in the socket buffer's metadata, to the port's packet
+ * taps and through the port's receive handler to a link above the port --
+ * the port network's own interface, where that is a `passthru` macvlan --
+ * and every packet socket there reads it as the port network's own: the
+ * network's DHCP server would answer it, its DHCP client take the address,
+ * the gateway and the resolvers it offers, and the reader of its
+ * neighbours count the sender among them (measurement 0487). A tag
+ * within the one that named the network is read through. A frame of more
+ * tags than TAGS is dropped: no VLAN of a machine's lies that deep, and
+ * judging it by less than all of them would let a tag within a tag go
+ * unjudged. The program runs on ports alone: no frame reaches a VLAN's
+ * interface that did not pass its port's program first.
  *
  * A client's DHCP message is a known client's only where the hardware
  * address it names in `chaddr` -- the one Kea keys its lease by -- is an
@@ -110,8 +124,10 @@
 #define BUDGET(class, scope) ((class) * SCOPES + (scope))
 
 /* Why a frame was dropped, counted in `dropped`: the early drops, a budget
- * whose exchange was lost, tags beyond TAGS, an IPv4 header the stack
- * refuses, then one reason for each budget. */
+ * whose exchange was lost, tags beyond TAGS or a DHCP message or an LLDP
+ * announcement tagged for a VLAN the port carries for no network of the
+ * machine's, an IPv4 header the stack refuses, then one reason for each
+ * budget. */
 #define DROPPED_MARTIAN 0
 #define DROPPED_UNSPECIFIED 1
 #define DROPPED_TCP_FLAGS 2
@@ -394,6 +410,36 @@ INLINE int tag(__u16 ethertype)
 	return ethertype == ETHERTYPE_VLAN || ethertype == ETHERTYPE_QINQ;
 }
 
+/*
+ * The port a UDP datagram in the IPv4 packet at `packet`, the first 20
+ * bytes of its header `ip`, is sent to, where the packet is a first
+ * fragment of one: 0 for any other packet. Read from whatever port, to
+ * whatever address and of whatever length the header claims.
+ */
+INLINE __u32 udp_to(struct xdp_md *context, const __u8 *ip, __u32 packet)
+{
+	__u32 header = (__u32)(ip[0] & 0x0f) * 4;
+	__u32 fragment = ((__u32)ip[6] << 8 | ip[7]) & 0x1fff;
+	__u8 ports[4];
+	if (fragment != 0 || header > 60 || ip[9] != PROTOCOL_UDP)
+		return 0;
+	if (bpf_xdp_load_bytes(context, packet + header, ports, 4) != 0)
+		return 0;
+	return (__u32)ports[2] << 8 | ports[3];
+}
+
+/*
+ * Whether the IPv4 packet at `packet` is a message to a DHCP server: UDP to
+ * port 67 (`udp_to`) -- a client's from 68, a relay's from 67, and any
+ * other Kea answers all the same. Kea's packet filter takes those to the
+ * limited broadcast or the interface's own address alone: what is read
+ * here holds all it takes.
+ */
+INLINE int to_a_server(struct xdp_md *context, const __u8 *ip, __u32 packet)
+{
+	return udp_to(context, ip, packet) == 67;
+}
+
 /* Whether the ruleset's early chain drops an IPv4 packet by its source:
  * 127.0.0.0/8 and 224.0.0.0/3 always, 0.0.0.0/8 but to 224.0.0.0/24 and
  * the limited broadcast (atomos_config::filtering::MARTIANS and
@@ -437,7 +483,10 @@ int atomos_ingress(struct xdp_md *context)
 	struct network *on = bpf_map_lookup_elem(&interfaces, &at);
 	__u16 ethertype = (__u16)(data[12] << 8 | data[13]);
 	__u32 packet = ETHERNET_HEADER;
-	int named = 0;
+	/* The VLAN the first tag other than a priority tag names: 0 for none. */
+	__u32 named = 0;
+	/* Whether that tag is 802.1ad's, which names no VLAN of the machine's. */
+	int serviced = 0;
 #pragma unroll
 	for (int read = 0; read < TAGS; read++) {
 		if (!tag(ethertype))
@@ -447,15 +496,41 @@ int atomos_ingress(struct xdp_md *context)
 		if (data + packet + VLAN_TAG > end)
 			return drop(DROPPED_TAGGED);
 		__u32 vid = (__u32)(data[packet] & 0x0f) << 8 | data[packet + 1];
+		int service = ethertype == ETHERTYPE_QINQ;
 		ethertype = (__u16)(data[packet + 2] << 8 | data[packet + 3]);
 		packet += VLAN_TAG;
 		if (!vid || named)
 			continue;
-		named = 1;
+		named = vid;
+		serviced = service;
+		if (service)
+			continue;
 		struct arrival tagged = { .ifindex = at.ifindex, .vid = vid };
 		struct network *vlan = bpf_map_lookup_elem(&interfaces, &tagged);
 		if (vlan)
 			on = vlan;
+	}
+	/* The IPv4 header, and the transport's after it, lie at an offset
+	 * the frame says: copied out rather than pointed to. */
+	__u8 ip[20];
+	/* A DHCP message, to a server or to a client, or an LLDP announcement
+	 * tagged for a VLAN the port carries for no network of the machine's,
+	 * or behind a service tag: every packet socket of the port network's
+	 * would read it as the network's own. The VLAN is looked up again
+	 * here, apart from the network the frame is judged as, which keeps
+	 * that a pointer the verifier follows. */
+	if (named) {
+		int heard = ethertype == ETHERTYPE_LLDP;
+		if (!heard && ethertype == ETHERTYPE_IPV4 &&
+		    bpf_xdp_load_bytes(context, packet, ip, 20) == 0) {
+			__u32 port = udp_to(context, ip, packet);
+			heard = port == 67 || port == 68;
+		}
+		if (heard) {
+			struct arrival tagged = { .ifindex = at.ifindex, .vid = named };
+			if (serviced || !bpf_map_lookup_elem(&interfaces, &tagged))
+				return drop(DROPPED_TAGGED);
+		}
 	}
 	/* A frame of no network of the machine's on this port. */
 	if (!on)
@@ -471,9 +546,6 @@ int atomos_ingress(struct xdp_md *context)
 	int dhcp_client = 0;
 	int own = 0;
 
-	/* The IPv4 header, and the transport's after it, lie at an offset
-	 * the frame says: copied out rather than pointed to. */
-	__u8 ip[20];
 	if (ethertype == ETHERTYPE_IPV4 && bpf_xdp_load_bytes(context, packet, ip, 20) == 0) {
 		/* A header the stack refuses (ip_rcv_core): no packet the
 		 * stack would take, and one a packet tap still reads -- Kea's
@@ -490,16 +562,7 @@ int atomos_ingress(struct xdp_md *context)
 		/* What the stack reads of a segment is what the IPv4 header says
 		 * it holds, not the padding an Ethernet frame adds. */
 		int whole = fragment == 0 && header <= 60;
-		/* A message to a DHCP server: UDP to port 67 in a first
-		 * fragment, from whatever port, to whatever address and of
-		 * whatever length the header claims -- a client's from 68, a
-		 * relay's from 67, and any other Kea answers all the same.
-		 * Kea's packet filter takes those to the limited broadcast or
-		 * the interface's own address alone: what is read here holds
-		 * all it takes. */
-		if (whole && protocol == PROTOCOL_UDP &&
-		    bpf_xdp_load_bytes(context, transport, read, 4) == 0)
-			dhcp_client = read[2] == 0 && read[3] == 67;
+		dhcp_client = to_a_server(context, ip, packet);
 		if (dhcp_client && (asked & PROTECT_DHCP) && header + 8 <= length)
 			own = asks_for_itself(context, transport + 8, length - header - 8,
 					      key.address);

@@ -20,7 +20,7 @@ use atomos_config::expectations::traffic::Clear;
 use atomos_config::expectations::{Check, Expectation, derive};
 use atomos_config::openings::internet_reachable;
 use atomos_config::protection::matrix::{self, Cell, Class, Matrix, Need};
-use atomos_config::protection::{Built, Layer, TOPOLOGIES, Topology, holding};
+use atomos_config::protection::{Built, Fixture, Layer, TOPOLOGIES, Topology, holding};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Port;
 use proptest::prelude::*;
@@ -39,6 +39,20 @@ enum Standing {
 /// Every configuration there is, by its project's directory and file.
 fn by_name() -> BTreeMap<String, atomos_config::schema::Config> {
     common::configurations().into_iter().collect()
+}
+
+/// The gateway's configuration bound to its wiring as its machine file
+/// says it -- `private` untagged and `voice` tagged on one card, the others
+/// on cards of their own: what a port carries is a bound machine's to claim
+/// alone, and every configuration of [`by_name`] is unbound.
+fn the_gateway_bound() -> Config {
+    let mut gateway = by_name()
+        .remove(Fixture::Gateway.path())
+        .expect("the gateway's fixture");
+    let machine = common::declared(&gateway);
+    assert_eq!(machine.tagged, ["voice"], "the gateway's trunk");
+    gateway.bind(machine).expect("bound");
+    gateway
 }
 
 /// The cells of `topology`, layer by layer, its machine's claims read from
@@ -203,6 +217,7 @@ fn every_claim_a_layer_names_is_derived_by_some_configuration() {
     // (oracle: every configuration there is, derived).
     let derived: Vec<String> = by_name()
         .values()
+        .chain([&the_gateway_bound()])
         .flat_map(derive)
         .map(|claim| claim.id)
         .collect();
@@ -527,6 +542,53 @@ fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_a
         }
     }
     assert!(contradictions.is_empty(), "{}", contradictions.join("\n"));
+}
+
+#[test]
+fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_server_deaf_to_it() {
+    // Verifies: REQ-FIREWALL-72
+    // Class: T.
+    // M5.270: the kernel hands the port's packet sockets a VLAN's frame
+    // before the VLAN's interface, so that nothing of the stack's stands
+    // between a host on the VLAN and the DHCP server of the network the
+    // port carries untagged; the ingress cell of that flow is held by the
+    // claim that the server hears it not. The other way round, and where
+    // the machine is not bound, the program's own. Technique: example of
+    // the gateway, bound and unbound (oracle: measurement 0487).
+    let ingress = |config: &Config, flow: &str| -> Option<String> {
+        let held = matrix_of("gateway", config);
+        let row = held
+            .rows
+            .iter()
+            .find(|row| row.flow.to_string() == flow)
+            .unwrap_or_else(|| panic!("no row {flow}"));
+        row.cells
+            .iter()
+            .find_map(|(layer, cell)| match (layer, cell) {
+                (Layer::Ingress, Cell::Present { claim, .. }) => Some(claim.clone()),
+                _ => None,
+            })
+    };
+    let bound = the_gateway_bound();
+    assert_eq!(
+        ingress(&bound, "C5 voice: private").as_deref(),
+        Some("ingress:dhcp_alone/private/voice")
+    );
+    assert_eq!(
+        ingress(&bound, "C5 private: voice").as_deref(),
+        Some("ingress:attached/private")
+    );
+    assert_eq!(
+        ingress(&bound, "C5 voice: dmz").as_deref(),
+        Some("ingress:attached/voice")
+    );
+    let unbound = by_name()
+        .remove(Fixture::Gateway.path())
+        .expect("the gateway's fixture");
+    assert_eq!(
+        ingress(&unbound, "C5 voice: private").as_deref(),
+        Some("ingress:attached/voice")
+    );
 }
 
 #[test]

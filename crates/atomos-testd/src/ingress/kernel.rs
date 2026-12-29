@@ -83,18 +83,21 @@ fn loaded() -> Result<Loaded, String> {
 }
 
 /// The image's object, loaded afresh, as [`Kernel::verdicts`] runs it:
-/// every protection set for the network that arrives untagged on the
-/// loopback and for the one tagged for [`VLAN`] there, `known` holding a
-/// lease on both.
-fn instance(known: &[[u8; 6]]) -> Result<Loaded, String> {
+/// every protection set for the network that arrives tagged for [`VLAN`] on
+/// the loopback and -- where `untagged` -- for the one that arrives
+/// untagged there, `known` holding a lease on each.
+fn instance(known: &[[u8; 6]], untagged: bool) -> Result<Loaded, String> {
     let mut instance = loaded()?;
     let every = Protection::ALL
         .into_iter()
         .fold(0, |bits, protection| bits | protection.bit());
-    let networks = [
+    let networks: Vec<([u32; 2], u32)> = [
         ([LOOPBACK, 0], PORT_NETWORK),
         ([LOOPBACK, u32::from(VLAN)], VLAN_NETWORK),
-    ];
+    ]
+    .into_iter()
+    .filter(|([_, vlan], _)| untagged || *vlan != 0)
+    .collect();
     let known: BTreeSet<[u8; 12]> = networks
         .iter()
         .flat_map(|(_, number)| known.iter().map(|hardware| source(*number, *hardware)))
@@ -137,7 +140,7 @@ impl Runs for Instance {
 pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
     let frame = serving::told(arguments)?;
     let mut out = std::io::stdout().lock();
-    let mut instance = match instance(&[]) {
+    let mut instance = match instance(&[], true) {
         Ok(loaded) => Instance(loaded),
         Err(why) => {
             let _ = writeln!(out, "{}", stopped::Said::Failed(why.clone()));
@@ -274,9 +277,10 @@ impl Kernel for Machine {
     fn verdicts(
         &mut self,
         known: &[[u8; 6]],
+        untagged: bool,
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String> {
-        let mut instance = instance(known)?;
+        let mut instance = instance(known, untagged)?;
         let started = std::time::Instant::now();
         let mut interruptions = 0;
         let verdicts = frames

@@ -7,8 +7,11 @@
 //! the VLAN's interface.
 //!
 //! A network that arrives untagged is its port: the card, or the bond,
-//! named after the network. One that arrives tagged is a VLAN's interface on
-//! a port, whose number the configuration declares and the attachment
+//! named after the network -- or, on a port that carries VLANs as well, a
+//! `passthru` macvlan link of the network's name on the port, which the
+//! kernel hands none of the VLANs' frames (measurement 0487), the port named
+//! `<network>_port`. One that arrives tagged is a VLAN's interface on a
+//! port, whose number the configuration declares and the attachment
 //! carries ([`Attachment::vlan`]); the kernel is asked only which
 //! port the interface is on -- the index it is linked to,
 //! `/sys/class/net/<name>/iflink`, which anyone may read. Its own list of

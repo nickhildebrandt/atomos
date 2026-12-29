@@ -38,7 +38,7 @@ use atomos_syscall_process::Errno;
 pub(crate) const WORD: &str = "lldp/";
 
 /// The card in a side's namespace: the prober's end of the wire.
-const CARD: &str = "wire";
+pub(super) const CARD: &str = "wire";
 
 /// How often the agent tells, `msgTxInterval` (clause 9.2.5.7: 1 to 3,600
 /// s, 30 by default): 5 s, so that an engine started at any time -- the

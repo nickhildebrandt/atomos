@@ -398,7 +398,12 @@ impl Layer {
                 "firewall:answers",
             ],
             Self::ThreatLists => &["firewall:blocked", "dns:threats"],
-            Self::Ingress => &["ingress:verdicts", "ingress:attached", "ingress:dhcp_flood"],
+            Self::Ingress => &[
+                "ingress:verdicts",
+                "ingress:attached",
+                "ingress:dhcp_flood",
+                "ingress:dhcp_alone",
+            ],
             Self::RateLimit => &[
                 "firewall:limit",
                 "firewall:ceiling",

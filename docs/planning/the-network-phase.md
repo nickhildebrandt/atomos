@@ -69,6 +69,17 @@ untagged network and has therefore been renamed to *its* name. So:
 `guests` is a VLAN device with `parent=private`, and nothing in the image can
 know that: it depends on which socket the operator plugged the switch into.
 
+> **Amended 2026-12-29** (block dhcpvlan; [measurement
+> 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md),
+> roadmap M5.270): a socket that carries a tagged network as well is named
+> as its untagged network's port, `private_port`, and the untagged network is
+> a `passthru` macvlan link of its own name above it, made by NetworkManager
+> from a `macvlan` connection; `guests` then has `parent=private_port`. On
+> the socket itself every packet tap -- a DHCP server's -- reads the VLANs'
+> frames as the untagged network's, before the VLAN's device has them
+> ([networks](../modules/networks.md)).
+> The parent is still decided by the wiring alone.
+
 ## What the image can hold, and what it cannot
 
 For each network the image knows everything about **what it is**: the address

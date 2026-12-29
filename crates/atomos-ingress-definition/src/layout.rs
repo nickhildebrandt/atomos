@@ -62,7 +62,7 @@ pub const COMPILER: Compiler<'static> = Compiler {
     package: "clang-19",
     path: "/usr/bin/clang-19",
     release: "19.1.7",
-    object_sha256: "898234656c9ab4a87d90c5490cb44f686ef91a75ad9b22382d9615677714392d",
+    object_sha256: "47a1deb394523a74ee260e994fc6fae6ed6220bb0cbe723cb34b0696d09ba225",
 };
 
 /// The program, by the name of its function: the name the kernel shows it

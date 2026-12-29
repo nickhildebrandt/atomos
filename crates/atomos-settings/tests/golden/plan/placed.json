@@ -36,7 +36,7 @@
       "name": "guests",
       "kind": {
         "vlan": {
-          "parent": "private",
+          "parent": "private_port",
           "id": 40
         }
       },
@@ -49,6 +49,16 @@
     },
     {
       "name": "private",
+      "kind": {
+        "macvlan": {
+          "parent": "private_port",
+          "mode": "passthru"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "private_port",
       "kind": "ethernet",
       "master": null
     }

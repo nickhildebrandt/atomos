@@ -19,6 +19,38 @@ pub(crate) mod variables;
 
 use std::path::{Path, PathBuf};
 
+use atomos_config::machine::Machine;
+use atomos_config::schema::Config;
+use atomos_config::schema::networks::Network;
+
+/// The machine `config`'s own fields describe: each network on the socket
+/// its `socket:` names, tagged where its `tagged:` says so, every network
+/// bound and the host named as `config` names it -- what its build binds
+/// where no settings file is handed and no network is bonded, its profiles
+/// left to the build, which writes them of the settings. The one reading
+/// of a fixture's wiring for a test of this crate that asks what its image
+/// carries.
+pub(crate) fn declared(config: &Config) -> Machine {
+    let named = |network: &Network| network.name.value.clone();
+    Machine {
+        hostname: config.host_name().to_owned(),
+        profiles: Vec::new(),
+        bound: config.networks.iter().map(named).collect(),
+        tagged: config
+            .networks
+            .iter()
+            .filter(|network| network.tagged.as_ref().is_some_and(|tagged| tagged.value))
+            .map(named)
+            .collect(),
+        bonds: Vec::new(),
+        sockets: config
+            .networks
+            .iter()
+            .filter_map(|network| Some((named(network), network.socket.as_ref()?.value.clone())))
+            .collect(),
+    }
+}
+
 /// Every crate's directory of the workspace, in the order of their paths,
 /// as the testkit finds them wherever they lie
 /// ([`atomos_testkit::workspace::crate_directories`]).

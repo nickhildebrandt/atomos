@@ -30,7 +30,7 @@
       "name": "guests",
       "kind": {
         "vlan": {
-          "parent": "private",
+          "parent": "private_port",
           "id": 40
         }
       },
@@ -44,6 +44,16 @@
     {
       "name": "private",
       "kind": {
+        "macvlan": {
+          "parent": "private_port",
+          "mode": "passthru"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "private_port",
+      "kind": {
         "bond": {
           "mode": "lacp"
         }
@@ -51,14 +61,14 @@
       "master": null
     },
     {
-      "name": "private_0",
+      "name": "private_port_0",
       "kind": "ethernet",
-      "master": "private"
+      "master": "private_port"
     },
     {
-      "name": "private_1",
+      "name": "private_port_1",
       "kind": "ethernet",
-      "master": "private"
+      "master": "private_port"
     }
   ],
   "addresses": [

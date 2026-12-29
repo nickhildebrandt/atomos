@@ -191,6 +191,7 @@ pub(crate) mod tests {
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
+            _: bool,
             _: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<crate::ingress::Ran, String> {
             Err("not asked".to_owned())
@@ -387,7 +388,7 @@ pub(crate) mod tests {
         assert!(Attached(true).tried(&[], 9).is_err());
         assert!(
             Attached(true)
-                .verdicts(&[], &mut std::iter::empty())
+                .verdicts(&[], true, &mut std::iter::empty())
                 .is_err()
         );
         // The interface not among the networks the claim names.

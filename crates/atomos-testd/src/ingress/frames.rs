@@ -29,6 +29,16 @@ const ARP: u16 = 0x0806;
 /// 802.1Q's ethertype: a VLAN tag.
 const VLAN: u16 = 0x8100;
 
+/// 802.1ad's: a service tag, which names no VLAN device atomos makes.
+const SERVICE: u16 = 0x88a8;
+
+/// IEEE 802.1AB's: a neighbour's LLDP announcement.
+const LLDP: u16 = 0x88cc;
+
+/// LLDP's nearest-bridge group address, which every agent announces to
+/// (IEEE 802.1AB, 7.1).
+const NEAREST_BRIDGE: [u8; 6] = [0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e];
+
 /// TCP's and UDP's numbers among IPv4's protocols.
 const TCP: u8 = 6;
 const UDP: u8 = 17;
@@ -261,11 +271,44 @@ pub(crate) fn to_a_server(frame: &[u8]) -> bool {
 /// `frame` with a VLAN tag of `vlan` put in after its hardware addresses.
 #[must_use]
 pub(crate) fn tagged(frame: &[u8], vlan: u16) -> Vec<u8> {
+    tagged_as(frame, VLAN, vlan)
+}
+
+/// `frame` with a service tag of 802.1ad's, numbered `vlan`, put in after
+/// its hardware addresses.
+#[must_use]
+pub(crate) fn serviced(frame: &[u8], vlan: u16) -> Vec<u8> {
+    tagged_as(frame, SERVICE, vlan)
+}
+
+/// `frame` with a tag of `ethertype` numbered `vlan` put in after its
+/// hardware addresses.
+fn tagged_as(frame: &[u8], ethertype: u16, vlan: u16) -> Vec<u8> {
     let mut out = frame.get(..12).unwrap_or_default().to_vec();
-    out.extend_from_slice(&VLAN.to_be_bytes());
+    out.extend_from_slice(&ethertype.to_be_bytes());
     out.extend_from_slice(&vlan.to_be_bytes());
     out.extend_from_slice(frame.get(12..).unwrap_or_default());
     out
+}
+
+/// A neighbour's LLDP announcement from `hardware` to the nearest bridge:
+/// its three mandatory TLVs -- the chassis and the port, each by the
+/// hardware address, a time to live of two minutes -- and the end.
+#[must_use]
+pub(crate) fn announcement(hardware: [u8; 6]) -> Vec<u8> {
+    let mut payload = vec![0x02, 0x07, 0x04];
+    payload.extend_from_slice(&hardware);
+    payload.extend_from_slice(&[0x04, 0x07, 0x03]);
+    payload.extend_from_slice(&hardware);
+    payload.extend_from_slice(&[0x06, 0x02, 0x00, 0x78, 0x00, 0x00]);
+    ethernet(NEAREST_BRIDGE, hardware, LLDP, &payload)
+}
+
+/// `frame`, a message of [`discovery`]'s, as a server's answer to a
+/// client is sent: from port 67 to port 68.
+#[must_use]
+pub(crate) fn to_a_client(frame: &[u8]) -> Vec<u8> {
+    to_port(&from_port(frame, 67), 68)
 }
 
 /// Where the IPv4 header begins in an untagged frame: behind Ethernet's.
@@ -313,6 +356,17 @@ pub(crate) fn from_port(frame: &[u8], port: u16) -> Vec<u8> {
     out
 }
 
+/// `frame`, a datagram of [`discovery`]'s or [`request`]'s, sent to the UDP
+/// port `port`: no message to a DHCP server, where `port` is not 67.
+#[must_use]
+pub(crate) fn to_port(frame: &[u8], port: u16) -> Vec<u8> {
+    let mut out = frame.to_vec();
+    if let Some(at) = out.get_mut(TRANSPORT + 2..TRANSPORT + 4) {
+        at.copy_from_slice(&port.to_be_bytes());
+    }
+    out
+}
+
 /// `frame` sent from `source`: its Ethernet source replaced, and the
 /// hardware address the DHCP message within it names (`chaddr`) left as it
 /// was -- a client's address borrowed to ask for another.
@@ -344,9 +398,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ACK, Answered, BROADCAST, MACHINE, SYN, answered, arp_request, checksum, claiming,
-        discovery, from_port, hardware_length, headed, ipv4, made_up, request, segment, sent_from,
-        tagged, to_a_server, unicast_discovery,
+        ACK, Answered, BROADCAST, MACHINE, SYN, announcement, answered, arp_request, checksum,
+        claiming, discovery, from_port, hardware_length, headed, ipv4, made_up, request, segment,
+        sent_from, serviced, tagged, to_a_client, to_a_server, to_port, unicast_discovery,
     };
 
     /// The transaction of the offer `frame` is, where it is one.
@@ -359,6 +413,35 @@ mod tests {
     #[test]
     fn a_frame_shorter_than_its_ethernet_header_is_no_client_s_message() {
         assert!(!super::to_a_server(&[0; 13]));
+    }
+
+    #[test]
+    fn a_service_tag_an_announcement_and_an_answer_s_ports_are_written_as_their_standards_say() {
+        // 802.1ad's service tag where 802.1Q's would be, its number after.
+        let frame = discovery([0x02, 1, 2, 3, 4, 5], 1);
+        let serviced = serviced(&frame, 30);
+        assert_eq!(&serviced[12..16], &[0x88, 0xa8, 0, 30]);
+        assert_eq!(&serviced[..12], &frame[..12]);
+        assert_eq!(&serviced[16..], &frame[12..]);
+        assert_eq!(&tagged(&frame, 30)[12..16], &[0x81, 0x00, 0, 30]);
+        // LLDP's group address and ethertype, the chassis and the port by
+        // the hardware address, two minutes to live, the end (802.1AB, 8).
+        let hardware = [0x02, 9, 8, 7, 6, 5];
+        let announced = announcement(hardware);
+        assert_eq!(&announced[..6], &[0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e]);
+        assert_eq!(&announced[6..12], &hardware);
+        assert_eq!(&announced[12..14], &[0x88, 0xcc]);
+        assert_eq!(&announced[14..17], &[0x02, 0x07, 0x04]);
+        assert_eq!(&announced[17..23], &hardware);
+        assert_eq!(&announced[23..26], &[0x04, 0x07, 0x03]);
+        assert_eq!(&announced[32..], &[0x06, 0x02, 0x00, 0x78, 0x00, 0x00]);
+        // A server's answer to a client: from 67 to 68, and so no client's
+        // message to a server.
+        let answer = to_a_client(&frame);
+        assert_eq!(&answer[34..38], &[0, 67, 0, 68]);
+        assert!(!to_a_server(&answer));
+        // A frame too short to hold a datagram's ports is left as it is.
+        assert_eq!(to_port(&[0; 20], 68), [0; 20]);
     }
 
     #[test]

@@ -43,17 +43,22 @@ pub(crate) enum Card {
     /// The access concentrator the prober stands for where the machine
     /// dials by PPPoE.
     Concentrator,
+    /// The host on a VLAN that asks the DHCP server of the network its port
+    /// carries untagged (`ingress:dhcp_alone/<network>/<vlan>`,
+    /// `dhcp-alone`).
+    Tagged,
 }
 
 impl Card {
     /// Every card, each once: the table's, which its test holds.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Known(Flood::MadeUp),
         Self::Known(Flood::SpoofedSource),
         Self::Known(Flood::DoubleTagged),
         Self::Another,
         Self::Concentrator,
+        Self::Tagged,
     ];
 
     /// Its hardware address: locally administered (IEEE 802, the second
@@ -65,6 +70,7 @@ impl Card {
             Self::Known(Flood::DoubleTagged) => [0x02, 0, 0, 0, 0xa7, 0x03],
             Self::Another => [0x02, 0, 0, 0, 0x7e, 0x01],
             Self::Concentrator => [0x02, 0, 0, 0, 0, 0x0a],
+            Self::Tagged => [0x02, 0, 0, 0, 0xa1, 0x01],
         }
     }
 

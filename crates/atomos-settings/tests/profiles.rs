@@ -44,15 +44,17 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
             "etc/NetworkManager/system-connections/guests.nmconnection",
             "etc/NetworkManager/system-connections/office.nmconnection",
             "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/NetworkManager/system-connections/private_port.nmconnection",
             "etc/atomos/secrets",
             "etc/systemd/network/10-atomos-office.link",
-            "etc/systemd/network/10-atomos-private.link",
+            "etc/systemd/network/10-atomos-private_port.link",
         ],
-        "a link per socket, by its untagged network, a profile per network, and which vault \
-         entry each secret the profiles leave to an agent is"
+        "a link per socket, by its untagged network -- its port's name where it carries a VLAN \
+         as well -- a profile per network and per such port, and which vault entry each secret \
+         the profiles leave to an agent is"
     );
 
-    let link = &file(&files, "etc/systemd/network/10-atomos-private.link").contents;
+    let link = &file(&files, "etc/systemd/network/10-atomos-private_port.link").contents;
     // The card's permanent address, never its current one: a bond member
     // wears its bond's address, and would lose its name at the next udev
     // `add` event.
@@ -60,7 +62,19 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
         link.contains("[Match]\nPermanentMACAddress=a4:bb:6d:00:1f:02\n"),
         "{link}"
     );
-    assert!(link.contains("[Link]\nName=private\n"), "{link}");
+    assert!(link.contains("[Link]\nName=private_port\n"), "{link}");
+    // The tag left in the frame, for the ingress program to read (decision
+    // 0086): this file matches the card before the default its drop-in is
+    // beside.
+    assert!(
+        link.contains("\nReceiveVLANCTAGHardwareAcceleration=false\n"),
+        "{link}"
+    );
+    let office = &file(&files, "etc/systemd/network/10-atomos-office.link").contents;
+    assert!(
+        office.contains("[Link]\nName=office\n"),
+        "a socket of no VLAN is its network:\n{office}"
+    );
 
     let private = file(
         &files,
@@ -70,10 +84,13 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
         private.mode, 0o600,
         "NetworkManager refuses one anybody can read"
     );
+    // The network a link of its own above the socket, which the kernel
+    // hands none of the VLAN's frames (measurement 0487).
     for line in [
         "id=private\n",
-        "type=ethernet\n",
+        "type=macvlan\n",
         "interface-name=private\n",
+        "[macvlan]\nmode=4\nparent=private_port\npromiscuous=false\n",
         "method=manual\naddress1=192.168.10.1/24\nnever-default=true\n",
         "[ipv6]\nmethod=disabled\n",
     ] {
@@ -83,6 +100,19 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
             private.contents
         );
     }
+    let port = &file(
+        &files,
+        "etc/NetworkManager/system-connections/private_port.nmconnection",
+    )
+    .contents;
+    for line in [
+        "type=ethernet\n",
+        "interface-name=private_port\n",
+        "[ipv4]\nmethod=disabled\n",
+        "[ipv6]\nmethod=disabled\n",
+    ] {
+        assert!(port.contains(line), "{line:?} in:\n{port}");
+    }
 
     let guests = &file(
         &files,
@@ -91,8 +121,8 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
     .contents;
     assert!(
         guests.contains("type=vlan\n")
-            && guests.contains("[vlan]\nid=40\nparent=private\nflags=1\n"),
-        "a VLAN device on the socket's untagged network:\n{guests}"
+            && guests.contains("[vlan]\nid=40\nparent=private_port\nflags=1\n"),
+        "a VLAN device on the socket, named as its untagged network's port:\n{guests}"
     );
 
     let office = &file(
@@ -204,6 +234,19 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     assert_eq!(
         profiles(&pppoe, &settings("gw01")),
         Err(Unbound::WirelessPppoe("office".to_owned()))
+    );
+
+    // A radio carries no VLAN: a network tagged on a wireless network's
+    // socket would leave that network nothing but the socket to be on.
+    let radio = Settings::read(
+        "hostname: gw01\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
+         tagged: false\n  - network: guests\n    socket: a4:bb:6d:00:1f:09\n    tagged: true\n  \
+         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n",
+    )
+    .expect("settings");
+    assert_eq!(
+        profiles(&declared(), &radio),
+        Err(Unbound::WirelessCarriesVlans("office".to_owned()))
     );
 }
 
@@ -460,13 +503,15 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
         [
             "etc/NetworkManager/system-connections/guests.nmconnection",
             "etc/NetworkManager/system-connections/office.nmconnection",
-            "etc/NetworkManager/system-connections/private-port-a4bb6d001f02.nmconnection",
-            "etc/NetworkManager/system-connections/private-port-a4bb6d001f03.nmconnection",
             "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/NetworkManager/system-connections/private_port-port-a4bb6d001f02.nmconnection",
+            "etc/NetworkManager/system-connections/private_port-port-a4bb6d001f03.nmconnection",
+            "etc/NetworkManager/system-connections/private_port.nmconnection",
             "etc/atomos/secrets",
             "etc/systemd/network/10-atomos-office.link",
         ],
-        "no socket of the bond is renamed: the bond's device has the network's name"
+        "no socket of the bond is renamed: the bond's device has the name of its network's \
+         port, as it carries a VLAN as well"
     );
     let private = &file(
         &files,
@@ -474,21 +519,34 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
     )
     .contents;
     for line in [
-        "type=bond\n",
+        "type=macvlan\n",
         "interface-name=private\n",
-        "[bond]\nmode=802.3ad\nmiimon=100\nlacp_rate=fast\n",
+        "[macvlan]\nmode=4\nparent=private_port\npromiscuous=false\n",
         "method=manual\naddress1=192.168.10.1/24\n",
     ] {
         assert!(private.contains(line), "{line:?} in:\n{private}");
     }
+    let bond = &file(
+        &files,
+        "etc/NetworkManager/system-connections/private_port.nmconnection",
+    )
+    .contents;
+    for line in [
+        "type=bond\n",
+        "interface-name=private_port\n",
+        "[bond]\nmode=802.3ad\nmiimon=100\nlacp_rate=fast\n",
+        "[ipv4]\nmethod=disabled\n",
+    ] {
+        assert!(bond.contains(line), "{line:?} in:\n{bond}");
+    }
     let port = file(
         &files,
-        "etc/NetworkManager/system-connections/private-port-a4bb6d001f03.nmconnection",
+        "etc/NetworkManager/system-connections/private_port-port-a4bb6d001f03.nmconnection",
     );
     assert_eq!(port.mode, 0o600);
     for line in [
         "type=ethernet\n",
-        "controller=private\nport-type=bond\n",
+        "controller=private_port\nport-type=bond\n",
         "[ethernet]\nmac-address=A4:BB:6D:00:1F:03\n",
     ] {
         assert!(
@@ -508,7 +566,7 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
     )
     .contents;
     assert!(
-        guests.contains("[vlan]\nid=40\nparent=private\n"),
+        guests.contains("[vlan]\nid=40\nparent=private_port\n"),
         "a tagged network sits on the bond as on a socket:\n{guests}"
     );
 
@@ -541,9 +599,11 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
         let mut settings = bonded("gw01");
         settings.bonds[0].mode = mode;
         let files = profiles(&declared(), &settings).expect("bound");
+        // The bond carries `guests` tagged as well: its device is the
+        // port of `private`, which is a link above it.
         let private = &file(
             &files,
-            "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/NetworkManager/system-connections/private_port.nmconnection",
         )
         .contents;
         assert!(
@@ -558,6 +618,21 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
             "{private}"
         );
     }
+    // A bond of no VLAN is its network's device, of its name.
+    let mut alone = bonded("gw01");
+    alone.networks.retain(|wiring| wiring.network != "guests");
+    let mut unguested = declared();
+    unguested.retain(|network| network.name != "guests");
+    let files = profiles(&unguested, &alone).expect("bound");
+    let private = &file(
+        &files,
+        "etc/NetworkManager/system-connections/private.nmconnection",
+    )
+    .contents;
+    assert!(
+        private.contains("type=bond\n") && private.contains("[bond]\nmode=802.3ad\n"),
+        "{private}"
+    );
     let mut wireless = declared();
     wireless[0].wlan = Some(wlan("Private"));
     assert_eq!(
@@ -579,11 +654,11 @@ fn a_socket_named_by_its_slot_is_matched_by_its_slot() {
     assert!(!link.contains("MACAddress"), "{link}");
     let port = &file(
         &files,
-        "etc/NetworkManager/system-connections/private-port-pci-000003000.nmconnection",
+        "etc/NetworkManager/system-connections/private_port-port-pci-000003000.nmconnection",
     )
     .contents;
     assert!(
-        port.contains("controller=private\nport-type=bond\n"),
+        port.contains("controller=private_port\nport-type=bond\n"),
         "{port}"
     );
     assert!(port.contains("[match]\npath=pci-0000:03:00.0;\n"), "{port}");

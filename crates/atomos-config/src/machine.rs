@@ -26,8 +26,10 @@ pub struct Machine {
     /// socket for.
     pub bound: Vec<String>,
     /// The networks that arrive on their socket tagged with their VLAN id. One
-    /// that arrives untagged is the socket itself, and carries no tag on this
-    /// machine, whatever id the network has.
+    /// that arrives untagged is the socket itself -- or a link of its own
+    /// above it, where the socket carries a tagged one as well (measurement
+    /// 0487) -- and carries no tag on this machine, whatever id the network
+    /// has.
     pub tagged: Vec<String>,
     /// The networks whose socket is a bond of sockets (Q-116).
     pub bonds: Vec<Bonded>,
@@ -38,7 +40,8 @@ pub struct Machine {
 }
 
 /// A network whose socket is a bond of sockets: the bond's device has the
-/// network's name.
+/// network's name, or its port's where the bond carries a tagged network as
+/// well and the network is a link above it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bonded {
     /// The network.
@@ -82,6 +85,23 @@ impl Machine {
         self.bound.iter().any(|bound| bound == network)
     }
 
+    /// Whether the network arrives untagged on a socket that carries a
+    /// tagged network as well. Its socket is then named as the network's
+    /// port, `<network>_port`: the network is a link of its own above it
+    /// (measurement 0487), or a session dialled over it, whose socket is
+    /// named so in any case -- which [`Config::socket_device`] says of
+    /// both.
+    #[must_use]
+    pub fn beside_vlans(&self, network: &str) -> bool {
+        let tagged = |name: &str| self.tagged.iter().any(|tagged| tagged == name);
+        !tagged(network)
+            && self.socket_of(network).is_some_and(|socket| {
+                self.sockets
+                    .iter()
+                    .any(|(other, on)| on == socket && tagged(other))
+            })
+    }
+
     /// The bond the network arrives on: the bond that is its socket, or
     /// the one the socket it is tagged on is -- a VLAN on the bond. None
     /// for a network on a card of its own, or not bound.
@@ -116,6 +136,28 @@ impl Machine {
 }
 
 impl Config {
+    /// The name the socket of `network` -- its card, or its bond -- has
+    /// where the network arrives untagged on it: the network's port,
+    /// `<network>_port`, where the network dials a session over it or, on
+    /// a bound machine, the socket carries a tagged network as well
+    /// ([`Machine::beside_vlans`]); else the network's own name.
+    #[must_use]
+    pub fn socket_device(&self, network: &str) -> String {
+        let dials = self
+            .networks
+            .iter()
+            .any(|declared| declared.name.value == network && declared.dials());
+        let beside = self
+            .machine
+            .as_ref()
+            .is_some_and(|machine| machine.beside_vlans(network));
+        if dials || beside {
+            crate::schema::networks::pppoe_port(network)
+        } else {
+            network.to_owned()
+        }
+    }
+
     /// Build this configuration for one machine.
     ///
     /// # Errors
