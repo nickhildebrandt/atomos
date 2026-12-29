@@ -16,6 +16,7 @@ mesa-clc (critical path 3), after the toolchain, spirv-llvm-translator, spirv-to
 wayland-protocols (critical path 3), after the toolchain, wayland
 curl (critical path 2), after the toolchain
 dav1d (critical path 2), after the toolchain
+gmp (critical path 2), after the toolchain
 kvazaar (critical path 2), after the toolchain
 lame (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
@@ -23,8 +24,10 @@ libtheora (critical path 2), after the toolchain, libogg
 libvorbis (critical path 2), after the toolchain, libogg
 libvpx (critical path 2), after the toolchain
 mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
+mpfr (critical path 2), after the toolchain
 ncurses (critical path 2), after the toolchain
 openh264 (critical path 2), after the toolchain
+openssl (critical path 2), after the toolchain
 opus (critical path 2), after the toolchain
 svt-av1 (critical path 2), after the toolchain
 systemd (critical path 2), after the toolchain
@@ -34,7 +37,6 @@ chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, li
 ffmpeg (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 ffmpeg-corpus (critical path 1), after the toolchain, dav1d, kvazaar, lame, libdrm, libtheora, libva, libvorbis, libvpx, openh264, opus, svt-av1, zlib-rs
 ffmpeg-pool (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
-gmp (critical path 1), after the toolchain
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain
@@ -48,9 +50,11 @@ libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-mpfr (critical path 1), after the toolchain
-openssl (critical path 1), after the toolchain
 pcre2 (critical path 1), after the toolchain
 util-linux (critical path 1), after the toolchain, libcap-ng, ncurses
 vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain
+the proof of clang (critical path 1), after the toolchain
+the proof of glibc (critical path 1), after the toolchain
+the proof of mpfr (critical path 1), after the toolchain, gmp, mpfr
+the proof of openssl (critical path 1), after the toolchain, openssl
