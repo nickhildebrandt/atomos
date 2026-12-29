@@ -4,7 +4,8 @@
 //! nothing of apps opened and closed twenty times (REQ-COMPOSITOR-10,
 //! roadmap M22.636).
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance;
 use crate::acceptance::desktop::a_desktop_machine;
@@ -19,6 +20,7 @@ fn a_desktop_session_s_compositor_holds_nothing_of_apps_opened_and_closed_twenty
     // quarter of one window's buffer a round, and none of it is in
     // transparent huge pages; and four rounds more, each keeping one more
     // app open, its buffers held, fail the same judgement -- the control.
+    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
     acceptance::desktop_memory::apps_leave_nothing(

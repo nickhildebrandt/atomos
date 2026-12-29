@@ -11,6 +11,7 @@
 //! provider whose replies are no reading said as a finding, nothing of it
 //! shipped.
 
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,8 @@ use atomos_node::otlp::{Record, Value};
 use atomos_node::records::UID;
 use atomos_node::settings::{FILE, SECURITY_FILE};
 use atomos_node::sources::{NODE, SERVICE};
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{self, Machine, Machines, Said, plain, workspace};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -35,6 +37,9 @@ use crate::acceptance::shipped::{
     every_request_names_the_machine, integer_attribute, refused_within, securing_built,
     shipper_said, shipping_built, shipping_started, taken_until,
 };
+
+/// The memory the shipping machine is given, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
 
 #[test]
 #[expect(
@@ -58,6 +63,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     // entry. Away, and the machine writes on meanwhile, and back on the
     // same port: every entry arrives, journald's numbers one run from the
     // first to the last in every sequence.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let (world, world_key) = certified_by_the_world();
     let elsewhere = another_project_s_root();
@@ -112,18 +118,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     let booted_after = booting.elapsed();
     it_handed_over(&said);
     nothing_failed_to_start(&said, &machine);
-    for claim in [
-        "hardening:confined/atomos-node-journal.service",
-        "hardening:running/atomos-node-journal.service",
-    ] {
-        assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
+    the_shipper_s_confinement_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
 
     // Taken: the journal from its first entry, and the shipper's notice
@@ -179,6 +174,23 @@ fn it_said_it_waited_before_it_was_taken(before: &[Record]) {
     );
 }
 
+/// That the booted machine, which said `said`, answered both claims of
+/// the journal shipper's confinement.
+fn the_shipper_s_confinement_answered(said: &Said) {
+    for claim in [
+        "hardening:confined/atomos-node-journal.service",
+        "hardening:running/atomos-node-journal.service",
+    ] {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(said)
+        );
+    }
+}
+
 /// Every request the booted machine sent to `received` -- its journal's and
 /// its readings' -- came coded as its shipper codes them, Zstandard to the
 /// project's own receiver (roadmap M7.72), and was taken decoded.
@@ -211,6 +223,7 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     // of root's, and nothing that is no security event -- not one of the
     // shippers' own lines -- while the journal's receiver goes on taking
     // the whole journal, the logon too.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let (world, world_key) = certified_by_the_world();
     let elsewhere = another_project_s_root();
@@ -322,6 +335,7 @@ fn the_security_shipper_s_enforced_profile_refuses_it_a_file_outside_its_own() {
     // journal shipper's beside them -- a file outside its own, which root
     // could read and the profile alone refuses --, and the kernel records
     // that refusal by the profile's name and the file's.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let (world, world_key) = certified_by_the_world();
     let elsewhere = another_project_s_root();

@@ -15,12 +15,13 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::Day;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
-use crate::acceptance::pooled::{as_root, pooled_built_changed, pooled_started_as};
+use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_changed, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
 /// What every start of the machine says last of its first round, once.
@@ -218,6 +219,13 @@ fn once_up(port: u16, root: &Path, told_in: &str) -> String {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn a_machine_raised_to_debug_keeps_its_record_on_its_pool_across_a_restart() {
+    // The pooled machine, restarted in place: one at a time, raised to
+    // what its build's record says it needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let own = pooled_built_changed(&at, raised, &[]);
     let (machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
@@ -408,6 +416,13 @@ fn rebooted_and_logged_in(
 /// until an administrator removes it.
 #[test]
 fn the_record_s_link_is_laid_raised_taken_away_lowered_and_laid_again_across_restarts() {
+    // The pooled machine, restarted in place: one at a time, raised to
+    // what its build's record says it needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let own = pooled_built_changed(&at, raised, &[]);
     let (machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
