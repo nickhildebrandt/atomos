@@ -3298,3 +3298,11 @@ path = "targets/read_scene.rs"
 [[bin]]
 name = "read_zfs_answers"
 path = "targets/read_zfs_answers.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
