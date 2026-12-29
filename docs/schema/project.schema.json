@@ -1629,6 +1629,24 @@
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none, and nothing handed out"
         },
+        "without": {
+          "description": "What its provider does not serve on it of all atomos would: DNS, NTP or both (roadmap M3.172).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "dns",
+              "ntp"
+            ],
+            "x-atomos-words": {
+              "dns": "The network's names answered and its clients' questions resolved, by atomos's resolver; left out only beside ntp, whose clients ask for the clock by name.",
+              "ntp": "The time its clients set their clocks by, by atomos's time service."
+            },
+            "x-atomos-value": "word"
+          },
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none left out: its provider serves DNS and NTP on it"
+        },
         "wifi": {
           "description": "A wireless network machines join.",
           "allOf": [

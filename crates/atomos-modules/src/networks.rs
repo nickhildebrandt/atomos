@@ -33,7 +33,7 @@
 
 use atomos_composition::ResourceKind;
 use atomos_config::schema::dns::{Forwarding, Resolution};
-use atomos_config::schema::networks::{Network, Role};
+use atomos_config::schema::networks::{Network, Role, Served};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -44,7 +44,7 @@ use atomos_objects::KernelDirectory;
 
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
-use crate::unbound::{self, Neighbour, Resolvers, Served, Upstream};
+use crate::unbound::{self, Neighbour, Resolvers, Upstream};
 use crate::{apt, networkmanager, systemd};
 
 /// The name the configuration and the build log use.
@@ -209,7 +209,7 @@ fn pooled(config: &Config) -> Vec<&Network> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .filter(|network| network.serves(Served::Dhcp))
         .collect()
 }
 
@@ -299,6 +299,21 @@ fn of_the_project(step: Step, config: &Config) -> Step {
 /// apart by spaces.
 const POOLED: &str = "pooled";
 
+/// The input of that step that names, of those networks, the ones whose
+/// leases atomos's resolver answers by name (decision 0076): its DNS served
+/// there (roadmap M3.172).
+const NAMED: &str = "named";
+
+/// The input of a served network's step that says what atomos serves on
+/// it, each service by its word, apart by spaces ([`Network::served`]).
+const SERVED: &str = "served";
+
+/// The input of a served network's step that names the resolvers its
+/// clients are told where atomos's own does not serve it: the project's
+/// machines there whose service speaks DNS, by their addresses, apart by
+/// spaces (roadmap M3.172).
+const RESOLVERS: &str = "resolvers";
+
 /// The step that hands addresses out on every network this machine serves
 /// with a pool: one for the machine, since Kea is one server for all of
 /// them, which each network's own step adds its part to.
@@ -345,7 +360,16 @@ fn handing_out(config: &Config, domain: &str, networks: &[&Network]) -> Step {
             .and_then(|network| network.dhcp.as_ref())
             .map(|dhcp| at(&dhcp.range)),
     )
-    .with(POOLED, names.join(" "));
+    .with(POOLED, names.join(" "))
+    .with(
+        NAMED,
+        networks
+            .iter()
+            .filter(|network| network.serves(Served::Dns))
+            .map(|network| network.name.value.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
     if failovers.is_empty() {
         step
     } else {
@@ -413,25 +437,64 @@ fn serving<'a>(
 ) -> Step {
     // One step per served network, so that adding a second one
     // does not redo the first.
+    let served = network.served();
+    let said: Vec<&str> = [(Served::Dhcp, "DHCP"), (Served::Dns, "DNS")]
+        .into_iter()
+        .filter(|(service, _)| served.contains(service))
+        .map(|(_, said)| said)
+        .collect();
     let mut step = Step::new(
         ID,
         format!(
             "Configure {} for network {}",
-            if network.dhcp.is_some() {
-                "DHCP and DNS"
-            } else {
-                "DNS"
-            },
+            said.join(" and "),
             network.name.value
         ),
         crate::limits::WRITES,
     )
     .reads_nothing()
-    .writes(Place::path(unbound::served_file(&network.name.value)))
     .declared("networks", at(&network.name))
     .with("network", &network.name.value)
     .with("address", network.address.value.to_string())
-    .with("host", config.host_name());
+    .with("host", config.host_name())
+    .with(
+        SERVED,
+        served
+            .iter()
+            .map(|service| service.word())
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    if served.contains(&Served::Dns) {
+        step = step.writes(Place::path(unbound::served_file(&network.name.value)));
+    }
+    // Where atomos's resolver does not serve it, the project's own that do
+    // (roadmap M3.172), this machine's first: what its clients are told to
+    // ask.
+    let own = config
+        .answers_on(Served::Dns.word(), &network.name.value)
+        .then(|| {
+            network
+                .address
+                .value
+                .fixed()
+                .map(|fixed| fixed.host().to_string())
+        })
+        .flatten();
+    let resolvers: Vec<String> = own
+        .into_iter()
+        .chain(
+            network
+                .neighbours
+                .iter()
+                .filter(|neighbour| neighbour.resolves)
+                .filter_map(atomos_config::project::Neighbour::address)
+                .map(str::to_owned),
+        )
+        .collect();
+    if !served.contains(&Served::Dns) && !resolvers.is_empty() {
+        step = step.with(RESOLVERS, resolvers.join(" "));
+    }
     // A pair's network: its virtual address, what its clients are told, and
     // the pair's name, which it answers to (decision 0128).
     if let Some((pair, shared)) = config
@@ -473,7 +536,9 @@ fn serving<'a>(
         .iter()
         .filter(|neighbour| neighbour.address().is_none())
         .map(|neighbour| neighbour.name.as_str())
-        .filter(|name| !aliased.insert(*name))
+        // Only where its names are answered: a network whose DNS is left
+        // out names no lease, and takes no name from another.
+        .filter(|name| served.contains(&Served::Dns) && !aliased.insert(*name))
         .collect();
     if !before.is_empty() {
         step = step.with("aliased_before", before.join(" "));
@@ -1080,11 +1145,14 @@ impl Legacy for Networks {
             // The neighbours whose whole name a served network before the
             // next one answers already.
             let mut aliased = std::collections::BTreeSet::new();
+            // Each network it provides whose names or addresses atomos
+            // serves (roadmap M3.172): one whose `without` leaves its DNS
+            // out and that has no pool takes nothing of either.
             steps.extend(
                 config
                     .networks
                     .iter()
-                    .filter(|network| network.role.value == Role::Provider)
+                    .filter(|network| network.serves(Served::Dns) || network.serves(Served::Dhcp))
                     .map(|network| serving(config, network, &domain.value, &mut aliased)),
             );
         }
@@ -1209,15 +1277,34 @@ impl Legacy for Networks {
         // The step that hands addresses out, on every network with a pool.
         if let Some(pooled) = step.inputs.get(POOLED) {
             let networks: Vec<String> = pooled.split(' ').map(str::to_owned).collect();
+            let named: Vec<String> = step
+                .inputs
+                .get(NAMED)
+                .map_or_default(|named| named.split_whitespace().map(str::to_owned).collect());
             let failovers = step
                 .inputs
                 .get(FAILOVER)
                 .map_or_else(|| Ok(Vec::new()), |said| failovers(said))?;
-            return kea::hand_out(build, &networks, &failovers);
+            return kea::hand_out(build, &networks, &named, &failovers);
         }
 
         serve(step, build)
     }
+}
+
+/// What a served network's step serves, as the planner writes it: each
+/// service by its word.
+fn served(step: &Step) -> Result<Vec<Served>, Error> {
+    let words: Vec<&str> = step
+        .inputs
+        .get(SERVED)
+        .ok_or_else(|| missing(SERVED))?
+        .split_whitespace()
+        .collect();
+    Ok(Served::EVERY
+        .into_iter()
+        .filter(|service| words.contains(&service.word()))
+        .collect())
 }
 
 /// A served network's step: its names, and its addresses where it has a pool.
@@ -1262,21 +1349,24 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         Some(told) => neighbours(told)?,
         None => (Vec::new(), Vec::new()),
     };
+    let served = served(step)?;
 
-    unbound::serve(
-        build,
-        &Served {
-            network: network.clone(),
-            address: address.clone(),
-            subnet: subnet.clone(),
-            host: host.clone(),
-            full_name: full_name.clone(),
-            domain: domain.clone(),
-            instance: instance.clone(),
-            neighbours: addressed,
-            shared: shared.clone(),
-        },
-    )?;
+    if served.contains(&Served::Dns) {
+        unbound::serve(
+            build,
+            &unbound::Served {
+                network: network.clone(),
+                address: address.clone(),
+                subnet: subnet.clone(),
+                host: host.clone(),
+                full_name: full_name.clone(),
+                domain: domain.clone(),
+                instance: instance.clone(),
+                neighbours: addressed,
+                shared: shared.clone(),
+            },
+        )?;
+    }
     let Some((first, last)) = step
         .inputs
         .get("pool")
@@ -1289,20 +1379,37 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .get("aliased_before")
         .map_or_default(|before| before.split(' ').collect());
     // A lease's name is under the network's own subdomain, which a network
-    // with a pool always has: never directly under the instance's domain,
-    // where it could be a public name, and never a name alone, which would
-    // be a name at the top of the tree.
-    let leased = domain.ok_or_else(|| missing("domain"))?;
+    // with a pool and atomos's resolver always has: never directly under
+    // the instance's domain, where it could be a public name, and never a
+    // name alone, which would be a name at the top of the tree. Where its
+    // DNS is left out, no lease is named (roadmap M3.172).
+    let leased = if served.contains(&Served::Dns) {
+        Some(domain.ok_or_else(|| missing("domain"))?)
+    } else {
+        None
+    };
+    // What a client is told its router, resolver and clock are: the pair's
+    // virtual address, where the network is a pair's.
+    let told = shared.map_or(address, |(_, address)| address);
+    let resolvers = if served.contains(&Served::Dns) {
+        vec![told.clone()]
+    } else {
+        step.inputs
+            .get(RESOLVERS)
+            .map_or_default(|said| said.split_whitespace().map(str::to_owned).collect())
+    };
     kea::pool(
         build,
         &Pooled {
             network: network.clone(),
-            // What a client is told its router, resolver and clock are: the
-            // pair's virtual address, where the network is a pair's.
-            address: shared.map_or(address, |(_, address)| address),
+            address: told,
+            resolvers,
+            clock: served.contains(&Served::Ntp),
             subnet,
             pool: (first.to_owned(), last.to_owned()),
-            members: members(&leasing, &before, &leased, instance),
+            members: leased
+                .as_ref()
+                .map_or_default(|leased| members(&leasing, &before, leased, instance)),
             domain: leased,
             taken: step
                 .inputs

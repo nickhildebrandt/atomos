@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use crate::expectations::Origin;
 use crate::schema::Config;
 use crate::schema::firewall::{Protocol, Route, parse_port};
-use crate::schema::networks::{Internet, Network, Role};
+use crate::schema::networks::{Internet, Network, Role, Served};
 use crate::schema::update::RECEIVE_PORT;
 
 /// What an opening is for.
@@ -942,34 +942,37 @@ pub fn within(config: &Config, network: &str) -> Option<String> {
         .and_then(Network::inward_subnet)
 }
 
-/// What a network this machine provides is served on: its resolver, its
-/// addresses where it hands them out, its clock.
+/// What a network this machine provides is served on: each opening of
+/// what atomos serves there ([`Network::served`], roadmap M3.172) -- its
+/// resolver, its addresses where it hands them out, its clock.
 fn served(config: &Config) -> Vec<Opening> {
     let mut out = Vec::new();
     for network in &config.networks {
-        if network.role.value != Role::Provider {
-            continue;
-        }
-        for (protocol, port, because, of) in [
+        let served = network.served();
+        for (service, protocol, port, because, of) in [
             (
+                Served::Dns,
                 Protocol::Udp,
                 53,
                 "the resolver this machine runs",
                 Of::Resolver,
             ),
             (
+                Served::Dns,
                 Protocol::Tcp,
                 53,
                 "the same, for an answer too long for one packet",
                 Of::ResolverOverTcp,
             ),
             (
+                Served::Dhcp,
                 Protocol::Udp,
                 67,
                 "the addresses this machine hands out",
                 Of::Dhcp,
             ),
             (
+                Served::Ntp,
                 Protocol::Udp,
                 123,
                 "the clock this machine keeps",
@@ -978,13 +981,14 @@ fn served(config: &Config) -> Vec<Opening> {
             // NTS beside it: a machine that serves a network has the
             // domain the internal CA vouches for (Q-263, Q-278).
             (
+                Served::Ntp,
                 Protocol::Tcp,
                 crate::schema::time::NTS_KE,
                 "the keys of the clock this machine keeps, over NTS",
                 Of::ClockKeys,
             ),
         ] {
-            if of == Of::Dhcp && network.dhcp.is_none() {
+            if !served.contains(&service) {
                 continue;
             }
             out.push(Opening::new(

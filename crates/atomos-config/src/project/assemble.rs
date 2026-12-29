@@ -14,8 +14,8 @@ use super::check::{
 };
 use super::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
-    cluster, guests, host_keys, image_with, introduce, links, network_plan, one_provider_each,
-    pair, plane, read, refused,
+    cluster, controls, guests, host_keys, image_with, introduce, links, network_plan,
+    one_provider_each, pair, plane, read, refused,
 };
 use crate::error::{Error, Location};
 use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Role};
@@ -734,6 +734,9 @@ fn written_of_the_network(
     if let Some(dhcp) = &network.dhcp {
         take(at(&dhcp.range), "networks.dhcp.range", "networks.dhcp");
     }
+    for without in &network.without {
+        take(at(without), "networks.without", "networks.without");
+    }
     if let Some(wifi) = &network.wifi {
         take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
         take(
@@ -916,6 +919,11 @@ fn network(
             .clone()
             .filter(|_| runs)
             .map(|range| Dhcp { range }),
+        without: declared
+            .without
+            .as_ref()
+            .filter(|_| runs)
+            .map_or_default(|without| without.value.clone()),
         wifi: declared.wifi.clone(),
         pppoe: attachment.pppoe,
         gateway: attachment.gateway,
@@ -1341,6 +1349,9 @@ pub(super) fn assemble_without<'p>(
     introduce::told_what_they_open(&mut assembled)?;
     if assembled.len() + apart.len() == project.machines.len() {
         allowances_held_by_a_resolver(project, project_path, &assembled, &known)?;
+        // Each network's controls judged over every machine assembled
+        // (CD-F6 (a)): only where every machine is read or set apart.
+        controls::one_holder_each(project_path, &assembled)?;
     }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;

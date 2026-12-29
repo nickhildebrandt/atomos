@@ -23,6 +23,7 @@ mod assemble;
 mod backups;
 mod check;
 mod cluster;
+mod controls;
 mod guests;
 mod host_keys;
 mod introduce;
@@ -53,6 +54,7 @@ pub use cluster::{
     SERVICE_RANGE, SiteCluster, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
     added_nothing as cluster_adds_nothing,
 };
+pub use controls::one_holder_each;
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{LINK_PORTS, Link, LinkEnd, LinkPeer};
