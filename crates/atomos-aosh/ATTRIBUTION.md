@@ -1832,7 +1832,20 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/reader/input.rs` -> `src/reader/input.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/reader/iothreads.rs` -> `src/reader/iothreads.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/reader/mod.rs` -> `src/reader/mod.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/reader/reader.rs` -> `src/reader/reader.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/abbreviation.rs` -- the expansion of abbreviations at the cursor, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/autosuggestion.rs` -- the autosuggestion, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/commands.rs` -- the readline commands, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/completion.rs` -- applying completions to the command line, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/editing.rs` -- the readline commands that edit the text, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/highlighting.rs` -- the highlighting requests, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/history_pager.rs` -- the history pager, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/line.rs` -- the editing of the command line and the undo groups, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/mod.rs` -- the reader's data, its stack and its entry points, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/paging.rs` -- the completion pager's navigation, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/prompt.rs` -- the prompts, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/readline.rs` -- the read loop and its events, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/rendering.rs` -- the repaint, the layout and the flash, split out by concern, changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/terminal_modes.rs` -- the terminal modes, split out by concern, changed for atomos, the change notice in the file
 - `fish-shell:src/reader/word_motion.rs` -> `src/reader/word_motion.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/redirection.rs` -> `src/redirection.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/screen.rs` -> `src/screen.rs` -- changed for atomos, the change notice in the file
@@ -2096,3 +2109,4 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:tests/test_functions/mktemp.fish` -> `tests/test_functions/mktemp.fish`
 - `fish-shell:tests/test_functions/r2l.fish` -> `tests/test_functions/r2l.fish`
 - `fish-shell:tests/test_functions/sphinx-shared.sh` -> `tests/test_functions/sphinx-shared.sh` -- changed for atomos, the change notice in the file
+- own -> `src/timeout.rs`

@@ -184,6 +184,7 @@ mod tests {
     use super::{Debounce, ThreadPool};
     use crate::fd_monitor::FdEventSignaller;
     use crate::global_safety::RelaxedAtomicBool;
+    use crate::timeout::Timeout;
 
     use std::sync::{
         Arc, Condvar, Mutex,
@@ -261,7 +262,7 @@ mod tests {
         // Verify that debounce doesn't wait forever.
         let pool = ThreadPool::new(1, 16);
         let event_signaller = Arc::new(FdEventSignaller::new());
-        let timeout = Duration::from_millis(500);
+        let timeout = Timeout::Abandon.duration();
         let db = Debounce::new(&pool, &event_signaller, timeout);
 
         struct Data {
