@@ -67,6 +67,15 @@ ExecStart=/usr/lib/atomos/atomos-init emergency
 [Service]
 ExecStart=
 ExecStart=/usr/lib/atomos/atomos-init rescue
+== /etc/systemd/system/systemd-bootctl.socket.d/15-atomos-stopped.conf  file, 0644, 0:0
+# Written by atomos: that the machine's stop stops systemd-bootctl.socket.
+# Changes here are replaced on the next build; change the configuration instead.
+# Stopped by the machine's stop, its start cancelled where it is still to come
+# (docs/boot/testd.md, "Its stops"):
+# bootctl's Varlink socket, which nothing asks once the machine stops.
+[Unit]
+Conflicts=shutdown.target
+Before=shutdown.target
 == /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
 # Written by atomos: that systemd-creds.socket is root's alone.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -95,6 +104,15 @@ ImportCredential=
 # sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them
 [Service]
 ImportCredential=
+== /etc/systemd/system/systemd-sysext.socket.d/15-atomos-stopped.conf  file, 0644, 0:0
+# Written by atomos: that the machine's stop stops systemd-sysext.socket.
+# Changes here are replaced on the next build; change the configuration instead.
+# Stopped by the machine's stop, its start cancelled where it is still to come
+# (docs/boot/testd.md, "Its stops"):
+# systemd-sysext's Varlink socket, which nothing asks once the machine stops.
+[Unit]
+Conflicts=shutdown.target
+Before=shutdown.target
 == /etc/systemd/system/systemd-sysusers.service.d/15-atomos-credentials.conf  file, 0644, 0:0
 # Written by atomos: that systemd-sysusers.service imports no credential the machine was handed.
 # Changes here are replaced on the next build; change the configuration instead.
