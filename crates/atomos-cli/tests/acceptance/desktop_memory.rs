@@ -1796,7 +1796,7 @@ pub(crate) struct CompositorHeld {
 /// The compositor's memory, as root reads it: the main process of the
 /// session's unit and its `smaps_rollup`, printed under [`READ`] with
 /// `when`.
-fn compositor_held(port: u16, root: &Path, when: &str) -> CompositorHeld {
+fn compositor_memory(port: u16, root: &Path, when: &str) -> CompositorHeld {
     let (ran, said) = logged_in_as(
         "root",
         port,
@@ -1817,7 +1817,7 @@ fn compositor_held(port: u16, root: &Path, when: &str) -> CompositorHeld {
     held
 }
 
-/// What [`compositor_held`]'s script says, read: the compositor's process
+/// What [`compositor_memory`]'s script says, read: the compositor's process
 /// on its `compositor` line, then `smaps_rollup`'s fields, each in kB.
 /// `None` where the process or a field is missing.
 pub(crate) fn held_of(said: &str) -> Option<CompositorHeld> {
@@ -1918,7 +1918,7 @@ pub(crate) fn apps_leave_nothing(machine: &Machine, port: u16, (key, root): (&Pa
             &format!("the apps could not be stopped in round {number}"),
         );
         let _ = settled(machine, &format!("the apps closed, round {number}"));
-        let held = compositor_held(port, root, &format!("after round {number}"));
+        let held = compositor_memory(port, root, &format!("after round {number}"));
         assert_eq!(
             held.huge, 0,
             "the compositor holds memory in transparent huge pages after round {number}"
