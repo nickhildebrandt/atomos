@@ -208,7 +208,7 @@ fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() 
 fn netlink_is_added_to_what_the_network_opens_and_said_once() {
     let program = ProgramManifest {
         network: Network::Internet,
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         ..plain()
     };
     assert_eq!(
@@ -237,7 +237,7 @@ fn netlink_is_added_to_what_the_network_opens_and_said_once() {
         ]
     );
     let asking = ProgramManifest {
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         ..plain()
     };
     assert_eq!(
@@ -1109,4 +1109,63 @@ fn a_console_s_holder_and_a_person_s_own_say_their_lines() {
             "BindPaths=-/home/ada/.cache/fontconfig:/run/thing/cache/fontconfig",
         ]
     );
+}
+
+/// Requirement M3.242 (D-30): a program held to the image runs code from
+/// `/usr` and `/opt` alone -- `/` closed to running code and the image's
+/// trees open again, `/opt` where the image lays it -- and a path is one of
+/// them only below a tree, never the tree itself nor a lookalike; a
+/// program not held so says nothing and admits any path. Technique:
+/// boundary on the trees and partition over the two cases; oracle: D-30
+/// and systemd.exec(5) (`ExecPaths=`, `NoExecPaths=`, a `-` for a path
+/// that may not be there).
+#[test]
+fn a_program_held_to_the_image_runs_code_from_its_trees_alone() {
+    use atomos_program_manifest::Executes;
+    let said = |executes: Executes| {
+        executes
+            .directives()
+            .iter()
+            .map(atomos_unit_file::written::Line::text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        said(Executes::TheImage),
+        ["ExecPaths=/usr -/opt", "NoExecPaths=/"]
+    );
+    assert_eq!(said(Executes::AnyPathItMayRead), Vec::<String>::new());
+    for (path, admitted) in [
+        ("/usr/bin/tunnel", true),
+        ("/opt/tunnel/bin/tunnel", true),
+        ("/usr", false),
+        ("/opt", false),
+        ("/usrlocal/bin/tunnel", false),
+        ("/optional/tunnel", false),
+        ("/var/lib/tunnel/bin/tunnel", false),
+        ("/tmp/tunnel", false),
+    ] {
+        assert_eq!(Executes::TheImage.admits(path), admitted, "{path}");
+        assert!(Executes::AnyPathItMayRead.admits(path), "{path}");
+    }
+}
+
+/// Requirement M3.242 (the owner's F2): root a project grants its own
+/// service reaches the network as any service does, says in its unit that
+/// it is full root and a finding its project acknowledged, and claims no
+/// handler of `SIGTERM` for a program atomos did not write, no local
+/// socket of its case's and no bus to the manager. The other cases of
+/// root's are partitioned by
+/// `a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_sockets`.
+/// Technique: partition over the cases of root's; oracle: F2 and §12b.
+#[test]
+fn root_a_project_grants_reaches_the_network_and_says_it_is_full_root() {
+    assert!(Root::Granted.reaches_the_network());
+    assert!(!Root::Granted.packaged());
+    assert!(Root::Granted.because().contains("full root"));
+    assert!(Root::Granted.because().contains("F2"));
+    assert_eq!(Root::Granted.answers_its_stop(), None);
+    assert_eq!(Root::Granted.shares_processes(), None);
+    assert_eq!(Root::Granted.acts_on_the_manager(), None);
+    assert!(!Root::Granted.local_sockets());
+    assert!(!Root::Granted.hears_the_kernel());
 }

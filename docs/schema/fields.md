@@ -288,6 +288,15 @@ it is one of a closed set, `block` where it holds others.
 | `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
 | `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
+| `services.credentials` | list | list of block | none: the service is handed no secret |
+| `services.credentials.name` | identity | text | Refused: the name its program reads the credential under |
+| `services.credentials.secret` | fact | secret | Refused: the vault's entry the credential is, `vault:<entry>` |
+| `services.state` | list | list of block | none: the program makes nothing outside its state directory |
+| `services.state.file` | fact | text | none; one of `file` and `directory` is written |
+| `services.state.directory` | fact | text | none; one of `file` and `directory` is written |
+| `services.capabilities` | opening | list of `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_BPF`, `CAP_SYS_NICE`, `CAP_WAKE_ALARM` | none: no capability beyond the baseline but the one that binds a port below 1024, which `speaks` derives |
+| `services.families` | opening | list of `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_BLUETOOTH`, `AF_ALG` | none: local sockets, IPv4 and IPv6, its network's |
+| `services.root` | opening | boolean | none: an account of its own |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `pools` | list | list of block | none, and a stateless machine |
