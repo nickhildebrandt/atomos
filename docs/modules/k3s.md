@@ -54,7 +54,9 @@ What the build writes for a member:
   workload the cluster runs ([decision 0431](../decisions/0431-an-application-s-copies-follow-its-load.md):
   by the copies' processor and memory use once k3s's metrics server runs,
   which comes with the cluster's images, roadmap M5.9, and until then
-  within the bounds alone),
+  within the bounds alone), and a `PodDisruptionBudget`, its pods spread
+  over the members and tolerating a lost member for 30 s as its set asks
+  (roadmap M5.12),
   derived from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
   the file with no object where the project declares none; laid by
   `atomos-node cluster-join` at every start as
