@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers"
+description = "The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest, IEC 62443-3-3 and 3-2, NIS2's Article 21(2) with its BSIG transposition -- mapped once to the decisions, rules, crates, tests and claims that carry it, the gap and the row that closes it, or what the operator answers; the security level a zone is capable of; the GDPR's Article 32 as a view of Annex A"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -27,16 +27,28 @@ thiserror = { workspace = true }
 # The velocity brake's limits a machine a project publishes to counts by,
 # its defaults, for the claims such a machine is asked.
 atomos-brake = { workspace = true }
+# The workspace's members as Cargo finds them, which a crate a row names
+# is one of (REQ-COMPLIANCE-26).
+atomos-cargo-workspace = { workspace = true }
 # The claims a row names, held to those the reference projects' machines are
 # asked (crates/atomos-config/src/expectations).
 atomos-config = { features = ["recommended"], workspace = true }
+# The specification's requirements as its one reader reads them, which a
+# rule a row names is one of (REQ-COMPLIANCE-26).
+atomos-conformance = { workspace = true }
 # A refusal said whole in a test's failure (§5d rule 39).
 atomos-error = { workspace = true }
 # A catalogue for the tests of a pin, written as OSCAL's JSON writes one.
 atomos-json = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The SSH host authority and the recovery key a fixture machine binds, as
 # the build binds them from beside the project.
 atomos-vault = { workspace = true }
+# The security levels' relations over any set of a zone's mechanisms
+# (IEC 62443-3-3).
+proptest = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,10 +12,13 @@
 //! and nothing else.
 
 use atomos_doc_model::{
-    Acknowledgement, Answer, Applicability, Bill, Breaker, Claim, Contact, Control, Count, Design,
-    Disordered, Document, EmergencyContacts, Factor, Finding, Instances, Language, Level, List,
-    Listing, Machine, MachineClaims, MachineRisk, Part, Parts, Reach, RiskAnalysis, Scale,
-    Severity, Sha512, Site, SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
+    Acknowledgement, Answer, Applicability, Bill, Breaker, Capability, Carried, Carrier, Claim,
+    ComplianceMappings, Contact, Control, Count, Design, Disordered, Document, EmergencyContacts,
+    Factor, Finding, Foundational, FrameworkMapping, Instances, Language, Level, List, Listing,
+    Machine, MachineClaims, MachineRisk, MappingRow, Part, PartlyCarried, Parts, PrivacyMeasure,
+    Reach, Reading, RiskAnalysis, Scale, SecurityLevel, Severity, Sha512, Shortfall, Site,
+    SoftwareInventory, Standing, SystemContext, TargetSecurityLevel, TestEvidence, Text, Tier,
+    Zone,
 };
 use atomos_json::Value;
 use atomos_json::canonical::{self, EXACT, Integer};
@@ -165,6 +168,119 @@ fn evidence() -> impl Strategy<Value = TestEvidence> {
     lists(machines).prop_map(|machines| TestEvidence { machines })
 }
 
+/// A list of `items`, or a reason there is none.
+fn listings<T: std::fmt::Debug + Clone>(
+    items: impl Strategy<Value = T>,
+) -> impl Strategy<Value = Listing<T>> {
+    prop_oneof![
+        lists(items).prop_map(Listing::Of),
+        texts().prop_map(Listing::None),
+    ]
+}
+
+/// A security level.
+fn security_levels() -> impl Strategy<Value = SecurityLevel> {
+    prop::sample::select(SecurityLevel::ALL.to_vec())
+}
+
+/// What atomos carries of a requirement, by any carriers.
+fn carried() -> impl Strategy<Value = Carried> {
+    let carriers = prop_oneof![
+        texts().prop_map(Carrier::Decision),
+        texts().prop_map(Carrier::Rule),
+        texts().prop_map(Carrier::Code),
+        texts().prop_map(Carrier::Test),
+        texts().prop_map(Carrier::Claim),
+    ];
+    (texts(), listings(carriers)).prop_map(|(how, by)| Carried { how, by })
+}
+
+/// A level for each foundational requirement.
+fn capabilities() -> impl Strategy<Value = Capability> {
+    prop::array::uniform7(security_levels()).prop_map(|levels| Capability {
+        identification_and_authentication_control: levels[0],
+        use_control: levels[1],
+        system_integrity: levels[2],
+        data_confidentiality: levels[3],
+        restricted_data_flow: levels[4],
+        timely_response_to_events: levels[5],
+        resource_availability: levels[6],
+    })
+}
+
+/// A foundational requirement short of a target, and what holds it there.
+fn shortfalls() -> impl Strategy<Value = Shortfall> {
+    (
+        prop::sample::select(Foundational::ALL.to_vec()),
+        security_levels(),
+        lists(texts()),
+    )
+        .prop_map(|(requirement, level, held_by)| Shortfall {
+            requirement,
+            level,
+            held_by,
+        })
+}
+
+/// The compliance mappings.
+fn mappings() -> impl Strategy<Value = ComplianceMappings> {
+    let standings = prop_oneof![
+        carried().prop_map(Standing::Implemented),
+        (carried(), texts(), listings(texts())).prop_map(|(carried, gap, closed_by)| {
+            Standing::Partial(PartlyCarried {
+                carried,
+                gap,
+                closed_by,
+            })
+        }),
+        applicable(carried()).prop_map(Standing::Organisational),
+        texts().prop_map(Standing::NotApplicable),
+    ];
+    let rows = (texts(), applicable(texts()), listings(texts()), standings).prop_map(
+        |(id, title, transposed_by, standing)| MappingRow {
+            id,
+            title,
+            transposed_by,
+            standing,
+        },
+    );
+    let frameworks = (
+        texts(),
+        prop::sample::select(Reading::ALL.to_vec()),
+        lists(rows),
+    )
+        .prop_map(|(framework, reading, rows)| FrameworkMapping {
+            framework,
+            reading,
+            rows,
+        });
+    let zones = (
+        texts(),
+        capabilities(),
+        applicable(prop::sample::select(TargetSecurityLevel::ALL.to_vec())),
+        listings(shortfalls()),
+    )
+        .prop_map(|(network, capability, target, short_of)| Zone {
+            network,
+            capability,
+            target,
+            short_of,
+        });
+    let privacy =
+        (texts(), texts(), lists(texts())).prop_map(|(point, title, controls)| PrivacyMeasure {
+            point,
+            title,
+            controls,
+        });
+    (lists(frameworks), listings(zones), lists(privacy)).prop_map(|(frameworks, zones, privacy)| {
+        ComplianceMappings {
+            frameworks,
+            zones,
+            privacy,
+        }
+    })
+}
+
 /// The emergency contacts.
 fn contacts() -> impl Strategy<Value = EmergencyContacts> {
     let reach = prop_oneof![
@@ -180,14 +296,15 @@ fn parts() -> impl Strategy<Value = Parts> {
     (
         proptest::option::of(applicable(contexts()).prop_map(Part::SystemContext)),
         proptest::option::of(applicable(analyses()).prop_map(Part::RiskAnalysis)),
+        proptest::option::of(applicable(mappings()).prop_map(Part::ComplianceMappings)),
         proptest::option::of(applicable(inventories()).prop_map(Part::SoftwareInventory)),
         proptest::option::of(applicable(evidence()).prop_map(Part::TestEvidence)),
         proptest::option::of(applicable(contacts()).prop_map(Part::EmergencyContacts)),
     )
         .prop_filter_map(
             "one part at least",
-            |(context, analysis, inventory, evidence, contacts)| {
-                let present = [context, analysis, inventory, evidence, contacts]
+            |(context, analysis, mappings, inventory, evidence, contacts)| {
+                let present = [context, analysis, mappings, inventory, evidence, contacts]
                     .into_iter()
                     .flatten()
                     .collect();
@@ -452,7 +569,8 @@ fn page() -> String {
          - **Only what is built.** A part whose source atomos does not build yet is not in the \
          model, and nothing in the model names it.\n\
          - **Only the values a field's kind admits.** A count is 0 or more, a claim's level 1 to \
-         4, a language a tag of BCP 47 and a digest 128 hexadecimal digits in small letters.\n\
+         4, a zone's security level 0 to 4, a language a tag of BCP 47 and a digest 128 \
+         hexadecimal digits in small letters.\n\
          - **Pseudonymous.** The model names no administrator, account or acknowledgement's \
          reason. An administrator is `Admin #n`, and a claim that names an account names it as \
          `account-<n>`, its place among the machine's accounts. An acknowledgement says who \
@@ -567,6 +685,134 @@ fn every_risk() -> RiskAnalysis {
     }
 }
 
+/// Two zones: one short of its target for every foundational requirement,
+/// each at a level of its own, and one with no target.
+fn every_zone() -> Vec<Zone> {
+    let short = [
+        SecurityLevel::Zero,
+        SecurityLevel::One,
+        SecurityLevel::Two,
+        SecurityLevel::Three,
+        SecurityLevel::One,
+        SecurityLevel::Two,
+        SecurityLevel::Three,
+    ];
+    let capability = |levels: [SecurityLevel; 7]| Capability {
+        identification_and_authentication_control: levels[0],
+        use_control: levels[1],
+        system_integrity: levels[2],
+        data_confidentiality: levels[3],
+        restricted_data_flow: levels[4],
+        timely_response_to_events: levels[5],
+        resource_availability: levels[6],
+    };
+    let shortfalls = Foundational::ALL
+        .into_iter()
+        .zip(short)
+        .map(|(requirement, level)| Shortfall {
+            requirement,
+            level,
+            held_by: one(said("SR 5.1")),
+        })
+        .collect();
+    vec![
+        Zone {
+            network: said("lan"),
+            capability: capability(short),
+            target: Applicability::Present(TargetSecurityLevel::Four),
+            short_of: Listing::Of(List::new(shortfalls).expect("seven")),
+        },
+        Zone {
+            network: said("guest"),
+            capability: capability([SecurityLevel::Four; 7]),
+            target: Applicability::NotApplicable(said("not set")),
+            short_of: Listing::None(said("no target")),
+        },
+    ]
+}
+
+/// Compliance mappings with each variant of each choice in them: every
+/// standing, every carrier, a zone with a target it falls short of and one
+/// without.
+fn every_mapping() -> ComplianceMappings {
+    let carried = |by| Carried {
+        how: said("By the firewall."),
+        by,
+    };
+    let carriers = vec![
+        Carrier::Decision(said("0309")),
+        Carrier::Rule(said("REQ-FIREWALL-3")),
+        Carrier::Code(said("atomos-ruleset")),
+        Carrier::Test(said(
+            "atomos-ruleset/test/proof/the_router_as_written_is_proved",
+        )),
+        Carrier::Claim(said("firewall:port/")),
+    ];
+    let row = |id, title, standing| MappingRow {
+        id: said(id),
+        title,
+        transposed_by: Listing::None(said("no national law")),
+        standing,
+    };
+    let rows = vec![
+        row(
+            "8.20",
+            Applicability::Present(said("Networks security")),
+            Standing::Implemented(carried(Listing::Of(List::new(carriers).expect("five")))),
+        ),
+        row(
+            "SR 5.1",
+            Applicability::Present(said("Network segmentation")),
+            Standing::Partial(PartlyCarried {
+                carried: carried(Listing::None(said("named by nothing"))),
+                gap: said("Not physically apart."),
+                closed_by: Listing::Of(one(said("M4.288"))),
+            }),
+        ),
+        row(
+            "ZCR 4",
+            Applicability::Present(said("Risk comparison")),
+            Standing::Organisational(Applicability::NotApplicable(said("supplies nothing"))),
+        ),
+        row(
+            "KONF.2.1",
+            Applicability::NotApplicable(said("licensed text")),
+            Standing::NotApplicable(said("Not what atomos is.")),
+        ),
+    ];
+    let zones = every_zone();
+    ComplianceMappings {
+        frameworks: List::new(vec![
+            FrameworkMapping {
+                framework: said("ISO/IEC 27001:2022 Annex A"),
+                reading: Reading::TitleOnly,
+                rows: List::new(rows).expect("four"),
+            },
+            FrameworkMapping {
+                framework: said("NIS2"),
+                reading: Reading::Text,
+                rows: one(MappingRow {
+                    transposed_by: Listing::Of(one(said("§ 30 (2) no. 1 BSIG"))),
+                    ..row(
+                        "21(2)(a)",
+                        Applicability::Present(said("Policies")),
+                        Standing::Organisational(Applicability::Present(carried(Listing::None(
+                            said("none"),
+                        )))),
+                    )
+                }),
+            },
+        ])
+        .expect("two"),
+        zones: Listing::Of(List::new(zones).expect("two")),
+        privacy: one(PrivacyMeasure {
+            point: said("32(1)(a)"),
+            title: said("Pseudonymisation and encryption"),
+            controls: List::new(vec![said("8.11"), said("8.24")]).expect("two"),
+        }),
+    }
+}
+
 /// A document with each part present, and each variant of each choice in
 /// it: what no property test is needed to reach.
 fn every_variant() -> Document {
@@ -619,6 +865,7 @@ fn every_variant() -> Document {
     let parts = vec![
         Part::SystemContext(Applicability::Present(context)),
         Part::RiskAnalysis(Applicability::Present(every_risk())),
+        Part::ComplianceMappings(Applicability::Present(every_mapping())),
         Part::SoftwareInventory(Applicability::Present(inventory)),
         Part::TestEvidence(Applicability::Present(evidence)),
         Part::EmergencyContacts(Applicability::Present(contacts)),
@@ -631,7 +878,7 @@ fn every_variant() -> Document {
                 project: said("office"),
                 language: Language::new("en").expect("a language"),
             },
-            parts: Parts::new(List::new(parts).expect("five")).expect("in order"),
+            parts: Parts::new(List::new(parts).expect("six")).expect("in order"),
         },
     }
 }
@@ -660,7 +907,7 @@ fn renamed(value: &mut Value, name: &str, other: &str) -> bool {
 #[test]
 fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
     let document = every_variant();
-    assert_eq!(document.design.parts.items().len(), 5);
+    assert_eq!(document.design.parts.items().len(), 6);
     let written = document.canonical().expect("canonical");
     let value: Value = canonical::from_slice(written.as_bytes()).expect("canonical");
     // The design digest is the SHA-512 of the design member's canonical
@@ -680,6 +927,8 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
         ("unbreakable", "untested"),
         ("mail", "post"),
         ("emergency_contacts", "contacts"),
+        ("organisational", "operator_s"),
+        ("claim", "assertion"),
     ] {
         let mut changed = value.clone();
         assert!(renamed(&mut changed, name, other), "{name}");
@@ -744,6 +993,60 @@ fn each_word_is_written_as_its_type_and_its_schema_name_it() {
     for severity in Severity::ALL {
         assert_eq!(written(&severity), format!("\"{}\"", severity.word()));
     }
+    for reading in Reading::ALL {
+        assert_eq!(written(&reading), format!("\"{}\"", reading.word()));
+    }
+    let reading = &schema["$defs"]["framework_mapping"]["properties"]["reading"]["enum"];
+    assert_eq!(
+        *reading,
+        atomos_json::json!(Reading::ALL.map(Reading::word))
+    );
+    for level in SecurityLevel::ALL {
+        assert_eq!(written(&level), level.number().to_string());
+    }
+    for foundational in Foundational::ALL {
+        assert_eq!(
+            written(&foundational),
+            format!("\"{}\"", foundational.word())
+        );
+    }
+    for target in TargetSecurityLevel::ALL {
+        assert_eq!(written(&target), target.number().to_string());
+    }
+    // A zone's target is no level below 1, as its capability may be.
+    let target = schema["$defs"]["zone"]["properties"]["target"].to_string();
+    assert!(target.contains("\"minimum\":1"), "{target}");
+    let capability = schema["$defs"]["capability"].to_string();
+    assert!(capability.contains("\"minimum\":0"), "{capability}");
+    let shortfall = &schema["$defs"]["shortfall"]["properties"]["requirement"]["enum"];
+    assert_eq!(
+        *shortfall,
+        atomos_json::json!(Foundational::ALL.map(Foundational::word))
+    );
+    // A zone's capability is written with one field for each foundational
+    // requirement, named by its word (a value's fields are read in the order
+    // of their names).
+    let capability: Value = atomos_json::from_str(&written(&Capability {
+        identification_and_authentication_control: SecurityLevel::Zero,
+        use_control: SecurityLevel::One,
+        system_integrity: SecurityLevel::Two,
+        data_confidentiality: SecurityLevel::Three,
+        restricted_data_flow: SecurityLevel::Four,
+        timely_response_to_events: SecurityLevel::Zero,
+        resource_availability: SecurityLevel::One,
+    }))
+    .expect("JSON");
+    let written_fields: Vec<&String> = capability.as_object().expect("a record").keys().collect();
+    let schema_fields: Vec<&String> = schema["$defs"]["capability"]["properties"]
+        .as_object()
+        .expect("a record")
+        .keys()
+        .collect();
+    let mut words: Vec<&str> = Foundational::ALL.map(Foundational::word).to_vec();
+    words.sort_unstable();
+    assert_eq!(written_fields, words);
+    assert_eq!(schema_fields, words);
+    assert_eq!(capability["data_confidentiality"], 3);
     let scale = &schema["$defs"]["scale"]["properties"]["tier"]["enum"];
     assert_eq!(*scale, atomos_json::json!(Tier::ALL.map(Tier::word)));
     let machine = &schema["$defs"]["machine"]["properties"]["instances"]["enum"];
@@ -900,7 +1203,7 @@ const WRONG: [Wrong; 13] = [
         keyword: "maximum",
         within: (
             "claim",
-            "/design/parts/3/test_evidence/present/machines/0/claims/0",
+            "/design/parts/4/test_evidence/present/machines/0/claims/0",
         ),
         found: "maximum",
         by: "Validation 6.2.2: a number is valid only if it is less than or exactly equal to \
@@ -908,7 +1211,7 @@ const WRONG: [Wrong; 13] = [
         change: |model| {
             *at(
                 model,
-                "/design/parts/3/test_evidence/present/machines/0/claims/0/level",
+                "/design/parts/4/test_evidence/present/machines/0/claims/0/level",
             ) = 5.into();
         },
     },
@@ -937,11 +1240,11 @@ const WRONG: [Wrong; 13] = [
     },
     Wrong {
         keyword: "oneOf",
-        within: ("part", "/design/parts/2"),
+        within: ("part", "/design/parts/3"),
         found: "oneOf",
         by: "Core 10.2.1.3: an instance is valid only if it is valid against exactly one of \
              the schemas",
-        change: |model| *at(model, "/design/parts/2/software_inventory") = atomos_json::json!({}),
+        change: |model| *at(model, "/design/parts/3/software_inventory") = atomos_json::json!({}),
     },
     Wrong {
         keyword: "pattern",
