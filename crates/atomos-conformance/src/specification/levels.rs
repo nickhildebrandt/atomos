@@ -291,6 +291,10 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "§7a.10",
     holds: "every crate, and every module of a crate with critical code, has its level by path",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "minor",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // Every crate and module has its level by path: an absence over the
     // tree, read against the specification's table.

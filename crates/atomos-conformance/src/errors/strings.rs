@@ -76,6 +76,20 @@ pub(crate) const STRINGS: Rule = Rule {
     // Positive (decision 0279): every library function's signature, read
     // from the syntax tree, matched to the list both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "std",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "str",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "String",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
