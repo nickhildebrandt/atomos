@@ -113,15 +113,6 @@ msgstr "_Kopieren"
 msgid "Rena_me"
 msgstr "_Umbenennen"
 
-msgid "Mo_ve to Trash"
-msgstr "In den _Papierkorb verschieben"
-
-msgid "_Restore From Trash"
-msgstr "Aus dem Papierkorb _wiederherstellen"
-
-msgid "_Delete Permanently"
-msgstr "_Dauerhaft löschen"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -136,6 +127,15 @@ msgstr "Frühere _Versionen"
 
 msgid "Restore to Current _Folder"
 msgstr "In den aktuellen _Ordner wiederherstellen"
+
+msgid "_Restore From Trash"
+msgstr "Aus dem Papierkorb _wiederherstellen"
+
+msgid "Mo_ve to Trash"
+msgstr "In den _Papierkorb verschieben"
+
+msgid "_Delete Permanently"
+msgstr "_Dauerhaft löschen"
 
 msgid "New _Folder"
 msgstr "Neuer _Ordner"
@@ -500,15 +500,6 @@ msgstr "Für den Dateityp »%s« ist keine Anwendung installiert"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Zugreifen auf »%s« nicht möglich"
-
-msgid "Cannot paste files into Starred"
-msgstr "Dateien konnten nicht in Favoriten eingefügt werden"
-
-msgid "Cannot paste files into Recent"
-msgstr "Dateien konnten nicht in »Zuletzt« eingefügt werden"
-
-msgid "Cannot paste files into Trash"
-msgstr "Dateien konnten nicht in Papierkorb eingefügt werden"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

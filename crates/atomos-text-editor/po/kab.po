@@ -43,6 +43,12 @@ msgstr ""
 msgid "_Close Folder"
 msgstr ""
 
+msgid "_Open"
+msgstr "Ldi (_O)"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Anaw n yisemli"
 
@@ -284,9 +290,6 @@ msgstr ""
 
 msgid "Show Folder"
 msgstr ""
-
-msgid "_Open"
-msgstr "Ldi (_O)"
 
 msgid "New Tab"
 msgstr "Iccer amaynut"

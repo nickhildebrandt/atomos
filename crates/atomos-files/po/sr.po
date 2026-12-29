@@ -116,15 +116,6 @@ msgstr "_Копирај"
 msgid "Rena_me"
 msgstr "Преи_менуј"
 
-msgid "Mo_ve to Trash"
-msgstr "Премести у _смеће"
-
-msgid "_Restore From Trash"
-msgstr "_Поврати из смећа"
-
-msgid "_Delete Permanently"
-msgstr "_Трајно обриши"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "Означи _звездицом"
@@ -138,6 +129,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Поврати из смећа"
+
+msgid "Mo_ve to Trash"
+msgstr "Премести у _смеће"
+
+msgid "_Delete Permanently"
+msgstr "_Трајно обриши"
 
 msgid "New _Folder"
 msgstr "Нова _фасцикла"
@@ -513,15 +513,6 @@ msgstr "Није инсталиран програм за отварање „%s
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Не могу да приступим „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Не могу да убацим датотеке у „Са звездицом“"
-
-msgid "Cannot paste files into Recent"
-msgstr "Не могу да убацим датотеке у „Недавно“"
-
-msgid "Cannot paste files into Trash"
-msgstr "Не могу да убацим датотеке у „Смеће“"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

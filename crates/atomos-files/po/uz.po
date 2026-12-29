@@ -106,15 +106,6 @@ msgstr "Nusxalash"
 msgid "Rena_me"
 msgstr "Qayta nomlash"
 
-msgid "Mo_ve to Trash"
-msgstr "Chiqindiga ko'chirish"
-
-msgid "_Restore From Trash"
-msgstr "_Axlat qutisidan tiklash"
-
-msgid "_Delete Permanently"
-msgstr "_Doimiy o'chirish"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Axlat qutisidan tiklash"
+
+msgid "Mo_ve to Trash"
+msgstr "Chiqindiga ko'chirish"
+
+msgid "_Delete Permanently"
+msgstr "_Doimiy o'chirish"
 
 msgid "New _Folder"
 msgstr "Yangi _Papka"
@@ -454,15 +454,6 @@ msgstr "“%s” fayllari uchun hech qanday ilova o‘rnatilmagan"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "“%s”ga kirish imkoni yo‘q"
-
-msgid "Cannot paste files into Starred"
-msgstr "Yulduzchali faylga fayllarni joylab boʻlmadi"
-
-msgid "Cannot paste files into Recent"
-msgstr "Fayllarni Oxirgi faylga joylab boʻlmadi"
-
-msgid "Cannot paste files into Trash"
-msgstr "Fayllarni axlat qutisiga joylashtirib bo‘lmaydi"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

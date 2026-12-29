@@ -50,6 +50,12 @@ msgstr "파일에서 열기(_O)"
 msgid "_Close Folder"
 msgstr "폴더 닫기(_C)"
 
+msgid "_Open"
+msgstr "열기(_O)"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "문서 형식"
 
@@ -300,9 +306,6 @@ msgstr "문서 수정됨"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "폴더 표시"
-
-msgid "_Open"
-msgstr "열기(_O)"
 
 msgid "New Tab"
 msgstr "새 탭"

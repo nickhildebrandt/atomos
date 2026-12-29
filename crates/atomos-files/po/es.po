@@ -114,16 +114,6 @@ msgstr "_Copiar"
 msgid "Rena_me"
 msgstr "Reno_mbrar"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "Mover a _la papelera"
-
-msgid "_Restore From Trash"
-msgstr "_Restaurar desde la papelera"
-
-msgid "_Delete Permanently"
-msgstr "El_iminar permanentemente"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Destacar"
@@ -137,6 +127,16 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restaurar desde la papelera"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "Mover a _la papelera"
+
+msgid "_Delete Permanently"
+msgstr "El_iminar permanentemente"
 
 msgid "New _Folder"
 msgstr "_Carpeta nueva"
@@ -494,15 +494,6 @@ msgstr "No hay una aplicación instalada para los archivos «%s»"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "No se pudo acceder a «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "No se ha podido pegar los archivos en Favoritos"
-
-msgid "Cannot paste files into Recent"
-msgstr "No se ha podido pegar los archivos en Recientes"
-
-msgid "Cannot paste files into Trash"
-msgstr "No se ha podido pegar los archivos en la papelera"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

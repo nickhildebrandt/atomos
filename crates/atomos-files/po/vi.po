@@ -113,15 +113,6 @@ msgstr "_Sao chép"
 msgid "Rena_me"
 msgstr "Đổ_i tên"
 
-msgid "Mo_ve to Trash"
-msgstr "Cho _vào “Thùng rác”"
-
-msgid "_Restore From Trash"
-msgstr "_Hoàn lại từ thùng rác"
-
-msgid "_Delete Permanently"
-msgstr "_Xóa vĩnh viễn"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -136,6 +127,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Hoàn lại từ thùng rác"
+
+msgid "Mo_ve to Trash"
+msgstr "Cho _vào “Thùng rác”"
+
+msgid "_Delete Permanently"
+msgstr "_Xóa vĩnh viễn"
 
 msgid "New _Folder"
 msgstr "Thư _mục mới"
@@ -477,15 +477,6 @@ msgstr "Không có ứng dụng nào được cài đặt để xử lý tập t
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Không thể truy cập “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Không thể dán tập tin vào mục Đã đánh sao"
-
-msgid "Cannot paste files into Recent"
-msgstr "Không thể dán tập tin vào mục Gần đây"
-
-msgid "Cannot paste files into Trash"
-msgstr "Không thể dán tập tin vào Thùng rác"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

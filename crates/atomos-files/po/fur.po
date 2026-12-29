@@ -106,15 +106,6 @@ msgstr "_Copie"
 msgid "Rena_me"
 msgstr "Cambie _non"
 
-msgid "Mo_ve to Trash"
-msgstr "Mô_f te Scovacere"
-
-msgid "_Restore From Trash"
-msgstr "_Tire fûr de Scovacere"
-
-msgid "_Delete Permanently"
-msgstr "_Elimine par simpri"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Tire fûr de Scovacere"
+
+msgid "Mo_ve to Trash"
+msgstr "Mô_f te Scovacere"
+
+msgid "_Delete Permanently"
+msgstr "_Elimine par simpri"
 
 msgid "New _Folder"
 msgstr "Gnove _cartele"
@@ -455,15 +455,6 @@ msgstr "Nissune aplicazion instalade pai files “%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "No si pues entrâ in “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Impussibil tacâ i files tai Preferîts"
-
-msgid "Cannot paste files into Recent"
-msgstr "Impussibil tacâ i files tai Resints"
-
-msgid "Cannot paste files into Trash"
-msgstr "Impussibil tacâ i files te Scovacere"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
