@@ -37,9 +37,13 @@ pub enum Derivation {
     Contents,
     /// An owner's own list of what it ships: dpkg's, a local package's.
     Listed,
-    /// The accounts and groups Debian makes, by decision 0026's tables:
-    /// base-passwd's, and those packages create when they are installed
-    /// ([`crate::Accounts`]).
+    /// The accounts and groups a base or a package makes: by decision
+    /// 0026's tables, base-passwd's and those packages create when they
+    /// are installed, each a member of its package's interface
+    /// ([`crate::Accounts`]); or, for a base laid from the line's recipes,
+    /// by the sysusers.d(5) files of the recipe that installs them
+    /// (decision 0300 amending 0026), each a member of the recipe's own
+    /// package, its evidence the file.
     Accounts,
     /// What a resource realises: its paths, the objects it claims, what it
     /// provides (decision 0275 point 5 (c)).
@@ -297,7 +301,7 @@ impl Derivation {
             Self::Accounts => {
                 member
                     && matches!(from, Interface(N::Account | N::Group))
-                    && to == Interface(N::Package)
+                    && matches!(to, Interface(N::Package) | Local)
             }
             Self::Realised => {
                 (contains && from == Resource && matches!(to, File | Object))
@@ -501,7 +505,7 @@ mod tests {
             "has-member",
             "debian local",
         ),
-        ("accounts", "account group", "has-member", "package"),
+        ("accounts", "account group", "has-member", "package local"),
         ("realised", "resource", "contains", "file object"),
         (
             "realised",
@@ -675,7 +679,7 @@ mod tests {
             "artefact:system",
             "intent:base",
             "component:debian:libc6_2.41-12_amd64",
-            "component:local:atomos_1_amd64",
+            "component:local:atomos@1",
             "component:resource:sysctl:sysctl:a",
             "component:product:ldconfig",
             "component:crate:a@1",
