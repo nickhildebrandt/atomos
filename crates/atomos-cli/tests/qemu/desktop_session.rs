@@ -62,7 +62,9 @@ use std::time::Duration;
 use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
 use atomos_testkit::contention::percent;
-use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace};
+use atomos_testkit::qemu::{
+    self, ClaimsTold, Machine, Machines, PoweredOn, Said, plain, user_network, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -102,8 +104,15 @@ use crate::acceptance::settings::the_settings_show_the_sound_card;
 use crate::acceptance::transfer::text_passes_between_two_apps;
 use crate::acceptance::vm::broken_again;
 
+/// `count` desktop machines at once, each given what [`its_hardware`] gives
+/// it, shown on `display`.
+fn desktops(count: u64, display: Display) -> Machines {
+    Machines::of(count, acceptance::desktop::MEMORY, display)
+}
+
 #[test]
 fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
     // logo stays on the screen through the kernel -- no virtual console
     // takes it, the claim `desktop:screen/console` says so on the machine
@@ -148,6 +157,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 
 #[test]
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
     // set scans out the compositor's own buffer and clears nothing: not one
     // picture between the firmware's logo and the session is black -- the
@@ -230,6 +240,7 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
         a_desktop_to_log_in_to, a_timer_wakes_the_machine, hardware_said, only_the_service_asks,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     hardware_said(&desktop);
@@ -282,6 +293,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
         without_a_grant_the_sound_plays_at_an_ordinary_priority,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let mut desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
@@ -326,6 +338,7 @@ fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
         tones_play_at_the_quantum_their_player_asks,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
@@ -340,6 +353,7 @@ fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0447 is taken again"]
 fn a_card_following_each_stream_s_rate_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Measurement 0447: the 44.1 kHz and 48 kHz streams played back to back
     // with the card let follow each stream's rate, and then as shipped, on
     // lines that start with MEASURED 0447.
@@ -369,6 +383,7 @@ fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
         a_desktop_with_a_usb_port, hosted_by_pipewire_s_own_daemon,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_with_a_usb_port(&at);
     hosted_by_pipewire_s_own_daemon(&desktop, &at);
@@ -377,6 +392,7 @@ fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0405 is taken again"]
 fn a_sound_card_s_first_sight_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Measurement 0405: the desktop session's sound card as the boot leaves
     // it, then taken from its driver and given back without and with the
     // udev rules that initialise it, its controls, WirePlumber's volume of
@@ -390,6 +406,7 @@ fn a_sound_card_s_first_sight_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0216 is taken again, once a boot with the image's line and once without its cgroup_favordynmods"]
 fn the_start_of_an_app_is_measured_stage_by_stage() {
+    let _machines = qemu::declared(Machines::of(1, acceptance::app_start::MEMORY, Display::Vga));
     // Measurement 0216 on one boot: the Clocks spawned and started as a
     // unit of the system's manager for the person, each stage timed, and
     // the price of the boot's `favordynmods` setting -- forks one at a time
@@ -401,6 +418,7 @@ fn the_start_of_an_app_is_measured_stage_by_stage() {
 
 #[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Roadmap M22.6: the compositor, asked at its start to check every
     // frame (a drop-in of the test image, never a signal), holds every
     // frame it draws by its damage to the same frame drawn whole, while
@@ -419,6 +437,7 @@ fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again"]
 fn a_desktop_session_s_frames_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Measurement 0155: the same session unchecked, its frame statistics
     // printed on lines that start with MEASURED 0155.
     let at = workspace();
@@ -434,6 +453,7 @@ fn a_desktop_session_s_frames_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The shell's parts', the compositor's and two apps' memory by kind of
     // mapping, every ten seconds, through ten idle minutes and each action
     // repeated 200 times, GTK and Mesa drawing as the image sets them.
@@ -450,6 +470,7 @@ fn the_shell_s_memory_through_a_session_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The compositor and the shell on Mesa's llvmpipe, briefly: the
     // compositor's processor time and the parts' frames there.
     let at = workspace();
@@ -465,6 +486,7 @@ fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measu
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The shell drawn by GSK's GL renderer on Mesa's llvmpipe in place of
     // softpipe, briefly: what of the shell's memory is softpipe's.
     let at = workspace();
@@ -480,6 +502,7 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the start of the shell's parts and apps with the image's caches is in question (measurement 0359)"]
 fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Measurement 0359 (Q-664): each of the shell's parts and three apps
     // started twenty times in her session, by the processor time each
     // start spent, and fontconfig's start alone -- on the image as built,
@@ -559,6 +582,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         every_watched_unit_rests, jobs, periods_said, rested,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -657,6 +681,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
 #[test]
 #[ignore = "a measurement: run it with --ignored when what wakes and draws with every app open is in question (block restwakes)"]
 fn what_wakes_and_draws_with_every_app_open_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Every app opened as a person opens it and left untouched, its wakers named by
     // program, thread and source and its frames said, for the record: what
     // an app a person sees draws is its own (block restwakes).
@@ -674,6 +699,7 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
 
 #[test]
 fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The owner, 2026-12-26 17:02: every face our languages and the web
     // need, and colour emoji, are part of the desktop's image (the fonts
     // library). Every catalogue's characters and every language of the
@@ -725,6 +751,7 @@ fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
 
 #[test]
 fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The owner, 2026-12-26 17:02, and the fonts library's order: a person's
     // apps draw Han in her region's forms. A text file names no language,
     // and GTK's Pango asks fontconfig for the one of its locale, the
@@ -752,6 +779,7 @@ fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when what the faces cost a start is in question (the fonts library)"]
 fn the_starts_with_the_faces_and_without_measured() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // What the faces cost the start of each of the shell's parts and of
     // three apps, and fontconfig's start alone, each started twenty times
     // each way in turn on a machine of each measured locale: with the
@@ -792,6 +820,7 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
         a_desktop_with_a_client_of_its_secrets, a_secret_is_kept_and_read_and_never_seen_on_the_bus,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_with_a_client_of_its_secrets(
         &at,
@@ -812,6 +841,7 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     // the image's claims are answered -- one of them starts the person's
     // session again -- and the session's own apps run, whose windows take
     // the keyboard as they come.
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
     let _ =
@@ -841,6 +871,7 @@ fn a_person_s_secrets_are_served_from_a_full_home_and_a_change_it_cannot_keep_is
     use acceptance::secrets::CLIENT;
     use acceptance::versions::a_desktop_whose_home_is_a_dataset;
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, CLIENT);
     let said = machine
@@ -863,6 +894,7 @@ fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
     // keeps, and every process's command line, read as root.
     use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_handled;
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -894,6 +926,7 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
         unsaved_work_holds_the_end,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -927,6 +960,7 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     // the app; and no sender is left one the shell could not tell.
     use acceptance::dock_progress::an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing;
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -956,6 +990,7 @@ fn the_archive_manager_extracts_beneath_a_folder_of_its_person_s_under_its_own_u
     // the same extraction fails with ENOSYS.
     use acceptance::extraction::the_archive_manager_extracts_beneath_its_destination_in_her_session;
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -987,6 +1022,7 @@ fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     // logind's hold.)
     use acceptance::inhibitions::{keep_awake_is_held_while_it_is_on, the_session_manager_serves};
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -1041,6 +1077,7 @@ fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost
         the_image_lays_what_its_roots_reach, the_service_ends_when_idle, the_service_s_journal,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     the_image_lays_what_its_roots_reach(&at);
@@ -1112,6 +1149,9 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         a_program_of_the_session_meets_the_logins_bound, a_second_account_meets_its_own_bound,
     };
 
+    // Started twice: the start that asks the attack round, powered off, is
+    // held until the test ends.
+    let _machines = qemu::declared(desktops(2, Display::Vga));
     let at = workspace();
     // The desktop's effect test of the attacks as well (decision
     // 0152): its first start asks their round. The round's memory bomb
@@ -1195,6 +1235,7 @@ const HELD_BY_A_SESSION_S_MACHINE: [&str; 3] = [
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The owner's measure (2026-12-22; roadmap M22.424, measurement 0389):
     // after the login, the desktop at rest -- no app open, as GNOME's login
     // opens none, the apps the session's stand-in for the dock opens said
@@ -1218,6 +1259,7 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
 
 #[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // A machine with a desktop session, as its person finds it (M12.1): under
     // Secure Boot, straight into ada's session -- the session's unit logs her
     // in on the first console and runs the compositor, which serves on the
@@ -1425,6 +1467,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 /// Verifies: R22.63, roadmap M0.203. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
+    // The machine, powered off, is held as it is broken again.
+    let _machines = qemu::declared(desktops(2, Display::Vga));
     // The ends of a desktop session's compositor, on a machine of their
     // own after its first login, beside the session's work (the test
     // above), so that none waits on a step of that work. The graphics
@@ -1505,6 +1549,7 @@ fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
 /// Verifies: decision 0293's rule 2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Rule 2's console (decision 0293), on a machine of its own after its
     // first login, as it ends the session: the console held against every
     // way her processes took it, and the session ended with its holder.
@@ -1575,6 +1620,7 @@ fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16
 
 #[test]
 fn a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The faces the person's session draws its interface's text in (owner
     // question F3, roadmap M22.462): the face it asks for, as GTK reads it
     // through GSettings, and what fontconfig resolves for Adwaita Sans,
@@ -1656,6 +1702,8 @@ fn the_shell_of_her_first_session(
 
 #[test]
 fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
+    // Each machine, powered off, is held as it is broken again.
+    let _machines = qemu::declared(desktops(2, Display::Vga));
     // Roadmap M22.298 (the owner, 2026-12-22: the desktop in sensible
     // blocks): the desktop alone -- `applications: []`, the session with
     // the Settings and no application -- and the desktop with one
@@ -1712,6 +1760,8 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
 /// Verifies: R9.5. Technique: scenario, fault-injection. Oracle: observation.
 #[test]
 fn a_german_desktop_session_s_toolkit_speaks_german() {
+    // Each machine, powered off, is held as it is broken again.
+    let _machines = qemu::declared(desktops(2, Display::Vga));
     // Roadmap M12.36, decision 0105: a desktop machine whose locale is
     // German holds that its toolkit's catalogues say what their releases
     // say in German -- GTK's file dialog's title and the key Ctrl's name,
@@ -1766,6 +1816,7 @@ const SERVED_MACHINES: usize = 36;
 
 #[test]
 fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     // Decision 0289, on a virtio GPU (`virtio-vga`), whose cursor plane the
     // image's own kernel drives: the pointer moved over the bare background
     // changes no picture of the screen -- the plane is on none, a frame
@@ -1804,6 +1855,7 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
         the_compositor_chose_the_scale,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -1819,6 +1871,7 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
 
 #[test]
 fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     // Roadmap M22.426, on a virtio GPU, whose cursor plane keeps the
     // pointer out of the frames as the laptop's does: every app the
     // session starts open and the System Monitor raised on its Resources
@@ -1856,6 +1909,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
 /// the background (`acceptance::desktop_overview`).
 #[test]
 fn escape_leaves_the_overview_a_failed_dock_launch_left_open() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -1876,6 +1930,7 @@ fn escape_leaves_the_overview_a_failed_dock_launch_left_open() {
 
 #[test]
 fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Roadmap M22.425: the hardware harness's touchpad of up to four
     // fingers, made through the machine's uinput and read by the
     // compositor through libinput, plays scrolling, a pinch, a hold and
@@ -1918,6 +1973,7 @@ fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor
     // their context menus on each right one (acceptance::clicks says how
     // it is read). The session handed out once the claims the machine
     // runs at boot are told, as for the gestures.
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -1944,6 +2000,7 @@ fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor
 /// it presents no faster than the screen's refresh, its times held to.
 #[test]
 fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -1954,6 +2011,7 @@ fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered()
 /// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
 #[test]
 fn an_app_that_hangs_is_recorded() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
     // kit, alone in ada's session, stopped while a key reaches it, is said
     // by the compositor not to have answered yet at the quarter second,
@@ -1983,6 +2041,8 @@ pub(crate) const QUIET_PRESSURE: f64 = 5.0;
 #[test]
 #[ignore = "a measurement: run it with --ignored when the desktop's time to serve is in question, on a build VM reserved for it, never the release lane's (measurements 0208, 0349)"]
 fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
+    // Each machine started after the one before it ended.
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     time_to_serve(acceptance::desktop::PROCESSORS);
 }
 
@@ -1990,6 +2050,8 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when what one processor costs a boot is in question, beside its twin on two processors, on a build VM reserved for it, never the release lane's (measurement 0349)"]
 fn the_desktop_s_time_to_serve_on_one_processor() {
+    // Each machine started after the one before it ended.
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The fewest processors an image allows (decision 0099), the count
     // `atomos test` and the testkit start their machines on: what one
     // processor costs a boot, against the desktop test's two.
@@ -2064,6 +2126,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
         what_anybody_sends_the_feed_ends_each_of_its_instances_successfully,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     the_home_is_walked_under_the_search_unit_s_whole_baseline(&desktop);
@@ -2080,6 +2143,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
 /// (the faces fontconfig answers without the documents' faces).
 #[test]
 fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_they_were() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // The engine's substitutes find, for every script and letterform it
     // draws, the face `DRAWN` names among the image's faces, each Han
     // script's of its region, as the machine claims
@@ -2129,6 +2193,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
         a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
     };
 
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, "");
     let said = machine
@@ -2166,6 +2231,7 @@ fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round()
     use acceptance::desktop::a_desktop_started_read_as_root;
     use acceptance::desktop_memory::{MemoryOverStart, over_its_start};
 
+    let _machines = qemu::declared(desktops(SIDE_BY_SIDE as u64, Display::Vga));
     let at = workspace();
     let key = a_desktop_built(&at);
     let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
@@ -2295,6 +2361,8 @@ fn a_workload_s_memory_bomb_beside_a_desktop_session_kept_three_ways() {
             attacker_weight: 1000,
         },
     ];
+    // Three of each way at once.
+    let _machines = qemu::declared(desktops(3 * VARIANTS.len() as u64, Display::Vga));
     let at = workspace();
     let key = a_desktop_built(&at);
     let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
@@ -2425,6 +2493,7 @@ fn a_desktop_machine_s_logins_kept_and_weighed_against_attacks_beside_and_inside
         a_workload_attacks, kept_and_weighed,
     };
 
+    let _machines = qemu::declared(desktops(KEPT_AND_WEIGHED_AT_ONCE as u64, Display::Vga));
     let at = workspace();
     let key = a_desktop_built(&at);
     let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
@@ -2795,6 +2864,7 @@ stat -c 'owned %u %a %n' "$record" /run/atomos
 /// and observation (the mapping against a read of the same file).
 #[test]
 fn a_desktop_machine_maps_its_image_s_fonts_and_reads_a_squashfs_of_another_device() {
+    let _machines = qemu::declared(desktops(1, Display::Vga));
     // On the machine as it booted -- `/` an overlay of a writable layer in
     // memory over the image's squashfs under dm-verity -- PID 1 recorded
     // the verified layer's device before systemd said a word, in a file
