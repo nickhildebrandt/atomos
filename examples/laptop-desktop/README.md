@@ -2,8 +2,8 @@
 
 One laptop, `kq7zvx`, an HP EliteBook 650 G10 that starts from a USB disk
 straight into its person's session on the atomos Desktop. It shows the
-firmware of its graphics, its sound and its Wi-Fi taken under the project's
-consent to what is proprietary, and a work disk on the disk's second
+firmware of its graphics, its sound and its Wi-Fi, which every image whose
+hardware needs it carries, and a work disk on the disk's second
 partition that outlives every start; its person's home does not, as a home
 lies on a pool and never on a mount, which nothing encrypts. How it is
 installed beside another system is

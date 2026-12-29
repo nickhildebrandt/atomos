@@ -1143,7 +1143,7 @@ mod tests {
                      machines\nlanguage: en\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                      vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                     one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
+                     one\nplane: gw\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
                     entry(record, key, "full")
                 ),
             )

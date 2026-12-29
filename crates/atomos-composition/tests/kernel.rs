@@ -174,8 +174,8 @@ fn the_run_closure_with_soft_edges_on_never_reaches_a_firmware_s_package() {
     // Requirement: Q-466's "never selected", held by construction (the
     // coordinator's ruling of 2026-12-23 on the review of M15.71): a
     // module's firmware is an observation, which no closure over the four
-    // strengths follows -- so no later walk ships unconsented firmware by
-    // forgetting an exclusion. Technique: example-based, with a contrast;
+    // strengths follows -- so no later walk ships firmware no category
+    // selected by forgetting an exclusion. Technique: example-based, with a contrast;
     // oracle: the closure of the run phase (0264 point 5) with soft edges
     // followed, where the soft dependency's package is reached and the
     // firmware's is not.

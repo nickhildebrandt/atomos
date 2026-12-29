@@ -195,7 +195,7 @@
   - [Router pairs](concepts/router-pairs.md)
 - [How atomos builds](concepts/how-atomos-builds.md)
   - [Debian underneath](concepts/debian-underneath.md)
-  - [What is not free: one consent](concepts/what-is-not-free.md)
+  - [What is not free in an image](concepts/what-is-not-free.md)
   - [What a build delivers](concepts/what-a-build-delivers.md)
   - [The keys of a build](concepts/the-keys-of-a-build.md)
   - [Building from a record](concepts/building-from-a-record.md)

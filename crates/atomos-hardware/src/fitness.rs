@@ -39,10 +39,10 @@ use crate::vulnerability::Vulnerability;
 /// configuration contains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Configuration {
-    /// Whether the image takes the processors' microcode -- `proprietary:
-    /// true` on a machine of its own (Q-521): where it does not, a flaw the
-    /// kernel says lacks microcode is `proprietary-left-out`'s, the one root
-    /// cause (decision 0154), and no finding of the hardware's.
+    /// Whether the image carries the processors' microcode -- every real
+    /// machine's does (D-20261229-1147-10): where it does not, a virtual
+    /// machine's, a flaw the kernel says lacks microcode is its host's, which
+    /// loads the microcode, and no finding of this machine's.
     pub microcode: bool,
 }
 
@@ -183,9 +183,9 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
             in a virtual machine (any sign of a hypervisor: the processor's bit, the kernel's \
             `/sys/hypervisor`, Hyper-V's bus, the firmware's name), not reported where the kernel \
             lists none or was started with `mitigations=off`. A flaw the kernel says lacks \
-            microcode is the microcode's that runs now: on an image that takes none \
-            (`proprietary: false`) it is `proprietary-left-out`'s, one root cause and one \
-            finding; on one that takes it, judged like any other where the image runs -- the \
+            microcode is the microcode's that runs now: on an image that carries none, a \
+            virtual machine's, it is its host's, which loads the microcode; on one that carries \
+            it, judged like any other where the image runs -- the \
             running system's `IMAGE_ID` and `IMAGE_VERSION` are the build's, so its early \
             microcode is loaded -- and not reported where another system runs, or one whose \
             identity is not known",
@@ -210,11 +210,12 @@ fn every(_: Configuration) -> bool {
 
 /// What [`PROCESSOR_VULNERABLE`] makes of `inventory` for `image`: each
 /// flaw unmitigated. One the kernel says lacks microcode lacks the microcode
-/// running now: on an image that takes none it is `proprietary-left-out`'s,
-/// the one root cause; on one that takes it and runs, its early microcode
-/// is loaded and the flaw still open -- a finding like any other; where
-/// another system runs, the image's microcode is not loaded, and the flaw
-/// is not judged until `atomos doctor --image` runs on the image.
+/// running now: on an image that carries none, a virtual machine's, it is
+/// its host's, which loads the microcode; on one that carries it and runs,
+/// its early microcode is loaded and the flaw still open -- a finding like
+/// any other; where another system runs, the image's microcode is not
+/// loaded, and the flaw is not judged until `atomos doctor --image` runs on
+/// the image.
 fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
     let Reading::Known(flaws) = &inventory.flaws else {
         return Outcome {
@@ -690,8 +691,8 @@ pub(crate) mod tests {
         let store_bypass = "the kernel says the processor is affected, and no mitigation in \
                             effect, by spec_store_bypass (Vulnerable)";
         for running in [Running::TheImage, Running::Another] {
-            // The image takes no microcode: the flaws that lack it are
-            // `proprietary-left-out`'s, wherever it runs.
+            // The image carries no microcode, a virtual machine's: the flaws
+            // that lack it are its host's, wherever it runs.
             assert_eq!(
                 named(false, running, azure.clone()),
                 (vec![store_bypass.to_owned()], vec![])
