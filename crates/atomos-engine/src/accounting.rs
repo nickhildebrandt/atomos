@@ -51,7 +51,18 @@
 //! now, which is nothing once the programs have ended -- so the bound is
 //! the kernel's, from above; how far it stands above a sampled `anon` is to
 //! be measured before admission relies on it (roadmap M15.107).
+//!
+//! **Each run of the sandbox** is given a group of its own where the
+//! service manager delegated the build's group to it, whether the build
+//! holds it alone or not and whether it measures memory or not -- beneath
+//! its step's, where the step has one, so that the step's memory holds it
+//! --, and the processor time its programs used is read from it while they
+//! run ([`Accounting::processor_time`]), last as the run is reaped, and the
+//! group taken away. Elsewhere the reader answers that the runs have no
+//! group and why: the answer is the reader's, what a caller makes of it
+//! its own.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -93,8 +104,9 @@ fn microseconds(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
 }
 
-/// Why a step's memory, or every step's, could not be measured: said in
-/// the build's summary, never a failure of the build.
+/// Why a step's memory, or every step's, could not be measured, or a run's
+/// processor time not read from a group of its own: said in the build's
+/// summary or answered its reader, never a failure of the build.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A step's group could not be read.
@@ -148,6 +160,24 @@ pub enum Error {
         /// The build's group.
         at: std::path::PathBuf,
     },
+    /// The build's own group is not delegated to it, so its sandbox's runs
+    /// are given no group of their own.
+    #[error(
+        "the build's control group {} is not delegated to it, so its sandbox's runs are given no \
+         group of their own and their processor time is not read from one: run it in a scope of \
+         its own, `systemd-run --user --scope -p Delegate=yes atomos build ...`",
+        at.display()
+    )]
+    RunsUngrouped {
+        /// The build's group.
+        at: std::path::PathBuf,
+    },
+    /// No group could be made for a run of the sandbox.
+    #[error("no group could be made for a run of the sandbox")]
+    RunUngrouped(#[source] atomos_syscall_process::control_group::Error),
+    /// A run's helper could not be moved into its group.
+    #[error("a run's helper could not be moved into its group")]
+    RunUnadmitted(#[source] atomos_syscall_process::control_group::Error),
 }
 
 /// Where a build's steps are measured, and what of them cannot be, and
@@ -159,6 +189,13 @@ pub struct Accounting {
     /// The group each step's group is made beneath, where the build
     /// measures memory, or why it does not.
     memory: Result<Group, String>,
+    /// The group each run's group is made beneath where its step has none,
+    /// where the build may make groups -- one the service manager
+    /// delegated to it -- or why not.
+    laid: Result<Group, String>,
+    /// The runs under way, each in its group, and the processor time of
+    /// those that ended.
+    runs: Mutex<Runs>,
     /// The step running now: what its programs spent, and its group.
     current: Mutex<Option<Current>>,
     /// Why a step that ran had its memory not measured, the first time one
@@ -199,15 +236,8 @@ impl Drop for Begun<'_> {
     /// kernel would not let it go.
     fn drop(&mut self) {
         drop(self.accounting.now().take());
-        if let Some(Ok(group)) = self.group.take()
-            && let Err(error) = group.removed()
-        {
-            let said = atomos_error::said(&error);
-            atomos_journal::event!(
-                Info,
-                &atomos_journal::message::build::STEP_GROUP_LEFT_BEHIND,
-                "a step's group was left behind: {said}"
-            );
+        if let Some(Ok(group)) = self.group.take() {
+            taken_away(group);
         }
     }
 }
@@ -222,13 +252,58 @@ pub struct Unmeasured {
     pub memory: Option<String>,
 }
 
-/// The names of the steps' groups, unique in this process: `atomos-step-`,
-/// the process's ID and a count.
+/// The names of the steps' and the runs' groups, unique in this process:
+/// `atomos-step-` or `atomos-run-`, the process's ID and a count.
 static NAMED: AtomicU64 = AtomicU64::new(0);
 
 /// Held while a build of this process lays its group out
 /// ([`Accounting::of_this_process`]).
 static LAYING: Mutex<()> = Mutex::new(());
+
+/// Why the processor time the sandbox's runs used is not read, or not all
+/// of it ([`Accounting::processor_time`]): the reader's answer, never a
+/// failure of the build.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ProcessorTimeUnread {
+    /// The build may make no group for its runs: its own group is not
+    /// delegated to it, or not known.
+    #[error("the sandbox's runs have no group of their own: {0}")]
+    NoGroups(String),
+    /// A run was given no group of its own.
+    #[error("a run of the sandbox was given no group of its own: {0}")]
+    RunUngrouped(String),
+    /// A run's group could not be read.
+    #[error("a run's processor time could not be read from its group: {0}")]
+    GroupUnread(String),
+}
+
+/// The runs of the sandbox under way, each in a group of its own by its
+/// helper's id, and what of the ended ones was read.
+#[derive(Debug, Default)]
+struct Runs {
+    /// Each run under way, by its helper's id, in its group.
+    under_way: BTreeMap<u32, Group>,
+    /// The processor time of the runs that ended, read from their groups
+    /// as they were reaped.
+    ended: Duration,
+    /// Why a run was given no group of its own, the first time one was not.
+    ungrouped: Option<String>,
+    /// Why an ended run's group could not be read, the first time one
+    /// could not.
+    unread: Option<String>,
+}
+
+/// A name of a group of this process's, unique in it: `prefix`, the
+/// process's ID and a count.
+fn named(prefix: &str) -> String {
+    // Ordering: Relaxed -- a counter that only makes each name its own,
+    // publishing no data.
+    format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        NAMED.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 impl Accounting {
     /// This process's: its steps' programs measured as the sandbox reaps
@@ -252,23 +327,32 @@ impl Accounting {
     /// beneath the group above it, as they were then.
     #[must_use]
     pub(crate) fn in_hierarchy(hierarchy: &Hierarchy, pid: u32) -> Self {
-        let memory = match hierarchy.own_group() {
+        let (laid, memory) = match hierarchy.own_group() {
             Ok(own) => match own.path().parent() {
-                Some(above) if own.path().ends_with(ENGINE) => {
-                    laid_before(&own, above).map_err(|error| atomos_error::said(&error))
-                }
-                _ => of_its_own(&own, pid)
-                    .map(|()| own)
-                    .map_err(|error| atomos_error::said(&error)),
+                Some(above) if own.path().ends_with(ENGINE) => (
+                    delegated_at(above).map_err(|error| atomos_error::said(&error)),
+                    laid_before(&own, above).map_err(|error| atomos_error::said(&error)),
+                ),
+                _ => (
+                    delegated_at(own.path()).map_err(|error| atomos_error::said(&error)),
+                    of_its_own(&own, pid)
+                        .map(|()| own)
+                        .map_err(|error| atomos_error::said(&error)),
+                ),
             },
-            Err(error) => Err(format!(
-                "the build's control group is not known: {}",
-                atomos_error::said(&error)
-            )),
+            Err(error) => {
+                let why = format!(
+                    "the build's control group is not known: {}",
+                    atomos_error::said(&error)
+                );
+                (Err(why.clone()), Err(why))
+            }
         };
         Self {
             processor: Ok(()),
             memory,
+            laid,
+            runs: Mutex::default(),
             current: Mutex::new(None),
             unmeasured: Mutex::new(None),
         }
@@ -282,7 +366,9 @@ impl Accounting {
         let why = why.into();
         Self {
             processor: Err(why.clone()),
-            memory: Err(why),
+            memory: Err(why.clone()),
+            laid: Err(why),
+            runs: Mutex::default(),
             current: Mutex::new(None),
             unmeasured: Mutex::new(None),
         }
@@ -294,14 +380,7 @@ impl Accounting {
     /// at a time, as the run takes them.
     pub fn begin(&self) -> Begun<'_> {
         let group = self.memory.as_ref().ok().map(|above| {
-            // Ordering: Relaxed -- a counter that only makes each name its
-            // own, publishing no data.
-            let name = format!(
-                "atomos-step-{}-{}",
-                std::process::id(),
-                NAMED.fetch_add(1, Ordering::Relaxed)
-            );
-            above.made(&name).map_err(|error| {
+            above.made(&named("atomos-step")).map_err(|error| {
                 format!(
                     "no group could be made for a step beneath the build's own: {}",
                     atomos_error::said(&error)
@@ -318,23 +397,94 @@ impl Accounting {
         }
     }
 
-    /// The program `pid`, which the sandbox just started for the step
-    /// running now and has not yet told to go on, moved into that step's
-    /// group, where it has one; a step that could not move one has its
-    /// memory not measured, and said so.
+    /// The program `pid`, a run's helper, which the sandbox just started
+    /// and has not yet told to go on, moved into a group of the run's own,
+    /// beneath its step's group where the step has one and beneath the
+    /// build's where it may make groups, its processor time read from it
+    /// until [`Self::ended`]; where none can be made, moved into its step's
+    /// group, where it has one, and why none was made kept for
+    /// [`Self::processor_time`]. A step that could move it into neither has
+    /// its memory not measured, and said so.
     pub(crate) fn place(&self, pid: u32) {
-        if let Some(Current {
-            group: Some(group),
-            missed: missed @ None,
-            ..
-        }) = self.now().as_mut()
-            && let Err(error) = group.admit(pid)
-        {
-            *missed = Some(format!(
-                "a program could not be moved into its step's group: {}",
-                atomos_error::said(&error)
-            ));
+        let mut now = self.now();
+        let step = now.as_ref().and_then(|current| current.group.clone());
+        let made = match beneath_for_a_run(step.as_ref(), self.laid.as_ref().ok()) {
+            Some(beneath) => run_group(beneath, pid).map_err(|error| atomos_error::said(&error)),
+            None => Err(self.laid.as_ref().err().cloned().unwrap_or_default()),
+        };
+        match made {
+            Ok(group) => {
+                let displaced = self.runs().under_way.insert(pid, group);
+                displaced.into_iter().for_each(taken_away);
+            }
+            Err(why) => {
+                self.runs().ungrouped.get_or_insert(why);
+                if let Some(Current {
+                    group: Some(group),
+                    missed: missed @ None,
+                    ..
+                }) = now.as_mut()
+                    && let Err(error) = group.admit(pid)
+                {
+                    *missed = Some(format!(
+                        "a program could not be moved into its step's group: {}",
+                        atomos_error::said(&error)
+                    ));
+                }
+            }
         }
+    }
+
+    /// The run whose helper `pid` the sandbox just reaped, ended: its
+    /// group's processor time read a last time -- its programs ended -- and
+    /// the group taken away, said in the log where the kernel would not let
+    /// it go.
+    pub(crate) fn ended(&self, pid: u32) {
+        let mut runs = self.runs();
+        let Some(group) = runs.under_way.remove(&pid) else {
+            return;
+        };
+        match group.processor_time() {
+            Ok(used) => runs.ended = runs.ended.saturating_add(used.total()),
+            Err(error) => {
+                runs.unread
+                    .get_or_insert_with(|| atomos_error::said(&error));
+            }
+        }
+        drop(runs);
+        taken_away(group);
+    }
+
+    /// The processor time the sandbox's programs used since the build
+    /// began, read from each run's group of its own: what the runs under
+    /// way used so far, read now, and what each ended one used as it was
+    /// reaped -- a count that only grows while they work.
+    ///
+    /// # Errors
+    ///
+    /// [`ProcessorTimeUnread`]: why the runs' processor time is not read, or not all of
+    /// it.
+    pub fn processor_time(&self) -> Result<Duration, ProcessorTimeUnread> {
+        if let Err(why) = &self.laid
+            && self.memory.is_err()
+        {
+            return Err(ProcessorTimeUnread::NoGroups(why.clone()));
+        }
+        let runs = self.runs();
+        if let Some(why) = &runs.ungrouped {
+            return Err(ProcessorTimeUnread::RunUngrouped(why.clone()));
+        }
+        if let Some(why) = &runs.unread {
+            return Err(ProcessorTimeUnread::GroupUnread(why.clone()));
+        }
+        runs.under_way
+            .values()
+            .try_fold(runs.ended, |used, group| {
+                group
+                    .processor_time()
+                    .map(|now| used.saturating_add(now.total()))
+            })
+            .map_err(|error| ProcessorTimeUnread::GroupUnread(atomos_error::said(&error)))
     }
 
     /// What a program the sandbox ran for the step running now spent, as
@@ -392,6 +542,13 @@ impl Accounting {
                 .clone()
         });
         (processor.is_some() || memory.is_some()).then_some(Unmeasured { processor, memory })
+    }
+
+    /// The runs under way, and what of the ended ones was read.
+    fn runs(&self) -> std::sync::MutexGuard<'_, Runs> {
+        self.runs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The step running now.
@@ -455,6 +612,57 @@ fn of_its_own(own: &Group, pid: u32) -> Result<(), Error> {
     };
     engine.admit(pid).map_err(unlaid)?;
     own.hand_down("memory").map_err(unlaid)
+}
+
+/// The group at `path`, where the service manager delegated it to the
+/// build, which makes its runs' groups beneath it: or why not.
+fn delegated_at(path: &Path) -> Result<Group, Error> {
+    if delegated(path) {
+        Ok(Group::at(path))
+    } else {
+        Err(Error::RunsUngrouped {
+            at: path.to_path_buf(),
+        })
+    }
+}
+
+/// Where a run's group is made: beneath its step's group, `step`, where the
+/// step has one -- the steps' memory measured, the build's group delegated
+/// to it and held alone -- and else beneath the build's group, `laid`,
+/// where the build may make groups there; or nowhere, where it has
+/// neither.
+fn beneath_for_a_run<'a>(step: Option<&'a Group>, laid: Option<&'a Group>) -> Option<&'a Group> {
+    step.or(laid)
+}
+
+/// A group of a run's own beneath `beneath`, its helper `pid` moved into
+/// it: or why none, the group made taken away again where the helper
+/// could not be moved.
+fn run_group(beneath: &Group, pid: u32) -> Result<Group, Error> {
+    let group = beneath
+        .made(&named("atomos-run"))
+        .map_err(Error::RunUngrouped)?;
+    match group.admit(pid) {
+        Ok(()) => Ok(group),
+        Err(error) => {
+            taken_away(group);
+            Err(Error::RunUnadmitted(error))
+        }
+    }
+}
+
+/// A step's or a run's group taken away: one left behind would stay
+/// beneath the build's own until the service manager stops its scope, said
+/// in the log where the kernel would not let it go.
+fn taken_away(group: Group) {
+    if let Err(error) = group.removed() {
+        let said = atomos_error::said(&error);
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::STEP_GROUP_LEFT_BEHIND,
+            "a group of the build's was left behind: {said}"
+        );
+    }
 }
 
 /// Whether the service manager delegated the group at `path`.
@@ -720,12 +928,18 @@ mod tests {
         // Its files as the kernel lays them, and what its programs held.
         std::fs::write(step.path().join("cgroup.procs"), "").expect("laid");
         std::fs::write(step.path().join("memory.peak"), "8192\n").expect("laid");
+        // The run's group is made beneath the step's; the stand-in lays no
+        // `cgroup.procs` in it, so it cannot take the program and is taken
+        // away again, and the program is moved into its step's group itself
+        // (the run's group taking it is the sandbox's tests', on the
+        // kernel's groups).
         again.place(4242);
         assert_eq!(
             std::fs::read_to_string(step.path().join("cgroup.procs")).expect("read"),
             "4242",
             "the program is moved into its step's group"
         );
+        assert_eq!(steps_s(&step), Vec::new(), "the run's group taken away");
         assert_eq!(again.end(begun).memory_peak_bytes, Some(8192));
         for file in ["cgroup.procs", "memory.peak"] {
             std::fs::remove_file(step.path().join(file)).expect("removed");
@@ -751,6 +965,142 @@ mod tests {
         );
         drop(beneath.begin());
         assert!(steps_s(&own).is_empty(), "nothing made");
+    }
+
+    /// Verifies: REQ-BUILD-798. Technique: partition. Oracle: specification
+    /// (a run is given a group of its own only where the service manager
+    /// delegated the build's group, whether the build holds it alone or
+    /// not; where its group cannot take its helper, the group is taken away
+    /// again and the reader answers why; nothing is made elsewhere, and the
+    /// reader answers why). A group
+    /// the kernel lays, which takes the helper, is the sandbox's tests'.
+    #[test]
+    fn a_run_s_group_is_made_only_where_the_build_may_make_groups_and_none_is_left_behind() {
+        let entries = |group: &Group| std::fs::read_dir(group.path()).expect("read").count();
+        let (_root, hierarchy, own) = stand_in();
+        let undelegated = Accounting::in_hierarchy(&hierarchy, 41);
+        assert!(
+            undelegated.laid.as_ref().is_err_and(|why| why.contains(
+                "is not delegated to it, so its sandbox's runs are given no group of their own and \
+                 their processor time is not read from one"
+            )),
+            "{:?}",
+            undelegated.laid
+        );
+        undelegated.place(4242);
+        assert_eq!(entries(&own), 3, "nothing made: its three files");
+        assert_eq!(
+            undelegated.processor_time(),
+            Err(super::ProcessorTimeUnread::NoGroups(
+                undelegated.laid.clone().unwrap_err()
+            ))
+        );
+        undelegated.ended(4242);
+        // Delegated, and shared: its memory not measured, its runs' groups
+        // still to be made.
+        delegated(&own);
+        std::fs::write(own.path().join("cgroup.procs"), "41\n42\n").expect("laid");
+        let shared = Accounting::in_hierarchy(&hierarchy, 41);
+        assert!(
+            shared
+                .unmeasured()
+                .and_then(|unmeasured| unmeasured.memory)
+                .is_some_and(|why| why.contains("holds other processes than the build"))
+        );
+        // The stand-in lays no `cgroup.procs` in the group made: the helper
+        // is not moved, and the group goes again.
+        shared.place(4242);
+        assert_eq!(
+            entries(&own),
+            3,
+            "the group that could not take it taken away"
+        );
+        assert!(
+            shared.processor_time().is_err_and(|why| matches!(
+                why,
+                super::ProcessorTimeUnread::RunUngrouped(_)
+            ) && why
+                .to_string()
+                .contains("could not be moved")),
+            "{:?}",
+            shared.processor_time()
+        );
+        shared.ended(4242);
+        // Beneath a file, no group is made at all.
+        std::fs::remove_dir_all(own.path()).expect("removed");
+        std::fs::write(own.path(), "").expect("laid");
+        shared.place(4243);
+        assert!(shared.processor_time().is_err());
+    }
+
+    /// Verifies: REQ-BUILD-798. Technique: state-transition. Oracle:
+    /// specification (a run's processor time is its group's `cpu.stat`
+    /// while it runs, and what it said last as the run was reaped once it
+    /// ended: a count that only grows).
+    #[test]
+    fn a_run_s_processor_time_is_read_from_its_group_while_it_runs_and_kept_as_it_ends() {
+        let (_root, hierarchy, own) = stand_in();
+        delegated(&own);
+        let accounting = Accounting::in_hierarchy(&hierarchy, 41);
+        assert_eq!(
+            accounting.processor_time(),
+            Ok(Duration::ZERO),
+            "no run yet"
+        );
+        // A run's group as the kernel lays one that took its helper.
+        let run = Group::at(own.path().join("atomos-run-1-0"));
+        std::fs::create_dir(run.path()).expect("made");
+        std::fs::write(
+            run.path().join("cpu.stat"),
+            "user_usec 3000\nsystem_usec 1000\n",
+        )
+        .expect("laid");
+        accounting.runs().under_way.insert(4242, run.clone());
+        assert_eq!(accounting.processor_time(), Ok(Duration::from_millis(4)));
+        std::fs::write(
+            run.path().join("cpu.stat"),
+            "user_usec 5000\nsystem_usec 1000\n",
+        )
+        .expect("laid");
+        assert_eq!(accounting.processor_time(), Ok(Duration::from_millis(6)));
+        // Reaped: read a last time and let go of, the stand-in's directory,
+        // which holds a file, left behind as no group of the kernel's is.
+        accounting.ended(4242);
+        std::fs::write(
+            run.path().join("cpu.stat"),
+            "user_usec 9000\nsystem_usec 1000\n",
+        )
+        .expect("laid");
+        assert_eq!(
+            accounting.processor_time(),
+            Ok(Duration::from_millis(6)),
+            "what it used as it ended"
+        );
+        // A group the kernel's reader refuses: why, never a count.
+        let unread = Group::at(own.path().join("atomos-run-1-1"));
+        std::fs::create_dir(unread.path()).expect("made");
+        accounting.runs().under_way.insert(4243, unread);
+        assert!(
+            accounting
+                .processor_time()
+                .is_err_and(|why| matches!(why, super::ProcessorTimeUnread::GroupUnread(_))),
+            "{:?}",
+            accounting.processor_time()
+        );
+    }
+
+    /// Verifies: REQ-BUILD-798. Technique: decision table. Oracle:
+    /// specification (a run's group beneath its step's where the step has
+    /// one, whatever the build's own; beneath the build's where the step
+    /// has none and the build may make groups; nowhere where neither).
+    #[test]
+    fn a_run_s_group_is_made_beneath_its_step_s_where_the_step_has_one() {
+        let (step, build) = (Group::at("/own/step"), Group::at("/own"));
+        let beneath = super::beneath_for_a_run;
+        assert_eq!(beneath(Some(&step), Some(&build)), Some(&step));
+        assert_eq!(beneath(Some(&step), None), Some(&step));
+        assert_eq!(beneath(None, Some(&build)), Some(&build));
+        assert_eq!(beneath(None, None), None);
     }
 
     /// Verifies: REQ-BUILD-18. Technique: fault-injection. Oracle:

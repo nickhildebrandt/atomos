@@ -643,7 +643,8 @@ pub struct Delivery<'a> {
     pub ends: Option<&'a crate::watchdog::Ends<'a>>,
     /// What measures each step's cost for the record
     /// ([`crate::accounting`]): the one the sandbox moves each step's
-    /// programs into its group by.
+    /// programs into its group by, and each run's into a group of its own,
+    /// whose processor time it reads.
     pub accounting: &'a crate::accounting::Accounting,
     /// For one machine of a run that builds several at once, its seat in
     /// the run and what its steps are expected to cost
