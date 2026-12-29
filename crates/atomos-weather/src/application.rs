@@ -57,6 +57,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_weather_model::command_line::COMMAND_LINE,
 };
 
 /// GNOME Weather 50.0's copyright, as its about dialog states it
