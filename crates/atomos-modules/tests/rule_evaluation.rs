@@ -4,7 +4,9 @@
 //! 0309): rulesets of a generated family loaded by Debian's `nft`, pinned
 //! and laid over the machine's (decision 0077), where a router is, between
 //! network namespaces of the test's own, each set filled one way and
-//! another, a packet of every kind sent through it -- TCP, UDP and an ICMP
+//! another -- and a set of interfaces' names that holds `a` alone, which
+//! a packet in on `a` is in and one in on `x` is not --, a packet of every
+//! kind sent through it -- TCP, UDP and an ICMP
 //! echo, whose `th dport` is no port at all -- and the rule that
 //! decided each packet's fate in the kernel, read from the rules' counters,
 //! is the one `atomos_ruleset`'s evaluation says, for the state of the sets
@@ -51,6 +53,8 @@ const RULES: &[&str] = &[
     "iifname \"x\" udp dport 22 counter drop",
     "ip saddr @k counter accept",
     "iifname . meta l4proto { \"x\" . udp, \"a\" . tcp } counter drop",
+    "iifname @c counter accept",
+    "iifname != @c udp dport 53 counter drop",
 ];
 
 /// The rules the chain before the connection tracker draws from.
@@ -59,6 +63,7 @@ const EARLY: &[&str] = &[
     "tcp flags & (fin|syn) == fin|syn counter drop",
     "fib saddr . mark . iif oif missing counter drop",
     "iifname \"x\" tcp dport 53 counter drop",
+    "iifname != @c tcp dport 22 counter drop",
 ];
 
 /// The SYN proxy on port 22, its counter before it: a packet it takes moves
@@ -192,6 +197,7 @@ fn ruleset_of(early: &[&str], input: &[&str], forward: &[&str], policies: (bool,
     format!(
         "flush ruleset\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = {{ 10.0.0.1 }}\n\t}}\n\
+         \tset c {{\n\t\ttype ifname\n\t\tflags constant\n\t\telements = {{ \"a\" }}\n\t}}\n\
          \tchain early {{\n\t\ttype filter hook prerouting priority raw; policy accept;\n\
          \t\tcounter\n{}\t}}\n\
          \tchain input {{\n\t\ttype filter hook input priority filter; policy {};\n{}\t}}\n\
@@ -694,8 +700,9 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         .iter()
         .map(|text| {
             let ruleset = rules::read(text).expect("the family reads");
-            let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
-                .expect("the family is modelled");
+            let evaluation =
+                Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
+                    .expect("the family is modelled");
             let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
             (evaluation, outcomes)
         })
@@ -888,8 +895,9 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
         let text = &texts[*index];
         let packet = &packets[*number];
         let ruleset = rules::read(text).expect("the patterns read");
-        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
-            .expect("the patterns are modelled");
+        let evaluation =
+            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
+                .expect("the patterns are modelled");
         let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
         let kernel = kernel(text, true, before, after);
         let found = evaluated(&evaluation, &outcomes, packet, &[]);
@@ -1279,8 +1287,9 @@ fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
         let text = &texts[*index];
         let packet = &packets[*number];
         let ruleset = rules::read(text).expect("the family reads");
-        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
-            .expect("the family is modelled");
+        let evaluation =
+            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
+                .expect("the family is modelled");
         let outcomes = evaluation.sending(&evaluation.space().everything(), Load::Within);
         let kernel = kernel_sent(text, before, after);
         let found = evaluated_sent(&evaluation, &outcomes, packet, SENDING_WORLDS[*world]);

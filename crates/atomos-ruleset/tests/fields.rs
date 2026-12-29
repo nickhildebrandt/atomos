@@ -21,6 +21,7 @@ fn dropped(rule: &str) -> (Evaluation, Vec<atomos_ruleset::space::Class>) {
     let evaluation = Evaluation::new(
         &ruleset,
         &[] as &[(&str, Included<'_>)],
+        &[],
         &Boundaries::default(),
     )
     .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
@@ -40,10 +41,11 @@ type Read = (&'static str, Dimension, u128, &'static [(Dimension, u128)]);
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, every field
 /// once with the dimensions it implies. Oracle: specification (nftables
 /// reads `ip6 saddr` of IPv6 alone, `tcp sport` and `tcp window` of TCP
-/// alone, `icmp type` of ICMP over IPv4 alone).
+/// alone, `icmp type` of ICMP over IPv4 alone, `ip6 hoplimit` of IPv6
+/// alone).
 #[test]
 fn each_field_is_read_on_its_dimension_with_what_it_implies() {
-    let cases: [Read; 10] = [
+    let cases: [Read; 11] = [
         (
             "meta nfproto ipv6 drop",
             Dimension::Family,
@@ -60,6 +62,12 @@ fn each_field_is_read_on_its_dimension_with_what_it_implies() {
             "ip6 daddr ::2 drop",
             Dimension::Ipv6Destination,
             2,
+            &[(Dimension::Family, families::IPV6)],
+        ),
+        (
+            "ip6 hoplimit 64 drop",
+            Dimension::HopLimit,
+            64,
             &[(Dimension::Family, families::IPV6)],
         ),
         (
@@ -107,31 +115,33 @@ fn each_field_is_read_on_its_dimension_with_what_it_implies() {
         ),
     ];
     for (rule, dimension, value, implied) in cases {
+        // One class, or several where the tracker leaves some of it
+        // untracked: each of them read so.
         let (evaluation, classes) = dropped(rule);
         let space = evaluation.space();
-        assert_eq!(classes.len(), 1, "{rule}");
+        assert!(!classes.is_empty(), "{rule}");
         let only = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
-        assert_eq!(
-            classes[0].atoms(dimension),
-            &only(dimension, value),
-            "{rule}"
-        );
-        for (dimension, value) in implied {
-            assert_eq!(
-                classes[0].atoms(*dimension),
-                &only(*dimension, *value),
-                "{rule}"
-            );
+        for class in &classes {
+            assert_eq!(class.atoms(dimension), &only(dimension, value), "{rule}");
+            for (dimension, value) in implied {
+                assert_eq!(class.atoms(*dimension), &only(*dimension, *value), "{rule}");
+            }
         }
     }
     // A set keyed by hardware addresses is written for every packet that
     // arrives: below its limits it matches them all.
     let (evaluation, classes) = dropped("update @e { ether saddr } drop");
     let arriving = evaluation.space().everything();
+    let families = classes
+        .iter()
+        .fold(atomos_ruleset::space::Atoms::none(2), |families, class| {
+            families.or(class.atoms(Dimension::Family))
+        });
+    assert_eq!(&families, arriving.atoms(Dimension::Family), "{classes:?}");
     assert!(
-        classes.iter().any(|class| class.atoms(Dimension::Family)
-            == arriving.atoms(Dimension::Family)
-            && class.atoms(Dimension::Ipv4Source) == arriving.atoms(Dimension::Ipv4Source)),
+        classes.iter().all(
+            |class| class.atoms(Dimension::Ipv4Source) == arriving.atoms(Dimension::Ipv4Source)
+        ),
         "{classes:?}"
     );
 }
@@ -150,12 +160,16 @@ fn a_socket_s_owner_is_read_of_a_process_s_socket_alone() {
         // And in a tuple, beside an interface.
         ("meta skuid . iifname { \"u\" . \"a\" } drop", &[2][..]),
     ] {
+        // One class, or several where the tracker leaves some of it
+        // untracked: each of them read so.
         let (evaluation, classes) = dropped(rule);
         let space = evaluation.space();
-        assert_eq!(classes.len(), 1, "{rule}");
-        let dropped: Vec<usize> = classes[0].atoms(Dimension::SocketUser).iter().collect();
-        assert_eq!(dropped, owners, "{rule}");
-        assert!(!dropped.contains(&NO_SOCKET), "{rule}");
+        assert!(!classes.is_empty(), "{rule}");
+        for class in &classes {
+            let dropped: Vec<usize> = class.atoms(Dimension::SocketUser).iter().collect();
+            assert_eq!(dropped, owners, "{rule}");
+            assert!(!dropped.contains(&NO_SOCKET), "{rule}");
+        }
         assert_eq!(space.account("u"), 2, "{rule}");
     }
 }
