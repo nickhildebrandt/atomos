@@ -435,10 +435,11 @@ fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
 
 /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
 #[test]
-fn a_breaker_that_starts_a_bond_s_network_again_tells_it_the_cards_its_unit_is_told() {
-    // Partition: the VLAN `lan` on the bond, whose unit is told the bond's
-    // cards, and whose breakers that start it again with another
-    // attachment tell them alike; `uplink`, on a card in no bond, none.
+fn a_breaker_that_starts_a_bond_s_network_again_tells_it_its_cards_have_units_as_its_unit_is_told()
+{
+    // Partition: the VLAN `lan` on the bond, whose unit is told its bond's
+    // cards have units (`carded`), and whose breakers that start it again
+    // with another attachment tell it alike.
     let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
     let claims = atomos_config::expectations::derive(&config);
     for id in ["ingress:judged/lan", "ingress:dhcp_flood/lan"] {
@@ -447,7 +448,9 @@ fn a_breaker_that_starts_a_bond_s_network_again_tells_it_the_cards_its_unit_is_t
         };
         assert!(
             breaks.contains("/usr/lib/atomos/atomos-ingress attach 1:lan/")
-                && breaks.contains(" 52:54:00:00:30:01 pci-0000:00:10.0\n"),
+                && breaks.contains("+52:54:00:00:30:01+pci-0000:00:10.0=")
+                && breaks.contains(" carded\n")
+                && !breaks.contains(" 52:54:00:00:30:01"),
             "{id}: {breaks}"
         );
     }
