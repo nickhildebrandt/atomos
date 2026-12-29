@@ -252,7 +252,7 @@ entered by the block that adds it.
 | [0320](../decisions/0320-the-schema-registry-described-beside-the-reader-s-types.md) | - | in force | REQ-CI-58, REQ-CI-62 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | - | in force | REQ-QUIC-1, REQ-QUIC-2, REQ-QUIC-3, REQ-QUIC-4, REQ-QUIC-5, REQ-QUIC-6, REQ-QUIC-7, REQ-QUIC-8, REQ-QUIC-9, REQ-QUIC-10, REQ-QUIC-11, REQ-QUIC-12, REQ-QUIC-13, REQ-QUIC-14, REQ-QUIC-15 |
-| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8 |
+| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-BUILD-758, REQ-BUILD-759, REQ-BUILD-760, REQ-BUILD-761, REQ-BUILD-762, REQ-BUILD-763, REQ-BUILD-764, REQ-BUILD-765, REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8 |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-24 | in force | R4.6, R14.3, R18.9, R22.14, R23.2, R23.17, R23.18, REQ-CONFIG-253 |
@@ -2087,6 +2087,7 @@ entered by the block that adds it.
 | M15.77 | amended 2026-12-26 | in force | REQ-BUILD-304, REQ-BUILD-547, REQ-BUILD-726 |
 | M15.78 | amended 2026-12-26 | in force | REQ-BUILD-303, REQ-BUILD-304, REQ-BUILD-305, REQ-BUILD-306, REQ-BUILD-548, REQ-BUILD-727, REQ-BUILD-729, REQ-BUILD-730 |
 | M15.93 | amended 2026-12-24 | in force | REQ-BUILD-557, REQ-BUILD-558, REQ-PERM-187, REQ-PERM-188, REQ-PERM-189, REQ-PERM-190, REQ-PERM-191, REQ-PERM-192 |
+| M15.95 | amended 2026-12-29 | in force | REQ-BUILD-559, REQ-BUILD-758, REQ-BUILD-759, REQ-BUILD-760, REQ-BUILD-761, REQ-BUILD-762, REQ-BUILD-763, REQ-BUILD-764, REQ-BUILD-765 |
 | M15.123 | - | in force | REQ-BUILD-6, REQ-BUILD-7, REQ-BUILD-8, REQ-BUILD-9, REQ-BUILD-10, REQ-BUILD-11, REQ-BUILD-12 |
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | REQ-BUILD-452 |
 | M15.76 | amended 2026-12-22 | in force | REQ-BUILD-64, REQ-BUILD-259, REQ-BUILD-260, REQ-BUILD-261, REQ-BUILD-262, REQ-BUILD-263, REQ-BUILD-264, REQ-BUILD-265, REQ-BUILD-266, REQ-CI-691, REQ-CI-736 |
