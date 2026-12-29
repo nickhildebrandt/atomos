@@ -235,7 +235,7 @@ const MACHINE_INFO: &str = "/etc/machine-info";
 /// the file to any version.
 #[must_use]
 pub fn statement(version: &str, image: &str) -> String {
-    let quoted = atomos_config::schema::os_release_quoted;
+    let quoted = atomos_composition::key_value_quoted;
     let mut said = String::with_capacity(160);
     let _ = writeln!(said, "NAME={}", quoted(os_release::NAME));
     let _ = writeln!(said, "ID={}", os_release::NAME);
@@ -341,17 +341,18 @@ impl Legacy for Identity {
             "every configuration has one, defaulted where it says nothing",
         )?;
 
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: OS_RELEASE.to_owned(),
-                contents: statement(version, name),
-                because: "what the system is -- atomos, and the release of it -- and which \
-                          image, which is how an image nobody has the configuration for still \
-                          says what it is"
-                    .to_owned(),
-            },
+        // A whole file, in the place of the one the base ships while a
+        // package still ships one (decision 0275 point 5 (b); D-20261223-0206:
+        // under the exit nothing lays one for atomos to edit).
+        let os_release = systemfile::whole(
+            ID,
+            OS_RELEASE,
+            &statement(version, name),
+            "what the system is -- atomos, and the release of it -- and which image, which is \
+             how an image nobody has the configuration for still says what it is",
+            true,
         )?;
+        systemfile::lay(build.image, ID, &os_release)?;
         // The link, in place of the distribution's: what every tool reads is
         // the image's own statement, the version the build stamps into it
         // among it, which nothing writes at start (decision 0078, amended
@@ -386,7 +387,7 @@ impl Legacy for Identity {
                     path: MACHINE_INFO.to_owned(),
                     contents: format!(
                         "PRETTY_HOSTNAME={}\n",
-                        atomos_config::schema::os_release_quoted(description)
+                        atomos_composition::key_value_quoted(description)
                     ),
                     because: "the description, the machine's name for a person".to_owned(),
                 },
