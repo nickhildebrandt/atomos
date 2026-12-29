@@ -7,6 +7,7 @@
 //! because the failure it prevents — serving bytes that are not what the key
 //! promised — is silent and produces a wrong image rather than a failed build.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -382,6 +383,47 @@ fn reading_an_entry_is_using_it_and_a_noted_store_notes_it() {
     std::io::Write::write_all(&mut writing, b"as it comes").expect("written");
     writing.keep(OTHER).expect("kept");
     assert!(usage.used().contains(&Reference::new("steps", OTHER)));
+}
+
+/// Verifies: REQ-BUILD-743. Technique: partition. Oracle: specification.
+///
+/// A noted store rebound to a scope's handle, the store it came from, a
+/// plain store rebound.
+#[test]
+fn a_store_noting_through_a_scope_s_handle_notes_what_it_serves_into_that_scope_alone() {
+    let workspace = Workspace::new("noting-through");
+    let usage = Usage::new();
+    let store = Store::noted(workspace.path(), &usage, "steps").expect("a store");
+    store.put(KEY, b"an entry").expect("written");
+    store.put(OTHER, b"another").expect("written");
+    let (mine, theirs) = (usage.scope(), usage.scope());
+    let through = store.noting_through(mine.usage());
+    assert_eq!(through.path(), store.path(), "the same store");
+    assert_eq!(
+        through.get(KEY).expect("asked").as_deref(),
+        Some(&b"an entry"[..])
+    );
+    assert_eq!(
+        store.get(OTHER).expect("asked").as_deref(),
+        Some(&b"another"[..])
+    );
+    assert_eq!(
+        mine.ended(),
+        [Reference::new("steps", KEY)].into_iter().collect(),
+        "what was served through its handle, as the same place"
+    );
+    assert_eq!(theirs.ended(), BTreeSet::new(), "nothing of the other's");
+    assert_eq!(usage.used().len(), 2, "the build used both");
+    let plain = Store::open(workspace.path()).expect("opened");
+    let scope = usage.scope();
+    assert!(
+        plain
+            .noting_through(scope.usage())
+            .get(KEY)
+            .expect("asked")
+            .is_some()
+    );
+    assert_eq!(scope.ended(), BTreeSet::new(), "a store that notes nothing");
 }
 
 #[test]

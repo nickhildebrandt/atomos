@@ -575,10 +575,29 @@ impl Cache {
     }
 
     /// A scope noting what is used from now until it ends: what a step
-    /// that runs uses, for [`Cache::keep`].
+    /// that runs uses, for [`Cache::keep`] -- through the cache its handle
+    /// is given to ([`Cache::noting_through`]), and through nothing else.
     #[must_use]
     pub fn scope(&self) -> atomos_cache::usage::Scope {
         self.usage.scope()
+    }
+
+    /// The same cache, every store of it noting what it serves and keeps
+    /// through `usage` from now on: a scope's handle, for the one piece of
+    /// work whose scope it is ([`atomos_cache::usage`]), so that two steps
+    /// running at once never note into each other's.
+    #[must_use]
+    pub fn noting_through(&self, usage: &Usage) -> Self {
+        let through =
+            |store: &Option<Store>| store.as_ref().map(|store| store.noting_through(usage));
+        Self {
+            steps: through(&self.steps),
+            blobs: through(&self.blobs),
+            recipes: through(&self.recipes),
+            sources: through(&self.sources),
+            usage: usage.clone(),
+            ..self.clone()
+        }
     }
 
     /// What was read of a package index before, by the index's SHA-256, if

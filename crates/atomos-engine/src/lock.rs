@@ -391,6 +391,30 @@ impl Lock {
         }
     }
 
+    /// This lock list with what `built` -- the lock list a build of the
+    /// image `image` left -- says of that image, its packages, downloads and
+    /// accounts' ids, and nothing of any other image's: each image's as its
+    /// own build left it, where the machines of a project are built at once
+    /// and each began from the lock list as it was then (roadmap M15.50).
+    /// The archive's state is this one's, or `built`'s where this names
+    /// none. None where both name one and they differ: the image was built
+    /// from a state of the archive this lock list does not name.
+    #[must_use]
+    pub fn with_image_of(mut self, image: &str, built: &Self) -> Option<Self> {
+        match (self.state(), built.state()) {
+            (Some(here), Some(there)) if here != there => return None,
+            (None, _) => self.releases.clone_from(&built.releases),
+            (Some(_), _) => {}
+        }
+        self.pin(image, built.pinned_for(image).cloned().collect());
+        let downloads = (built.downloads.iter())
+            .filter(|download| download.images.contains(image))
+            .map(|download| (&download.name, &download.pin));
+        self.pin_downloads(image, downloads);
+        self.keep_ids(image, built.ids_of(image));
+        Some(self)
+    }
+
     /// The same, with each release file `earlier` names as this one does --
     /// its state the same -- as `earlier` names it: a release file signed
     /// again to stay valid, naming every index as before, is no change, and

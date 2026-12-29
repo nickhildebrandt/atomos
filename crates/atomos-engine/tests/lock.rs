@@ -925,6 +925,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         variables: Vec::new(),
         steps: Vec::new(),
         packages: Vec::new(),
+        expected: atomos_engine::actions::Expectations::default(),
     };
     let (heard, ..) = lock::heard(
         (Some(&record), Some(&locking)),

@@ -624,14 +624,36 @@ struct Built {
     root: PathBuf,
 }
 
+/// Of what `atomos test` was asked, what its builds read: the vault named,
+/// where the builds read from and write to, and the asker of the project's
+/// passphrase -- nothing a test records into, so that its machines are
+/// built at once, each on a thread of its own.
+#[derive(Clone, Copy)]
+struct Building<'a> {
+    vault: Option<&'a Path>,
+    places: Where<'a>,
+    asking: &'a crate::vault::Asking,
+}
+
+impl<'a> Building<'a> {
+    fn of(asked: &Asked<'a>) -> Self {
+        Self {
+            vault: asked.vault,
+            places: asked.building,
+            asking: asked.asking,
+        }
+    }
+}
+
 /// `atomos test <configuration>`'s build (Q-185): the image `machine`
 /// describes built as `atomos build` builds it -- bound by its own settings
 /// file, its keys beside it, its route and summary -- into a directory of
-/// its own in the cache rather than beside it.
+/// its own in the cache rather than beside it; beside the project's other
+/// machines, on a thread of its own with its `seat` in their run.
 fn built_for_a_test(
     machine: Assigned<'_>,
-    (asked, command): (&Asked<'_>, &crate::cache::Commanding),
-    output: &Output,
+    (asked, command): (Building<'_>, &crate::cache::Commanding),
+    (output, seat): (&Output, Option<&atomos_engine::actions::Seat<'_>>),
 ) -> Result<Built, Error> {
     let place = machine.place();
     let path = place.home();
@@ -646,8 +668,8 @@ fn built_for_a_test(
         );
     }
     let vault = crate::vault::beside(path);
-    let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
-    let root = place.root_in(asked.building.keys);
+    let keys = asked.places.keys.cloned().unwrap_or_else(|| place.keys());
+    let root = place.root_in(asked.places.keys);
     let run = workspace(command.root(), place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
@@ -656,14 +678,14 @@ fn built_for_a_test(
             &Where {
                 output: Some(&named),
                 keys: Some(&keys),
-                ..asked.building
+                ..asked.places
             },
             command,
         ),
         Inputs::NOW,
         Wanted::ATest,
         (output, asked.asking),
-        Afterwards::Told,
+        (Afterwards::Told, seat),
     )?;
     Ok(Built {
         place: place.clone(),
@@ -794,7 +816,7 @@ fn built_then_tested(
     let places = std::slice::from_ref(machine.place());
     let held = (places, asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
-        let built = built_for_a_test(machine, (asked, command), output)?;
+        let built = built_for_a_test(machine, (Building::of(asked), command), (output, None))?;
         let neighbours = built.sampled(Vec::new(), output)?;
         built.tested(&built.run, (&neighbours, None), asked, output)
     })
@@ -841,7 +863,8 @@ fn built_and_tested(
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<(), Error> {
-    let mut built = Vec::with_capacity(assignment.places().len());
+    let mut names = Vec::with_capacity(assignment.places().len());
+    let mut machines = Vec::with_capacity(assignment.places().len());
     for machine in assignment.each() {
         let crate::reading::Place::Machine { name, .. } = machine.place() else {
             bail!(
@@ -849,11 +872,19 @@ fn built_and_tested(
                 machine.place().file().display()
             );
         };
-        built.push((
-            name.as_str(),
-            built_for_a_test(machine, (asked, command), output)?,
-        ));
+        names.push(name.as_str());
+        machines.push(machine);
     }
+    // Every machine built first, at once, each by its own settings.
+    let building = Building::of(asked);
+    let built = paired(
+        names,
+        crate::together::at_once(
+            &machines,
+            &|machine, seat| built_for_a_test(machine, (building, command), (output, Some(seat))),
+            output,
+        ),
+    )?;
     // Each test with the machines it boots beside the one it tests, and
     // what it needs of the host at once.
     let mut tests = Vec::with_capacity(built.len());
@@ -919,6 +950,13 @@ fn needed(
         count(carried.claims.lines().count()),
         rounds,
     ))
+}
+
+/// Each of `names` with what `made` made of its machine, in the project's
+/// order -- every machine built first, at once -- or what `made` failed
+/// with.
+fn paired<T>(names: Vec<&str>, made: Result<Vec<T>, Error>) -> Result<Vec<(&str, T)>, Error> {
+    Ok(names.into_iter().zip(made?).collect())
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
