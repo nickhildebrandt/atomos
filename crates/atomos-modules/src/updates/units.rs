@@ -317,7 +317,11 @@ fn reboot() -> Service {
 /// refuses fails the unit, the cause said, and with it the writer's start.
 /// Ordered after the TPM's resource manager's device and `tpm2.target`.
 /// Nothing is waited out: a busy TPM is said, and the next pass's start
-/// asks again.
+/// asks again. Started again by every writer, so never held back by
+/// systemd's limit of five starts in ten seconds (`StartLimitIntervalSec=0`,
+/// decision 0099 as for the hardware's reader): a writer requires it
+/// (decision 0327 as amended 2026-12-28), and a start the limit refused
+/// would fail an administrator's push of several in ten seconds.
 fn brake_clock() -> Service {
     let directory = atomos_brake::clock::DIRECTORY;
     let sense = atomos_brake::clock::sense_commands(directory, &format!("\"${BOOT}\""));
@@ -342,6 +346,7 @@ fn brake_clock() -> Service {
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
     service.after = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
+    service.starts = Starts::Unlimited;
     service
 }
 
@@ -2249,14 +2254,22 @@ mod tests {
     /// shown the writer read-only; its second command, the program's `brake
     /// anchor`, keeps the ledger's anchor through `atomos-tpm` -- no shell, no
     /// `-`: a refusal fails the unit and with it the pass. Ordered after the
-    /// TPM's device and `tpm2.target`. Technique: specification-based checks.
-    /// Oracle: decision 0097, and systemd.exec(5) (`%b`, the boot's
+    /// TPM's device and `tpm2.target`. Never held back by systemd's limit of
+    /// starts, which every writer's start would otherwise run into after five
+    /// in ten seconds (QA's look on train S, 2026-12-29: `start-limit-hit`,
+    /// the writer's dependency failed). Technique: specification-based
+    /// checks. Oracle: decision 0097, decision 0099 and systemd.unit(5)
+    /// (`StartLimitIntervalSec=0`), systemd.exec(5) (`%b`, the boot's
     /// identifier) and systemd.service(5) (the `-` prefix).
     #[test]
     fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass() {
         let rootfs = written(true, true);
         let (clock, pushed) = (unit(&rootfs, BRAKE_CLOCK), unit(&rootfs, &writer("a")));
         let directory = atomos_brake::clock::DIRECTORY;
+        assert!(
+            clock.lines().any(|line| line == "StartLimitIntervalSec=0"),
+            "{clock}"
+        );
         assert!(
             listed(&pushed, "Requires")
                 .iter()
