@@ -107,6 +107,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         co_signer: Some(&at),
         brake: "",
         taken_out: 0,
+        laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
@@ -188,6 +189,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         co_signer: Some(&at),
         brake: "",
         taken_out: 0,
+        laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
@@ -243,6 +245,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         co_signer: None,
         brake: "brake:\n  publications: [1/h]\n",
         taken_out: 0,
+        laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);

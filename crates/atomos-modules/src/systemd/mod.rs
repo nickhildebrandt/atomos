@@ -90,7 +90,7 @@ pub use drop_ins::{
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
-pub(crate) use profile::beside as profile_beside;
+pub(crate) use profile::{beside as profile_beside, loader_beside as profile_loader_beside};
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };
@@ -478,6 +478,14 @@ fn what_it_is(service: &Service) -> Part {
         vault_opened(&mut part);
     } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
         vault_looked_at(&mut part);
+    }
+    if let Some(loader) = service.program.loader() {
+        // What loads its profile, before it is started under it: a profile
+        // that is not loaded fails the loader, and the start with it
+        // (STD-SEC-77, roadmap M4.9).
+        let loader = format!("{loader}.service");
+        part.directive("Requires", &loader)
+            .directive("After", loader);
     }
     if let Some(session) = &service.program.session {
         // The session starts once logins are allowed at all.
@@ -1308,6 +1316,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .flatten(),
         )
         .chain(profile::place(service))
+        .chain(profile::loader(service).iter().flat_map(written_by))
         .chain(holder.iter().flat_map(written_by))
         .chain(
             asking::asks_the_agents(&service.program)
@@ -1586,6 +1595,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     )?;
     if let Some(profile) = &profile {
         systemfile::install(rootfs, profile)?;
+    }
+    if let Some(loader) = profile::loader(service) {
+        install(rootfs, module, &loader)?;
     }
 
     for target in service.activation.wanted_by() {

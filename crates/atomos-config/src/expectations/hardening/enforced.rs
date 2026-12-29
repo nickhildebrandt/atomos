@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims of a system service whose `AppArmor` profile is enforced
+//! (roadmap M4.9; decision 0323 as amended 2026-12-29; the coordinator's
+//! ruling of 2026-12-29 on block apparmorenforced): its profile loaded and
+//! enforcing, its unit ordered after the profile's loader, and the parser
+//! run by the loaders alone -- each with the breaker that names what it
+//! takes away.
+
+use super::{enforced_on, profile_loader_unit};
+use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
+use crate::schema::Config;
+
+/// Where the kernel takes a profile away (`apparmor(7)`): a breaker writes a
+/// profile's name there.
+const REMOVE: &str = "/sys/kernel/security/apparmor/.remove";
+
+/// Where a breaker lays a unit in the place of the image's, above
+/// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
+/// with the machine's next start.
+const CONTROL: &str = "/run/systemd/system.control";
+
+/// The claims of each unit whose profile is enforced on a machine of
+/// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
+/// 2026-12-29 09:55): its profile loaded and enforcing, and the unit
+/// ordered after what loads it.
+///
+/// - `hardening:apparmor/enforced/<profile>`: the kernel's policy holds the
+///   profile in enforce mode ([`Check::ProfileEnforced`]); broken by taking
+///   the profile away and stopping the unit -- the claim's answer naming
+///   the profile -- and mended by its loader and the unit started again.
+///   Not started while broken: systemd refuses that start
+///   (`status=231/APPARMOR`), and the kernel's record of it, which it does
+///   not make every time, would be a refusal no breaker can declare.
+/// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after its
+///   profile's loader (STD-SEC-77's confinement half: a service starts
+///   only once what confines it is loaded), as systemd holds it; broken by
+///   a copy of the unit without that order laid above the image's.
+///
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
+pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
+    let enforced = enforced_on(config);
+    let mut out = Vec::new();
+    if !enforced.is_empty() {
+        out.push(parser_run_by_loaders_alone());
+    }
+    for unit in enforced {
+        let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
+        let loader = profile_loader_unit(&unit);
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("printf %s {profile} > {REMOVE} && systemctl stop {unit}"),
+                mends: format!("systemctl restart {loader} && systemctl restart {unit}"),
+            },
+            id: format!("hardening:apparmor/enforced/{profile}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::ProfileEnforced {
+                profile: profile.clone(),
+            },
+        });
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mkdir -p {CONTROL} && grep -vx 'After={loader}' \
+                     /etc/systemd/system/{unit} > {CONTROL}/{unit} && systemctl daemon-reload"
+                ),
+                mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
+            },
+            id: format!("hardening:apparmor/loaded_before/{unit}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=After".to_owned(),
+                    unit.clone(),
+                ],
+                needle: loader,
+            },
+        });
+    }
+    out
+}
+
+/// Where systemd reads the units of the running machine from, of the
+/// image's, of an administrator's, of a generator's, of `systemd-run`'s, of
+/// a portable service's and of a breaker's (`systemd.unit(5)`, the system
+/// manager's unit search path): where a unit that runs the parser would be.
+const UNIT_DIRECTORIES: [&str; 12] = [
+    "/etc/systemd/system.control",
+    "/run/systemd/system.control",
+    "/run/systemd/transient",
+    "/run/systemd/generator.early",
+    "/etc/systemd/system",
+    "/etc/systemd/system.attached",
+    "/run/systemd/system",
+    "/run/systemd/system.attached",
+    "/run/systemd/generator",
+    "/usr/local/lib/systemd/system",
+    "/usr/lib/systemd/system",
+    "/run/systemd/generator.late",
+];
+
+/// The parser's name, by which a unit names it to a shell or to `env` as
+/// well as by its path.
+const PARSER_NAME: &str = "apparmor_parser";
+
+/// A unit of root's a breaker adds that runs the parser itself.
+const PARSING: AddedUnit<'static> = AddedUnit::new("atomos-broken-parser.service");
+
+/// The parser no way into the kernel's policy (the coordinator's ruling of
+/// 2026-12-29, its third condition): no unit of the running machine names
+/// it -- by its path or by its name -- but a profile's loader under
+/// `/etc/systemd/system`, whose one command it is -- the build refuses any
+/// other unit that names it, and a loader that runs anything else -- read
+/// from every directory of systemd's unit search path that is there,
+/// drop-ins with them; every file that names it otherwise named, and a
+/// directory that cannot be read failing it. Broken by a unit of root's
+/// that runs it.
+///
+/// Verifies: STD-SEC-38, M4.9. Class P.
+fn parser_run_by_loaders_alone() -> Expectation {
+    let loader = atomos_program_manifest::facts::profile_loader("");
+    let script = format!(
+        "set --\n\
+         for directory in {directories}; do\n\
+         \x20 [ -d \"$directory\" ] && set -- \"$@\" \"$directory\"\n\
+         done\n\
+         found=$(grep -rlF -D skip -- {name} \"$@\")\n\
+         [ $? -le 1 ] || {{ echo 'the unit directories could not be read'; exit 1; }}\n\
+         named=''\n\
+         for file in $found; do\n\
+         \x20 [ \"${{file%/*}}\" = /etc/systemd/system ] && \
+         case \"${{file##*/}}\" in {loader}*.service) continue ;; esac\n\
+         \x20 named=\"$named $file\"\n\
+         done\n\
+         test -z \"$named\" || {{ echo \"the parser named outside a profile's loader:$named\"; \
+         exit 1; }}\n",
+        name = PARSER_NAME,
+        directories = UNIT_DIRECTORIES.join(" "),
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: PARSING.laid(&[(
+                Section::Service,
+                &format!(
+                    "Type=oneshot\nExecStart={} --version",
+                    atomos_program_manifest::facts::PARSER
+                ),
+            )]),
+            mends: format!("rm -f {}", PARSING.file()),
+        },
+        id: PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
+}
+
+/// The claim that no unit but a profile's loader runs `AppArmor`'s parser.
+pub const PARSER_RUN_BY_LOADERS_ALONE: &str = "hardening:apparmor/parser_run_by_loaders_alone";

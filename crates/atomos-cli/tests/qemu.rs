@@ -60,6 +60,11 @@ mod signer;
 // (roadmap M4.9).
 #[path = "qemu/apparmor.rs"]
 mod apparmor;
+// A system service's AppArmor profile enforced on a pooled machine, loaded
+// by its own loader before it; a profile that does not compile, and a
+// version on trial whose profile refuses its service (roadmap M4.9).
+#[path = "qemu/enforced.rs"]
+mod enforced;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;

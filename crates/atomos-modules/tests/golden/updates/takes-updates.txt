@@ -18,15 +18,15 @@ profile "atomos-update-brake-clock" {
   /bin/sh mr,
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-brake
-  /run/atomos-brake/ rwk,
-  /run/atomos-brake/** rwk,
+  /run/atomos-brake/ rwkl,
+  /run/atomos-brake/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -84,20 +84,20 @@ profile "atomos-update-brake-keep" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # ReadWritePaths=/efi
-  /efi rwk,
-  /efi/ rwk,
-  /efi/** rwk,
+  /efi rwkl,
+  /efi/ rwkl,
+  /efi/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/atomos-brake
   /run/atomos-brake r,
   /run/atomos-brake/ r,
   /run/atomos-brake/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -126,15 +126,15 @@ profile "atomos-update-fallback" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-restart
-  /run/atomos-update-restart/ rwk,
-  /run/atomos-update-restart/** rwk,
+  /run/atomos-update-restart/ rwkl,
+  /run/atomos-update-restart/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -163,15 +163,15 @@ profile "atomos-update-floor" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-floor
-  /run/atomos-update-floor/ rwk,
-  /run/atomos-update-floor/** rwk,
+  /run/atomos-update-floor/ rwkl,
+  /run/atomos-update-floor/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -228,15 +228,15 @@ profile "atomos-update-hardware" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-hardware
-  /run/atomos-update-hardware/ rwk,
-  /run/atomos-update-hardware/** rwk,
+  /run/atomos-update-hardware/ rwkl,
+  /run/atomos-update-hardware/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -431,12 +431,12 @@ profile "atomos-update-push-a" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-restart
-  /run/atomos-update-restart/ rwk,
-  /run/atomos-update-restart/** rwk,
+  /run/atomos-update-restart/ rwkl,
+  /run/atomos-update-restart/** rwkl,
   # ReadWritePaths=/efi
-  /efi rwk,
-  /efi/ rwk,
-  /efi/** rwk,
+  /efi rwkl,
+  /efi/ rwkl,
+  /efi/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
   /run/atomos-update-floor r,
   /run/atomos-update-floor/ r,
@@ -449,11 +449,11 @@ profile "atomos-update-push-a" {
   /run/atomos-brake/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=a slot's partitions
   /dev/sd[a-z]*[0-9]* rw,
   /dev/vd[a-z]*[0-9]* rw,
@@ -489,12 +489,12 @@ profile "atomos-update-push-b" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-restart
-  /run/atomos-update-restart/ rwk,
-  /run/atomos-update-restart/** rwk,
+  /run/atomos-update-restart/ rwkl,
+  /run/atomos-update-restart/** rwkl,
   # ReadWritePaths=/efi
-  /efi rwk,
-  /efi/ rwk,
-  /efi/** rwk,
+  /efi rwkl,
+  /efi/ rwkl,
+  /efi/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
   /run/atomos-update-floor r,
   /run/atomos-update-floor/ r,
@@ -507,11 +507,11 @@ profile "atomos-update-push-b" {
   /run/atomos-brake/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=a slot's partitions
   /dev/sd[a-z]*[0-9]* rw,
   /dev/vd[a-z]*[0-9]* rw,
@@ -548,15 +548,15 @@ profile "atomos-update-raise" {
   /usr/lib/atomos/atomos-time mr,
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-floor
-  /run/atomos-update-floor/ rwk,
-  /run/atomos-update-floor/** rwk,
+  /run/atomos-update-floor/ rwkl,
+  /run/atomos-update-floor/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
@@ -617,11 +617,11 @@ profile "atomos-update-reboot" {
   network unix stream,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -650,8 +650,8 @@ profile "atomos-update-receive" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-update-receiving
-  /run/atomos-update-receiving/ rwk,
-  /run/atomos-update-receiving/** rwk,
+  /run/atomos-update-receiving/ rwkl,
+  /run/atomos-update-receiving/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-update-receive.service/ r,
   /run/credentials/atomos-update-receive.service/* r,
@@ -661,11 +661,11 @@ profile "atomos-update-receive" {
   /run/atomos-update/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX
@@ -706,11 +706,11 @@ profile "atomos-update-report" {
   /run/atomos-update-floor/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none

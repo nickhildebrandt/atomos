@@ -87,6 +87,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
+    // The loader of its enforced profile, in its layer (roadmap M4.9).
+    (
+        "atomos-profile@atomos-zfs-arc.service",
+        true,
+        Layer::Storage,
+    ),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver and the clock
     // taken from the network.

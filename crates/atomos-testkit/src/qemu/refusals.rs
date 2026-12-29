@@ -35,7 +35,7 @@
 
 use std::path::Path;
 
-use atomos_test_world::refusal::{self, Console};
+use atomos_test_world::refusal::{self, Console, Provoked};
 
 /// The words every machine the kit's tests boot carries on its kernel's
 /// command line, beside its console's: the printk rate limit off -- with no
@@ -91,8 +91,30 @@ pub enum Records {
 /// As [`refused_nothing`] or [`refused_nothing_in_the_journal`] says;
 /// and a journal that could not be read.
 pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refused> {
+    judged_provoking(records, said, journal, (None, &[]))
+}
+
+/// [`judged`], the refusals of the profile `provoked` names excused and
+/// wanted -- a test that makes that profile refuse its own service -- and
+/// each refusal `excused` declares excused where it came
+/// ([`atomos_test_world::refusal::Console::failures_provoked`]).
+///
+/// # Errors
+///
+/// As [`judged`]; and no refusal of `provoked`'s profile at all.
+pub fn judged_provoking(
+    records: Records,
+    said: &str,
+    journal: &Path,
+    (provoked, excused): (Option<&str>, &[Provoked]),
+) -> Result<(), Refused> {
     let Records::Journal { why } = records else {
-        return refused_nothing(said);
+        let lines = Console::read(said).failures_provoked(provoked, excused);
+        return if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Refused::OnTheSerialLine { lines })
+        };
     };
     let unread = |what: String| Refused::InTheJournal {
         why,
@@ -100,7 +122,17 @@ pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refuse
     };
     let export = std::fs::read(journal)
         .map_err(|error| unread(format!("not read: {}", atomos_error::said(&error))))?;
-    refused_nothing_in_the_journal(&export, said, why)
+    let mut read = journal_s_console(&export, said);
+    let mut failures = read.0.failures_provoked(provoked, excused);
+    failures.append(&mut read.1);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(Refused::InTheJournal {
+            why,
+            lines: failures,
+        })
+    }
 }
 
 /// The entries of `export`, journald's export format, each its fields by
@@ -165,6 +197,24 @@ pub fn refused_nothing_in_the_journal(
     said: &str,
     why: &'static str,
 ) -> Result<(), Refused> {
+    let (read, lines) = journal_s_console(export, said);
+    let mut failures = read.failures();
+    failures.extend(lines);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(Refused::InTheJournal {
+            why,
+            lines: failures,
+        })
+    }
+}
+
+/// The kernel's records of `export` and of `said` before its first, as
+/// [`refused_nothing_in_the_journal`] reads them, and what of the journal
+/// itself fails it: an entry it stops inside, journald's word that it
+/// missed lines of the kernel's, no line of the kernel's at all.
+fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
     let mut lines = Vec::new();
     let mut kernel_s = String::new();
     let (entries, stopped) = match exported(export) {
@@ -208,16 +258,7 @@ pub fn refused_nothing_in_the_journal(
         .into_iter()
         .filter(|record| first.is_some_and(|first| record.stamp.serial < first));
     read.records.extend(before);
-    let mut failures = read.failures();
-    failures.extend(lines);
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(Refused::InTheJournal {
-            why,
-            lines: failures,
-        })
-    }
+    (read, lines)
 }
 
 /// The kernel's records in `said`, a machine's serial line: none refused,
@@ -240,7 +281,9 @@ pub fn refused_nothing(said: &str) -> Result<(), Refused> {
 mod tests {
     use std::path::Path;
 
-    use super::{Records, Refused, judged, refused_nothing, refused_nothing_in_the_journal};
+    use super::{
+        Records, Refused, judged, judged_provoking, refused_nothing, refused_nothing_in_the_journal,
+    };
 
     const DENIED: &str = "audit: type=1400 audit(1798123974.596:2): apparmor=\"DENIED\" \
                           operation=\"open\" profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" \
@@ -288,6 +331,60 @@ mod tests {
         );
         let cut = format!("{BOOTED}[ 1.0] audit: type=1400 audit(1.000");
         assert!(failed(&cut)[0].starts_with("a record is unreadable"));
+    }
+
+    /// Verifies: M4.9 (a version on trial whose profile refuses its own
+    /// service). Technique: partition (the provoked profile's refusal; the
+    /// same beside another profile's; none of it at all). Oracle: the audit
+    /// record's `profile` field.
+    #[test]
+    fn a_provoked_profile_s_refusals_are_excused_and_wanted_and_no_other_s() {
+        let journal = Path::new("/nonexistent/journal.export");
+        let refused = format!("{BOOTED}[   12.000001] {DENIED}\r\n");
+        assert_eq!(
+            judged_provoking(
+                Records::Console,
+                &refused,
+                journal,
+                (Some("/usr/sbin/unbound"), &[])
+            ),
+            Ok(())
+        );
+        let Err(Refused::OnTheSerialLine { lines }) = judged_provoking(
+            Records::Console,
+            &refused,
+            journal,
+            (Some("atomos-zfs-arc"), &[]),
+        ) else {
+            panic!("another profile's refusal was excused");
+        };
+        assert!(
+            lines
+                .first()
+                .is_some_and(|line| line.contains("profile /usr/sbin/unbound")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|line| line
+                == "no refusal of the profile atomos-zfs-arc, which the test provokes, is on \
+                    the console"),
+            "{lines:?}"
+        );
+        assert_eq!(
+            judged_provoking(
+                Records::Console,
+                BOOTED,
+                journal,
+                (Some("atomos-zfs-arc"), &[])
+            ),
+            Err(Refused::OnTheSerialLine {
+                lines: vec![
+                    "no refusal of the profile atomos-zfs-arc, which the test provokes, is on \
+                     the console"
+                        .to_owned()
+                ]
+            })
+        );
     }
 
     /// Verifies: M4.97 (none lost unseen on a serial line). Technique:

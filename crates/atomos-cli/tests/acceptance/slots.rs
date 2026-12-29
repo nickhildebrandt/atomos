@@ -708,7 +708,8 @@ fn version_built_braked(
     );
     built_as(at, &project.display().to_string(), false, version);
     let daemon = std::fs::read(shipped("atomos-testd")).expect("the daemon");
-    // What the test lays over the version besides, each file `0644`.
+    // What the test lays over the version besides, each file `0644`, and
+    // what its braking lays at every start.
     let laid: Vec<atomos_test_image::fitting::Laid> = fitted
         .laid_over
         .iter()
@@ -716,6 +717,7 @@ fn version_built_braked(
             atomos_test_image::fitting::Laid::file(path, 0o644, text.as_bytes().to_vec())
                 .unwrap_or_else(|why| panic!("{path}, laid over the version: {why}"))
         })
+        .chain(braking.laid.iter().cloned())
         .collect();
     // atomos Setup's installation of the device's vault, stood in for at
     // the first start by the program a release lays beside atomos (decision
@@ -2546,6 +2548,10 @@ pub(crate) struct Braking<'a> {
     /// pushed takes out ([`fixtures::member_taking_out`]): each a deletion a
     /// publish of it makes. None of another machine's.
     pub(crate) taken_out: usize,
+    /// What the test image of the version pushed lays over its root at
+    /// every start ([`atomos_test_image::fitting::TestFitting::laid`]): a
+    /// part of it the test spoils. Nothing of the version installed.
+    pub(crate) laid: &'a [atomos_test_image::fitting::Laid],
 }
 
 /// The administrators `braking` names admitted to the project in `at` by
@@ -2655,6 +2661,7 @@ pub(crate) fn updated_braked_with(
     let installed = Braking {
         granted: 0,
         taken_out: 0,
+        laid: &[],
         ..*braking
     };
     let (fitted, before) =
