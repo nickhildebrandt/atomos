@@ -59,6 +59,8 @@ use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
+use crate::reference::{Profile, Renderer};
+
 /// The compositor, where `weston` installs it.
 pub const WESTON: &str = "/usr/bin/weston";
 
@@ -156,6 +158,10 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// The look's references were asked for wrongly, or the session's
+    /// faces are missing.
+    #[error("the display cannot draw as the person's session draws")]
+    Reference(#[from] crate::reference::Error),
 }
 
 /// A running headless display and its session bus.
@@ -167,6 +173,7 @@ pub struct Display {
     compositor: Running,
     bus: Bus,
     runtime: TempDir,
+    profile: Profile,
 }
 
 /// A program the harness started, killed and reaped when it is dropped --
@@ -194,6 +201,21 @@ impl Display {
     /// When the directory cannot be made, a program cannot be started, or
     /// it ends or stays silent before it listens.
     pub fn start() -> Result<Self, Error> {
+        Self::start_as(crate::reference::profile()?)
+    }
+
+    /// Starts the compositor and the bus as [`start`](Self::start) does,
+    /// drawing as `profile` says: as a test draws, or as the person's
+    /// session does in a variant of the look's references
+    /// ([`crate::reference`]) -- the variant's scale, and Weston's GL
+    /// renderer, so that GTK is offered the buffers GL draws into, on Mesa's
+    /// software rasteriser for the software class.
+    ///
+    /// # Errors
+    ///
+    /// As [`start`](Self::start), and when a face of the session's profile
+    /// is missing.
+    pub fn start_as(profile: Profile) -> Result<Self, Error> {
         // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
         // 31): Weston binds its socket by path, and a
         // socket's path is cut at 108 bytes. Its owner's alone, as the XDG
@@ -213,38 +235,35 @@ impl Display {
         std::fs::create_dir_all(&messages).map_err(Error::Directory)?;
         std::fs::copy(MESSAGES, messages.join("SYS_LC_MESSAGES")).map_err(Error::Directory)?;
         shared(Path::new(SYSTEM_DATA), &runtime.path().join("share")).map_err(Error::Directory)?;
-        std::fs::write(
-            runtime.path().join("fonts.conf"),
-            fonts(&runtime.path().join("fontconfig")),
-        )
-        .map_err(Error::Directory)?;
+        let cache = runtime.path().join("fontconfig");
+        let configuration = match &profile {
+            Profile::Tests => fonts(&cache),
+            Profile::Session { faces, .. } => crate::reference::session_fonts(faces, &cache)?,
+        };
+        std::fs::write(runtime.path().join("fonts.conf"), configuration)
+            .map_err(Error::Directory)?;
         let compositor = started(
             WESTON,
             orphanless(WESTON)
                 // A group of its own, ended with it; its helper clients, each
                 // in a session of its own, end with it as its children.
                 .process_group(0)
-                .args([
-                    "--backend=headless",
-                    "--renderer=noop",
-                    "--no-config",
-                    "--idle-time=0",
-                    "--width=1280",
-                    "--height=1024",
-                ])
+                .args(compositor_arguments(&profile))
                 .arg(format!("--socket={SOCKET}"))
                 .env_clear()
                 // Its environment written whole, both buses named again:
                 // the closed address, as for every program of a test's.
                 .env(bus::SYSTEM_BUS, bus::CLOSED)
                 .env(bus::SESSION_BUS, bus::CLOSED)
-                .env("XDG_RUNTIME_DIR", runtime.path()),
+                .env("XDG_RUNTIME_DIR", runtime.path())
+                .envs(software_drawn(&profile)),
             &runtime.path().join("weston.log"),
         )?;
         let mut display = Self {
             compositor,
             bus: Bus::configured("display-bus", Configuration::session().monitored()),
             runtime,
+            profile,
         };
         let deadline = Instant::now() + Timeout::Start.duration();
         let socket = display.runtime.path().join(SOCKET);
@@ -265,6 +284,7 @@ impl Display {
             compositor,
             bus,
             runtime,
+            profile: _,
         } = self;
         drop(compositor);
         drop(bus);
@@ -325,9 +345,71 @@ impl Display {
             ("FONTCONFIG_FILE", under("fonts.conf")),
         ]
         .into_iter()
+        .filter_map(|(name, value)| drawn_as(&self.profile, name, value))
         .map(|(name, value)| (OsString::from(name), value))
         .collect()
     }
+}
+
+/// A variable of the display's environment as `profile` draws: as a test
+/// draws, the variable itself; as the session draws, GTK's settings read
+/// through GSettings from the desktop's schemas -- their defaults, in the
+/// memory back end, and no portal -- rather than GTK's built-in ones, and
+/// GTK's own choice of renderer, which the session leaves to it (R20.1),
+/// on Mesa's software rasteriser for the software class. `None` for a
+/// variable the profile leaves unset. The variant's colour scheme is the
+/// desktop's setting ([`crate::reference::appearance`]).
+///
+/// In the session GTK reads the same settings through atomos's Settings
+/// portal (`atomos-portal`'s `settings`), which serves the person's values
+/// in dconf over the image's compiled schemas' defaults. The profile holds
+/// the two equal where the person has set no value, as in a fresh session:
+/// the image installs no default of its own over the schemas'. Of them,
+/// GTK 4.18's automatic font rendering takes the font's name and the text
+/// scaling factor alone (`gtk/gtkwidget.c`, `gtk_widget_update_pango_context`).
+fn drawn_as(
+    profile: &Profile,
+    name: &'static str,
+    value: OsString,
+) -> Option<(&'static str, OsString)> {
+    if matches!(profile, Profile::Tests) {
+        return Some((name, value));
+    }
+    match name {
+        "GSK_RENDERER" => software_drawn(profile),
+        "GDK_DEBUG" => Some((name, "no-portals".into())),
+        _ => Some((name, value)),
+    }
+}
+
+/// The variable that holds Mesa to its software rasteriser, as `profile`
+/// draws: for the software class alone, whatever GPU the machine has.
+fn software_drawn(profile: &Profile) -> Option<(&'static str, OsString)> {
+    match profile {
+        Profile::Session { variant, .. } if variant.renderer == Renderer::Software => {
+            Some(("LIBGL_ALWAYS_SOFTWARE", "1".into()))
+        }
+        _ => None,
+    }
+}
+
+/// Weston's arguments as `profile` draws: headless, at 1280 by 1024, at
+/// the variant's scale; the no-op renderer for a test, or for the session
+/// the GL renderer, which offers GTK the buffers GL draws into.
+fn compositor_arguments(profile: &Profile) -> Vec<String> {
+    let (renderer, scale) = match profile {
+        Profile::Tests => ("noop", 1),
+        Profile::Session { variant, .. } => ("gl", variant.scale.integer()),
+    };
+    vec![
+        "--backend=headless".to_owned(),
+        format!("--renderer={renderer}"),
+        "--no-config".to_owned(),
+        "--idle-time=0".to_owned(),
+        "--width=1280".to_owned(),
+        "--height=1024".to_owned(),
+        format!("--scale={scale}"),
+    ]
 }
 
 /// Starts a program with its standard output and error into its log.
@@ -475,12 +557,15 @@ fn shared(system: &Path, view: &Path) -> Result<(), io::Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::Instant;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, LOG_TAIL, fonts, listening, orphanless, removed, started, tail};
+    use super::{
+        Error, LOG_TAIL, Profile, compositor_arguments, drawn_as, fonts, listening, orphanless,
+        removed, software_drawn, started, tail,
+    };
 
     /// A directory of the test's own (§5d rule 31).
     fn directory() -> tempfile::TempDir {
@@ -701,5 +786,76 @@ mod tests {
             written.contains("<rejectfont><glob>/usr/share/fonts/truetype/dejavu/*</glob>"),
             "{written}"
         );
+    }
+
+    /// The session's profile in `variant`.
+    fn session(variant: &str) -> Profile {
+        Profile::Session {
+            variant: crate::reference::Variant::named(variant)
+                .unwrap_or_else(|| panic!("no variant {variant}")),
+            faces: PathBuf::from("/"),
+        }
+    }
+
+    #[test]
+    fn a_test_draws_with_the_display_s_own_variables() {
+        assert_eq!(
+            drawn_as(
+                &Profile::Tests,
+                "GDK_DEBUG",
+                "default-settings:no-portals".into()
+            ),
+            Some(("GDK_DEBUG", "default-settings:no-portals".into()))
+        );
+        assert_eq!(
+            drawn_as(&Profile::Tests, "GSK_RENDERER", "cairo".into()),
+            Some(("GSK_RENDERER", "cairo".into()))
+        );
+        assert_eq!(
+            compositor_arguments(&Profile::Tests),
+            [
+                "--backend=headless",
+                "--renderer=noop",
+                "--no-config",
+                "--idle-time=0",
+                "--width=1280",
+                "--height=1024",
+                "--scale=1"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_session_draws_with_its_settings_its_scale_and_its_renderer() {
+        let software = session("software-2x-light");
+        // GTK's settings from the schemas' defaults, which the session's
+        // portal serves where the person has set none.
+        assert_eq!(
+            drawn_as(&software, "GDK_DEBUG", "default-settings:no-portals".into()),
+            Some(("GDK_DEBUG", "no-portals".into()))
+        );
+        // GTK chooses its renderer, as the session leaves it to: GL, on
+        // Mesa's software rasteriser where the machine has no GPU.
+        assert_eq!(
+            drawn_as(&software, "GSK_RENDERER", "cairo".into()),
+            Some(("LIBGL_ALWAYS_SOFTWARE", "1".into()))
+        );
+        assert_eq!(
+            software_drawn(&software),
+            Some(("LIBGL_ALWAYS_SOFTWARE", "1".into()))
+        );
+        assert_eq!(
+            drawn_as(&software, "LANG", "C.UTF-8".into()),
+            Some(("LANG", "C.UTF-8".into()))
+        );
+        assert!(compositor_arguments(&software).contains(&"--scale=2".to_owned()));
+        assert!(compositor_arguments(&software).contains(&"--renderer=gl".to_owned()));
+        let gpu = session("gpu-1x-dark");
+        // On the machine's GPU, whichever it is.
+        assert_eq!(drawn_as(&gpu, "GSK_RENDERER", "cairo".into()), None);
+        assert_eq!(software_drawn(&gpu), None);
+        assert_eq!(software_drawn(&Profile::Tests), None);
+        assert!(compositor_arguments(&gpu).contains(&"--renderer=gl".to_owned()));
+        assert!(compositor_arguments(&gpu).contains(&"--scale=1".to_owned()));
     }
 }
