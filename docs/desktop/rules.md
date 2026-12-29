@@ -508,11 +508,14 @@ part; R4.7 is withdrawn.)*
     1. **State is plain Rust the runtime owns.** No global with interior
        mutability holds it: the runtime is a value, and each window and
        each test world has its own. A check refuses such a global in an
-       app's crates and the library's -- Clippy's `disallowed-macros` for
-       `thread_local!`, and a repository rule over every `static` whose
-       type holds a `Cell`, a `RefCell`, a lock, a `OnceCell` or an
-       atomic -- built with the runtime's core (the block uiview1,
-       roadmap M22.498).
+       app's crates and the library's: the lint stage's rule C-GLOBALS-1
+       (CONTRIBUTING §5d rule 54; the block uiglobalscheck, roadmap
+       M22.631), over every `thread_local!` and `lazy_static!`, every
+       `static mut`, and every `static` whose type holds a `Cell`, a
+       `RefCell`, a lock, a `OnceCell` or an atomic, with no list that
+       admits one: a runtime's identity is an allocation it and its
+       handles hold, not a count of the process. Clippy holds no part of
+       it: it reads one configuration, the root's.
     2. **A scope reaches state only through the runtime**: its function
        is a non-capturing `fn`; `cx.select(|state| value)` records a value
        (`PartialEq`) and the scope runs again only when that value

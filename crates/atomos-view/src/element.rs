@@ -608,7 +608,7 @@ impl<S: 'static> Node<S> {
     /// let Some(Change::Root { node }) = runtime.mount(scope((), button))?.changes.last().cloned() else {
     ///     panic!("the first flush shows the root last");
     /// };
-    /// runtime.dispatch(node, Activate, &())?;
+    /// runtime.dispatch(&node, Activate, &())?;
     /// assert_eq!(*runtime.state(), 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```

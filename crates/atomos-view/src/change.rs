@@ -7,6 +7,7 @@
 use std::fmt;
 
 use crate::element::{KindId, PropertyId, Value};
+use crate::model::Identity;
 
 /// What a change invalidates in the node it reaches: the retained tree's
 /// three dirty bits (drawing §4). A changed colour is drawn again, a changed
@@ -75,9 +76,12 @@ impl Phase {
 /// assert_eq!(node.to_string(), "node 0.0");
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// It holds its runtime's identity, as a model's handle does, so it is
+/// cloned, not copied.
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct NodeId {
-    store: u64,
+    store: Identity,
     index: usize,
     generation: u32,
 }
@@ -85,7 +89,7 @@ pub struct NodeId {
 impl NodeId {
     /// The node of `index` in its `generation`, among the nodes of the
     /// runtime whose identity is `store`.
-    pub(crate) fn new(store: u64, index: usize, generation: u32) -> Self {
+    pub(crate) fn new(store: Identity, index: usize, generation: u32) -> Self {
         Self {
             store,
             index,
@@ -94,8 +98,8 @@ impl NodeId {
     }
 
     /// The identity of the runtime that named the node.
-    pub(crate) fn store(self) -> u64 {
-        self.store
+    pub(crate) fn store(&self) -> &Identity {
+        &self.store
     }
 
     /// The node's place in a dense table, shared over time with the nodes
@@ -127,7 +131,7 @@ impl NodeId {
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn index(self) -> usize {
+    pub fn index(&self) -> usize {
         self.index
     }
 
@@ -170,8 +174,18 @@ impl NodeId {
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn generation(self) -> u32 {
+    pub fn generation(&self) -> u32 {
         self.generation
+    }
+}
+
+impl fmt::Debug for NodeId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("NodeId")
+            .field("index", &self.index)
+            .field("generation", &self.generation)
+            .finish_non_exhaustive()
     }
 }
 
@@ -315,6 +329,7 @@ impl Change {
 mod tests {
     use super::{Change, NodeId, Phase};
     use crate::element::{Kind, KindId, Property, PropertyId, Value};
+    use crate::model::Identity;
 
     struct Swatch;
 
@@ -333,34 +348,34 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_value_set_or_unset_invalidates_its_property_s_phase_and_the_rest_the_structure() {
-        let node = NodeId::new(5, 3, 1);
+        let node = NodeId::new(Identity::new(), 3, 1);
         let colour = PropertyId::of::<Colour>();
         let set = Change::Set {
-            node,
+            node: node.clone(),
             property: colour,
             value: Value::Integer(1),
         };
         let unset = Change::Unset {
-            node,
+            node: node.clone(),
             property: colour,
         };
         assert_eq!((set.phase(), unset.phase()), (Phase::Paint, Phase::Paint));
         let structural = [
             Change::Create {
-                node,
+                node: node.clone(),
                 kind: KindId::of::<Swatch>(),
             },
             Change::Insert {
-                parent: node,
-                node,
+                parent: node.clone(),
+                node: node.clone(),
                 before: None,
             },
             Change::Move {
-                parent: node,
-                node,
-                before: Some(node),
+                parent: node.clone(),
+                node: node.clone(),
+                before: Some(node.clone()),
             },
-            Change::Remove { node },
+            Change::Remove { node: node.clone() },
             Change::Root { node },
         ];
         assert!(
@@ -373,9 +388,17 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_node_is_said_by_its_index_and_generation() {
-        let node = NodeId::new(5, 7, 2);
-        assert_eq!((node.store(), node.index(), node.generation()), (5, 7, 2));
+        let identity = Identity::new();
+        let node = NodeId::new(identity.clone(), 7, 2);
+        assert_eq!(
+            (node.store(), node.index(), node.generation()),
+            (&identity, 7, 2)
+        );
         assert_eq!(node.to_string(), "node 7.2");
+        assert_eq!(
+            format!("{node:?}"),
+            "NodeId { index: 7, generation: 2, .. }"
+        );
         let words = [Phase::Paint, Phase::Layout, Phase::Structure].map(Phase::word);
         assert_eq!(words, ["paint", "layout", "structure"]);
     }
