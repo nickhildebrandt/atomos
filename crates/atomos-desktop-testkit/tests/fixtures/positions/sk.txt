@@ -1,0 +1,2077 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `sk`:
+# 2072 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	%'d súbor sa vyhadzuje do koša
+360,890	%'d súborov sa vyhadzuje do koša
+360,890	%'d súbory sa vyhadzujú do koša
+360	%-e. %B %Y
+360	%A %R
+360	%A %R:%S
+360,1024	%A %e. %B_%R
+360	%A %e. %B_%R:%S
+360	%A %e. %B_%k:%M
+360	%A %e. %B_%k:%M:%S
+360	%A %k:%M
+360	%A %k:%M:%S
+360	%A, %-e. %B %Y
+360,1050	%H:%M
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%V. týždeň
+360,800	%a %k:%M
+360	%d
+360,980	%d %%
+360,800	%d dpi
+360,800	%d dpi (koncept)
+360,800	%d dpi (predvolené)
+360,800	%d dpi (vysoké rozlíšenie)
+360,980	%d pozadia odstránené
+360,980	%d pozadie odstránené
+360,980	%d pozadí odstránených
+360,890	%d súbor bol presunutý do koša
+360,890	%d súborom zrušené označenie hviezdičkou
+360,890	%d súborov bolo presunutých do koša
+360,890	%d súboru zrušené označenie hviezdičkou
+360,890	%d súbory boli presunuté do koša
+360	%d-bit
+360	%d-bitov
+360	%d-bity
+360,800	%d. %b %Y
+360,800	%d. %b %k:%M
+360,800	%d. procesor
+360,980	%e. %B %Y, %R
+360,980	%e. %B %Y, %l:%M %p
+360,1050	%e. %b
+360	%k:%M
+360	%k:%M:%S
+360	%s
+360	%s (%s) - Textový editor
+360,800	%s (PID %u)
+360	%s (nový)
+360	%s (správca)
+360,1050	%s / %s
+360,870	%s deň
+360,870	%s dni
+360,870	%s dní
+360,870	%s hodina
+360,870	%s hodina popredu
+360,870	%s hodina pozadu
+360,870	%s hodiny
+360,870	%s hodiny popredu
+360,870	%s hodiny pozadu
+360,870	%s hodín
+360,870	%s hodín popredu
+360,870	%s hodín pozadu
+360,870	%s minút
+360,870	%s minúta
+360,870	%s minúty
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: odložené do %s
+360	%u z/zo %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minúta
+360,870	10 minút
+360,800	10s
+360,870	15 m
+360,870	15 minút
+360	16-bitov
+360,870	2 m
+360,870	20 minút
+360,870	3 m
+360,870	30 m
+360,870	30 minút
+360	32-bitov
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minút
+360	64-bitov
+360	8-bitov
+360,720	<b>Iba načítanie</b> — Príkaz skončil
+360,720	<b>Iba načítanie</b> — Príkaz skončil s kódom %i
+360,720	<b>Zlyhalo spustenie</b> — %s
+360	=
+360,980	AM / _PM
+360,960	ARCHÍV
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_utomatické odsadenie
+360	Absolútna hodnota
+360	Absolútna hodnota [||]
+360,800	Adresár
+360,800	Adresár na ukladanie súborov
+360,800	Adresár, do ktorého sa majú ukladať súbory. Ak je nenastavený, použije sa predvolený adresár dokumentov.
+360	Adresár, ktorý bol naposledy použitý v dialógovom okne pre uloženie súboru.
+360,800	Ak dokument neuložíte, zmeny budú natrvalo stratené.
+360,890	Ak je voľba nastavená na hodnotu „true“, súbory v nových oknách budú zoradené opačne, takže pri zoradení podľa názvu budú od „z“ po „a“, pri zoradení podľa veľkosti budú triedené zostupne.
+360	Ak je voľba povolená, aktuálny riadok bude zvýraznený.
+360	Ak je voľba povolená, bude zobrazená mapa s prehľadom na boku editora.
+360,890	Akcie
+360,960	Ako sa majú usporiadať súbory
+360	Akre
+360	Aktivity
+360,1050	Aktualizované pred %d dňami.
+360,1050	Aktualizované pred %d dňom.
+360,1050	Aktualizované pred %d hodinami.
+360,1050	Aktualizované pred %d hodinou.
+360,1050	Aktualizované pred %d mesiacmi.
+360,1050	Aktualizované pred %d mesiacom.
+360,1050	Aktualizované pred %d minútami.
+360,1050	Aktualizované pred %d minútou.
+360,1050	Aktualizované pred %d týždňami.
+360,1050	Aktualizované pred %d týždňom.
+360,1050	Aktualizované práve teraz.
+360,870	Aktuálna časová zóna
+360,870	Aktuálny panel s hodinami.
+360,960	Aké kritérium musí byť použité na usporiadanie súborov. Možné hodnoty: name (názov), size (veľkosť), type (typ), time (čas), path (cesta).
+360	Amortizácia po súčtoch číslic rokov
+360,720	Aplikácia
+360,980	Aplikácia Nastavenia je hlavným rozhraním na konfiguráciu vášho systému.
+360	Aplikácia „%s“ neodpovedá
+360,960	Archív
+360,960	Archív sa nenašiel
+360	Argument komplexného čísla
+360	Argument nie je definovaný pre nulu
+360	Astronomické jednotky
+360	Atómová hmotnostná jednotka
+360	Atómové a jadrové
+360,780	Audio;Zvuk;Application;Aplikácia;Record;Nahrávanie;
+360	Automaticky odsadiť nové riadky skopírovaním odsadenia z predchádzajúceho riadku.
+360,800	Automatická
+360,1050	Automatická poloha
+360	Automatické odsadenie
+360,980	Automatický _dátum a čas
+360	Avogadrova konštanta
+360	Bajty
+360	Bar,bar
+360	Bary
+360,980	Basový reproduktor
+360,980	Batéria
+360,800	Bezpečnostný kontext
+360,800	Bežiaci
+360	Bitová negácia NOT
+360	Bitový exkluzívny súčet XOR
+360	Bitový posun doprava [>>]
+360	Bitový posun doprava bez znamienka [>>>]
+360	Bitový posun doľava [<<]
+360	Bitový súčet OR
+360	Bitový súčin AND
+360	Bity
+360,980	Bluetooth
+360,980	Bluetooth je vypnutý
+360,800	Body údajov _grafu
+360	Boli zistené neplatné znaky
+360	Boltzmannova konštanta
+360	Britské galóny
+360	Britské pinty
+360	Britské tepelné jednotky
+360,870	Brnenie
+360,870	Bu_díky
+360,870	Budoár
+360,870	Budík
+360,870	Budík je nastavený na %s od teraz
+360	Budúca hodnota
+360,800	Celkom
+360,800	Celkom odoslaných
+360,800	Celkom prijatých
+360,800	Celkom zapísané
+360,800	Celkom čítanie
+360,800	Celkové čítanie z disku
+360,800	Celkový zápis na disk
+360	Celočíselná časť
+360,720	Celá obrazovka
+360	Centimetre
+360	Chyba podtečenia
+360	Chyba pretečenia
+360,890	Chyba pri kopírovaní.
+360,890	Chyba pri odstraňovaní.
+360,1024	Chyba pri overovaní totožnosti
+360,890	Chyba pri presune položiek do koša.
+360,890	Chyba pri presune.
+360,890	Chyba pri vytváraní adresára „%s“.
+360,800	Chyba v komunikácii so skenerom
+360	Chyba: počet období musí byť kladný
+360	Chýba symbol minút (′)
+360	Chýba symbol sekúnd (″)
+360,800	Chýbajuce povolenie na používanie kamery
+360	Chýbajú číslice za desatinnou čiarkou
+360	Chýbajú číslice za znamienkom mínus
+360,720	Chýbajúca voľba pre argument --command
+360,890	Cieľový priečinok je vo vnútri zdrojového priečinka.
+360,960	Cieľový priečinok „%s“ neexistuje.\n\nChcete ho vytvoriť?
+360,720	Ctrl-kliknúť otvoríte:\n%s
+360	Ctrm
+360	Ddb
+360	Definované funkcie
+360	Definované premenné
+360	Dekadický logaritmus
+360	Delenie nulou nie je definované
+360	Delené [/]
+360	Deliť (÷)
+360,1050	Denná predpoveď
+360	Desatinná časť
+360	Desaťročia
+360	Desiatková
+360	Digitálne úložisko
+360,870	Digitálny tón
+360,800	Disk
+360,980	Displeje
+360,800	Dnes %k:%M
+360	Dni
+360	Doba úročenia
+360	Dok
+360	Dokument bol obnovený
+360	Dokument sa nepodarilo uložiť
+360,800	Dokument uložený
+360	Dokumenty
+360	Dolná celočíselná časť
+360	Dolná celočíselná časť [Alt+[]]
+360,890,960	Domov
+360,890,960	Dopredu
+360,800	Dostupné
+360,780	Dostupné kanály
+360,800	Druh dokumentu, ktorý sa skenuje
+360	Druhá mocnina (²)
+360	Druhá mocnina [Ctrl+2]
+360	Druhá odmocnina
+360	Druhá odmocnina (√)
+360	Druhá odmocnina [Ctrl+R]
+360,980	Drôtové
+360,800,870	Dušan Kazik
+360,980	Dušan Kazik <prescott66@gmail.com>\nJose Riha <jose1711@gmail.com>
+360,1050	Dušan Kazik <prescott66@gmail.com>\nJán Kyselica <kyselica.jan@gmail.com>
+360,720	Dušan Kazik, Nostragodus
+360,870	Dve minúty
+360	Dvojitá odpisová metóda s klesajúcim zostatkom (DDB)
+360	Dvojková
+360	Dvojkový doplnok
+360	Dvojkový doplnok je definovaný len pre nezáporné celé čísla
+360	Dvojkový logaritmus
+360,980	Dátum a čas
+360	Dĺžka
+360	Elektromagnetizmus
+360	Elektrónvolty
+360	Elementárny náboj
+360,720	Emulátor terminálu
+360	Energia
+360	Eregy
+360	Eulerovo číslo
+360	Exabajty
+360	Exabity
+360	Exbibajty
+360	Exbibity
+360	Exkluzívny logický súčet XOR je definovaný len pre nezáporné celé čísla
+360,780	Export nahrávky
+360,780	Exportovanie
+360,780,800	Exportuje
+360,800	FD
+360,780	FLAC
+360	Faktorizovať
+360	Faktorizuje [Ctrl+F]
+360	Faktoriál [!]
+360	Faktoriál komplexných čísel nie je podporovaný
+360	Faktoriál nie je definovaný pre záporné celé čísla
+360,800	Farby jadier procesorov
+360	Finančný
+360	Finančný režim podporuje viacero výpočtov, vrátane výpočtu úroku za časové obdobie, súčasnej a budúcej hodnoty, dvojitú odpisovú metódu a mnoho ďalších.
+360,800	Formát obrázka
+360,800	Formát súboru, ktorý bude použitý na ukladanie súborov obrázkov
+360	Formát výsledku
+360	Formát zobrazenia čísiel
+360	Formát čísla
+360,800	Fotografia z dňa {date}
+360	Frekvencia
+360	Funkcia „%s“ nie je definovaná
+360	Funkcia „%s” vyžaduje %d argument
+360	Funkcia „%s” vyžaduje %d argumentov
+360	Funkcia „%s” vyžaduje %d argumenty
+360	Funkcia „%s” vyžaduje 1 alebo 2 argumenty
+360	Funkcia „%s” vyžaduje 1 argument
+360	Funkcia „%s” vyžaduje najmenej 2 argumenty
+360	Funkcii „%s” chýbajú argumenty
+360	Fv
+360,800	Galéria
+360	Gibibajty
+360	Gibibity
+360	Gigabajty
+360	Gigabity
+360	Gigahertz
+360,870	Gitara
+360	Gpm
+360	Gradiány
+360,800	Grafy prostriedkov zobrazujú rýchly prehľad toho, čo sa deje s vaším počítačom (nedávne využitie siete, pamäte a procesora).
+360	Gramy
+360	Gravitačná konštanta
+360	Gravitácia
+360	Hektopascal,hektopascal,hPa
+360	Hektopascaly
+360	Hektáre
+360	Hertz
+360,1024	Heslo
+360,980	Hl_asitosť výstupu
+360,980	Hlas_itosť vstupu
+360,980	Hlasitosť
+360,720,800,870,890,960,980,1050	Hlavná ponuka
+360,720	Hlavné menu
+360	Hmotnosť
+360	Hmotnosť elektrónu
+360	Hmotnosť protónu
+360,1050	Hodinová predpoveď
+360,870	Hodiny
+360,870	Hodiny svetového času, budík, stopky a časovač
+360,980	Hodiny;Čas;Zóna;Pásmo;Poloha;Umiestnenie;
+360,800	Hodnota kvality komprimácie obrázkov JPEG
+360,800	Hodnota kvality, ktorá sa má použiť pre komprimáciu obrázkov JPEG.
+360	Hodnota presnosti
+360	Horná celočíselná časť
+360	Horná celočíselná časť [Ctrl+[]]
+360	Horná lišta
+360,870	Hračky
+360	Hrubá marža
+360	Hyperbolický kosínus
+360	Hyperbolický sínus
+360	Hyperbolický tangens
+360,800,980	Hľadať
+360	Hľadať a nahradzovať v dokumente
+360	Hľadať dokument podľa názvu
+360	Hľadať iba _celé slová
+360,870	Hľadať mesto
+360	Hľadať v dokumente
+360,890	Hľadá sa…
+360,800	I-uzol
+360,800	ID naposledy použitej kamery
+360,800	ID predstavujúce naposledy použitú kameru
+360,800	ID procesu
+360,800	Identifikátor
+360,980	Identifikátor naposledy otvoreného panela nastavení
+360	Identita
+360	Imaginárna jednotka
+360	Imaginárna časť
+360	Impedancia vákua
+360,980	Informácie o softvéri
+360,800	Interval skenovania viacerých strán
+360	Inverzný hyperbolický kosínus
+360	Inverzný hyperbolický kosínus nie je definovaný pre hodnoty menšie ako jedna
+360	Inverzný hyperbolický sínus
+360	Inverzný hyperbolický tangens
+360	Inverzný hyperbolický tangens nie je definovaný pre hodnoty mimo interval [-1, 1]
+360	Inverzný kosínus
+360	Inverzný kosínus nie je definovaný pre hodnoty mimo interval [-1, 1]
+360	Inverzný sínus
+360	Inverzný sínus nie je definovaný pre hodnoty mimo interval [-1, 1]
+360	Inverzný tangens
+360	Inverzný tangens nie je definovaný pre hodnoty i a -i
+360	Iné typy dokumentov
+360,960	Iný súbor s rovnakým názvom už existuje v „%s“.
+360	Istina
+360,800	JPEG (komprimovaný)
+360	Jas
+360,980	Je povolený šetrič energie kvôli vybitej batérii. Predchádzajúci režim bude obnovený po dostatočnom nabití.
+360,870	Jedna hodina
+360,870	Jedna minúta
+360,870	Jednoduchá a elegantná aplikácia s hodinami. Obsahuje svetový čas, budík, stopky a časovače.
+360,720	Jednoduchý a priateľský emulátor terminálu pre pracovné prostredie GNOME.
+360	Jednoduchý text
+360	Jednotka uhla: %s
+360	Joule,J,joul,jouly,joulov
+360	Jouly
+360	KJ,kilojouly,kilojoula
+360	Kalkulačka
+360	Kalkulačka je aplikácia na riešenie matematických rovníc. Napriek tomu, že vyzerá ako jednoduchá kalkulačka na počítanie základných vecí, môžete prepnúť režim na Rozšírený, Finančný alebo Programátorský. Tieto režimy poskytujú rozsiahle možnosti.
+360	Kalórie
+360,800	Kamera
+360	Kameň
+360,720	Karta %i
+360,720	Karty
+360,870	Každú nedeľu
+360,870	Každú sobotu
+360,870	Každú stredu
+360,870	Každý deň
+360,870	Každý piatok
+360,870	Každý pondelok
+360,870	Každý utorok
+360,870	Každý štvrtok
+360	Kelviny
+360,960	Keď chcete zobraziť všetky súbory z archívu v jednom zozname, použite „all-files“. Ak sa chcete v archíve pohybovať ako v priečinku, použite „as-folder“.
+360	Keď je zapnuté, Textový editor sa pokúsi určiť nastavenia súboru pomocou modelines, editorconfig alebo predvolených hodnôt daného jazyka.
+360	Kibibajty
+360	Kibibity
+360	Kilobajty
+360	Kilobity
+360	Kilogramy
+360	Kilohertz
+360	Kilojouly
+360	Kilokalórie
+360	Kilometre
+360	Kilometre za hodinu
+360	Kilopascal,kilopascal,kPa
+360	Kilopascaly
+360	Kilowatthodiny
+360	Klasické Mac OS (CR)
+360,980	Klávesnica
+360,720,780,800,870,890,960,980,1050	Klávesové skratky
+360	Klávesové skratky pre použitie v Textovom editore.
+360,800	Kombinovať strany
+360,800	Kombinovať strany (obrátene)
+360	Kombinácia
+360	Kombinácia je definovaná len pre nezáporné celé čísla
+360	Kombinácia nie je definovaná, ak n je menšie ako r
+360	Komplexne združené číslo
+360	Komplexné
+360,960	Kompresný pomer
+360,800	Komprimácia
+360	Koncept
+360	Koncept: %s
+360	Koncové _nuly
+360,800	Koniec virt. pamäte
+360,800	Kontrolná skupina
+360	Konvertovať na
+360,720	Konzola
+360	Konštanta jemnej štruktúry
+360	Konštanty
+360,720	Kopírovanie
+360	Kopírovanie a vkladanie
+360,890	Kopírovať
+360,720	Kopírovať _adresu odkazu
+360	Kopírovať vybraný text do schránky
+360	Kopírovať všetko do schránky
+360,890	Kopíruje sa %'d súbor do „%s“
+360,890	Kopíruje sa %'d súborov do „%s“
+360,890	Kopíruje sa „%s“ do „%s“
+360,890	Kopírujú sa %'d súbory do „%s“
+360	Kosínus
+360	Krát [*]
+360,800	Ktorá strana sa má skenovať
+360	Kubické metre
+360,800	Kvalita
+360,980	Kábel odpojený
+360	Káble
+360,800	Kód rozpoznaný
+360	Kódovanie UTF-16
+360	Kódovanie UTF-8
+360	Kódový bod Unicode
+360,890	Kópia
+360,890	Kópia %zu
+360,890	Kôš
+360,890	Kôš je prázdny
+360,800	Le_gal
+360	Libra na štvorcový palec,libra na štvorcový palec,psi
+360	Libry
+360	Libry na štvorcový palec
+360	Lineárna amortizácia
+360	Litre
+360,890	Lišta umiestnenia s domovským umiestnením
+360,890	Lišta umiestnenia s koreňovým umiestnením
+360	Logaritmus
+360	Logaritmus nuly nie je definovaný
+360	Logaritmus so základom 0 alebo 1 nie je definovaný
+360	Logická negácia NOT je definovaná len pre nezáporné celé čísla
+360	Logický súčet OR je definovaný len pre nezáporné celé čísla
+360	Logický súčin AND je definovaný len pre nezáporné celé čísla
+360	Ludolfovo číslo Pí [Ctrl+P]
+360	MJ,megajouly,megajoul,megajoula
+360,780	MP3
+360,800	M_oje procesy
+360,1050	Malá aplikácia, ktorá vám umožňuje sledovať aktuálne počasie vo vašom meste, alebo kdekoľvek vo svete.
+360,1050	Mapa sveta
+360,780	Mapuje multimediálne typy s názvami predvolieb kodéra.
+360,780	Mapuje multimediálne typy s názvami predvolieb kodéra. Ak pre multimediálny typ neexistuje mapovanie, použijú sa predvolené nastavenia kodéra.
+360,800	Mapy pamäte
+360	Marcel Telka\nPeter Tuhársky\nRobert Hartl\nDušan Kazik\nJose Riha
+360	Marža
+360	Matematické
+360,870,1050	Maximalizované okno
+360	Maximálna hodnota
+360	Maximálna hodnota je definovaná len pre reálne čísla
+360,890	Maximálna veľkosť obrázka pri tvorbe miniatúr
+360	Mebibajty
+360	Mebibity
+360	Medián
+360	Medián je definovaný len pre reálne čísla
+360	Medzera
+360	Megabajty
+360	Megabity
+360	Megahertz
+360	Megajouly
+360,800	Meno
+360,980	Mení hlasitosť zvuku, vstupy, výstupy a zvukové varovania
+360,980	Mení klávesové skratky a nastavuje vaše predvoľby písania, rozloženie klávesnice a zdroje vstupu
+360	Mesiace
+360	Metre
+360	Metre za sekundu
+360	Metrické hrnčeky
+360,1050	Miesta
+360	Mikrofón
+360	Mikrogramy
+360	Mikrolitre
+360	Mikrometre
+360	Mikrosekundy
+360	Miligramy
+360	Mililitre
+360	Milimeter ortuti,milimeter ortuti,mmHg
+360	Milimetre
+360	Milimetre ortuti
+360	Milisekundy
+360	Minimálna hodnota
+360	Minimálna hodnota je definovaná len pre reálne čísla
+360,800	Minimálna veľkosť
+360,870	Minúty
+360,800	Množstvo času bodov údajov v grafe prostriedkov
+360	Mocnina [^ alebo **]
+360	Mocnina dvoch
+360	Mocnina nuly nie je definovaná pre záporný exponent
+360	Mocnina čísla 10
+360	Modifikátor inverzie [Shift]
+360	Modulárne umocňovanie
+360	Molárna plynová konštanta
+360,800	Monitor systému
+360,800	Monitor systému je zobrazovač procesov a monitor systému s atraktívnym a ľahko použiteľným rozhraním.
+360,800	Monitor;Systém;Proces;Procesor;CPU;Pamäť;Sieť;História;Využitie;Výkon;Úloha;Správca;Aktivita;
+360,780	Mono
+360,960	Musíte zadať názov archívu.
+360	Míle
+360	Míle za hodinu
+360	Mínus [-]
+360	Môžete chvíľu počkať na pokračovanie aplikácie, alebo vynútiť úplné ukončenie aplikácie
+360,870	N
+360	N-tá odmocnina
+360	N_ahradiť všetko
+360,980	Nabíja sa
+360	Nachádzajú sa tu neuložené dokumenty
+360	Nah_radiť
+360,960	Nahor
+360,960	Nahr_adiť všetky
+360	Nahradiť
+360,960	Nahradiť súbor „%s“?
+360,780	Nahrať
+360,780	Nahráva zvuk z mikrofónu a prehráva cez reproduktor
+360,780	Nahrávanie
+360,800	Nahrávanie videa
+360,780	Nahrávanie zvuku
+360,780	Nahrávka
+360,780	Nahrávka č. %d
+360,780	Nahrávka „%s“ bola odstránená
+360	Najmenší spoločný násobok
+360	Najmenší spoločný násobok je definovaný len pre celé čísla
+360	Najväčší spoločný deliteľ
+360	Najväčší spoločný deliteľ je definovaný len pre celé čísla
+360	Nanometre
+360	Nanosekundy
+360,890	Naozaj chcete otvoriť všetky súbory?
+360,980	Napájanie
+360,980	Napájanie;Uspať;Hibernovať;Batéria;Jas;Stmavenie;Prázdny;Displej;Obrazovka;DPMS;Nečinnosť;Energia;
+360,800	Naskenovaný dokument
+360,800	Naskenovať jednu stranu
+360,800	Naskenuje jednu stranu
+360,800	Naskenuje viacero strán
+360,720	Nasledujúca karta
+360	Nasledujúca rovnica
+360,720	Nasledujúca zhoda
+360	Nasledujúci mesiac
+360,890	Nastala chyba pri kopírovaní súboru do %s.
+360,890	Nastala chyba pri presúvaní súboru do %s.
+360,890	Nastala chyba pri vytváraní adresára v „%s“.
+360,960	Nastala chyba.
+360,800,980	Nastavenia
+360,980	Nastavenia časového pásma a hodín
+360,980	Nastavenia;Konfigurácia;
+360,870	Nastavenie odpočtu času pri varení (minútky)
+360,1050	Nastavené mestá, pre ktoré sa má zobraziť počasie
+360,870	Nastavené svetové časy
+360,720	Nastaví pracovný adresár
+360,720	Nastaví titulok počiatočného okna
+360,890	Nautilus nedokáže pracovať s týmto typom umiestnenia.
+360,890	Navigácia
+360,960	Načítava sa „%s“
+360,890	Načítava sa…
+360,800	Neboli rozpoznané žiadne skenery
+360,980	Nedostupné
+360,720	Nedá sa použiť naraz argument --command a pozičné parametre
+360,890	Nedávne
+360,890	Nedávne súbory
+360	Nedávno použité dokumenty
+360	Negovaný bitový súčet NOR
+360	Negovaný bitový súčin NAND
+360	Negovaný exkluzívny bitový súčet XNOR
+360	Negovaný exkluzívny logický súčet XNOR je definovaný len pre nezáporné celé čísla
+360	Negovaný logický súčet NOR je definovaný len pre nezáporné celé čísla
+360	Negovaný logický súčin NAND je definovaný len pre nezáporné celé čísla
+360,800	Nejde zabiť proces
+360,960	Nemáte dostatočné oprávnenia.
+360,890	Nemáte oprávnenia na prístup do cieľového umiestnenia.
+360,960	Nemáte oprávnenia na vytvorenie archívu v tomto priečinku
+360,890	Nemáte potrebné oprávnenia na premenovanie „%s“.
+360,960	Nemôžete pridať archív do seba samého.
+360,980	Nenabíja sa
+360,800	Nenašla sa žiadna kamera
+360,980	Nenašli sa žiadne Bluetooth zariadenia
+360,870,890	Nenašli sa žiadne výsledky
+360	Neobnovovať reláciu pri spúšťaní
+360,890	Neobslúžená chybová správa: %s
+360,890	Nepodarilo sa nájsť požadovaný súbor. Prosím, skontrolujte preklepy a skúste to znovu.
+360,890	Nepodarilo sa nájsť súbor „%s“. Prosím, skontrolujte preklepy a skúste to znovu.
+360,720	Nepodarilo sa otvoriť odkaz
+360,720	Nepodarilo sa otvoriť priečinok
+360,960	Nepodarilo sa otvoriť „%s“
+360,800	Nepodarilo sa prehrať prúd z kamery
+360,960	Nepodarilo sa premenovať priečinok
+360,960	Nepodarilo sa premenovať súbor
+360,890	Nepodarilo sa premenovať súbor „%s“, pretože je využívaný procesom. Ak je otvorený v inej aplikácii, zavrite ju pred jeho premenovaním.
+360,960	Nepodarilo sa pridať súbory do archívu
+360,960	Nepodarilo sa uložiť archív „%s“
+360,890	Nepodarilo sa určiť pôvodné umiestnenie pre „%s“\u{20}
+360,720	Nepodarilo sa vložiť text
+360,960	Nepodarilo sa vytvoriť archív
+360,960	Nepodarilo sa vytvoriť cieľový priečinok: %s.
+360,800	Nepodarilo sa zachytiť obrázok
+360,800	Nepodarilo sa zaznamenať video
+360,890	Nepodarilo sa zobraziť „%s“
+360,890	Nepodarilo sa získať prístup k „%s“
+360,960	Nepodporovaný typ archívu.
+360,980	Neprehráva sa žiaden zvuk
+360,960	Neprepisovať novšie súbory
+360,800	Neprerušiteľný
+360,980	Nespravované
+360	Nesprávny výraz
+360	Neuložené zmeny budú natrvalo stratené.
+360	Neuložené zmeny v dokumente boli obnovené.
+360	Neuložený dokument bol obnovený.
+360	Nevyrušovať
+360	Neznáma jednotka „%s”
+360	Neznáma premenná „%s“
+360,980	Neznámy
+360	Neznámy prevod
+360,980	Neznámy stav
+360	Nibbly
+360,890	Nie je možné kopírovať priečinok do seba samého.
+360	Nie je možné používať názvy definovaných funkcií alebo operátorov
+360	Nie je možné používať názvy definovaných premenných alebo konštánt
+360	Nie je možné používať názvy vstavaných funkcií alebo operátorov
+360	Nie je možné používať názvy vstavaných premenných alebo konštánt
+360,890	Nie je možné presunúť priečinok do seba samého.
+360,800	Nie je možné pripojiť sa ku skeneru
+360,890	Nie je možné vložiť súbory do Nedávnych
+360,890	Nie je možné vložiť súbory do Označené hviezdičkou
+360,890	Nie je možné vložiť súbory do koša
+360,800	Nie je možné zakódovať stranu č. %i
+360,800	Nie je možné začať skenovať
+360,720	Nie je nastavené žiadne písmo
+360,960	Nie je otvorený žiadny archív
+360	Nie je rozumná hodnota na uloženie
+360,1024	Nie ste v zozname?
+360,720	Niektoré príkazy stále bežia, zatvorenie tejto karty ich ukončí a môže viesť k neočakávaným výsledkom
+360,720	Niektoré príkazy stále bežia, zatvorenie tohto okna ich ukončí a môže viesť k neočakávaným výsledkom
+360,1050	Noc
+360,800	Normálna
+360,890	Nová kar_ta
+360,720,890	Nová karta
+360,890	Nové _okno
+360,720,890	Nové okno
+360,890	Nový _priečinok
+360,960	Nový archív
+360,870	Nový budík
+360	Nový dokument
+360,960	Nový názov je prázdny, prosím, zadajte názov.
+360,960	Nový názov je rovnaký ako starý, prosím, zadajte iný názov.
+360,890	Nový názov súboru
+360,890	Nový priečinok
+360,870	Nový časovač
+360	Nula umocnená na nultú nie je definovaná
+360	Nultá odmocnina čísla nie je definovaná
+360,720	NÁZOV_PRIEČINKU
+360,720,960	Nájdenie
+360,720	Nájdi v termináli
+360,720	Nájsť text
+360	Nájsť/Nahradiť
+360	Náklady
+360	Námorné míle
+360	Násobiť (×)
+360,870,890,960	Názov
+360,890	Názov _priečinka
+360	Názov funkcie
+360	Názov funkcie môže obsahovať iba číslice, písmená a podčiarkovníky
+360	Názov funkcie nemôže začínať číslicou
+360	Názov premennej
+360	Názov premennej môže obsahovať iba číslice, písmená a podčiarkovníky
+360	Názov premennej nemôže začínať číslicou
+360,890	Názov priečinka je príliš dlhý
+360,800	Názov súboru
+360,890	Názov súboru je príliš dlhý
+360,890	Názov „%s“ je príliš dlhý. Prosím, použite iný názov.
+360,960	Názov „%s“ nie je platný, pretože obsahuje najmenej jeden z nasledujúcich znakov: %s. Prosím, zadajte iný názov.
+360,890	Názov „%s“ nie je platný. Prosím, vyberte iný názov.
+360,890	Názov „%s“ už je v tomto priečinku použitý. Prosím, vyberte iný názov.
+360,890	Názvy priečinkov nemôžu obsahovať znak „/“
+360,890	Názvy súborov nemôžu obsahovať znak „/“
+360,800	Nízka
+360,980	O aplikácii
+360,800	O aplikácii _Fotoaparát
+360,980	O aplikácii _Nastavenia
+360	O programe _Kalkulačka
+360	O_bnoviť reláciu
+360,890	O_bnoviť z koša
+360,800	O_brázok
+360,870	O_dložiť
+360,890,960	O_dstrániť
+360,870	O_dstrániť budík
+360,800	O_neskorenie v sekundách
+360,800	Ob_noviť
+360	Obdobie
+360,800	Objekt
+360	Objem
+360,960	Obnovenie
+360,800	Obnoviť
+360	Obnoviť reláciu
+360	Obnoviť už zatvorenú kartu
+360,890	Obnoviť zavretú kartu
+360,890	Obnoviť zobrazenie
+360	Obnoviť zvuk
+360,1050	Obnoví
+360	Obnoví priblíženie
+360,720	Obnoví veľkosť
+360,800	Obnoví zoznam zariadení
+360,800	Obrátiť
+360,800	Obsah
+360	Oddialiť
+360	Odhlásiť sa…
+360,800	Odkladací priestor
+360,870	Odložené do %s
+360,870	Odložiť
+360,870	Odmeria uplynutý čas s presnými stopkami
+360,800	Odosielanie
+360,800	Odpočítavanie
+360,870	Odpočítavanie časovača je dokončené
+360,870	Odrážanie
+360	Odsadenie
+360	Odstraňovanie
+360,890	Odstraňuje sa %'d súbor
+360,890	Odstraňuje sa %'d súborov
+360,890	Odstraňujú sa %'d súbory
+360,960	Odstraňujú sa súbory z „%s“
+360,780	Odstránenie
+360,960	Odstránenie súborov alebo priečinkov z archívu
+360,780	Odstráni
+360,780	Odstráni nahrávku
+360,800	Odstráni vybranú stranu
+360,870,960	Odstrániť
+360	Odstrániť aktuálny riadok
+360	Odstrániť od kurzora po koniec odseku
+360	Odstrániť od kurzora po koniec slova
+360	Odstrániť od kurzora po začiatok odseku
+360	Odstrániť od kurzora po začiatok slova
+360,980	Odstrániť pozadie
+360,800	Odstrániť stranu
+360,800	Ohľaduplnosť
+360,720	Okno
+360	Okná
+360,890	Okná a karty
+360,870	Okruh č. %i
+360	Oneskorenie automatického ukladania
+360,800	Oneskorenie medzi stranami v milisekundách
+360	Oneskorenie v sekundách, ktoré má uplynúť pred automatickým uložením konceptu.
+360,870	Opakovania
+360,870	Opakovať
+360,870	Opatrné kroky
+360,890	Opačné zoradenie v nových oknách
+360,890	Operačný systém
+360,960	Operáciu sa nepodarilo vykonať
+360,780	Opus
+360,720	Opustiť _celú obrazovku
+360	Opustiť režim na celú obrazovku
+360,800	Oreže vybranú stranu
+360	Osmičková
+360,800	Otočiť stranu doprava (v smere hodinových ručičiek)
+360,800	Otočiť stranu doľava (proti smeru hodinových ručičiek)
+360,800	Otočí doprava (v smere hodinových ručičiek)
+360,800	Otočí doľava (v protismere hodinových ručičiek)
+360,960	Otvorenie
+360,960	Otvorenie archívu
+360,780	Otvorenie ponuky
+360	Otvorenie vlasností dokumentu
+360	Otvorené dokumenty obsahujú neuložené zmeny. Zmeny, ktoré nebudú uložené, budú natrvalo stratené.
+360,800	Otvorené súbory
+360,890,960	Otvoriť
+360,960	Otvoriť _pomocou
+360	Otvoriť ako _správca
+360	Otvoriť dokument
+360,890	Otvoriť kartu
+360,890	Otvoriť kontextovú ponuku
+360,890	Otvoriť kôš
+360,890	Otvoriť na novej _karte
+360	Otvoriť nové okno
+360	Otvoriť nový dokument
+360,890	Otvoriť osobný priečinok
+360,800,870	Otvoriť ponuku
+360,800	Otvoriť predvoľby
+360,960	Otvoriť um_iestnenie položky
+360	Otvoriť v Správcovi súborov
+360,720	Otvoriť v aplikácii Konzola
+360,890	Otvoriť v novej karte
+360,890	Otvoriť v novom _okne
+360,890	Otvoriť v novom okne
+360	Otvoriť zadané súbory v novom okne
+360,960	Otvorte archív alebo vytvorte nový.
+360,800	Otvorí odkaz
+360,960	Otvára, upravuje a vytvára komprimované súbory archívov
+360	Overiť totožnosť
+360,980	Ovláda spôsob pripojenia k internetu
+360,980	Ovláda spôsob pripojenia k sieťam Wi-Fi
+360,720	Ovládanie spôsobu zobrazovania upozornení
+360,890	Označené hviezdičkou
+360,870	Očarujúci
+360,870	P
+360,800	PDF (viacstranový dokument)
+360,800	PNG (bezstratový)
+360,960	PRIEČINOK
+360,720	PRÍKAZ
+360,890	P_remenovať
+360	Palce
+360	Palce ortuti
+360	Palec ortuti,palec ortuti,inHg
+360,800	Pamäť
+360,800	Pamäť a odkladací priestor
+360,980	Panel na zobrazenie
+360,980	Panely
+360	Parseky
+360	Pascal,pascal,Pa
+360	Pascaly
+360	Pebibajty
+360	Pebibity
+360	Percentá [%]
+360	Permeabilita vákua
+360	Permitivita vákua
+360	Permutácia
+360	Permutácia je definovaná len pre nezáporné celé čísla
+360	Permutácia nie je definovaná, ak n je menšie ako r
+360	Petabajty
+360	Petabity
+360,780	Peter Vágner\nDušan Kazik
+360,870	Ping Ping
+360	Planckova konštanta
+360	Platobné obdobie
+360,800	Plný detail
+360	Plocha
+360	Plus [+]
+360	Pmt
+360,870	Po_zastaviť
+360,1050	Pocitová teplota %.0f°
+360,780	Podporované formáty zvuku:
+360,800	Podrobnosti
+360,980	Podrobnosti o hardvéri a verzii softvéru
+360,800	Podávač dokumentov je prázdny
+360,780	Pokračuje v nahrávaní
+360,800	Polia s informáciami
+360,890	Položku nie je možné obnoviť z koša
+360,890	Položku sa nepodarilo premenovať.
+360,800	Pomocník
+360,1024	Ponuka vypnutia
+360,1050	Popoludnie
+360,800	Poradie stĺpcov prehľadu diskov
+360,800	Poradie stĺpcov prehľadu procesov
+360,800	Poradie triedenia prehľadu diskov
+360,800	Poradie triedenia prehľadu procesov
+360	Porovnávanie (Kroneckerova delta)
+360,890	Posledná z_mena
+360,960	Posledná zmena
+360	Posledný adresár pre ukladanie
+360,780	Posledný mesiac
+360,780	Posledný rok
+360,780	Posledný týždeň
+360	Posun je možný len pre celé čísla
+360,800	Posun virt. pamäte
+360,720	Posunutie karty doprava
+360,720	Posunutie karty doľava
+360,960	Použije systém upozornení na upozornenie o dokončení operácie
+360,800	Použité
+360,720	Použiť _predvolené nastavenie
+360	Použiť modelines, editorconfig alebo rozumné predvolené hodnoty
+360	Použiť systémové písmo
+360,980	Používatelia
+360,800	Používateľ
+360,1024	Používateľské meno
+360	Povolené dopĺňanie
+360,800	Povoliť _vyhladené obnovovanie
+360,870	Povoliť budík
+360,800	Povoliť nahrávanie zvuku
+360	Povoliť v editore používanie úryvkov registrovaných u GtkSourceView.
+360	Povoliť úryvky
+360,800	Povoliť/zakázať vyhladené obnovovanie
+360,800	Povoľte použitie kamery v nastaveniach
+360,980	Pozadie
+360,980	Pozadie odstránené
+360,980	Pozadie;Tapeta;Obrazovka;Plocha;Pozadie;Štýl;Svetlý;Tmavý;Vzhľad;
+360,870	Pozastaviť
+360,870	Pozastaviť všetko
+360,780	Pozastaví
+360,780	Pozastaví nahrávanie
+360	Pozícia o_kraja
+360	Pozícia pravého okraja
+360	Pozícia v znakoch, na ktorej sa má pravý okraj zobrazovať.
+360,1050	Počasie
+360	Počet _desatinných miest
+360	Počet medzier _na tabulátor
+360	Počet medzier na _odsadenie
+360	Počet medzier reprezentovaných tabulátorom.
+360	Počet medzier, ktorý sa má používať pre odsadzovanie alebo -1, ak sa má odsadzovať na šírku tabulátora.
+360	Počet období
+360,960	Počet súborov
+360	Počet číslic zobrazených za desatinnou čiarkou
+360	Počkať
+360	Počíta sa
+360	Požaduje sa overenie totožnosti
+360,980	Pr_elínanie
+360,870	Pracovné dni
+360	Pravidelná splátka
+360,890	Pre obrázky väčšie ako táto veľkosť (v megabajtoch) nebude vytvorená miniatúra. Cieľom je zabrániť vytváraniu miniatúr veľkých obrázkov, ktoré vyžadujú veľa pamäte a ich načítanie trvá dlho.
+360,980	Pre použitie rozhrania Bluetooth pripojte adaptér
+360	Pre rozklad na súčin prvočísel je potrebné celé číslo
+360,890	Pre súbory „%s“ nie je nainštalovaná žiadna aplikácia
+360,890,960	Pre_menovať
+360,960	Pre_skočiť
+360,780	Pred %d dňami
+360,780	Pred %d dňom
+360,780	Pred %d mesiacmi
+360,780	Pred %d mesiacom
+360,780	Pred %d rokmi
+360,780	Pred %d rokom
+360,780	Pred %d týždňami
+360,780	Pred %d týždňom
+360	Pred %u rokmi
+360	Pred %u rokom
+360	Pred hodinou
+360	Pred rokom
+360,720	Predchádzajúca karta
+360	Predchádzajúca rovnica
+360,720	Predchádzajúca zhoda
+360	Predchádzajúci mesiac
+360,800	Predvolená farba grafu odchádzajúcej sieťovej prevádzky
+360,800	Predvolená farba grafu odkladacieho priestoru
+360,800	Predvolená farba grafu pamäte
+360,800	Predvolená farba grafu prichádzajúcej sieťovej prevádzky
+360,800	Predvolená farba grafu zápisu na disk
+360,800	Predvolená farba grafu čítania z disku
+360,960	Predvolená šírka stĺpca s názvom v zozname súborov.
+360	Predvolené priblíženie
+360,890	Predvolené zoradenie
+360,890	Predvolený prehliadač priečinkov
+360,960	Predvolený priečinok, ktorý sa má použiť pri príkazoch „--add“ a „--extract“
+360	Prehliadať existujúce dokumenty
+360	Prehodenie endianity
+360	Prehodenie endianity je možné len pre celé čísla
+360	Prehodiť jednotky prevodu
+360	Prehodiť pred predchádzajúcu kartu
+360	Prehodiť za nasledujúcu kartu
+360,780	Prehranie / Pauza / Pokračovanie
+360,720	Prehrať _zvuk
+360,800	Prehrať zvuk uzávierky
+360,780	Prehrá
+360	Prehľad
+360,890	Prehľadať aktuálny priečinok
+360,780	Prejde o 10s dopredu
+360,780	Prejde o 10s dozadu
+360,780	Prejdenie dopredu
+360,780	Prejdenie dozadu
+360	Prejsť
+360,890	Prejsť do domovského priečinku
+360,890	Prejsť dopredu
+360,870	Prejsť na kartu Budíky
+360,870	Prejsť na kartu Stopky
+360,870	Prejsť na kartu Svetový čas
+360,870	Prejsť na kartu Časovač
+360	Prejsť na koniec dokumentu
+360	Prejsť na koniec nasledujúceho odseku
+360,870,890	Prejsť na nasledujúcu kartu
+360,980	Prejsť na predchádzajúci panel
+360,870,890	Prejsť na predchádzajúcu kartu
+360	Prejsť na riadok
+360	Prejsť na začiatok dokumentu
+360	Prejsť na začiatok predchádzajúceho odseku
+360,890	Prejsť nahor
+360,890	Prejsť späť
+360,800	Preklopiť nepárne strany hore nohami
+360,800	Preklopiť párne strany hore nohami
+360,980	Prelínanie
+360	Premenné a konštanty
+360,960	Premenovanie
+360,890	Premenovanie priečinka
+360,890	Premenovanie súboru
+360,960	Premenovanie súboru alebo priečinku v archíve
+360,890	Premenovať
+360,960	Premenovávajú sa súbory v „%s“
+360,780	Premenuje
+360,800	Prepne kameru
+360,720	Prepnutie na kartu 10
+360,960	Prepnutie na stromové zobrazenie priečinkov v postrannom paneli
+360	Prepnutie zalamovania textu
+360	Prepnúť do binárnej sústavy
+360	Prepnúť do desiatkovej sústavy
+360	Prepnúť do osmičkovej sústavy
+360	Prepnúť do šestnástkovej sústavy
+360,800	Prepnúť na procesy
+360,800	Prepnúť na prostriedky
+360,800	Prepnúť na súborové systémy
+360	Prepnúť viditeľnosť vkladacieho kurzoru
+360	Prepnúť vkladanie/prepis
+360,1024	Prepáčte, ale nezabralo to. Skúste to, prosím, znova.
+360,890	Prepáčte, nepodarilo sa premenovať „%s“ na „%s“: %s
+360,720	Prepínanie kariet 1–9
+360,870	Prestíž
+360	Presuny
+360	Presunúť aktuálny alebo vybraný riadok nižšie
+360	Presunúť aktuálny alebo vybraný riadok vyššie
+360,890	Presunúť do _koša
+360,890	Presunúť do koša
+360	Presunúť dokument do nového okna
+360,890	Presunúť kartu doprava
+360,890	Presunúť kartu doľava
+360	Presunúť na nasledujúcu kartu
+360	Presunúť na predchádzajúcu kartu
+360,800	Presunúť stranu doprava
+360,800	Presunúť stranu doľava
+360,890	Presúva sa %'d súbor do „%s“
+360,890	Presúva sa %'d súborov do „%s“
+360,890	Presúva sa „%s“ do „%s“
+360,890	Presúvajú sa %'d súbory do „%s“
+360	Pretečenie. Skúste väčšiu veľkosť slova
+360	Prevod
+360	Prevrátená hodnota (⁻¹)
+360	Prevrátená hodnota [Ctrl+I]
+360,800	Pri nastavení na true, monitor systému bude pracovať v režime „Solaris“, kde je využite procesora pre každý proces rozdelené podľa celkového počtu jadier procesora. Inak predvolene pracuje v režime „Irix“.
+360,800	Pri nastavení na true, monitor systému zobrazí graf procesora ako zoskupený namiesto čiarového.
+360,800	Pri nastavení na true, monitor systému zobrazí grafy procesora, pamäte, siete a disku ako hladké namiesto čiarových.
+360,890	Pri navštívení priečinka sa použije tento prehliadač. Možné hodnoty sú „list-view“ (zobrazenie zoznamu) a „icon-view“ (zobrazenie ikon).
+360,960	Pri odstraňovaní súborov z archívu nastala chyba.
+360,960	Pri rozbaľovaní súborov nastala chyba.
+360,960	Pri testovaní archívu nastala chyba.
+360	Priblíženie
+360	Priblížiť
+360,870	Prid_ať
+360,870	Prid_ať svetový čas
+360,780	Pridajte nahrávky
+360,960	Pridanie
+360,960	Pridanie súborov do archívu
+360,870	Pridať _budík
+360,870	Pridať budík
+360	Pridať funkciu
+360,870	Pridať svetový č_as
+360,870	Pridať svetový čas
+360,960	Pridať súbory
+360,960	Pridá súbory do zadaného archívu a ukončí program
+360,960	Pridá súbory, vyžiada názov archívu a ukončí program
+360,960	Pridávajú sa súbory do „%s“
+360,800	Priebežne skenovať z plochého skeneru
+360	Priemer
+360,960	Priečinky
+360,890	Priečinky s názvami začínajúcimi znakom „.“ sú skryté
+360,960	Priečinok
+360,890	Priečinok je prázdny
+360,960	Priečinok s názvom „%s“ už existuje.\n\n%s
+360,890	Priečinok s takým názvom už existuje
+360,1024	Prihlasovacie okno
+360,800	Prijímanie
+360,800	Priorita
+360,980	Pripojenie zlyhalo
+360,980	Pripojené
+360,800	Pripojte zariadenie kamery
+360,980	Pripája sa
+360	Prirodzená mocnina
+360	Prirodzený logaritmus
+360,800	Prispievatelia zo služby Launchpad:\n  6205 https://launchpad.net/~6205-reactivated-deactivatedaccount\n  Alessio Treglia https://launchpad.net/~quadrispro\n  Dusan Kazik https://launchpad.net/~prescott66\n  Eduard Hummel https://launchpad.net/~eduardhummel\n  Laco Gubík https://launchpad.net/~laco\n  Pavol Klačanský https://launchpad.net/~pavolzetor-deactivatedaccount\n  Robert Ancell https://launchpad.net/~robert-ancell
+360,890	Pristupuje k súborom a organizuje ich
+360,800	Pro_striedky
+360,800	Procesor
+360,800	Procesy
+360,780	Program Nahrávanie zvuku automaticky riadi proces ukladania, takže sa nemusíte báť, ak omylom odstránite predošlú nahrávku.
+360	Programátorský
+360	Programátorský režim
+360	Programátorský režim podporuje výpočty s bežnými číselnými sústavami (dvojková, osmičková, desiatková a šestnástková), Booleovu algebru, dvojkový doplnok, prevod znaku na kód znaku a viac.
+360,800	Prostriedky
+360,960	Prosím, použite iný názov.
+360,800	Prosím, skontrolujte, či je skener pripojený a zapnutý
+360,890	Prvá zmen_a
+360	Práve teraz
+360,720	Príkaz stále beží, zatvorenie tejto karty ho ukončí a môže viesť k neočakávaným výsledkom
+360,720	Príkaz stále beží, zatvorenie tohto okna ho ukončí a môže viesť k neočakávaným výsledkom
+360,800	Príkazový riadok
+360,800	Príznaky
+360	Pv
+360,870	Pätnásť minút
+360,870	Päť minút
+360	Pí
+360	Pí (π)
+360,870	Píp-píp
+360,720	Písmo
+360	Rackové jednotky
+360	Radiány
+360	Re_gulárne výrazy
+360,800	Rezidentná pamäť
+360	Reálna časť
+360,1024	Reštart
+360,1024	Reštartovať
+360	Reštartovať…
+360	Režim dolného indexu [Alt]
+360	Režim horného indexu [Ctrl]
+360	Režim na celú obrazovku
+360,800	Režim obrázka
+360,800	Režim skenovania QR kódu
+360,980	Režim spotreby energie
+360,800	Režim zachytávania
+360,960	Režim zoznamu
+360,800	Režim záznamu
+360,980	Režim šetriča energie aktivovaný aplikáciou „%s“
+360,800	Režim „Solaris“ pre percentuálne využitie procesora
+360	Ria
+360	Ria %u, Stĺ %u
+360	Riadkov
+360	Ro_zlišovať veľkosť písmen
+360	Ro_zoznávať nastavenia dokumentu
+360	Roky
+360	Rovnica
+360,980	Rovnováha
+360,960	Rozbalenie nebolo uskutočnené
+360,960	Rozbalenie súborov z archívu
+360,960	Rozbalí archívy do zadaného cieľového priečinka a ukončí program
+360,960	Rozbalí archívy, vyžiada cieľový priečinok a ukončí program
+360,960	Rozbalí obsah archívov v priečinku archívu a ukončí program
+360,960	Rozbalí súbory
+360,960	Rozbaľovanie
+360,960	Rozbaľovanie bolo úspešne dokončené
+360,960	Rozbaľujú sa súbory z „%s“
+360,870	Rozdiel
+360,800	Rozlíšenie _obrázkov
+360,800	Rozlíšenie _textu
+360,800	Rozlíšenie pre skenovanie textu
+360,800	Rozlíšenie pre skenované obrázky
+360,800	Rozlíšenie v bodoch na palec (DPI), ktoré sa má použiť pri skenovaní obrázkov.
+360,800	Rozlíšenie v bodoch na palec (DPI), ktoré sa má použiť pri skenovaní textu.
+360	Rozptyl populácie
+360	Rozptyl výberu
+360,960	Rozšírenie
+360	Rozšírený režim podporuje veľa operácií, vrátane logaritmov, faktoriálov, trigonometrických a hyperbolických funkcií, zvyšku celočíselného delenia, komplexných čísiel, generovania náhodných čísiel a faktorizácie na prvočísla.
+360,1050	Ráno
+360	Rôzne
+360	Rôzne typy medzier, ktoré sa majú v editore viditeľne zobrazovať.
+360	Rýchlosť
+360	Rýchlosť svetla
+360,870	Rýchly štart
+360,870	S
+360,870	Sekundy
+360	Siahy
+360,800,980	Sieť
+360	Signum
+360,800	Skener dokumentov
+360,800	Skenovanie
+360,800	Skenovanie pripravené
+360,800	Skenovanie zlyhalo
+360,800	Skenované stran_y
+360,800	Skenovať všetky strany z podávača dokumentov
+360,870	Sklenený zvon
+360,800	Skopírované do schránky
+360,800	Skopíruje do schránky
+360	Skupina [()]
+360,870	Skúste iné vyhľadávanie
+360	Skúste vyhľadať niečo iné
+360,980	Skúška reproduktorov
+360	Sln
+360	Slov
+360	Smerodajná odchýlka populácie
+360	Smerodajná odchýlka výberu
+360,870	Snívanie
+360,870	Sonar
+360,800	Spiaci
+360,960	Spoločné
+360,800	Správa dokumentov
+360,720,800	Správanie
+360	Správca
+360,960	Správca archívov
+360,870	Spustiť
+360	Spustiť novú inštanciu Textového editora (predpokladá --ignore-session)
+360	Spustí sa so zadanou rovnicou
+360,800	Spustí zaznamenávanie
+360,890,960	Späť
+360	Späť a znovu
+360,800	Stanislav Višňovský\nMarcel Telka\nMarián Bača\nPavol Klačanský\nDušan Kazik
+360,960	Stanislav Višňovský\nMarcel Telka\nPeter Tuhársky\nPeter Mráz\nDušan Kazik
+360,890	Stanislav Višňovský\nMarcel Telka <marcel@telka.sk>\nMenšie úpravy: Peter Tuhársky <tuharsky@misbb.sk>\nRevízia: Pavol Šimo <palo.simo@gmail.com>\nIvan Masár <helix84@centrum.sk>\nRevízia: Peter Mráz <etkinator@gmail.com>\nDušan Kazik <prescott66@gmail.com>\nPeter Vágner <pvdeejay@gmail.com>\nMatej Mrenica <matejm98mthw@gmail.com>\nJose Riha <jose1711@gmail.com>
+360,800	Stav
+360,870	Stav panela
+360,890	Ste si istý, že chcete trvale odstrániť %'d vybrané položky?
+360,890	Ste si istý, že chcete trvale odstrániť %'d vybranú položku?
+360,890	Ste si istý, že chcete trvale odstrániť %'d vybraných položiek?
+360	Stefanova-Boltzmannova konštanta
+360,780	Stereo
+360,980	Stlmiť
+360,870	Sto_pky
+360,870	Stopky
+360	Stopo-libry
+360	Stopy
+360	Stopy za sekundu
+360	Storočia
+360,800	Strana, ktorá sa má naskenovať.
+360	Stránka č. %N z/zo %Q
+360	Stupeň (°)
+360	Stupne
+360	Stupne (desatinné)
+360	Stupne (° ′ ″)
+360	Stupne Celzia
+360	Stupne Fahrenheita
+360	Stupne Rankina
+360	Stupne, minúty, sekundy
+360	Stĺ
+360,800	Stĺpec triedenia prehľadu diskov
+360,800	Stĺpec triedenia prehľadu procesov
+360	Suma
+360	Suma štvorcov
+360	Svetelné roky
+360,870	Svetový čas
+360	Syd
+360,980	Systém
+360	Sínus
+360,800	Sú_borové systémy
+360,960	Súbor
+360	Súbor bol zmenený iným programom.
+360	Súbor bol zmenený na disku
+360,960	Súbor s názvom „%s“ už existuje.\n\n%s
+360,800,960	Súbor s názvom „%s“ už existuje. Chcete ho nahradiť?
+360,890	Súbor s takým názvom už existuje
+360	Súbor sa nepodarilo otvoriť
+360,960	Súbor už v „%s“ existuje. Nahradením sa prepíše jeho obsah.
+360,890	Súbor „%s“ bol presunutý do koša
+360,960	Súbor „%s“ bol úspešne vytvorený
+360	Súbor: %s
+360,800	Súborové systémy
+360,890	Súbory
+360,890	Súbory označené hviezdičkou
+360,890	Súbory s názvami začínajúcimi znakom „.“ sú skryté
+360,800	Súkromná nepoužitá
+360,800	Súkromná použitá
+360	Súčasná hodnota
+360,720	TITULOK
+360	Tabulátor
+360	Tangens
+360	Tangens nie je definovaný pre uhly, ktoré sú násobkami π (180°) od π∕2 (90°)
+360	Tau
+360	Tebibajty
+360	Tebibity
+360,960	Tento typ archívu nemôže byť zmenený
+360	Teplota
+360	Terabajty
+360	Terabity
+360	Terahertz
+360,1050	Teraz
+360,720	Terminál
+360	Termodynamické
+360,960	Testuje sa „%s“
+360	Textový editor
+360,870	Tichý
+360	Tlak
+360	Tony
+360,870	Trblietavý
+360,870	Tri minúty
+360,870	Tridsať minút
+360	Trigonometria
+360,890	Trvale o_dstrániť
+360,890	Trvalo odstránené položky nie je možné obnoviť z koša
+360,890	Trvalo odstrániť „%s“?
+360,870	Trvanie odloženia
+360,800	Trvanie odpočítavania pred zachytením snímky, v sekundách
+360,870	Trvanie zvonenia
+360	Trójska unca
+360	Trójska unca,Trójskych uncí,unca,unce,oz
+360,800,960	Typ
+360	Typ _dokumentu
+360	Typ dokumentu
+360,960	Typ usporiadania
+360	Typografické body
+360	Typy návrhov dopĺňania, ktoré sa zobrazia v zozname automatického dopĺňania.
+360	Túto akciu nie je možné vrátiť späť
+360,890	Týmto sa otvoria %d samostatné karty a okná.
+360,890	Týmto sa otvoria %d samostatné karty.
+360,890	Týmto sa otvoria %d samostatné okná.
+360,890	Týmto sa otvorí %d samostatná karta a okno.
+360,890	Týmto sa otvorí %d samostatná karta.
+360,890	Týmto sa otvorí %d samostatné okno.
+360,890	Týmto sa otvorí %d samostatných kariet a okien.
+360,890	Týmto sa otvorí %d samostatných kariet.
+360,890	Týmto sa otvorí %d samostatných okien.
+360	Týždne
+360,870	U
+360,800	US _List
+360,870	Uchováva časovú stopu
+360	Udáva, či majú byť číslice vo veľkých číslach zoskupené.
+360	Udáva, či sa v zobrazenej hodnote majú vypisovať koncové nuly za desatinnou čiarkou
+360	Uhol
+360,720	Uistite sa, že viete, čo príkaz vykoná:\n%s
+360,800	Ukladanie súboru zlyhalo
+360,800	Ukladá aktuálne zobrazenú kartu
+360,960	Ukladá sa „%s“
+360,780,960	Ukončenie
+360,800	Ukončenie procesov môže mať za následok stratu údajov, pády a zlyhania systému
+360,720,800,870,890,980,1050	Ukončiť
+360,800	Ukončiť %s?
+360	Ukončiť aplikáciu
+360,960	Uloženie s iným názvom
+360,960	Uložiť
+360	Uložiť _ako
+360,800	Uložiť ako
+360,800	Uložiť aktuálny dokument?
+360,800	Uložiť dokument pred ukončením?
+360,800	Uložiť naskenovaný dokument
+360	Uložiť zmeny v dokumente „%s“?
+360	Uložiť zmeny?
+360,780	Uloží
+360	Uloží hodnotu do existujúcej alebo novej premennej
+360,890	Umiestnenia „%s“ nie sú podporované.
+360,960,980	Umiestnenie
+360,870	Umožňuje nastaviť rôzne časy zobudenia
+360	Unce
+360	Unix/Linux (LF)
+360	Upraviť
+360,870	Upraviť budík
+360	Upravujte textové súbory
+360,780	Uprednostňovaný formát
+360,890	Ups! Niečo sa pokazilo.
+360,800	Určiť, či sa majú zobraziť informácie o všetkých súborových systémoch
+360,800	Určuje, ktoré procesy sa majú zobraziť.
+360,890	Určuje, či má byť navigačné okno maximalizované
+360,890	Určuje, či má byť navigačné okno predvolene maximalizované.
+360,800	Určuje, či sa majú zobraziť informácie o všetkých súborových systémoch (vrátane typov ako „autofs“ a „procfs“). Toto je užitočné na získanie zoznamu všetkých momentálne pripojených súborových systémov.
+360	Uspať
+360,890	Usporiadať
+360	Uzly
+360,870	V tomto čase už máte nastavený budík
+360,890	V_eľkosť
+360,960	V_lastnosti
+360,800	Varovať pred ukončením alebo za_bitím procesov
+360,870	Vatra
+360,870	Veselý
+360,1050	Večer
+360,890,960	Veľkosť
+360,960	Veľkosť po komprimácii
+360,960	Veľkosť pred komprimáciou
+360,800	Veľkosť virt. pamäte
+360,1024	Veľký text
+360,800	Veľmi nízka
+360,800	Veľmi vysoká
+360,800	Virtuálna pamäť
+360,1050	Vitajte v aplikácii Počasie!
+360,720	Vizuálne efekty
+360,720	Vkladáte príkaz, ktorý sa spúšťa ako správca
+360,960	Vlastnosti
+360	Vlastnosti dokumentu
+360,720	Vlastné _písmo
+360	Vlastné písmo
+360	Vlastné písmo, ktoré sa má použiť v editore.
+360,720	Vloženie
+360,890	Vložiť
+360	Vložiť emotikonu do dokumentu
+360	Vložiť kód znaku
+360	Vložiť text zo schránky
+360	Vnútorná presnosť
+360	Vnútorná presnosť použitá pre knižnicu MPFR
+360,780	Vorbis
+360,800	Voľby skenovania
+360	Voľby vyhľadávania
+360,890	Voľby zobrazenia
+360,800	Voľné
+360,890	Vrátiť
+360	Vrátiť sa k vašej predchádzajúcej relácii po spustení aplikácie Textový editor
+360,780	Vrátiť späť
+360	Vrátiť späť predchádzajúci príkaz
+360,980	Vs_tupné zariadenie
+360	Vstavané kľúčové slová
+360,980	Vstup
+360	Vstup z klávesnice
+360,980	Vstupné zariadenie
+360,870	Vták
+360,960	Vy_brané súbory
+360,870	Vy_mazať
+360,980	Vy_skúšať
+360,980	Vy_vážený
+360,800	Vyberie kameru
+360,980	Vyberte obrázok
+360	Vyberte počet argumentov
+360,980	Vyberte reproduktor
+360,720,890	Vybr_ať všetko
+360,890	Vybrať
+360	Vybrať aktuálny riadok
+360,890	Vybrať všetko
+360,980	Vybíja sa
+360	Vyhľadajte
+360	Vyhľadajte dokumenty
+360	Vyhľadajte kódovania
+360,1050	Vyhľadajte mesto
+360,1050	Vyhľadajte mesto alebo krajinu
+360,800	Vyhľadajte procesy a používateľov
+360,890,960	Vyhľadať
+360	Vyhľadá a nahradí
+360,980	Vyhľadá reťazec
+360,800	Vyhľadávajú sa skenery…
+360,980	Vyhľadávanie
+360,870	Vyhľadávať
+360,720	Vykoná parameter pre túto voľbu v termináli
+360	Vykonáva aritmetické, vedecké alebo finančné výpočty
+360	Vykresľovať medzery
+360	Vymazať históriu
+360	Vymazať históriu súborov?
+360	Vymazať znak [Backspace]
+360	Vymaže pole
+360,870	Vynulovať
+360,800	Vynútené zastavenie procesov môže mať za následok stratu údajov, pády a zlyhania systému
+360	Vynútiť ukončenie
+360,800	Vynútiť zastavenie %d vybraných procesov?
+360,800	Vynútiť zastavenie %s?
+360,800	Vynútiť zastavenie vybraného procesu?
+360,1024	Vypnutie
+360,1024	Vypnúť
+360	Vypnúť…
+360	Vypočíta amortizačnú čiastku majetku za dané časové obdobie dvojitou odpisovou metódou s klesajúcim zostatkom.
+360	Vypočíta amortizačnú čiastku majetku za dané časové obdobie metódou Sum-of-the-Years’-Digits (zrýchlené odpisovanie). Táto metóda odpisov zrýchľuje odpisovanie, takže v skoršom období sa odpisujú väčšie čiastky ako v neskoršom. Praktická životnosť je počet období, zvyčajne rokov, počas ktorých sa majetok odpisuje.
+360	Vypočíta budúcu hodnotu investície na základe postupnosti rovnakých splátok pri pravidelnom úročení počas niekoľkých platobných období.
+360	Vypočíta počet období, ktoré sú potrebné na navýšenie investície súčasnej hodnoty na budúcu hodnotu pri pevnom úročení za obdobie.
+360	Vypočíta počet splátkových období, ktoré sú potrebné počas ročného splátkového obdobia na navýšenie budúcej hodnoty pri pravidelnom úročení
+360	Vypočíta pravidelné úročenie potrebné na navýšenie investície na budúcu hodnotu počas niekoľkých období.
+360	Vypočíta predajnú cenu výrobku na základe výrobných nákladov a požadovanej hrubej marže.
+360	Vypočíta rovnomerné odpisy majetku za jedno obdobie. Rovnomerná metóda odpisovania delí odpisovateľné náklady rovnomerne počas praktickej životnosti majetku. Praktická životnosť je počet období, zvyčajne rokov, počas ktorých sa majetok odpisuje.
+360	Vypočíta súčasnú hodnotu investície na základe rovnakých platieb odpočítavaných pravidelným úročením pri určenom počte splátok v danom období.
+360	Vypočíta výsledok
+360	Vypočíta výšku pravidelnej splátky pôžičky, kde sú platby uskutočňované na konci každého platobného obdobia.
+360,890	Vyprázdniť _kôš
+360,890	Vyprázdniť kôš?
+360,890	Vyprázdňuje sa kôš
+360	Vypísať informácie o verzii a skončiť
+360,980	Vypíše možné názvy panelov a ukončí sa
+360,980	Vypíše číslo verzie
+360	Vyrieši zadanú rovnicu
+360,800	Vyrovnávacia pamäť %s
+360,890	Vys_trihnúť
+360	Vyskytla sa chyba počas konverzie kódovania. Preto bol použitý záložný znak.
+360,800	Vysoká
+360,1024	Vysoký kontrast
+360,980	Vysoký výkon a spotreba energie
+360,890	Vystrihnúť
+360	Vystrihnúť vybraný text do schránky
+360,960	Vytvorenie nového archívu
+360	Vytvorenie nového dokumentu (Ctrl+N), alebo otvorenie existujúceho (Ctrl+O)
+360,960	Vytvoriť _priečinok
+360,890	Vytvoriť priečinok
+360,960	Vytvorí cieľový priečinok bez vyžiadania potvrdenia
+360,960	Vytvára a upravuje archív
+360,800	Vytvára digitálne kópie vašich fotografií a dokumentov
+360,960	Vytvára sa „%s“
+360,800	Využitie
+360,980	Vzhľad
+360,980	Váš účet
+360,870	Víkendy
+360,980	Vý_kon
+360,800	Výber farby pre „%s“
+360,960	Výber všetkého
+360	Výbery
+360,870	Východ slnka
+360,980	Výkonný režim aktivovaný aplikáciou „%s“
+360,980	Výkonný režim je dočasne zakázaný
+360,980	Výkonný režim je dočasne zakázaný kvôli vysokej pracovnej teplote
+360,870	Výsledky vyhľadávania sa zobrazia tu
+360	Výsledok je príliš dlhý na zobrazenie v pevnom formáte. Skúste iné formáty výsledku.
+360,960	Výsledok testu
+360,980	Výst_upné zariadenie
+360,980	Výstup
+360,980	Výstupné zariadenie
+360,1050	Výška hlavného okna.
+360,800	Výška papiera v desatinách mm
+360,800	Výška papiera v desatinách mm (alebo hodnota 0 pre automatické rozpoznanie papiera)
+360	Výška riadku
+360	Výška riadku, ktorá sa má použiť pre vybrané písmo.
+360,780,870	Včera
+360,800	Včera %k:%M
+360,720,780,800,870,890,960,980,1050	Všeobecné
+360,960	Všetky archívy
+360,890	Všetky položky v koši budú trvale odstránené
+360,960	Všetky súbory
+360	Všetkých znakov
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Yardy
+360	Yobibajty
+360	Yobibity
+360	Yottabajty
+360	Yottabity
+360	Z_nak
+360,800	Z_rušiť
+360	Z_výrazňovať aktuálny riadok
+360	Za_lamovať riadky automaticky (Alt+W)
+360,890,960	Za_vrieť
+360,800	Zachytiť obrázok alebo spustiť zaznamenávanie
+360,800	Zachytáva obrázky a videá
+360,800	Zachytávajte obrázky a videá do vášho počítača, tabletu alebo telefónu.
+360,800	Zachytí obrázok
+360	Zadajte text na vyhľadanie
+360,890	Zadať umiestnenie
+360	Zadávanie znamienka mínus do horného indexu
+360	Zadávanie čísiel v dolnom indexe
+360	Zadávanie čísiel v hornom indexe
+360	Zadávanie čísiel vo vedeckom formáte
+360	Zaho_diť zmeny
+360	Zahodiť zmeny a _znovu načítať
+360	Zahodiť zmeny vykonané v dokumente „%s“?
+360,870	Zajtra
+360,980	Zakázané
+360	Zalamovanie riadkov
+360	Zalamovanie textu
+360,960	Zameranie na umiestnenie
+360	Zaokrúhlenie
+360	Zaokrúhlenie [[]]
+360	Zaokrúhlenie smerom nadol (⌊⌋)
+360	Zaokrúhlenie smerom nahor (⌈⌉)
+360	Zaokrúhľovanie
+360	Zaokrúhľovanie je definované len pre reálne čísla
+360	Zaokrúhľovanie nadol je definované len pre reálne čísla
+360	Zaokrúhľovanie nahor je definované len pre reálne čísla
+360,800	Zapisovateľná pamäť
+360,980	Zapnúť či vypnúť rozhranie Bluetooth a pripojiť sa k zariadeniam
+360,980	Zariadenia
+360,800	Zariadenie
+360,800	Zariadenie, z ktorého sa skenuje
+360,800	Zas_taviť
+360,780	Zastavenie nahrávania
+360,800	Zastavený
+360,800,870	Zastaviť
+360,800	Zastaviť prebiehajúce skenovanie
+360,780	Zastaví nahrávanie
+360,800	Zastaví zaznamenávanie
+360,720,780,800,870,890,960,980,1050	Zatvorenie karty
+360,720,780,800,870,960,980,1050	Zatvorenie okna
+360,890	Zatvoriť _ostatné karty
+360,720	Zav_rieť
+360	Zavrieť _ostatné karty
+360	Zavrieť dokument
+360	Zavrieť hľadanie
+360,720	Zavrieť kartu?
+360,800	Zavrieť okno
+360,890	Zavrieť okno alebo kartu
+360,720	Zavrieť okno?
+360,800	Začať nový dokument
+360,800	Začiatok virt. pamäte
+360,1050	Začnite vybraním umiestnenia.
+360,800	Zdieľaná nepoužitá
+360,800	Zdieľaná pamäť
+360,800	Zdieľaná použitá
+360,980	Zdroje vstupu
+360,890	Zdá sa, že toto umiestnenie nie je priečinkom.
+360	Zebibajty
+360	Zebibity
+360	Zettabajty
+360	Zettabity
+360,980	Zistené lono: výkonný režim je dočasne nedostupný. Obnovíte ho presunutím zariadenia na stabilný povrch.
+360	Zisťovať nastavenia súboru
+360,1024	Zjednodušenie ovládania
+360	Zlatý rez
+360	Zlyhalo spustenie „%s“
+360,800	Zlyhalo ukončenie na %i: %s
+360	Zmazať displej
+360	Zmaže displej [Escape]
+360	Zmena kódovania
+360,800	Zmena poradia strán
+360,890,960	Zmenený
+360	Zmeniť _kódovanie
+360,800	Zmeniť _poradie strán
+360,980	Zmeniť obrázok vášho pozadia alebo farby používateľského rozhrania
+360	Zmeniť sústavu
+360	Zmeniť veľkosť slova
+360	Zmeniť znamienko
+360	Zmeny v koncepte obnovené
+360	Zmení typ dokumentu
+360,720	Zmenší text
+360,870	Zmeškali ste budík
+360,870	Zmeškali ste budík %s
+360	Znak
+360	Znakov, bez medzier
+360,960	Znova vytvoriť priečinky uložené v archíve
+360,980	Znížený výkon a spotreba energie
+360	Znížiť číslo pod kurzorom
+360,800	Zob_raziť závislosti
+360,800	Zobrazenia
+360,890,960	Zobrazenie
+360,890	Zobrazenie mriežky
+360,890	Zobrazenie obsahu
+360,960	Zobrazenie obsahu archívu ako zoznam súborov
+360,960	Zobrazenie obsahu archívu ako štruktúru priečinkov
+360,960	Zobrazenie pomocníka
+360,960	Zobrazenie vlastností archívu
+360,720	Zobrazenie všetkých karit
+360,890	Zobrazenie zoznamu
+360,960	Zobraziť _ako priečinok
+360,890	Zobraziť _skryté súbory
+360,800	Zobraziť _sumáre siete v Bitoch
+360,800	Zobraziť _všetky súborové systémy
+360,890	Zobraziť bočný panel
+360,960	Zobraziť cestu
+360,800	Zobraziť dialógové okno s upozornením pri zabíjaní procesov
+360,800	Zobraziť hladké grafy procesora, pamäte, siete a disku použitím Bezierovych kriviek
+360	Zobraziť klávesové skratky
+360	Zobraziť koncové nuly
+360	Zobraziť mapu s prehľadom
+360,800	Zobraziť pamäť a odkladací priestor v binárnych jednotkách
+360,800	Zobraziť pamäť v binárnych jednotkách
+360,800	Zobraziť pamäť v logaritmickej mierke
+360,980	Zobraziť pomoc
+360,720,780,800,870,890,1050	Zobraziť pomocníka
+360,720,780,800,870,890,960,980,1050	Zobraziť predvoľby
+360,800	Zobraziť sieťovú prevádzku v bitoch
+360,800	Zobraziť skratky
+360,980	Zobraziť stav vašej batérie a zmeniť nastavenia šetrenia energie
+360,800	Zobraziť sumár siete v bitoch
+360,960	Zobraziť typ
+360,720	Zobraziť v aplikácii _Súbory
+360,960	Zobraziť veľkosť
+360,800	Zobraziť vodiace čiary kompozície
+360,800	Zobraziť závislosti procesov v tvare stromu
+360,960	Zobraziť čas
+360	Zobraziť čísla _riadkov
+360	Zobraziť čísla riadkov
+360,890	Zobraziť/skryť postranný panel
+360,890	Zobraziť/skryť skryté súbory
+360,800	Zobraziť/skryť vodiace čiary kompozície
+360	Zobrazovať mapu s p_rehľadom
+360	Zobrazovať p_ravý okraj
+360	Zobrazovať pravý okraj
+360,800	Zobrazuje a spravuje systémové prostriedky
+360	Zobrazuje a upravuje textové súbory
+360,800	Zobrazuje aktuálne procesy a monitoruje stav systému
+360,980	Zobrazuje informácie o vašom systéme
+360,1050	Zobrazuje poveternostné podmienky a predpoveď počasia
+360,800	Zobrazí graf procesora ako zoskupený
+360,720,780,800,870,1050	Zobrazí informácie o verzii a skončí
+360,800	Zobrazí kartu „Procesy“
+360,800	Zobrazí kartu „Prostriedky“
+360,800	Zobrazí kartu „Súborové systémy“
+360,960	Zobrazí postranný panel
+360,960	Zobrazí v hlavnom okne stĺpec s cestou.
+360,960	Zobrazí v hlavnom okne stĺpec s typom.
+360,960	Zobrazí v hlavnom okne stĺpec s veľkosťou.
+360,960	Zobrazí v hlavnom okne stĺpec s časom.
+360,960	Zobrazí verziu
+360,890	Zobrazí verziu programu.
+360,800	Zobrazí verziu vydania
+360,870	Zobrazí čas v rôznych mestách celého sveta
+360,800	Zombi
+360,890	Zopakovať
+360	Zopakovať predchádzajúci príkaz
+360	Zoskupovanie číslic
+360	Zostatok
+360,720	Zoznam procesov
+360,870	Zoznam svetových časov, ktoré sa majú zobrazovať.
+360,960	Zrušenie výberu všetkého
+360,890	Zrušené
+360,890	Zrušené označenie hviezdičkou položky „%s“
+360,800,890,980,1024	Zrušiť
+360,980	Zrušiť stlmenie
+360,980	Zrušiť vyhľadávanie
+360	Zrýchlenie Zeme
+360,870	Zvon
+360,870	Zvonenie budíka
+360,720	Zvonček terminálu
+360,980	Zvuk
+360,800	Zvuk _uzávierky
+360,870	Zvuk budíka
+360,780	Zvukové nahrávky vytvoríte stlačením tlačidla <b>Nahrať</b>
+360,780	Zvukový kanál
+360	Zvukový vstup
+360	Zvukový výstup
+360	Zvyšok po delení
+360	Zvyšok po delení je definovaný len pre reálne čísla
+360,720	Zväčší text
+360	Zvýrazniť aktuálny riadok
+360	Zvýrazňovať zodpovedajúce zátvorky
+360	Zvýrazňovať zodpovedajúce zátvorky a zložené zátvorky.
+360	Zvýšiť číslo pod kurzorom
+360,870	Záhadný
+360	Základný
+360,870	Západ slnka
+360,800	Zápis
+360,800	Zápis na disk
+360,800	Závislosti
+360,800	Záznam z dňa {date}
+360,960	Získava sa zoznam súborov
+360	[SÚBORY…]
+360,890	[URI…]
+360,960	[len na čítanie]
+360,980	_24-hodinový
+360,890	_A-Z
+360,800	_Aktívne procesy
+360	_Automatický
+360,980	_Basový reproduktor
+360,720	_Celá obrazovka
+360,1050	_Denne
+360,870	_Dokončiť
+360,980	_Dátum a čas
+360,780	_Exportovať
+360	_Fixný
+360,980	_Formát času
+360,1050	_Hodinovo
+360,800	_Interval aktualizácie v sekundách
+360	_Inžiniersky
+360,800	_Jedna strana
+360,720,780,800,870,890,960,980	_Klávesové skratky
+360,980	_Konfigurácia
+360,720,890	_Kopírovať
+360	_Kódovanie
+360,800	_Mapy pamäte
+360,870	_Medzičas
+360,800,960	_Nahradiť
+360,800	_Nahrávať zvuk
+360,800	_Nastavenia
+360,960	_Nenahradiť nič
+360,720	_Neobmedzená história rolovania
+360,960	_Neprepisovať novšie súbory
+360,720	_Nové okno
+360,960	_Nový archív
+360,960	_Nový názov priečinka:
+360,960	_Nový názov súboru:
+360	_Nový prázdny súbor
+360	_Nájsť/nahradiť
+360,980	_Názov
+360,980	_O aplikácii
+360,870	_O aplikácii Hodiny
+360,720	_O aplikácii Konzola
+360,800	_O aplikácii Monitor systému
+360,1050	_O aplikácii Počasie
+360,800	_O aplikácii Skener dokumentov
+360,890	_O aplikácii Súbory
+360	_O aplikácii Textový editor
+360,800	_Otočiť výrez
+360,800	_Otvorené súbory
+360,890,960	_Otvoriť
+360,960	_Otvoriť archív
+360,720	_Otvoriť odkaz
+360,890	_Otvoriť všetko
+360,800,870	_Pokračovať
+360,800,870,890,960,980	_Pomocník
+360	_Posun riadku
+360,980	_Používatelia
+360,870	_Pozastaviť
+360,720	_Počet riadkov histórie rolovania
+360,980	_Predvolený
+360,720,800,890	_Predvoľby
+360,890	_Presunúť do nového okna
+360,980	_Pridať obrázok…
+360,800	_Procesy
+360,960	_Rozbaliť
+360,800	_Rozdeliť využitie procesora počtom jadier procesora
+360,800	_Skenovať
+360,960	_Skontrolovať integritu
+360	_Skupinové oddeľovače
+360	_Skúsiť znovu
+360,870	_Spustiť
+360,890	_Späť
+360,870	_Svetový čas
+360,960	_Súbory:
+360,800	_Text
+360	_Tlač
+360,980	_Tmavý
+360,890	_Typ
+360,800	_Ukončiť
+360,800	_Ukončiť %d vybrané procesy?
+360,800	_Ukončiť %d vybraný proces?
+360,800	_Ukončiť %d vybraných procesov?
+360,800	_Ukončiť bez uloženia
+360,800	_Ukončiť proces
+360,800	_Uložiť
+360,960	_Uložiť ako
+360	_Vedecký
+360,800	_Veľkosť strany
+360,800	_Viacero strán z plochého skenera
+360,800	_Vlastnosti
+360,800	_Vlastné
+360,720,890	_Vložiť
+360,800	_Vodiace čiary kompozície
+360,890	_Vrátiť duplikovanie
+360,890	_Vrátiť kopírovanie
+360,890	_Vrátiť premenovanie
+360,890	_Vrátiť presunutie
+360,890	_Vrátiť presunutie %d položiek
+360,890	_Vrátiť presunutie %d položky
+360,890	_Vrátiť presunutie do koša
+360,890	_Vrátiť skopírovanie %d položiek
+360,890	_Vrátiť skopírovanie %d položky
+360,980	_Vrátiť späť
+360,890	_Vrátiť vytvorenie priečinka
+360,890	_Vrátiť zduplikovanie %d položiek
+360,890	_Vrátiť zduplikovanie %d položky
+360,800	_Vykresliť graf procesora ako zoskupený
+360,800	_Vykresliť hladké grafy
+360	_Vymazať históriu
+360	_Vymazať všetko
+360,800	_Vynútiť zastavenie
+360	_Vypočítať
+360,890	_Vyprázdniť kôš
+360,890,960	_Vytvoriť
+360,980	_Vyváženie
+360,800	_Všetky procesy
+360,800	_Všetky strany z podávača
+360,960	_Všetky súbory
+360,890	_Z-A
+360,960	_Zachovať štruktúru adresárov
+360	_Zahodiť
+360	_Zahodiť všetko
+360,800	_Zahodiť zmeny
+360,720,800	_Zavrieť
+360,800	_Zobraziť rýchlosť siete v Bitoch
+360,960	_Zobraziť súbory
+360,720	_Zobraziť všetky karty
+360,960	_Zobraziť všetky súbory
+360,890	_Zopakovať
+360,890	_Zopakovať duplikovanie
+360,890	_Zopakovať kopírovanie
+360,890	_Zopakovať premenovanie
+360,890	_Zopakovať presunutie
+360,890	_Zopakovať presunutie %d položiek
+360,890	_Zopakovať presunutie %d položky
+360,890	_Zopakovať presunutie do koša
+360,890	_Zopakovať skopírovanie %d položiek
+360,890	_Zopakovať skopírovanie %d položky
+360,890	_Zopakovať vytvorenie priečinka
+360,890	_Zopakovať zduplikovanie %d položiek
+360,890	_Zopakovať zduplikovanie %d položky
+360,720,800,870,890,960	_Zrušiť
+360	aker,akre
+360	americké galóny
+360	americké kvarty
+360	americké pinty
+360,960	archívov gzip (.tar.gz, .tgz)
+360,960	archívov xz (.tar.xz)
+360,960	archívov zip (.zip)
+360	au
+360	bajt,bajty,B
+360	bit,bity,b
+360	bod,body,bodov,pt,pts
+360	britská pinta,britské pinty,imp_pt
+360	btu,BTU
+360	centimeter,centimetre,cm
+360	cm²
+360	degC,˚C,C,c,Celsius,celsius,stupeň celzia,stupňov celzia,stupeň Celzia,stupňov Celzia
+360	degF,˚F,F,f,Fahrenheit,fahrenheit,fahrenheity,fahrenheitov,Fahrenheity,Fahrenheitov,stupeň Fahrenheita,stupňov Fahrenheita,stupeň fahrenheita,stupňov fahrenheita
+360	degR,˚R,˚Ra,r,R,Rankine,rankine,rankin,rankinov,Rankin,Rankinov,stupeň rankina,stupňov rankina,stupeň Rankina,stupňov Rankina
+360	desaťročie,desaťročí
+360	deň,dni
+360	elektrónvolt,elektrónvolty,ev
+360	ergy,erg
+360	exabajt,exabajty,EB
+360	exabit,exabity,Eb
+360	exbibajt,exbibajty,EiB
+360	exbibit,exbibity,Eib
+360	fps,stopy za sekundu,feetsps
+360	ft²
+360	galón,galóny,gal
+360	gibibajt,gibibajty,GiB
+360	gibibit,gibibity,Gib
+360	gigabajt,gigabajty,GB
+360	gigabit,gigabity,Gb
+360	gigahertz,GHz
+360	gradián,gradiány,grad
+360	gram,gramy,g
+360	hektár,hektáre,ha
+360	hertz,Hz
+360	hodina,hodiny
+360	hrnček,hrnčeky,cp
+360,980	hľadať nastavenie
+360	imp_galón,imp_galóny,imp_gal
+360	k,K,Kelvin,kelvin,kelviny,kelvinov,Kelviny,Kelvinov,stupeň kelvina,stupňov kelvina,stupeň Kelvina,stupňov Kelvina
+360	kalórie,kalórií,kal,cal
+360	kameň,st,kamene
+360,980	karta;mikrofón;hlasitosť;rovnováha;vyváženie;bluetooth;slúchadlo;náhlavná;súprava;zvuk;audio;výstup;vstup;
+360	kibibajt,kibibajty,KiB
+360	kibibit,kibibity,Kib
+360	kilobajt,kilobajty,kB,KB
+360	kilobit,kilobity,kb,Kb
+360	kilogram,kilogramy,kg
+360	kilohertz,kHz
+360	kilokalórie,kilokalória,kcal
+360	kilometer,kilometre,km
+360	kilometre za hodinu,kmph,kmh,kph
+360	km²
+360	kt,kn,nd,uzol,uzly
+360	kvart,kvarty,qt
+360	kwh,kWh,kilowatthodina
+360	kábel,káble,cb
+360	libra,libry,lb,lbs
+360	liter,litre,l
+360,800	lokálny soket
+360	mebibajt,mebibajty,MiB
+360	mebibit,mebibity,Mib
+360	megabajt,megabajty,MB
+360	megabit,megabity,Mb
+360	megahertz,MHz
+360	mesiac,mesiace
+360	meter,metre,m
+360	metre za sekundu,mps
+360	mikrogram,mikrogramy,μg,ug
+360	mikrometer,mikrometre,um
+360	mikrosekunda,mikrosekundy,us,μs
+360	milesph,míle za hodinu,mi/h,miph,mph
+360	miligram,miligramy,mg
+360	mililiter,mililitre,ml,cm³
+360	milisekunda,milisekundy,ms
+360	millimeter,millimetre,mm
+360	minúta,minúty
+360	mi²
+360	mm²
+360	mm³,μl,ul
+360	m²
+360	m³
+360	míľa,míle,mi
+360	na
+360	nanometer,nanometre,nm
+360	nanosekunda,nanosekundy,ns
+360,800	nedostupné
+360,800	neznámy typ
+360	nibble,nibbly
+360	nmi
+360,800	obrázok;fotografie;kamera;webkamera;snímka;fotoaparát;
+360,980	odkaz;skratka;pracovný;priestor;okno;zmena;veľkosti;lupa;priblíženie;kontrast;vstup;vstupný;zdroj;zámok;uzamknutie;hlasitosť;kláves;napísať;znak;
+360	palec,palce
+360	parsek,parseky,pc
+360	pebibajt,pebibajty,PiB
+360	pebibit,pebibity,Pib
+360	petabajt,petabajty,PB
+360	petabit,petabity,Pb
+360	pinta,pinty,pt
+360,1050	počasie;predpoveď;
+360,980	prihlásenie;prihlásiť;odtlačok prsta;avatar;podobizeň;logo;tvár;heslo;rodičovská kontrola;čas obrazovky;obmedzenia aplikácií;využitie;limit využitia;dieťa;deti;
+360,720	príkaz;príkazový;riadok;cmd;spustiť;spustenie;shell;terminál;kgx;kings cross;
+360	písať;písanie;zapísať;zápisník;poznámky;
+360	radián,radiány,rad
+360	rok,roky
+360	sekunda,sekundy,s
+360	siaha,siahy,ftm
+360,980	sieť;IP;LAN;proxy;proxy;WAN;širokopásmové;modem;Bluetooth;vpn;DNS;
+360,980	sieť;bezdrôtová;Wi-Fi;wifi;IP;LAN;širokopásmové;pripojenie;DNS;hotspot;aktívny;bod;
+360,800	sieťové pripojenie IPv4
+360,800	sieťové pripojenie IPv6
+360,980	spoločné používanie;spoločne používať;zdieľať;zdieľanie;sprístupniť;sprístupnenie;bluetooth;obex;
+360	stopa,stopy
+360	stopa-libra,stopy-libry,stôp-libier,ft-lb,ft-lbs
+360	storočie,storočia
+360	stupeň,stupne,deg
+360	svetelný rok,svetelné roky,ly
+360,800	súbor
+360	tebibajt,tebibajty,TiB
+360	tebibit,tebibity,Tib
+360	terabajt,terabajty,TB
+360	terabit,terabity,Tb
+360	terahertz,THz
+360	tona,tony
+360	týždeň,týždne
+360	unca,unce,oz
+360,870	v
+360	výpočty;aritmetické;vedecké;finančné;
+360	x
+360	yard,yardy,yd
+360	yobibajt,yobibajty,YiB
+360	yobibit,yobibity,Yib
+360	yottabajt,yottabajty,YB
+360	yottabit,yottabity,Yb
+360,980	zariadenie;systém;informácie;názov hostiteľa;pamäť;procesor;verzia;predvolené;predvolená;aplikácia;cd;dvd;usb;audio;video;disk;vymeniteľný;nosič;médium;médiá;spustenie;samospustenie;automatické;otvorenie;otváranie;
+360,980	zariadenie;systém;informácie;podrobnosti;detaily;hostiteľ;názov;pamäť;procesor;verzia;softvér;os;operačný systém;model;jazyk;oblasť;región;krajina;formáty;čísla;jednotky;hodiny;časové pásmo;dátum;poloha;vzdialená;plocha;pripojenie;rdp;vnc;ssh;
+360	zebibajt,zebibajty,ZiB
+360	zebibit,zebibity,Zib
+360	zettabajt,zettabajty,ZB
+360	zettabit,zettabity,Zb
+360,960	zip;tar;extrahovať;rozbaliť;
+360,800	zreťazenie
+360,980	Úplne nabitá
+360,800	Úprava dokumentov
+360	Úpravy
+360	Úroková miera
+360	Úroková sadzba za obdobie
+360,980	Úroveň batérie
+360,960	Úroveň kompresie
+360,960	Úroveň kompresie použitá pri pridávaní súborov do archívu. Možné hodnoty sú: very-fast (veľmi rýchla), fast (rýchla), normal (normálna), maximum (maximálna).
+360,980	Úrovne hlasitosti
+360,980	Ča_sové pásmo
+360,800	Čakací kanál
+360,870	Čas
+360,800	Čas procesora
+360,800	Čas v milisekundách medzi aktualizáciami grafov
+360,800	Čas v milisekundách medzi aktualizáciami zobrazenia procesov
+360,800	Čas v milisekundách medzi aktualizáciami zoznamu zariadení
+360,870	Čas vypršal!
+360,800	Čas štartu
+360,870	Čas_ovač
+360,870	Časovač
+360,800	Časovač odpočítavania
+360,1050	Či je alebo nie je okno maximalizované.
+360,870	Či je okno maximalizované.
+360	Či má byť použité predvolené systémové písmo s pevnou šírkou.
+360	Či má byť text zalamovaný.
+360	Či má editor pri spustení obnoviť stav predchádzajúcej relácie.
+360	Či má editor vkladať sériu medzier miesto tabulátorov.
+360,800	Či sa majú obrázky ukladať vo formáte png alebo jpeg
+360,800	Či sa majú zachytávať obrázky alebo videá
+360,800	Či sa majú zobraziť vodiace čiary kompozície pri používaní kamery
+360,800	Či sa má prehrať zvuk uzávierky pri zachytávaní obrázkov
+360	Či sa má pri každom riadku zobrazovať jeho číslo.
+360,800	Či sa má pri zachytávaní videa nahrávať zvuk
+360,960	Či sa má usporiadavať vzostupne alebo zostupne. Možné hodnoty: ascending (vzostupne), descending (zostupne).
+360	Či sa má v editore na pravej strane zobrazovať čiara naznačujúca okraj.
+360,960	Či sa má zobraziť postranný panel.
+360	Číselná sústava
+360,800	Čítanie
+360,800	Čítanie z disku
+360,870	čas;časovač;budík;svetový čas;stopky;časová zóna;
+360,800	Ďalšie akcie
+360	Ďalšie funkcie
+360,870	Š
+360,980	Š_etrič energie
+360	Šestnástková
+360,870	Školský zvonček
+360	Štandardná atmosféra,štandardná atmosféra,Atm,atm
+360	Štandardné atmosféry
+360	Štandardný vstup bol požadovaný viackrát. Požiadavka bude ignorovaná.
+360,980	Štandardný výkon a spotreba energie
+360	Štatistika
+360,870	Štebotanie
+360	Štvorcové centimetre
+360	Štvorcové kilometre
+360	Štvorcové metre
+360	Štvorcové milimetre
+360	Štvorcové míle
+360	Štvorcové stopy
+360,870	Štyridsaťpäť minút
+360,980	Štýl
+360	Štýl odsadenia
+360,1050	Šírka hlavného okna.
+360	Šírka odsadenia
+360,800	Šírka papiera v desatinách mm
+360,800	Šírka papiera v desatinách mm (alebo hodnota 0 pre automatické rozpoznanie papiera)
+360,960	Šírka stĺpca s názvom
+360	Šírka tabulátora
+360,800	Žia_dne
+360	Žiadna história dopredných zmien
+360	Žiadna história spätných zmien
+360	Žiadna zhoda
+360,800	Žiadne
+360	Žiadne nedávne dokumenty
+360,890	Žiadne nedávne súbory
+360,890	Žiadne súbory označené hviezdičkou
+360,980	Žiadne vstupné zariadenia
+360	Žiadne výsledky
+360,980	Žiadne výstupné zariadenie
+360	Životnosť
+360,890	„%s“ sa odstraňuje
+360,890	„%s“ sa v tomto priečinku nenachádza. Možno bol práve presunutý alebo odstránený?
+360,890	„%s“ sa vyhadzuje do koša

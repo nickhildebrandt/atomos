@@ -1,0 +1,6 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `shn`:
+# 1 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	Launchpad Contributions:\n  Rockworld https://launchpad.net/~rockrock2222222

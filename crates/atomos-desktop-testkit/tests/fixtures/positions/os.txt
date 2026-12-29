@@ -1,0 +1,22 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `os`:
+# 17 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	Агурын
+360	Администратор
+360	Ай размӕ мӕй
+360	Архӕйдтытӕ
+360	Афӕлгӕст
+360	Д
+360	Иннӕ мӕй
+360	К
+360	М
+360	Микрофон
+360	Рахизӕн...
+360	Рудзгуытӕ
+360	С
+360	Системӕ
+360	Х
+360	Ц
+360	Ӕ
