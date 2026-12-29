@@ -1936,3 +1936,151 @@ pub(crate) mod built {
         }
     }
 }
+
+/// A block of a squashfs image or a pack's run, decoded only as the one
+/// Zstandard frame libzstd writes a block it is given whole.
+#[cfg(feature = "zstd")]
+mod blocks {
+    use std::io;
+
+    use atomos_archive_encoder::zstd_frame;
+    use atomos_archive_methods::Zstd;
+
+    use crate::{Encoding, Error, zstd_block, zstd_frame_end};
+
+    /// A Zstandard frame of `descriptor`, its window or size `named`, its
+    /// `blocks` -- each last or not, its type and its bytes, a run-length
+    /// block standing for 1000 -- and a checksum (RFC 8878, 3.1.1).
+    fn frame(
+        descriptor: u8,
+        named: &[u8],
+        blocks: &[(u32, u32, &[u8])],
+        checksum: Option<[u8; 4]>,
+    ) -> Vec<u8> {
+        let mut out = 0xFD2F_B528_u32.to_le_bytes().to_vec();
+        out.push(descriptor);
+        out.extend_from_slice(named);
+        for (last, kind, bytes) in blocks {
+            let size = if *kind == 1 {
+                1000
+            } else {
+                u32::try_from(bytes.len()).expect("a size")
+            };
+            let header = last | (kind << 1) | (size << 3);
+            out.extend_from_slice(&header.to_le_bytes()[..3]);
+            out.extend_from_slice(bytes);
+        }
+        if let Some(checksum) = checksum {
+            out.extend_from_slice(&checksum);
+        }
+        out
+    }
+
+    /// Bytes that compress: text that repeats.
+    fn repeating(length: usize) -> Vec<u8> {
+        b"a block of a squashfs image, compressed alone\n"
+            .iter()
+            .copied()
+            .cycle()
+            .take(length)
+            .collect()
+    }
+
+    /// Requirement: a block's frame is one Zstandard frame as libzstd
+    /// writes a block it is given whole: a single segment naming the
+    /// block's length in any width of the field, no dictionary, no unused
+    /// or reserved bit, blocks of the kinds the format has, its checksum
+    /// where it says so, and nothing after. Technique: equivalence
+    /// partitioning of the frame's header and blocks, boundary values of the
+    /// size's widths, every cut of a frame. Oracle: RFC 8878, 3.1.1.
+    #[test]
+    fn a_block_s_frame_is_one_segment_naming_its_length_as_libzstd_writes_it() {
+        let data = repeating(1000);
+        let own = zstd_frame(Zstd(19), &data).expect("compressed");
+        assert_eq!(zstd_frame_end(&own, 1000), Some(own.len()));
+        let short = zstd_frame(Zstd(19), &repeating(200)).expect("compressed");
+        assert_eq!(zstd_frame_end(&short, 200), Some(short.len()));
+        let raw: &[(u32, u32, &[u8])] = &[(0, 0, &data[..600]), (1, 0, &data[600..])];
+        // 1000 in each width of the size: two bytes less 256, four, eight.
+        for (descriptor, named) in [
+            (0x60, 744_u16.to_le_bytes().to_vec()),
+            (0xa0, 1000_u32.to_le_bytes().to_vec()),
+            (0xe0, 1000_u64.to_le_bytes().to_vec()),
+        ] {
+            let written = frame(descriptor, &named, raw, None);
+            assert_eq!(
+                zstd_frame_end(&written, 1000),
+                Some(written.len()),
+                "{descriptor:#x}"
+            );
+        }
+        let rle = frame(0x60, &744_u16.to_le_bytes(), &[(1, 1, b"a")], None);
+        assert_eq!(zstd_frame_end(&rle, 1000), Some(rle.len()));
+        let summed = frame(0x64, &744_u16.to_le_bytes(), raw, Some([1, 2, 3, 4]));
+        assert_eq!(zstd_frame_end(&summed, 1000), Some(summed.len()));
+        assert_eq!(zstd_frame_end(&summed[..summed.len() - 1], 1000), None);
+        // Refused: another magic, another length, a window, a dictionary,
+        // the unused or the reserved bit, a reserved block, every cut.
+        let mut magic = own.clone();
+        magic[0] ^= 1;
+        assert_eq!(zstd_frame_end(&magic, 1000), None);
+        assert_eq!(zstd_frame_end(&own, 999), None);
+        for descriptor in [0x40, 0x61, 0x70, 0x68] {
+            let written = frame(descriptor, &744_u16.to_le_bytes(), raw, None);
+            assert_eq!(zstd_frame_end(&written, 1000), None, "{descriptor:#x}");
+        }
+        let reserved = frame(0x60, &744_u16.to_le_bytes(), &[(1, 3, b"")], None);
+        assert_eq!(zstd_frame_end(&reserved, 1000), None);
+        for cut in 0..own.len() {
+            assert_eq!(zstd_frame_end(&own[..cut], 1000), None, "{cut}");
+        }
+    }
+
+    /// Requirement: a block is decoded only as that one frame, and then
+    /// only where libzstd decodes it: a window larger than its content, a
+    /// second frame after it, a frame naming another length are refused as
+    /// unframed before libzstd reads them; a frame of the form whose block
+    /// does not decode is libzstd's refusal. Technique: error guessing, a
+    /// breaker per check, each frame one libzstd decodes but the last.
+    /// Oracle: libzstd's own decoding and the refusal's kind.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "libzstd's own reading of a frame whose window is larger than its content, which \
+                  the block's form refuses, in the decoder's tests: the owner table grants this \
+                  file"
+    )]
+    fn a_block_decodes_only_as_one_frame_naming_its_length() {
+        let data = repeating(1000);
+        let own = zstd_frame(Zstd(19), &data).expect("compressed");
+        assert_eq!(zstd_block(&own, 1000).expect("decoded"), data);
+        // A window of 2 MiB, which libzstd reads and a kernel does not.
+        let windowed = frame(0x00, &[0x58], &[(1, 1, b"a")], None);
+        assert_eq!(
+            ::zstd::bulk::decompress(&windowed, 1 << 20).expect("libzstd reads it"),
+            vec![b'a'; 1000]
+        );
+        assert!(matches!(zstd_block(&windowed, 1000), Err(Error::Unframed)));
+        let mut twice = own.clone();
+        twice.extend_from_slice(&frame(0x20, &[0], &[(1, 0, b"")], None));
+        assert!(matches!(zstd_block(&twice, 1000), Err(Error::Unframed)));
+        assert!(matches!(zstd_block(&own, 2000), Err(Error::Unframed)));
+        let broken = frame(0x60, &744_u16.to_le_bytes(), &[(1, 2, &[0xff; 20])], None);
+        assert!(matches!(
+            zstd_block(&broken, 1000),
+            Err(Error::Damaged {
+                encoding: Encoding::Zstd,
+                ..
+            })
+        ));
+        assert_eq!(
+            Error::Unframed.to_string(),
+            "the Zstandard block is not one frame of a single segment naming its length, with \
+             nothing after it"
+        );
+        assert_eq!(
+            io::Error::from(Error::Unframed).kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}
