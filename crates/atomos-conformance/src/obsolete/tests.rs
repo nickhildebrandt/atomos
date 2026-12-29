@@ -231,9 +231,10 @@ fn alone(kind: &str, name: &str, decision: &str, until: &str, row: &str) -> Vec<
 /// Verifies: REQ-CI-616. Technique: decision table, one condition of the
 /// rule's broken in each row, the others held, and the passers. Oracle:
 /// specification -- the owner's rule (D-20261224-0210) points 1 to 4 and
-/// the brief's refusals: a day passed or past 14 days from the first
-/// commit, a name of no test, a decision or a row not on paper, a class
-/// that may never be left out or is not known.
+/// the brief's refusals: a day past 14 days from the first commit, a name
+/// of no test, a decision or a row not on paper, a class that may never be
+/// left out or is not known; a day passed is none of this rule's, but the
+/// landing's and the release's (decision 0412 point 6).
 #[test]
 fn each_refusal_of_the_rule_is_one_row_of_its_decision_table() {
     let table: Vec<Case> = [days_and_records(), names(), classes()].concat();
@@ -277,12 +278,9 @@ fn days_and_records() -> Vec<Case> {
             vec![],
         ),
         (
-            "point 3: its day passed",
+            "point 3: its day passed, which the landing and the release judge, no stage",
             alone("test", ORDINARY, "Q-1", "2026-12-23", "M0.1"),
-            vec![Refusal::Past {
-                until: day("2026-12-23"),
-                row: "M0.1".to_owned(),
-            }],
+            vec![],
         ),
         (
             "point 3: more than 14 days ahead",
@@ -738,10 +736,12 @@ fn a_decision_is_registered_only_by_its_own_entry_in_the_base_s_register() {
     assert_eq!(Records::read(&Tree::new()), Records::default());
 }
 
-/// Verifies: REQ-CI-617. Technique: equivalence partitioning over rows
-/// admitted, refused, ended and of each kind. Oracle: specification -- a
-/// run leaves out exactly the tests of the rows the rule admits whose day
-/// has not passed, a program's every test, and never a claim.
+/// Verifies: REQ-CI-617, REQ-CI-6170. Technique: equivalence partitioning
+/// over rows admitted, refused, ended and of each kind. Oracle:
+/// specification -- a run leaves out exactly the tests of the rows the rule
+/// admits, a program's every test, a row past its day as well (the landing
+/// and the release judge the day, decision 0412 point 6), and never a
+/// claim.
 #[test]
 fn a_run_leaves_out_exactly_the_tests_of_the_rows_the_rule_admits() {
     // A claim leaves out no test of any program: none runs it.
@@ -820,6 +820,11 @@ fn a_run_leaves_out_exactly_the_tests_of_the_rows_the_rule_admits() {
                 "second_case".to_owned(),
                 "c/test/whole".to_owned()
             ),
+            (
+                "a/lib/a".to_owned(),
+                "old::short_and_long".to_owned(),
+                "a/lib/a/old::short_and_long".to_owned()
+            ),
         ]
     );
     assert_eq!(found[0].decision, "Q-1");
@@ -834,7 +839,9 @@ fn a_run_leaves_out_exactly_the_tests_of_the_rows_the_rule_admits() {
             "--skip",
             "first_case",
             "--skip",
-            "second_case"
+            "second_case",
+            "--skip",
+            "old::short_and_long"
         ]
     );
     assert_eq!(skips(&[]), Vec::<String>::new());
