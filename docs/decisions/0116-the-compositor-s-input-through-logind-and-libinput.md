@@ -47,6 +47,11 @@ Three questions had to be answered by atomos's rules, not by habit:
    the bus can forge one. A pause asked for is acknowledged
    (`PauseDeviceComplete`) once nothing is drawn, so that logind can hand
    the seat on at once; Mutter ignores it and lets logind time out.
+   **Amended 2026-12-28** ([decision 0365](0365-the-lock-s-record-is-reached-by-its-compositor-alone.md),
+   "The seat at a restart"): the session is the one the compositor runs
+   in, asked as `GetSession("self")`, and its control is taken on the
+   session's object `self`, the one the system bus lets `TakeControl`
+   reach; `XDG_SESSION_ID` is not read.
 
    **Leaving the front never ends the session.** logind takes DRM's
    master before it says the session left; a frame the device refuses in
