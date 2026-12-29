@@ -396,6 +396,21 @@ method	std::net::TcpListener::accept	ci/listeners.tsv:path,crates/atomos-cli/src
 method	std::net::TcpListener::incoming	ci/listeners.tsv:path,crates/atomos-ci/src/watch/upstreams.rs,crates/atomos-https/tests/measured.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-network-manager/tests/media_flows.rs,crates/atomos-testd/src/ssh.rs,crates/atomos-tpm/tests/vault.rs	everywhere	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
 method	atomos_syscall::net::accept	crates/atomos-peer/tests/judged.rs,crates/atomos-syscall/src/net/alg.rs,crates/atomos-syscall/src/net/message.rs,crates/atomos-syscall/src/net/mod.rs,crates/atomos-time/src/program.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/steered.rs,crates/atomos-wake/src/serving.rs	where-depended	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
 method	atomos_syscall::net::accept_from	crates/atomos-bus/src/event_loop.rs,crates/atomos-instance-listener/src/program.rs,crates/atomos-instance-listener/tests/program.rs,crates/atomos-reactor/src/sockets.rs,crates/atomos-reactor/src/worker.rs,crates/atomos-reactor/tests/measure.rs,crates/atomos-syscall/src/net/mod.rs	where-depended	a listening socket's connections are accepted by atomos-serving's one paused listener (atomos_serving::accepting, decision 0381): its failures waited out and said once a doubling, never a loop of a program's own that spins or sleeps; the reactor's workers by its own rest (decision 0381); a service not on it yet is a dated debt of ci/listeners.tsv, its carrier's to end; a test's own client and server, granted by its file
+# A memory file holding given bytes, sealed against every change, is made
+# by atomos_syscall::fs::memfd_sealed alone (archreview-r113 R113-8): made
+# open to sealing and never executable, written by position so that the offset every holder
+# shares stays at its start, then sealed with fs::SEALS. Seals are added by
+# hand only where the memory file is no such copy: the lock's record,
+# written in place and so sealed against no write (decision 0365); the
+# picture's frame, which the program seals after its helper filled it
+# (decision 0247); a page udmabuf takes and a client's pool, each sealed
+# against shrinking alone (the Wayland shm test, the compositor's fuzz
+# driver); and the seals' own tests. The function is defined at this path,
+# in the module `fs` itself: Clippy resolves a re-export in the crates that
+# depend on atomos-syscall but not inside it (measured, sealedmemfd,
+# 2026-12-29), so a definition elsewhere, named here by its re-export, would
+# leave atomos-syscall's own code unrefused.
+method	atomos_syscall::fs::fcntl_add_seals	crates/atomos-compositor/src/lock_record.rs,crates/atomos-compositor/tests/common/record.rs,crates/atomos-compositor/tests/dmabuf.rs,crates/atomos-graphics/tests/dmabuf.rs,crates/atomos-picture-loader/tests/pictures.rs,crates/atomos-picture/src/client.rs,crates/atomos-syscall/src/dmabuf.rs,crates/atomos-syscall/src/fs/mod.rs,crates/atomos-syscall/src/fs/sealed.rs,crates/atomos-wayland/tests/common/mod.rs,crates/atomos-wayland/tests/shm.rs,fuzz/targets/drive_compositor.rs	where-depended	bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
