@@ -35,9 +35,13 @@ ignore = []
 # Not on it: GPL-2.0-only and CC-BY-SA-3.0, open but joinable neither
 # with atomos's Apache-2.0 nor with the GPL, version 3, which every program
 # of atomos's carries one of -- the graph job names them with the way out
-# -- and every licence whose source is not open. No crate is excepted: the
-# list is the whole policy. A crate whose manifest states no expression
-# has the one its licence files say in a [[licenses.clarify]] entry.
+# -- and every licence whose source is not open. No crate is excepted but
+# the atomos Shell's, each by name for GPL-2.0-only, fish's licence, which
+# it keeps (D-20261223-0532; the coordinator's ruling of 2026-12-29, 3):
+# the deps stage's graph job holds them to that, keeps every crate of
+# atomos's and of the Shell's apart, and the Shell's programs to code its
+# licence takes in. A crate whose manifest states no expression has the
+# one its licence files say in a [[licenses.clarify]] entry.
 allow = [
     # Permissive.
     "0BSD",
@@ -78,6 +82,23 @@ confidence-threshold = 0.93
 # The list is §11's policy, word for word, not what the tree holds today: a
 # licence on it that no crate has at the moment is not a mistake to warn of.
 unused-allowed-license = "allow"
+# The atomos Shell's crates, by name, for their licence alone (above).
+exceptions = [
+    { crate = "atomos-aosh", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-color", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-common", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-fallback", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-feature-flags", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-pcre2", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-printf", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-sys", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-tempfile", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-util", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-wcstringutil", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-wgetopt", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-widecharwidth", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-widestring", allow = ["GPL-2.0-only"] },
+]
 
 [bans]
 # §4: two versions of the same crate means two behaviours in one binary.
@@ -242,8 +263,11 @@ deny = [
     { crate = "vte4", wrappers = ["atomos-console"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
     # §3: `nix`, a second wrapper of the system calls beside atomos-syscall
     # (decision 0200 rejected it), would let a crate start a program by safe
-    # calls no row above refuses.
-    { crate = "nix", reason = "a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)" },
+    # calls no row above refuses -- but in the atomos Shell, GPL-2.0-only,
+    # which can link no atomos-syscall (D-20261223-0532) and keeps fish's
+    # safe calls by nix (the coordinator's ruling 5 of 2026-12-29, decision
+    # 0441).
+    { crate = "nix", wrappers = ["atomos-aosh", "atomos-aosh-common", "atomos-aosh-tempfile", "atomos-aosh-util"], reason = "a second wrapper of the system calls beside atomos-syscall, its exec family safe to call: the atomos Shell's crates alone, which can link no atomos-syscall (§3, decision 0200; D-20261223-0532, decision 0441)" },
     # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
     # generated once, by `cargo xtask generate wayland`, into the files
     # atomos-wayland-protocols checks in -- never at build time by a macro, which

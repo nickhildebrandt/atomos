@@ -354,6 +354,7 @@ atomos-aosh-fallback	links: atomos-aosh-widecharwidth atomos-aosh-widestring	The
 atomos-aosh-feature-flags	links: atomos-aosh-widestring	The Shell's feature flags: only the Shell's own text.
 atomos-aosh-pcre2	The Shell's regular expressions over the base line's libpcre2-32, linked dynamically: a leaf of the Shell's.
 atomos-aosh-printf	The Shell's printf formatting: a leaf of the Shell's.
+atomos-aosh-sys	The Shell's unsafe calls of the system and of PCRE2: a leaf of the Shell's, on libc and nix alone as its blocks fill it.
 atomos-aosh-tempfile	The Shell's temporary files: a leaf of the Shell's.
 atomos-aosh-util	links: atomos-aosh-widestring	The Shell's small helpers: only the Shell's own text.
 atomos-aosh-wcstringutil	links: atomos-aosh-fallback atomos-aosh-widestring	The Shell's operations on its wide strings: only the Shell's own parts.

@@ -562,7 +562,8 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .map(|(name, metadata)| (*name, metadata))
         .collect();
     let held = licences::held(&workspaces, &policy, &beside(tree, root));
-    let desktop = licences::members_under(&workspaces, licences::DESKTOP);
+    let members = [licences::DESKTOP, licences::SHELL]
+        .map(|licence| (licence, licences::members_under(&workspaces, licence)));
     let shared = licences::members_under(&workspaces, licences::SHARED);
     let offered: Vec<String> = licences::alternatives(licences::SHARED)
         .into_iter()
@@ -570,14 +571,17 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .flatten()
         .collect();
     // Each licence a member or a program is under has its text in
-    // LICENSES/: the ports' GPL-3.0-or-later, each a shared part is offered
-    // under, and each a program is conveyed under.
+    // LICENSES/: the ports' GPL-3.0-or-later, the atomos Shell's
+    // GPL-2.0-only, each a shared part is offered under, and each a
+    // program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    if !desktop.is_empty() {
-        texts
-            .entry(licences::DESKTOP)
-            .or_default()
-            .extend(desktop.iter().map(String::as_str));
+    for (licence, under) in &members {
+        if !under.is_empty() {
+            texts
+                .entry(licence)
+                .or_default()
+                .extend(under.iter().map(String::as_str));
+        }
     }
     if !shared.is_empty() {
         for licence in &offered {
@@ -612,17 +616,18 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
             names.join(", ")
         }
     };
-    said.note(format!(
-        "{} member(s) licensed {} ({})",
-        desktop.len(),
-        licences::DESKTOP,
-        list(desktop.clone())
-    ));
+    for (licence, under) in members {
+        said.note(format!(
+            "{} member(s) licensed {licence} ({})",
+            under.len(),
+            list(under)
+        ));
+    }
     said.note(format!(
         "{} shared part(s) offered under {}, permissive in their whole graph ({})",
         shared.len(),
         licences::SHARED,
-        list(shared.clone())
+        list(shared)
     ));
     // The report: every program that links copyleft code beyond its
     // crate's licence, whose licence it changes or whose source the offer

@@ -597,8 +597,8 @@ mod tests {
     };
 
     #[test]
-    #[serial]
     fn test_topic_monitor() {
+        let _serial = serial();
         test_init();
         let monitor = TopicMonitor::default();
         let mut gens = GenerationsList::new();
@@ -623,8 +623,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_topic_monitor_torture() {
+        let _serial = serial();
         test_init();
         let monitor = Arc::new(TopicMonitor::default());
         const THREAD_COUNT: usize = 64;

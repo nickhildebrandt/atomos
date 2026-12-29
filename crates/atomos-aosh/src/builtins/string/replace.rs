@@ -289,9 +289,9 @@ mod tests {
     use crate::validate;
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn plain() {
+        let _serial = serial();
         test_init();
         validate!(["string", "replace", ""], STATUS_INVALID_ARGS, "");
         validate!(["string", "replace", "", ""], STATUS_CMD_ERROR, "");
