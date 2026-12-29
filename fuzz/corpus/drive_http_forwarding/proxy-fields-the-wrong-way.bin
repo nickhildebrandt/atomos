@@ -1,0 +1,8 @@
+GET / HTTP/1.1
+Host: a.test
+Proxy-Authenticate: Basic
+
+ÿHTTP/1.1 200 OK
+Proxy-Authorization: Basic eA==
+Content-Length: 0
+
