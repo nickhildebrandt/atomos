@@ -1370,6 +1370,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
+ "atomos-png",
  "atomos-statistics",
  "atomos-test-harness",
  "atomos-testkit",
