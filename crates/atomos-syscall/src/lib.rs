@@ -76,3 +76,4 @@ pub mod thread;
 pub mod time;
 pub mod uinput;
 pub mod usb;
+pub mod userfaultfd;

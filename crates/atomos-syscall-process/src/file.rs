@@ -213,6 +213,15 @@ pub fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
     raw::file::fstatfs(file)
 }
 
+/// `fcntl(F_GET_SEALS)`: the seals a memory file carries, `F_SEAL_*`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
+pub fn get_seals(file: BorrowedFd<'_>) -> Result<u32, Errno> {
+    raw::file::get_seals(file)
+}
+
 /// `syncfs(2)`: everything written to the file system an open file is on
 /// -- every file's data and every folder's names -- on its disk: one call
 /// for many files, where an `fsync(2)` each would wait for the disk once a

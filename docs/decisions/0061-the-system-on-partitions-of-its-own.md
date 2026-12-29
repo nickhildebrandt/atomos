@@ -65,6 +65,47 @@ carried in the UKI and held in memory) · **Paragraphs:** §6, §13, §14a,
 > there: part 3's "Versions" and "The running machine is told of its
 > slot" under *What is built* describe what was built before.
 
+> **Amended 2026-12-27** (the coordinator's ruling on block uimmap's
+> question, the first of two ways; [decision
+> 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+> SC-20): **PID 1 records the verified layer's device.** Through the
+> overlay `/`, a file of the image says, by `fstat(2)`, an anonymous device
+> overlayfs makes for its lower layer -- the squashfs under dm-verity.
+> Before the handover, while the writable layer is still empty,
+> `atomos-init` reads that device of the image's `/usr/lib/os-release`
+> through the overlay and writes it, `major:minor`, to
+> `/run/atomos/verified-layer` in the new root: a new file of root's, mode
+> 0644, in a directory of root's, mode 0755, before systemd starts the
+> first unit, which the console says.
+> `atomos_syscall_process::mapping::ReadOnlyFile` maps a regular file
+> only where its device is the one recorded and,
+> after the coordinator's second ruling that day
+> (D-20261227-1526-33), only where root alone may write it: its owner
+> root, and its mode granting neither its group nor others writing, as
+> `fstat(2)` says of the open descriptor -- an access control list that
+> grants a named user writing shows in the group's bits, as its mask. An
+> image without the record, or a process that cannot read it, reads and
+> never maps. No second path to the image's files is opened, and the
+> root's layout stays as it is.
+>
+> **Why a file copied up is no longer read.** The first form of this note
+> asked that a file copied up out of the lower layer be read. The claim
+> `desktop:fonts/mapped` measured, on a booted desktop the same day, that
+> such a file keeps the lower layer's device and its inode (`0:27`, a
+> face whose times were set), so the device cannot tell it from the
+> image's. But only a process with root's rights over the overlay can
+> copy up and change a file of that device, and such a process can
+> already change every program and library each process maps: no
+> boundary the machine had is crossed. What must stay out is a file a
+> lesser user can write or shorten -- and that is what the owner and the
+> mode keep out, a copied-up file then being its owner's. So the claim
+> now asks that a face copied up by root be mapped, the bytes it held,
+> and that, once given to another user, it be read. The one trust left,
+> root changing or shortening such a file in place while it is mapped,
+> is written in SC-20 and in the mapping's contract: the trust the
+> dynamic loader takes for every library, which every writer of atomos's
+> own keeps by replacing such files by rename.
+
 ## Context
 
 Until now the system was inside the UKI: a squashfs in the initramfs,

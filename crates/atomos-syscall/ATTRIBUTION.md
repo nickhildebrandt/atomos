@@ -106,7 +106,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/kernel_sigset.rs` -- the kernel's signal set for rustix's raw system calls; this crate calls the C library, whose `sigset_t` its signal calls take
 - `rustix:src/lib.rs` -- rustix's root; the crate's root is atomos's own
 - `rustix:src/maybe_polyfill/` -- the standard library's items for builds without it; atomos builds with the standard library
-- `rustix:src/mm/` -- memory maps, their protection and advice; nothing of atomos maps memory through this crate
+- `rustix:src/mm/` -- memory maps, their protection and advice; nothing of atomos maps memory through this crate: the one mapping call is atomos-syscall-process's (`src/raw/mapping.rs`)
 - `rustix:src/msan.rs` -- MemorySanitizer's annotations of rustix's raw system calls; this crate calls the C library, which the sanitizer sees itself
 - `rustix:src/not_implemented.rs` -- rustix's documentation of what it does not implement; no code
 - `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of atomos's own, in atomos-syscall-process's `raw/memory.rs`
@@ -234,6 +234,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/raw/uinput.rs` -- as `src/uinput.rs`
 - own -> `src/raw/usb.rs` -- as `src/usb.rs`
+- own -> `src/raw/userfaultfd.rs` -- as `src/userfaultfd.rs`
 - own -> `src/seccomp/mod.rs` -- rustix has no seccomp (decision 0139)
 - own -> `src/seccomp/table.rs` -- the calls' names and numbers are Linux 6.12's `arch/x86/entry/syscalls/syscall_64.tbl`, as `linux-raw-sys` carries them
 - own -> `src/signal.rs` -- rustix has no `signalfd(2)`; the calls atomos-event-loop's source of signals makes, which calloop made through nix (decision 0149)
@@ -241,3 +242,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/uinput.rs` -- written from the kernel's UAPI headers `linux/uinput.h` and `linux/input.h`
 - own -> `src/usb.rs` -- written from the kernel's UAPI header `linux/usbdevice_fs.h` and `drivers/usb/core/devio.c`
+- own -> `src/userfaultfd.rs` -- rustix has no userfaultfd; written from userfaultfd(2), ioctl_userfaultfd(2) and the kernel's UAPI header `linux/userfaultfd.h`

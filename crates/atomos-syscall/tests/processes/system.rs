@@ -3,15 +3,23 @@
 //! `atomos_syscall::system` in a process of its own: a host name set in a
 //! UTS namespace of the child's, and what only the machine's owner may do
 //! -- load a module, end the machine -- refused to a child without a
-//! capability, or ending no more than a PID namespace of its own.
+//! capability, or ending no more than a PID namespace of its own; and a
+//! memory file sealed against writing, mapped shared by another process
+//! than its maker, refused a userfaultfd's registration.
+
+use std::io::Write as _;
+use std::os::fd::AsFd as _;
 
 use atomos_error::said;
+use atomos_syscall::fs::{self, MemfdFlags, SealFlags};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::system::{
     ModuleFlags, RebootCommand, finit_module, io_uring_creatable, nodename, reboot, setdomainname,
     sethostname,
 };
+use atomos_syscall::userfaultfd::Userfaultfd;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::mapping::{Kind, ReadOnly, map};
 use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::Failed;
@@ -44,6 +52,10 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says",
         body: a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says,
+    },
+    Test {
+        name: "a_sealed_memory_file_s_shared_mapping_is_refused_a_userfaultfd",
+        body: a_sealed_memory_file_s_shared_mapping_is_refused_a_userfaultfd,
     },
 ];
 
@@ -84,6 +96,10 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "io_uring_as_switched",
         run: io_uring_as_switched,
+    },
+    Part {
+        name: "sealed_holes_unregistered",
+        run: sealed_holes_unregistered,
     },
 ];
 
@@ -289,4 +305,117 @@ fn switched() -> Result<Result<(), Errno>, String> {
             "io_uring_disabled is {other}, which the kernel never holds"
         )),
     }
+}
+
+/// The pages of each memory file the test hands its child.
+const SEALED_PAGES: usize = 2;
+
+/// A memory file of [`SEALED_PAGES`], its first page written and the
+/// other a hole, sealed against writing and shrinking where `sealed`.
+fn holed_memory_file(sealed: bool) -> Result<std::fs::File, String> {
+    let page = atomos_syscall_process::memory::page_size()
+        .map_err(|error| format!("the page's size: {}", said(&error)))?;
+    let file = fs::memfd_create("atomos-syscall-sealed-holes", MemfdFlags::ALLOW_SEALING)
+        .map_err(|error| format!("a memory file: {}", said(&error)))?;
+    let mut written = std::fs::File::from(file);
+    written
+        .write_all(&vec![7; page])
+        .map_err(|error| format!("its first page: {}", said(&error)))?;
+    written
+        .set_len(u64::try_from(SEALED_PAGES * page).map_err(|_| "a length".to_owned())?)
+        .map_err(|error| format!("its hole: {}", said(&error)))?;
+    if sealed {
+        fs::fcntl_add_seals(&written, SealFlags::WRITE | SealFlags::SHRINK)
+            .map_err(|error| format!("its seals: {}", said(&error)))?;
+    }
+    Ok(written)
+}
+
+/// Technique: partition (a shared mapping of a memory file sealed against
+/// writing and shrinking, in another process than the one that made and
+/// sealed it, through a descriptor open for writing too, so that only the
+/// seal can refuse; the controls, a shared mapping of a memory file of no
+/// seal and a private mapping of the sealed one). Oracle: Linux 7.3's
+/// `mm/userfaultfd.c`, `userfaultfd_register` -- a range whose mapping
+/// lacks `VM_MAYWRITE` is refused, `EPERM` -- and `mm/memfd.c`,
+/// `check_write_seal`, which refuses a writable shared mapping of a file
+/// sealed against writing (`EPERM`) and takes `VM_MAYWRITE` from a
+/// read-only one: no process fills the file's holes (`UFFDIO_COPY`) under
+/// a mapping another process lends as a slice (atomos-syscall-process's
+/// SC-20). The unsealed file's shared mapping is registered, and so is the
+/// private mapping, whose filled pages are that process's own copies
+/// (`mfill_atomic_pte_copy`).
+///
+/// Verifies: SC-20 (atomos-syscall-process)
+fn a_sealed_memory_file_s_shared_mapping_is_refused_a_userfaultfd() -> Result<(), Failed> {
+    let sealed = holed_memory_file(true)?;
+    let unsealed = holed_memory_file(false)?;
+    ran(
+        "sealed_holes_unregistered",
+        Start::bare()
+            .with(sealed.as_fd(), 3)
+            .with(unsealed.as_fd(), 4),
+    )?
+    .passed()
+}
+
+/// The memory file handed at `number`, opened again for reading and
+/// writing, as its maker opened it.
+fn reopened(number: i32) -> Result<std::fs::File, String> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!("/proc/self/fd/{number}"))
+        .map_err(|error| format!("the memory file handed at {number}: {}", said(&error)))
+}
+
+fn sealed_holes_unregistered() -> Result<(), String> {
+    let file = reopened(3)?;
+    let unsealed = reopened(4)?;
+    let seals =
+        fs::fcntl_get_seals(&file).map_err(|error| format!("its seals: {}", said(&error)))?;
+    check(seals.contains(SealFlags::WRITE | SealFlags::SHRINK), || {
+        format!("sealed {seals:?}")
+    })?;
+    let page = atomos_syscall_process::memory::page_size()
+        .map_err(|error| format!("the page's size: {}", said(&error)))?;
+    let length = SEALED_PAGES * page;
+    let shared = |file, writable| Kind::Shared {
+        file,
+        offset: 0,
+        writable,
+    };
+    let writable = map(length, shared(file.as_fd(), true)).map(drop);
+    check(writable == Err(Errno::PERM), || {
+        format!("a writable shared mapping of the sealed file: {writable:?}")
+    })?;
+    let mapped = map(length, shared(file.as_fd(), false))
+        .map_err(|error| format!("a shared mapping: {}", said(&error)))?;
+    let open = map(length, shared(unsealed.as_fd(), false))
+        .map_err(|error| format!("a shared mapping of the unsealed file: {}", said(&error)))?;
+    let private = ReadOnly::of_memory_file(&file)
+        .map_err(|error| format!("a private mapping: {}", said(&error)))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the userfaultfd that holds SC-20 to the build machine's kernel (ci/owners.tsv)"
+    )]
+    let faults = Userfaultfd::open().map_err(|error| format!("a userfaultfd: {}", said(&error)))?;
+    let refused = faults.register_missing(mapped.address(), length);
+    check(refused == Err(Errno::PERM), || {
+        format!("the sealed file's shared mapping registered: {refused:?}")
+    })?;
+    let unsealed_registered = faults.register_missing(open.address(), length);
+    check(unsealed_registered == Ok(()), || {
+        format!("the unsealed file's shared mapping, a control: {unsealed_registered:?}")
+    })?;
+    let registered = faults.register_missing(private.as_ptr().addr(), private.len());
+    check(registered == Ok(()), || {
+        format!("the private mapping, a control: {registered:?}")
+    })?;
+    // The descriptor closed before anything of a registered mapping is
+    // read, whose hole's fault would wait on it.
+    drop(faults);
+    check(private.first() == Some(&7), || {
+        "the private mapping's first byte".to_owned()
+    })
 }

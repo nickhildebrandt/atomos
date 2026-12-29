@@ -2653,6 +2653,46 @@ mod tests {
         );
     }
 
+    /// Verifies: no program of an image opens a userfaultfd: the one way to
+    /// one, `Userfaultfd::open` of atomos-syscall, is a row of the
+    /// repository's table, refused by Clippy in every file but the tests
+    /// that hold atomos-syscall-process's SC-20 to the kernel -- its crate's
+    /// process test, and the test daemon's claim `desktop:fonts/mapped`,
+    /// which is to ask it on the image's own kernel -- so a program that
+    /// calls it fails the `clippy` stage. Technique: specification-based.
+    /// Oracle: specification (atomos-syscall-process's SC-20; the
+    /// coordinator's ruling of 2026-12-29).
+    #[test]
+    fn a_userfaultfd_is_opened_by_the_tests_of_sc_20_alone() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let open = "atomos_syscall::userfaultfd::Userfaultfd::open";
+        let rows: Vec<_> = table.rows.iter().filter(|row| row.item == open).collect();
+        assert_eq!(rows.len(), 1, "one row holds {open}");
+        assert_eq!(rows[0].kind, Kind::Method);
+        let tests = [
+            "crates/atomos-syscall/tests/processes/system.rs",
+            "crates/atomos-testd/src/mapping.rs",
+        ];
+        assert!(
+            rows[0].owners.iter().any(|owner| owner == tests[0]),
+            "the build machines' test of SC-20 opens one"
+        );
+        for owner in &rows[0].owners {
+            assert!(tests.contains(&owner.as_str()), "{open} granted to {owner}");
+        }
+        assert!(
+            clippy_entries(&table).contains(&format!(
+                "{{ path = \"{open}\", reason = \"{}\", allow-invalid = true }}",
+                rows[0].reason
+            )),
+            "Clippy refuses {open} wherever no lift stands"
+        );
+    }
+
     /// Verifies: REQ-CI-57. Technique: specification-based. Oracle:
     /// specification (CONTRIBUTING §14). GLib and each binding built on it,
     /// every one of which gives its dependents GLib's main context, are rows

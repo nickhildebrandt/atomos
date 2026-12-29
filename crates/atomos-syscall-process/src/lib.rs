@@ -27,7 +27,10 @@
 //! as the System Monitor and the tests read it (§5d rule 28); and secret
 //! memory, which the kernel itself does not map, with the size of a page
 //! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
-//! in it (decision 0156, its amendment of 2026-12-27).
+//! in it (decision 0156, its amendment of 2026-12-27); and the one
+//! `mmap(2)` of atomos, each use of it a kind -- secret memory's guarded
+//! regions among them -- and a file nothing can change lent as a slice,
+//! judged here beside the call ([`mapping`]; decision 0393).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -49,6 +52,7 @@ mod errno;
 pub mod file;
 pub mod limit;
 pub mod locked;
+pub mod mapping;
 pub mod meminfo;
 pub mod memory;
 pub mod netdevice;

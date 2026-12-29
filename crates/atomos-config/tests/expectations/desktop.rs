@@ -195,6 +195,47 @@ fn a_machine_without_a_desktop_session_claims_neither() {
     );
 }
 
+/// Verifies: SC-20. Technique: scenario. Oracle: specification (decision
+/// 0393: the image's fonts mapped, a person's squashfs read).
+///
+/// A desktop's machine asks the test daemon whether its fonts are mapped,
+/// and the same face is read from the partition the system was read from
+/// mounted through a loop device; the breaker lays a face of a file system in memory over the
+/// fonts, which is no file of the verified root, and takes it away again.
+#[test]
+fn a_desktop_s_machine_claims_its_fonts_mapped_and_breaks_it_by_a_face_in_memory() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:fonts/mapped")
+        .unwrap_or_else(|| panic!("no claim that the fonts are mapped"));
+    let Check::CommandSucceeds { argv } = claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        [
+            atomos_programs::TESTD.path,
+            "mapping",
+            "/usr/share/fonts",
+            "/run/systemd/volatile-root"
+        ]
+    );
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mount -t tmpfs -o mode=0755 atomos-broken-fonts /usr/share/fonts && \
+         printf 'glyphs\\n' > /usr/share/fonts/face.ttf"
+    );
+    assert_eq!(mends, "umount /usr/share/fonts");
+    assert!(
+        !claims("")
+            .iter()
+            .any(|expectation| expectation.id == "desktop:fonts/mapped")
+    );
+}
+
 #[test]
 fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one() {
     // The owner, 2026-12-22: a machine with a session for people never

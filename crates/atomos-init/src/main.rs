@@ -627,6 +627,11 @@ fn run() -> Result<(), Failure> {
 
     load_drivers()?;
     let slot = mount_root(&image, options.upper_size)?;
+    // Before anything is written into the writable layer -- the test's
+    // layer, the machine's ID, the policy -- so that the witness is surely
+    // the image's own file: the device by which `/` says the verified layer
+    // (decision 0061, amended 2026-12-27).
+    let witness = std::fs::metadata(Path::new(MERGED).join(atomos_init::slot::LAYER_WITNESS));
     let tested = lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
@@ -662,6 +667,11 @@ fn run() -> Result<(), Failure> {
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
     told_of_the_slot(&slot, run.is_ok());
+    // Before systemd, so before the first unit starts: the verified layer's
+    // device, which a program maps a file of the image by (SC-20).
+    if run.is_ok() {
+        told_the_layer(witness);
+    }
     // Before systemd reads it and before the initramfs is freed: the image's
     // signed PCR policy (decision 0065).
     if run.is_ok() {
@@ -777,6 +787,35 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
     Ok(slot)
+}
+
+/// What a program that maps a file of the image is told of the verified
+/// layer, `witness` the metadata of the image's file read through the
+/// overlay before anything was written into it: its record, in `/run` of
+/// the new root (`atomos_syscall_process::mapping::VERIFIED_LAYER`,
+/// [`atomos_init::slot::told_of_the_layer`]), and what PID 1 says of it --
+/// never a reason to stop the boot.
+fn told_the_layer(witness: Result<std::fs::Metadata, std::io::Error>) {
+    let record = atomos_syscall_process::mapping::VERIFIED_LAYER;
+    let path = Path::new(MERGED).join(record.strip_prefix('/').unwrap_or(record));
+    match atomos_init::slot::told_of_the_layer(witness, &path) {
+        Ok(told) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the verified layer's files say the device {}, as a program that \
+                 maps one is told\n",
+                told.trim_end()
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: no program is told the verified layer's device, and every file of \
+                 the image is read, not mapped: {}\n",
+                atomos_error::said(&why)
+            ),
+        ),
+    }
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the
