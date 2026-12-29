@@ -15,7 +15,14 @@ kind = "own"
 
 [dependencies]
 atomos-cryptography = { workspace = true }
+# A refusal of a realiser that says what a writer below it refused -- a
+# template that does not render, a value JSON cannot hold -- with every
+# cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 atomos-graph = { workspace = true }
+# A file's typed structured value written as JSON, by atomos's one
+# canonical JSON writer (RFC 8785; the file realiser, roadmap M3.139).
+atomos-json = { workspace = true }
 # A kernel's modules, read by their one reader, whose edges the derivations
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
 # M15.71).
@@ -24,6 +31,10 @@ atomos-kernel-modules = { workspace = true }
 # which a booted machine's inventory says its sockets in too (decision 0275
 # point 5, as amended 2026-12-25; roadmap M3.170).
 atomos-objects = { workspace = true }
+# A file's template rendered with its values: the pure half of templating,
+# no process and no file system (the file realiser, roadmap M3.139; decision
+# 0275 point 2).
+atomos-template = { workspace = true }
 # A service's command line read as systemd reads it -- its first word
 # unquoted, its prefixes taken -- by the one reader of unit files: a leaf.
 atomos-unit-file = { workspace = true }
@@ -36,8 +47,6 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The overlap model held to the kernel (tests/overlap.rs, roadmap M3.163):
 # both sockets of each pair made, given their options and bound by the one
 # system-call crate, its errors as that crate's.

@@ -58,6 +58,7 @@ mod object;
 mod path;
 mod serial;
 mod socket;
+mod systemd_directory;
 
 pub use kernel_directory::KernelDirectory;
 pub use name::{
@@ -74,4 +75,8 @@ pub use path::{NormalPath, TreePath, Unspelled};
 pub use socket::{
     AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
     Transport, UnixType,
+};
+pub use systemd_directory::{
+    GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SHUTDOWN_AND_SLEEP_DIRECTORIES, UNIT_DIRECTORIES,
+    in_systemd_s_directories, leads_into_systemd_s_directories,
 };

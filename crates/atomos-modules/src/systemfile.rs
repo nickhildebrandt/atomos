@@ -37,7 +37,9 @@
 
 use atomos_composition::realise::{Instance, Nothing};
 use atomos_composition::realisers::Realisers;
-use atomos_composition::resource::{Content, File, KernelModule, Mode, Owner, Setting, Sysctl};
+use atomos_composition::resource::{
+    Content, File, KernelModule, Mode, Owner, Setting, Sysctl, Value,
+};
 use atomos_composition::{Resource, ResourceKind};
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
@@ -113,6 +115,92 @@ pub fn system_file(
             replaces: false,
         }));
         Ok(FileRef { path })
+    })
+}
+
+/// The system file at `path` holding `contents` under the two lines of its
+/// header (`because`), `0644` and `root`'s as every system file is, as the
+/// resource it is -- a whole file of lines -- saying `replaces` where it
+/// takes the place of a file a package ships (decision 0275 point 5 (b)):
+/// what [`lay`] realises.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module` for a path or a line the
+/// vocabulary refuses.
+pub fn whole(
+    module: ModuleId,
+    path: &str,
+    contents: &str,
+    because: &str,
+    replaces: bool,
+) -> Result<Resource, Error> {
+    let root = Name::read("root").map_err(Error::vocabulary(module, "the owner root"))?;
+    let text = headed(&SystemFile {
+        path: path.to_owned(),
+        contents: contents.to_owned(),
+        because: because.to_owned(),
+    });
+    let lines = text
+        .strip_suffix('\n')
+        .unwrap_or(&text)
+        .split('\n')
+        .map(|line| {
+            Line::read(line)
+                .map(Value::text)
+                .map_err(Error::vocabulary(module, "a line of a system file"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Resource::File(File {
+        path: NormalPath::read(path).map_err(Error::vocabulary(module, "a system file's path"))?,
+        content: Content::Lines(lines),
+        mode: Mode::READ_BY_ALL,
+        owner: Owner {
+            user: root.clone(),
+            group: root,
+        },
+        replaces,
+    }))
+}
+
+/// Lay the file, directory or link `resource`, as `module` declares it,
+/// by the build's realiser of its kind ([`Realisers::realise`]): the one
+/// way a declared resource of these kinds enters a tree
+/// ([`Rootfs::lay`]), refused in a place another kind keeps -- a directory
+/// of units, of the kernel's settings, of tmpfiles lines, of PAM's stacks --
+/// naming the kind to declare instead.
+///
+/// Until the engine's executor realises what modules declare (roadmap
+/// M15.79), a module's step asks here through a view of nothing
+/// ([`Nothing`]): a file of lines, a directory and a link that are `root`'s
+/// read nothing.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module` for what the realiser refuses,
+/// and [`Error::Tree`] naming the paths.
+pub fn lay(rootfs: &mut Rootfs, module: ModuleId, resource: &Resource) -> Result<(), Error> {
+    let realised = Realisers::built()
+        .realise(resource, &mut Nothing)
+        .map_err(|refusal| Error::Unsupported {
+            module,
+            problem: atomos_error::said(&refusal),
+        })?;
+    rootfs.lay(&realised.patch).map_err(|source| {
+        Error::tree(
+            module,
+            format!(
+                "writing {}",
+                realised
+                    .patch
+                    .entries()
+                    .keys()
+                    .map(NormalPath::text)
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            ),
+            source,
+        )
     })
 }
 

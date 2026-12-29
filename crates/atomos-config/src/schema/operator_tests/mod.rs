@@ -192,10 +192,10 @@ pub struct Test {
     /// none is written.
     #[serde(default)]
     pub method: Option<Spanned<String>>,
-    /// The file a page's request carries as its content: a path on the build
-    /// machine, relative to the file that names it, or absolute. Read by
-    /// `atomos test` when it tests the machine and handed to the prober
-    /// alone, never put into the image (Q-146).
+    /// The file a page's request carries as its content: a file of the
+    /// project, by its path from the file that names it (D-20261224-1424-2).
+    /// Read by `atomos test` when it tests the machine and handed to the
+    /// prober alone, never put into the image (Q-146).
     #[serde(default)]
     pub body: Option<Spanned<String>>,
     /// A JSONPath query (RFC 9535) into a page's answer: it holds where it
@@ -926,8 +926,9 @@ impl Described for Test {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestFile {
-    /// Source path on the build machine, relative to the file that names
-    /// it: the machine's, or the project's for a test the project writes.
+    /// A file of the project, by its path from the file that names it --
+    /// the machine's, or the project's for a test the project writes --
+    /// never one of the build machine (D-20261224-1424-2).
     pub from: Spanned<String>,
 
     /// Absolute path on the machine it is placed at.
@@ -935,7 +936,7 @@ pub struct TestFile {
 
     /// Permission bits, octal and quoted: `"0644"`, as a copy's. Absent
     /// means Git's -- `0644`, or `0755` where the source's owner may
-    /// execute it -- and is required for an absolute `from`.
+    /// execute it.
     #[serde(default)]
     pub mode: Option<Spanned<super::files::Mode>>,
 
@@ -984,12 +985,10 @@ impl Described for TestFile {
                     "mode",
                     registry::Kind::Fact,
                     Absence::Derived(
-                        "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
-                            refused without for an absolute `from`",
+                        "derived: Git's, 0644, or 0755 where the source's owner may execute it",
                     ),
                     "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means \
-                        Git's -- `0644`, or `0755` where the source's owner may execute it -- and \
-                        is required for an absolute `from`.",
+                        Git's -- `0644`, or `0755` where the source's owner may execute it.",
                 ),
                 Field::of(
                     owner,
@@ -2010,12 +2009,14 @@ fn a_method(value: &str) -> bool {
             .all(|byte| byte.is_ascii_uppercase() || byte == b'-')
 }
 
-/// A path on the build machine (rules.md, "Values"): relative to the file
-/// that names it, never climbing out of its directory, or absolute -- no
-/// `~`, no variable of the shell, no character a line would end at.
+/// A file of the project a request carries (rules.md, "Values"): by its
+/// path from the file that names it, never climbing out of its directory
+/// and never absolute (D-20261224-1424-2) -- no `~`, no variable of the
+/// shell, no character a line would end at.
 fn built_here(path: &str, written: &Spanned<String>) -> Result<(), Error> {
     let value = &written.value;
     if !value.is_empty()
+        && !value.starts_with('/')
         && !value.starts_with('~')
         && !value.ends_with('/')
         && !value.contains('$')
@@ -2028,11 +2029,10 @@ fn built_here(path: &str, written: &Spanned<String>) -> Result<(), Error> {
         path,
         at(written),
         "tests.body",
-        "not a file on the build machine",
-        "a path relative to the file that names it, with no .. in it, or absolute: \
-         ./tests/calibration.json",
+        "not a file of the project",
+        "a path from the file that names it, with no .. in it: ./tests/calibration.json",
         format!("{value:?}"),
-        "write the path of the file the request is to carry, from the directory this file is in",
+        crate::schema::files::INSIDE_THE_PROJECT,
     ))
 }
 
@@ -2366,11 +2366,7 @@ fn placed(path: &str, test: &Test) -> Result<(), Error> {
             ));
         }
         seen.push(&file.to);
-        super::files::validate_stated_mode(
-            path,
-            (&file.from, file.mode.as_ref()),
-            "tests.files.mode",
-        )?;
+        super::files::validate_stated_mode(path, file.mode.as_ref(), "tests.files.mode")?;
         if let Some(owner) = &file.owner {
             super::files::validate_account(path, owner, "tests.files.owner")?;
         }
