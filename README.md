@@ -114,23 +114,14 @@ A release is a Debian package for Debian 13 on amd64, published with a list
 of SHA-256 sums that carries both signatures of the release key. There is no
 public download location yet. The public halves of the release key are in
 this repository, [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
-and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem); check their
-fingerprints as [Releases](docs/releases.md#checking-a-release) shows. Then,
-with OpenSSL 3.5 or newer, in the directory that holds the release's files
-and both keys:
+and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem). Check a
+release against them as [Releases](docs/releases.md#checking-a-release)
+says -- the keys' fingerprints, both signatures and every file's sum --
+and only then install it:
 
 ```sh
-openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
-openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
-sha256sum -c SHA256SUMS
 sudo apt install ./atomos_<version>_amd64.deb
 ```
-
-Both signatures must report `Signature Verified Successfully`, and every
-file must report `OK`; otherwise do not install it. Each release's
-`INSTALL.txt` repeats these commands with its own file names.
 
 ## Build from source
 

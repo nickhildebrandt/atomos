@@ -11,7 +11,12 @@
 //! any opcode, and arguments the input chooses -- small numbers, the ends
 //! of `i32`, the last serial the compositor sent the object, objects of
 //! any interface, strings, arrays, and memory files of any size beside a
-//! request that takes one.
+//! request that takes one. Every global the compositor announces is bound
+//! -- the text input's for every client, the input method's and the
+//! virtual keyboard's for a client served in the input method's role; the
+//! launcher's security contexts are `drive_security_context`'s. The client
+//! is any program the person runs, and every app, which a sandbox does not
+//! make honest.
 //!
 //! What must hold, whatever the input: **no handler panics** (each is caught
 //! at the client's boundary, which keeps a session alive, but every one is
@@ -96,10 +101,42 @@
 //! The compositor is made afresh for every input, so that every crash
 //! replays from its input alone; only the pointer's image, read from the
 //! cursor theme and never changed, is read once for every input -- reading
-//! it was most of an input's time. A request is never cut where the input
+//! it was three quarters of an input's time, measured: 0.72 ms of 1 ms in
+//! the instrumented build. A request is never cut where the input
 //! does not cut it: what the socket does not take yet waits while the
 //! compositor dispatches, as a client's library waits for its socket. The
 //! wire is `atomos_testkit::wire`'s, the tests' hostile clients'.
+//!
+//! The target ran 2,102 executions a second on one core, stability 93.6 %,
+//! measured 2026-12-21 over five minutes, before it reached the text
+//! input's, the input method's and the virtual keyboard's globals
+//! (2026-12-22), and not measured again since; those runs found the null
+//! string F-16 of the compositor's porting record
+//! (`docs/desktop/ports/compositor.md`), closed since the requests are
+//! parsed by the checked-in code of atomos's adopted scanner (roadmap
+//! M22.74), which refuses it and disconnects the client.
+//!
+//! Its seeds are every global bound, by an ordinary client and by the
+//! input method, a window shown with a buffer, the same with a subsurface
+//! (these four written again 2026-12-23: three globals added before
+//! `xdg_wm_base` had shifted every index, and a global that cannot be
+//! bound had left its version's byte to be read as the next instruction
+//! -- which no longer happens), the switcher's component asking what the
+//! specification refuses -- an overview of 5, an area of width -1 -- and
+//! what it must be obeyed or ignored in -- a workspace that is gone, a
+//! window moved to one, a window that does not exist raised and closed, an
+//! app activated, the overview opened and left, valid areas --, the
+//! clipboard's and the primary selection's sources, devices and selections
+//! and a drag started (2026-12-23; the target presses no key and no
+//! button, so each selection and drag is refused; the offers' paths are
+//! `drive_selections`' and the protocol tests'), a data source offered one
+//! mime type past its bound, a client that hangs up at once, one of each
+//! malformed frame, and a refused shell request behind each message the
+//! wire refuses -- behind a length past its frame (line J's crash,
+//! 2026-12-23), and behind a file left out that a later request's file
+//! stands in for -- and two behind raw bytes, where the decoder's place is
+//! not known (the block's first campaign, which the oracle's first form
+//! called crashes).
 //!
 //! Checksums: none.
 

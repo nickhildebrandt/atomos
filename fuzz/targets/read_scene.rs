@@ -12,6 +12,11 @@
 //!   and depth, counted again from its fragments as a renderer walks them
 //!   -- and is written back as the very input.
 //!
+//! Its seeds are scenes the writer writes: none at all, every item once in
+//! groups of every kind, a tree with a node no fragment draws, the list
+//! window of eight rows, and items at the depth bound through groups and
+//! through fragments (C-DEPTH-1).
+//!
 //! Verifies: REQ-SCENE-7, REQ-SCENE-8. Technique: fuzz. Oracle: invariant, relation.
 //!
 //! Checksums: none.

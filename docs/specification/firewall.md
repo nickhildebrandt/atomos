@@ -19,13 +19,8 @@ a privileged BPF holder or cuts a machine off from its own updates; most
 limits and feeds are major, as they fail visibly and recoverably
 (availability, not integrity).
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-FIREWALL-<n>`. The page
-is read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`);
-the levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-FIREWALL-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -231,7 +226,7 @@ the levels of the modules that implement it are the README's.
 | REQ-FIREWALL-215 | When a client answers the SYN proxy's cookie from a port whose earlier connection the connection tracker still holds, the firewall shall hand the connection on to the service (the proxy's answer kept from the tracker; a client one of whose packets after its cookie is lost -- its handshake ACK, or the proxy's SYN to the server -- is not handed on until the kernel checks a probe's cookie against the SYN's sequence number, measurement 0354 section 5). | M4.205; [0354](../measurements/0354-the-syn-proxy-s-probe-judged-by-the-tracker.md) section 5; Q-643 | in force | reliability.availability | major | test: scenario, fault-injection, partition |
 | REQ-FIREWALL-199 | While one source floods WireGuard handshakes past their ceiling, a second source's handshake shall complete through WireGuard and its tunnel's data shall pass uncounted. | CONTRIBUTING §12 "Everything has a rate limit, and nobody has to switch it on" | in force | reliability.availability | major | test: scenario, boundary |
 | REQ-FIREWALL-200 | Where the machine serves time, the firewall's per-source limits of 60 time requests and 30 key exchanges a minute shall be the time server's one rate limit, written once, the time server holding no rate limit of its own beside them. | [0207](../decisions/0207-the-time-service.md), amended 2026-12-25; M5.155 | in force | reliability.availability | major | test: boundary; inspection: the time server's limits written once, by review |
-| REQ-FIREWALL-201 | When a plan is derived (by `atomos validate`, `atomos render` or a build), the `firewall` module shall prove the ruleset its step writes and, where the proof refutes it, refuse the plan with every finding said whole before anything is written. | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md); M21.24 | in force | security.integrity | critical | test: decision-table, scenario, fault-injection |
+| REQ-FIREWALL-201 | When a plan is derived (by `atomos validate` or a build), the `firewall` module shall prove the ruleset its step writes and, where the proof refutes it, refuse the plan with every finding said whole before anything is written. | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md); M21.24 | in force | security.integrity | critical | test: decision-table, scenario, fault-injection |
 | REQ-FIREWALL-202 | If nobody says what a file the ruleset includes holds or it is said to hold anything but declarations of the table that includes it or elements of named sets filled at run time, then the proof shall refuse the ruleset, naming its line. | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md) | in force | functional.correctness | critical | test: partition, syntax, decision-table |
 | REQ-FIREWALL-203 | The proof shall take no address of `0.0.0.0/8`, `127.0.0.0/8` or `224.0.0.0/3` as the source of an administrator or of a crossing's first packet. | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md) | in force | security.integrity | critical | test: boundary, partition |
 | REQ-FIREWALL-204 | The `firewall` module shall say the proof's intent from the configuration's meaning, never from the ruleset, and shall read what the configuration's words name -- the networks a route's ends name, the ports it carries, a network's devices, the administrators' openings -- once, for the rules and the intent alike. | [0309](../decisions/0309-the-ruleset-proved-from-its-text.md); M21.24 | in force | functional.correctness | critical | inspection: one reading of the schema for the rules and the intent, by review; test: scenario, metamorphic |

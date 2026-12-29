@@ -104,10 +104,9 @@ the schema quietly becomes an internal API that has to stay stable for reasons
 the documentation does not mention.
 
 The reason it pays for itself is that the standards live inside the shared
-module. A module that wrote its own unit could forget `NoNewPrivileges`; a
-module that calls the unit module **cannot**, because there is no argument for
-it. That is the difference between a convention and a mechanism, and
-[§12](../../CONTRIBUTING.md) asks for the second.
+module, as a mechanism no caller can leave out rather than a convention each
+remembers: [§5a](../../CONTRIBUTING.md#the-standards-live-inside-the-shared-module)
+says why, and §12 asks for the mechanism.
 
 ## The tree a module writes through
 
@@ -468,10 +467,9 @@ and `disable` write — and what the service is configured with, where a
 configuration file may be rewritten from end to end if that produces a smaller
 and more closed system.
 
-The reason is maintenance, and it is the same reason §3 gives for linking rather
-than invoking: a project that edits the units of the distribution it is built on
-has taken over their maintenance without saying so, and every upgrade becomes a
-merge somebody has to do at the wrong moment.
+The reason -- the maintenance a project takes over when it edits the units
+of the distribution it is built on -- is
+[§12a's](../../CONTRIBUTING.md#12a-debians-packages-stay-debians).
 
 The check reads the same record as the one above, the other way round: there it
 asks which module a package overwrote, here it asks which packaged unit a module

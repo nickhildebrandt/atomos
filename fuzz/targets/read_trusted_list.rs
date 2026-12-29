@@ -9,7 +9,12 @@
 //! value are judged as well.
 //! The reading ends in a list or a refusal, never in a panic; a list
 //! believed is one signed by a pinned signer, and its services' periods are
-//! in the order of their instants.
+//! in the order of their instants. The list comes from the publishers of
+//! the EU's trusted lists, or from whoever stands between them and the
+//! build.
+//!
+//! Its seeds are Iceland's and the United Kingdom's real lists and a small
+//! list of every element read.
 //!
 //! Checksums: the digests of the XAdES signature's references and its
 //! value; the reader behind it called directly, `read`.

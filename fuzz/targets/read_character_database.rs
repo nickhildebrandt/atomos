@@ -11,7 +11,8 @@
 //! `LINES` lines: each line marks its range in one fill, and a table is a
 //! pass over every code point for each property. A seed of the corpus is a
 //! whole small database, so that the properties' table is generated, not
-//! only refused.
+//! only refused. The database's files are those a change of the
+//! repository brings in.
 //!
 //! Checksums: the SHA-256 Unicode publishes of each file, which `cargo
 //! xtask unicode` checks before a line of it is used; the reader behind it

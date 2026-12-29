@@ -2,7 +2,7 @@
 
 # The runtime catalogue
 
-The checks a running machine judges itself by: entries of the one catalogue of findings ([decision 0042](../../decisions/0042-the-warnings-catalogue.md)), of the operational kind, each judging an item of `atomos status` ([decision 0302](../../decisions/0302-what-a-machine-says-of-itself.md)) in five verdicts -- fine, notice, warning, unknown and fault, the metric `atomos_check_state` 0 to 4 -- and saying what to do at each problem. Every check is judged on the machine, by its evaluator in `atomos_catalogue::runtime::evaluate`; a source that cannot be read is unknown, never fine.
+The checks a running machine judges itself by: entries of the one catalogue of findings ([decision 0042](../../decisions/0042-the-warnings-catalogue.md)), of the operational kind, each judging an item of the machine's status ([decision 0302](../../decisions/0302-what-a-machine-says-of-itself.md)) in five verdicts -- fine, notice, warning, unknown and fault, the metric `atomos_check_state` 0 to 4 -- and saying what to do at each problem. Every check is judged on the machine, by its evaluator in `atomos_catalogue::runtime::evaluate`; a source that cannot be read is unknown, never fine.
 
 | Identifier | What it says | Item | Judged by |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ The checks a running machine judges itself by: entries of the one catalogue of f
 
 ## The table of thresholds
 
-The one table: each row the one place its numbers are written, in the quantity's base unit. It judges the items of `atomos status` on the machine and colours the Resource Monitor's and `resmon`'s figures, and the fleet's rules are generated from it. A row no check judges by colours a figure alone. A reading at a bound, or past it the worse way, is given the bound's verdict.
+The one table: each row the one place its numbers are written, in the quantity's base unit. It judges the items of the machine's status on the machine and colours the Resource Monitor's and `resmon`'s figures, and the fleet's rules are generated from it. A row no check judges by colours a figure alone. A reading at a bound, or past it the worse way, is given the bound's verdict.
 
 | Row | Quantity | Unit | Worse | Notice | Warning | Fault | Read | Judges | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

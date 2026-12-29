@@ -94,7 +94,7 @@ not at once. The claims a machine makes about itself read whether each
 unit is still kept on and whether each protection still holds; they never
 switch one off to see whether it may. They are read by the machine's
 claims runner and, once its security and network items are built, by
-`atomos status`. Nothing on the machine watches between two readings yet,
+the machine's status. Nothing on the machine watches between two readings yet,
 so a protection taken away and put back in between is not seen.
 
 ## Related

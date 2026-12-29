@@ -13,7 +13,11 @@
 //! of a message that reads are reached: a written message reads back with
 //! its questions as written, as a datagram and over TCP cut anywhere, and
 //! no fault is said of it. Each reading ends in what was seen, never a
-//! panic, and a stream holds no more than it was handed.
+//! panic, and a stream holds no more than it was handed. Raw bytes longer
+//! than a frame holds are framed as their first 65535.
+//!
+//! Its seeds are a raw query, a written answer and raw bytes longer than a
+//! frame, a second message after the first frame's end.
 //!
 //! Checksums: none.
 

@@ -5,7 +5,8 @@
 //! and the subtree of each of its first elements with another left out,
 //! under an `InclusiveNamespaces` `PrefixList` the input's first byte picks.
 //! Rendering ends in bytes, never in a panic, and the canonical form of the
-//! whole document, read again, is its own canonical form.
+//! whole document, read again, is its own canonical form. The document is
+//! a trusted list fetched at build, before its signature is verified.
 //!
 //! Checksums: none.
 
