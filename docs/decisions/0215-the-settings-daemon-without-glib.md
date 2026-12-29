@@ -399,3 +399,71 @@ The daemon has no timer of its own for the service: `Pace` keeps the
 panel's showing and the sound server's waits alone (the amendment above). What a battery not known means is unchanged: it warns of
 nothing, a warning shown is withdrawn, and the policy is a machine's on
 mains.
+
+## Amended 2026-12-28: the sound's devices are the Settings' entries (roadmap M22.723; block soundnames)
+
+Clarity round 3 (root D1) found one device shown two ways: the quick
+settings listed the server's sinks by their raw descriptions ("Built-in
+Audio Analog Stereo"), the Sound page each usable port of a device as an
+entry of its own ("Headphones - Built-in Audio"), and the quick settings'
+mute button drew the kind of device where Settings' draws the level. The
+readers stay as decided -- this daemon for the shell, the Settings over
+the protocol itself (decision 0241) --; what each shows of one device is
+now made once:
+
+1. **The entries are one function's.** The daemon reads the cards too (a
+   fifth part of each reading, and the cards' events among those it
+   subscribes to) and lists each direction's entries by
+   `atomos_pulseaudio::choices`, the function the Sound page lists by: each
+   device, or each of its usable ports where it has two or more, named by
+   the desktop's one presentation of a sound device
+   (`atomos-device-presentation`): the port alone on the machine's own
+   card where no other entry shows it, else the port and the card, a
+   device without a port or card by its own description.
+2. **The interface** of point 3 changes so: `Outputs`, `Inputs` (`a(ss)`)
+   are the entries, each its key -- the device's name, or with its port's
+   after a unit separator -- and its name; `Output`, `Input` (`s`) the key
+   of the entry the default device is on, and written, the entry of that
+   key chosen: its port, where it is one the device has not chosen, then
+   its device as the default (`gvc_mixer_control_change_output`, as the
+   Sound page asks it). `OutputHeadphones` goes: its one reader, the quick
+   settings' mute button, now draws the volume's level and muting as the
+   Sound page does, and the headphones are named by their port. Nothing
+   keeps the former properties (decision 0082).
+3. **The name's rule is a hybrid, ratified.** The brief asked for KDE's
+   rule, the port alone wherever it is unambiguous; the port stands alone
+   only on the machine's own card, as a headset's port ("Analog Output",
+   "Headphone") names a connector and not the device on the person's head.
+   The coordinator ratified it on the block's review (2026-12-28). Two
+   devices alike in card and port, as two of one headset, whose names the
+   rule makes alike -- as GNOME and KDE show them, one name twice -- get
+   a number behind the name, "Headset" and "Headset 2" (the coordinator's
+   ruling on the block's second review, 2026-12-28): the first by the
+   name alone, the others numbered in the order of their stable identity,
+   the bus path their card is plugged into (`device.bus_path`) before the
+   server's names, never of the list, so that every list -- the quick
+   settings, the Sound page, the Sound Recorder and the Camera -- numbers
+   them alike, and a device keeps its number while the twins before it in
+   that order stay plugged; a number another device's own name holds is
+   passed over.
+4. **One act and one word for a volume's button.** At an unmuted nought
+   both surfaces draw the lowest level's icon; the Sound page's button
+   raised such a device to a quarter and was called "Unmute", the quick
+   settings' muted it. Ruled the same day: both mute it and call the
+   button "Mute" -- what pressing it does --, decided by one function,
+   `atomos_device_presentation::sound::Press`, which the shell's model
+   and the Sound page both ask. Unmuting is one act as well: a silent
+   device unmuted is raised to a quarter (`Press::raised`, gnome-shell's
+   `UNMUTE_DEFAULT_VOLUME`), by the daemon for the shell and by the Sound
+   page for itself.
+
+Laid on decision 0241's amendment of 2026-12-29 (cut 9): the daemon
+speaks PipeWire's own protocol through `atomos-pipewire`, whose reading
+holds the cards whole already, so point 1's fifth part falls away; the
+entries are listed by the same rule on PipeWire's model,
+`atomos_settingsd::sound::choices`, each card's description, form factor
+and bus path (`device.bus-path`) read from its properties, and a port
+chosen is written as the card's `Route`, as `pipewire-pulse` writes it
+(`set_card_port`). The Sound page keeps `atomos_pulseaudio::choices` until
+03-pipewirestream moves it; the two are held to one fixture, the desktop
+testkit's, each by its own test.

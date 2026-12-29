@@ -439,7 +439,7 @@ pictures:
     caption: "Under Location, the folder button chooses another folder, and the reset button beside it returns to the music folder."
   - id: sound-recorder-preferences
     source: crates/atomos-sound-recorder/tests/golden/preferences/window.png
-    alt: "Preferences over the window: Microphone set to System Default, a green Input Level bar, and the Recording rows below."
+    alt: "Preferences over the window: Input Device set to Default Microphone, a green Input Level bar, and the Recording rows below."
     caption: "The Microphone row chooses the microphone, and Input Level shows how loud it hears you."
   - id: sound-recorder-preferences-flac
     source: crates/atomos-sound-recorder/tests/golden/preferences-flac/window.png

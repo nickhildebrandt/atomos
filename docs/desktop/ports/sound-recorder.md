@@ -50,7 +50,7 @@ the recording, the playback, the durations and the waveforms.
 | Upstream file (lines) | What it holds | Rust target |
 |---|---|---|
 | `src/main.ts` (34) | `main()` | app `main.rs` |
-| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs` and `command_line.rs` (the tree); the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
+| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and sound server); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs` and `command_line.rs` (the tree); the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `server.rs`, `follower/`), which the Camera uses too |
 | `src/window.ts` (254) | the window: empty, list or recorder page; the delete toasts and their undo; closing | app `window/`; model `deletions.rs` |
 | `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline), model `profile.rs`, `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
 | `src/recorderWidget.ts` (211) | the recorder page: time, waveform, the `recorder.*` actions, the delete question | app `recorder_page/`, `window/` (the question) |
@@ -120,7 +120,7 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
 | Search | `GtkSearchBar` under the header bar with a `GtkSearchEntry`; its toggle (`edit-find-symbolic`) beside the main menu button, hidden at the compact width; a status page "No Results Found" | `win.search` Ctrl+F; typing, through the bar's key capture, while there are recordings and none is being made |
 | Row | name, age, the position while the player holds it (D4), duration; revealed: waveform (a spinner while it is read), delete, seek back, play/pause, seek forward, export and rename, or a menu with both where compact | `recording.play`, `recording.pause` (Space), `recording.seek-backward` B, `recording.seek-forward` N, `recording.rename` F2, `recording.delete` (Delete), `recording.export` Ctrl+S, `recording.save` (rename's confirm) |
 | Export | `GtkFileDialog` | |
-| Preferences | `AdwPreferencesDialog`, one page: "Microphone" (the combo row of the system default and the session's microphones, one chosen and unplugged kept as "… (not connected)"; "Input Level", a `GtkLevelBar` measured only while the dialog shows); "Recording" ("Preferred Format": Opus, FLAC, Vorbis, MP3; "Quality": Speech, Standard, High, insensitive for FLAC; "Audio Channel": Automatic, Mono, Stereo); "Location" ("Recordings Folder", its path, a button that chooses another in the file chooser and one that restores the default) | `app.preferences` Ctrl+, (the kit's) |
+| Preferences | `AdwPreferencesDialog`, one page: "Microphone" (the combo row "Input Device" of "Default Microphone" and the session's microphones, one chosen and unplugged kept as "… (not connected)" -- the words `atomos-device-presentation`'s, the Camera's and Settings', made by the apps' one call, `Microphones::items` (clarity round 4, K6); "Input Level", a `GtkLevelBar` measured only while the dialog shows); "Recording" ("Preferred Format": Opus, FLAC, Vorbis, MP3; "Quality": Speech, Standard, High, insensitive for FLAC; "Audio Channel": Automatic, Mono, Stereo); "Location" ("Recordings Folder", its path, a button that chooses another in the file chooser and one that restores the default) | `app.preferences` Ctrl+, (the kit's) |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/sound-recorder`, installed on the machine, in the default browser (the kit's) | `app.help` F1 |
@@ -312,26 +312,26 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
 3a. **F** No microphone, and Record still records: upstream has no device
    monitor at all (902c7ee's `src/` lists no source), so a machine without
    one records an empty file (#33, open since 2017), and #140 ("How do I
-   even record?") is the person who met it. The port's device provider
-   already followed the sources (decision 0143); now a listing with no
-   microphone -- nothing, or an output's monitor alone -- and a provider
-   that cannot start, since no sound server answers, disable
+   even record?") is the person who met it. The port already followed the
+   sources (decision 0143); now a listing with no
+   microphone -- nothing, or an output's monitor alone -- and a sound
+   server that cannot be followed, since none answers, disable
    `recorder.start`, and an `AdwBanner` under the header bar and both
    Record buttons' tooltips say which of the two it is ("No microphone is
    connected"; "No sound service is running, so no microphone can be
-   found"); a microphone plugged in enables it at once. The provider is
-   started once: the sound server's socket listens from the person's
+   found"); a microphone plugged in enables it at once. The sources are
+   followed once a window opens, over the `PulseAudio` protocol by
+   `atomos-microphones`' own connection (decision 0266 as amended
+   2026-12-28): the sound server's socket listens from the person's
    `sockets.target`, which every app's unit is ordered after, and the
    first connection starts the server (systemd.socket(5)), so the
-   provider's start waits for it and lists the microphones on its first
-   answer (20.6 ms from the start, the server started by that
-   connection: measurement 0232); a start that fails all the same is the
-   server's own failure, said once in the journal, and the microphones
-   stay unlistable until the window opens again (M22.300). A server that
-   ends after the start leaves the list as it was: `pulsedeviceprovider`
-   posts nothing on its bus then, and a later start in the same process
-   is handed the same list until every follower has stopped (measurement
-   0232; open in M22.300). Before the provider has
+   connection waits for it and the microphones are listed on its first
+   answer (measurement 0232 measured the same start, 20.6 ms, through
+   `pulsedeviceprovider`, the reader before). A server that refuses the
+   connection, does not answer within ten seconds, breaks the protocol
+   or ends after the start is said once in the journal; the list stays as
+   it was and the microphones unlistable until the window opens again
+   (M22.300). Before the server has
    listed, Record stays enabled, as nothing says there is no
    microphone (`atomos_microphones::choice::unavailable`). A visible change, made on the
    coordinator's brief of 2026-12-21 (the live demonstration's defect 6).

@@ -388,6 +388,12 @@ fn a_laptop_s_card_nodes_streams_and_defaults_are_read_as_its_sound() {
     assert_eq!(speakers.route, Some(0));
     assert_eq!(speakers.port.as_deref(), Some("analog-output-speaker"));
     assert_eq!(speakers.form_factor.as_deref(), Some("internal"));
+    // Its card as the entries name it: no description said, its name; the
+    // machine's own; plugged in nowhere said.
+    let card = sound.card(speakers).expect("the speakers' card");
+    assert_eq!(card.description, "alsa_card.pci-0000_00_1f.3");
+    assert_eq!(card.form_factor.as_deref(), Some("internal"));
+    assert_eq!(card.bus_path, None);
     // The ports of its device and the active profile, the HDMI's not.
     assert_eq!(
         speakers.ports,

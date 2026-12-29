@@ -15,13 +15,14 @@
 //!   ([`super::requests`]).
 //! - **`OutputMuted`**, **`InputMuted`** (`b`, read and write): whether it is
 //!   muted. Written false, a silent device is raised to a quarter first.
-//! - **`Output`**, **`Input`** (`s`, read and write): its name, empty where
-//!   there is none. Written, the device of that name becomes the default.
-//! - **`Outputs`**, **`Inputs`** (`a(ss)`, read): the devices to choose from,
-//!   each its name and its description, in the server's order; a sink's
+//! - **`Output`**, **`Input`** (`s`, read and write): its entry's key --
+//!   the device's name, or with its active port's where its ports are
+//!   entries --, empty where there is none. Written, the entry of that key
+//!   is chosen: its port, and its device the default.
+//! - **`Outputs`**, **`Inputs`** (`a(ss)`, read): the entries to choose
+//!   from, each its key and its name, as Settings lists and names them
+//!   ([`super::choices`]), in the server's order; a sink's
 //!   monitor is no input.
-//! - **`OutputHeadphones`** (`b`, read): whether the default output is
-//!   headphones ([`super::headphones`]).
 //! - **`Recording`** (`b`, read): whether an application records
 //!   ([`super::recording`]), which shows the input's slider.
 //!
@@ -74,7 +75,6 @@ pub const INTROSPECTION: &str = concat!(
     <property name="OutputMuted" type="b" access="readwrite"/>
     <property name="Output" type="s" access="readwrite"/>
     <property name="Outputs" type="a(ss)" access="read"/>
-    <property name="OutputHeadphones" type="b" access="read"/>
     <property name="InputVolume" type="i" access="readwrite"/>
     <property name="InputMuted" type="b" access="readwrite"/>
     <property name="Input" type="s" access="readwrite"/>
@@ -144,7 +144,7 @@ impl Published {
     /// # Errors
     ///
     /// [`value::Error`] where a list of devices could not be made.
-    pub fn properties(&self) -> Result<[(&'static str, Value); 10], value::Error> {
+    pub fn properties(&self) -> Result<[(&'static str, Value); 9], value::Error> {
         let output = side(&self.output)?;
         let input = side(&self.input)?;
         Ok([
@@ -152,7 +152,6 @@ impl Published {
             ("OutputMuted", output.1),
             ("Output", output.2),
             ("Outputs", output.3),
-            ("OutputHeadphones", self.headphones.into()),
             ("InputVolume", input.0),
             ("InputMuted", input.1),
             ("Input", input.2),

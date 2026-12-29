@@ -65,10 +65,6 @@ msgstr "_Spela in ljud"
 msgid "S_ound Quality"
 msgstr "_Ljudkvalitet"
 
-# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
-msgid "_Microphone"
-msgstr "_Mikrofon"
-
 msgid "Camera"
 msgstr "Kamera"
 
@@ -555,6 +551,10 @@ msgstr "Mindre jämn rörelse; mindre filer."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Standardmikrofon"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "_Input Device"
+msgstr "_Ingångsenhet"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

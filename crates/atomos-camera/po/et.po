@@ -70,10 +70,6 @@ msgid "S_ound Quality"
 msgstr "_Helikvaliteet"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Microphone"
-msgstr "_Mikrofon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Camera"
 msgstr "Kaamera"
 
@@ -595,6 +591,10 @@ msgstr "Vähem sujuv liikumine; väiksemad failid."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Vaikemikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Input Device"
+msgstr "_Sisendseade"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

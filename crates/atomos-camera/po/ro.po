@@ -65,10 +65,6 @@ msgstr "În_registrează sunetul"
 msgid "S_ound Quality"
 msgstr "Calitatea s_unetului"
 
-# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
-msgid "_Microphone"
-msgstr "_Microfon"
-
 msgid "Camera"
 msgstr "Camera"
 
@@ -557,6 +553,10 @@ msgstr "Mișcare mai puțin fluentă; fișiere mai mici."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Microfonul prestabilit"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "_Input Device"
+msgstr "Dispozitiv de _intrare"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

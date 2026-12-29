@@ -3,8 +3,8 @@
 //! The `GStreamer` elements the tests put where the session's microphone
 //! and speakers are: a live test tone, which keeps the microphone each
 //! capture asked for, and that a test keeps to speak on its pipeline's
-//! bus, a sink that plays nothing in real time, the tests' own device
-//! provider, a source that fails as it starts, and an element that cannot
+//! bus, a sink that plays nothing in real time, the tests' own sound
+//! server, a source that fails as it starts, and an element that cannot
 //! be made.
 
 use std::cell::RefCell;
@@ -18,7 +18,7 @@ use super::provider;
 pub(crate) const TONE: Devices = Devices {
     source: tone,
     sink: silence,
-    provider: provider::NAME,
+    server: provider::socket,
 };
 
 /// The microphones the tone was asked for, by name, none for the default,

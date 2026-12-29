@@ -57,7 +57,7 @@ carries the desktop shell's requests back, the overview's captions among them
 | `js/ui/panel.js` `QuickSettings`, `SystemIndicator` | the panel's `quick_settings` `GtkMenuButton` with its indicators, its popover made at the first opening (R16.2) |
 | `js/ui/status/system.js`, `js/misc/systemActions.js` | `quick_settings` (the `ViewModel`): the battery and the power menu's owners on the buses; `atomos-shell-model::quick_settings` (`Availability`, `Action`, `PowerMenu`, `battery_icon`, `power_icon`) |
 | `js/ui/status/brightness.js`, `js/misc/brightnessManager.js` | the slider on the settings daemon's `Brightness`, `StepUp` and `StepDown` (decision 0215) |
-| `js/ui/status/volume.js` `OutputStreamSlider`, `InputStreamSlider`, `StreamSlider`, `Indicator` | the output's and the input's sliders with their devices' menus on the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215 amended 2026-12-24); `atomos-shell-model::quick_settings` (`Sound`, `Stream`, `Direction`, `level_icon`, `scrolled`); the top bar's volume icon |
+| `js/ui/status/volume.js` `OutputStreamSlider`, `InputStreamSlider`, `StreamSlider`, `Indicator` | the output's and the input's sliders with their devices' menus on the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215 amended 2026-12-24); `atomos-shell-model::quick_settings` (`Sound`, `Stream`, `Direction`, `scrolled`) with `atomos-device-presentation`'s icon; the top bar's volume icon |
 | `js/ui/status/doNotDisturb.js` (a GSettings key) | the notification daemon's `SetDoNotDisturb` and `StateChanged` (`atomos-shell-model::quick_settings::Toggle`) |
 | `js/ui/closeDialog.js` `CloseDialog`, Mutter's `meta_window_check_alive` | `close_dialog` (template `close_dialog.ui`): a component of its own, shown over the window the compositor names (`close_dialog`); the ping, its bound, the darkening and Force Quit's signal are the compositor's (`compositor.md`, "A client that stops answering") |
 | `data/theme/gnome-shell-sass/` | `data/style.css`, the dark variant's values, each rule citing its file and line |
@@ -336,22 +336,30 @@ gnome-shell's order.
   `PA_VOLUME_NORM` written as it moves -- the daemon mutes at nought and
   raises a silent device it unmutes to a quarter, as `StreamSlider` does
   --, and an arrow opening its devices' menu where there is more than one
-  device (`menuEnabled`), headed "Sound Output" or "Sound Input", the
-  default checked, a choice made the server's default; made again as a
+  device (`menuEnabled`), headed by the desktop's nouns "Output Device" or
+  "Input Device" -- Settings' own, where gnome-shell says "Sound Output"
+  and "Sound Input" (clarity round 3, root D1) --, its entries the
+  Settings' entries, each device or each usable port of one, named alike
+  (`atomos_settingsd::sound::choices`, decision 0215 as amended 2026-12-28), the
+  default checked, a choice made the server's default on its port; made again as a
   device comes or goes, the menu keeps the focus on the device that had
   it, or gives it to the first where that device is gone. The slider shows
   nought while its device is muted; a drag is not pulled back by the
   daemon's echoes (`Slider`, the brightness's mechanism); a muting shows
   what was asked until the daemon announces it, never its call's answer,
-  which can come after a later announcement. The output's slider shows
-  with an output, its icon the headphones' where the daemon says
-  `OutputHeadphones`; the input's only while anything records (the
+  which can come after a later announcement. Each slider's icon is the
+  desktop's one icon of a volume (`atomos-device-presentation`), the
+  Sound page's: its level's third, muted its own icon at any level and a
+  silent device the lowest level's -- where gnome-shell draws the kind of
+  device, speakers or headphones, the same at any level and muted. The
+  output's slider shows with an output; the input's only while anything
+  records (the
   daemon's `Recording`) -- the Settings' level meter too, which keeps the
   microphone open: upstream's `_maybeShowInput` passes over the volume
   controls by the `application.id` each gives itself, which any program
   can take to record unseen, so none is passed over here (block
   soundpage2, 2026-12-26). The top bar shows the output's level icon
-  (`level_icon`, `getIcon`'s thirds) between Do Not Disturb and the
+  (the same icon, `getIcon`'s thirds) between Do Not Disturb and the
   battery, and a scroll over it moves the volume 2 % a step
   (`scrolled`, `SLIDER_SCROLL_STEP`), over the icon alone as upstream's.
 - **Submenus are one mechanism.** An item that `Item::has_submenu` names
@@ -492,10 +500,12 @@ the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
 "Search Results of the Apps" -- are new, and every language of `LINGUAS`
 translates them, as R9.5 says.
-The volume's messages -- "Volume", "Microphone", "Sound Output", "Sound
-Input", "Open menu", "Mute" and "Unmute" -- are gnome-shell's own, every
-one translated in some catalogue, taken from the `gnome-shell-common`
-48.4 package in the build cache.
+The volume's messages -- "Volume", "Microphone", "Open menu", "Mute" and
+"Unmute" -- are gnome-shell's own, every one translated in some catalogue,
+taken from the `gnome-shell-common` 48.4 package in the build cache; the
+devices' headings "Output Device" and "Input Device" are the desktop's
+nouns (`atomos-device-presentation`), their translations taken from GNOME
+Settings' catalogues (main, 636312669359), as the Settings' own are.
 
 ## 8. Dropped, and why
 
@@ -521,9 +531,11 @@ one translated in some catalogue, taken from the `gnome-shell-common`
   feedback): the shell plays no sound.
 - Overamplification (`allow-volume-above-100-percent`): the daemon's
   level ends at 100 % of `PA_VOLUME_NORM`.
-- A device item's icon and its origin beside its description
-  (`StreamSlider` via Gvc's `UIDevice`): the daemon names each device by
-  its name and description alone.
+- A device item's icon, and its origin beside its port on the machine's
+  own card (`StreamSlider` via Gvc's `UIDevice`): each entry is named as
+  the Settings name it, the port alone where no other entry shows it on
+  the machine's own card, else the port and the card ("Analog Output –
+  C-Media USB Headphone Set"), with gnome-shell's en dash.
 - The top bar's microphone icon while an application records
   (`InputIndicator`): the privacy indicator's (07-privacyindicator,
   decision 0274 §7), so that one place says the microphone is in use.

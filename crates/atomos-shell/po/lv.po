@@ -96,14 +96,8 @@ msgstr "Skaļums"
 msgid "Open menu"
 msgstr "Atvērt izvēlni"
 
-msgid "Sound Output"
-msgstr "Skaņas izvade"
-
 msgid "Microphone"
 msgstr "Mikrofons"
-
-msgid "Sound Input"
-msgstr "Skaņas ievade"
 
 msgid "Brightness"
 msgstr "Gaišums"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "“%s” nereaģē"
 
-msgid "Mute"
-msgstr "Apklusināt"
-
-msgid "Unmute"
-msgstr "Atjaunot skaņu"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Nomoda režīms ieslēgts ātrajos iestatījumos"
@@ -330,3 +318,17 @@ msgstr "Šajā datorā nav atļauts"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Dators neatbildēja"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Izvades ierīce"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Ievades ierīce"
+
+msgid "Mute"
+msgstr "Apklusināt"
+
+msgid "Unmute"
+msgstr "Atjaunot skaņu"

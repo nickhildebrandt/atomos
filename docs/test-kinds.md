@@ -50,6 +50,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-camera | yes | yes | no -- what a camera, the portal and PipeWire hand it is GStreamer's and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-camera-model |
 | atomos-camera-model | yes | yes | yes | yes |
 | atomos-encoding | yes | yes | yes | yes |
+| atomos-device-presentation | no -- every function held through its public interface, by the tests of `tests/`, as the shell, Settings and the apps call it | yes | yes | no -- it reads nothing: pure functions over what its callers read from a device's owner, held by its property tests |
 | atomos-code-coverage | yes | yes | yes | yes |
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it | yes | yes |
 | atomos-roadmap | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the repository's rules' test over the repository's own roadmap, and the manual's build of the website | yes | yes |
@@ -378,7 +379,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-shell-model |
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
-| atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
+| atomos-microphones | yes | yes | yes | no -- what the sound server sends is read by `atomos-pulseaudio`, whose readers the targets `read_settings_answers` and `read_settings_daemon_inputs` fuzz; the choice over the sources read is pure, held by its property tests |
 | atomos-gstreamer | yes | yes | no -- it takes no input: one start a process, whose outcome is GStreamer's | no -- it reads nothing |
 | atomos-connection-table | yes | yes | yes | no -- it reads two files: a share, read by `atomos_hardware::memory::Share::read`, and `/etc/atomos/handshakes.nft`, the build's own, whose `limit <name> {` lines `handshakes` finds by a `strip_prefix` and a `strip_suffix` and writes under `/run` for the table in force, a file only root writes, held by its unit test that what it writes it reads back to the same, and by `atomos-modules`' property test over random ports and tables; the rest is arithmetic over the memory, held by its property test |
 | atomos-pipewire | yes | yes | yes | yes |

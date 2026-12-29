@@ -96,14 +96,8 @@ msgstr "Äänenvoimakkuus"
 msgid "Open menu"
 msgstr "Avaa valikko"
 
-msgid "Sound Output"
-msgstr "Äänen ulostulo"
-
 msgid "Microphone"
 msgstr "Mikrofoni"
-
-msgid "Sound Input"
-msgstr "Äänen sisääntulo"
 
 msgid "Brightness"
 msgstr "Kirkkaus"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ei vastaa"
 
-msgid "Mute"
-msgstr "Vaimenna"
-
-msgid "Unmute"
-msgstr "Palauta ääni"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Pidä hereillä otettu käyttöön pika-asetuksista"
@@ -330,3 +318,17 @@ msgstr "Ei sallittu tällä tietokoneella"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Tietokone ei vastannut"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Ulostulolaite"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Sisääntulolaite"
+
+msgid "Mute"
+msgstr "Vaimenna"
+
+msgid "Unmute"
+msgstr "Palauta ääni"
