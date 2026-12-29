@@ -49,6 +49,7 @@ mod reading;
 mod recipes;
 mod register;
 mod restore;
+mod sarif;
 mod scan;
 mod shipped;
 mod slot;

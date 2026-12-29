@@ -127,6 +127,13 @@ pub enum Command {
         /// files alone, which have neither.
         #[arg(long, value_name = "FILE")]
         settings: Vec<PathBuf>,
+
+        /// The findings, for a forge's code scanning to read:
+        /// `sarif=<file>`, SARIF 2.1.0, each finding at the line of the
+        /// file that raised it, an acknowledged one with its reason --
+        /// written whether the configuration holds or not.
+        #[arg(long, value_name = "FORMAT=FILE")]
+        report: Vec<Report>,
     },
 
     /// Make the project's installer medium: a stick or a disk carrying
@@ -302,12 +309,14 @@ pub enum Command {
         #[arg(long = "test")]
         for_a_test: bool,
 
-        /// A report of the test for a CI or an agent to read, as `atomos
-        /// test` writes one -- among them `coverage=<file>`, what the run
-        /// saw of the machine's surface; never `lcov` or `cobertura`, which
-        /// only `atomos test --coverage` writes. Given again for each;
-        /// refused without `--test`.
-        #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
+        /// A report for a CI or an agent to read: `sarif=<file>`, the
+        /// build's findings as SARIF 2.1.0, each at the line that raised
+        /// it; and with `--test`, a report of the test, as `atomos test`
+        /// writes one -- among them `coverage=<file>`, what the run saw of
+        /// the machine's surface; never `lcov` or `cobertura`, which only
+        /// `atomos test --coverage` writes. Given again for each; a report
+        /// of the test is refused without `--test`.
+        #[arg(long, value_name = "FORMAT=FILE")]
         report: Vec<Report>,
 
         /// What the test leaves out -- the breaking run, a disturbance, or
@@ -1705,9 +1714,11 @@ pub struct TestArguments {
     /// the machine's surface -- each port of its that took a connection
     /// while a test of the project's was asked -- and, with `--coverage`,
     /// how much of each service's code ran, for `atomos coverage show
-    /// --record`); and with `--coverage`, `lcov=<file>` (the code that ran,
-    /// an LCOV tracefile) and `cobertura=<file>` (the same as Cobertura's
-    /// XML, which forges read). Given again for each.
+    /// --record`); `sarif=<file>` (the findings of what the test built,
+    /// SARIF 2.1.0, each at the line that raised it); and with
+    /// `--coverage`, `lcov=<file>` (the code that ran, an LCOV tracefile)
+    /// and `cobertura=<file>` (the same as Cobertura's XML, which forges
+    /// read). Given again for each.
     #[arg(long, value_name = "FORMAT=FILE")]
     pub report: Vec<Report>,
 
@@ -2021,9 +2032,10 @@ pub enum Pins {
     },
 }
 
-/// A report of a test for something else to read, in a format, and the file
-/// it is written to (`--report <format>=<file>`): each written from the one
-/// record of the run (decision 0277 §6).
+/// A report for something else to read, in a format, and the file it is
+/// written to (`--report <format>=<file>`): a test's, each written from the
+/// one record of the run (decision 0277 §6), or the findings the command
+/// said ([`ReportFormat::of_findings`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     /// Its format.
@@ -2032,7 +2044,7 @@ pub struct Report {
     pub file: PathBuf,
 }
 
-/// The formats a test's report is written in.
+/// The formats a report is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReportFormat {
     /// The Common Test Report Format 0.4, JSON with a stable id, a place
@@ -2056,11 +2068,14 @@ pub enum ReportFormat {
     /// The same as Cobertura's XML, which the forges' coverage views read:
     /// `cobertura`.
     Cobertura,
+    /// The findings the command said, as SARIF 2.1.0, which the forges'
+    /// code scanning reads (decision 0281, R9): `sarif`.
+    Sarif,
 }
 
 impl ReportFormat {
     /// Every format, in the order `--help` lists them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ctrf,
         Self::Junit,
         Self::Tap,
@@ -2068,12 +2083,21 @@ impl ReportFormat {
         Self::Coverage,
         Self::Lcov,
         Self::Cobertura,
+        Self::Sarif,
     ];
 
     /// Whether only a coverage run writes it: the code that ran.
     #[must_use]
     pub const fn of_code(self) -> bool {
         matches!(self, Self::Lcov | Self::Cobertura)
+    }
+
+    /// Whether it is the findings the command said, which every command
+    /// that reads a configuration writes -- `validate`, `build`, `test` --
+    /// rather than the record of a test's run.
+    #[must_use]
+    pub const fn of_findings(self) -> bool {
+        matches!(self, Self::Sarif)
     }
 
     /// The word `--report` names it by.
@@ -2087,6 +2111,7 @@ impl ReportFormat {
             Self::Coverage => "coverage",
             Self::Lcov => "lcov",
             Self::Cobertura => "cobertura",
+            Self::Sarif => "sarif",
         }
     }
 }
