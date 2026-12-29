@@ -704,6 +704,37 @@ impl Site {
         said
     }
 
+    /// `files` powered off and started again on the disk of the
+    /// installation that made its backups -- the first build's, as its last
+    /// start there left it, its pool and the key of its installation its
+    /// own (D-20261224-0120) -- and watched, the hub pulling it meanwhile,
+    /// until it said its daemon's summary after it started the first
+    /// version: what it said.
+    pub(crate) fn started_on_its_installation(&mut self) -> String {
+        self.files
+            .machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("files did not stop: {why}"));
+        self.runs += 1;
+        let run = self.at.join(format!("files-{}", self.runs));
+        let first = self.first();
+        self.files = files_started(
+            &first,
+            (&run, &self.at.join("wires")),
+            &started_from(&first),
+            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+        );
+        let version = atomos_engine::moment::versioned(self.first_moment);
+        let keeper = &mut self.keeper;
+        let machine = &self.files.machine;
+        let (said, refused) = pulled_meanwhile(keeper, || started_times(machine, 0, &version, 1));
+        self.kept(
+            &format!("started again on its installation, {version}"),
+            &meanwhile(&said, &refused),
+        );
+        said
+    }
+
     /// `files` started again by root, as it runs `version` -- the start
     /// asked a moment after root's script has ended, so that the script's
     /// answer is not cut by the stop -- and watched, the hub pulling it
