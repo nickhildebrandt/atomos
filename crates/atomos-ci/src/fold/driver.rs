@@ -390,7 +390,7 @@ mod tests {
     /// A repository of the test's own, empty.
     fn repository() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        repository::asked(directory.path(), &["init", "-q"], None).expect("made");
+        atomos_testkit::repository::made(directory.path(), &[]);
         directory
     }
 

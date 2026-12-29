@@ -45,7 +45,7 @@ fn landed_onto(root: &Path) -> String {
         assert!(ran.status.success(), "{ran:?}");
         String::from_utf8_lossy(&ran.stdout).trim().to_owned()
     };
-    git(&["init", "--quiet"]);
+    atomos_testkit::repository::made(root, &[]);
     git(&[
         "-c",
         "user.name=the test",

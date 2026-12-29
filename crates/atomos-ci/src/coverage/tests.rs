@@ -1024,7 +1024,7 @@ fn repository(directory: &Path) -> (std::path::PathBuf, String, String) {
         "ci/core-paths.tsv",
         &format!("{core}crates/a/src/core.rs\tthe test's core\n"),
     );
-    git(&["init", "-q"]);
+    atomos_testkit::repository::made(&made, &[]);
     git(&["add", "--all"]);
     git(&["commit", "-q", "-m", "base"]);
     let base = git(&["rev-parse", "HEAD"]);

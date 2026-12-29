@@ -33,12 +33,7 @@ fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
     let root = &directory.path().join("repository");
     std::fs::create_dir(root).expect("made");
     std::fs::write(root.join("a"), "a\n").expect("written");
-    let said = crate::process::Program::new("git")
-        .args(["init", "-q"])
-        .current_dir(root)
-        .output(atomos_testkit::timeout::Timeout::Start.duration())
-        .expect("git ran");
-    assert!(said.exit.success(), "{said:?}");
+    atomos_testkit::repository::made(root, &[]);
     let none = atomos_directories::Directories::of(|_| None);
     assert_eq!(super::tree_of(root, &none, &output), "-");
     let home = directory.path().join("cache");
@@ -717,15 +712,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     // A sanitizer's job is the driver's own: over a repository of no
     // commit it fails, naming the revision it lacks.
     let repository = tempfile::tempdir().expect("a directory of the test's own");
-    let initialised = atomos_testkit::run::Run::new("git")
-        .args(["init", "-q"])
-        .current_dir(repository.path())
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_INDEX_FILE")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("git asked");
-    assert!(initialised.status.success());
+    atomos_testkit::repository::made(repository.path(), &[]);
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let (outcome, counted) = super::ran(
         &plan::Work::Sanitizer(crate::sanitizers::selection::Sanitizer::Thread),
@@ -1244,7 +1231,7 @@ fn git(root: &std::path::Path, arguments: &[&str]) {
 fn the_fix_writes_again_only_what_is_out_of_order() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    git(root, &["init", "-q"]);
+    atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
         let at = root.join(path);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
@@ -1326,7 +1313,7 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
     use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    git(root, &["init", "-q"]);
+    atomos_testkit::repository::made(root, &[]);
     std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
     std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
     let texts = FILES.map(|file| {
@@ -1364,7 +1351,7 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
 fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    git(root, &["init", "-q"]);
+    atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
         let at = root.join(path);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
@@ -1450,7 +1437,7 @@ fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
 /// repository of its own at `root` that ignores rustfmt's backups, as
 /// atomos's does, every file staged.
 fn workspace(root: &std::path::Path, lib: &str) {
-    git(root, &["init", "-q"]);
+    atomos_testkit::repository::made(root, &[]);
     std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
     std::fs::write(
         root.join("Cargo.toml"),
@@ -1605,7 +1592,7 @@ fn what_is_no_run_s_in_the_runs_directory_is_named_each() {
 fn the_fix_writes_the_files_the_change_touches_against_its_base() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    git(root, &["init", "-q", "-b", "develop"]);
+    atomos_testkit::repository::made(root, &["-b", "develop"]);
     let write = |path: &str, text: &str| {
         let at = root.join(path);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
@@ -1746,7 +1733,7 @@ fn rustfmt_formats_in_the_workspace_s_edition() {
 fn the_fix_ends_in_one_while_anything_is_left_or_unread() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    git(root, &["init", "-q"]);
+    atomos_testkit::repository::made(root, &[]);
     let write = |path: &str, text: &[u8]| {
         let at = root.join(path);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");

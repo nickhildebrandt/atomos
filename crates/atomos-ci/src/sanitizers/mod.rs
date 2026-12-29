@@ -1145,7 +1145,7 @@ fn main() {
         write(root, "fuzz/targets/read_x.rs", TARGET);
         write(root, "fuzz/corpus/read_x/plain", "plain");
         write(root, "fuzz/corpus/read_x/after-free", "read after free");
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         git(root, &["add", "."]);
         git(
             root,
@@ -1373,7 +1373,7 @@ fn main() {
         let results = tempfile::tempdir().expect("a directory of the test's own");
         // A repository of no commit: no revision.
         let bare = tempfile::tempdir().expect("a directory of the test's own");
-        git(bare.path(), &["init", "-q"]);
+        atomos_testkit::repository::made(bare.path(), &[]);
         let (outcome, _) = ran(
             Sanitizer::Thread,
             &setting(Sanitizer::Thread, bare.path(), results.path()),

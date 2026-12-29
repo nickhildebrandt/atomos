@@ -394,7 +394,9 @@ program's queue starts at most two helpers at once, off the main thread,
 asks each for a thumbnail whose longest side is the Thumbnail Managing
 Standard's *large*, 256 pixels, or *x-large* or *xx-large* for the largest
 scale factor of the monitors, as upstream's `get_thumbnail_scale`, gives each five seconds, and skips an item no
-longer shown when its turn comes.
+longer shown when its turn comes. As a window goes, the helpers running
+for it are ended at once and none is started for it any more
+(`thumbnail::Stop`): none is left to its deadline or to the program's end.
 
 The helper, `/usr/libexec/atomos/atomos-files-thumbnailer`, is a program
 of the image's own (decision 0139), started through `atomos-confinement`'s
@@ -882,7 +884,12 @@ brackets are upstream issues.
     runs off the main thread (R12.4) and listens to the flag the next
     place, query or reload raises (R12.3); a result for a place no longer
     shown is dropped [#3067, #3374]. A folder shown is watched and read
-    again 250 ms after its changes settle (R22.4) [#4029].
+    again 250 ms after its changes settle (R22.4) [#4029]; the read
+    replaces every item, and each tab chooses its selection again by the
+    files' paths, as upstream keeps its file objects selected: a file saved,
+    copied in or restored beside the selection never takes it, the files an
+    operation placed are selected once they are listed, and a tab sent to
+    another place starts with nothing selected.
 18. **F** A place that cannot be read is a modal dialog, then a jump to
     another place, and the view says "Folder is Empty" [#3528, #3831]
     (`src/nautilus-window-slot.c:1675-1785`): the view stays on the place

@@ -236,14 +236,13 @@ impl Home {
             std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
             std::fs::write(path, text).expect("written");
         }
-        for arguments in [&["init", "-q"][..], &["add", "."]] {
-            let said = Run::new("git")
-                .args(arguments)
-                .current_dir(&repository)
-                .output()
-                .expect("git ran");
-            assert!(said.status.success(), "git {arguments:?}: {said:?}");
-        }
+        atomos_testkit::repository::made(&repository, &[]);
+        let said = Run::new("git")
+            .args(["add", "."])
+            .current_dir(&repository)
+            .output()
+            .expect("git ran");
+        assert!(said.status.success(), "git add: {said:?}");
         repository
     }
 
@@ -1347,6 +1346,7 @@ fn the_technology_choices_job_reads_the_commit_it_runs_in() {
     let repository = home.path("register");
     let register = repository.join("docs/planning/performance.md");
     std::fs::create_dir_all(register.parent().expect("a directory")).expect("made");
+    atomos_testkit::repository::made(&repository, &[]);
     let commit = |looked: &str| {
         std::fs::write(
             &register,
@@ -1358,8 +1358,7 @@ fn the_technology_choices_job_reads_the_commit_it_runs_in() {
         )
         .expect("written");
         for arguments in [
-            &["init", "-q"][..],
-            &["add", "."],
+            &["add", "."][..],
             &[
                 "-c",
                 "user.name=test",

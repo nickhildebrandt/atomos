@@ -807,7 +807,8 @@ fn deleted_with_undo() {
 
 /// The stopwatches kept as the program ends -- one running, with its laps,
 /// one paused and named -- are read as it starts again, in the same boot,
-/// the running one counted on by the time since boot.
+/// the running one counted on by the time since boot; a flush with nothing
+/// changed writes nothing.
 fn restarted() {
     let clock = clock();
     let directory = scratch("stopwatch-restart");
@@ -842,6 +843,11 @@ fn restarted() {
         "gone for good"
     );
     assert!(face.is_written());
+    // Nothing changed since: a flush writes nothing, and the file is the
+    // one the last flush wrote, which a write would have replaced.
+    let written = file_identity(&kept);
+    face.flush();
+    assert_eq!(file_identity(&kept), written);
     let ids: Vec<String> = face
         .stopwatches()
         .iter()
@@ -1218,6 +1224,16 @@ fn changed_before_full() {
         "the file written reads back"
     );
     window.destroy();
+}
+
+/// The device and inode of the file at `path`: a file replaced whole is
+/// another.
+fn file_identity(path: &Path) -> (u64, u64) {
+    let metadata = std::fs::metadata(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    (
+        std::os::unix::fs::MetadataExt::dev(&metadata),
+        std::os::unix::fs::MetadataExt::ino(&metadata),
+    )
 }
 
 /// The names of the stopwatches a file holds.
