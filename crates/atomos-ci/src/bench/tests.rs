@@ -711,31 +711,75 @@ fn a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole() 
 
 #[test]
 fn a_run_past_its_deadline_fails_as_its_version_fails() {
-    // Technique: fault injection, a run that would take half a minute,
-    // against a deadline of a third of a second. Oracle: the deadline's
-    // rule -- the run ended and failed, the candidate's failing the
-    // bench, which a run let take its time would not -- and the exit
-    // statuses.
+    // Technique: fault injection, a run that waits for good, held to a
+    // deadline of a third of a second -- the run alone. No other run is
+    // held to so short a deadline: a version that ends at once, run
+    // beside the hung one under that deadline, passed it now and then
+    // on a loaded machine, failing its own version instead (the
+    // flakes stage's rounds of 2026-12-27 at load 228 and 318;
+    // measured: 6 of 20 runs of the crate's library at four threads a
+    // processor beside three `yes` a processor, load up to 347, said
+    // "a: left 2, right 1"). Oracle: the deadline's rule -- the run
+    // ended there and said failed, as a version's run fails its
+    // version, never the bench's own error; that such a run fails the
+    // bench by its version (the candidate's: 1, the version before's:
+    // 4, decision 0424 point 4) is the rule
+    // `a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole`
+    // holds -- and its time, the deadline's at least.
     let root = tempfile::tempdir().expect("a directory");
-    let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-    let hung = Planted::new("30", 0).checkout(&root.path().join("hung"));
-    for (name, (before, candidate), expected) in
-        [("a", (&good, &hung), 1), ("b", (&hung, &good), 4)]
-    {
-        let mut asked = asked(
-            &root.path().join(name),
-            (before, candidate),
-            &["lobby-cold"],
-        );
-        asked.deadline = Duration::from_millis(300);
-        let code = super::compare(
-            &asked,
-            &atomos_output::Output::kept(false).0,
-            Path::new(super::instructions::VALGRIND),
-        )
-        .expect("compared");
-        assert_eq!(status(code), expected, "{name}");
-    }
+    let hung = Planted::new("infinity", 0).checkout(&root.path().join("hung"));
+    let arm = super::arm("candidate", &hung, &root.path().join("into")).expect("its program");
+    let scenario = super::scenario::named("lobby-cold").expect("a scenario");
+    // Its run in the version's copy of the scenario's project, as the
+    // bench lays one out before it runs anything.
+    std::fs::create_dir_all(super::project_of(&arm, scenario.project)).expect("made");
+    let cache = root.path().join("cache");
+    std::fs::create_dir_all(&cache).expect("made");
+    let deadline = Duration::from_millis(300);
+    let (measured, ended) = super::ran(
+        &arm,
+        (scenario, super::Lock::Taken),
+        (&cache, &root.path().join("run")),
+        deadline,
+    )
+    .expect("ran");
+    assert!(
+        matches!(
+            &ended,
+            super::Ended::Failed(why)
+                if why.ends_with("ran past its deadline of 0 s and was ended")
+        ),
+        "{ended:?}"
+    );
+    assert!(measured.wall >= deadline.as_secs_f64(), "{}", measured.wall);
+}
+
+#[test]
+fn a_comparison_holds_every_run_to_the_deadline_it_was_asked_for() {
+    // Technique: fault injection, both versions waiting for good, the
+    // comparison asked for a deadline of a third of a second -- no run
+    // that ends by itself races it. Oracle: the deadline's rule through
+    // `compare`: each version's seeding run is ended at the deadline
+    // asked for (with the default, an hour, this test would not
+    // return), so that neither is seeded and the scenario is left out
+    // for it -- status 4 (decision 0424 point 4), and its row in
+    // `left-out.tsv`.
+    let root = tempfile::tempdir().expect("a directory");
+    let hung = Planted::new("infinity", 0).checkout(&root.path().join("hung"));
+    let mut asked = asked(root.path(), (&hung, &hung), &["lobby-cold"]);
+    asked.deadline = Duration::from_millis(300);
+    let code = super::compare(
+        &asked,
+        &atomos_output::Output::kept(false).0,
+        Path::new(super::instructions::VALGRIND),
+    )
+    .expect("compared");
+    assert_eq!(status(code), crate::task::INCOMPLETE);
+    let left = std::fs::read_to_string(asked.into.join("left-out.tsv")).expect("written");
+    assert_eq!(
+        left,
+        format!("scenario\tcause\nlobby-cold\t{}\n", super::UNSEEDED)
+    );
 }
 
 #[test]

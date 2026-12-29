@@ -544,19 +544,18 @@ struct Served {
     clients: Clients,
     /// The clock the clients' windows are counted on.
     clock: Stepped,
-    /// The processor time of the paced turns since a window last passed.
-    busy: Duration,
 }
 
 impl Served {
     fn new(state: Hostile) -> Self {
-        // A machine that takes nothing, none of its sources there: what a
-        // loaded machine takes is the subject of the tests that say one.
+        Self::on(state, Self::no_machine())
+    }
+
+    /// A machine that takes nothing, none of its sources there: what a
+    /// loaded machine takes is the subject of the tests that say one.
+    fn no_machine() -> Machine {
         let none = Path::new("/nonexistent/atomos-wayland-test");
-        Self::on(
-            state,
-            Machine::at(none.join("stat"), none.join("task"), None),
-        )
+        Machine::at(none.join("stat"), none.join("task"), None)
     }
 
     /// The display, its clients' time judged on `machine`.
@@ -587,7 +586,6 @@ impl Served {
             state,
             clients: Clients::on(machine, clock.clone(), processor).expect("the deadline's thread"),
             clock,
-            busy: Duration::ZERO,
         }
     }
 
@@ -628,16 +626,6 @@ impl Served {
         let began = used(clock);
         self.turn().expect("a turn");
         used(clock).saturating_sub(began)
-    }
-
-    /// One turn, paced as [`written`] says.
-    fn paced_turn(&mut self) {
-        let used = self.timed_turn();
-        self.busy += used;
-        if self.busy >= quota::DISPATCH_TIME / 4 {
-            self.passes(quota::DISPATCH_WINDOW);
-            self.busy = Duration::ZERO;
-        }
     }
 
     /// Turns until a client was dropped: what for.
@@ -1727,13 +1715,12 @@ proptest! {
 }
 
 /// Writes `messages` to `client`, the compositor turning whenever the
-/// socket takes no more, and once after: each dispatch reads at most a
-/// socket buffer, far from the deadline even in a debug build, and no write
-/// waits on a reader that is not running. The turns are paced: once they
-/// used a quarter of [`quota::DISPATCH_TIME`] of the processor, a
-/// [`quota::DISPATCH_WINDOW`] passes on the clients' clock, so that a
-/// client the test only means to have make many objects is not taken for
-/// one that hogs the compositor.
+/// socket takes no more, and once after, so that no write waits on a
+/// reader that is not running. Each turn reads up to a socket buffer: in a
+/// debug build some 120 ms of the processor, up to 350 ms -- the size of
+/// [`quota::DISPATCH_TIME`] itself (measurement 0476) -- so a test that
+/// writes this way judges its clients on its own processor clock
+/// ([`Served::charged`]), never on the thread's.
 ///
 /// # Errors
 ///
@@ -1749,12 +1736,12 @@ fn written(
     while let Some(rest) = bytes.get(at..).filter(|rest| !rest.is_empty()) {
         match client.write(rest) {
             Ok(wrote) => at += wrote,
-            Err(error) if error.kind() == ErrorKind::WouldBlock => served.paced_turn(),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => served.turn().expect("a turn"),
             Err(error) => return Err(error),
         }
     }
     client.set_nonblocking(false)?;
-    served.paced_turn();
+    served.turn().expect("a turn");
     Ok(())
 }
 
@@ -1765,7 +1752,9 @@ fn additions(region: u32, count: usize) -> Vec<Vec<u8>> {
 
 #[test]
 fn a_client_may_hold_its_bound_of_objects_and_not_one_more() {
-    let mut served = Served::new(Hostile::default());
+    // The bound of objects alone ends the client: its time is counted on
+    // the test's clock, which none of its requests moves ([`written`]).
+    let mut served = Served::charged(Hostile::default(), Served::no_machine());
     let mut well = served.connect();
     let mut hostile = served.connect();
     // wl_display, the registry and the compositor are three: the regions

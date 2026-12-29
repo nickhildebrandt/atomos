@@ -2009,21 +2009,54 @@ impl MenuSession<'_> {
         self.until(|lines| counted(lines, "clicked") > clicks)
     }
 
-    /// The window's header bar pressed near its left end and dragged 60
-    /// pixels to the right, a motion a frame: how far the window went.
-    fn drags(&mut self, header: (f64, f64, f64, f64)) -> f64 {
-        let before = self.corner();
-        let (x, y) = (
-            before.0 + header.0 + 20.0,
-            before.1 + header.1 + header.3 / 2.0,
-        );
+    /// The window's left edge, where its geometry has its corner.
+    fn left(&self) -> i32 {
+        self.session.desktop().windows()[0]
+            .location
+            .expect("the window shown")
+            .x
+    }
+
+    /// Turns the session, with no input, until a window follows the
+    /// pointer -- a move its client asked for and the compositor granted --,
+    /// or an answer's patience runs out: whether one does.
+    fn until_moving(&mut self) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Timeout::Answer.duration() {
+            if self.session.desktop().is_window_moving() {
+                return true;
+            }
+            self.refresh();
+        }
+        false
+    }
+
+    /// The window's header bar pressed near its left end and drawn once
+    /// past GTK's drag threshold; then, with no input, the move GTK asks for
+    /// that press awaited until the compositor has granted it; then drawn
+    /// 60 pixels to the right, a motion a frame, and let go: how far the
+    /// window went with those 60 pixels; none where no move was granted
+    /// within an answer's patience. When GTK asks is GTK's pace: motions
+    /// sent before the grant are no part of the drag the window follows, and
+    /// a test that drew on regardless had its window go 30 of 60 pixels
+    /// under load (2026-12-28, 63 of 300 runs).
+    fn drags(&mut self, header: (f64, f64, f64, f64)) -> Option<i32> {
+        let (left, top) = self.corner();
+        let (x, y) = (left + header.0 + 20.0, top + header.1 + header.3 / 2.0);
         self.point(x, y);
         self.button(true);
+        // Twelve pixels: past GTK's drag threshold of eight.
+        self.point(x + 12.0, y);
+        if !self.until_moving() {
+            self.button(false);
+            return None;
+        }
+        let following = self.left();
         for step in 1..=10_u8 {
-            self.point(x + f64::from(step) * 6.0, y);
+            self.point(x + 12.0 + f64::from(step) * 6.0, y);
         }
         self.button(false);
-        self.corner().0 - before.0
+        Some(self.left() - following)
     }
 
     /// F10 pressed and let go in one turn, as a quick hand does -- both
@@ -2096,7 +2129,7 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
         let header = said_bounds(&hand.lines, "header").expect("the header bar's bounds");
         let button = said_bounds(&hand.lines, "button").expect("the button's bounds");
         found.push(("clicked before the menu", hand.clicks(button)));
-        found.push(("dragged before the menu", hand.drags(header) > 30.0));
+        found.push(("dragged before the menu", hand.drags(header) == Some(60)));
         for _ in 0..5 {
             let (shown, closed) = hand.opens_the_menu();
             found.push(("the menu shown", shown));
@@ -2106,7 +2139,7 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
             }
         }
         found.push(("clicked after the menu", hand.clicks(button)));
-        found.push(("dragged after the menu", hand.drags(header) > 30.0));
+        found.push(("dragged after the menu", hand.drags(header) == Some(60)));
     }
     let said: Vec<String> = hand
         .session
