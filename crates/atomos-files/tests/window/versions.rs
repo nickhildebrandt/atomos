@@ -444,6 +444,9 @@ fn listed() {
         "now\n"
     );
     until("the dialog closes", || window.visible_dialog().is_none());
+    // The restore's end selects the copy it placed; the file is chosen
+    // after it, and stays chosen as the folder is read again with the copy.
+    ended();
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
     let shown = versions_dialog(&window);

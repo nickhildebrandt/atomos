@@ -32,7 +32,7 @@ use atomos_journal::message::login::{
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
     LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT,
     LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
-    LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
+    LOGIN_STEP_MISSING, LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_password_policy::blocklist::Blocklist;
@@ -86,6 +86,9 @@ pub struct Daemon {
     pub answer_within: Duration,
     /// How long PAM's next step is waited for.
     pub step_within: Duration,
+    /// How long a connection may say nothing while an authentication is
+    /// under way before it is ended (REQ-LOGIN-49); an idle one is kept.
+    pub silent_within: Duration,
     /// Who a connection is.
     pub identify: Box<Identify>,
     /// The connections served now.
@@ -315,7 +318,10 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
                 state: State::Idle,
             }
             .serve(&stream);
+            // Its place is given back before its end is told: a client
+            // that hears its connection end can take the place again.
             serving.served.fetch_sub(1, Ordering::SeqCst);
+            drop(stream);
         });
     // A thread that could not be made ends the connection, which the
     // closure owned, and gives its place back.
@@ -392,7 +398,7 @@ impl Connection<'_> {
         // Read and written through `Uninterrupted` (§5d rule 38): a stop and
         // a continue -- a debugger, the cgroup's freezer -- never end a
         // connection, only its silence does.
-        let silence = self.daemon.answer_within + self.daemon.step_within;
+        let silence = self.daemon.silent_within;
         let mut reader = Uninterrupted::unbounded(stream);
         let mut frames = framer();
         let mut writer = Uninterrupted::new(stream, silence);
@@ -666,7 +672,20 @@ impl Connection<'_> {
                 })
             }
             Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
-            Err(_) => Reply::Error(Error::Unavailable),
+            Err(silent) => {
+                let text = format!(
+                    "{} asked to authenticate {account}: {}",
+                    self.who(),
+                    authentication::silent_said(silent, self.daemon.step_within)
+                );
+                self.record(
+                    (Priority::Warning, &LOGIN_STEP_MISSING),
+                    &text,
+                    &account,
+                    &[],
+                );
+                Reply::Error(Error::Unavailable)
+            }
         }
     }
 

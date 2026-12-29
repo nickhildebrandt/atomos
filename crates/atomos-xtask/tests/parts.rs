@@ -257,10 +257,8 @@ fn checkout(under: &Path) -> (std::path::PathBuf, String) {
     let root = under.join("checkout");
     std::fs::create_dir_all(&root).expect("made");
     std::fs::write(root.join("file"), "a file\n").expect("written");
-    (
-        root.clone(),
-        written_tree(&root, &[&["init", "--quiet"][..], &["add", "file"]]),
-    )
+    atomos_testkit::repository::made(&root, &[]);
+    (root.clone(), written_tree(&root, &[&["add", "file"]]))
 }
 
 /// The tree Git names in `root` once `commands` have run there.
