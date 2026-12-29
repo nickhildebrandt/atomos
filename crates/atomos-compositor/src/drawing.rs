@@ -66,7 +66,7 @@ use std::fs::File;
 use std::io::{self, Write as _};
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_graphics::{Display, Renderer};
 use atomos_journal::message::compositor::{
@@ -74,9 +74,10 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
 };
 use atomos_journal::{Priority, Said};
+use atomos_monotonic::{Deadline, Monotonic, Now as _};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_syscall::time::{ClockId, Timespec};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 /// Where the kernel lists the DRM devices, each card a directory.
@@ -194,13 +195,13 @@ pub fn settled(
     mut waited: impl FnMut(Duration) -> bool,
     within: Duration,
 ) -> Seen {
-    let deadline = Instant::now() + within;
+    let deadline = Deadline::after(&Monotonic, within);
     loop {
         let now = seen();
         if now != Seen::NotYet {
             return now;
         }
-        let left = deadline.saturating_duration_since(Instant::now());
+        let left = deadline.left();
         if left.is_zero() || !waited(left) {
             return Seen::Firmware;
         }
@@ -474,10 +475,9 @@ pub fn unsettled(seen: &Seen, card: &Path) -> Option<Said> {
 /// it); nought where its clock cannot be read, so that a card is then
 /// waited for whole.
 fn booted() -> Duration {
-    atomos_syscall::time::clock_gettime(ClockId::Boottime)
-        .ok()
-        .and_then(|now| u64::try_from(now.tv_sec).ok())
-        .map_or(Duration::ZERO, Duration::from_secs)
+    Monotonic
+        .boot()
+        .map_or(Duration::ZERO, |now| Duration::from_secs(now.as_secs()))
 }
 
 /// The card `card` settled ([`settled`]), the kernel's view of it in

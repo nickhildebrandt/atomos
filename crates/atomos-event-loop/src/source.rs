@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `calloop`: `src/sources/mod.rs`; cut down to what atomos's sources
-//! use.
+//! use, and of its extra lifecycle events `before_sleep` alone, asked of the
+//! sources that say they hold events of their own.
 //!
 //! What a source is, and what the loop does with one after its events.
 
@@ -78,6 +79,32 @@ pub trait EventSource {
     ///
     /// What the kernel refused.
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), Error>;
+
+    /// Whether the loop asks the source before each of its waits
+    /// ([`EventSource::before_sleep`]): only a source that may hold events
+    /// none of its descriptors tells is asked, so that a loop of many
+    /// sources pays for the few (calloop's `NEEDS_EXTRA_LIFECYCLE_EVENTS`).
+    const ASKED_BEFORE_SLEEP: bool = false;
+
+    /// Asked before each wait of the loop, where the source says so
+    /// ([`EventSource::ASKED_BEFORE_SLEEP`]): whether it holds events
+    /// already that none of its descriptors will tell -- what a reader took
+    /// in with something else, a whole message read while a call waited.
+    /// Where it does, the loop does not wait, and hands it those events in
+    /// the same dispatch, before what the wait brought: as readable, by the
+    /// token of its first part, the first its registration took -- together
+    /// with what the wait found that part ready for, once (calloop's
+    /// `before_sleep`). A source out of the polling ([`crate::LoopHandle::disable`])
+    /// holds nothing: its events would be handed to no part.
+    ///
+    /// # Errors
+    ///
+    /// What the source could not be asked for -- [`Error::Busy`] for one
+    /// whose state is borrowed elsewhere --, which the loop's dispatch
+    /// returns before it waits, and ends.
+    fn before_sleep(&mut self) -> Result<bool, Error> {
+        Ok(false)
+    }
 }
 
 /// A source in the loop with its callback, the data the loop's dispatch is
@@ -107,6 +134,9 @@ pub(crate) trait Dispatch<Data> {
 
     /// [`EventSource::unregister`].
     fn unregister(&self, poll: &mut Poll) -> Result<(), Error>;
+
+    /// [`EventSource::before_sleep`].
+    fn before_sleep(&self) -> Result<bool, Error>;
 }
 
 impl<Data, S, F> Dispatch<Data> for RefCell<Inserted<S, F>>
@@ -140,5 +170,10 @@ where
     fn unregister(&self, poll: &mut Poll) -> Result<(), Error> {
         let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
         inserted.source.unregister(poll)
+    }
+
+    fn before_sleep(&self) -> Result<bool, Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        inserted.source.before_sleep()
     }
 }
