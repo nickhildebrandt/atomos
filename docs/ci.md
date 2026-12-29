@@ -808,6 +808,26 @@ the job one bound, not one an input. It is an ordinary regression test, never fu
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
 
+The `commit` stage reads, beside a message's form, the fault a fix names
+([CONTRIBUTING §9](../CONTRIBUTING.md#9-commits-and-git), §7a rule 14):
+its trailers `Fault-type`, `Trigger`, `Impact`, `Fault-class`, `Found-by`
+and `Should-find`, each a word of [the escape
+ledger's](escapes.md#the-words-of-a-fault) vocabulary,
+`atomos_conformance::faults`; a fix whose finder acts at a later place
+than the kind that should have found it names an `Escape`, and one whose
+finder acts no later names none. Where the fix names an `Escape`, the
+stage reads the ledger on both sides of the commit's change and holds the
+entry it names to be the change's own, classified as the trailers
+classify the fault. For the message the hook hands over, the change is
+the index's from `HEAD`, or from `HEAD`'s parent, since the hook cannot
+tell an amend from a new commit: an entry the parent added passes there,
+and the stage, which judges each commit against its own parent, refuses
+it. The `lint` stage holds the ledger
+itself: its tables of the words to the code (C-ESCAPES-1) and each entry
+to them (C-ESCAPES-2). What reads the trailers afterwards -- which kind
+finds which class, and the escapes of each class -- reads them by these
+names, from the history of `develop`.
+
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
 45](../CONTRIBUTING.md#5d-code-structure-and-conventions), roadmap M0.469).

@@ -234,9 +234,9 @@ const GENERATED: &str = "# kind: data\n\
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
-    /// the contract stage's job of the test targets asks cargo for, and the
+    /// the contract stage's job of the test targets asks cargo for, the
     /// character database and width table the lint stage's rule of \u{a7}6b
-    /// reads.
+    /// reads, and the escape ledger its rules of \u{a7}7a rule 14 read.
     fn new(tools: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let fixture = Self { directory };
@@ -295,7 +295,7 @@ impl Fixture {
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
                  [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md)\n",
+                 [performance](planning/performance.md), [the escape ledger](escapes.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The format table, which the formats' rules read (C-FORMATS-1
@@ -335,6 +335,7 @@ impl Fixture {
         )
         .expect("a table");
         fixture.write(atomos_conformance::character_database::TABLE, &table);
+        fixture.ledger();
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
@@ -357,6 +358,30 @@ impl Fixture {
         std::fs::write(index, text).expect("written");
         fixture.git(&["add", "."]);
         fixture
+    }
+
+    /// The escape ledger of no entry, in the words of a fault as the passer
+    /// of C-ESCAPES-1 writes them (\u{a7}7a rule 14), its table of entries
+    /// with its header alone; rule 13's keys, its impacts, are the deps
+    /// fixture's CONTRIBUTING's.
+    fn ledger(&self) {
+        let ledger = atomos_conformance::escapes::LEDGER;
+        let columns = atomos_conformance::escapes::ENTRIES;
+        let words = atomos_conformance::RULES
+            .iter()
+            .filter(|rule| rule.id == "C-ESCAPES-1")
+            .flat_map(|rule| rule.passers)
+            .flat_map(|case| case.files)
+            .find(|(path, _)| *path == ledger)
+            .map_or("", |(_, text)| text);
+        self.write(
+            ledger,
+            &format!(
+                "{words}\n| {} |\n|{}\n",
+                columns.join(" | "),
+                " --- |".repeat(columns.len())
+            ),
+        );
     }
 
     /// The fixture's own `RUSTUP_HOME`, which holds the machine's
