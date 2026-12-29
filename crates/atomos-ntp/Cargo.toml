@@ -12,6 +12,10 @@ description = "The Network Time Protocol as atomos keeps time by it (decision 01
 # The time service (machine) and the test world's servers (test) both
 # speak it.
 domain = "foundation"
+# The features only the fuzz targets may turn on: no build of the workspace
+# turns one on, which the `deps` stage's rule C-CRYPTO-3 holds over what
+# cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
@@ -48,8 +52,16 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 # The parsers and the selection held to any input (§7); the afl targets are
 # fuzz/targets/read_ntp_packet.rs, read_nts_key_exchange.rs,
-# read_ntp_request.rs and read_nts_key_exchange_request.rs.
+# read_ntp_request.rs, read_sealed_ntp_request.rs and
+# read_nts_key_exchange_request.rs.
 proptest = { workspace = true }
+
+[features]
+# The fuzz targets' key set of a fixed master key and cookie nonce
+# (`server::cookie::KeySet::seeded`), so that a crash past the cookie
+# replays from its input alone: `fuzzing-only` above, which no build of the
+# workspace turns on (C-CRYPTO-3).
+harness = []
 
 [lints]
 workspace = true
