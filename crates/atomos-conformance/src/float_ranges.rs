@@ -23,12 +23,14 @@
 //! expression with a float bound, either of them, where proptest takes it
 //! for a strategy: after a binding's `in` in a `proptest!` or a
 //! `prop_compose!`; as an argument of `prop_oneof!` or of a call of
-//! proptest's -- a path from `proptest` or `prop`, from a name the file
-//! imports from either, or one of the collection and option functions,
-//! which a glob imports bare, but for `Just` and `LazyJust`, which hold a
-//! value; as the receiver of a strategy's method (`prop_map` and every
-//! `prop_` method, `boxed`, `sboxed`, `no_shrink`, `new_tree`), and as what
-//! a closure handed to `prop_flat_map`, `prop_ind_flat_map`,
+//! proptest's -- a path from `proptest` or `prop` as the file's imports
+//! resolve it where it is written ([`crate::imports`]: a name imported from
+//! either, renamed or not, through a module of either imported under
+//! another name), or one of the collection and option functions, which a
+//! glob imports bare, but for `Just` and `LazyJust`, which hold a value; as
+//! the receiver of a strategy's method (`prop_map` and every `prop_`
+//! method, `boxed`, `sboxed`, `no_shrink`, `new_tree`), and as what a
+//! closure handed to `prop_flat_map`, `prop_ind_flat_map`,
 //! `prop_ind_flat_map2` or `prop_recursive` returns; and as what a function
 //! that returns a `Strategy`, a `BoxedStrategy` or an `SBoxedStrategy`
 //! returns. Inside a strategy, the reading goes through tuples, arrays,
@@ -54,11 +56,13 @@
 //! Review holds them.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::parse::Parser as _;
 use syn::visit::{self, Visit};
 
+use crate::imports::Imports;
 use crate::syntax::{self, is_punct, is_rust, within_crate};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -161,42 +165,6 @@ impl<'ast> Visit<'ast> for Constants {
     }
 }
 
-/// The names a file imports from proptest: each name a `use` from
-/// `proptest` or `prop` binds, renamed or not.
-struct Imports {
-    names: BTreeSet<String>,
-}
-
-impl Imports {
-    /// The names `tree` binds, where it is under proptest.
-    fn bound(&mut self, tree: &syn::UseTree, under: bool) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                let first = path.ident.to_string();
-                self.bound(&path.tree, under || first == "proptest" || first == "prop");
-            }
-            syn::UseTree::Name(name) if under => {
-                self.names.insert(name.ident.to_string());
-            }
-            syn::UseTree::Rename(rename) if under || rename.ident == "proptest" => {
-                self.names.insert(rename.rename.to_string());
-            }
-            syn::UseTree::Group(group) => {
-                for each in &group.items {
-                    self.bound(each, under);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-impl<'ast> Visit<'ast> for Imports {
-    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-        self.bound(&item.tree, false);
-    }
-}
-
 /// Whether a bound holds a float: a float literal, a path through `f32` or
 /// `f64` or to one of the file's float constants, or a cast to a float.
 struct Floating<'a> {
@@ -231,7 +199,8 @@ impl<'ast> Visit<'ast> for Floating<'_> {
 /// strategy.
 struct Reader {
     constants: BTreeSet<String>,
-    imports: BTreeSet<String>,
+    /// The file's imports.
+    imports: Rc<Imports>,
     places: Vec<Place>,
 }
 
@@ -252,21 +221,19 @@ impl Reader {
         let syn::Expr::Path(path) = function else {
             return false;
         };
-        let names: Vec<String> = path
+        let resolved = self.imports.resolve(&path.path);
+        let holds = resolved
             .path
-            .segments
-            .iter()
-            .map(|segment| segment.ident.to_string())
-            .collect();
-        let first = names.first().map_or_default(String::as_str);
-        let holds = names
             .last()
             .is_some_and(|last| HOLDERS.contains(&last.as_str()));
+        // A name only a glob may bring is not decided by its globs, which
+        // may be any crate's: it is proptest's where it is one of the
+        // functions a glob of proptest's brings bare.
+        let first = resolved.path.first().map_or_default(String::as_str);
         !holds
             && (first == "proptest"
                 || first == "prop"
-                || self.imports.contains(first)
-                || (names.len() == 1 && COMBINATORS.contains(&first)))
+                || (resolved.path.len() == 1 && COMBINATORS.contains(&first)))
     }
 
     /// `strategy`, read as what proptest takes for one.
@@ -511,13 +478,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
             names: BTreeSet::new(),
         };
         constants.visit_file(&file);
-        let mut imports = Imports {
-            names: BTreeSet::new(),
-        };
-        imports.visit_file(&file);
         let mut reader = Reader {
             constants: constants.names,
-            imports: imports.names,
+            imports: Imports::at(tree, path, &file),
             places: Vec::new(),
         };
         reader.visit_file(&file);
@@ -666,6 +629,15 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "a function imported through proptest's module imported under another name",
+            files: &[(
+                "crates/atomos-alpha/tests/properties.rs",
+                "use proptest::collection as drawn;\nuse drawn::btree_set as set_of;\n\
+                 fn f() { let _ = set_of(0.5..1.5, 3); }",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "the shared strategy, integer ranges and ranges that are no strategy",
@@ -685,6 +657,11 @@ pub(crate) const RULE: Rule = Rule {
             (
                 "crates/atomos-alpha/src/lib.rs",
                 "pub fn clamp(x: f64) -> f64 { if (0.0..1.0).contains(&x) { x } else { 0.0 } }",
+            ),
+            (
+                "crates/atomos-alpha/tests/globbed.rs",
+                "use proptest::prelude::*;\nfn f() { let g = |r| r; let _ = g(0.5..1.5); \
+                 let _ = Some(0.25..0.75); }\n",
             ),
             (
                 "crates/atomos-alpha/tests/fixtures/rust/broken.rs",
@@ -739,6 +716,7 @@ mod tests {
         assert_eq!(at(7), [(2, 22), (2, 70)]);
         assert_eq!(at(10), [(5, 64)]);
         assert_eq!(at(11), [(3, 43)]);
+        assert_eq!(at(13), [(3, 28)]);
     }
 
     #[test]

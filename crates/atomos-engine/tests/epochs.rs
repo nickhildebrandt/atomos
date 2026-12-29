@@ -11,12 +11,15 @@
 //! A kept test image is named by `atomos-test-image`'s own epoch, the code
 //! that fits it (its `tests/epoch.rs`).
 //! And an independent reading of the engine's source by `syn`'s parser,
-//! whose closure of `crate::` and `super::` paths every derived epoch must
+//! each path resolved by the workspace's one reader of a file's imports,
+//! whose closure of the paths through the crate every derived epoch must
 //! hold -- a module a result's code uses, left out, fails here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_conformance::Tree;
+use atomos_conformance::imports::{Bound, Imports, leaves};
 use syn::visit::Visit;
 
 /// The generated file: each epoch with what went into it.
@@ -100,62 +103,32 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     assert_eq!(numbers.len(), ENTRIES.len(), "{GENERATED}");
 }
 
-/// What `syn` reads of one module of the engine: the top-level names its
-/// paths go through.
-#[derive(Default)]
-struct Paths {
-    /// How deep the item being read is below the crate's root.
-    depth: usize,
-    /// Whether the file is the root.
-    root: bool,
-    /// The names found.
+/// What `syn` reads of one module of the engine: the top-level modules
+/// its paths go through, each path as the file's imports resolve it where
+/// it is written (`atomos_conformance::imports`: `crate::`, `super::`, a
+/// `use` renamed or not, in a function's body or an inline module).
+struct Paths<'i> {
+    /// The file's imports.
+    imports: &'i Imports,
+    /// The names found: each module of the crate's root a path goes
+    /// through, `*` where a glob reads the root itself.
     found: BTreeSet<String>,
 }
 
-impl Paths {
-    /// A path's segments, from the top level where it goes through it.
-    fn segments(&mut self, names: &[String]) {
-        let supers = names.iter().take_while(|name| *name == "super").count();
-        let after = match names.first().map(String::as_str) {
-            Some("crate") => names.get(1),
-            Some("self") if self.depth == 0 => names.get(1),
-            Some("super") if supers == self.depth => names.get(supers),
-            Some(_) if self.depth == 0 && self.root && names.len() > 1 => names.first(),
-            _ => None,
-        };
-        if let Some(name) = after {
-            self.found.insert(name.clone());
-        }
-    }
-
-    /// A `use` tree's paths, `prefix` the segments before it.
-    fn tree(&mut self, prefix: &mut Vec<String>, tree: &syn::UseTree) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(path.ident.to_string());
-                self.tree(prefix, &path.tree);
-                prefix.pop();
+impl Paths<'_> {
+    /// A path in full: the module of the crate's root it goes through --
+    /// the root itself, `*`, where it is a glob's (`use super::*;` in a
+    /// module of the root); a path that is the root alone otherwise, as a
+    /// `pub(crate)`'s, goes through none.
+    fn full(&mut self, path: &[String], glob: bool) {
+        match path {
+            [root, module, ..] if root == "crate" => {
+                self.found.insert(module.clone());
             }
-            syn::UseTree::Name(name) => {
-                prefix.push(name.ident.to_string());
-                self.segments(prefix);
-                prefix.pop();
+            [root] if root == "crate" && glob => {
+                self.found.insert("*".to_owned());
             }
-            syn::UseTree::Rename(rename) => {
-                prefix.push(rename.ident.to_string());
-                self.segments(prefix);
-                prefix.pop();
-            }
-            syn::UseTree::Glob(_) => {
-                prefix.push("*".to_owned());
-                self.segments(prefix);
-                prefix.pop();
-            }
-            syn::UseTree::Group(group) => {
-                for item in &group.items {
-                    self.tree(prefix, item);
-                }
-            }
+            _ => {}
         }
     }
 }
@@ -170,7 +143,7 @@ fn for_tests(attributes: &[syn::Attribute]) -> bool {
     })
 }
 
-impl<'ast> Visit<'ast> for Paths {
+impl<'ast> Visit<'ast> for Paths<'_> {
     fn visit_item(&mut self, item: &'ast syn::Item) {
         let attributes: &[syn::Attribute] = match item {
             syn::Item::Fn(function) => &function.attrs,
@@ -185,41 +158,35 @@ impl<'ast> Visit<'ast> for Paths {
         }
     }
 
-    fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
-        if module.content.is_some() {
-            self.depth += 1;
-            syn::visit::visit_item_mod(self, module);
-            self.depth -= 1;
+    // Each path a `use` imports, and each module a glob reads, in full.
+    fn visit_item_use(&mut self, import: &'ast syn::ItemUse) {
+        for leaf in leaves(&import.tree) {
+            let resolved = self
+                .imports
+                .resolve_leaf(&leaf, import.leading_colon.is_some());
+            self.full(&resolved.path, matches!(leaf.bound, Bound::Glob));
         }
     }
 
-    fn visit_item_use(&mut self, import: &'ast syn::ItemUse) {
-        self.tree(&mut Vec::new(), &import.tree);
-    }
-
     fn visit_path(&mut self, path: &'ast syn::Path) {
-        let names: Vec<String> = path
-            .segments
-            .iter()
-            .map(|segment| segment.ident.to_string())
-            .collect();
-        self.segments(&names);
+        let resolved = self.imports.resolve(path);
+        self.full(&resolved.path, false);
         syn::visit::visit_path(self, path);
     }
 }
 
-/// The module a file of `source` is of, and how deep it is.
-fn module_of(source: &Path, file: &Path) -> (String, usize) {
+/// The module of the crate's root a file of `source` is of: `crate` for
+/// the root itself.
+fn module_of(source: &Path, file: &Path) -> String {
     let relative = file.strip_prefix(source).expect("under the source");
     let parts: Vec<String> = relative
         .components()
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     if parts == ["lib.rs"] {
-        return ("crate".to_owned(), 0);
+        return "crate".to_owned();
     }
-    let depth = parts.len() - usize::from(parts.last().is_some_and(|last| last == "mod.rs"));
-    (parts[0].trim_end_matches(".rs").to_owned(), depth)
+    parts[0].trim_end_matches(".rs").to_owned()
 }
 
 /// Every `.rs` file under `directory`.
@@ -246,14 +213,21 @@ fn every_module_syn_finds_an_entry_reaching_is_in_its_epoch() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut reaches: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in rust_files(&source) {
-        let (module, depth) = module_of(&source, &file);
+        let module = module_of(&source, &file);
         let text = std::fs::read_to_string(&file).expect("read");
         let parsed = syn::parse_file(&text)
             .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+        let relative = file.strip_prefix(&source).expect("under the source");
+        // A file of `src/` is placed by its path alone: no file beside it
+        // is asked.
+        let imports = Imports::at(
+            &Tree::new(),
+            &format!("crates/atomos-engine/src/{}", relative.display()),
+            &parsed,
+        );
         let mut paths = Paths {
-            depth,
-            root: depth == 0,
-            ..Paths::default()
+            imports: &imports,
+            found: BTreeSet::new(),
         };
         paths.visit_file(&parsed);
         reaches.entry(module).or_default().extend(paths.found);
