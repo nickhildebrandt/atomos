@@ -28,6 +28,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a name moved without replacing
 # what is there (decision 0125).
 atomos-syscall-process = { workspace = true }
+# The original location's path, percent-encoded and decoded by the one
+# codec (decision 0366).
+atomos-uri = { workspace = true }
 # The local time an information file says a file was put in the trash at.
 jiff = { workspace = true }
 thiserror = { workspace = true }

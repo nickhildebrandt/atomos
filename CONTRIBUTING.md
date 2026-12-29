@@ -4751,7 +4751,9 @@ inherited from the workspace, each by the crate it is:
   on `atomos-mounts`, whose table says a file's own file system and the
   file systems of the system's own, and on `atomos-desktop-entry`, the one
   reader and writer of a key file, which its information files are
-  (decision 0342), and on nothing else of this project: it is the
+  (decision 0342), and on `atomos-uri`, the one percent-coding the
+  original location's path is written and read in (decision 0366), and
+  on nothing else of this project: it is the
   freedesktop.org Trash Specification once, Apache-2.0 and without a
   toolkit, so that Files, the Image Viewer and the Trash portal --
   atomos's own, beneath which no GPL crate may be (§11) -- put a file in

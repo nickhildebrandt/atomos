@@ -23,19 +23,16 @@
 //! - other groups, other keys and a key's translations are passed over,
 //!   so that what another implementation writes reads.
 //!
-//! The percent-coding of `Path` is written out here, in [`Info::text`] and
-//! the reader's decoding, for now: the desktop's one percent-coding,
-//! `atomos_uri::percent` with its `TRASH_PATH` set, is on another line
-//! than this crate's base (train J). Whichever of the two lands second
-//! makes this crate depend on `atomos-uri` and deletes the two loops
-//! (coretech-r5, 2026-12-27).
+//! `Path` is percent-encoded and decoded by the desktop's one
+//! percent-coding, `atomos_uri::percent` with its `TRASH_PATH` set
+//! (decision 0366).
 
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::PathBuf;
 
 use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
+use atomos_uri::percent;
 use jiff::civil::DateTime;
 
 /// What an information file's name adds to the name of its file in
@@ -142,15 +139,7 @@ impl Info {
     /// [`keyfile::Unwritable`] where the writer refuses a line, which a
     /// path so encoded and a date never make it.
     pub fn text(&self) -> Result<String, keyfile::Unwritable> {
-        let mut path = String::new();
-        for byte in self.path.as_os_str().as_bytes() {
-            if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
-                path.push(char::from(*byte));
-            } else {
-                // Writing to a String cannot fail.
-                let _ = write!(path, "%{byte:02X}");
-            }
-        }
+        let path = percent::write(self.path.as_os_str().as_bytes(), percent::TRASH_PATH);
         let deleted = self.deleted;
         let date = format!(
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
@@ -183,23 +172,10 @@ fn once<'a>(file: &'a KeyFile, key: &'static str) -> Result<&'a Value, Malformed
     Ok(value)
 }
 
-/// The path `value` percent-decodes to.
+/// The path `value` percent-decodes to, by the one decoder (decision
+/// 0366): not empty, and with no nought, which no path holds.
 fn unescaped(value: &str) -> Result<PathBuf, Malformed> {
-    let bytes = value.as_bytes();
-    let mut path = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let digits = bytes.get(at + 1..at + 3).ok_or(Malformed::Path)?;
-            let high = hexadecimal(digits[0]).ok_or(Malformed::Path)?;
-            let low = hexadecimal(digits[1]).ok_or(Malformed::Path)?;
-            path.push(high << 4 | low);
-            at += 3;
-        } else {
-            path.push(byte);
-            at += 1;
-        }
-    }
+    let path = percent::read(value.as_bytes()).map_err(|_| Malformed::Path)?;
     if path.is_empty() || path.contains(&0) {
         return Err(Malformed::Path);
     }
@@ -207,13 +183,6 @@ fn unescaped(value: &str) -> Result<PathBuf, Malformed> {
         return Err(Malformed::PathTooLong { length: path.len() });
     }
     Ok(PathBuf::from(OsString::from_vec(path)))
-}
-
-/// The value of the hexadecimal digit `digit`, either case.
-fn hexadecimal(digit: u8) -> Option<u8> {
-    char::from(digit)
-        .to_digit(16)
-        .and_then(|value| u8::try_from(value).ok())
 }
 
 /// The date and time `value`, `YYYY-MM-DDThh:mm:ss`.
