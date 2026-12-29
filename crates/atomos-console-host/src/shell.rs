@@ -193,6 +193,10 @@ pub fn arguments(request: &Request, shell: &Path) -> (String, Vec<String>) {
 ///
 /// What making the message failed with: never, for a request
 /// [`Request::read`] read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the person's shell is the one transient unit, which CONTRIBUTING.md §3 grants the host service's start here (ci/owners.tsv)"
+)]
 pub fn start_unit(
     request: &Request,
     unit: &str,
