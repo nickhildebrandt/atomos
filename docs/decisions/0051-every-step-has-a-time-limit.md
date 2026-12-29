@@ -119,3 +119,87 @@ can only end a build that still gains.
   programs' -- as `watchdog::within` takes them, so none can be held to
   a wall its fetcher does not keep. A long limit is still justified where
   it is set; a wait is no limit and is listed nowhere.
+
+## Amended 2026-12-29: a loaded machine
+
+Roadmap M15.152 (stepclock), [measurement
+0530](../measurements/0530-a-step-s-waits-for-a-loaded-machine.md). A
+limit is sized on the reference machine so that "a slower build machine,
+a cold cache and a loaded host fit inside; a hang does not". A wall clock
+does not keep that: on a build machine at a load of 416 on 64 processors
+ten image builds were ended while their steps still progressed ("Build
+the image's caches", limit 30 s, median 1.2 s over 183 green builds), and
+a person's slow machine with a busy disk gets there as well. In
+measurement 0530 a program given a fifth of a processor took 15 to 21 s
+for 2.7 s of work.
+
+- **What a stage's clock leaves out besides.** The time the build
+  sandbox's programs waited for the machine, as the kernel accounts it to
+  a control group of each run's own (`atomos_engine::stalls`): its
+  pressure stall information's `full` time -- every program of the run
+  that was not idle waiting at once -- for a processor (`cpu.pressure`),
+  and for the disk (`io.pressure`) while the programs' bytes still move.
+  The kernel counts each processor's time to one of the two at most, so
+  the two together never count a second twice; of the waits for files and
+  for the machine, each look credits the larger.
+- **Why a hang is still a hang.** Time asleep -- on input, a lock, a
+  socket, a timer -- is no stall: an idle task is in neither count, and a
+  sleeping script is ended at its limit under any load. A program's own
+  time on a processor is in neither either: one that spins is ended by
+  its own processor time. `some`, the time at least one program waited,
+  is not counted: two programs of a run on one loaded processor keep it at
+  every second (measurement 0530). A wait for the disk across which no
+  byte of the programs moved (`/proc/<pid>/io` of each program while it
+  runs) is not credited, and a stage held by a disk that stopped
+  answering ends at its limit, its report saying it waited for the disk
+  while it moved none of their bytes. The waits are looked at every
+  second, and a look's span is credited where any byte moved in it: a
+  disk that stops after it moved some is credited that look, a second at
+  the most, and the stage ends within it of its limit. And the machine's
+  waits are credited ten times a stage's limit at the most: a step that
+  never stops waiting -- a script reading the disk in a loop, its bytes
+  moving all the while, or a program at the lowest priority on a
+  saturated machine -- is ended within eleven times its limit, its
+  report saying what was credited at the most. Ten, because a fifth of a
+  processor drew a step out five to seven times (measurement 0530), and a
+  busier machine is to fit. Nor is the part of a wait for the
+  disk that is the run's memory being paged back in (`memory.pressure`'s
+  `full`, taken off it): a run thrashing its memory moves bytes and
+  progresses not at all. The sandbox's own processes, which run the
+  programs and reap them, are kept from the person building (made
+  undumpable, `docs/build/sandbox-security.md` R5), so their bytes and a
+  reaped program's with them are not read: a credit missed, never one too
+  many. The credit is the most it ever was,
+  so a deadline never moves back; the report names what was credited and
+  for what, beside what was running.
+- **Where it holds.** Only where a group of each run's own can be made: the
+  build's group delegated to it by the service manager (`systemd-run
+  --user --scope -p Delegate=yes`), whether the build holds it alone or
+  not -- the same condition as the steps' memory (M15.107) less its
+  "alone". The build does not lay groups in its own group where that is
+  not delegated to it: a group it may write all the same -- a person's
+  terminal's unit -- is the service manager's to keep, and a group made in
+  it would be one the manager neither made nor removes; nor does it climb
+  to a delegated group above its own, whose processes and groups are
+  another program's. The machine's own pressure (`/proc/pressure`) counts every
+  other program's waits -- its processor's `full` is nought by definition
+  -- and would credit a sleeping stage the load around it; per-thread run
+  delay (`schedstat`) is lost as a program ends and counts two programs'
+  waits in the same second twice; delay accounting is off unless root
+  turns it on. Where no such group can be made, nothing of the machine is
+  credited, said once in the log at debug level, and a stage's clock is
+  the wall's as before. No limit is raised, and nothing is added for a
+  person to set.
+- **Where it is given one.** A program an acceptance test runs to its end
+  (`atomos_testkit::run`) is started in a group of its own beneath its
+  test's `builds/` group, made and marked delegated to it as it starts,
+  so an image build of the acceptance tests lays its runs' groups there.
+- **What it does not reach yet.** The build's own phases that run in its
+  own process (packing, compressing, writing outputs) have no group of
+  their own and stay on the wall's clock; `atomos recipes` and a build's
+  assembly without a record (`atomos_engine::build::recipes`,
+  `assemble`) count the wall's clock alone; a build a person starts in a
+  terminal gets no run groups until it asks its user's service manager
+  for a delegated scope of its own (the coordinator's ruling of
+  2026-12-29: it shall; where no user manager answers, the wall's clock,
+  said in one line), the follow-up block `buildscope`.

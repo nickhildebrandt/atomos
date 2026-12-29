@@ -59,6 +59,7 @@ pub mod sandbox;
 pub mod sbom;
 pub mod secure_boot;
 pub mod snapshot;
+pub mod stalls;
 pub mod standalone;
 pub mod store;
 pub(crate) mod supply;
