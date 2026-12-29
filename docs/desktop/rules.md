@@ -230,6 +230,16 @@ says so (§19).
     (`atomos-conformance`'s `settings`, in the `lint` stage) holds the
     keys and the rows to one another, both ways, each GNOME key to the
     pin and each record to the tree.
+  - *Amended 2026-12-29* (decision 0412 point 10, block
+    ownedspellings): a row may serve the word `refused` instead: a key
+    of a GNOME schema that no part of atomos reads, writes or defaults,
+    named by its schema and key, its last column the record that refuses
+    it (an accepted decision, as above). No app's schema declares such a
+    key -- R1.8 finds one that does at the schema's line -- and the rule
+    over the owned spellings (C-SPELLINGS-1, CONTRIBUTING §7a rule 19)
+    finds every place of the product's code or a crate's data that names
+    it. GNOME's two switches of the screen lock are the first two rows
+    (decision 0340, R22.61).
   - The rows of Settings are not read by the rule yet (roadmap M22.407,
     which starts after settingsscope): a row there matches a row of
     GNOME Settings' panel over the service that owns it, which no pin of
@@ -3519,14 +3529,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   lock's delay is chosen, within the bound the settings daemon's
   `idle::LockDelay` holds. GNOME's `org.gnome.desktop.screensaver
   lock-enabled` and `org.gnome.desktop.lockdown disable-lock-screen` are
-  read, written and defaulted by no part of atomos; the lint stage's
-  repository rule R22.61 (`atomos-conformance`) fails a string of a
-  crate's code outside its tests, or a line of a text under a crate's
-  `data/`, that names either.
+  read, written and defaulted by no part of atomos: each is a `refused`
+  row of `docs/desktop/settings.tsv`, an owned spelling owned by no one,
+  and the lint stage's rule over the owned spellings (C-SPELLINGS-1,
+  `atomos-conformance`) fails a string or a word of a crate's code outside
+  its tests, or a line of a text under a crate's `data/`, that names
+  either.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md) | in force | security | major | analysis: the lint stage's repository rule R22.61 |
+  | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md) | in force | security | major | analysis: the lint stage's rule over the owned spellings, C-SPELLINGS-1 |
 
 **Presentation pacing**
 

@@ -19,6 +19,12 @@
 #   docs/desktop/gnome-keys.tsv pins them; or "none: " and the record that
 #   allows a key GNOME does not have -- a record as above, or, for a state
 #   key, a rule of the rulebook whose paragraph names the key.
+# A key of GNOME's that no part of atomos reads, writes or defaults is a row
+# of GNOME's schema and key that serves the word `refused`, its last column
+# the record that refuses it: no schema of the desktop declares it (R1.8),
+# and no string of the product's code and no file of its data names it, an
+# owned spelling owned by no one (C-SPELLINGS-1): a GSettings key is a
+# string GNOME's schemas define, which no type of atomos's reaches.
 de.ts13.atomos.ArchiveManager	sort-method	state	org.gnome.FileRoller.Listing sort-method
 de.ts13.atomos.ArchiveManager	sort-type	state	org.gnome.FileRoller.Listing sort-type
 de.ts13.atomos.ArchiveManager	list-mode	state	org.gnome.FileRoller.Listing list-mode
@@ -150,3 +156,5 @@ de.ts13.atomos.Weather	places	state	org.gnome.Weather locations
 de.ts13.atomos.Weather	automatic-location	privacy	org.gnome.shell.weather automatic-location
 de.ts13.atomos.Weather	shown	state	none: M22.59
 de.ts13.atomos.Weather	view	state	none: M22.59
+org.gnome.desktop.lockdown	disable-lock-screen	refused	0340
+org.gnome.desktop.screensaver	lock-enabled	refused	0340

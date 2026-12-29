@@ -24,12 +24,24 @@ const LIST: &str = "# kind\tname\tversion\tstages\tused by\twhy\n\
                     program\tvale\t3.31.0\tdocs,docbuild\tci/host-setup.sh\tthe manual's style\n\
                     device\t/dev/null\t-\teffect\tci/host-setup.sh\tanything\n\
                     setting\tsubordinate-ids\t-\ttests\tci/host-setup.sh\tthe build sandbox\n\
-                    device\t/dev/zero\t-\tcompile\tci/host-setup.sh\tanything compiled\n";
+                    device\t/dev/zero\t-\tcompile\tci/host-setup.sh\tanything compiled\n\
+                    package\tfixture-tools\t-\ttests\tci/host-setup.sh\towner: atomos-alpha\t\
+                    spellings: command fixture-tool run\tthrough: atomos_alpha::run\t\
+                    unreached: a script\tthe fixture's programs\n";
 
 #[test]
 fn the_list_reads_into_rows_with_their_stages() {
     let tools = read(LIST).expect("read");
-    assert_eq!(tools.len(), 6);
+    assert_eq!(tools.len(), 7);
+    // The owned spellings' columns are atomos-conformance's, and left.
+    assert_eq!(
+        (
+            tools[6].name.as_str(),
+            tools[6].written.as_str(),
+            tools[6].why.as_str()
+        ),
+        ("fixture-tools", "tests", "the fixture's programs")
+    );
     assert_eq!(tools[0].stages.len(), Stage::ALL.len());
     assert_eq!(tools[1].version.as_deref(), Some("0.20.2"));
     assert_eq!(tools[2].stages, [Stage::Docs, Stage::Docbuild]);
@@ -84,7 +96,7 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
     std::fs::create_dir_all(root.join("bin")).expect("made");
     std::fs::write(
         root.join("ci/tools.tsv"),
-        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{list}"),
+        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n{list}"),
     )
     .expect("written");
     std::fs::write(
@@ -467,7 +479,11 @@ fn a_row_out_of_the_form_is_named_by_its_line() {
     let said = |text: &str| read(text).map_err(|error| atomos_error::said(&error));
     assert_eq!(
         said("package\tgit\n"),
-        Err("ci/tools.tsv, line 1: has no column `version`: write it, a tab before it".to_owned())
+        Err(
+            "ci/tools.tsv, line 1: has no column `version`, which its list declares: write it, a \
+             tab before it"
+                .to_owned()
+        )
     );
     assert_eq!(
         said("tool\tgit\t-\tall\tci/host-setup.sh\twhy\n"),
@@ -476,10 +492,41 @@ fn a_row_out_of_the_form_is_named_by_its_line() {
     assert_eq!(
         said("package\t\t-\tall\tci/host-setup.sh\twhy\n"),
         Err(
-            "ci/tools.tsv, line 1: has the column `name` empty: every row writes every column"
+            "ci/tools.tsv, line 1: has an empty column: separate its columns by one tab each"
                 .to_owned()
         )
     );
+    assert_eq!(
+        said("tool\tgit\t-\tall\tci/host-setup.sh\twhy\npackage\tgit\n"),
+        Err("ci/tools.tsv, line 1: unknown kind \"tool\"".to_owned()),
+        "a row's own fault before a later row out of the form"
+    );
+    assert_eq!(
+        said("package\tgit\n\ntool\tgit\t-\tall\tci/host-setup.sh\twhy\n"),
+        Err(
+            "ci/tools.tsv, line 1: has no column `version`, which its list declares: write it, a \
+             tab before it"
+                .to_owned()
+        ),
+        "a row out of the form before a later row's own fault"
+    );
+    assert_eq!(
+        said("package\tgit\t-\tall\tci/host-setup.sh\tuntil: 2027-01-01\twhy\n"),
+        Err(
+            "ci/tools.tsv, line 1: a tool's row is owed nothing: take its `until:`, `row:` and \
+             `granted:` off"
+                .to_owned()
+        )
+    );
+    for debt in ["row: M0.1", "granted: x"] {
+        assert!(
+            read(&format!(
+                "package\tgit\t-\tall\tci/host-setup.sh\t{debt}\twhy\n"
+            ))
+            .is_err(),
+            "{debt}"
+        );
+    }
     assert_eq!(
         said("cargo\tcargo-deny\t-\tdeps\tci/host-setup.sh\twhy\n"),
         Err("ci/tools.tsv, line 1: a cargo row names its version".to_owned())
@@ -517,7 +564,7 @@ fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
     let row = "package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n";
     std::fs::write(
         &path,
-        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{row}"),
+        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n{row}"),
     )
     .expect("written");
     assert_eq!(read_file(&path).expect("read").len(), 1);
@@ -544,7 +591,7 @@ fn an_installer_that_will_not_start_is_said() {
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(
         root.join("ci/tools.tsv"),
-        "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+        "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
          package\tvim\t-\tall\tci/host-setup.sh\tan editor\n",
     )
     .expect("written");
@@ -1113,7 +1160,7 @@ fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
     program(directory.path(), "vale", "vale version 3.12.0");
     let tools = read(LIST).expect("read");
     let host = Host {
-        packages: BTreeSet::from(["git".to_owned()]),
+        packages: BTreeSet::from(["git".to_owned(), "fixture-tools".to_owned()]),
         path: vec![PathBuf::from("/nonexistent"), directory.path().to_owned()],
         user: "nick".to_owned(),
         subordinate: ("nick:100000:65536\n".to_owned(), "other:1:2\n".to_owned()),
@@ -1209,7 +1256,7 @@ fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
     }
     std::fs::write(
         root.join("ci/tools.tsv"),
-        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{list}"),
+        format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n{list}"),
     )
     .expect("written");
     std::fs::write(
@@ -1360,7 +1407,7 @@ fn a_job_installs_the_pinned_release_and_its_tools_as_the_person_and_root_is_nev
     std::fs::write(
         root.join(super::LIST),
         format!(
-            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n{}",
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n{}",
             list.replace("package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n", "")
         ),
     )

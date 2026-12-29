@@ -309,7 +309,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     TABLE,
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n\
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
                      OpenSSH keys\tatomos-a\treads\t-\tread_key\t\
                      versions: crates/atomos-a/src/lib.rs MAGIC\tthe key's magic\n\
                      RFC 0's documents\tatomos-a\twrites\t-\t-\tstandard: RFC 0\t\
@@ -340,7 +340,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     TABLE,
                     "# The formats.\n# kind: data\n# columns:\tformat\towner\taccess\t\
-                     libraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n\
+                     libraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
                      the ledger\tatomos-a\treads and writes\t-\tread_ledger\tours, no version\n\
                      OpenSSH keys\tatomos-a\treads\t-\tread_key\tstandard: OpenSSH \
                      PROTOCOL.key\tversions: crates/atomos-a/src/lib.rs KEY_MAGIC\tits private \

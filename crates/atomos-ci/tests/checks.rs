@@ -77,7 +77,10 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("lint", "check_error_impls", "rules", "C-ERROR-4"),
     ("lint", "check_error_names", "rules", "C-ERROR-3"),
     ("lint", "check_hardening", "rules", "C-HARDENING-1"),
-    ("lint", "check_hardening", "rules", "C-HARDENING-2"),
+    // A unit's sections written as a string, once C-HARDENING-2's, and one
+    // verifier of units (C-HELPERS-5) are owned spellings, rows the rule
+    // over them holds (decision 0412 point 10).
+    ("lint", "check_hardening", "rules", "C-SPELLINGS-1"),
     ("lint", "check_hardening", "rules", "C-HARDENING-3"),
     ("lint", "check_identifier_words", "rules", "C-NAMES-1"),
     ("lint", "check_import_groups", "rules", "C-FORM-4"),
@@ -122,7 +125,7 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-1"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-3"),
     ("lint", "check_shared_helpers", "rules", "C-HELPERS-4"),
-    ("lint", "check_shared_helpers", "rules", "C-HELPERS-5"),
+    ("lint", "check_shared_helpers", "rules", "C-SPELLINGS-1"),
     ("lint", "check_shared_helpers", "rules", "C-DIGEST-1"),
     ("unsafe", "check_gtk_macros", "rules", "R6.5"),
     // Slice CI-4 (M0.83): the deps stage's rules over the manifests, and
