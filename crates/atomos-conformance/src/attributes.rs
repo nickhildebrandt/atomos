@@ -152,7 +152,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         Case {
             name: "the lift of unsafe_code without its comment",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)]\n// \u{a7}3: the calls into Mesa.\n",
             )],
             links: &[],
@@ -160,7 +160,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         Case {
             name: "the lift of unsafe_code under a cfg_attr, a comment beside it",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![cfg_attr(unix, allow(unsafe_code))] // \u{a7}3: the calls into Mesa.\n",
             )],
             links: &[],
@@ -211,7 +211,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         Case {
             name: "the lift of unsafe_code with its comment",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "#![allow(unsafe_code)] // \u{a7}3, decision 0113: the calls into Mesa.\n\
                  #[allow(unsafe_code)]// \u{a7}3: the one call.\nfn f() {}\n",
             )],
