@@ -8472,6 +8472,23 @@ where their writer marks them.
   in foreign encodings with M22.350, and the black-box form of the
   archives `atomos-archive` reads from other writers with M22.351 -- each
   a debt until its row is done.
+- **A library the base line builds is held by its proof, never by its
+  project's suite** (the owner, D-20261225-0414-8: "tests of the finished
+  system are our own, theirs at most read as a model"; roadmap M24.92).
+  A proof is atomos's own programs, in the language of the library's
+  interface -- C for a C library, as the toolchain's probe is -- each
+  tracing the requirement it verifies in the comment after its licence
+  line, in the trace form tests use (§7a rule 4), calling
+  the library as atomos's programs do, and ending 0 only where every case
+  it checks holds against an expected value its standard or manual gives,
+  saying each that does not. The project's suite is read for the cases,
+  never run. The line's run compiles the programs against the toolchain's
+  root with the library's recipes laid over it, and runs them in that
+  system as their root ([the recipes](docs/build/recipes.md), "The proofs
+  of the libraries"). Its breaker is a build of the library that turns it
+  red, kept as evidence; what a compiler, not the library, gets wrong is a
+  proof of the compiler's own, over the root alone, tracing a requirement
+  on the compiler, so that its red names the compiler.
 - **A program that runs for days keeps nothing of the work it repeats**
   (the owner, 2026-12-24, D-20261224-0557-3). Each long-running program --
   a daemon, a service of a person's session, the compositor, the shell's
