@@ -180,11 +180,15 @@ pub static SCENARIO: Command = Command {
 };
 
 /// The rows of `ci/budgets.tsv` one of the bench's instruments measures
-/// alone, by their ids -- the driver's `instructions::ROW` and
-/// `synthetic::ROW`, which a test of its holds.
-pub const BUDGET_ROWS: [&str; 2] = [
+/// alone, by their ids -- the driver's `instructions::ROW`,
+/// `synthetic::ROW` and the rows of `engine::ROWS`, which a test of its
+/// holds.
+pub const BUDGET_ROWS: [&str; 5] = [
     "validate-instructions-reference",
     "synthetic-processor-exponent",
+    "engine-instructions-firewall",
+    "engine-instructions-networkmanager",
+    "engine-instructions-site-page",
 ];
 
 /// `budget verify`'s choice: a row by its id.
@@ -193,7 +197,11 @@ pub static BUDGET_CHOICES: [&[&str]; BUDGET_ROWS.len()] = crate::grammar::choice
 /// `budget verify`: a row of the table of budgets measured, and judged
 /// where it is a gate.
 pub static BUDGET_VERIFY: Command = Command {
-    description: "validate-instructions-reference: the instructions the atomos of --candidate's \
+    description: "engine-instructions-<template>: the instructions one render of the template \
+                  executes in the template engine, the atomos-manual-build of --candidate's \
+                  target/release, built as a release builds it, rendering it 20 times and 40 \
+                  under Valgrind's callgrind in --into's directory, judged by the checkout's own \
+                  row. validate-instructions-reference: the instructions the atomos of --candidate's \
                   target/release, built as a release builds it, executes over a copy of the \
                   checkout's docs/schema/reference made in --into's directory, counted by \
                   Valgrind's callgrind and judged by the checkout's own row; beside it the same \

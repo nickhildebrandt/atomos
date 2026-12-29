@@ -9,12 +9,13 @@
 //! `macro_rules!` is a row of `ci/macros.tsv`, which names the file, how
 //! many it defines -- met exactly -- and why: `generated:` for code a
 //! generator's macro writes, `repetition:` for the same item written for
-//! many types or forms, `debt:` for a macro that is neither, kept until it
-//! is removed. A new macro is a new row someone reads, a macro gone lowers
-//! its row, and the list only shrinks. A crate of procedural macros -- a
-//! manifest under `crates/` that sets `proc-macro = true` -- is refused
-//! outright: the workspace writes none. Whether a repetition is one, and
-//! that no macro is a language of its own, review holds.
+//! many types or forms; a macro that is neither has no row, and is
+//! written as a function, a method or `?`. A new macro is a new row
+//! someone reads, a macro gone lowers its row, and the list only
+//! shrinks. A crate of procedural macros -- a manifest under `crates/`
+//! that sets `proc-macro = true` -- is refused outright: the workspace
+//! writes none. Whether a repetition is one, and that no macro is a
+//! language of its own, review holds.
 //!
 //! A definition is read from a file's tokens, as the compiler lexes them,
 //! read flat ([`crate::flat`]):
@@ -57,13 +58,13 @@ const CRATES: &str = "crates/";
 /// the list.
 const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST];
 
-/// The list's columns, as its header declares them: read by the lists'
-/// reader, for a row whose reason is `debt:` carries a debt's columns
-/// (C-LISTS-1).
+/// The list's columns, as its header declares them, read by the lists'
+/// reader (C-LISTS-1).
 const COLUMNS: [&str; 3] = ["path", "macros", "why"];
 
-/// The kinds of reason a row gives, each its reason's start.
-const REASONS: [&str; 3] = ["generated:", "repetition:", "debt:"];
+/// The kinds of reason a row gives, each its reason's start: the two forms
+/// rule 46 admits, and no third (the last debts went with roadmap M0.166).
+const REASONS: [&str; 2] = ["generated:", "repetition:"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
@@ -256,16 +257,14 @@ pub(crate) const RULE: Rule = Rule {
     ],
     passers: &[
         Case {
-            name: "every macro on its row, with its count and its reason, a debt with its \
-                   last day and its roadmap row (C-LISTS-1)",
+            name: "every macro on its row, with its count and its reason",
             files: &[
                 (
                     LIST,
                     "# The files that define macros.\n# kind: data\n\
                      # columns:\tpath\tmacros\twhy\n\n\
                      crates/atomos-a/src/lib.rs\t2\trepetition: each arity\n\
-                     fuzz/targets/read.rs\t1\tuntil: 2027-02-28\trow: M0.166\tdebt: to be a \
-                     function\n\
+                     fuzz/targets/read.rs\t1\trepetition: each input's reader\n\
                      crates/atomos-a/tests/common/server.rs\t1\tgenerated: the delegations\n",
                 ),
                 (
@@ -725,7 +724,7 @@ mod tests {
                 row(
                     3,
                     "crates/atomos-a/src/lib.rs: its reason starts with none of generated:, \
-                     repetition:, debt:; say which kind, and why",
+                     repetition:; say which kind, and why",
                 ),
             ),
             (
@@ -850,7 +849,7 @@ mod tests {
             )]
         );
         let list = "# kind: data\n# columns:\tpath\tmacros\twhy\n# a comment\n\n\
-                    crates/atomos-a/src/lib.rs\t1\tdebt: to go\r\n   \n\
+                    crates/atomos-a/src/lib.rs\t1\trepetition: each arity\r\n   \n\
                     crates/atomos-b/src/lib.rs\t99999999999999999999999\trepetition: a\n\
                     crates/atomos-c/src/lib.rs\t\trepetition: a\n";
         assert_eq!(

@@ -288,15 +288,15 @@ fn count(valgrind: &Path, atomos: &Path, project: &Path, out: &Path) -> Result<u
 
 /// The count a callgrind file `text` sums its run to: its `summary:` line,
 /// the one event callgrind counts unless asked for more, its instructions.
-fn summary(text: &str) -> Option<u64> {
+pub(super) fn summary(text: &str) -> Option<u64> {
     text.lines()
         .find_map(|line| line.strip_prefix("summary: "))
         .and_then(|count| count.trim().parse().ok())
 }
 
-/// The bound of the row `row` -- [`ROW`], [`MANY_ROW`] or [`MACHINE_ROW`]
-/// -- in the table at `table`: a count gate of instructions, held at most
-/// to a whole number.
+/// The bound of the row `row` -- [`ROW`], [`MANY_ROW`], [`MACHINE_ROW`] or
+/// one of the engine's ([`super::engine::ROWS`]) -- in the table at
+/// `table`: a count gate of instructions, held at most to a whole number.
 ///
 /// # Errors
 ///

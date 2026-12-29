@@ -103,6 +103,7 @@
 pub mod archive;
 pub mod base;
 pub mod bounds;
+pub mod engine;
 pub mod host;
 pub mod instructions;
 pub mod operator;
@@ -179,6 +180,17 @@ pub enum Task {
         into: PathBuf,
         /// The runs a scale.
         rounds: usize,
+    },
+    /// The instructions the template engine executes on a template a
+    /// checkout's `atomos-manual-build` pins counted, and judged
+    /// ([`engine`]; `budget verify engine-instructions-*`).
+    CountEngine {
+        /// The checkout.
+        checkout: PathBuf,
+        /// The directory the count is made in.
+        into: PathBuf,
+        /// The row counted: the template, and its row of the budgets.
+        row: (&'static str, &'static str),
     },
     /// The instructions a checkout's `atomos validate` executes over its
     /// reference project counted, and judged ([`instructions`]; `budget
@@ -327,7 +339,20 @@ pub fn asked_of(invocation: &Invocation) -> Result<Asked, Misused> {
 /// [`Misused::Count`]; [`Misused::Misread`].
 fn budget_of(invocation: &Invocation) -> Result<Task, Misused> {
     let row: String = task::operand(invocation, 0)?;
-    if row == instructions::ROW {
+    if let Some(engine_row) = engine::ROWS.iter().find(|(_, of)| *of == row) {
+        if !invocation.flag(&CANDIDATE) {
+            return Err(Misused::Unfed {
+                row: engine_row.1,
+                input: "a checkout's release build",
+                flag: CANDIDATE.spelled(),
+            });
+        }
+        Ok(Task::CountEngine {
+            checkout: place(invocation, &CANDIDATE)?,
+            into: place(invocation, &INTO)?,
+            row: *engine_row,
+        })
+    } else if row == instructions::ROW {
         if !invocation.flag(&CANDIDATE) {
             return Err(Misused::Unfed {
                 row: instructions::ROW,
@@ -443,6 +468,11 @@ fn run_with(
                 ExitCode::FAILURE
             }
         },
+        Task::CountEngine {
+            checkout,
+            into,
+            row,
+        } => engine_status(engine::counted(valgrind, &checkout, &into, &[row]), output),
         Task::Count { checkout, into } => match instructions::judged(valgrind, &checkout, &into) {
             Ok(judged) => {
                 output.answer(&judged.said);
@@ -938,11 +968,42 @@ fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<
     let into = asked.into.join("instructions");
     let judged = instructions::judged(valgrind, &asked.candidate, &into)?;
     output.note(judged.said.trim_end());
+    let rendered = engine::counted(
+        valgrind,
+        &asked.candidate,
+        &asked.into.join("engine"),
+        &engine::ROWS,
+    )?;
+    for count in &rendered {
+        output.note(count.said().trim_end());
+    }
     Ok(match judged.verdict {
-        instructions::Verdict::Held => Came::Held,
-        instructions::Verdict::Beyond => Came::Slower,
+        instructions::Verdict::Held if rendered.iter().all(|count| count.held()) => Came::Held,
+        instructions::Verdict::Held | instructions::Verdict::Beyond => Came::Slower,
         instructions::Verdict::Uncounted => Came::Failed,
     })
+}
+
+/// The status of the engine's counts `counted` alone, each said: the CI's,
+/// 0 where every count is within its bound, 1 where one is beyond it or
+/// none was made.
+fn engine_status(counted: Result<Vec<engine::Rendered>, Error>, output: &Output) -> ExitCode {
+    match counted {
+        Ok(counts) => {
+            for rendered in &counts {
+                output.answer(&rendered.said());
+            }
+            if counts.iter().all(|rendered| rendered.held()) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// The images' quantities no scenario can measure yet, each said and

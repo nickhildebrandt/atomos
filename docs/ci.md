@@ -1848,6 +1848,7 @@ cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/wo
 cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4  # the synthetic project
 cargo xtask budget verify synthetic-processor-exponent --atomos target/release/atomos --into /srv/work/synthetic  # its growth
 cargo xtask budget verify validate-instructions-reference --candidate . --into /srv/work/count  # validate's instructions
+cargo xtask budget verify engine-instructions-firewall --candidate . --into /srv/work/engine  # the template engine's, on one template
 cargo xtask scenario why --candidate .  # the base the release tier compares with, and why
 ```
 
@@ -1968,6 +1969,21 @@ machine, `atomos`'s own part 2,961,842,455 and 2,961,833,290; the
 command, built already, took 59 s there for both counts. Every `cargo
 xtask budget verify validate-instructions-reference` runs both counts,
 and so does the release tier's `bench` stage.
+
+Beside it the bench counts the candidate's template engine, atomos-jinja
+(roadmap M0.166, measurement 0517): the instructions one render executes
+of each of three templates -- the firewall's ruleset, NetworkManager's
+settings and the website's start page in its layout -- pinned, with their
+contexts, in the release tool `atomos-manual-build`, which renders them
+when asked `__engine render --template <name> --times <n>`. Each template
+is counted at 20 renders and at 40, and the difference divided by 20 is
+one render's count, the program's start falling out; each is judged by
+its row, `engine-instructions-firewall`, `-networkmanager` and
+`-site-page`. The inputs are pinned so that only a change of the engine
+moves the count, never one of the ruleset, the settings or the site.
+`cargo xtask budget verify <row> --candidate <checkout>` asks one
+template's alone, and exits 0 where its count is within its bound and 1
+where it is beyond it.
 
 Each version is a checkout whose `target/release` holds the programs a
 release ships. Each builds **its own** examples -- before 1.0 no version is
