@@ -62,7 +62,9 @@ const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE--
 /// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa-1.0.15` pinned
 /// beside it, [`CONFIGURATION`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
-/// `/opt/cc` whose programs run, and `/tools` carried holding `kept`.
+/// `/opt/cc` whose programs run, and `/tools` carried holding `kept`; a
+/// tree laid over the root holding `/over/root.txt`, and one laid over the
+/// input holding `/lib/libover.a`.
 fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
     let root = with_a_shell();
     let (configuration, certificate) = (Sha256::of(CONFIGURATION), Sha256::of(CERTIFICATE));
@@ -93,6 +95,14 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
     tools
         .write("/kept", b"from the pass before\n", 0o644)
         .expect("a carried file");
+    let mut over_the_root = Rootfs::new();
+    over_the_root
+        .write("/over/root.txt", b"laid over the root\n", 0o644)
+        .expect("a file laid over the root");
+    let mut over_the_input = Rootfs::new();
+    over_the_input
+        .write("/lib/libover.a", b"laid over zlib\n", 0o644)
+        .expect("a file laid over the input");
     let laid = [
         Laid {
             path: "/inputs/zlib",
@@ -108,6 +118,16 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
             path: "/tools",
             tree: &tools,
             access: Access::Carried,
+        },
+        Laid {
+            path: "/",
+            tree: &over_the_root,
+            access: Access::Over,
+        },
+        Laid {
+            path: "/inputs/zlib",
+            tree: &over_the_input,
+            access: Access::Over,
         },
     ];
     sandbox_in(work).realise(&Realisation {
@@ -147,7 +167,8 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
 /// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
 /// in the recipe sandbox in order -- the release unpacked into the source,
 /// programs started without a shell, the runner's own steps in Rust -- and
-/// the destination and each carried place read back, nothing else;
+/// the destination and each carried place read back, nothing else; a tree
+/// laid over the root or over an input read where that one is;
 /// technique: the requirement's own scenario, a plan of every kind of step
 /// the sandbox can run without a compiler; oracle: the tree read back,
 /// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
@@ -178,6 +199,16 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
             directory: "/build".to_owned(),
             command: words(&["/opt/cc/bin/busybox", "echo", "ran"]),
             into: "/destination/ran".to_owned(),
+        },
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&[
+                "busybox",
+                "cp",
+                "/over/root.txt",
+                "/inputs/zlib/lib/libover.a",
+                "/tools",
+            ]),
         },
         Step::Run {
             directory: "/crates/itoa-1.0.15".to_owned(),
@@ -229,6 +260,8 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     let tools = realised.carried.get("/tools").expect("the carried place");
     assert_eq!(text(tools, "/kept"), "from the pass before\n");
     assert_eq!(text(tools, "/libz.a"), "!<arch>\n");
+    assert_eq!(text(tools, "/root.txt"), "laid over the root\n");
+    assert_eq!(text(tools, "/libover.a"), "laid over zlib\n");
     // The pinned crate laid in its directory below /crates, with the
     // checksum file cargo reads a vendored crate by.
     assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
