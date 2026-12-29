@@ -18,10 +18,10 @@ use atomos_cryptography::approved::Need;
 use atomos_cryptography::tls::{self, Uninterrupted};
 use atomos_http_agent::policy::{self, Family, Policy};
 use atomos_http_agent::{
-    Address, Connect, Connection, Failure, Forward, Servers, Step, Stream, Times,
+    Address, Bounded, Connect, Connection, Failure, Forward, Servers, Step, Stream, Times,
 };
 
-use crate::proxy::{Proxies, Untunnelled};
+use crate::proxy::{Proxies, Proxy, Untunnelled};
 use crate::resolver::{Addressing, Unresolved};
 use crate::tcp::{self, Liveness};
 
@@ -55,8 +55,10 @@ impl Trust {
     }
 
     /// A connection over TLS to `host` over `stream`, `http/1.1` offered,
-    /// and taken where the server agreed it or nothing.
-    fn secured(&self, host: &str, stream: Box<dyn Stream>) -> Result<Secured, Failure> {
+    /// and taken where the server agreed it or nothing: its failures said
+    /// of `at`, the host and port.
+    fn secured(&self, host: &str, at: &str, stream: Box<dyn Stream>) -> Result<Secured, Failure> {
+        let refused = |error| refused(error, at);
         let secured = match self {
             Self::Machine(made, need) => {
                 let client = if let Some(client) = made.get() {
@@ -83,44 +85,54 @@ impl Trust {
                 device.connect(host, stream, *confirmed).map_err(refused)
             }
         }?;
-        agreed(secured.protocol())?;
+        agreed(secured.protocol(), at)?;
         Ok(Secured(secured))
     }
 }
 
-/// What TLS's `error` is to a request: a refusal of the server -- a root
-/// not trusted, a key not confirmed or changed -- or the connection's
-/// failure: the stream that failed inside the handshake with its own kind
-/// -- a reset, a bound passed -- and the host it was asked of, its cause
-/// kept beneath it; any other in its words.
-fn refused(error: tls::Error) -> Failure {
+/// What TLS's `error` is to a request to `at`, a host and port: a refusal
+/// of the server -- a root not trusted, a key not confirmed or changed --
+/// or the connection's failure: the stream that failed inside the
+/// handshake with its own kind -- a reset, a bound passed -- and the host
+/// it was asked of, its cause kept beneath it; any other in its words.
+fn refused(error: tls::Error, at: &str) -> Failure {
     match error {
         tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
-            Failure::Refused(std::io::Error::other(error))
+            Failure::Refused {
+                at: at.to_owned(),
+                cause: std::io::Error::other(error),
+            }
         }
-        tls::Error::Transport { host, source } => Failure::Connection(std::io::Error::new(
-            source.kind(),
-            tls::Error::Transport { host, source },
-        )),
-        other => Failure::Connection(std::io::Error::other(other.to_string())),
+        tls::Error::Transport { host, source } => Failure::Connection {
+            at: at.to_owned(),
+            cause: std::io::Error::new(source.kind(), tls::Error::Transport { host, source }),
+        },
+        other => Failure::Connection {
+            at: at.to_owned(),
+            cause: std::io::Error::other(other.to_string()),
+        },
     }
 }
 
-/// Whether the protocol a TLS connection agreed by ALPN, `protocol`, is
-/// one this driver speaks: none -- a server without ALPN speaks HTTP/1.1 --
-/// or `http/1.1` (RFC 7301 section 3.2, decision 0405 point 5).
+/// Whether the protocol a TLS connection to `at`, a host and port, agreed
+/// by ALPN, `protocol`, is one this driver speaks: none -- a server without
+/// ALPN speaks HTTP/1.1 -- or `http/1.1` (RFC 7301 section 3.2, decision
+/// 0405 point 5).
 ///
 /// # Errors
 ///
 /// [`Failure::Refused`] naming the protocol, for any other: a server that
 /// agreed what was never offered.
-fn agreed(protocol: Option<&[u8]>) -> Result<(), Failure> {
+fn agreed(protocol: Option<&[u8]>, at: &str) -> Result<(), Failure> {
     match protocol {
         None | Some(b"http/1.1") => Ok(()),
-        Some(other) => Err(Failure::Refused(std::io::Error::other(format!(
-            "the server agreed the application protocol {:?}, which was not offered",
-            String::from_utf8_lossy(other)
-        )))),
+        Some(other) => Err(Failure::Refused {
+            at: at.to_owned(),
+            cause: std::io::Error::other(format!(
+                "the server agreed the application protocol {:?}, which was not offered",
+                String::from_utf8_lossy(other)
+            )),
+        }),
     }
 }
 
@@ -231,9 +243,63 @@ impl Network {
     }
 }
 
+impl Network {
+    /// The failure a lookup of `host` within `resolving` is: late, of
+    /// `host`; the proxy's, where `host` is a proxy's, which names it; or
+    /// the resolver's, of `host`.
+    fn unresolved(
+        &self,
+        unresolved: Unresolved,
+        (host, proxy): (&str, Option<&Proxy>),
+        resolving: &Bounded,
+    ) -> Failure {
+        let host = host.to_owned();
+        match (unresolved, proxy) {
+            (Unresolved::Late, _) => resolving.late(&host),
+            (Unresolved::Unknown(error) | Unresolved::Failed(error), Some(proxy)) => {
+                unreached(proxy, &error)
+            }
+            (Unresolved::Empty, Some(proxy)) => unreached(
+                proxy,
+                &std::io::Error::new(std::io::ErrorKind::NotFound, "its name has no address"),
+            ),
+            (Unresolved::Unknown(cause), None) => Failure::Unfound {
+                host,
+                cause: Some(cause),
+            },
+            (Unresolved::Empty, None) if self.family == Family::V4 => Failure::Unfamiliar { host },
+            (Unresolved::Empty, None) => Failure::Unfound { host, cause: None },
+            (Unresolved::Failed(cause), None) => Failure::Unresolved { host, cause },
+        }
+    }
+}
+
+/// The failure `cause` is of a connection to `at`, a host and port, once
+/// it is made: setting it up as its policy asks.
+fn broken(at: &str, cause: std::io::Error) -> Failure {
+    Failure::Connection {
+        at: at.to_owned(),
+        cause,
+    }
+}
+
+/// A failure to reach `proxy`, of `error`: the proxy's, said by its
+/// refusal, which names it.
+fn unreached(proxy: &Proxy, error: &std::io::Error) -> Failure {
+    Failure::Proxy(std::io::Error::new(
+        error.kind(),
+        Untunnelled::Unreached {
+            proxy: proxy.to_string(),
+            why: error.to_string(),
+        },
+    ))
+}
+
 impl Connect for Network {
     /// A new connection to `address`: directly, or through the proxy that
-    /// takes it; over TLS for `https`.
+    /// takes it; over TLS for `https`. Its failures name the host and port
+    /// they concern: the address's, or -- for a lookup, a connection or a
+    /// tunnel through a proxy -- the proxy's refusal, which names it.
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         let secure = address.scheme() == "https";
         let proxy = self.proxies.taking(address);
@@ -241,41 +307,35 @@ impl Connect for Network {
             Some(proxy) => proxy.address(),
             None => (address.host(), address.port()),
         };
-        let unreached = |error: std::io::Error| match proxy {
-            Some(proxy) => std::io::Error::new(
-                error.kind(),
-                Untunnelled::Unreached {
-                    proxy: proxy.to_string(),
-                    why: error.to_string(),
-                },
-            ),
-            None => error,
+        let at = address.authority();
+        // Where the connection goes: the proxy's host and port, where it
+        // goes through one -- an IPv6 proxy's host held in its brackets.
+        let place = match proxy {
+            Some(_) => format!("{host}:{port}"),
+            None => at.clone(),
         };
         let resolving = times.of(Step::Resolve);
         let addresses = self
             .lookup
             .addresses(host, port, self.family, Some(resolving.at()))
-            .map_err(|unresolved| match unresolved {
-                Unresolved::Late => Failure::Late(resolving.step()),
-                Unresolved::Failed(error) => Failure::Connection(unreached(error)),
-                Unresolved::Empty if proxy.is_some() => Failure::Connection(unreached(
-                    std::io::Error::new(std::io::ErrorKind::NotFound, "its name has no address"),
-                )),
-                Unresolved::Empty => Failure::Unfound,
-            })?;
+            .map_err(|unresolved| self.unresolved(unresolved, (host, proxy), &resolving))?;
         // One deadline for the connection, a tunnel through a proxy and
         // TLS's handshake.
         let connecting = times.of(Step::Connect);
         let stream = tcp::opened(&addresses, Some(connecting.at())).map_err(|error| {
-            if atomos_http_agent::passed(&error) {
-                Failure::Late(connecting.step())
-            } else {
-                Failure::Connection(unreached(error))
+            match (atomos_http_agent::passed(&error), proxy) {
+                (true, _) => connecting.late(&place),
+                (false, Some(proxy)) => unreached(proxy, &error),
+                (false, None) => Failure::Unconnected {
+                    at: at.clone(),
+                    cause: error,
+                },
             }
         })?;
-        stream.set_nodelay(true).map_err(Failure::Connection)?;
+        let undelayed = stream.set_nodelay(true);
+        undelayed.map_err(|cause| broken(&at, cause))?;
         if let Some(liveness) = self.liveness {
-            tcp::watched(&stream, liveness).map_err(Failure::Connection)?;
+            tcp::watched(&stream, liveness).map_err(|cause| broken(&at, cause))?;
         }
         let mut plain: Box<dyn Stream> = Box::new(Plain(Uninterrupted::unbounded(stream)));
         if let (Some(proxy), true) = (proxy, secure) {
@@ -285,20 +345,26 @@ impl Connect for Network {
             // A handshake that failed once its time had passed failed for
             // that: OpenSSL says a read's timeout in its own words.
             plain.until(connecting.at());
-            let secured =
-                self.trust
-                    .secured(address.host(), plain)
-                    .map_err(|failure| match failure {
-                        Failure::Connection(_) if Instant::now() >= connecting.at() => {
-                            Failure::Late(connecting.step())
-                        }
-                        other => other,
-                    })?;
+            let secured = self
+                .trust
+                .secured(address.host(), &at, plain)
+                .map_err(|failure| match failure {
+                    Failure::Connection { .. } if Instant::now() >= connecting.at() => {
+                        connecting.late(&at)
+                    }
+                    other => other,
+                })?;
             Box::new(secured)
         } else {
             plain
         };
-        Ok(Connection::new(stream, self.trust.servers(), address))
+        let connection = Connection::new(stream, self.trust.servers(), address);
+        // Forwarded, a plain request's peer is the proxy, which its
+        // failures name; tunnelled, TLS's is the origin.
+        Ok(match (proxy, secure) {
+            (Some(_), false) => connection.through(place),
+            _ => connection,
+        })
     }
 
     fn forward(&self, address: &Address) -> Option<&dyn Forward> {
@@ -318,10 +384,169 @@ impl Connect for Network {
 
 #[cfg(test)]
 mod tests {
+    use std::net::TcpListener;
+    use std::time::Duration;
+
     use atomos_cryptography::tls;
     use atomos_http_agent::Failure;
 
-    use super::{agreed, refused};
+    use super::{agreed, broken, refused};
+    use crate::Client;
+    use crate::tests::{bound, policy, serving};
+
+    // Requirement: the brief ownwords (clarity round 33, N33-1; round 34,
+    // A34-3) -- every failure of the one client names the host and port or
+    // the address it concerns, the condition by its one variant, a bound in
+    // time by its value and how far the answer came, and another program's
+    // words as the cause beneath alone. Technique: one real run per
+    // condition, every server on 127.0.0.1 in the test's process, as strand
+    // N's probe ran them. Oracle: the sentences, written out; RFC 6761
+    // section 6.4 for `.invalid`, which no resolver knows.
+    #[test]
+    fn every_failure_names_what_it_concerns_and_why_in_atomos_s_words() {
+        let client = Client::new(policy());
+        let failed = |address: &str| {
+            let failure = client.get(address).call(bound()).expect_err("failed");
+            atomos_error::said(&failure)
+        };
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        assert_eq!(
+            failed(&format!("http://{refusing}/x")),
+            format!("no connection to {refusing} could be made: Connection refused (os error 111)")
+        );
+        // A name no resolver knows, or -- where the machine reaches no
+        // name server -- one it could not ask about: each by its words.
+        let unknown = failed("http://no-such-host.invalid/x");
+        assert!(
+            [
+                "the machine's resolver knows no address of no-such-host.invalid: Name or \
+                 service not known",
+                "the machine's resolver could not look no-such-host.invalid up: Temporary \
+                 failure in name resolution",
+            ]
+            .contains(&unknown.as_str()),
+            "{unknown}"
+        );
+        // A server that takes the connection and never answers: its
+        // listener's backlog takes it.
+        let silent = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = silent.local_addr().expect("its address");
+        let late = client
+            .get(&format!("http://{at}/x"))
+            .within(Duration::from_millis(300))
+            .call(bound())
+            .expect_err("never answered");
+        assert_eq!(
+            atomos_error::said(&late),
+            format!(
+                "{at} had not begun its answer within 300 ms, the time the whole request is given"
+            )
+        );
+        drop(silent);
+        // A body that stops coming, and one cut off: how much of it came.
+        let head: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nfirst";
+        let port = serving(head, 1, true);
+        let answer = client
+            .get(&format!("http://127.0.0.1:{port}/x"))
+            .call(atomos_http_agent::Bound::new(
+                1 << 20,
+                Duration::from_millis(300),
+            ))
+            .expect("a head");
+        assert_eq!(
+            atomos_error::said(&answer.read().expect_err("late")),
+            format!(
+                "the answer of 127.0.0.1:{port} had not arrived whole within 300 ms: 5 bytes of \
+                 100 came"
+            )
+        );
+        let port = serving(head, 1, false);
+        let answer = client
+            .get(&format!("http://127.0.0.1:{port}/x"))
+            .call(bound())
+            .expect("a head");
+        assert_eq!(
+            atomos_error::said(&answer.read().expect_err("cut short")),
+            format!("the answer of 127.0.0.1:{port} was cut short: 5 bytes of 100 came")
+        );
+    }
+
+    // Requirement: the brief ownwords (clarity round 33, N33-1) -- a
+    // redirect loop and a redirect to an address that does not read are
+    // two conditions, each naming the server that redirected, the most
+    // followed, or the refusal of the address beneath; an address that
+    // does not read is refused by its byte. Technique: one real run per
+    // condition, every server on 127.0.0.1 in the test's process. Oracle:
+    // the sentences, written out.
+    #[test]
+    fn a_redirect_or_an_address_no_request_is_made_to_is_said_by_why() {
+        let client = Client::new(policy());
+        let failed = |address: &str| {
+            let failure = client.get(address).call(bound()).expect_err("failed");
+            atomos_error::said(&failure)
+        };
+        // A redirect to itself, followed as often as the policy says.
+        let most = policy().redirects();
+        let port = serving(
+            b"HTTP/1.1 302 Found\r\nLocation: /x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            most as usize + 1,
+            false,
+        );
+        assert_eq!(
+            failed(&format!("http://127.0.0.1:{port}/x")),
+            format!(
+                "127.0.0.1:{port} redirected the request once more after {most} redirects, the \
+                 most its program follows"
+            )
+        );
+        // A redirect to an address that does not read: atomos-uri's
+        // refusal, by its byte; and one whose port is no number, by the
+        // port and its byte too.
+        let port = serving(
+            b"HTTP/1.1 302 Found\r\nLocation: http://example.invalid/%zz\r\nContent-Length: 0\r\n\r\n",
+            1,
+            false,
+        );
+        assert_eq!(
+            failed(&format!("http://127.0.0.1:{port}/x")),
+            format!(
+                "127.0.0.1:{port} redirected the request to an address no request is made to: \
+                 the path holds a `%` not followed by two hexadecimal digits, at byte 23"
+            )
+        );
+        let port = serving(
+            b"HTTP/1.1 302 Found\r\nLocation: http://example.invalid:99999/\r\nContent-Length: 0\r\n\r\n",
+            1,
+            false,
+        );
+        assert_eq!(
+            failed(&format!("http://127.0.0.1:{port}/x")),
+            format!(
+                "127.0.0.1:{port} redirected the request to an address no request is made to: \
+                 the port \"99999\" is no number from 0 to 65535, at byte 23"
+            )
+        );
+        // An address that does not read: atomos-uri's refusal, by its byte.
+        assert_eq!(
+            failed("http://[::1/x"),
+            "the address is none a request is made to: the IPv6 literal has no closing `]`, at \
+             byte 11"
+        );
+    }
+
+    // Requirement: the brief ownwords (clarity round 33, N33-1) -- a
+    // connection made that its policy's options cannot be set on is said
+    // as a connection to its host and port that failed, the system's
+    // reason beneath. Technique: the sentence of one refusal, as a socket
+    // option on the loopback is never refused. Oracle: the sentence.
+    #[test]
+    fn a_connection_its_options_cannot_be_set_on_is_said_by_its_place() {
+        let failed = broken("registry.test:443", std::io::Error::from_raw_os_error(9));
+        assert_eq!(
+            atomos_error::said(&failed),
+            "the connection to registry.test:443 failed: Bad file descriptor (os error 9)"
+        );
+    }
 
     // Requirement: decision 0405 point 5 -- the protocol a TLS connection
     // agreed is read in one place, and only what this driver speaks is
@@ -330,15 +555,21 @@ mod tests {
     // Technique: partition of the protocols. Oracle: RFC 7301 section 3.2.
     #[test]
     fn the_protocol_agreed_is_taken_where_this_driver_speaks_it_and_any_other_refused() {
-        assert!(agreed(None).is_ok());
-        assert!(agreed(Some(b"http/1.1")).is_ok());
-        for other in [&b"h2"[..], b"http/1.0", b"spdy/3"] {
-            let refused = agreed(Some(other)).expect_err("not offered");
-            let said = atomos_error::said(&refused);
-            assert!(said.starts_with("TLS refused the server: "), "{said}");
-            assert!(
-                said.contains(&format!("{:?}", String::from_utf8_lossy(other))),
-                "{said}"
+        let at = "registry.test:443";
+        assert!(agreed(None, at).is_ok());
+        assert!(agreed(Some(b"http/1.1"), at).is_ok());
+        for (other, named) in [
+            (&b"h2"[..], "\"h2\""),
+            (b"http/1.0", "\"http/1.0\""),
+            (b"spdy/3", "\"spdy/3\""),
+        ] {
+            let refused = agreed(Some(other), at).expect_err("not offered");
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "TLS refused the server registry.test:443: the server agreed the \
+                     application protocol {named}, which was not offered"
+                )
             );
         }
     }
@@ -355,14 +586,18 @@ mod tests {
             std::io::ErrorKind::ConnectionReset,
             std::io::ErrorKind::TimedOut,
         ] {
-            let failed = refused(tls::Error::Transport {
-                host: "127.0.0.1".to_owned(),
-                source: std::io::Error::from(kind),
-            });
-            let Failure::Connection(error) = &failed else {
+            let failed = refused(
+                tls::Error::Transport {
+                    host: "127.0.0.1".to_owned(),
+                    source: std::io::Error::from(kind),
+                },
+                "127.0.0.1:443",
+            );
+            let Failure::Connection { at, cause } = &failed else {
                 panic!("{failed:?}");
             };
-            assert_eq!(error.kind(), kind);
+            assert_eq!(at, "127.0.0.1:443");
+            assert_eq!(cause.kind(), kind);
             let said = atomos_error::said(&failed);
             assert!(
                 said.contains("TLS with 127.0.0.1: the connection failed inside the handshake"),

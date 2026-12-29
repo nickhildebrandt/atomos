@@ -41,6 +41,14 @@ pub enum Error {
 }
 
 impl Error {
+    /// Whether it says the host has no address: its name is not known
+    /// (`EAI_NONAME`), or it is known with no address (`EAI_NODATA`) --
+    /// an answer about the name, never a failure to ask (getaddrinfo(3)).
+    #[must_use]
+    pub fn unknown(&self) -> bool {
+        matches!(self, Self::Resolver { code, .. } if [libc::EAI_NONAME, libc::EAI_NODATA].contains(code))
+    }
+
     /// The failure `getaddrinfo` returned `code` for, `errno` beside it.
     fn of(code: i32, errno: Errno) -> Self {
         match code {
@@ -137,6 +145,14 @@ mod tests {
             }
         );
         assert_eq!(unnamed.to_string(), "Name or service not known");
+        assert!(unnamed.unknown());
+        let addressless = Error::of(libc::EAI_NODATA, atomos_syscall_process::Errno::INVAL);
+        assert!(addressless.unknown(), "{addressless:?}");
+        // A failure to ask, or one for good, says nothing of the name.
+        for code in [libc::EAI_AGAIN, libc::EAI_FAIL, libc::EAI_SYSTEM] {
+            let failed = Error::of(code, atomos_syscall_process::Errno::INVAL);
+            assert!(!failed.unknown(), "{failed:?}");
+        }
         assert_eq!(
             Error::of(libc::EAI_AGAIN, atomos_syscall_process::Errno::INVAL),
             Error::Again

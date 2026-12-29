@@ -23,15 +23,15 @@ pub const ANSWER: atomos_http_agent::Bound =
     atomos_http_agent::Bound::new(4096, atomos_http_agent::policy::DYNDNS.deadline());
 
 /// Why the provider could not be asked, or its answer not read. Each says
-/// the provider's server without its query, which may carry a token
-/// ([`crate::without_query`], §6).
+/// the provider's server -- by the host and port the client's failure
+/// names, or by its address without its query, which may carry a token
+/// ([`crate::without_query`], §6) -- once.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It could not be asked.
-    #[error("asking {server}")]
+    /// It could not be asked: the client's failure beneath names the host
+    /// and port it concerns.
+    #[error("asking the provider's server")]
     Unasked {
-        /// The provider's server.
-        server: String,
         /// What the client said.
         #[source]
         why: atomos_http_agent::Failure,
@@ -45,11 +45,10 @@ pub enum Error {
         /// The status.
         status: u16,
     },
-    /// Its answer could not be read.
-    #[error("reading what {server} answered")]
+    /// Its answer could not be read: the client's refusal beneath names
+    /// the host and port it came from.
+    #[error("reading what the provider's server answered")]
     Unread {
-        /// The provider's server.
-        server: String,
         /// Why it was not read.
         #[source]
         why: atomos_http_agent::Unread,
@@ -144,10 +143,7 @@ pub fn send(
         .header("User-Agent", crate::USER_AGENT)
         .header("Authorization", authorization.expose_secret())
         .call(ANSWER)
-        .map_err(|why| Error::Unasked {
-            server: said(),
-            why,
-        })?;
+        .map_err(|why| Error::Unasked { why })?;
     match answer.status() {
         200..=299 => {}
         401 => {
@@ -170,10 +166,7 @@ pub fn send(
             });
         }
     }
-    let body = answer.read().map_err(|why| Error::Unread {
-        server: said(),
-        why,
-    })?;
+    let body = answer.read().map_err(|why| Error::Unread { why })?;
     let body = String::from_utf8(body).map_err(|_| Error::NotText { server: said() })?;
     Ok(outcome(&body))
 }

@@ -75,9 +75,6 @@ const VERSION: u32 = 1;
 /// says in its own words what failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No connection to the compositor's socket that the environment names.
-    #[error("the compositor's socket could not be connected to")]
-    Connect,
     /// The registry's globals could not be read.
     #[error("the compositor's globals could not be read")]
     Globals,

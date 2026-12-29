@@ -1157,7 +1157,7 @@ mod tests {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|why| why.starts_with("the connection failed")),
+                .is_err_and(|why| why.starts_with("no connection to x:80 could be made: ")),
             "{refused:?}"
         );
         let (port, server) =

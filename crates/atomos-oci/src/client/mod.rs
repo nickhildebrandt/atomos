@@ -39,8 +39,8 @@
 
 use std::time::Duration;
 
+use atomos_http_agent::Failure;
 use atomos_http_agent::policy::REGISTRY;
-use atomos_http_agent::{Failure, Step};
 use atomos_secret::{Bytes, SecretString};
 
 use crate::challenge::Challenge;
@@ -90,42 +90,20 @@ fn whole(limit: u64) -> Duration {
     REGISTRY.step_times().total() * (1 + REGISTRY.redirects()) + body_budget(limit)
 }
 
-/// What a step of a request that took too long is said as: what the
-/// conversation was doing, and the time it was given -- a step the
-/// registry's policy gives a time, or the body, given its budget for at
-/// most `limit` bytes; the whole of a request, given its [`whole`]. None
-/// for a body sent, which no request to a registry carries.
-fn late(step: Step, limit: u64) -> Option<(&'static str, Duration)> {
-    let steps = REGISTRY.step_times();
-    match step {
-        Step::Resolve => steps.resolve.map(|time| ("looking up its name", time)),
-        Step::Connect => steps.connect.map(|time| ("connecting", time)),
-        Step::Send => steps.send.map(|time| ("asking", time)),
-        Step::Answer => steps.answer.map(|time| ("waiting for an answer", time)),
-        // A redirect's body, which the client reads to its end before it
-        // asks the next address, within the bound the request was sent with.
-        Step::Body => Some(("receiving it", body_budget(limit))),
-        Step::Whole => Some(("asking and receiving it", whole(limit))),
-        Step::SendBody => None,
-    }
-}
-
 /// What can go wrong talking to a registry.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Nothing came back in time.
+    /// Nothing came back in time: the client's sentence -- what was under
+    /// way, of which host, the time it was given and how much came.
     #[error(
-        "{doing}: nothing came back in {waited:?} while {during}. The registry is not \
-         reachable from here, or not answering; a firewall that drops connections rather \
-         than refusing them looks exactly like this"
+        "{doing}: {late}. The registry is not reachable from here, or not answering; a \
+         firewall that drops connections rather than refusing them looks exactly like this"
     )]
     Unanswered {
         /// What was being asked for, in words.
         doing: String,
-        /// Which part of the conversation it stopped in.
-        during: &'static str,
-        /// How long that part was given.
-        waited: Duration,
+        /// What the client said of the time that ended it.
+        late: atomos_http_agent::Late,
     },
 
     /// The request could not be made or was not answered.
@@ -137,6 +115,16 @@ pub enum Error {
         /// names and atomos does not vouch for.
         #[source]
         source: Box<atomos_http_agent::Failure>,
+    },
+
+    /// The answer's body was not read within its bound.
+    #[error("{doing}")]
+    Unreceived {
+        /// What was being asked for, in words.
+        doing: String,
+        /// What the bounded read said, without the address.
+        #[source]
+        source: Box<atomos_http_agent::Unread>,
     },
 
     /// The registry answered, and not with what was asked for.
@@ -472,7 +460,7 @@ impl Client {
             request = request.header("Authorization", authorization.expose_secret());
         }
 
-        let failed = |source| failure(doing, limit, source);
+        let failed = |source| failure(doing, source);
         let started = std::time::Instant::now();
         let verb = match method {
             Method::Get => "GET",
@@ -525,21 +513,17 @@ impl Client {
     }
 }
 
-/// What the HTTP client said, as this crate says it: a timeout names the part
-/// of the conversation that stopped and how long it was given, because
-/// "timeout" alone tells nobody what to do.
-fn failure(doing: &str, limit: u64, source: Failure) -> Error {
-    let given = match &source {
-        Failure::Late(step) => late(*step, limit),
-        _ => None,
-    };
-    match given {
-        Some((during, waited)) => Error::Unanswered {
+/// What the HTTP client said, as this crate says it: a timeout -- in the
+/// client's words, which name the part of the conversation that stopped
+/// and how long it was given -- with what it looks like, because "timeout"
+/// alone tells nobody what to do.
+fn failure(doing: &str, source: Failure) -> Error {
+    match source {
+        Failure::Late(late) => Error::Unanswered {
             doing: doing.to_owned(),
-            during,
-            waited,
+            late,
         },
-        None => Error::Request {
+        source => Error::Request {
             doing: doing.to_owned(),
             source: Box::new(source),
         },
@@ -547,18 +531,20 @@ fn failure(doing: &str, limit: u64, source: Failure) -> Error {
 }
 
 /// What a body not read within its bound comes to, as this crate says it: one
-/// that did not arrive in its time names the part of the conversation and
-/// how long it was given, as [`failure`] does.
+/// that did not arrive in its time as [`failure`] says a step's.
 fn unreceived(doing: &str, unread: atomos_http_agent::Unread) -> Error {
     match unread {
-        atomos_http_agent::Unread::Late { within } => Error::Unanswered {
+        atomos_http_agent::Unread::Late(late) => Error::Unanswered {
             doing: doing.to_owned(),
-            during: "receiving it",
-            waited: within,
+            late,
         },
-        unread => Error::Request {
+        atomos_http_agent::Unread::Broken(source) => Error::Request {
             doing: doing.to_owned(),
-            source: Box::new(unread.into()),
+            source: Box::new(source),
+        },
+        unread => Error::Unreceived {
+            doing: doing.to_owned(),
+            source: Box::new(unread),
         },
     }
 }
@@ -640,7 +626,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use atomos_http_agent::{Failure, Step};
+    use atomos_http_agent::{Came, Failure, Given, Late, Step, Unread};
 
     use super::{Client, Error, body_budget, detail_of, failure, unreceived, whole};
     use crate::reference::Reference;
@@ -655,7 +641,7 @@ mod tests {
             .token_at("http://127.0.0.1:9/token", "the realm")
             .expect_err("plain HTTP");
         assert!(
-            matches!(&refused, Error::Request { source, .. } if matches!(**source, Failure::Insecure)),
+            matches!(&refused, Error::Request { source, .. } if matches!(**source, Failure::Insecure { .. })),
             "{}",
             atomos_error::said(&refused)
         );
@@ -704,68 +690,95 @@ mod tests {
         );
     }
 
+    /// The registry's host and port, as the client names it.
+    const AT: &str = "registry.test:443";
+
+    /// A time that ended `step`, `given` it.
+    fn late(step: Step, given: Given) -> Late {
+        Late {
+            at: AT.to_owned(),
+            step,
+            given,
+            came: None,
+        }
+    }
+
+    /// A step that ran out of time is said as the client says it -- what
+    /// was under way, where, and the time it was given -- after what was
+    /// asked for, with what it looks like. Technique: one step given its
+    /// own time, the whole request's, and a body's. Oracle: the sentences,
+    /// written out.
     #[test]
     fn a_registry_that_does_not_answer_is_named_as_one_and_how_long_it_had() {
         let said = failure(
             "fetching the manifest for library/debian:trixie-slim",
-            0,
-            Failure::Late(Step::Connect),
-        )
-        .to_string();
-        assert!(said.contains("library/debian:trixie-slim"), "{said}");
-        assert!(said.contains("10s while connecting"), "{said}");
-        assert!(
-            said.contains("firewall"),
-            "what it looks like, so a person can tell: {said}"
+            Failure::Late(late(Step::Connect, Given::Step(Duration::from_secs(10)))),
         );
-
-        for (step, during) in [
-            (Step::Resolve, "20s while looking up its name"),
-            (Step::Send, "10s while asking"),
-            (Step::Answer, "30s while waiting for an answer"),
-            (Step::Body, "30s while receiving it"),
-        ] {
-            let said = failure("fetching", 1024, Failure::Late(step)).to_string();
-            assert!(said.contains(during), "{said}");
-        }
-        // A body sent, which no request to a registry carries: passed on as
-        // the client said it.
-        let sent = failure("fetching", 1024, Failure::Late(Step::SendBody));
         assert_eq!(
-            atomos_error::said(&sent),
-            "fetching: the step `send body` took longer than it was given"
+            atomos_error::said(&said),
+            "fetching the manifest for library/debian:trixie-slim: no connection to \
+             registry.test:443 was made within 10 s. The registry is not reachable from here, or \
+             not answering; a firewall that drops connections rather than refusing them looks \
+             exactly like this"
         );
-        // The whole of a request: each hop's steps and the body's budget.
-        let overall = failure("fetching", 1024, Failure::Late(Step::Whole)).to_string();
+        let overall = failure(
+            "fetching",
+            Failure::Late(late(Step::Answer, Given::Request(whole(1024)))),
+        );
+        let overall = overall.to_string();
         assert!(
-            overall.contains(&format!("{:?} while asking and receiving it", whole(1024))),
+            overall.starts_with("fetching: registry.test:443 had not begun its answer within ")
+                && overall.contains(" s, the time the whole request is given. "),
             "{overall}"
         );
         // A body that did not arrive in its time names the time its bound
-        // gave it.
-        let late = unreceived(
-            "fetching",
-            atomos_http_agent::Unread::Late {
-                within: body_budget(1024),
-            },
-        )
-        .to_string();
-        assert!(late.contains("receiving it"), "{late}");
-        assert!(late.contains(&format!("{:?}", body_budget(1024))), "{late}");
+        // gave it and how much came, as the client counted it.
+        let body = Late {
+            came: Some(Came {
+                bytes: 3,
+                of: Some(1024),
+            }),
+            ..late(Step::Body, Given::Step(body_budget(1024)))
+        };
+        let said = unreceived("fetching", Unread::Late(body)).to_string();
+        assert!(
+            said.starts_with(
+                "fetching: the answer of registry.test:443 had not arrived whole within 30 s: 3 \
+                 bytes of 1024 came."
+            ),
+            "{said}"
+        );
     }
 
+    /// Anything else the client or its bounded read says is passed on as
+    /// it said it. Technique: one failure of a request, one of a body.
+    /// Oracle: the sentences, written out.
     #[test]
     fn anything_else_the_client_says_is_passed_on_as_it_said_it() {
-        let failed = failure("fetching", 0, Failure::Unfound);
+        let failed = failure(
+            "fetching",
+            Failure::Unfound {
+                host: "registry.test".to_owned(),
+                cause: None,
+            },
+        );
         assert_eq!(
             atomos_error::said(&failed),
-            "fetching: the host was not found"
+            "fetching: the machine's resolver knows no address of registry.test"
         );
-        let longer = unreceived("fetching", atomos_http_agent::Unread::Oversized { most: 1 });
+        let longer = unreceived(
+            "fetching",
+            Unread::Oversized {
+                at: AT.to_owned(),
+                most: 1,
+            },
+        );
         assert_eq!(
             atomos_error::said(&longer),
-            "fetching: the answer is longer than it may be"
+            "fetching: the answer of registry.test:443 is longer than the 1 byte it may be"
         );
+        let broken = unreceived("fetching", Unread::Broken(Failure::Unbounded));
+        assert!(matches!(broken, Error::Request { .. }), "{broken:?}");
     }
 
     mod conversation {
@@ -1170,8 +1183,10 @@ mod tests {
                     )))
                 },
                 |past| {
-                    atomos_error::said(past)
-                        == "fetching the manifest for library/x:latest: the answer is longer than it may be"
+                    let said = atomos_error::said(past);
+                    said.starts_with(
+                        "fetching the manifest for library/x:latest: the answer of localhost:",
+                    ) && said.ends_with(" is longer than the 4194304 bytes it may be")
                 },
             );
             assert!(matches!(document, Document::Manifest(_)));
@@ -1215,10 +1230,10 @@ mod tests {
                         .blob(&declared, SIZE)
                 },
                 |past| {
-                    atomos_error::said(past)
-                        == format!(
-                            "fetching the blob {declared}: the answer is longer than it may be"
-                        )
+                    let said = atomos_error::said(past);
+                    said.starts_with(&format!(
+                        "fetching the blob {declared}: the answer of localhost:"
+                    )) && said.ends_with(" is longer than the 1000 bytes it may be")
                 },
             );
             assert_eq!(blob, layer(SIZE));
@@ -1243,7 +1258,7 @@ mod tests {
             )))
             .expect("a digest");
             let longer = client.blob(&blob, 3).expect_err("longer than said");
-            assert!(matches!(longer, Error::Request { .. }), "{longer:?}");
+            assert!(matches!(longer, Error::Unreceived { .. }), "{longer:?}");
             // The registry gone: nothing answers where it was.
             drop(registry);
             let gone = client

@@ -12,14 +12,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use atomos_http_agent::Failure;
 use atomos_http_agent::policy::{ARCHIVE, PLAIN_MIRROR};
-use atomos_http_agent::{Failure, Step};
 use atomos_uri::Reference;
 
 use super::controller::Ending;
 use super::files::{self, Lock};
 use super::range::{self, Answer, Asked};
-use super::{CHUNK, Error, Inner, Outcome, REDIRECTS, RETRY_AFTER_MOST, Task, Wanted, attempt};
+use super::{CHUNK, Error, Inner, Outcome, RETRY_AFTER_MOST, Task, Wanted, attempt};
 use crate::client::body_budget_at;
 
 /// Why a small file's transfer ended.
@@ -216,7 +216,7 @@ impl Inner {
         let bound = atomos_http_agent::Bound::new(task.wanted.size, budget);
         request
             .call(bound)
-            .map_err(|error| failure(&task.url, &error, budget))
+            .map_err(|error| failure(&task.url, &error))
     }
 
     /// The partial file of `task`'s range and how much of it is there: or
@@ -299,7 +299,6 @@ impl Inner {
                         why,
                         gained: paced.gained(floor, arrived),
                     };
-                    let came = came(arrived, begun.elapsed());
                     return Err(match atomos_http_agent::Unread::from(error) {
                         atomos_http_agent::Unread::Oversized { .. } => {
                             Outcome::Refused(Error::NotNamed {
@@ -307,17 +306,12 @@ impl Inner {
                                 why: format!("more than its {} bytes", wanted.size),
                             })
                         }
-                        atomos_http_agent::Unread::Late { .. } => {
+                        atomos_http_agent::Unread::Late(_) => {
                             lost(slower(floor, (arrived, asked), begun.elapsed()))
                         }
-                        unread => lost(match atomos_http_agent::stood_still(&unread) {
-                            Some(after) => {
-                                format!("stood still: nothing came for {after:?} after {came}")
-                            }
-                            None => {
-                                format!("cut short after {came}: {}", atomos_error::said(&unread))
-                            }
-                        }),
+                        // The body's own refusal -- stood still, cut short
+                        // -- with how much of it came.
+                        unread => lost(atomos_error::said(&unread)),
                     });
                 }
             };
@@ -355,10 +349,10 @@ impl Inner {
             .get(url)
             .within(attempt(budget).min(left))
             .call(atomos_http_agent::Bound::new(limit, budget))
-            .map_err(|error| match failure(url, &error, budget) {
+            .map_err(|error| match failure(url, &error) {
                 Outcome::Refused(error) => Again::Final(error),
                 _ => Again::Again {
-                    why: said(&error, budget),
+                    why: atomos_error::said(&error),
                     after: None,
                     ending: Ending::Lost,
                 },
@@ -429,7 +423,6 @@ impl Inner {
                 Ok(0) => break,
                 Ok(read) => read,
                 Err(error) => {
-                    let came = came(body.len() as u64, began.elapsed());
                     return Err(match atomos_http_agent::Unread::from(error) {
                         atomos_http_agent::Unread::Oversized { .. } => {
                             Again::Final(Error::Unfetched {
@@ -437,15 +430,9 @@ impl Inner {
                                 why: format!("longer than the {limit} bytes it may be"),
                             })
                         }
-                        unread => match atomos_http_agent::stood_still(&unread) {
-                            Some(after) => lost(format!(
-                                "stood still: nothing came for {after:?} after {came}"
-                            )),
-                            None => lost(format!(
-                                "cut short after {came}: {}",
-                                atomos_error::said(&unread)
-                            )),
-                        },
+                        // The body's own refusal -- stood still, late or
+                        // cut short -- with how much of it came.
+                        unread => lost(atomos_error::said(&unread)),
                     });
                 }
             };
@@ -541,26 +528,27 @@ fn paused_for(response: &atomos_http_agent::Answer) -> Option<Duration> {
 }
 
 /// What a request that brought no answer comes to: a redirect refused --
-/// to plain HTTP from an HTTPS host's, or past [`REDIRECTS`] -- is the
-/// place's answer, and so is a proxy's refusal that a request made again
+/// to plain HTTP from an HTTPS host's, past
+/// [`REDIRECTS`](super::REDIRECTS), or to an address no request is made to
+/// -- is the place's answer, and so is a proxy's refusal that a request made again
 /// would meet again ([`atomos_https::refused_by_proxy`]: a tunnel refused with a
 /// `4xx`, a forward proxy's `407`, a request it is not asked); any other is
 /// a transfer lost.
-fn failure(url: &str, error: &Failure, budget: Duration) -> Outcome {
+fn failure(url: &str, error: &Failure) -> Outcome {
     match error {
-        Failure::Insecure | Failure::Redirected => Outcome::Refused(Error::Unfetched {
-            url: url.to_owned(),
-            why: format!(
-                "{}: atomos follows at most {REDIRECTS} redirects, never from HTTPS to plain HTTP",
-                said(error, budget)
-            ),
-        }),
+        // Each says its own bound: the redirects followed, HTTPS alone.
+        Failure::Insecure { .. } | Failure::Redirects { .. } | Failure::Unlocated { .. } => {
+            Outcome::Refused(Error::Unfetched {
+                url: url.to_owned(),
+                why: atomos_error::said(error),
+            })
+        }
         _ if atomos_https::refused_by_proxy(error) => Outcome::Refused(Error::Unfetched {
             url: url.to_owned(),
-            why: said(error, budget),
+            why: atomos_error::said(error),
         }),
         _ => Outcome::Lost {
-            why: said(error, budget),
+            why: atomos_error::said(error),
             gained: false,
         },
     }
@@ -614,9 +602,9 @@ fn verdict(
 /// A host's client, under the archive's policy ([`ARCHIVE`]), keeping up to
 /// `most` connections to one host between requests, each request through
 /// the proxy of `proxies` for the scheme of its address, a redirect's
-/// included: at most [`REDIRECTS`] redirects followed, and for an HTTPS
-/// host's none to anything but HTTPS -- a plain-HTTP host's over plain HTTP
-/// too ([`PLAIN_MIRROR`]) -- and each wait for input given up once nothing
+/// included: at most [`REDIRECTS`](super::REDIRECTS) redirects followed,
+/// and for an HTTPS host's none to anything but HTTPS -- a plain-HTTP
+/// host's over plain HTTP too ([`PLAIN_MIRROR`]) -- and each wait for input given up once nothing
 /// has arrived for `still` ([`atomos_http_agent::stood_still`]).
 pub(super) fn client(
     most: usize,
@@ -625,31 +613,6 @@ pub(super) fn client(
 ) -> atomos_https::Client {
     let policy = if https { ARCHIVE } else { PLAIN_MIRROR };
     atomos_https::Client::through(policy, proxies, (most, still))
-}
-
-/// What the client said, as a person reads it: a step that took too long
-/// with the time the archive's policy gives it -- the body with its
-/// `budget` -- and any other failure said whole.
-fn said(error: &Failure, budget: Duration) -> String {
-    let steps = ARCHIVE.step_times();
-    let late = match error {
-        Failure::Late(Step::Resolve) => steps.resolve.map(|time| ("no name lookup", time)),
-        Failure::Late(Step::Connect) => steps.connect.map(|time| ("no connection", time)),
-        Failure::Late(Step::Send) => steps.send.map(|time| ("no connection", time)),
-        Failure::Late(Step::Answer) => steps.answer.map(|time| ("no answer", time)),
-        // A redirect's body, read to its end before the next address is
-        // asked, within the request's bound.
-        Failure::Late(Step::Body) => Some(("not all of it", budget)),
-        // The whole fetch's own time, or its attempt's, which no step names.
-        Failure::Late(Step::Whole) => {
-            return "not had in the time its fetch is given".to_owned();
-        }
-        _ => None,
-    };
-    late.map_or_else(
-        || atomos_error::said(error),
-        |(what, time)| format!("{what} in {time:?}"),
-    )
 }
 
 #[cfg(test)]
@@ -669,7 +632,7 @@ mod tests {
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
     use super::super::{CHUNK, Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
-    use super::{Again, Paced, client, failure, redirected, said, verdict};
+    use super::{Again, Paced, client, failure, redirected, verdict};
     use crate::client::BODY_AT_LEAST;
 
     const URL: &str = "http://archive.test/a.deb";
@@ -768,6 +731,10 @@ mod tests {
         ));
     }
 
+    /// A redirect past the most, or down to plain HTTP from an HTTPS host's,
+    /// and one to an address no request is made to, are the place's answer,
+    /// said as the client said them; a timeout is asked again. Technique:
+    /// partition of the failures. Oracle: the outcomes.
     #[test]
     fn the_scheme_of_a_redirect_is_read_in_any_case_beside_an_ipv6_host() {
         let asked = |addresses: &[&str]| -> Vec<String> {
@@ -791,32 +758,52 @@ mod tests {
     }
 
     #[test]
-    fn what_the_client_says_names_the_step_that_took_too_long() {
-        let budget = BODY_AT_LEAST;
-        let timeout = |step| said(&Failure::Late(step), budget);
-        assert_eq!(timeout(Step::Resolve), "no name lookup in 20s");
-        for step in [Step::Connect, Step::Send] {
-            assert_eq!(timeout(step), "no connection in 10s");
-        }
-        assert_eq!(timeout(Step::Answer), "no answer in 30s");
-        assert_eq!(timeout(Step::Body), format!("not all of it in {budget:?}"));
-        // The whole fetch's own time, which no step names.
-        assert_eq!(
-            timeout(Step::Whole),
-            "not had in the time its fetch is given"
-        );
-        // A redirect past the most, or down to plain HTTP from an HTTPS
-        // host's, is the place's answer; a timeout is asked again.
-        for refused in [Failure::Redirected, Failure::Insecure] {
+    fn a_redirect_refused_is_final_and_a_timeout_asked_again() {
+        let at = || "a.test:443".to_owned();
+        for (refused, said) in [
+            (
+                Failure::Redirects {
+                    at: at(),
+                    most: REDIRECTS,
+                },
+                format!(
+                    "a.test:443 redirected the request once more after {REDIRECTS} redirects, \
+                     the most its program follows"
+                ),
+            ),
+            (
+                Failure::Insecure {
+                    host: "a.test".to_owned(),
+                },
+                "the address of a.test is a plain HTTP one, and the request is made over HTTPS \
+                 alone"
+                    .to_owned(),
+            ),
+        ] {
             assert!(matches!(
-                failure(URL, &refused, budget),
-                Outcome::Refused(Error::Unfetched { why, .. })
-                    if why.contains(&format!("at most {REDIRECTS} redirects"))
+                failure(URL, &refused),
+                Outcome::Refused(Error::Unfetched { why, .. }) if why == said
             ));
         }
+        let unlocated = Failure::Unlocated {
+            at: at(),
+            cause: atomos_http_agent::Unaddressed::Scheme,
+        };
         assert!(matches!(
-            failure(URL, &Failure::Late(Step::Answer), budget),
-            Outcome::Lost { .. }
+            failure(URL, &unlocated),
+            Outcome::Refused(Error::Unfetched { why, .. })
+                if why == "a.test:443 redirected the request to an address no request is made to: \
+                           it is no absolute http or https address"
+        ));
+        let late = Failure::Late(atomos_http_agent::Late {
+            at: at(),
+            step: Step::Answer,
+            given: atomos_http_agent::Given::Step(std::time::Duration::from_secs(30)),
+            came: None,
+        });
+        assert!(matches!(
+            failure(URL, &late),
+            Outcome::Lost { why, .. } if why == "a.test:443 had not begun its answer within 30 s"
         ));
     }
 
@@ -839,13 +826,13 @@ mod tests {
         };
         let refused = asked(true);
         assert!(
-            matches!(refused, Failure::Insecure),
+            matches!(refused, Failure::Insecure { .. }),
             "{}",
             atomos_error::said(&refused)
         );
         let unanswered = asked(false);
         assert!(
-            !matches!(unanswered, Failure::Insecure),
+            !matches!(unanswered, Failure::Insecure { .. }),
             "{}",
             atomos_error::said(&unanswered)
         );
@@ -853,9 +840,8 @@ mod tests {
 
     #[test]
     fn a_proxy_s_lasting_refusal_is_final_and_its_failure_to_reach_the_target_is_lost() {
-        let budget = BODY_AT_LEAST;
         let refusal = |error: atomos_https::Untunnelled| {
-            Failure::Connection(std::io::Error::new(
+            Failure::Proxy(std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 error,
             ))
@@ -871,24 +857,23 @@ mod tests {
                 proxy: proxy(),
                 line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
             }),
-            Failure::Connection(std::io::Error::new(
+            Failure::Proxy(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 atomos_https::Unforwarded::Unauthorised {
                     proxy: proxy(),
                     line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
                 },
             )),
-            Failure::Connection(std::io::Error::new(
+            Failure::Proxy(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
-                atomos_https::Unforwarded::Lineless,
+                atomos_https::Unforwarded::Lineless { proxy: proxy() },
             )),
         ] {
             assert!(
                 matches!(
-                    failure(URL, &lasting, budget),
+                    failure(URL, &lasting),
                     Outcome::Refused(Error::Unfetched { ref why, .. })
                         if why.contains("the proxy http://proxy.test:3128")
-                            || why.contains("request line")
                 ),
                 "{lasting:?}"
             );
@@ -898,10 +883,7 @@ mod tests {
             status: 502,
             line: "HTTP/1.1 502 Bad Gateway".to_owned(),
         });
-        assert!(matches!(
-            failure(URL, &unreached, budget),
-            Outcome::Lost { .. }
-        ));
+        assert!(matches!(failure(URL, &unreached), Outcome::Lost { .. }));
     }
 
     #[test]

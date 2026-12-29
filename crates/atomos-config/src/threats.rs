@@ -719,6 +719,7 @@ fn reached_by_atomos() -> &'static [(atomos_feeds::name::Name, String)] {
             .collect();
         wanted.extend(atomos_oci::bases::ALL.iter().filter_map(|(base, what)| {
             atomos_http_agent::Address::read(base)
+                .ok()
                 .map(|address| (address.host().to_owned(), (*what).to_owned()))
         }));
         for policy in atomos_http_agent::policy::ALL {

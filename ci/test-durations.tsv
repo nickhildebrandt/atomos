@@ -141,7 +141,7 @@ crates/atomos-http-agent/src/body.rs	Duration::from_millis(300)	the time a body 
 crates/atomos-http-agent/src/client.rs	Duration::from_millis(200)	the deadline and the step under test, which a server that never answers outlasts
 crates/atomos-http-agent/src/lib.rs	Duration::from_secs(3)	a silence carried in an error under test, never waited
 crates/atomos-https/src/lib.rs	Duration::from_millis(200)	the silence a peer is allowed, the setting under test: the peer the test holds silent is said to stand still after it, and the error carries it
-crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the request's deadline under test, which a dripping server outlasts
+crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the request's deadline under test, which a dripping server outlasts; and the deadline a silent forward proxy outlasts
 crates/atomos-https/src/lib.rs	Duration::from_secs(3)	a silence carried in an error under test, never waited
 crates/atomos-https/src/resolver.rs	Duration::from_millis(30)	the bound a lookup under test is given up on at, held by its cause (Overdue), never by how soon it came
 crates/atomos-https/src/resolver.rs	Duration::from_secs(1)	the first pause before a name is asked again, dated on a clock the test moves, never waited
@@ -879,7 +879,7 @@ crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchd
 crates/atomos-power/tests/service.rs	Duration::from_millis(150)	the power-off's own bound on the bus and systemd's manager answering, which the test shortens from 5 s to see a silent bus said and asked again
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching the system bus and systemd's manager's answer, which the test shortens from 5 s
 crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
-crates/atomos-http-agent/tests/link.rs	Duration::from_secs(1)	SC-7's bound on saying a device unplugged gone, at once and never as a time run out, asserted on what the transport took
+crates/atomos-http-agent/tests/link.rs	Duration::from_secs(1)	SC-7's bound on saying a device unplugged gone, at once and never as a time run out, asserted on what the transport took; and the time of a request's late step, a value of a failure no device is said gone by
 crates/atomos-http-agent/tests/link.rs	Duration::from_millis(300)	the time to connect a request under test states, and the wait for a free link asserted to have lasted it
 crates/atomos-scand/tests/usb.rs	Duration::from_secs(1)	SC-1's time to a list and SC-7's to a device said gone, asserted on what the service took
 crates/atomos-scand/tests/usb.rs	Duration::from_secs(2)	SC-8's two seconds for a scanner on USB to be usable again after an app's cancel, asserted on what the service took
@@ -1204,3 +1204,20 @@ crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(12)	the fault's l
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it
+crates/atomos-escl/tests/client.rs	Duration::from_secs(30)	the time a late step was given, carried in a failure whose words are under test, never waited
+crates/atomos-http-agent/src/agent.rs	Duration::from_millis(1)	a step's own time under test, nearer than the whole request's, never waited
+crates/atomos-http-agent/src/failure.rs	Duration::from_micros(1)	a time whose words are under test: the fewest places below a millisecond
+crates/atomos-http-agent/src/failure.rs	Duration::from_micros(250)	a time whose words are under test: a fraction of a millisecond
+crates/atomos-http-agent/src/failure.rs	Duration::from_micros(999_999)	a time whose words are under test: the last below a second
+crates/atomos-http-agent/src/failure.rs	Duration::from_millis(1500)	a time whose words are under test: a fraction of a second, as a late body was given it
+crates/atomos-http-agent/src/failure.rs	Duration::from_millis(2_001)	a time whose words are under test: a second's thousandth
+crates/atomos-http-agent/src/failure.rs	Duration::from_millis(300)	a time whose words are under test: whole milliseconds
+crates/atomos-http-agent/src/failure.rs	Duration::from_nanos(2_000_000_900)	a time whose words are under test: what lies below a millisecond above a second, left out
+crates/atomos-http-agent/src/failure.rs	Duration::from_secs(1)	a time whose words are under test: the first in seconds
+crates/atomos-http-agent/src/failure.rs	Duration::from_secs(120)	a time whose words are under test: seconds past a minute, said in seconds
+crates/atomos-http-agent/src/failure.rs	Duration::from_secs(2)	the time a late step was given, carried in a failure whose words are under test, never waited
+crates/atomos-http-agent/src/failure.rs	Duration::from_secs(9)	the time a whole request was given, read back from its kind, never waited
+crates/atomos-https/src/network.rs	Duration::from_millis(300)	the request's deadline and the body's time under test, which a silent server and one that stops sending outlast
+crates/atomos-oci/src/client/mod.rs	Duration::from_secs(10)	the time a late connection was given, carried in a failure whose words are under test, never waited
+crates/atomos-oci/src/fetch/transfer.rs	Duration::from_secs(30)	the time a late answer was given, carried in a failure whose words are under test, never waited
+crates/atomos-http-agent/src/body.rs	Duration::from_millis(200)	the silence a body stood still for, a value of the refusal whose text is under test

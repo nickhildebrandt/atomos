@@ -272,7 +272,7 @@ impl Policy {
     }
 
     /// How many redirects it follows: an answer redirected more often is
-    /// [`crate::Failure::Redirected`]; with none, a redirect is an answer
+    /// [`crate::Failure::Redirects`]; with none, a redirect is an answer
     /// like any other.
     #[must_use]
     pub const fn redirects(&self) -> u32 {

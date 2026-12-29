@@ -348,7 +348,7 @@ mod tests {
         assert!(conflict.conflict() && !conflict.absent());
         let absent = Error::Refused(Refusal::of_code(404));
         assert!(absent.absent() && !absent.conflict());
-        let unanswered = Error::Unanswered(atomos_http_agent::Failure::Other("gone"));
+        let unanswered = Error::Unanswered(atomos_http_agent::Failure::Unbounded);
         assert!(!unanswered.absent() && !unanswered.conflict());
         assert_eq!(unanswered.retry_after(), None);
     }
@@ -356,7 +356,10 @@ mod tests {
     /// Verifies: REQ-KUBERNETES-1. Technique: partition. Oracle: specification.
     #[test]
     fn no_answer_is_said_as_unanswered() {
-        let made = Err(atomos_http_agent::Failure::Unconnected);
+        let made = Err(atomos_http_agent::Failure::Unconnected {
+            at: "kubernetes.test:6443".to_owned(),
+            cause: std::io::ErrorKind::ConnectionRefused.into(),
+        });
         assert!(matches!(answered(made), Err(Error::Unanswered(_))));
     }
 }

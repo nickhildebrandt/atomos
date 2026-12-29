@@ -369,13 +369,19 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
         "{}",
         atomos_error::said(&unread)
     );
-    assert!(Failure::from(unread).device_gone());
+    assert!(matches!(unread, Unread::Broken(failure) if failure.device_gone()));
     drop(reader);
     let began = Instant::now();
     let error = client.get(CAPABILITIES).call(bound()).expect_err("gone");
     assert!(error.device_gone(), "{}", atomos_error::said(&error));
     assert!(began.elapsed() < Duration::from_secs(1));
-    assert!(!Failure::Late(Step::Whole).device_gone());
+    let late = Failure::Late(atomos_http_agent::Late {
+        at: "localhost:80".to_owned(),
+        step: Step::Answer,
+        given: atomos_http_agent::Given::Request(Duration::from_secs(1)),
+        came: None,
+    });
+    assert!(!late.device_gone());
 }
 
 // Requirement: one exchange a link -- a request waits for a free link as
@@ -431,18 +437,21 @@ fn an_address_of_another_host_or_of_tls_is_refused_before_a_link_is_taken() {
     );
     let another = "http://example.org/eSCL";
     let error = client.get(another).call(bound()).expect_err("unreached");
-    assert!(
-        matches!(error, Failure::Unreached),
-        "{}",
-        atomos_error::said(&error)
+    assert_eq!(
+        atomos_error::said(&error),
+        "the address names example.org, a host its program does not reach"
     );
     let reaching = client.reaching(another);
-    for address in [another, "https://localhost/eSCL"] {
+    for (address, at) in [
+        (another, "example.org:80"),
+        ("https://localhost/eSCL", "localhost:443"),
+    ] {
         let error = reaching.get(address).call(bound()).expect_err("refused");
-        assert!(
-            matches!(&error, Failure::Connection(error) if error.kind() == std::io::ErrorKind::InvalidInput),
-            "{}",
-            atomos_error::said(&error)
+        assert_eq!(
+            atomos_error::said(&error),
+            format!(
+                "the connection to {at} failed: a link reaches its device's http://localhost alone"
+            )
         );
     }
     assert_eq!(scanner.requests(), [] as [String; 0]);

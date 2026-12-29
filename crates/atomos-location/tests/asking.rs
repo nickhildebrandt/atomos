@@ -122,7 +122,7 @@ fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
             matches!(
                 error,
                 Error::Unread {
-                    why: atomos_http_agent::Unread::Oversized { most },
+                    why: atomos_http_agent::Unread::Oversized { most, .. },
                     ..
                 } if *most == LARGEST_ANSWER
             )
@@ -135,16 +135,17 @@ fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
         (position.latitude(), position.longitude(), position.radius()),
         (52.52, 13.405, 120.0)
     );
-    // Said with the host and the bound.
+    // Said with the host and port, once, and the bound.
     let error = Error::Unread {
-        host: "127.0.0.1".to_owned(),
         why: atomos_http_agent::Unread::Oversized {
+            at: "127.0.0.1:443".to_owned(),
             most: LARGEST_ANSWER,
         },
     };
     assert_eq!(
         atomos_error::said(&error),
-        "127.0.0.1's answer could not be read: the answer is longer than the 65536 bytes it may be"
+        "the location service's answer could not be read: the answer of 127.0.0.1:443 is \
+         longer than the 65536 bytes it may be"
     );
 }
 
@@ -171,7 +172,7 @@ fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
         matches!(
             error,
             Error::Unasked {
-                why: Failure::Insecure,
+                why: Failure::Insecure { .. },
                 ..
             }
         ),
@@ -179,8 +180,8 @@ fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
     );
     assert_eq!(
         said,
-        "127.0.0.1 could not be asked: the address is no HTTPS one, and the request is made over \
-         HTTPS alone"
+        "the location service could not be asked: the address of 127.0.0.1 is a plain HTTP \
+         one, and the request is made over HTTPS alone"
     );
     // No connection waits to be taken: the socket is not ready for reading.
     let mut watched = [atomos_syscall::event::PollFd::new(
@@ -227,10 +228,12 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
         .ask(b"{}")
         .expect_err("refused");
     assert!(matches!(error, Error::Unasked { .. }), "{}", said(&error));
-    assert!(
-        said(&error).starts_with("127.0.0.1 could not be asked: "),
-        "{}",
-        said(&error)
+    assert_eq!(
+        said(&error),
+        format!(
+            "the location service could not be asked: no connection to {refusing} could be \
+             made: Connection refused (os error 111)"
+        )
     );
     assert!(!said(&error).contains("secret"), "{}", said(&error));
     let debug = format!("{error:?}");

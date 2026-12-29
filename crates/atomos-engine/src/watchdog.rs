@@ -1247,11 +1247,18 @@ mod tests {
         assert_eq!(overran, None, "past its limit");
         assert!(began.elapsed() >= Duration::from_secs(2));
         had.expect("the slow file had");
+        // The host and port the file was asked of, as the client names it.
+        let source = &still.sources[0];
+        let at = source
+            .trim_start_matches("http://")
+            .split_once('/')
+            .map_or(source.as_str(), |(at, _)| at);
         assert!(
             matches!(&given_up, Err(Error::Unfetched { url, why })
-                if *url == still.sources[0]
-                    && why.starts_with("stood still: nothing came for 300ms after 0 bytes in ")
-                    && why.ends_with(" bytes a second")),
+            if url == source
+                && *why == format!(
+                    "nothing of the answer of {at} came for 300 ms: 0 bytes of 20000 came"
+                )),
             "{given_up:?}"
         );
     }
