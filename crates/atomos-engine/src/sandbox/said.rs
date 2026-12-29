@@ -17,21 +17,25 @@ pub(super) fn lines(output: Option<impl std::io::Read>) -> impl Iterator<Item = 
 }
 
 /// What the programs in a sandbox write, each line logged as it comes --
-/// its bytes, indented, as the message, which the display escapes where it
-/// enters (`atomos-output`, archreview R26-9) -- and the last of them kept
-/// for an error, as text: a malformed byte in them is U+FFFD, the one
-/// exception REQ-OUT-2 names, until the error carries bytes (roadmap
-/// M3.260).
+/// indented, an instance of the catalogue's message of a line a program
+/// wrote, whose text the display escapes where it enters (`atomos-output`,
+/// archreview R26-9) -- and the last of them kept for an error. Both are
+/// text, an entry's as every entry's (decision 0256): a malformed byte in
+/// them is U+FFFD, the one exception REQ-OUT-2 names, until the error and
+/// the entry carry bytes (roadmap M3.260).
 pub(super) fn logged(output: Option<impl std::io::Read>) -> std::collections::VecDeque<String> {
     let mut last = std::collections::VecDeque::new();
     for line in lines(output) {
-        let mut said = b"  ".to_vec();
-        said.extend_from_slice(&line);
-        tracing::debug!(message = said.as_slice());
+        let line = String::from_utf8_lossy(&line).into_owned();
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::PROGRAM_WROTE,
+            "  {line}"
+        );
         if last.len() == super::LAST {
             last.pop_front();
         }
-        last.push_back(String::from_utf8_lossy(&line).into_owned());
+        last.push_back(line);
     }
     last
 }
@@ -73,57 +77,30 @@ pub(super) fn recipe_said(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex, PoisonError};
+    use atomos_journal::Priority;
+    use atomos_journal::message::build::PROGRAM_WROTE;
+    use atomos_testkit::heard::listen;
 
-    use tracing::field::{Field, Visit};
-    use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
-
-    /// Each message logged: its field's name, and its bytes.
-    type Kept = Mutex<Vec<(&'static str, Vec<u8>)>>;
-
-    /// Every message logged, as text or as bytes.
-    #[derive(Clone, Default)]
-    struct Messages(Arc<Kept>);
-
-    impl<S: tracing::Subscriber> Layer<S> for Messages {
-        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
-            event.record(&mut self.clone());
-        }
-    }
-
-    impl Visit for Messages {
-        fn record_bytes(&mut self, field: &Field, value: &[u8]) {
-            let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.push((field.name(), value.to_vec()));
-        }
-
-        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-            let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.push((field.name(), format!("text {value:?}").into_bytes()));
-        }
-    }
-
-    /// Verifies: REQ-OUT-1. Technique: scenario (a program writing an
-    /// operating system command, a clear, malformed UTF-8 and a line a
-    /// carriage return and spaces end). Oracle: specification (each line
-    /// logged as its bytes, indented, its ending white space aside; the
+    /// Verifies: REQ-OUT-1, REQ-OUT-2. Technique: scenario (a program
+    /// writing an operating system command, a clear, malformed UTF-8 and a
+    /// line a carriage return and spaces end). Oracle: specification (each
+    /// line logged as the catalogue's line a program wrote, its text
+    /// indented, its ending white space aside, a malformed byte U+FFFD, at
+    /// the priority of what only whoever looks for a fault needs; the
     /// display escapes them where they enter).
     #[test]
-    fn each_line_a_program_writes_is_logged_as_its_bytes_and_the_last_kept_as_text() {
-        let messages = Messages::default();
-        let subscriber = tracing_subscriber::registry().with(messages.clone());
-        let last = tracing::subscriber::with_default(subscriber, || {
-            // The recorder tells a text from bytes.
-            tracing::debug!("a text");
-            super::logged(Some(&b"\x1b]0;owned\x07\x1b[2J\xff dpkg\r  \nsecond\n"[..]))
-        });
+    fn each_line_a_program_writes_is_logged_as_its_text_and_the_last_kept() {
+        let log = listen();
+        let last = super::logged(Some(&b"\x1b]0;owned\x07\x1b[2J\xff dpkg\r  \nsecond\n"[..]));
         assert_eq!(
-            *messages.0.lock().unwrap_or_else(PoisonError::into_inner),
-            [
-                ("message", b"text a text".to_vec()),
-                ("message", b"  \x1b]0;owned\x07\x1b[2J\xff dpkg".to_vec()),
-                ("message", b"  second".to_vec()),
-            ]
+            log.of(&PROGRAM_WROTE),
+            ["  \u{1b}]0;owned\u{7}\u{1b}[2J\u{fffd} dpkg", "  second"]
+        );
+        assert_eq!(log.told().len(), 2, "lines alone, no span");
+        assert!(
+            log.said()
+                .iter()
+                .all(|line| line.priority == Priority::Debug)
         );
         assert_eq!(
             last,
@@ -140,19 +117,10 @@ mod tests {
             let _ = writeln!(written, "line {line}");
             written
         });
-        // Logged where a subscriber hears it, as in every test here: a
-        // callsite first reached with none is taken for one nothing hears.
-        let messages = Messages::default();
-        let subscriber = tracing_subscriber::registry().with(messages.clone());
-        let last = tracing::subscriber::with_default(subscriber, || {
-            super::logged(Some(written.as_bytes()))
-        });
+        let log = listen();
+        let last = super::logged(Some(written.as_bytes()));
         assert_eq!(
-            messages
-                .0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .len(),
+            log.of(&PROGRAM_WROTE).len(),
             super::super::LAST + 1,
             "every line logged"
         );

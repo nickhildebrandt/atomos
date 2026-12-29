@@ -30,6 +30,7 @@ use atomos_config::expectations;
 use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
+use atomos_journal::event;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
@@ -664,7 +665,12 @@ pub fn prepare(
     let asked = plan::Answers::of(config, registry, &generated)?;
     let aux = asked.gather(sources)?;
     let plan = asked.derive(registry, &aux)?;
-    tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
+    event!(
+        Debug,
+        &atomos_journal::message::build::PLAN_WORKED_OUT,
+        "the plan worked out in {:.0?}",
+        started.elapsed()
+    );
     Ok(Prepared {
         material,
         asked,
@@ -800,7 +806,7 @@ fn booting(
 /// `bytes` signed with the build's db key (Q-137).
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     // The signing's phase on a command's timeline (roadmap M15.49).
-    let _signing = tracing::info_span!("sign").entered();
+    let _signing = atomos_journal::span!(Info, "sign");
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 
@@ -976,7 +982,9 @@ fn held(
         (ingredients, &kernel, booting),
         (delivery, at),
     )?;
-    tracing::info!(
+    event!(
+        Info,
+        &atomos_journal::message::build::IMAGE_PACKED,
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
         root,
@@ -996,10 +1004,12 @@ fn held(
             to: watching,
         },
     )?];
-    tracing::info!(
-        "wrote {} in {:.1?}",
-        what_was_written(&files),
-        written.elapsed()
+    let took = written.elapsed();
+    event!(
+        Info,
+        &atomos_journal::message::build::IMAGE_FILES_WRITTEN,
+        "wrote {} in {took:.1?}",
+        what_was_written(&files)
     );
     // The system for a slot is recorded beside them; the caller writes it.
     files.extend(system.recorded());
@@ -1385,7 +1395,9 @@ fn without_tooling(
     let taken = progress::stage(watching, at.tooling, || {
         tooling::take_out(&mut assembled.rootfs, &asked, packages).map_err(Error::from)
     })?;
-    tracing::info!(
+    event!(
+        Info,
+        &atomos_journal::message::build::PACKAGE_TOOLING_TAKEN_OUT,
         "took the package tooling out: {} paths of {} package(s) -- {}",
         taken.paths,
         taken.packages.len(),
@@ -1438,7 +1450,9 @@ fn caches_built(
         crate::image_caches::built(rootfs, sandbox, epoch).map_err(Error::from)
     })?;
     let ran: Vec<&str> = made.ran.iter().map(|cache| cache.program()).collect();
-    tracing::info!(
+    event!(
+        Info,
+        &atomos_journal::message::build::IMAGE_CACHES_BUILT,
         "built the image's caches: ran {} of the image's cache builders{}{}; wrote {}",
         ran.len(),
         if ran.is_empty() { "" } else { ": " },
@@ -1805,7 +1819,9 @@ fn allowed(
         let weight = catalogue.weight(installs, crate::resolve::ARCHITECTURE, &mut counted);
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
-            tracing::debug!(
+            event!(
+                Debug,
+                &atomos_journal::message::build::STEP_WEIGHED,
                 "step {}: {} package(s), {} KiB unpacked at most, may take {more:.0?} besides \
                  its {} and its waits for them",
                 index + 1,
@@ -2058,7 +2074,7 @@ fn assembled(
         (&supply.upstream, &pins),
     )?;
     let (ids, lock) = accounts::of_the_tree(config, &rootfs, locking.as_ref(), lock);
-    tracing::info!("{}", steps_said(&report, started.elapsed()));
+    said_of_the_steps(&report, started.elapsed());
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
     let unkept = std::mem::take(&mut supply.unkept);
@@ -2123,7 +2139,9 @@ fn sandbox_asked(plan: &plan::Plan, first: usize, sandbox: &dyn Sandbox) -> Resu
     };
     let said = atomos_error::said(&refusal);
     uncached_installer(plan, first, refusal)?;
-    tracing::info!(
+    event!(
+        Info,
+        &atomos_journal::message::build::STEPS_TAKEN_FROM_THE_CACHE,
         "every step that installs packages is taken from the cache, as the build sandbox \
          cannot be made here: {said}"
     );
@@ -2178,7 +2196,9 @@ fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<
         .into_iter()
         .flat_map(|(package, need)| crate::pool::wanted(&[package], &directory, need))
         .collect();
-    tracing::debug!(
+    event!(
+        Debug,
+        &atomos_journal::message::build::PACKAGES_ASKED_AHEAD,
         "{} package(s) asked for ahead of the steps, from step {} on",
         wanted.len(),
         first + 1
@@ -2213,6 +2233,16 @@ fn pinned(
             (pinned, pins)
         })
     })
+}
+
+/// Say how the steps went, by [`steps_said`]'s line.
+fn said_of_the_steps(report: &crate::run::Report, took: std::time::Duration) {
+    atomos_journal::event!(
+        Info,
+        &atomos_journal::message::build::STEPS_DONE,
+        "{}",
+        steps_said(report, took)
+    );
 }
 
 /// How many steps ran and how many came from the cache, and how long they

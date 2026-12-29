@@ -19,6 +19,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_journal::Priority;
+use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PROGRAM_WROTE};
 use atomos_test_harness::{Failed, Threads, Trial};
 
 mod common;
@@ -941,13 +943,15 @@ fn acls_said(
     image: &atomos_modulekit::rootfs::Rootfs,
     log: &atomos_testkit::heard::Heard,
 ) -> (String, bool) {
-    let heard = log.heard();
+    let heard = log.said();
     let said: Vec<&String> = heard
         .iter()
-        .filter(|(level, line)| {
-            *level <= tracing::Level::INFO && line.contains("access control list")
+        .filter(|line| {
+            line.is(&FILE_ATTRIBUTE_LEFT_OUT)
+                && line.priority <= Priority::Info
+                && line.text.contains("access control list")
         })
-        .map(|(_, line)| line)
+        .map(|line| &line.text)
         .collect();
     let access = said.iter().any(|line| {
         line.starts_with("an access control list was set on /acl.target, and is not in the image")
@@ -1147,9 +1151,8 @@ fn the_trigger_reads_the_switch(
     // tcpdump brings a manual page, so its install sets the trigger off.
     let installed = install_of(entries, sandbox, &["tcpdump"]);
     let triggered: Vec<String> = log
-        .heard()
+        .of(&PROGRAM_WROTE)
         .into_iter()
-        .map(|(_, line)| line)
         .filter(|line| line.contains("man-db") || line.contains("database"))
         .collect();
     match installed {

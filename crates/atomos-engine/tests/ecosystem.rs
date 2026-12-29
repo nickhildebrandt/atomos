@@ -15,6 +15,8 @@ use atomos_ecosystem::Admitted;
 use atomos_engine::ecosystem::{self, Error};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
+use atomos_journal::Priority;
+use atomos_journal::message::build::{FETCHED_NOT_KEPT, SUPPLY_LEFT_UNFINISHED};
 use tempfile::TempDir;
 
 /// The fixtures: a project built with npm, and the registry's files its
@@ -430,15 +432,16 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
         // Its own again, to be removed.
         drop(read_only);
         supplied.expect("not kept is no failure");
-        let heard = log.heard();
+        let heard = log.said();
         assert!(
-            heard.iter().any(|(level, line)| {
-                *level == tracing::Level::INFO
-                && line.starts_with(
-                    "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz: not kept, so fetched \
-                     again next time: "
-                )
-                && line.contains("Permission denied")
+            heard.iter().any(|line| {
+                line.is(&FETCHED_NOT_KEPT)
+                    && line.priority == Priority::Info
+                    && line.text.starts_with(
+                        "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz: not kept, so \
+                         fetched again next time: ",
+                    )
+                    && line.text.contains("Permission denied")
             }),
             "{heard:?}"
         );
@@ -554,16 +557,15 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
         "{}",
         atomos_error::said(&first)
     );
-    let heard = log.heard();
+    let heard = log.said();
     assert!(
-        heard
-            .iter()
-            .any(|(level, line)| *level == tracing::Level::INFO
-                && line.starts_with(&format!(
-                    "{}: a supply not finished is left, and the next one removes it: ",
-                    laying(&into).display()
-                ))
-                && line.contains("Permission denied")),
+        heard.iter().any(|line| line.is(&SUPPLY_LEFT_UNFINISHED)
+            && line.priority == Priority::Info
+            && line.text.starts_with(&format!(
+                "{}: a supply not finished is left, and the next one removes it: ",
+                laying(&into).display()
+            ))
+            && line.text.contains("Permission denied")),
         "{heard:?}"
     );
     let second = second.expect_err("refused");

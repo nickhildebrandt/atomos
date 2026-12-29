@@ -24,6 +24,7 @@ mod structure;
 pub(crate) mod terminology;
 pub(crate) mod theme;
 mod transcripts;
+mod warned;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
@@ -202,6 +203,10 @@ pub(crate) fn check(
         generated.display()
     ));
     let linked = route.add("Check every link and anchor of the built pages");
+    let warnings = route.add(
+        "Check the built pages for an icon mdBook did not draw and a search index past the size \
+         it warns of",
+    );
     let noticed = route.add(format!(
         "Check that {} names every file built that is not atomos's",
         notices::PAGE
@@ -237,6 +242,7 @@ pub(crate) fn check(
         let (found, counted) = links::broken(&files, "/");
         faults(found).map(|()| (files, counted))
     })?;
+    route.run(warnings, || faults(warned::built(&files)))?;
     route.run(noticed, || {
         faults(notices::unnamed(
             &files,

@@ -11,7 +11,21 @@ with no bar (Q-221) · **Paragraphs:** §4, §5, §6b · **Supersedes in part:**
 [0023](0023-the-command-line-shows-and-says.md) (progress and verbosity) ·
 **Superseded in part by:** [0125](0125-atomos-syscall.md) · **Amended by:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md);
-[0156](0156-simplification-audit-first-measured-cuts.md)
+[0156](0156-simplification-audit-first-measured-cuts.md); the owner's
+decision of 2026-12-27 (D-20261227-1953-2), roadmap M0.553
+
+**Amended 2026-12-28 (D-20261227-1953-2; roadmap M0.553, the block
+ownevents):** the log is received by `atomos-output` as atomos's own events
+(`atomos_journal::event`), handed to it by the command line
+(`atomos_cli::events`) so that the display links no part of the product
+([0200](0200-the-ci-in-rust.md)), no longer through `tracing-subscriber`'s
+registry, which no crate of atomos's takes any more. The one switch is as
+below: without it the errors and the newest line on the running step,
+each its message alone; with it every line, laid out, the catalogue's name
+of its message before it (decision 0256 as amended 2026-12-28). The log
+has no warning of its own: the build side's events take none, and a
+warning of atomos's is the configuration's catalogue's (decision 0042).
+The text below stays as the record of 2026-10-10.
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

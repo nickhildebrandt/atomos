@@ -1012,7 +1012,7 @@ fn said_by(
                     now: at.of(&release.path),
                     floor: floor.of(&release.path),
                 };
-                scope.spawn(crate::threads::inherited(move || {
+                scope.spawn(atomos_journal::event::inherited(move || {
                     one(release, keyring, get, &held)
                 }))
             })

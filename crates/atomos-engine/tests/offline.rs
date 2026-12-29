@@ -30,12 +30,17 @@ use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::{deliver, material, outputs};
+use atomos_journal::message::Message;
+use atomos_journal::message::build::{
+    IMAGE_FILES_WRITTEN, IMAGE_PACKED, STEP_WEIGHED, STEPS_DONE, STEPS_TAKEN_FROM_THE_CACHE,
+};
 use atomos_modulekit::base::Laid;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 use atomos_test_harness::Threads;
+use atomos_testkit::heard::Heard;
 use atomos_testkit::read_only::{ReadOnly, directories};
 use atomos_testkit::served::Served;
 
@@ -557,34 +562,48 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
     }
 }
 
-/// What a build of [`Building::of`] told the log, `logged`, of `built`: what
-/// each package step may take besides its limit for what it unpacks -- the
-/// root's packages on the first, the greeting's kibibyte on the second, as
-/// the test archive's index weighs it -- how the steps went, what was packed
-/// and what was written.
-fn the_log_said(logged: &[String], built: &Built) {
-    let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
+/// What a build of [`Building::of`] told the log, `log`, of `built`, each
+/// by its message: what each package step may take besides its limit for
+/// what it unpacks -- the root's packages on the first, the greeting's
+/// kibibyte on the second, as the test archive's index weighs it -- how the
+/// steps went, what was packed and what was written.
+fn the_log_said(log: &Heard, built: &Built) {
+    let logged = log.heard();
+    let line =
+        |message: &Message, start: &str| log.of(message).iter().any(|line| line.starts_with(start));
     assert!(
-        line(&format!("step 1: {} package(s), ", ROOT.len())),
+        line(
+            &STEP_WEIGHED,
+            &format!("step 1: {} package(s), ", ROOT.len())
+        ),
         "{logged:#?}"
     );
     assert!(
-        line("step 2: 1 package(s), 1 KiB unpacked at most"),
+        line(
+            &STEP_WEIGHED,
+            "step 2: 1 package(s), 1 KiB unpacked at most"
+        ),
         "{logged:#?}"
     );
     assert!(
-        line("the steps: 3 ran, 0 from the cache, in "),
+        line(&STEPS_DONE, "the steps: 3 ran, 0 from the cache, in "),
         "{logged:#?}"
     );
     assert!(
-        line(&format!(
-            "packed: {} paths into a root filesystem of {} bytes and an image of {} bytes",
-            built.entries, built.root, built.bytes
-        )),
+        line(
+            &IMAGE_PACKED,
+            &format!(
+                "packed: {} paths into a root filesystem of {} bytes and an image of {} bytes",
+                built.entries, built.root, built.bytes
+            )
+        ),
         "{logged:#?}"
     );
     assert!(
-        line(&format!("wrote uki of {} bytes in ", built.bytes)),
+        line(
+            &IMAGE_FILES_WRITTEN,
+            &format!("wrote uki of {} bytes in ", built.bytes)
+        ),
         "{logged:#?}"
     );
 }
@@ -697,7 +716,6 @@ fn installs_and_says(work: &Path) {
     let log = atomos_testkit::heard::listen();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
-    let logged: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
 
     // Of the one Debian, as the root's base-files says in /etc/debian_version.
     assert_eq!(built.release, "trixie");
@@ -807,7 +825,7 @@ fn installs_and_says(work: &Path) {
     recorded_as_read_and_by_whom(built);
 
     // And what the log was told.
-    the_log_said(&logged, built);
+    the_log_said(&log, built);
 }
 
 /// The record of `built`: the variable it was read with, exactly, and
@@ -907,7 +925,7 @@ fn from_the_cache(work: &Path) {
 fn without_a_sandbox<T: Send>(then: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|scope| {
         scope
-            .spawn(atomos_testkit::heard::inherited(|| {
+            .spawn(atomos_journal::event::inherited(|| {
                 atomos_syscall::thread::set_no_new_privs(true)
                     .expect("no_new_privs on this thread");
                 then()
@@ -939,9 +957,9 @@ fn from_the_cache_without_a_sandbox(work: &Path) {
     assert_eq!(built.lock, first.lock);
     assert_eq!(served.fetched(RELEASE_FILE), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
-    let logged = log.heard();
+    let logged = log.of(&STEPS_TAKEN_FROM_THE_CACHE);
     assert!(
-        logged.iter().any(|(_, line)| line.starts_with(
+        logged.iter().any(|line| line.starts_with(
             "every step that installs packages is taken from the cache, as the build sandbox \
              cannot be made here: build.subordinate-ids: step `ids` failed"
         )),
@@ -1821,10 +1839,10 @@ fn two_at_once(work: &Path) {
     };
     std::thread::scope(|scope| {
         let both = [
-            scope.spawn(atomos_testkit::heard::inherited(|| {
+            scope.spawn(atomos_journal::event::inherited(|| {
                 built_and_collected_by(work, of("gw", greeting), &strict)
             })),
-            scope.spawn(atomos_testkit::heard::inherited(|| {
+            scope.spawn(atomos_journal::event::inherited(|| {
                 built_and_collected_by(work, of("ap", second), &strict)
             })),
         ];

@@ -11,7 +11,9 @@ atomos-syscall (below);
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
 2026-12-26: GTK's own libwayland connection ends with each port;
 D-20261227-1953-2 (the owner, 2026-12-27 19:53: quick-xml replaced by
-atomos's own XML reader, below) ·
+atomos's own XML reader, below);
+[0023](0023-the-command-line-shows-and-says.md) as amended 2026-12-28:
+point 5's refusal of tracing's `log` ends ·
 **Paragraphs:** §3, §4, §5, §11 · [the porting
 record](../desktop/ports/compositor.md) · **amended 2026-12-20** by
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
@@ -162,7 +164,16 @@ The porting record lists them, F-1 to F-10.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
    dependency; calloop, a path source since point 5, by point 5's audit.
-5. **calloop is forked by one line of its manifest.** calloop 0.14.5 asks
+5. *Amended 2026-12-28 (decision 0023 as amended that day, the block
+   ownevents):* no member links tracing any more -- what the build side
+   says is an entry of `atomos-journal`, and `deny.toml` refuses tracing,
+   its core, its macros and its subscriber to every member (REQ-DEP-290)
+   --, and the manual's toolchain, which alone still brings it, turns its
+   `log` feature on nowhere. The refusal of that feature this point began
+   (`[[bans.features]]`, REQ-DEP-5) guarded a fallback no graph can have
+   and is gone with it.
+
+   **calloop is forked by one line of its manifest.** calloop 0.14.5 asks
    for tracing with its `log` feature, and no feature of calloop's turns it
    off. Cargo unifies features over a workspace, so every crate's tracing
    got it. Every event macro then compiles a second expansion, a fallback

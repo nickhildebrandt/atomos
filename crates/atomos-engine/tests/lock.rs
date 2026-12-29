@@ -22,6 +22,8 @@ use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
+use atomos_journal::Priority;
+use atomos_journal::message::build::SNAPSHOT_ASKED;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::timeout::Timeout;
@@ -803,9 +805,9 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         atomos_error::said(&missing)
     );
     assert!(
-        log.heard()
-            .iter()
-            .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
+        log.said().iter().any(|line| line.is(&SNAPSHOT_ASKED)
+            && line.priority == Priority::Debug
+            && line.text == said),
         "{said}"
     );
     let neither = origin

@@ -192,7 +192,9 @@ fn begun(laying: &Path) -> Result<(), Error> {
 /// removed by the next supply to the same name.
 fn removed(laying: &Path) {
     if let Err(error) = std::fs::remove_dir_all(laying) {
-        tracing::info!(
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::SUPPLY_LEFT_UNFINISHED,
             "{}: a supply not finished is left, and the next one removes it: {}",
             laying.display(),
             atomos_error::said(&error)
@@ -235,7 +237,7 @@ fn fetched_and_laid(
     let mut errors: Vec<(usize, Error)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..AT_ONCE.min(downloads.len()))
             .map(|_| {
-                scope.spawn(crate::threads::inherited(|| {
+                scope.spawn(atomos_journal::event::inherited(|| {
                     let mut errors = Vec::new();
                     while !failed.load(Ordering::Acquire) {
                         let index = next.fetch_add(1, Ordering::Relaxed);
@@ -279,16 +281,7 @@ fn had_one(cache: &Cache, download: &Download<'_>, pinned: &Pinned) -> Result<Ve
     match cache.download(Retention::Collected, &digest, None, || {
         download(&pinned.url, LARGEST)
     }) {
-        Ok(downloaded) => {
-            if let Some(error) = downloaded.unkept {
-                tracing::info!(
-                    "{}: not kept, so fetched again next time: {}",
-                    pinned.url,
-                    atomos_error::said(&error)
-                );
-            }
-            Ok(downloaded.bytes)
-        }
+        Ok(downloaded) => Ok(downloaded.said(&pinned.url)),
         Err(Undownloaded::Unfetched(source)) => Err(Error::Unfetched {
             entry: pinned.entry.clone(),
             url: pinned.url.clone(),

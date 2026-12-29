@@ -186,6 +186,17 @@ deny = [
     # unchanged original as their oracle and baseline, and the manual's
     # toolchain, which atomos-manual-build alone reaches, builds on it.
     { crate = "serde_json", wrappers = ["atomos-json", "elasticlunr-rs", "handlebars", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer"], reason = "one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    # tracing, replaced by atomos's own events (D-20261227-1953-2, decision
+    # 0023 as amended 2026-12-28): what the build side says is an entry of
+    # atomos-journal, heard by a person's display and a test's capture, so a
+    # crate that takes tracing again does not build, and a branch begun before
+    # the move is told so by name. The manual's toolchain, which
+    # atomos-manual-build alone reaches, still brings it; its core and its
+    # macros come with it alone, and its subscriber with nothing.
+    { crate = "tracing", wrappers = ["mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-markdown", "mdbook-summary"], reason = "one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    { crate = "tracing-core", wrappers = ["tracing"], reason = "tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
+    { crate = "tracing-attributes", wrappers = ["tracing"], reason = "tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
+    { crate = "tracing-subscriber", reason = "a listener of tracing's: a person's display and a test's capture hear atomos-journal's events (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
     # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
     # on GLib's own main loop, the one a GTK program is (decision 0103), and
     # atomos speaks D-Bus through its own client, synchronous (decision 0150).
@@ -334,17 +345,6 @@ skip = [
     { crate = "downcast-rs@1", reason = "wayland-backend's, in the compositor and the Wayland clients, beside diesel's 2 in atomos-db, which a service links; never in one binary (roadmap M5.29)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]
-
-# No graph turns on tracing's `log` feature: every event macro would compile
-# a fallback to `log` for a program with no tracing subscriber -- a branch no
-# test under a dispatcher runs, in every program of a workspace build: 41
-# lines of atomos-engine's were counted uncovered the day calloop's manifest
-# unified it in (decisions 0112 and 0149). No atomos program installs a `log`
-# logger, so nothing is lost. Held over both graphs, every feature on.
-[[bans.features]]
-crate = "tracing"
-deny = ["log"]
-reason = "an uncovered fallback to log in every event macro, and no log logger in any atomos program (decisions 0112, 0149)"
 
 [sources]
 unknown-registry = "deny"

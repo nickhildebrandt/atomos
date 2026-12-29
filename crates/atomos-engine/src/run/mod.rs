@@ -15,6 +15,10 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_journal::event;
+use atomos_journal::message::build::{
+    PACKAGES_FETCHED, STEP_CHANGED, STEP_FOUND, STEP_FROM_THE_CACHE, STEP_RAN,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
@@ -597,7 +601,7 @@ impl Facility for Supplied<'_> {
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
         // The signing's phase on a command's timeline (roadmap M15.49).
-        let _signing = tracing::info_span!("sign").entered();
+        let _signing = atomos_journal::span!(Info, "sign");
         self.recipes()?.1.sign_module(module)
     }
 
@@ -843,7 +847,11 @@ impl Sandbox for Supplied<'_> {
         }
         let (fetched, bytes, pooled, took) =
             (handed.fetched, handed.bytes, handed.kept, started.elapsed());
-        tracing::debug!("packages: {fetched} fetched, {bytes} bytes; {pooled} pooled; {took:.1?}");
+        event!(
+            Debug,
+            &PACKAGES_FETCHED,
+            "packages: {fetched} fetched, {bytes} bytes; {pooled} pooled; {took:.1?}"
+        );
         Ok(())
     }
 
@@ -884,13 +892,13 @@ impl Packages for Supplied<'_> {
     fn root(&self, variant: Variant) -> Result<Root, Refusal> {
         // A span the timeline times (roadmap M15.49): the resolver's share of
         // the step, apart from fetching and installing.
-        let _resolving = tracing::info_span!("resolve").entered();
+        let _resolving = atomos_journal::span!(Info, "resolve");
         crate::resolve::root(self.supplied()?.universe, variant)
             .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
-        let _resolving = tracing::info_span!("resolve").entered();
+        let _resolving = atomos_journal::span!(Info, "resolve");
         let held =
             crate::resolve::Held::of(held).map_err(|error| Refusal(atomos_error::said(&error)))?;
         crate::resolve::install(self.supplied()?.universe, &held, names)
@@ -1278,6 +1286,42 @@ fn why_it_ran(cache: &Cache, installed_afresh: bool, keyed: bool) -> Miss {
     }
 }
 
+/// What the log says of the step at `position` of `total`, by its `summary`
+/// and the `key` its result is kept under: taken from the cache where it
+/// `ran` not, and otherwise how many paths it changed and whether its
+/// result was kept. Worked out whether anybody listens: each is a line of
+/// its own, and the log reads them only when it is asked to.
+fn said_of_step(
+    (position, total): (usize, usize),
+    summary: &impl std::fmt::Debug,
+    key: &impl std::fmt::Display,
+    ran: Option<(usize, bool)>,
+) {
+    match ran {
+        None => {
+            event!(
+                Info,
+                &STEP_FROM_THE_CACHE,
+                "step {position} of {total}, {summary:?}: from the cache"
+            );
+            event!(Debug, &STEP_FOUND, "step {position}: {key}");
+        }
+        Some((paths, kept)) => {
+            let kept_or_not = if kept { "kept" } else { "not kept" };
+            event!(
+                Info,
+                &STEP_RAN,
+                "step {position} of {total}, {summary:?}: ran"
+            );
+            event!(
+                Debug,
+                &STEP_CHANGED,
+                "step {position}: {key}, {paths} path(s) changed, {kept_or_not}"
+            );
+        }
+    }
+}
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
 /// its place in the plan, counting from nought -- and what each cost,
 /// measured by `accounting`, which the sandbox moves the programs of the
@@ -1410,10 +1454,8 @@ pub fn stepped(
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
-            let summary = &step.summary;
-            tracing::info!("step {position} of {total}, {summary:?}: from the cache");
-            tracing::debug!("step {position}: {key}");
-            report.restored(summary, by_module, image);
+            said_of_step((position, total), &step.summary, key, None);
+            report.restored(&step.summary, by_module, image);
             let key = key.to_string();
             progress.ended(index, Ended::FromTheCache { key });
             if let Some(lease) = lease {
@@ -1449,12 +1491,12 @@ pub fn stepped(
         // notes them again.
         report.noted(image);
         let cost = accounting.end(begun);
-        // Worked out whether anybody listens: each is a line of its own, and
-        // the log reads them only when it is asked to.
-        let (summary, paths) = (&step.summary, changed.len());
-        let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
-        tracing::info!("step {position} of {total}, {summary:?}: ran");
-        tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
+        said_of_step(
+            (position, total),
+            &step.summary,
+            key,
+            Some((changed.len(), kept.is_ok())),
+        );
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
         if let Err(error) = kept {

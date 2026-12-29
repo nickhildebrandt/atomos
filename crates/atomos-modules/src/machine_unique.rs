@@ -270,7 +270,12 @@ pub fn forget(image: &mut Rootfs) -> Result<(), Error> {
             made.what, made.package
         );
         for path in &found {
-            tracing::debug!("/{path}: {made_by}, taken out; {}", made.instead.said());
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::MACHINE_UNIQUE_FILE_TAKEN_OUT,
+                "/{path}: {made_by}, taken out; {}",
+                made.instead.said()
+            );
             image.remove(&format!("/{path}")).map_err(|source| {
                 Error::tree(crate::apt::ID, format!("taking out {made_by}"), source)
             })?;
