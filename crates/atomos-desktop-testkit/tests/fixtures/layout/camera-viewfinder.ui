@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Source: crates/atomos-camera/data/ui/window.ui, the Camera's page: the
+     viewfinder's overlay -- the picture, the recording time centred at
+     its foot, the countdown in its middle -- above the controls, a column
+     12 apart, the modes' toggle group centred in it above the shutter.
+     The picture is a label in its expanding place here, the toggle group
+     a button and the shutter a label, the time and the countdown without
+     their revealer and the app's style sheet; each leaf measured by GTK.
+     -->
+<interface>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkOverlay">
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Viewfinder</property>
+            <property name="hexpand">true</property>
+            <property name="vexpand">true</property>
+            <property name="height-request">200</property>
+          </object>
+        </child>
+        <child type="overlay">
+          <object class="GtkLabel">
+            <property name="label">0∶00</property>
+            <property name="halign">center</property>
+            <property name="valign">end</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child type="overlay">
+          <object class="GtkLabel">
+            <property name="label">3</property>
+            <property name="halign">center</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="title-1"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkButton">
+            <property name="halign">center</property>
+            <property name="label">Take a Picture or a Video</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Shutter</property>
+            <property name="halign">center</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

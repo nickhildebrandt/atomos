@@ -42,9 +42,9 @@
 
 use std::path::Path;
 
-use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::{LOCALE_DIRECTORY, Program};
 use atomos_desktop_kit::{shortcuts, translation};
+use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::prelude::*;
 
 use crate::{
@@ -86,7 +86,7 @@ pub fn violations<W: IsA<gtk::Window>>(
     found.extend(keys::violations(application, &table));
     found.extend(layout::conditions(
         &crate_directory.join("data/ui"),
-        &CONDITIONS,
+        &Breakpoint::ALL,
     ));
     found.extend(layout::coded(&crate_directory.join("src")));
     found.extend(manual::missing(
@@ -110,11 +110,15 @@ pub fn violations<W: IsA<gtk::Window>>(
     ));
     found.extend(command_line::unread(program.command_line, crate_directory));
     found.extend(command_line::unserved(program.command_line));
-    found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
+    found.extend(layout::fits(
+        window,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
+    ));
     found.extend(operations::fits_while_working(
         window,
-        MINIMUM_WIDTH,
-        MINIMUM_HEIGHT,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
     ));
     found.extend(sidebar::violations(window, true));
     found.extend(properties::violations(window));
@@ -171,7 +175,7 @@ pub fn every_language<W: IsA<gtk::Window>, F: Fn() -> W>(
         }
         for (view, made) in views {
             let window = made();
-            for broken in layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT) {
+            for broken in layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height) {
                 let said = format!("{language}, {view}: {}", without_addresses(&broken));
                 if !found.contains(&said) {
                     found.push(said);
