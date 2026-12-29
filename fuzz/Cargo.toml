@@ -541,7 +541,8 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
 # `hold_zfs_answers`), and a leak search and a list of open descriptors
 # memcheck answers, as what a program keeps of repeated work is judged by
-# them (`read_leak_search`, `read_open_descriptors`).
+# them (`read_leak_search`, `read_open_descriptors`), and the journal a
+# machine under test hands out (`judge_journal_stops`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
@@ -1616,6 +1617,10 @@ path = "targets/read_leak_search.rs"
 [[bin]]
 name = "read_open_descriptors"
 path = "targets/read_open_descriptors.rs"
+
+[[bin]]
+name = "judge_journal_stops"
+path = "targets/judge_journal_stops.rs"
 
 [[bin]]
 name = "read_threat_feeds"
