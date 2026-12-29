@@ -171,6 +171,7 @@ pub mod digest;
 pub mod docbuild;
 pub mod evidence;
 pub mod features;
+pub mod fetch;
 pub mod first_answer;
 pub mod fix;
 pub mod flakes;

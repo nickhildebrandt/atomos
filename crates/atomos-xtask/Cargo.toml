@@ -72,6 +72,10 @@ atomos-task-grammar = { workspace = true }
 # programs written by a process of their own (§5d rule 36), each run to a
 # deadline.
 atomos-testkit = { workspace = true }
+# The moment a toolchain snapshot a test lays was refreshed at, written in
+# RFC 3339 as the refresh writes it, by the workspace's one calendar
+# (decision 0107).
+jiff = { workspace = true }
 # A test's repository, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

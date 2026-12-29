@@ -47,14 +47,29 @@ atomos-ci = { workspace = true }
 # The origins the manifests declare, read by the repository's rules, and
 # the generated crates' registry.
 atomos-conformance = { workspace = true }
+# How its client judges a peer's chain: by the machine's revocation
+# source, made once in its main (decision 0415 item 5); and the tests' own
+# server over TLS on the loopback, certified by its own key, which the
+# watch's client is told to trust alone.
+atomos-cryptography = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }
+# Every fetch of the watch's -- crates.io's index and downloads, a public
+# test collection's pages and archives, where a repository answers from --
+# through the one HTTPS client by the driver's policy, as the driver's own
+# (`atomos_ci::fetch`; decision 0200, amended 2026-12-29).
+atomos-http-agent = { workspace = true }
+atomos-https = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which each release is due.
 atomos-intake = { workspace = true }
 atomos-json = { workspace = true }
 # How the watch says what it found, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
+# The machine's revocation source, made once in its main, which judges a
+# certificate as the product does and links no journal: what it tells the
+# watch says as its own output (decision 0415; D-20270102-1014).
+atomos-revocation-reader = { workspace = true }
 # The public test collections the watch reads for newer versions, by the
 # one reader of their table (decision 0442).
 atomos-suites = { workspace = true }

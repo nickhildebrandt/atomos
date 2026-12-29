@@ -80,6 +80,7 @@ use std::process::ExitCode;
 
 use atomos_cargo_workspace::origin::{self, Kind, Source};
 use atomos_conformance::origin::{KEPT, Mapped, sums, units};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_output::Output;
 use atomos_suites::Suites;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -814,7 +815,9 @@ pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Er
 /// The watch run as the scheduled job runs it, every `period`: over the
 /// checkout at `root`, its state beneath `home`, reading the network at
 /// `now`, and the readings of the jobs ([`liveness::gathered`]): its own
-/// `machine`'s taken as it runs, every other's pulled beside its state.
+/// `machine`'s taken as it runs, every other's pulled beside its state. Its
+/// fetches judge a server's chain as `checked` says: by the machine's
+/// revocation source its program made (decision 0415 item 5).
 ///
 /// # Errors
 ///
@@ -825,11 +828,16 @@ pub fn run(
     machine: &dyn atomos_ci::liveness::reading::Machine,
     now: Timestamp,
     period: SignedDuration,
+    checked: &Checked,
 ) -> Result<Report, Error> {
     use atomos_ci::liveness::{ends, reading};
     let state = home.join(STATE);
-    let network =
-        upstreams::Network::new(upstreams::CRATES_INDEX, upstreams::CRATES_DOWNLOADS, &state)?;
+    let network = upstreams::Network::new(
+        atomos_https::Client::new(atomos_http_agent::policy::DRIVER, checked.clone()),
+        upstreams::CRATES_INDEX,
+        upstreams::CRATES_DOWNLOADS,
+        &state,
+    )?;
     let own = reading::take(
         machine,
         &home.join(ends::STATE),
@@ -889,15 +897,17 @@ enum Failed {
 /// one path. `read-item`, the home, a crate's directory or lock, an
 /// upstream and a release -- what `cargo xtask component confirm` starts
 /// it with -- says that item read on the day of `now` instead
-/// ([`read_item`]), and fails where the watch keeps no such item.
+/// ([`read_item`]), and fails where the watch keeps no such item. Its
+/// fetches judge a server's chain as `checked` says.
 pub fn main(
     arguments: &[String],
     root: &Path,
     machine: &dyn atomos_ci::liveness::reading::Machine,
     now: Timestamp,
     output: &Output,
+    checked: &Checked,
 ) -> ExitCode {
-    match program(arguments, root, machine, now, output) {
+    match program(arguments, root, machine, now, output, checked) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             output.error(&atomos_error::said(&failed));
@@ -921,6 +931,7 @@ fn program(
     machine: &dyn atomos_ci::liveness::reading::Machine,
     now: Timestamp,
     output: &Output,
+    checked: &Checked,
 ) -> Result<(), Failed> {
     let today = jiff::tz::Offset::UTC.to_datetime(now).date();
     if let [command, home, directory, upstream, release] = arguments
@@ -940,7 +951,8 @@ fn program(
         return Err(Failed::Misused);
     };
     let period = SignedDuration::from_hours(i64::from(atomos_ci::schedule::WATCH_HOURS));
-    let report = run(root, Path::new(home), machine, now, period).map_err(Failed::Unwatched)?;
+    let report =
+        run(root, Path::new(home), machine, now, period, checked).map_err(Failed::Unwatched)?;
     told(&report, output)
 }
 
@@ -982,6 +994,7 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_conformance::technology_register::REGISTER;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_output::Output;
     use jiff::civil::{Date, date};
     use jiff::{SignedDuration, Timestamp};
@@ -1002,6 +1015,12 @@ mod tests {
         jiff::tz::Offset::UTC
             .to_timestamp(day.at(12, 0, 0, 0))
             .expect("a moment")
+    }
+
+    /// How a test's run judges a server's chain: by none, its servers the
+    /// test's own world's.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
     }
 
     /// No reading of any machine's jobs: the upstreams alone watched.
@@ -1932,8 +1951,18 @@ mod tests {
 
     /// The checkout at `root` made to follow `lib` 1.0.0 as the stand-in
     /// crates.io serves it, the generated crate taken out: the server's
-    /// address, and what it is asked.
-    fn served_world(root: &Path) -> (String, super::upstreams::tests::Asked) {
+    /// world, and what it is asked.
+    fn served_world(
+        root: &Path,
+    ) -> (
+        super::upstreams::tests::World<
+            impl Fn(&atomos_testkit::http::Asked<'_>) -> atomos_testkit::http::Answer
+            + Send
+            + Sync
+            + 'static,
+        >,
+        super::upstreams::tests::Asked,
+    ) {
         use atomos_archive::tar::Header;
 
         use super::archive::tests::file;
@@ -2009,10 +2038,12 @@ mod tests {
             directory.path().join("checkout"),
             directory.path().join("state"),
         );
-        let (address, asked) = served_world(&root);
+        let (world, asked) = served_world(&root);
+        let address = world.url("");
         let downloads = format!("{address}/crates/");
         let ran = || {
-            let network = Network::new(&address, &downloads, &state).expect("ready");
+            let network =
+                Network::new(world.client.clone(), &address, &downloads, &state).expect("ready");
             let report = watch(
                 &root,
                 &state,
@@ -2114,7 +2145,7 @@ mod tests {
         // The watch's own machine's jobs not read -- its name not had --:
         // said, and failed; nothing judged of any job.
         let nowhere = nowhere(directory.path());
-        let report = run(&root, &home, &nowhere, now(TODAY), PERIOD).expect("ran");
+        let report = run(&root, &home, &nowhere, now(TODAY), PERIOD, &unchecked()).expect("ran");
         assert!(!report.whole());
         assert_eq!(report.lines().len(), 1);
         assert!(
@@ -2131,7 +2162,8 @@ mod tests {
                 &directory.path().join("plain"),
                 &nowhere,
                 now(TODAY),
-                PERIOD
+                PERIOD,
+                &unchecked()
             ),
             Err(Error::Unprepared(_))
         ));
@@ -2154,11 +2186,11 @@ mod tests {
         let home = directory.path().join("home");
         let named = vec![home.to_str().expect("a path in UTF-8").to_owned()];
         assert_eq!(
-            super::main(&[], &root, &Bare, now(TODAY), &output),
+            super::main(&[], &root, &Bare, now(TODAY), &output, &unchecked()),
             ExitCode::from(atomos_ci::task::USAGE)
         );
         assert_eq!(
-            super::main(&named, &root, &Bare, now(TODAY), &output),
+            super::main(&named, &root, &Bare, now(TODAY), &output, &unchecked()),
             ExitCode::SUCCESS
         );
         assert!(home.join(super::STATE).join(ITEMS).exists());
@@ -2168,7 +2200,8 @@ mod tests {
                 &directory.path().join("none"),
                 &Bare,
                 now(TODAY),
-                &output
+                &output,
+                &unchecked()
             ),
             ExitCode::FAILURE
         );
@@ -2179,7 +2212,8 @@ mod tests {
                 &root,
                 &nowhere(directory.path()),
                 now(TODAY),
-                &output
+                &output,
+                &unchecked()
             ),
             ExitCode::FAILURE
         );
@@ -2222,7 +2256,14 @@ mod tests {
         let item = named(&["Cargo.lock", "syn", "2.0.1"]);
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            super::main(&item, directory.path(), &Bare, now(TODAY), &output),
+            super::main(
+                &item,
+                directory.path(),
+                &Bare,
+                now(TODAY),
+                &output,
+                &unchecked()
+            ),
             ExitCode::FAILURE
         );
         assert_eq!(
@@ -2231,7 +2272,8 @@ mod tests {
                 directory.path(),
                 &Bare,
                 now(TODAY),
-                &output
+                &output,
+                &unchecked()
             ),
             ExitCode::from(atomos_ci::task::USAGE)
         );
@@ -2252,7 +2294,14 @@ mod tests {
         .expect("written");
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            super::main(&item, directory.path(), &Bare, now(TODAY), &output),
+            super::main(
+                &item,
+                directory.path(),
+                &Bare,
+                now(TODAY),
+                &output,
+                &unchecked()
+            ),
             ExitCode::SUCCESS
         );
         drop(output);

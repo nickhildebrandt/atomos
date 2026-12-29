@@ -762,6 +762,7 @@ mod tests {
                 "atomos-node",
                 "atomos-time",
                 "atomos-update",
+                "atomos-watch",
             ]
         );
         assert_eq!(found, []);

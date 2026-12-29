@@ -2539,9 +2539,14 @@ fn refreshed(
         if plan.jobs.iter().any(|job| job.stage == kind.judged_by()) {
             // Given the checkout, whose adopted crates and pinned release
             // the advisories' refresh records, and Rust's servers, whose
-            // manifests the checkout's verifier believes.
+            // manifests the checkout's verifier believes, each server's
+            // chain judged by the run's revocation source.
             let given = snapshot::adopted::Given::Checkout(root.to_path_buf());
-            let sources = snapshot::toolchain::Sources::rust(snapshot::toolchain::checkout(root));
+            let said = output.clone();
+            let checked = crate::fetch::checked(move |line| said.note(line))
+                .map_err(snapshot::Error::Unsourced)?;
+            let sources =
+                snapshot::toolchain::Sources::rust(snapshot::toolchain::checkout(root), checked);
             let said = snapshot::refresh(kind, places.of(kind).as_deref(), &given, &sources)?;
             for line in &said {
                 output.note(line);

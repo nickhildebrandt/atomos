@@ -664,6 +664,13 @@ pub enum Error {
     /// The archive could not be served.
     #[error(transparent)]
     Archive(#[from] archive::Error),
+    /// The machine's revocation source, which the archive's fetches judge
+    /// a server's chain by, could not be made ([`crate::fetch::checked`]).
+    #[error(
+        "the machine's revocation source, which the bench's archive judges a server's chain by, \
+         could not be made"
+    )]
+    Unsourced(#[source] atomos_revocation_reader::machine::Unopened),
     /// The candidate's copy of a project could not be operated.
     #[error("the candidate's examples/{project} could not be operated")]
     Operated {
@@ -878,7 +885,9 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
     let planned = planned(&chosen, asked)?;
     emptied(asked, seeds(&chosen) * arms.len())?;
     let store = asked.into.join("archive");
-    let archive = archive::Archive::served(&store)?;
+    let said = output.clone();
+    let checked = crate::fetch::checked(move |line| said.note(line)).map_err(Error::Unsourced)?;
+    let archive = archive::Archive::served(&store, checked)?;
     let passphrase = drawn()?;
     for arm in &mut arms {
         arm.proxy = archive.proxy();

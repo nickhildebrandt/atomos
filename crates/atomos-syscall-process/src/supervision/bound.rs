@@ -6,7 +6,8 @@
 //! and what else ends the wait: its caller's [`Stop`].
 
 use std::os::fd::{AsFd as _, BorrowedFd};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// How long a group asked to end has before it is ended (decision 0200).
@@ -135,6 +136,10 @@ pub struct Stop {
     /// The pipe a wait hears it on, its reading and its writing end, made by
     /// the first wait that waits for it; none where none could be made.
     pipe: OnceLock<Option<(std::io::PipeReader, std::io::PipeWriter)>>,
+    /// The same, as a flag, set with it: for a wait that is not a child
+    /// program's -- the one HTTPS client's, which looks at its stop within
+    /// each step it waits in ([`Stop::flag`]).
+    flag: Arc<AtomicBool>,
 }
 
 impl Stop {
@@ -153,12 +158,29 @@ impl Stop {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !*set {
             *set = true;
+            self.flag.store(true, Ordering::SeqCst);
             if let Some(Some((_, writing))) = self.pipe.get() {
                 // One byte into an empty pipe, which takes it at once.
                 let mut writing: &std::io::PipeWriter = writing;
                 let _ = writing.write_all(&[1]);
             }
         }
+    }
+
+    /// Whether it is set.
+    #[must_use]
+    pub fn is_set(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
+
+    /// It as a flag, set once it is set: what a wait that is not a child
+    /// program's is handed -- the one HTTPS client's request
+    /// (`atomos_http_agent::Request::until`), which looks at it within each
+    /// step it waits in, so that a job asked to end ends its fetch as it
+    /// ends its programs.
+    #[must_use]
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.flag)
     }
 
     /// The descriptor a wait polls for it, readable once it is set; `None`

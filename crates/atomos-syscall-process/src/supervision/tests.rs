@@ -408,15 +408,17 @@ fn a_program_s_environment_is_its_policy_s_exactly() {
 
 /// Verifies: REQ-CI-359. Technique: state-transition. Oracle: specification.
 /// A caller's stop ends the wait as an event, and one set before the wait
-/// ends it at once. Inputs: state transition -- the stop set as the program
-/// says it runs, and set already. Decided by: how the wait ended; the clock
-/// against the bound.
+/// ends it at once; its flag is set with it. Inputs: state transition -- the
+/// stop set as the program says it runs, and set already. Decided by: how the
+/// wait ended; the clock against the bound; the flag.
 #[test]
 fn a_stop_set_while_a_program_runs_ends_it_with_its_group() {
     let stop = Stop::new();
     let mut started = sh("echo running; exec sleep 60")
         .start(Streams::Piped, |_| {})
         .expect("started");
+    let flag = stop.flag();
+    assert!(!stop.is_set() && !flag.load(std::sync::atomic::Ordering::SeqCst));
     let mut clock = Deadline::within(LONG);
     let began = Instant::now();
     let ran = started.output_answered(&mut clock, Some(&stop), &mut |said| {
@@ -424,6 +426,8 @@ fn a_stop_set_while_a_program_runs_ends_it_with_its_group() {
             stop.set();
         }
     });
+    // Its flag, which a wait that is not a program's looks at, is set with it.
+    assert!(stop.is_set() && flag.load(std::sync::atomic::Ordering::SeqCst));
     assert!(matches!(ran, Err(Error::Stopped { .. })), "{ran:?}");
     assert!(began.elapsed() < LONG);
     assert!(started.asked());

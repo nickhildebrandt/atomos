@@ -98,7 +98,7 @@ pub use nts::{Dates, Ends, NTS_PROTOCOL, NtsClient, NtsServer, Untimely, Validit
 pub use resolver::{DOT_PROTOCOL, ResolverClient, ResolverServer};
 pub use server::Server;
 pub use stream::Stream;
-pub use uninterrupted::{Clock, Monotonic, Socket, Uninterrupted};
+pub use uninterrupted::{Clock, HEARD, Monotonic, Socket, Stopped, Uninterrupted};
 
 /// The groups a client of atomos's offers a server it does not know to be
 /// atomos's, as OpenSSL's list says them: the policy's

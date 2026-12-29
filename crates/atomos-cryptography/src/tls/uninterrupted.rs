@@ -52,6 +52,13 @@
 //! waits for on the machine's clock (CONTRIBUTING.md §5d rule 44). The
 //! socket's own timeout is what is left on that clock.
 //!
+//! An exchange its owner may be asked to end -- a job of the CI's driver a
+//! run stops, whose fetch must leave nothing behind -- is handed a stop
+//! besides ([`Uninterrupted::set_stop`]): while it is held, no wait is
+//! longer than [`HEARD`], and a read or write that finds the stop set fails
+//! as [`Stopped`] at once, however much of its bound is left -- a peer
+//! that says nothing never holds a stopped owner past that.
+//!
 //! **One user at a time.** A socket's timeout is the socket's, not a
 //! handle's: every handle to it -- a borrow, a `try_clone` -- sees what was
 //! last set. Each read or write sets what is left of its bound, and puts
@@ -77,7 +84,19 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+/// The longest a wait lasts while a stop is held: how soon a stop set is
+/// heard by a read or a write waiting for its peer.
+pub const HEARD: Duration = Duration::from_millis(50);
+
+/// What a read or a write fails with once its stop is set
+/// ([`Uninterrupted::set_stop`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("it was asked to stop")]
+pub struct Stopped;
 
 /// A socket whose reads and writes the kernel bounds in time.
 pub trait Socket {
@@ -154,6 +173,7 @@ pub struct Uninterrupted<S, C = Monotonic> {
     within: Option<Duration>,
     deadline: Option<Instant>,
     clock: C,
+    stop: Option<Arc<AtomicBool>>,
 }
 
 /// Which way a read, a receive or a write waits: what it is said as where
@@ -175,6 +195,7 @@ impl<S: Socket> Uninterrupted<S> {
             within: Some(within),
             deadline: None,
             clock: Monotonic,
+            stop: None,
         }
     }
 
@@ -188,6 +209,7 @@ impl<S: Socket> Uninterrupted<S> {
             within: None,
             deadline: None,
             clock: Monotonic,
+            stop: None,
         }
     }
 }
@@ -206,6 +228,7 @@ impl<S: Socket, C: Clock> Uninterrupted<S, C> {
             within: self.within,
             deadline: None,
             clock,
+            stop: self.stop,
         }
     }
 
@@ -219,6 +242,29 @@ impl<S: Socket, C: Clock> Uninterrupted<S, C> {
     #[must_use]
     pub const fn deadline(&self) -> Option<Instant> {
         self.deadline
+    }
+
+    /// The stop every read and write from now on heeds: once it is set,
+    /// each fails as [`Stopped`] within [`HEARD`]; none, for none.
+    pub fn set_stop(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.stop = stop;
+    }
+
+    /// Whether its stop is set.
+    fn stopped(&self) -> bool {
+        self.stop
+            .as_ref()
+            .is_some_and(|stop| stop.load(Ordering::SeqCst))
+    }
+
+    /// What an attempt is given of `left`: all of it, or no more than
+    /// [`HEARD`] while a stop is held, so that the stop is heard.
+    fn given(&self, left: Option<Duration>) -> Option<Duration> {
+        match (&self.stop, left) {
+            (None, left) => left,
+            (Some(_), Some(left)) => Some(left.min(HEARD)),
+            (Some(_), None) => Some(HEARD),
+        }
     }
 
     /// The socket under it, for what is no read or write: an address, a
@@ -296,6 +342,10 @@ impl<S: Socket, C: Clock> Uninterrupted<S, C> {
         // bound: a remainder, to be put back.
         let mut remainder = false;
         loop {
+            if self.stopped() {
+                self.rest(way, remainder);
+                return Err(std::io::Error::other(Stopped));
+            }
             if left.is_some_and(|left| left.is_zero()) {
                 self.rest(way, remainder);
                 let allowed = ends.map_or(Duration::ZERO, |(_, allowed)| allowed);
@@ -304,11 +354,12 @@ impl<S: Socket, C: Clock> Uninterrupted<S, C> {
                     format!("{} within {allowed:?}", way.unmet),
                 ));
             }
-            (way.bounded)(&self.socket, left)?;
-            remainder = left != self.within;
+            let given = self.given(left);
+            (way.bounded)(&self.socket, given)?;
+            remainder = given != self.within;
             match attempt(&mut self.socket) {
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == ErrorKind::WouldBlock && left.is_some() => {}
+                Err(error) if error.kind() == ErrorKind::WouldBlock && given.is_some() => {}
                 done => {
                     self.rest(way, remainder);
                     return done;
@@ -355,11 +406,13 @@ mod tests {
     use std::collections::VecDeque;
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Clock, Monotonic, Socket, Uninterrupted};
+    use super::{Clock, HEARD, Monotonic, Socket, Stopped, Uninterrupted};
 
     /// A clock that moves only as the test moves it: what a socket's peer
     /// takes is dated on it, never waited for.
@@ -784,5 +837,101 @@ mod tests {
         let before = Instant::now();
         let read = Monotonic.now();
         assert!(before <= read && read <= Instant::now(), "{read:?}");
+    }
+
+    /// A peer that sends nothing: each read waits out the time it is given
+    /// -- as the kernel says it, `WouldBlock` -- and the second sets `stop`,
+    /// as an owner asks its exchange to end while it waits.
+    struct Silent {
+        stop: Arc<AtomicBool>,
+        asked: usize,
+    }
+
+    impl Socket for Silent {
+        fn set_read_timeout(&self, _: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+
+        fn set_write_timeout(&self, _: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl std::io::Read for Silent {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            self.asked += 1;
+            if self.asked == 2 {
+                self.stop.store(true, Ordering::SeqCst);
+            }
+            kind(ErrorKind::WouldBlock)
+        }
+    }
+
+    /// Whether `error` is a stop's.
+    fn stopped(error: &std::io::Error) -> bool {
+        error
+            .get_ref()
+            .is_some_and(|inner| inner.downcast_ref::<Stopped>().is_some())
+    }
+
+    /// Verifies: the module's rule of a stop (decision 0200, amended
+    /// 2026-12-29). Technique: state transition -- a stop held and unset
+    /// over a bounded and an unbounded socket, then set while a read waits
+    /// on a peer that sends nothing, and set before a write. Oracle: each
+    /// wait is given [`HEARD`] at most while the stop is held, and the
+    /// bound put back after; a stop set while a read waits ends it as
+    /// [`Stopped`] at its next wait, its bound far from spent; a write
+    /// after it asks nothing of the socket.
+    #[test]
+    fn a_held_stop_bounds_each_wait_and_a_set_one_ends_the_exchange() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut socket = Uninterrupted::new(
+            Scripted::answering([kind(ErrorKind::WouldBlock), Ok(2)]),
+            Timeout::Answer.duration(),
+        );
+        socket.set_stop(Some(Arc::clone(&stop)));
+        assert_eq!(socket.read(&mut [0; 8]).expect("read on"), 2);
+        let given = socket.get_ref().taken();
+        assert_eq!(given.len(), 3, "{given:?}");
+        assert_eq!(given[0].1, Some(HEARD), "{given:?}");
+        assert!(
+            given[1].1.is_some_and(|within| within <= HEARD),
+            "{given:?}"
+        );
+        assert_eq!(given[2].1, Some(Timeout::Answer.duration()), "{given:?}");
+        stop.store(true, Ordering::SeqCst);
+        let refused = socket.write(&[1]).expect_err("stopped");
+        assert!(stopped(&refused), "{refused:?}");
+        assert_eq!(refused.to_string(), "it was asked to stop");
+        assert_eq!(socket.get_ref().taken().len(), 3, "nothing asked of it");
+        let mut unbounded =
+            Uninterrupted::unbounded(Scripted::answering([kind(ErrorKind::WouldBlock), Ok(1)]));
+        unbounded.set_stop(Some(Arc::new(AtomicBool::new(false))));
+        assert_eq!(unbounded.read(&mut [0; 1]).expect("read on"), 1);
+        assert_eq!(
+            unbounded.get_ref().taken()[..2],
+            [("read", Some(HEARD)), ("read", Some(HEARD))]
+        );
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut silent = Uninterrupted::new(
+            Silent {
+                stop: Arc::clone(&stop),
+                asked: 0,
+            },
+            Timeout::Answer.duration(),
+        );
+        silent.set_stop(Some(stop));
+        let begun = std::time::Instant::now();
+        let ended = silent.read(&mut [0; 1]).expect_err("stopped");
+        assert!(stopped(&ended), "{ended:?}");
+        assert_eq!(
+            silent.get_ref().asked,
+            2,
+            "ended at the wait after the stop"
+        );
+        assert!(
+            begun.elapsed() < Timeout::Answer.duration(),
+            "its bound far from spent"
+        );
     }
 }

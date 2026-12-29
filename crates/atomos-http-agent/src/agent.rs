@@ -33,6 +33,7 @@
 //! empty one is none: its answer is the answer.
 
 use std::io::{Read, Write as _};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -141,12 +142,14 @@ const CONTENT: [&str; 12] = [
 
 /// When the steps of one request end: the whole of it by its deadline,
 /// `within` from when it was made, and each step by its own time where its
-/// policy or the request gives one.
-#[derive(Debug, Clone, Copy)]
+/// policy or the request gives one; and what ends every step sooner, where
+/// its caller holds a stop.
+#[derive(Debug, Clone)]
 pub struct Times {
     pub(crate) whole: Instant,
     pub(crate) within: Duration,
     pub(crate) steps: Steps,
+    pub(crate) stop: Option<Arc<AtomicBool>>,
 }
 
 /// Where a wait ends, and what it is said as where it does: the step it
@@ -170,7 +173,28 @@ impl Times {
             whole: after(within),
             within,
             steps,
+            stop: None,
         }
+    }
+
+    /// The same, every step ended once `stop` is set: heard within each
+    /// wait, as [`Failure::Stopped`].
+    #[must_use]
+    pub fn heeding(self, stop: Option<Arc<AtomicBool>>) -> Self {
+        Self { stop, ..self }
+    }
+
+    /// The stop its steps heed, for a connector to hand each wait of its
+    /// own: none where its caller holds none.
+    #[must_use]
+    pub fn stop(&self) -> Option<Arc<AtomicBool>> {
+        self.stop.clone()
+    }
+
+    /// Whether its stop is set.
+    #[must_use]
+    pub fn stopped(&self) -> bool {
+        stopped(self.stop.as_ref())
     }
 
     /// The bound of `step`, begun now.
@@ -273,6 +297,11 @@ pub struct StoodStill {
     pub after: Duration,
 }
 
+/// Whether `stop`, where there is one, is set.
+fn stopped(stop: Option<&Arc<AtomicBool>>) -> bool {
+    stop.is_some_and(|stop| stop.load(Ordering::SeqCst))
+}
+
 /// Whether `error` is the deadline a read or write was given passing --
 /// never the kernel's own `ETIMEDOUT`, which carries the kernel's number:
 /// a connection that died, its probes or what it sent unanswered.
@@ -307,6 +336,10 @@ pub enum Servers {
 pub trait Stream: std::io::Read + std::io::Write + Send {
     /// Each read and write from now on ending by `deadline`.
     fn until(&mut self, deadline: Instant);
+
+    /// Each read and write from now on ended within a moment once `stop`
+    /// is set, however much of its time is left; none, for none.
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>);
 
     /// Whether it may carry another request: nothing waiting on it.
     fn reusable(&mut self) -> bool;
@@ -397,6 +430,15 @@ impl Wire {
         }
     }
 
+    /// Each read and write from now on heeding `stop`: a stream's within
+    /// each wait. A link's waits are its device's own, in pieces of their
+    /// own: its request hears the stop before it is asked alone.
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>) {
+        if let Self::Stream(stream) = self {
+            stream.heeding(stop);
+        }
+    }
+
     /// `bytes`, all of them, sent: over a stream written whole and
     /// flushed, so that nothing of a request waits in a buffer of the
     /// stream's while its answer is awaited.
@@ -457,6 +499,8 @@ pub struct Connection {
     pub(crate) servers: Servers,
     /// Where it is kept between requests: none where it is never kept.
     pub(crate) key: Option<Key>,
+    /// The stop of the request it carries, where its caller holds one.
+    pub(crate) stop: Option<Arc<AtomicBool>>,
 }
 
 impl Connection {
@@ -472,6 +516,7 @@ impl Connection {
             received: RECEIVED,
             servers,
             key: Some(address.key()),
+            stop: None,
         }
     }
 
@@ -481,6 +526,13 @@ impl Connection {
     #[must_use]
     pub fn through(self, at: String) -> Self {
         Self { at, ..self }
+    }
+
+    /// The request it carries next heeding `stop`, its wire's every wait
+    /// with it.
+    pub(crate) fn heed(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.wire.heeding(stop.clone());
+        self.stop = stop;
     }
 
     /// Whether it was made to `address`'s scheme, host and port.
@@ -509,7 +561,9 @@ impl Connection {
         self.input.truncate(held + came);
         self.received = next_received(asked, came);
         received.map_err(|error| {
-            if self.wire.secured() && cut(&error) {
+            if stopped(self.stop.as_ref()) {
+                Failure::Stopped
+            } else if self.wire.secured() && cut(&error) {
                 Failure::Connection {
                     at: self.at.clone(),
                     cause: std::io::Error::other(Incomplete(error)),
@@ -523,9 +577,14 @@ impl Connection {
     /// `bytes` sent by `bounded`'s time.
     fn sent(&mut self, bytes: &[u8], bounded: &Bounded) -> Result<(), Failure> {
         self.wire.until(bounded.at);
-        self.wire
-            .send(bytes)
-            .map_err(|error| bounded.failed(error, false, &self.at))
+        let stop = self.stop.as_ref();
+        self.wire.send(bytes).map_err(|error| {
+            if stopped(stop) {
+                Failure::Stopped
+            } else {
+                bounded.failed(error, false, &self.at)
+            }
+        })
     }
 }
 
@@ -697,7 +756,7 @@ impl Agent {
     pub(crate) fn run(
         &self,
         outgoing: Outgoing<'_>,
-        times: Times,
+        times: &Times,
         bound: Bound,
     ) -> Result<Answer, Failure> {
         let Outgoing {
@@ -725,7 +784,7 @@ impl Agent {
                 });
             }
             let (response, incoming) =
-                self.exchange(&address, method, &fields, &mut body, &times, bound)?;
+                self.exchange(&address, method, &fields, &mut body, times, bound)?;
             let status = response.status();
             // An empty `Location` names no other place to ask: the answer is
             // the answer, as one without a `Location` is.
@@ -831,8 +890,23 @@ impl Agent {
             .map_err(|unasked| unasked.failure)
     }
 
-    /// A new connection to `address`, by the time to connect.
+    /// A new connection to `address`, by the time to connect; none once
+    /// the request's stop is set, before or while it is made.
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
+        if times.stopped() {
+            return Err(Failure::Stopped);
+        }
+        self.connected(address, times).map_err(|failure| {
+            if times.stopped() {
+                Failure::Stopped
+            } else {
+                failure
+            }
+        })
+    }
+
+    /// [`Agent::connect`], its failures as they came.
+    fn connected(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         match &self.way {
             Way::Links(links) => {
                 let at = address.authority();
@@ -855,6 +929,7 @@ impl Agent {
                     received: RECEIVED,
                     servers: Servers::Others,
                     key: None,
+                    stop: None,
                 })
             }
             Way::Connector(connector) => connector.connect(address, times),
@@ -872,6 +947,7 @@ impl Agent {
         times: &Times,
         bound: Bound,
     ) -> Result<(Response, Incoming), Unasked> {
+        connection.heed(times.stop());
         let linked = matches!(connection.wire, Wire::Linked(_));
         if linked && self.connection_field() == Some("close") {
             requesting = requesting.closing();
@@ -1317,7 +1393,7 @@ pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize, at: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use std::net::TcpListener;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_testkit::timeout::Timeout;
 
@@ -1325,7 +1401,7 @@ mod tests {
     use crate::Failure;
     use crate::failure::Given;
     use crate::policy::Steps;
-    use crate::tests::{bound, head_of, policy};
+    use crate::tests::{bound, client, head_of, policy};
 
     /// The answer of the test's server: two bytes, the connection kept.
     const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
@@ -1352,6 +1428,7 @@ mod tests {
             received: super::RECEIVED,
             servers: super::Servers::Others,
             key: Some((false, "127.0.0.1".to_owned(), at.port())),
+            stop: None,
         };
         (connection, server)
     }
@@ -1642,6 +1719,7 @@ mod tests {
             received: super::RECEIVED,
             servers: super::Servers::Others,
             key: None,
+            stop: None,
         };
         let address =
             crate::Address::read(&format!("http://127.0.0.1:{port}/")).expect("an address");
@@ -1849,6 +1927,10 @@ mod tests {
             super::Stream::until(&mut self.stream, deadline);
         }
 
+        fn heeding(&mut self, stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+            super::Stream::heeding(&mut self.stream, stop);
+        }
+
         fn reusable(&mut self) -> bool {
             super::Stream::reusable(&mut self.stream)
         }
@@ -1993,5 +2075,120 @@ mod tests {
         assert_eq!(next_received(96 << 10, 96 << 10), MOST_RECEIVED);
         assert_eq!(next_received(RECEIVED, RECEIVED - 1), RECEIVED);
         assert_eq!(next_received(RECEIVED, 0), RECEIVED);
+    }
+
+    /// A connector that sets its request's stop as it connects, and fails:
+    /// a stop heard while a connection is made.
+    #[derive(Debug)]
+    struct Stopping;
+
+    impl crate::Connect for Stopping {
+        fn connect(
+            &self,
+            _: &crate::Address,
+            times: &crate::Times,
+        ) -> Result<crate::Connection, Failure> {
+            if let Some(stop) = times.stop() {
+                stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(Failure::Unconnected {
+                at: "localhost:1".to_owned(),
+                cause: std::io::Error::other("refused"),
+            })
+        }
+    }
+
+    // Requirement: a request's stop is heard in the step it waits in --
+    // its sending, its answer, its body's reads, its connection --
+    // whatever is left of the step's time (the coordinator's ruling on
+    // cifetch, 2026-12-29, decision 1; decision 0200, amended 2026-12-29).
+    // Technique: state transition over one server's connections: a kept
+    // one asked again once the stop is set; an answer whose body stops
+    // after three of its ten bytes; an answer that never comes, the stop
+    // set as the request is heard; a stop set before a connection; a
+    // connector that sets it as it fails. Oracle: each said as
+    // `Failure::Stopped` -- a body's as `Unread::Broken` of it -- none
+    // after its step's time, and a request without a stop failing as its
+    // connector said.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_request_asked_to_stop_ends_in_the_step_it_waits_in() {
+        use std::io::Write as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (done, ending) = std::sync::mpsc::channel::<()>();
+        let heard = Arc::clone(&stop);
+        let server = std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for answer in [
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"[..],
+                b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+                b"",
+            ] {
+                let (stream, _) = listener.accept().expect("a connection");
+                let mut stream = crate::tests::heard(stream);
+                let _ = head_of(&mut stream);
+                if answer.is_empty() {
+                    heard.store(true, Ordering::SeqCst);
+                }
+                stream.get_mut().write_all(answer).expect("answered");
+                held.push(stream);
+            }
+            // Each connection held open, and silent, until the test ends.
+            let _ = ending.recv_timeout(Timeout::Answer.duration());
+            held.len()
+        });
+        let url = format!("http://127.0.0.1:{port}/");
+        let client = client(policy());
+        let asked = || client.get(&url).until(Arc::clone(&stop));
+        assert!(asked().call(bound()).expect("answered").read().is_ok());
+        let started = Instant::now();
+        stop.store(true, Ordering::SeqCst);
+        let sending = asked().call(bound()).expect_err("stopped as it sends");
+        assert!(matches!(sending, Failure::Stopped), "{sending:?}");
+        stop.store(false, Ordering::SeqCst);
+        let answer = asked().call(bound()).expect("its head");
+        stop.store(true, Ordering::SeqCst);
+        let body = answer.read().expect_err("stopped in its body");
+        assert!(
+            matches!(body, crate::Unread::Broken(Failure::Stopped)),
+            "{body:?}"
+        );
+        stop.store(false, Ordering::SeqCst);
+        let answering = asked().call(bound()).expect_err("stopped as it waits");
+        assert!(matches!(answering, Failure::Stopped), "{answering:?}");
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "no step waited its time out"
+        );
+        let first = asked()
+            .call(bound())
+            .expect_err("stopped before it connects");
+        assert!(matches!(first, Failure::Stopped), "{first:?}");
+        done.send(()).expect("the server waits");
+        assert_eq!(
+            server.join().expect("the server"),
+            3,
+            "no fourth connection"
+        );
+        let stopping = crate::Client::connecting(policy(), Box::new(Stopping), None);
+        let connecting = stopping
+            .get(&url)
+            .until(Arc::new(AtomicBool::new(false)))
+            .call(bound())
+            .expect_err("stopped as it connects");
+        assert!(matches!(connecting, Failure::Stopped), "{connecting:?}");
+        assert!(matches!(
+            stopping.get(&url).call(bound()),
+            Err(Failure::Unconnected { .. })
+        ));
+        assert!(!crate::Times::new(Timeout::Answer.duration(), Steps::default()).stopped());
     }
 }

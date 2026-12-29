@@ -424,7 +424,7 @@ pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     does: "refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing",
     work: Work::Refresh(Kind::Toolchain),
     schedule: Schedule::Every { hours: 6 },
-    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program",
+    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, and the verifier the install lays beside the task program",
     place: Place::GateMachines,
     units: Some(job_units::TOOLCHAIN),
 };
@@ -442,7 +442,7 @@ pub const UPSTREAM_WATCH: Job = Job {
     does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it --, every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and every public test collection `atomos-suites` pins, a newer version of which it tries against the row's tests in a checkout of its own and proposes with their verdict (decision 0442), and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask build units --into <directory> upstream-watch`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; every scheduled job's liveness judged on the machine its place names, by its own machine's reading and every other's pulled to `readings/<machine>.tsv` there -- a job not installed there, run where its place is not, whose timer is not enabled, whose service failed or restarts, whose last run did not end well, or whose last good run is older than twice its period, and a machine whose program is built from other schedule code than the checkout's, each a liveness item said as every item is (decisions 0147 and 0412 point 3); a source or a machine's reading it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: WATCH_HOURS },
-    needs: "the network to crates.io, the upstreams' Git hosts and the test collections' publishers; `curl`, Git and the toolchain's Cargo; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run; every other machine's reading of its jobs pulled beside its state -- the coordinator's to install, for the watch's machine holds no credential of another (decision 0412 point 3)",
+    needs: "the network to crates.io, the upstreams' Git hosts and the test collections' publishers; Git and the toolchain's Cargo; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run; every other machine's reading of its jobs pulled beside its state -- the coordinator's to install, for the watch's machine holds no credential of another (decision 0412 point 3)",
     place: Place::RouterVm,
     units: Some(job_units::WATCH),
 };
@@ -581,20 +581,21 @@ pub fn table() -> String {
 /// stages reads the list by too) and the setup (`tools`) are of it as well:
 /// what a job of a stage installs before it builds, and the release it
 /// builds under, are read from the checkout's list and pin by them. The driver's shared
-/// modules the schedule's code calls (starting a program, the task's exit
-/// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
-/// date) and the crates beneath every program of the driver
-/// (`atomos-arguments`, `atomos-error`, `atomos-json`, `atomos-output`,
-/// `atomos-syscall-process`, `atomos-directories`, where a person's
-/// directories are, and the readers of the machine's own files the setup
-/// looks with, dpkg's status by `atomos-debian` and a program's ELF header
-/// by `atomos-elf`) are not the schedule's own: a change to them renews no
-/// machine's program. Nor is the one writer of systemd's unit files
-/// (`atomos-unit-file`), which renders the units this code declares,
-/// directive by directive, in their one form. The jobs' liveness is of it
-/// too: which jobs the watch judges, and so which drop-ins the install
-/// writes, and the reading and records of ends a machine's program keeps,
-/// which the watch reads in another line's form
+/// modules the schedule's code calls (starting a program, fetching over the
+/// network through the one HTTPS client, the task's exit codes, the model of
+/// the stages, the toolchain's stage, JSON, Git, today's date) and the crates
+/// beneath every program of the driver (`atomos-arguments`, `atomos-error`,
+/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, the one HTTPS
+/// client and its driver, `atomos-https` and `atomos-http-agent`,
+/// `atomos-directories`, where a person's directories are, and the readers
+/// of the machine's own files the setup looks with, dpkg's status by
+/// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
+/// schedule's own: a change to them renews no machine's program. Nor is the
+/// one writer of systemd's unit files (`atomos-unit-file`), which renders
+/// the units this code declares, directive by directive, in their one form.
+/// The jobs' liveness is of it too: which jobs the watch judges, and so
+/// which drop-ins the install writes, and the reading and records of ends a
+/// machine's program keeps, which the watch reads in another line's form
 /// ([`crate::liveness`]).
 pub const CODE: [(&str, &[u8]); 21] = [
     (
@@ -1201,8 +1202,13 @@ fn run_job(job: &Job, given: &Given, places: &Places, output: &Output) -> Result
                 (Kind::Toolchain, None) => return Err(Failed::Unverifiable),
                 (_, home) => home.as_deref().map(|home| home.join(LIBEXEC)),
             };
-            let sources =
-                toolchain::Sources::rust(toolchain::installed(&libexec.unwrap_or_default()));
+            let said = output.clone();
+            let checked = crate::fetch::checked(move |line| said.note(line))
+                .map_err(snapshot::Error::Unsourced)?;
+            let sources = toolchain::Sources::rust(
+                toolchain::installed(&libexec.unwrap_or_default()),
+                checked,
+            );
             for said in snapshot::refresh(kind, places.of(kind).as_deref(), given, &sources)? {
                 output.note(&said);
             }
@@ -1722,7 +1728,10 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
             toolchain: installed,
         });
     }
-    let sources = toolchain::Sources::rust(toolchain::installed(&home.join(LIBEXEC)));
+    let said = output.clone();
+    let checked =
+        crate::fetch::checked(move |line| said.note(line)).map_err(snapshot::Error::Unsourced)?;
+    let sources = toolchain::Sources::rust(toolchain::installed(&home.join(LIBEXEC)), checked);
     let (record, said) = toolchain::believed(&place, &sources, release)?;
     output.note(&said);
     let count =

@@ -34,20 +34,22 @@
 //! request came that an answer could be matched to.
 //!
 //! The answer is the origin's ([`Answer`]): a status, its fields and a body,
-//! said after its length by the machine's writer of contents -- and, as a
-//! test asks, paced, or cut short, its whole length said all the same, and
-//! then closed or reset ([`Cut`]), or withheld, nothing of it written until
-//! its client gives up ([`Answer::withheld`]), each fault one way, here. A
-//! `HEAD` is answered with the head alone. A connection is kept for the next
-//! request where the server is [`Settings::persistent`] and its client keeps
-//! it (RFC 9112 section 9.3), and closed after its answer otherwise, which
-//! the answer says. Every request the origin answers is recorded
-//! ([`Record`]) before its answer goes out, marked written once all of it
-//! went and settled once its writing is over, whole or not; one the server
-//! refuses before its origin sees it is not. The server stops when it is
-//! dropped, every connection it holds ended; it can go away and come back on
-//! the same port ([`Server::away`], [`Server::back`]), which it keeps while
-//! it is away -- nobody answers there, the kernel refuses a connection, and
+//! said after its length or in chunks by the machine's writer of contents
+//! -- and, as a test asks, paced, or cut short, the last chunk never
+//! written, and then closed or reset ([`Cut`]), or withheld, nothing of it
+//! written until its client gives up ([`Answer::withheld`]), each fault one
+//! way, here. A
+//! `HEAD` is answered with the head alone. A
+//! connection is kept for the next request where the server is
+//! [`Settings::persistent`] and its client keeps it (RFC 9112 section 9.3),
+//! and closed after its answer otherwise, which the answer says. Every
+//! request the origin answers is recorded ([`Record`]) before its answer
+//! goes out, marked written once all of it went and settled once its
+//! writing is over, whole or not; one the server
+//! refuses before its origin sees it is not. The server stops when it is dropped,
+//! every connection it holds ended; it can go away and come back on the
+//! same port ([`Server::away`], [`Server::back`]), which it keeps while it
+//! is away -- nobody answers there, the kernel refuses a connection, and
 //! no other server is given it (`atomos_device_simulator::port`).
 
 use std::io::{Read, Write};
@@ -67,6 +69,9 @@ use atomos_http::{
 };
 
 use crate::timeout::Timeout;
+
+/// How much of a chunked answer each chunk holds.
+const CHUNK: usize = 16 * 1024;
 
 /// The connections a server holds, each by its number and a second
 /// descriptor of its socket, which it ends each by.
@@ -140,6 +145,7 @@ pub enum Cut {
 pub struct Answer {
     head: Response,
     body: Vec<u8>,
+    chunked: bool,
     pace: Option<usize>,
     cut: Option<(usize, Cut)>,
     withheld: bool,
@@ -157,6 +163,7 @@ impl Answer {
         Self {
             head: Response::new(StatusLine::new(status).expect("a status from 100 to 599")),
             body: Vec::new(),
+            chunked: false,
             pace: None,
             cut: None,
             withheld: false,
@@ -164,8 +171,8 @@ impl Answer {
     }
 
     /// The same, with the field `name: value` after its others; the
-    /// server's own -- `Connection`, and the body's length -- come after
-    /// every one.
+    /// server's own -- `Connection`, and the body's length or its chunks --
+    /// come after every one.
     ///
     /// # Panics
     ///
@@ -185,6 +192,15 @@ impl Answer {
         Self { body, ..self }
     }
 
+    /// The same, its body sent in chunks rather than after its length.
+    #[must_use]
+    pub fn chunked(self) -> Self {
+        Self {
+            chunked: true,
+            ..self
+        }
+    }
+
     /// The same, its body sent at no more than `bytes` a second, in
     /// twentieths of that.
     #[must_use]
@@ -196,7 +212,8 @@ impl Answer {
     }
 
     /// The same, its body cut short after `bytes` of it -- its whole length
-    /// said all the same -- and the connection ended as `then` says.
+    /// said all the same, or the last chunk never sent -- and the
+    /// connection ended as `then` says.
     #[must_use]
     pub fn cut_after(self, bytes: usize, then: Cut) -> Self {
         Self {
@@ -268,13 +285,15 @@ impl Answer {
 
     /// It written by `to_answer`, atomos-http's server machine: its head --
     /// its own fields, then the machine's -- and its body after its length
-    /// by the machine's writer of contents, as much of it as is sent before
-    /// a cut; the exchange done where it was sent whole. None where the
-    /// machine takes no such answer.
+    /// or in chunks of [`CHUNK`] by the machine's writer of contents, as
+    /// much of it as is sent before a cut, the last chunk never sent then;
+    /// the exchange done where it was sent whole. None where the machine
+    /// takes no such answer.
     fn wire(&self, to_answer: machine::Answer) -> Option<Wire> {
-        let framing = match self.head.status() {
-            204 => Framing::Empty,
-            _ => Framing::Length(self.body.len() as u64),
+        let framing = match (self.head.status(), self.chunked) {
+            (204, _) => Framing::Empty,
+            (_, true) => Framing::Chunked,
+            (_, false) => Framing::Length(self.body.len() as u64),
         };
         let mut head = Vec::new();
         let mut sending = match to_answer.respond(&self.head, framing, &mut head).ok()? {
@@ -291,7 +310,9 @@ impl Answer {
             .cut
             .map_or(self.body.len(), |(bytes, _)| bytes.min(self.body.len()));
         let mut body = Vec::new();
-        sending.write(&self.body[..cut], &mut body).ok()?;
+        for chunk in self.body[..cut].chunks(CHUNK) {
+            sending.write(chunk, &mut body).ok()?;
+        }
         let done = match self.cut {
             Some(_) => None,
             None => Some(sending.finish(&Fields::default(), &mut body).ok()?),
@@ -1486,12 +1507,12 @@ mod tests {
     }
 
     // Requirement: a `204` is written with no content and no framing,
-    // whatever body the origin gave it. Technique: boundary -- the one
-    // status with no content an origin answers with. Oracle: RFC 9110
-    // section 15.3.5.
+    // whatever body or chunks the origin gave it. Technique: boundary --
+    // the one status with no content an origin answers with. Oracle: RFC
+    // 9110 section 15.3.5.
     #[test]
     fn a_204_is_written_without_content_or_framing() {
-        let answer = Answer::new(204).with_body(b"ignored".to_vec());
+        let answer = Answer::new(204).with_body(b"ignored".to_vec()).chunked();
         assert_eq!(answer.written(false), b"HTTP/1.1 204 No Content\r\n\r\n");
     }
 
@@ -1512,19 +1533,21 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_written_with_its_fields_then_the_servers_and_its_length() {
+    fn an_answer_is_written_with_its_fields_then_the_servers_and_its_chunks() {
         let answer = Answer::new(201)
             .with("Location", "/1")
-            .with_body(b"abc".to_vec());
+            .with_body(b"abc".to_vec())
+            .chunked();
         assert_eq!(answer.status(), 201);
         assert_eq!(
             answer.written(false),
-            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nContent-Length: 3\r\n\r\nabc"
+            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nTransfer-Encoding: chunked\r\n\r\n\
+              3\r\nabc\r\n0\r\n\r\n"
         );
         assert_eq!(
             answer.cut_after(2, Cut::Closed).written(true),
-            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nContent-Length: 3\r\n\
-              Connection: close\r\n\r\nab"
+            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nTransfer-Encoding: chunked\r\n\
+              Connection: close\r\n\r\n2\r\nab\r\n"
         );
     }
 }

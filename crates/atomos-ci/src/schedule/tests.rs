@@ -1092,6 +1092,46 @@ fn reached_from(path: &str, bytes: &[u8]) -> Vec<(&'static str, String)> {
     ends
 }
 
+/// The crates beneath every program of the driver: the schedule's code
+/// may reach each as not its own.
+const LEAVES: [&str; 18] = [
+    // The one reader of the account databases, which the host's
+    // tools read the person's subordinate ids by: a leaf beneath
+    // the driver, as the package database's reader is.
+    "crates/atomos-accounts/",
+    "crates/atomos-arguments/",
+    // How a client judges a server's chain (`tls::revocation::Checked`),
+    // which every fetch's client is made with: beneath the one HTTPS
+    // client.
+    "crates/atomos-cryptography/",
+    "crates/atomos-debian/",
+    "crates/atomos-directories/",
+    "crates/atomos-elf/",
+    "crates/atomos-error/",
+    // The one codec of hexadecimal (decision 0053), which the
+    // rule's reader of a record's digests reaches: a leaf beneath
+    // the driver.
+    "crates/atomos-hexadecimal/",
+    "crates/atomos-http-agent/",
+    "crates/atomos-https/",
+    "crates/atomos-json/",
+    "crates/atomos-output/",
+    // The machine's revocation source, which the driver makes once a run
+    // for every fetch's client and links no journal (D-20270102-1014).
+    "crates/atomos-revocation-reader/",
+    "crates/atomos-syscall-process/",
+    // The content digest of a tree, which the rule's half of the
+    // register's file reaches -- a record's lines held to the bytes
+    // they name -- and the register's reading never does: a leaf
+    // beneath the driver.
+    "crates/atomos-tree-digest/",
+    "crates/atomos-tsv/",
+    // The one writer of systemd's unit files, which renders the
+    // units the schedule's code declares in their one form.
+    "crates/atomos-unit-file/",
+    "crates/atomos-uri/",
+];
+
 /// Verifies: REQ-CI-650. Technique: exhaustive -- every path the code
 /// of the schedule's Rust files takes: `crate::`, `self::`, `super::`
 /// and `mod` within its crate, and `atomos_<crate>::` into another of
@@ -1109,6 +1149,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
     // directory it lies in.
     let shared = [
         "crates/atomos-ci/src/process",
+        "crates/atomos-ci/src/fetch",
         "crates/atomos-ci/src/task",
         // The tree of `cargo xtask`, which the driver's commands are
         // declared in and read by: moved out of `task` into a crate of its
@@ -1154,32 +1195,6 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // one error of a manifest TOML does not read, as
         // atomos-conformance's root is the rule's.
         "crates/atomos-cargo-workspace/src/lib.rs",
-        // The one reader of the account databases, which the host's
-        // tools read the person's subordinate ids by: a leaf beneath
-        // the driver, as the package database's reader is.
-        "crates/atomos-accounts/",
-        "crates/atomos-arguments/",
-        "crates/atomos-debian/",
-        "crates/atomos-directories/",
-        "crates/atomos-elf/",
-        "crates/atomos-error/",
-        // The one codec of hexadecimal (decision 0053), which the
-        // rule's reader of a record's digests reaches: a leaf beneath
-        // the driver.
-        "crates/atomos-hexadecimal/",
-        "crates/atomos-json/",
-        "crates/atomos-output/",
-        "crates/atomos-syscall-process/",
-        // The content digest of a tree, which the rule's half of the
-        // register's file reaches -- a record's lines held to the bytes
-        // they name -- and the register's reading never does: a leaf
-        // beneath the driver.
-        "crates/atomos-tree-digest/",
-        "crates/atomos-tsv/",
-        // The one writer of systemd's unit files, which renders the
-        // units the schedule's code declares in their one form.
-        "crates/atomos-unit-file/",
-        "crates/atomos-uri/",
         // The driver's one SHA-256, naming a reading's schedule code.
         "crates/atomos-ci/src/digest",
         // The continuous jobs' own records of results, read by the readers
@@ -1196,6 +1211,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
     ];
     let named = |file: &str| {
         own.contains(&file)
+            || LEAVES.iter().any(|leaf| file.starts_with(leaf))
             || shared.iter().any(|place| {
                 file.strip_prefix(place).is_some_and(|rest| {
                     rest.is_empty() || place.ends_with('/') || rest.starts_with(['/', '.'])
