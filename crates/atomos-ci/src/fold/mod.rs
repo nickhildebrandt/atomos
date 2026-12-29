@@ -14,9 +14,11 @@
 //!   keeps ours's version until the tree is put together ([`crate::derive`]);
 //! - `validate fold --onto <STACK> <COMMIT>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]);
-//! - `validate fold --base <BASE> <PIN>` -- a pin's translations held to its
-//!   base's, the fold's last step before a train's generated files are made
-//!   anew ([`translations`]).
+//! - `validate fold --base <BASE> <PIN> [--twin <COMMIT>=<TWIN>]...` -- a
+//!   pin's translations held to its base's, the fold's last step before a
+//!   train's generated files are made anew ([`translations`]), and each
+//!   commit of the pin named with its twin judged as that twin's pick
+//!   ([`authored`]).
 //!
 //! The merges are one way: three-way, from the base, ours and theirs, each
 //! read whole -- from Git's index, the stages 1, 2 and 3 a conflicted path
@@ -34,6 +36,7 @@
 //! fold's, which `cargo xtask setup` writes -- where it does not, Git would
 //! have merged the path as text without a word.
 
+pub mod authored;
 pub mod cell;
 pub mod check;
 pub mod driver;
@@ -49,11 +52,11 @@ use std::process::ExitCode;
 use atomos_arguments::Invocation;
 use atomos_output::{Outcome, Output};
 use atomos_task_grammar::bench::BASE;
-use atomos_task_grammar::fold::{KIND, VALIDATE_FOLD};
+use atomos_task_grammar::fold::{KIND, TWIN, VALIDATE_FOLD};
 
 use crate::repository;
 use crate::task::grammar::ONTO;
-use crate::task::{Misread, operand, operands, required};
+use crate::task::{Misread, every, operand, operands, required};
 use merge::{Lines, Piece};
 
 /// How a file is merged.
@@ -91,6 +94,33 @@ impl Merge {
     }
 }
 
+/// A commit of a pin and the commit it was picked as, as `--twin` names
+/// them: the tree's reading of the argument.
+pub use atomos_task_grammar::fold::Twin;
+
+/// A tree a pick or a pin is judged against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The block's base, or a pin's.
+    Base,
+    /// The stack before the pick.
+    Ours,
+    /// The block's commit.
+    Theirs,
+}
+
+impl Side {
+    /// Its name, as the fold's messages say it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Base => "the base",
+            Self::Ours => "ours",
+            Self::Theirs => "theirs",
+        }
+    }
+}
+
 /// What `fold merge` or `validate fold` asks, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked {
@@ -105,12 +135,15 @@ pub enum Asked {
         /// The block's commit, as it was made.
         commit: String,
     },
-    /// Check a pin's translations against its base's.
+    /// Check a pin's translations against its base's, and each of its
+    /// commits a twin is named for as that twin's pick.
     CheckPin {
         /// The commit the pin is held to.
         base: String,
         /// The pin.
         pin: String,
+        /// Each commit named with its twin, in the order named.
+        twins: Vec<Twin>,
     },
 }
 
@@ -124,7 +157,11 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, driver::Misused>, 
     if std::ptr::eq(invocation.command(), &raw const VALIDATE_FOLD) {
         let commit = operand(invocation, 0)?;
         return Ok(Ok(match crate::task::optional(invocation, &BASE)? {
-            Some(base) => Asked::CheckPin { base, pin: commit },
+            Some(base) => Asked::CheckPin {
+                base,
+                pin: commit,
+                twins: every(invocation, &TWIN)?,
+            },
             None => Asked::Verify {
                 onto: required(invocation, &ONTO)?,
                 commit,
@@ -205,6 +242,15 @@ pub enum Error {
     Unsettled {
         /// Each path, as `git status` says it.
         paths: String,
+    },
+    /// A twin named for a commit the pin does not hold after its base, or
+    /// for a commit named with another twin already.
+    #[error("--twin {named}: {why}")]
+    Unpaired {
+        /// The pair, as named.
+        named: String,
+        /// Why it pairs nothing.
+        why: &'static str,
     },
     /// A commit that is no pick's: a merge, or a root.
     #[error("{commit} has {parents} parent(s): a pick's commit has one, its base")]
@@ -500,13 +546,13 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
                 Err(error) => refuse(output, &error),
             }
         }
-        // Commits alone are read: no merge of the fold's runs, nor the
-        // work tree.
-        Asked::CheckPin { base, pin } => {
+        // Commits alone are read, the table of merges the pin's own: no
+        // merge of the fold's runs, nor the work tree.
+        Asked::CheckPin { base, pin, twins } => {
             let here = std::env::current_dir().unwrap_or_default();
             match repository::root(&here)
                 .map_err(Error::from)
-                .and_then(|root| translations::check_pin(&root, &base, &pin, output))
+                .and_then(|root| check::check_pin(&root, &base, &pin, &twins, output))
             {
                 Ok(findings) => findings == 0,
                 Err(error) => refuse(output, &error),
@@ -559,7 +605,7 @@ fn refuse(output: &Output, error: &Error) -> bool {
 ///
 /// Each path refused, or Git that could not be asked.
 fn attributed_as(root: &Path, merge: Merge, paths: &[String]) -> Result<(), Vec<Error>> {
-    let named = driver::attributed(root, paths).map_err(|error| vec![error])?;
+    let named = driver::attributed(root, None, paths).map_err(|error| vec![error])?;
     let refused: Vec<Error> = paths
         .iter()
         .enumerate()
@@ -623,7 +669,7 @@ mod tests {
     use atomos_arguments::{Asked as Read, Choice, Environment, Refusal};
 
     use super::driver::Misused;
-    use super::{Asked, Merge, asked, counted, merged};
+    use super::{Asked, Merge, Twin, asked, counted, merged};
     use crate::fold::merge::Piece;
 
     /// The words of `line`, read by the driver's tree: what `fold merge`'s
@@ -748,6 +794,7 @@ mod tests {
         let pin = Asked::CheckPin {
             base: "develop".to_owned(),
             pin: "refs/qa/d".to_owned(),
+            twins: Vec::new(),
         };
         assert_eq!(
             read("validate fold --base develop refs/qa/d").expect("read"),
@@ -853,6 +900,43 @@ mod tests {
         assert_eq!(words, written);
         assert_eq!(words, ["rows", "locks", "numbers"]);
         assert_eq!(Merge::Derived.word(), "derived");
+    }
+
+    /// Verifies: REQ-CI-6184. Technique: syntax -- a pin with and without
+    /// twins, a twin's halves, and a twin beside a pick. Oracle:
+    /// specification (`validate fold --base BASE PIN [--twin
+    /// COMMIT=TWIN]...`, in any order; a pick has no twins).
+    #[test]
+    fn a_pin_is_checked_with_each_twin_named() {
+        // Twins, each a commit of the pin and the commit it was picked as,
+        // in the order named, wherever they stand.
+        let twin = |commit: &str, twin: &str| Twin {
+            commit: commit.to_owned(),
+            twin: twin.to_owned(),
+        };
+        assert_eq!(
+            read("validate fold --twin a1=b1 --base develop refs/qa/d --twin HEAD~2=feat/x~1")
+                .expect("read"),
+            Asked::CheckPin {
+                base: "develop".to_owned(),
+                pin: "refs/qa/d".to_owned(),
+                twins: vec![twin("a1", "b1"), twin("HEAD~2", "feat/x~1")],
+            }
+        );
+        for half in ["a1", "a1=", "=b1"] {
+            assert!(
+                matches!(
+                    refused(&format!("validate fold --base d p --twin {half}")),
+                    Refusal::InvalidArgument { of, .. } if of == "--twin"
+                ),
+                "{half}"
+            );
+        }
+        // A pick has no twins.
+        assert_eq!(
+            refused("validate fold --onto HEAD~1 abc --twin a=b"),
+            Refusal::Requires("--twin".to_owned(), "--base".to_owned())
+        );
     }
 
     /// Verifies: a derived file is kept as ours had it, and said.
