@@ -1165,6 +1165,13 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| format!("{url}/")))
         }
+
+        fn advisories(
+            &self,
+            _url: &str,
+        ) -> Result<Option<Vec<crate::watch::feeds::Advisory>>, Unread> {
+            Ok(None)
+        }
     }
 
     /// An index entry of `files`' `.crate`, published `days` before today.

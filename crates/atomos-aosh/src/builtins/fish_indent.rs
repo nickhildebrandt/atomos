@@ -18,7 +18,6 @@ use crate::{
     tokenizer::{TokFlags, TokenType, Tokenizer},
     wutil::fish_iswalnum,
 };
-use assert_matches::assert_matches;
 use atomos_aosh_common::{ReadExt as _, UnescapeFlags, UnescapeStringStyle, unescape_string};
 use atomos_aosh_wcstringutil::count_preceding_backslashes;
 use atomos_aosh_wgetopt::{ArgType, WGetopter, WOption, wopt};
@@ -391,7 +390,7 @@ impl<'source, 'ast> PrettyPrinterState<'source, 'ast> {
                             return result;
                         }
                         let p = self.traversal.parent(p);
-                        assert_matches!(p.kind(), Kind::Statement(_));
+                        assert!(matches!(p.kind(), Kind::Statement(_)));
                         let p = self.traversal.parent(p);
                         if let Kind::JobPipeline(job) = p.kind() {
                             if !job.variables.is_empty() {

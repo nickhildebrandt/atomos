@@ -538,8 +538,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn fd_monitor_items() {
+        let _serial = serial();
         test_init();
         let monitor = FdMonitor::new();
 

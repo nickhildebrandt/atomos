@@ -20,7 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::cargo_lock::Graph;
 use crate::domains::{crate_name, in_crate, is_crate_manifest};
 use crate::version_option::{
-    CALLS_FOLLOWED, KIT, Reached, VERSION, answers_its_version, links, makes_the_kits_application,
+    CALLS_FOLLOWED, FORBIDS_THE_VERSION, FORM, KIT, Reached, VERSION, answers_its_version, links,
+    makes_the_kits_application, may_not_link_the_version, tests_its_line,
 };
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -1097,24 +1098,8 @@ fn shape(tree: &Tree) -> Vec<Finding> {
                 }
             }
         }
-        if answers_its_version(&read) && !links(&read, VERSION) {
-            let reached = if links(&read, KIT) {
-                makes_the_kits_application(tree, manifest, &read)
-            } else {
-                Reached::Not
-            };
-            let said = match reached {
-                Reached::Kit => None,
-                Reached::Not => Some(format!(
-                    "{name} builds a program an image carries or a command line installed, and neither depends on {VERSION}, its answer to --version, nor links {KIT} and makes its application by the kit's program::application, which answers by it (decision 0068)"
-                )),
-                Reached::Limit => Some(format!(
-                    "{name} builds a program an image carries or a command line installed and does not depend on {VERSION}; its start was followed through {CALLS_FOLLOWED} functions of its own without reaching the kit's program::application, and calls more: the rule follows no further, so whether it answers --version is not read -- the kit's call nearer its main, or {VERSION} (decision 0068)"
-                )),
-            };
-            if let Some(said) = said {
-                found.push(finding(manifest, 0, SHAPE, said));
-            }
+        if let Some(said) = version_answer(tree, manifest, name, &read) {
+            found.push(finding(manifest, 0, SHAPE, said));
         }
         let text = tree
             .file(manifest)
@@ -1122,6 +1107,41 @@ fn shape(tree: &Tree) -> Vec<Finding> {
         sections(manifest, name, &text, &mut found);
     }
     found
+}
+
+/// What §5d rule 2 says of how the program the member `name` at
+/// `manifest`, read as `read`, answers `--version`, where it does not as
+/// the rule asks: by depending on [`VERSION`], by the kit's application,
+/// or -- where its own licence forbids linking [`VERSION`] -- by a line of
+/// its own a test holds to [`FORM`].
+fn version_answer(tree: &Tree, manifest: &str, name: &str, read: &toml::Table) -> Option<String> {
+    if !answers_its_version(read) {
+        return None;
+    }
+    if may_not_link_the_version(read) {
+        return (!tests_its_line(tree, manifest.strip_suffix(ROOT).unwrap_or(manifest))).then(|| {
+            format!(
+                "{name} builds a program an image carries or a command line installed under {FORBIDS_THE_VERSION}, which forbids it to link {VERSION}, and no test of its src/ or tests/ holds the line it states to {FORM}: state the line {VERSION} states, from the same variables, and hold it to that form by a test (\u{a7}5d rule 2; D-20261223-0532)"
+            )
+        });
+    }
+    if links(read, VERSION) {
+        return None;
+    }
+    let reached = if links(read, KIT) {
+        makes_the_kits_application(tree, manifest, read)
+    } else {
+        Reached::Not
+    };
+    match reached {
+        Reached::Kit => None,
+        Reached::Not => Some(format!(
+            "{name} builds a program an image carries or a command line installed, and neither depends on {VERSION}, its answer to --version, nor links {KIT} and makes its application by the kit's program::application, which answers by it (decision 0068)"
+        )),
+        Reached::Limit => Some(format!(
+            "{name} builds a program an image carries or a command line installed and does not depend on {VERSION}; its start was followed through {CALLS_FOLLOWED} functions of its own without reaching the kit's program::application, and calls more: the rule follows no further, so whether it answers --version is not read -- the kit's call nearer its main, or {VERSION} (decision 0068)"
+        )),
+    }
 }
 
 /// A member manifest of the shape §5d rule 2 asks, its description its row's.
@@ -1214,6 +1234,20 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n",
             )],
+            links: &[],
+        },
+        Case {
+            name: "a command line under GPL-2.0-only whose version line no test holds",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\nlicense = \"GPL-2.0-only\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n",
+                ),
+                (
+                    "crates/atomos-a/src/version.rs",
+                    "// The line is held to ci/release-identity.ere by the pipeline.\npub fn line() -> &'static str {\n    \"a 0.1.0\"\n}\n",
+                ),
+            ],
             links: &[],
         },
         Case {
@@ -2204,6 +2238,11 @@ mod tests {
         ),
         (
             "C-MANIFEST-1",
+            "a command line under GPL-2.0-only whose version line no test holds",
+            "atomos-a builds a program an image carries or a command line installed under GPL-2.0-only, which forbids it to link atomos-version, and no test of its src/ or tests/ holds the line it states to ci/release-identity.ere",
+        ),
+        (
+            "C-MANIFEST-1",
             "a program linking the kit whose main is its own",
             "atomos-a builds a program an image carries or a command line installed, and neither depends on atomos-version",
         ),
@@ -2766,6 +2805,39 @@ mod tests {
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
         ),
     ];
+
+    /// Verifies: §5d rule 2 by its condition (the coordinator's ruling 4
+    /// of 2026-12-29). Technique: equivalence partitioning -- a command
+    /// line under GPL-2.0-only whose test holds its line to the form, and
+    /// the same program under MIT. Oracle: specification: a program whose
+    /// licence forbids linking atomos-version answers by its own line held
+    /// to the form, and any other still owes the link.
+    #[test]
+    fn a_program_that_may_not_link_the_version_answers_by_a_line_its_test_holds() {
+        let manifest = "[package]\nname = \"atomos-a\"\nlicense = \"GPL-2.0-only\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n";
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-a/Cargo.toml", manifest);
+        tree.insert(
+            "crates/atomos-a/src/version.rs",
+            "#[test]\nfn the_line_has_the_form() {\n    let _ = include_str!(\"../../../ci/release-identity.ere\");\n}\n",
+        );
+        let found = super::shape(&tree);
+        assert!(
+            !found
+                .iter()
+                .any(|finding| finding.message.contains("atomos-version")),
+            "{found:?}"
+        );
+        tree.insert(
+            "crates/atomos-a/Cargo.toml",
+            manifest.replace("GPL-2.0-only", "MIT"),
+        );
+        assert!(super::shape(&tree).iter().any(|finding| {
+            finding
+                .message
+                .contains("neither depends on atomos-version")
+        }));
+    }
 
     #[test]
     fn every_breaker_is_found_for_its_own_reason() {

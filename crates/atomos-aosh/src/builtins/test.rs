@@ -1275,8 +1275,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_test_builtin() {
+        let _serial = serial();
         test_init();
         test_test_brackets();
         test_test();

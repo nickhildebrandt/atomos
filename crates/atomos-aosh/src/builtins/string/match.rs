@@ -434,9 +434,9 @@ mod tests {
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn plain() {
+        let _serial = serial();
         test_init();
         validate!(["string", "match"], STATUS_INVALID_ARGS, "");
         validate!(["string", "match", ""], STATUS_CMD_ERROR, "");
@@ -499,9 +499,9 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn test_qmark_noglob_true() {
+        let _serial = serial();
         with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, true, || {
             validate!(["string", "match", "a*b?c", "axxb?c"], STATUS_CMD_OK, "axxb?c\n");
             validate!(["string", "match", "*?", "a"], STATUS_CMD_ERROR, "");
@@ -527,9 +527,9 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn test_qmark_glob() {
+        let _serial = serial();
         with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, false, || {
             validate!(["string", "match", "a*b?c", "axxbyc"], STATUS_CMD_OK, "axxbyc\n");
             validate!(["string", "match", "*?", "a"], STATUS_CMD_OK, "a\n");

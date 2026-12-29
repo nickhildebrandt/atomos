@@ -263,7 +263,10 @@ fn folded(current: Vec<Found>) -> Vec<Found> {
 /// Whether two keys are of one upstream followed by a crate or lock both
 /// name.
 fn of_one_lag(one: &Key, other: &Key) -> bool {
-    one.upstream == other.upstream
+    // An advisory is no release: no lag is carried into one or out of it.
+    !super::feeds::is_ghsa(&one.release)
+        && !super::feeds::is_ghsa(&other.release)
+        && one.upstream == other.upstream
         && one
             .directory
             .split(" and ")
@@ -1072,5 +1075,28 @@ mod tests {
             prop_assert_eq!(said, []);
             prop_assert_eq!(again, items);
         }
+    }
+
+    /// Verifies: the Shell's block K1 (fish's advisories in the upstream
+    /// watch, roadmap M24.47). Technique: partition -- two releases of one
+    /// upstream and crate, a release and an advisory, two advisories.
+    /// Oracle: specification -- a lag is a release not yet followed, carried
+    /// into the next release's item; an advisory is no release.
+    #[test]
+    fn no_lag_is_carried_into_an_advisory_or_out_of_one() {
+        let key = |release: &str| super::Key::new("crates/atomos-aosh", "fish-shell", release);
+        assert!(super::of_one_lag(&key("4.10.1"), &key("4.10.2")));
+        assert!(!super::of_one_lag(
+            &key("4.10.1"),
+            &key("GHSA-aaaa-bbbb-cccc")
+        ));
+        assert!(!super::of_one_lag(
+            &key("GHSA-aaaa-bbbb-cccc"),
+            &key("4.10.2")
+        ));
+        assert!(!super::of_one_lag(
+            &key("GHSA-aaaa-bbbb-cccc"),
+            &key("GHSA-dddd-eeee-ffff")
+        ));
     }
 }

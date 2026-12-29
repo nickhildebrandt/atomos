@@ -111,7 +111,6 @@ use crate::{
     wildcard::wildcard_has,
     wutil::{fstat, perror_nix, wstat},
 };
-use assert_matches::assert_matches;
 use atomos_aosh_common::{
     EscapeFlags, EscapeStringStyle, STDERR_FD, STDIN_FD, STDOUT_FD, ScopeGuard, escape,
     escape_string, escape_string_with_quote, exit_without_destructors, get_obfuscation_read_char,
@@ -6934,7 +6933,10 @@ fn reader_can_replace(s: &wstr, flags: CompleteFlags) -> bool {
 impl<'a> Reader<'a> {
     /// Compute completions and update the pager and/or commandline as needed.
     fn compute_and_apply_completions(&mut self, c: ReadlineCmd) {
-        assert_matches!(c, ReadlineCmd::Complete | ReadlineCmd::CompleteAndSearch);
+        assert!(matches!(
+            c,
+            ReadlineCmd::Complete | ReadlineCmd::CompleteAndSearch
+        ));
         assert!(
             !get_tty_protocols_active(),
             "should not be called with TTY protocols active"

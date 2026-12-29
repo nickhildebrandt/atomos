@@ -30,7 +30,6 @@ use crate::{
     wait_handle::WaitHandleStore,
     wutil::perror_nix,
 };
-use assert_matches::assert_matches;
 use atomos_aosh_common::{
     EscapeFlags, EscapeStringStyle, FilenameRef, ScopedCell, ScopedRefCell, escape_string,
 };
@@ -567,7 +566,7 @@ impl Parser {
         job_group: Option<&JobGroupRef>,
         block_type: BlockType,
     ) -> EvalRes {
-        assert_matches!(block_type, BlockType::Top | BlockType::Subst);
+        assert!(matches!(block_type, BlockType::Top | BlockType::Subst));
         let job_list = ps.top_job_list();
         if !job_list.is_empty() {
             // Execute the top job list.
@@ -637,9 +636,8 @@ impl Parser {
         block_type: BlockType,
     ) -> EvalRes {
         // Only certain blocks are allowed.
-        assert_matches!(
-            block_type,
-            BlockType::Top | BlockType::Subst,
+        assert!(
+            matches!(block_type, BlockType::Top | BlockType::Subst),
             "Invalid block type"
         );
 
@@ -1519,8 +1517,8 @@ mod tests {
     use libc::SIGINT;
     use std::time::Duration;
     #[test]
-    #[serial]
     fn test_parser() {
+        let _serial = serial();
         test_init();
         macro_rules! detect_errors {
             ($src:literal) => {
@@ -1822,8 +1820,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_new_parser_correctness() {
+        let _serial = serial();
         test_init();
         macro_rules! validate {
             ($src:expr, $ok:expr) => {
@@ -1852,8 +1850,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_new_parser_correctness_by_fuzzing() {
+        let _serial = serial();
         test_init();
         let fuzzes = [
             L!("if"),
@@ -1918,8 +1916,8 @@ mod tests {
     // -help' should be an undecorated statement 'command' with argument '--help', and NOT attempt to
     // run a command called '--help'.
     #[test]
-    #[serial]
     fn test_new_parser_ll2() {
+        let _serial = serial();
         test_init();
         // Parse a statement, returning the command, args (joined by spaces), and the decoration. Returns
         // true if successful.
@@ -2048,8 +2046,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_new_parser_ad_hoc() {
+        let _serial = serial();
         test_init();
         // Very ad-hoc tests for issues encountered.
 
@@ -2120,8 +2118,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_new_parser_errors() {
+        let _serial = serial();
         test_init();
         macro_rules! validate {
             ($src:expr, $expected_code:expr) => {
@@ -2156,8 +2154,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_eval_recursion_detection() {
+        let _serial = serial();
         test_init();
         // Ensure that we don't crash on infinite self recursion and mutual recursion.
         let parser = &mut TestParser::new().suppressing_stderr();
@@ -2176,8 +2174,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_eval_illegal_exit_code() {
+        let _serial = serial();
         test_init();
         let TestParser {
             ref mut parser,
@@ -2205,8 +2203,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_eval_empty_function_name() {
+        let _serial = serial();
         test_init();
         let parser = &mut TestParser::new().suppressing_stderr();
         parser.eval(
@@ -2216,8 +2214,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_expand_argument_list() {
+        let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
         let comps: Vec<WString> = Parser::expand_argument_list(
@@ -2258,8 +2256,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_cancellation() {
+        let _serial = serial();
         test_init();
         let parser = &mut Parser::new(EnvStack::new(), CancelBehavior::Clear);
         let mut reader = fake_scoped_reader(parser);

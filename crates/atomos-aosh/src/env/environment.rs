@@ -824,8 +824,8 @@ mod tests {
     use crate::tests::prelude::*;
 
     #[test]
-    #[serial]
     fn test_env_snapshot() {
+        let _serial = serial();
         test_init();
         std::fs::create_dir_all("test/fish_env_snapshot_test/").unwrap();
         let TestParser {

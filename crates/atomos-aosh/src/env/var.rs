@@ -292,8 +292,8 @@ mod tests {
 
     // Verify that setting special env vars have the expected effect on the current shell process.
     #[test]
-    #[serial]
     fn test_env_vars() {
+        let _serial = serial();
         test_init();
 
         let exported = EnvVarFlags {

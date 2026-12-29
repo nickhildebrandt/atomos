@@ -22,8 +22,6 @@ source = "git+https://github.com/fish-shell/fish-shell"
 version = "4.10.0"
 
 [dependencies]
-# Assertions on a value's shape, as fish writes them.
-assert_matches = { workspace = true }
 # Grapheme clusters.
 unicode-segmentation = { workspace = true }
 # Characters' widths.

@@ -26,6 +26,39 @@ pub(crate) fn answers_its_version(manifest: &toml::Table) -> bool {
     })
 }
 
+/// The licence of a program that may not link [`VERSION`]: GPL-2.0-only,
+/// the atomos Shell's, fish's, which takes in no code under Apache-2.0,
+/// every crate of atomos's licence (D-20261223-0532; the coordinator's
+/// ruling 4 of 2026-12-29).
+pub(crate) const FORBIDS_THE_VERSION: &str = "GPL-2.0-only";
+
+/// The form every program's version line is held to, read as data.
+pub(crate) const FORM: &str = "ci/release-identity.ere";
+
+/// Whether `manifest`'s own licence, its `[package]`'s `license`, forbids
+/// it to link [`VERSION`]: such a program states the same line from the
+/// same variables itself, held by a test to [`VERSION`]'s form.
+pub(crate) fn may_not_link_the_version(manifest: &toml::Table) -> bool {
+    manifest
+        .get("package")
+        .and_then(|package| package.get("license"))
+        .and_then(toml::Value::as_str)
+        == Some(FORBIDS_THE_VERSION)
+}
+
+/// Whether a test of the member in `directory` holds the line it states
+/// to [`FORM`]: a Rust file of its `src/` or `tests/` that holds a
+/// `#[test]` and names the form. That the test reads the line the program
+/// says, and from the variables [`VERSION`] reads, review holds.
+pub(crate) fn tests_its_line(tree: &Tree, directory: &str) -> bool {
+    let places = [format!("{directory}src/"), format!("{directory}tests/")];
+    let places: Vec<&str> = places.iter().map(String::as_str).collect();
+    tree.under(&places).any(|(path, bytes)| {
+        let text = String::from_utf8_lossy(bytes);
+        crate::syntax::is_rust(path) && text.contains("#[test]") && text.contains(FORM)
+    })
+}
+
 /// Whether `manifest`'s `[dependencies]` hold the package `package`, under
 /// its own name or renamed.
 pub(crate) fn links(manifest: &toml::Table, package: &str) -> bool {

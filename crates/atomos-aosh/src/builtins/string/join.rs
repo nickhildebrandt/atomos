@@ -112,9 +112,9 @@ mod tests {
     use crate::validate;
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn plain() {
+        let _serial = serial();
         test_init();
         validate!(["string", "join"], STATUS_INVALID_ARGS, "");
         validate!(["string", "join", ""], STATUS_CMD_ERROR, "");

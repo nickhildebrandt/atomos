@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §3: `unsafe` only in the seven exceptions' `raw` modules, each use under
+//! §3: `unsafe` only in the exceptions' `raw` modules, each use under
 //! a `// SAFETY:` comment, the lint lifted exactly once on each, and every
 //! other crate forbidding it.
 //!
 //! Every crate root -- a `src/lib.rs` or `src/main.rs` -- carries
-//! `#![forbid(unsafe_code)]`, but the roots of the seven exceptions' crates
+//! `#![forbid(unsafe_code)]`, but the roots of the exceptions' crates
 //! (§15.1), which carry `#![deny(unsafe_code)]`: `forbid` cannot be lifted
 //! from inside the crate, and each holds one module that must lift it
 //! (Q-004). `deny` can be lifted anywhere, so the strength `forbid` would
@@ -76,8 +76,11 @@ const PLACES: &[&str] = crate::RUST_SOURCES;
 /// no exception of its own; and atomos-pam's module of calls into
 /// Linux-PAM, the part of atomos-syscall's moved out of it so that the
 /// login daemon alone links the library (decision 0039, roadmap M4.131),
-/// its declarations generated as atomos-openssl's are. Adding a path here
-/// is a visible diff.
+/// its declarations generated as atomos-openssl's are; and the atomos
+/// Shell's module of system and foreign calls, `raw/` of atomos-aosh-sys,
+/// GPL-2.0-only and apart from every other crate, its PCRE2 binding among
+/// them (D-20261223-0659; what stays the coordinator's ruling 6 of
+/// 2026-12-29, D-20261227-1526-33). Adding a path here is a visible diff.
 const ALLOWLIST: &[&str] = &[
     "crates/atomos-syscall/src/raw/",
     "crates/atomos-graphics/src/raw.rs",
@@ -88,6 +91,7 @@ const ALLOWLIST: &[&str] = &[
     "crates/atomos-openssl/src/raw/",
     "crates/atomos-pam/src/raw/",
     "crates/atomos-zfs/src/raw/",
+    "crates/atomos-aosh-sys/src/raw/",
 ];
 
 /// The crate roots that carry `deny` in place of `forbid`: a crate that
@@ -104,6 +108,7 @@ const DENY_ROOTS: &[&str] = &[
     "crates/atomos-openssl/src/lib.rs",
     "crates/atomos-pam/src/lib.rs",
     "crates/atomos-zfs/src/lib.rs",
+    "crates/atomos-aosh-sys/src/lib.rs",
 ];
 
 /// The levels that lift a lint.
@@ -117,17 +122,17 @@ const SPACE: [char; 5] = [' ', '\t', '\u{b}', '\u{c}', '\r'];
 const UNFORBIDDEN: &str = "must carry #![forbid(unsafe_code)]: add it at the crate root; only \
                            atomos-syscall (and atomos-syscall-process beneath it and \
                            atomos-pam beside it), atomos-graphics, atomos-textdomain, \
-                           atomos-multiprecision, atomos-giac, atomos-openssl and atomos-zfs \
-                           are exempt, and they use deny";
+                           atomos-multiprecision, atomos-giac, atomos-openssl, atomos-zfs and the \
+                           atomos Shell's atomos-aosh-sys are exempt, and they use deny";
 
 /// What an exception's root without `deny` is told.
 const UNDENIED: &str = "must carry #![deny(unsafe_code)] (Q-004)";
 
 /// What a file that lifts the lint off the allowed sites is told.
-const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the seven \
+const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the \
                                 exceptions' allowlisted modules, on atomos-syscall's, \
-                                atomos-syscall-process's, atomos-pam's and atomos-openssl's \
-                                raw/mod.rs, \
+                                atomos-syscall-process's, atomos-pam's, atomos-openssl's and \
+                                atomos-aosh-sys's raw/mod.rs, \
                                 atomos-graphics' raw.rs, atomos-textdomain's raw.rs, \
                                 atomos-multiprecision's raw.rs, atomos-giac's raw.rs and \
                                 atomos-zfs's raw/mod.rs): a system \
@@ -138,10 +143,11 @@ const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only
                                 library's gettext in atomos-textdomain's, one into GMP, MPFR or \
                                 MPC in atomos-multiprecision's, the call into Giac in \
                                 atomos-giac's, a call into OpenSSL in atomos-openssl's, one \
-                                into OpenZFS's libraries in atomos-zfs's, not here";
+                                into OpenZFS's libraries in atomos-zfs's, the atomos Shell's own \
+                                in atomos-aosh-sys's, not here";
 
 /// What an `unsafe` outside the exceptions' modules is told.
-const OUTSIDE: &str = "uses unsafe outside the seven exceptions' allowlisted modules (\u{a7}15)";
+const OUTSIDE: &str = "uses unsafe outside the exceptions' allowlisted modules (\u{a7}15)";
 
 /// What an `unsafe` without a `// SAFETY:` comment above it is told.
 const UNJUSTIFIED: &str = "unsafe without a preceding // SAFETY: comment: state the precondition, \
@@ -163,7 +169,7 @@ const LINKED: &str = "is a symbolic link, which the compiler follows and the rul
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}3",
-    holds: "unsafe only in the seven exceptions' raw modules, each use under a // SAFETY: \
+    holds: "unsafe only in the exceptions' raw modules, each use under a // SAFETY: \
             comment, the lint lifted exactly once on each, every other crate root forbidding it \
             and the exceptions' denying it",
     // A security invariant (measurement 0182): no unaudited unsafe code,
