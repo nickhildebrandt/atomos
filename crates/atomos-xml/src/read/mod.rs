@@ -548,6 +548,32 @@ pub fn read_declared<S: Spaces>(
     document(input, bounds, Some(root), &mut Closed(PhantomData))
 }
 
+/// The document type declared as `name`, where `taken` is the type the
+/// document is read as and `declared` the one it declared before: refused
+/// where it is declared again, after the root element has `begun`, or
+/// names another type.
+fn document_type<'t>(
+    name: &str,
+    taken: Option<&'t str>,
+    declared: Option<&str>,
+    begun: bool,
+) -> Result<&'t str, Invalid> {
+    // A document declares its type once, before its root element
+    // (production 22, the prolog): elsewhere it is no XML.
+    if declared.is_some() || begun {
+        return Err(Invalid::Syntax(Malformed::Written(Construct::DocumentType)));
+    }
+    // The tokeniser cuts a document type only where one is taken.
+    let taken = taken.unwrap_or_default();
+    if name != taken {
+        return Err(Invalid::Typed {
+            taken: taken.to_owned(),
+            found: abridged(name),
+        });
+    }
+    Ok(taken)
+}
+
 /// [`read`] where `taken` is none, [`read_declared`] of `taken` where it
 /// is one, each name resolved by `naming`.
 fn document<R: Resolver>(
@@ -631,22 +657,8 @@ fn document<R: Resolver>(
                 declaration::declaration(written).map_err(refused)?;
             }
             Token::DocumentType(name) => {
-                // A document declares its type once, before its root element
-                // (production 22, the prolog): elsewhere it is no XML.
-                if declared.is_some() || !tree.open.is_empty() || tree.root.is_some() {
-                    return Err(refused(Invalid::Syntax(Malformed::Written(
-                        Construct::DocumentType,
-                    ))));
-                }
-                // The tokeniser cuts a document type only where one is taken.
-                let taken = taken.unwrap_or_default();
-                if name != taken {
-                    return Err(refused(Invalid::Typed {
-                        taken: taken.to_owned(),
-                        found: abridged(name),
-                    }));
-                }
-                declared = Some(taken);
+                let begun = !tree.open.is_empty() || tree.root.is_some();
+                declared = Some(document_type(name, taken, declared, begun).map_err(refused)?);
             }
             Token::Comment(written) => tree.commented(written, bounds).map_err(refused)?,
             Token::Instruction => {}
