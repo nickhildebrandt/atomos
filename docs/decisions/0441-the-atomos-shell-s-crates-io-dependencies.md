@@ -109,3 +109,15 @@ its crate's.
   `unicode-width` `watch` until M8's measurement.
 - To reverse: put a crate back in the root manifest and the Shell's, and
   its row.
+
+## Amended 2026-12-29: `xterm-color` gone
+
+(Block M6, lane aoshm6; Decision 3's recommendation, the Shell's lead's
+yes of 2026-12-29.) The Shell reads the terminal's answer to its
+background colour query (OSC 11) with a reader of its own,
+`crates/atomos-aosh/src/input/colour.rs`: the `rgb:` form of the X
+Window System's colour names, xterm's `rgba:` form and the `#` forms, and
+the CIE L* lightness the theme is chosen by, about 240 lines with their
+tests. No crate of the Shell declares `xterm-color`; its row left
+`ci/dependencies.tsv` and the lock, and nine of the ten crates of
+Decision 2 stay.

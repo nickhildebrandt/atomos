@@ -21,7 +21,7 @@ use crate::{
     builtins::STATUS_CMD_OK,
     editable_line::range_of_line_at_cursor,
     env::Statuses,
-    input::ReadlineCmd,
+    input::{InputEventQueuerExt as _, ReadlineCmd},
     kill::{kill_yank, kill_yank_rotate},
     pager::SelectionMotion,
     parse_util::{get_cmdsubst_extent, get_token_extent},
