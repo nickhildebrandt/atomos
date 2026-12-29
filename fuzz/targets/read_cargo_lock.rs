@@ -7,8 +7,10 @@
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
-//! - what is read, written again as Cargo writes a lock, reads as the same
-//!   packages: no field and no dependency is lost or made up;
+//! - what is read, written again as Cargo writes a lock -- each string as
+//!   it is, with no escape -- reads as the same packages: no field and no
+//!   dependency is lost or made up, and none holds what TOML would escape
+//!   (a source read from `\e` was, 2026-12-29: its seed `escaped-source`);
 //! - every package read has its name and version, and a dependency
 //!   resolved is a package of the name it names.
 //!
@@ -16,38 +18,23 @@
 
 use atomos_cargo_workspace::lock::{self, Lock};
 
-/// A string as TOML's basic strings write it.
-fn quoted(text: &str) -> String {
-    let mut written = String::from('"');
-    for character in text.chars() {
-        match character {
-            '"' => written.push_str("\\\""),
-            '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\t' => written.push_str("\\t"),
-            other => written.push(other),
-        }
-    }
-    written.push('"');
-    written
-}
-
-/// A lock written again as Cargo writes one.
+/// A lock written again as Cargo writes one, each string as it is: the
+/// reader gives none that TOML would have to escape.
 fn written(read: &Lock) -> String {
     let mut text = String::from("version = 4\n");
     for package in &read.packages {
         text.push_str("\n[[package]]\n");
-        text.push_str(&format!("name = {}\n", quoted(&package.name)));
-        text.push_str(&format!("version = {}\n", quoted(&package.version)));
+        text.push_str(&format!("name = \"{}\"\n", package.name));
+        text.push_str(&format!("version = \"{}\"\n", package.version));
         if let Some(source) = &package.source {
-            text.push_str(&format!("source = {}\n", quoted(source)));
+            text.push_str(&format!("source = \"{source}\"\n"));
         }
         if let Some(checksum) = &package.checksum {
-            text.push_str(&format!("checksum = {}\n", quoted(checksum)));
+            text.push_str(&format!("checksum = \"{checksum}\"\n"));
         }
         text.push_str("dependencies = [\n");
         for dependency in &package.dependencies {
-            text.push_str(&format!(" {},\n", quoted(dependency)));
+            text.push_str(&format!(" \"{dependency}\",\n"));
         }
         text.push_str("]\n");
     }
