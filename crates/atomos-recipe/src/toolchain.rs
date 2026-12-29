@@ -77,7 +77,7 @@ use serde::Deserialize;
 use super::key::{self, Digest};
 use super::outputs::Outputs;
 use super::plan::{self, Machines, Placement, Plan, Root, Step};
-use super::profile::{Changes, Language, Phase};
+use super::proof;
 use super::source::Source;
 use super::system::{Build, ReleasePath, Switch, Targets, Unbuildable, Written};
 use super::value::{Citations, Name, Version, Word};
@@ -159,22 +159,22 @@ pub const DESTINATION_LINKS: [(&str, &str); 4] = [
 /// unwinder, and holds each to failing as it should. Each with its
 /// compiler, and whether it is the breakers', which run last and are handed
 /// the root's libraries, its loader and the two probes.
-const PROBES: [(&str, &str, &str, bool); 3] = [
+const PROBES: [(&str, proof::Language, &str, bool); 3] = [
     (
         "probe.c",
-        "clang",
+        proof::Language::C,
         include_str!("../data/probe/probe.c"),
         false,
     ),
     (
         "probe.cpp",
-        "clang++",
+        proof::Language::Cxx,
         include_str!("../data/probe/probe.cpp"),
         false,
     ),
     (
         "breaker.c",
-        "clang",
+        proof::Language::C,
         include_str!("../data/probe/breaker.c"),
         true,
     ),
@@ -584,8 +584,8 @@ impl Toolchain {
     /// [`Unplanned`], as [`Toolchain::passes`] says.
     pub fn plan(&self, recipes: &[Recipe], line: &Line) -> Result<Vec<(String, Plan)>, Unplanned> {
         let passes = self.passes(recipes)?;
-        let rooted = self.link();
-        let cxx = self.cxx();
+        let rooted = self.link(plan::DESTINATION);
+        let cxx = self.cxx(plan::DESTINATION);
         let mut plans = vec![("sysroot".to_owned(), sysroot())];
         for (planned, plan) in passes.iter().zip(placed(&passes, line, (&rooted, &cxx))) {
             let Planned { pass, recipe, .. } = planned;
@@ -598,31 +598,33 @@ impl Toolchain {
         Ok(plans)
     }
 
-    /// The root's link line, after the profile's, for what is built against
-    /// it by the official Clang: LLD, the official Clang's own linker, and
-    /// compiler-rt as every link's runtime, from the resource directory the
-    /// root holds ([`RESOURCES`] and the compiler's major version), so that
-    /// neither the official archive's runtime nor a file of any GCC is
-    /// linked.
+    /// The link line, after the profile's, for what is built by the
+    /// official Clang against the root laid at `root` -- the destination
+    /// for the toolchain's own passes and its probe, a proof's system
+    /// ([`super::proof::SYSTEM`]) for a proof's programs: LLD, the official
+    /// Clang's own linker, and compiler-rt as every link's runtime, from
+    /// the resource directory the root holds ([`RESOURCES`] and the
+    /// compiler's major version), so that neither the official archive's
+    /// runtime nor a file of any GCC is linked.
     #[must_use]
-    pub fn link(&self) -> Vec<String> {
+    pub fn link(&self, root: &str) -> Vec<String> {
         vec![
             "-fuse-ld=lld".to_owned(),
             "--rtlib=compiler-rt".to_owned(),
-            format!("-resource-dir={}{}", plan::DESTINATION, self.resources()),
+            format!("-resource-dir={root}{}", self.resources()),
         ]
     }
 
-    /// The root's C++ line, after the line's compile line, for C++ compiled
-    /// against it: libc++ ([`CXX`]) from the root's headers
-    /// ([`CXX_HEADERS`]), never from the official archive's, which Clang's
-    /// driver would search first.
+    /// The C++ line, after the line's compile line, for C++ compiled
+    /// against the root laid at `root`: libc++ ([`CXX`]) from the root's
+    /// headers ([`CXX_HEADERS`]), never from the official archive's, which
+    /// Clang's driver would search first.
     #[must_use]
-    pub fn cxx(&self) -> Vec<String> {
+    pub fn cxx(&self, root: &str) -> Vec<String> {
         vec![
             CXX.to_owned(),
             CXX_HEADERS.to_owned(),
-            format!("{}/usr/include/c++/v1", plan::DESTINATION),
+            format!("{root}/usr/include/c++/v1"),
         ]
     }
 
@@ -669,10 +671,11 @@ impl Toolchain {
             .field(self.compiler.name.as_str().as_bytes());
         self.compiler.source.pin.keyed(&mut framed);
         framed.field(sysroot().to_string().as_bytes());
-        for (planned, plan) in passes
-            .iter()
-            .zip(placed(&passes, line, (&self.link(), &self.cxx())))
-        {
+        for (planned, plan) in passes.iter().zip(placed(
+            &passes,
+            line,
+            (&self.link(plan::DESTINATION), &self.cxx(plan::DESTINATION)),
+        )) {
             framed
                 .field(planned.recipe.name.as_str().as_bytes())
                 .field(planned.pass.place.word().as_bytes())
@@ -682,9 +685,12 @@ impl Toolchain {
         framed
             .field(&key::line_part(line).digest)
             .field(
-                probed(line, (&self.link(), &self.cxx()))
-                    .to_string()
-                    .as_bytes(),
+                probed(
+                    line,
+                    (&self.link(plan::DESTINATION), &self.cxx(plan::DESTINATION)),
+                )
+                .to_string()
+                .as_bytes(),
             )
             .field(protocol);
         Ok(framed.finish())
@@ -798,61 +804,36 @@ fn linked(links: &'static [(&str, &str)]) -> impl Iterator<Item = Step> {
 }
 
 /// The proof's plan: each probe written into the build directory, then
-/// compiled and linked in one command, as a configuring script's check is
-/// (autoconf's `ac_link`, meson's link checks), by the official Clang for
-/// [`TARGET`] against the destination alone -- in C++, against its libc++
-/// ([`CXX`]) by `cxx`, the root's C++ line ([`Toolchain::cxx`]) -- with the
-/// line's compile line (its baseline and profile, at `-O2`), the profile's
-/// link line, and `rooted`, the root's after it
-/// ([`Toolchain::link`]): the root's resource directory holds the
-/// compiler's own headers beside its runtime, so it serves the compile and
-/// the link alike. With the root's unwinder ([`UNWINDER`]). Each runs under
+/// compiled and linked in one command against the destination alone, as
+/// every program of atomos's is built against the root
+/// ([`proof::compile`]): `rooted` is the root's link line
+/// ([`Toolchain::link`]) and `cxx` its C++ line ([`Toolchain::cxx`]); the
+/// root's resource directory holds the compiler's own headers beside its
+/// runtime, so it serves the compile and the link alike. Each runs under
 /// the destination's loader with the destination's libraries and not its
 /// cache -- so that a program of the line is built and runs with nothing of
 /// the environment, marked for the shadow stack as the line's programs are.
 fn probed(line: &Line, (rooted, cxx): (&[String], &[String])) -> Plan {
     let destination = plan::DESTINATION;
-    let profile = line.profile.applied(Language::C, &Changes::default());
-    let settings = |wanted: Phase| {
-        profile
-            .iter()
-            .filter(move |(phase, _)| *phase == wanted)
-            .map(|(_, setting)| setting.clone())
-    };
     let libraries = format!("{destination}/usr/lib");
     let loader = format!("{libraries}/ld-linux-x86-64.so.2");
     let mut steps = Vec::new();
     let mut probes = Vec::new();
-    for (file, compiler, text, breaker) in PROBES {
+    for (file, language, text, breaker) in PROBES {
         let program = format!("{}/{}", plan::BUILD, file.replace('.', "-"));
+        let source = format!("{}/{file}", plan::BUILD);
         steps.push(Step::Write {
-            path: format!("{}/{file}", plan::BUILD),
+            path: source.clone(),
             lines: text.lines().map(str::to_owned).collect(),
         });
-        let mut command = vec![
-            compiler.to_owned(),
-            format!("--target={TARGET}"),
-            format!("--sysroot={destination}"),
-            format!("-march={}", line.baseline.word()),
-            "-O2".to_owned(),
-        ];
-        command.extend(settings(Phase::Compile));
-        if compiler == "clang++" {
-            command.extend(cxx.iter().cloned());
-        }
-        command.extend(settings(Phase::Link));
-        command.extend(rooted.iter().cloned());
-        command.extend([
-            UNWINDER.to_owned(),
-            "-pthread".to_owned(),
-            "-o".to_owned(),
-            program.clone(),
-            format!("{}/{file}", plan::BUILD),
-        ]);
-        steps.push(Step::Run {
-            directory: plan::BUILD.to_owned(),
-            command,
-        });
+        steps.push(proof::compile(
+            line,
+            (rooted, cxx),
+            destination,
+            (language, &source),
+            &program,
+            &[],
+        ));
         let mut run = vec![
             loader.clone(),
             "--inhibit-cache".to_owned(),

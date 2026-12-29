@@ -182,6 +182,7 @@ pub mod options;
 pub mod outputs;
 pub mod plan;
 pub mod profile;
+pub mod proof;
 pub mod reason;
 pub mod source;
 pub mod symbols;

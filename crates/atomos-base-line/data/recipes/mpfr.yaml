@@ -40,7 +40,21 @@
 #   Clang's MPFR on GCC's GMP fails; GCC's MPFR on Clang's GMP passes;
 #   gmp_snprintf("%e", -1.25) with either GMP: "-1.250000e+00".
 # Upstream lists x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
-# "Platforms"). Not yet reduced to a Clang or an MPFR report.
+# "Platforms").
+# Reduced 2026-12-29 (baselibtests, M24.92; measurement 0513): the fault
+# is not the library's. tsprintf is
+# compiled with the library's CFLAGS, and its check_vsprintf -- variadic,
+# with a buffer of 64 KiB on its stack -- is where the double is lost:
+# Clang 19.1.7 and the line's own 23.1.8 compile a variadic function whose
+# frame -fstack-clash-protection probes in a loop (past 8 KiB) so that it
+# reads its floating-point arguments as zero, glibc's vsprintf handed them
+# as much as mpfr_vsprintf; GCC 14.2 does not. The MPFR Clang builds with
+# the profile, called by a program GCC compiles, formats -1.25 right. So
+# the reason above for GCC is the test's, not the library's; GCC stays
+# until the line's Clang is mended or its flag changed (roadmap M24.95).
+# MPFR's proof holds the library (data/proofs/mpfr); the compiler's fault
+# is held by a proof of its own, the line's Clang's handed.c
+# (data/proofs/clang, REQ-BUILD-766).
 #
 # --disable-static (libtool, configure.ac:452 LT_INIT) is held to the
 # result configure logs for libtool's check, `whether to build static
