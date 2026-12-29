@@ -552,7 +552,12 @@ opened the way the vault is.
   for nothing that waits for them.
 - A key that does not open, or does not load, stops the machine with the
   reason on its console (`FailureAction=halt`), as a vault that does not open
-  does: no other way and no retry.
+  does: no other way and no retry. On a desktop, whose kernel line keeps the
+  consoles off the screen, both units put them back on it first
+  (`OnFailure=atomos-consoles.service`,
+  [decision 0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) point 3): the step that makes the pools carries where
+  a halt says why (`where a halt says why`, the
+  [unit module](systemd-unit.md)'s `Halted`).
 
 So the order at boot is: the pool imported, the early key opened, its
 datasets' key loaded and the datasets mounted, the vault opened, the pool's

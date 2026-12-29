@@ -39,6 +39,7 @@ mod commands;
 mod console;
 mod container_host;
 mod drop_ins;
+mod halted;
 mod mounts;
 pub mod person;
 pub mod presets;
@@ -85,6 +86,7 @@ pub use drop_ins::{
     enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
     importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
 };
+pub use halted::Halted;
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub use sealing::{
@@ -171,6 +173,14 @@ pub struct Service {
     /// at each crash a restart answers, which a service that restarts
     /// passes without the failed state (`RestartMode=direct`).
     pub on_failure: Vec<String>,
+    /// Where the machine says why, for a service whose failure halts it
+    /// ([`Failing::Halts`]): on a machine whose desktop keeps the consoles
+    /// off the screen, it starts the unit that puts them back as it fails
+    /// (`OnFailure=`, beside [`Service::on_failure`]), before the machine
+    /// stops (decision 0269 point 3). Said of every such service, and of
+    /// no other -- the unit builder refuses either -- from the step that
+    /// lays it ([`Halted::declared`]).
+    pub halted: Option<Halted>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
@@ -209,11 +219,41 @@ pub struct Service {
     /// default dependencies, which would order it after them, so that it is
     /// ordered by [`Service::after`] and [`Service::before`] -- but the two
     /// of them that end it at a shutdown (`Conflicts=` and
-    /// `Before=shutdown.target`), which it keeps. The same for a service no
+    /// `Before=shutdown.target`), which it keeps, the conflict only where a
+    /// shutdown ends it ([`Service::at_shutdown`]). The same for a service no
     /// target it is wanted by may wait for, which those dependencies would
     /// order after it: the waiter that provides `time-sync.target`, as
     /// systemd's own `systemd-time-wait-sync`.
     pub early: bool,
+    /// What a shutdown does to it, a service [`Service::early`]
+    /// ([`AtShutdown`]): ends it, as systemd's default dependencies would,
+    /// unless it is waited for.
+    pub at_shutdown: AtShutdown,
+}
+
+/// What a shutdown (`shutdown.target`, `systemd.special(7)`) does to a
+/// service [`Service::early`], which keeps none of systemd's default
+/// dependencies but those that say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AtShutdown {
+    /// Ends it, as the default dependencies end a unit: it conflicts with
+    /// the target and is ordered before it, so that a shutdown stops it
+    /// where it runs and cancels its start where that is still to come --
+    /// none starts while the machine stops, the filesystems it needs being
+    /// unmounted.
+    Ended,
+    /// Waits for it: ordered before the target, in conflict with nothing,
+    /// and in the slice a shutdown does not stop, systemd's `system.slice`, so
+    /// that a start already queued runs to its end before the machine
+    /// stops. The unit that puts the consoles back on the screen,
+    /// which a unit whose failure halts the machine starts as it fails
+    /// (`OnFailure=`): systemd queues that start before it queues the halt
+    /// (`unit_notify`, `src/core/unit.c` of systemd 257), whose shutdown
+    /// would otherwise cancel it, so that the machine stopped with its
+    /// reason off the screen (decision 0269 point 3). Its program needs
+    /// nothing a shutdown takes away: the root's own files and the
+    /// framebuffer's device.
+    Awaited,
 }
 
 /// A program's manifest as a service declared it ([`Service::program`]):
@@ -279,6 +319,7 @@ impl Service {
             part_of: Vec::new(),
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
+            halted: None,
             mounts: Vec::new(),
             listening: None,
             accepting: None,
@@ -287,6 +328,7 @@ impl Service {
             then_starts: None,
             activation: Activation::default(),
             early: false,
+            at_shutdown: AtShutdown::Ended,
         }
     }
 
@@ -318,12 +360,23 @@ impl Service {
     }
 }
 
-/// The target an [`Service::early`] service conflicts with and is ordered
-/// before, as systemd's default dependencies would say it
-/// (`systemd.special(7)`, `shutdown.target`): a shutdown ends it if it runs
-/// and cancels it if it is still to start, so that none starts while the
-/// machine stops -- the filesystems it needs already being unmounted.
+/// The target an [`Service::early`] service is ordered before, and
+/// conflicts with where a shutdown ends it ([`AtShutdown::Ended`]), as
+/// systemd's default dependencies would say it (`systemd.special(7)`,
+/// `shutdown.target`): a shutdown ends it if it runs and cancels it if it
+/// is still to start, so that none starts while the machine stops -- the
+/// filesystems it needs already being unmounted.
 const SHUTDOWN: &str = "shutdown.target";
+
+/// The slice a service a shutdown waits for runs in
+/// ([`AtShutdown::Awaited`]), in place of its layer's: systemd's own,
+/// which it never stops (`slice_load_system_slice`, `src/core/slice.c` of
+/// systemd 257), where every slice of a layer conflicts with
+/// `shutdown.target` (`slice_add_default_dependencies`) and a unit
+/// requires its slice (`unit_add_slice_dependencies`, `src/core/unit.c`),
+/// so that the shutdown's stop of the slice replaces the start still to
+/// come of every unit in it (decision 0152 point 2, amended 2026-12-28).
+const AWAITED_SLICE: &str = "system.slice";
 
 /// Render a service as a unit file, once [`unsayable`] has found nothing in
 /// it.
@@ -337,6 +390,24 @@ fn render(service: &Service) -> String {
     what_was_decided(&mut out, service);
     out.push_str(&service.activation.install_section());
     out
+}
+
+/// The units `service` starts as it fails for good (`OnFailure=`): its own
+/// ([`Service::on_failure`]), and where its failure halts the machine, the
+/// ones that say why on the screen ([`Service::halted`]).
+fn on_failure(service: &Service) -> Vec<String> {
+    service
+        .on_failure
+        .iter()
+        .cloned()
+        .chain(
+            service
+                .halted
+                .iter()
+                .flat_map(|halted| halted.started())
+                .map(|unit| (*unit).to_owned()),
+        )
+        .collect()
 }
 
 /// The `[Unit]` half: what it is and what it waits for.
@@ -391,10 +462,15 @@ fn what_it_is(out: &mut String, service: &Service) {
         Vec::new()
     };
     let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
+    let conflicts: Vec<String> = match service.at_shutdown {
+        AtShutdown::Ended => shutdown,
+        AtShutdown::Awaited => Vec::new(),
+    };
+    let on_failure = on_failure(service);
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Requisite", &service.requisite),
-        ("Conflicts", &shutdown),
+        ("Conflicts", &conflicts),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
         ("ReloadPropagatedFrom", &service.reloaded_with),
@@ -403,7 +479,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("After", &service.after),
         ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
-        ("OnFailure", &service.on_failure),
+        ("OnFailure", &on_failure),
     ] {
         if !units.is_empty() {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
@@ -555,12 +631,17 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
-/// The slice `service` runs in ([`Slice`]): its layer's, the account's
-/// own beside the person's session, or the account's session slice.
+/// The slice `service` runs in ([`Slice`]): its layer's (systemd's own
+/// where a shutdown waits for it, [`AWAITED_SLICE`]), the account's own
+/// beside the person's session, or the account's session slice.
 fn its_slice(out: &mut String, service: &Service) {
     match service.program.slice {
         Slice::Layer => {
-            let _ = writeln!(out, "Slice={}", service.layer.slice());
+            let slice = match service.at_shutdown {
+                AtShutdown::Ended => service.layer.slice(),
+                AtShutdown::Awaited => AWAITED_SLICE,
+            };
+            let _ = writeln!(out, "Slice={slice}");
         }
         Slice::Account(uid) => {
             let _ = writeln!(out, "Slice=user-{uid}.slice");
@@ -579,7 +660,7 @@ fn restarting(out: &mut String, service: &Service) {
     // so starts none of them; and a client that restarts alone
     // ([`Restart::OnFailureAfter`]) restarts no unit bound to it with it.
     if (matches!(service.program.restart, Restart::OnFailureAfter(_))
-        || !service.on_failure.is_empty())
+        || !on_failure(service).is_empty())
         && !matches!(service.program.restart, Restart::Never)
     {
         let _ = writeln!(out, "RestartMode=direct");

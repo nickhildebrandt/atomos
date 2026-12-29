@@ -581,7 +581,6 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::HostKey,
         Root::Update,
         Root::VaultPassphrase,
-        Root::Consoles,
     ] {
         let program = ProgramManifest {
             user: User::Root(case),
@@ -594,6 +593,11 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         assert_eq!(case.shares_processes(), None);
         assert!(!case.local_sockets());
     }
+    // The consoles' root asks systemd's manager whether the machine stops
+    // for a failure (decision 0269 point 3, as amended 2026-12-28): a local
+    // socket, its processes hidden as any other's.
+    assert!(Root::Consoles.local_sockets());
+    assert_eq!(Root::Consoles.shares_processes(), None);
     for case in [
         Root::Storage,
         Root::JournalRetention,

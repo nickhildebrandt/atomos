@@ -141,17 +141,16 @@ DevicePolicy=closed
 [Unit]
 Description=Put every console back on the screen
 DefaultDependencies=no
-Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 Type=oneshot
-Slice=workload.slice
+Slice=system.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
 Restart=no
 KillSignal=SIGKILL
-# As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached.
+# As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached; and asks systemd's manager, which answers root alone on its private socket, whether the machine stops for a failure, the consoles left off the screen where it does not.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -159,7 +158,7 @@ PrivatePIDs=yes
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/fb0 w
 NoNewPrivileges=yes

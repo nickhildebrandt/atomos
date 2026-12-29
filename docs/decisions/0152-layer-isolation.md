@@ -31,7 +31,10 @@ whose units outlive their kill fails by their names, and the attacks after
 it are not judged, never a pass · **Amended 2026-12-27** (block foldtraind,
 QA's effect of a474931de2, the coordinator's ruling of 08:15): the attack
 round -- one way freezes and thaws a unit for every claim, and every freeze
-is thawed whichever step failed ·
+is thawed whichever step failed · **Amended 2026-12-28** (block haltseen,
+roadmap M22.726, the coordinator's ruling of 2026-12-28): §2
+-- the unit a shutdown waits for, `atomos-consoles.service`, in systemd's
+own `system.slice`, whose stop no shutdown queues ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -103,7 +106,18 @@ third of its pace beside a busy workload at equal shares and all of it at
    *(Amended 2026-12-23: first written as a table of names in
    `atomos_config::layers` that the renderer looked a unit's name up in --
    a second statement of what the unit's own description now says, and one
-   a renamed unit fell out of silently.)*
+   a renamed unit fell out of silently.)* *(Amended 2026-12-28: one unit
+   stands below no layer, in systemd's own `system.slice`, which systemd
+   never stops: `atomos-consoles.service`, which a shutdown waits for
+   (`systemd::AtShutdown::Awaited`; decision 0269 point 3 as amended that
+   day). Every layer's slice conflicts with `shutdown.target` and a unit
+   requires its slice (systemd 257, `src/core/slice.c` and
+   `src/core/unit.c`), so that the halt's stop of the workload's slice
+   cancelled the start of the consoles the halt was to wait for -- seen in
+   the first QEMU run of roadmap M22.726. The builder says it from the
+   unit's description, refuses `Awaited` for any unit but the consoles',
+   and the test's oracle names the unit. Not the owner's: the coordinator's
+   ruling of 2026-12-28.)*
 3. **The base keeps a floor of memory** (`MemoryMin=`): an eighth of the
    memory, at least 128 MiB, at most 1 GiB, never more than a quarter. Not
    `MemoryLow=`, which held only while the swap had room, and the workload

@@ -858,6 +858,15 @@ fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts
     }
     // Nothing starts it but a failure: no target wants it.
     assert!(!unit.contains("WantedBy="), "{unit}");
+    // A shutdown waits for it and never cancels it: a unit whose failure
+    // halts the machine queues its start before the halt (decision 0269
+    // point 3).
+    // In systemd's own slice, which no shutdown stops: the stop of a
+    // layer's slice would cancel that start too (decision 0152 point 2).
+    for line in ["\nBefore=shutdown.target\n", "\nSlice=system.slice\n"] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    assert!(!unit.contains("Conflicts="), "{unit}");
     // Emergency and rescue mode each start it before their shell.
     for rescue in RESCUE_UNITS {
         let drop_in = text(

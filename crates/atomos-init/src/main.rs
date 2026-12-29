@@ -40,6 +40,7 @@
 mod held;
 mod machine_id;
 mod setup_try;
+mod stopping;
 mod sys;
 
 use std::fmt::Display;
@@ -67,7 +68,11 @@ const MERGED: &str = "/mnt/merged";
 fn main() {
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if boot::as_a_program(std::process::id() == 1, &arguments) {
-        std::process::exit(answered(arguments.into_iter(), &mut std::io::stderr()));
+        std::process::exit(answered(
+            arguments.into_iter(),
+            &mut std::io::stderr(),
+            atomos_systemd_client::manager::PRIVATE_SOCKET,
+        ));
     }
     #[cfg(coverage)]
     measured();
@@ -110,40 +115,67 @@ fn main() {
     }
 }
 
-/// [`as_a_program`] asked by `arguments`, of the first framebuffer, what it
-/// says written to `said_to` -- the standard error, which the unit that
-/// asked keeps in its journal and on the console it put on the screen --
-/// and its exit status answered. A line that cannot be written leaves the
-/// status as it is: nothing else is left to say it.
+/// [`as_a_program`] asked by `arguments`, of the first framebuffer, systemd's
+/// manager asked at `manager` ([`stopping::asked`]), what it says written
+/// to `said_to` -- the standard error, which the unit that asked keeps in
+/// its journal and on the console it put on the screen -- and its exit
+/// status answered. A line that cannot be written leaves the status as it
+/// is: nothing else is left to say it.
 fn answered(
     arguments: impl Iterator<Item = std::ffi::OsString>,
     said_to: &mut impl std::io::Write,
+    manager: &str,
 ) -> i32 {
     let arguments: Vec<std::ffi::OsString> = arguments.collect();
     if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
         return the_console_held(said_to);
     }
-    let (status, said) = as_a_program(&arguments, Path::new(sys::FRAMEBUFFER));
+    let (status, said) = as_a_program(&arguments, Path::new(sys::FRAMEBUFFER), || {
+        stopping::asked(manager, stopping::ANSWER).map_err(|error| atomos_error::said(&error))
+    });
     said_to.write_all(said.as_bytes()).ok();
     status
 }
 
 /// What `atomos-init` does as a program of the started system, asked by
 /// `arguments`, the consoles put on the framebuffer device at
-/// `framebuffer`: its exit status, and what it says. Its one word puts
-/// every console on the screen (0), said why where that failed (1); any
-/// other line is no line of it (2, the status of a wrong command line).
-fn as_a_program(arguments: &[std::ffi::OsString], framebuffer: &Path) -> (i32, String) {
+/// `framebuffer` where `put_back` says they go there now
+/// ([`stopping::asked`]): its exit status, and what it says. Its one word
+/// puts every console on the screen (0), said why where that failed (1),
+/// or leaves them off it while a shutdown no failure began stops the
+/// machine (0); where it could not be asked, they are put there, saying
+/// so. Any other line is no line of it (2, the status of a wrong command
+/// line).
+fn as_a_program(
+    arguments: &[std::ffi::OsString],
+    framebuffer: &Path,
+    put_back: impl FnOnce() -> Result<bool, String>,
+) -> (i32, String) {
     match arguments {
         [word] if *word == boot::CONSOLES_ONTO_THE_SCREEN => {
+            let unasked = match put_back() {
+                Ok(false) => {
+                    return (
+                        0,
+                        "atomos-init: the machine stops, and not for a failure: the consoles \
+                         stay off the screen\n"
+                            .to_owned(),
+                    );
+                }
+                Ok(true) => String::new(),
+                Err(why) => format!(
+                    "atomos-init: whether the machine stops for a failure could not be asked: \
+                     {why}\n"
+                ),
+            };
             let failed = sys::consoles_onto(framebuffer);
             if failed.is_empty() {
                 (
                     0,
-                    "atomos-init: every console is on the screen\n".to_owned(),
+                    format!("{unasked}atomos-init: every console is on the screen\n"),
                 )
             } else {
-                (1, failed)
+                (1, format!("{unasked}{failed}"))
             }
         }
         _ => (
@@ -1305,11 +1337,14 @@ fn hand_over() -> Result<(), Failure> {
 mod tests {
     use super::{answered, as_a_program, identity, lay};
 
+    /// A manager's address nothing answers at, for a line that asks none.
+    const NOWHERE: &str = "unix:path=/nonexistent/private";
+
     #[test]
     fn what_it_says_as_a_program_is_written_and_its_status_answered() {
         // A wrong line touches no device: what is said, and 2.
         let mut said = Vec::new();
-        assert_eq!(answered(std::iter::empty(), &mut said), 2);
+        assert_eq!(answered(std::iter::empty(), &mut said, NOWHERE), 2);
         assert!(
             String::from_utf8_lossy(&said).ends_with(
                 "atomos-init consoles-onto-the-screen, or atomos-init hold-the-console\n"
@@ -1320,7 +1355,78 @@ mod tests {
         // the status stands.
         let mut refusing = std::fs::File::open("/dev/null").expect("opened");
         assert!(std::io::Write::write(&mut refusing, b"x").is_err());
-        assert_eq!(answered(std::iter::empty(), &mut refusing), 2);
+        assert_eq!(answered(std::iter::empty(), &mut refusing, NOWHERE), 2);
+    }
+
+    /// Verifies: decision 0269 point 3 (as amended 2026-12-28), the
+    /// coordinator's ruling on the review of roadmap M22.726. Technique:
+    /// against a manager the test plays, stopping with nothing failed.
+    /// Oracle: org.freedesktop.systemd1(5).
+    #[test]
+    fn the_consoles_word_asks_the_manager_at_the_address_it_is_given() {
+        let directory = atomos_testkit::shallow::directory("atomos-init-answered")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (address, manager) = crate::stopping::tests::played(directory.path(), "stopping", &[]);
+        let mut said = Vec::new();
+        let word = std::ffi::OsString::from(atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+        assert_eq!(answered(std::iter::once(word), &mut said, &address), 0);
+        assert_eq!(
+            String::from_utf8_lossy(&said),
+            "atomos-init: the machine stops, and not for a failure: the consoles stay off the \
+             screen\n"
+        );
+        assert_eq!(
+            manager.join().expect("the manager"),
+            [
+                "Get /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager SystemState",
+                "ListUnitsByPatterns /org/freedesktop/systemd1 failed",
+            ]
+        );
+    }
+
+    /// Verifies: decision 0269 point 3 (as amended 2026-12-28), the
+    /// coordinator's ruling on the review of roadmap M22.726. Technique:
+    /// partition by the manager's answer. Oracle: specification.
+    #[test]
+    fn a_shutdown_no_failure_began_leaves_the_consoles_off_the_screen() {
+        use std::ffi::OsString;
+        use std::path::Path;
+        let word = || OsString::from(atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+        // The machine stops, and not for a failure: the device is never
+        // touched -- `/dev/null`, which would refuse the call, says so.
+        assert_eq!(
+            as_a_program(&[word()], Path::new("/dev/null"), || Ok(false)),
+            (
+                0,
+                "atomos-init: the machine stops, and not for a failure: the consoles stay off \
+                 the screen\n"
+                    .to_owned()
+            )
+        );
+        // The manager not reached: they are put on the screen, saying why
+        // it was not asked.
+        assert_eq!(
+            as_a_program(&[word()], Path::new("/nonexistent/fb0"), || Err(
+                "no manager".to_owned()
+            )),
+            (
+                0,
+                "atomos-init: whether the machine stops for a failure could not be asked: no \
+                 manager\natomos-init: every console is on the screen\n"
+                    .to_owned()
+            )
+        );
+        let (status, said) = as_a_program(&[word()], Path::new("/dev/null"), || {
+            Err("no manager".to_owned())
+        });
+        assert_eq!(status, 1, "{said}");
+        assert!(
+            said.starts_with(
+                "atomos-init: whether the machine stops for a failure could not be \
+                 asked: no manager\natomos-init: the consoles could not be put on the screen: "
+            ),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1331,14 +1437,14 @@ mod tests {
         // No framebuffer: the consoles are a serial line's, and nothing
         // failed.
         assert_eq!(
-            as_a_program(&[word()], Path::new("/nonexistent/fb0")),
+            as_a_program(&[word()], Path::new("/nonexistent/fb0"), || Ok(true)),
             (
                 0,
                 "atomos-init: every console is on the screen\n".to_owned()
             )
         );
         // A device that is none: said, with the kernel's answer.
-        let (status, said) = as_a_program(&[word()], Path::new("/dev/null"));
+        let (status, said) = as_a_program(&[word()], Path::new("/dev/null"), || Ok(true));
         assert_eq!(status, 1, "{said}");
         assert!(
             said.starts_with("atomos-init: the consoles could not be put on the screen: ")
@@ -1353,7 +1459,7 @@ mod tests {
             vec![word(), OsString::from("again")],
         ] {
             assert_eq!(
-                as_a_program(&line, Path::new("/dev/null")),
+                as_a_program(&line, Path::new("/dev/null"), || Ok(true)),
                 (
                     2,
                     "atomos-init: as a program of the started system, it is asked one of two \
