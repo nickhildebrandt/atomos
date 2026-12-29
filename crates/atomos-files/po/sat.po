@@ -115,17 +115,6 @@ msgstr "_ᱱᱚᱠᱚᱞ"
 msgid "Rena_me"
 msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "_ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ _ᱫᱚᱦᱚᱭ ᱢᱮ"
-
-msgid "_Delete Permanently"
-msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_ᱤᱯᱤᱞ ᱢᱮ"
@@ -139,6 +128,17 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ _ᱫᱚᱦᱚᱭ ᱢᱮ"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "_ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
+
+msgid "_Delete Permanently"
+msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ"
 
 msgid "New _Folder"
 msgstr "ᱱᱟᱶᱟ _ᱯᱚᱴᱚᱢ"
@@ -499,15 +499,6 @@ msgstr "“%s” ᱨᱮᱫᱽ ᱠᱚ ᱞᱟᱹᱜᱤᱫ ᱪᱮᱫ ᱮᱯ ᱦᱚ�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "“%s” ᱟᱫᱮᱨ ᱵᱟᱝ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
-
-msgid "Cannot paste files into Starred"
-msgstr "ᱥᱴᱟᱨᱰ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
-
-msgid "Cannot paste files into Recent"
-msgstr "ᱱᱮᱛᱟᱨ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
-
-msgid "Cannot paste files into Trash"
-msgstr "ᱴᱨᱟᱥ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

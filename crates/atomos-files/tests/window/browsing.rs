@@ -24,7 +24,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
-use atomos_desktop_kit::sidebar::Sidebar;
+use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{layout, motion, picture};
@@ -96,6 +96,14 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
         Test::new(
             "browsing_opens_the_place_s_menu_over_an_empty_folder",
             empty_folder_menu,
+        ),
+        Test::new(
+            "browsing_gives_an_empty_folder_s_page_the_keyboard",
+            empty_folder_keyboard,
+        ),
+        Test::new(
+            "browsing_opens_a_place_of_the_sidebar_or_the_path_bar_from_its_menu",
+            place_menus,
         ),
         Test::new("browsing_shows_loading_only_past_a_second", loading),
         Test::new("browsing_writes_dates_relative_to_now", dates),
@@ -1364,6 +1372,165 @@ fn secondary_click(widget: &gtk::Widget) -> Option<gtk::GestureClick> {
         .flatten()
         .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
         .find(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+}
+
+/// An empty folder's page holds the keyboard as the view does where there
+/// are items, so that the keys bound around the views -- Ctrl+V,
+/// Shift+F10, the Menu key -- work there (the coordinator, 2026-12-29:
+/// they did nothing, as nothing around the views had the keyboard); the
+/// view takes it back once an item comes, and the page again once the
+/// last goes; and a place read again leaves it where the person moved it.
+fn empty_folder_keyboard() {
+    let folder = scratch("empty-folder-keyboard");
+    let window = window_in(folder.path());
+    let host: adw::Bin = part(&window, "menu_host");
+    let empty: gtk::Widget = part::<adw::StatusPage>(&window, "empty_page").upcast();
+    let focused = || GtkWindowExt::focus(&window);
+    assert_eq!(page(&window), "empty");
+    assert_eq!(
+        focused().as_ref(),
+        Some(&empty),
+        "{:?} has the keyboard",
+        focused()
+    );
+    assert!(empty.is_ancestor(&host));
+    let browser = browser_of(&window);
+    std::fs::write(folder.path().join("first.txt"), "first")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the item there", || browser.state() == State::Items);
+    let view = part::<gtk::GridView>(&window, "grid").upcast::<gtk::Widget>();
+    assert!(
+        focused().is_some_and(|focus| focus == view || focus.is_ancestor(&view)),
+        "{:?} has the keyboard",
+        focused()
+    );
+    std::fs::remove_file(folder.path().join("first.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the folder empty again", || browser.state() == State::Empty);
+    assert_eq!(
+        focused().as_ref(),
+        Some(&empty),
+        "{:?} has the keyboard",
+        focused()
+    );
+    let menu: gtk::MenuButton = part(&window, "menu_button");
+    assert!(menu.grab_focus(), "the menu takes no keyboard");
+    act(&window, "win.reload", None);
+    loaded(&window);
+    drained();
+    assert!(
+        focused().is_some_and(|focus| focus.is_ancestor(&menu)),
+        "a reload took the keyboard: {:?}",
+        focused()
+    );
+    window.destroy();
+}
+
+/// The place menu of a place of the sidebar and of a folder of the path
+/// bar: Open, Open in New Tab and Open in New Window of the place it is
+/// for, and Empty Trash on the trash while it holds a file -- nothing
+/// while it is for none (M22.739's table, 2026-12-29).
+fn place_menus() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let sidebar: Sidebar = part(&window, "sidebar");
+    let model = sidebar
+        .menu_model()
+        .unwrap_or_else(|| panic!("the sidebar has no menu"));
+    assert_eq!(
+        actions_of(&model),
+        [
+            "place.open",
+            "place.open-in-new-tab",
+            "place.open-in-new-window",
+            "place.empty-trash"
+        ]
+    );
+    assert_eq!(bar(&window).menu_model(), Some(model));
+    let opening = [
+        "place.open",
+        "place.open-in-new-tab",
+        "place.open-in-new-window",
+    ];
+    assert!(opening.iter().all(|action| !enabled(&window, action)));
+    let item = |title: &str| {
+        (0..)
+            .map_while(|index| sidebar.item(index))
+            .find(|item| item.title().as_deref() == Some(title))
+            .unwrap_or_else(|| panic!("no {title} in the sidebar"))
+    };
+    let asked = |item: Option<&SidebarItem>| {
+        sidebar.emit_by_name::<()>("setup-menu", &[&item.cloned()]);
+    };
+    // Open: in the tab shown.
+    asked(Some(&item("Recent")));
+    assert!(opening.iter().all(|action| enabled(&window, action)));
+    assert!(!enabled(&window, "place.empty-trash"));
+    act(&window, "place.open", None);
+    loaded(&window);
+    assert_eq!(place(&window), Location::Recent);
+    // Open in New Tab: behind the tab shown, which stays shown.
+    asked(Some(&item("Starred")));
+    act(&window, "place.open-in-new-tab", None);
+    let tabs = window.tab_view();
+    assert_eq!(tabs.n_pages(), 2);
+    assert_eq!(place(&window), Location::Recent);
+    // Open in New Window: shown in a window of its own.
+    let application = super::registered();
+    let before = application.windows().len();
+    asked(Some(&item("Home")));
+    act(&window, "place.open-in-new-window", None);
+    let opened: Vec<Window> = application
+        .windows()
+        .into_iter()
+        .filter_map(|shown| shown.downcast::<Window>().ok())
+        .filter(|shown| *shown != window)
+        .collect();
+    assert_eq!(application.windows().len(), before + 1);
+    for other in &opened {
+        loaded(other);
+        assert_eq!(place(other), Location::Folder(glib::home_dir()));
+        other.destroy();
+    }
+    asked(None);
+    assert!(opening.iter().all(|action| !enabled(&window, action)));
+    // A folder of the path bar's, by its crumb's location.
+    went(&window, Location::Folder(project.path().join("docs")));
+    bar(&window).emit_by_name::<()>("setup-menu", &[&Some("/project".to_owned())]);
+    act(&window, "place.open", None);
+    loaded(&window);
+    assert_eq!(
+        place(&window),
+        Location::Folder(project.path().to_path_buf())
+    );
+    bar(&window).emit_by_name::<()>("setup-menu", &[&None::<String>]);
+    assert!(!enabled(&window, "place.open"));
+    trash_menu(&window, &item("Trash"));
+    window.destroy();
+}
+
+/// The trash's place menu offers Empty Trash while the trash holds a
+/// file, which asks first as the trash's own does.
+fn trash_menu(window: &Window, trash: &SidebarItem) {
+    let sidebar: Sidebar = part(window, "sidebar");
+    let files = Trash::home(&glib::user_data_dir()).files();
+    std::fs::create_dir_all(&files).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let held = files.join("place-menu.txt");
+    sidebar.emit_by_name::<()>("setup-menu", &[&Some(trash.clone())]);
+    let holds = std::fs::read_dir(&files)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .next()
+        .is_some();
+    assert_eq!(enabled(window, "place.empty-trash"), holds);
+    std::fs::write(&held, "held").unwrap_or_else(|error| panic!("{}", said(&error)));
+    sidebar.emit_by_name::<()>("setup-menu", &[&Some(trash.clone())]);
+    assert!(enabled(window, "place.empty-trash"));
+    act(window, "place.empty-trash", None);
+    let _asked: adw::AlertDialog = super::dialog(window);
+    super::dismissed(window);
+    assert!(held.is_file());
+    std::fs::remove_file(&held).unwrap_or_else(|error| panic!("{}", said(&error)));
+    sidebar.emit_by_name::<()>("setup-menu", &[&None::<SidebarItem>]);
 }
 
 /// The actions `menu`'s items run, depth first.

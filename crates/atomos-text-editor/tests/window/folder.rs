@@ -7,13 +7,12 @@
 //! choice is the person's for every window; the tree follows the folder as
 //! files and rules change; a file activated opens in the window, a FIFO
 //! does not; the pane is toggled by its key and leaves with its folder;
-//! and the folder opens in Files through the file manager's interface.
+//! and the folder, or a row's, opens in the app that opens folders.
 //!
 //! The oracles are gitignore(5) for what is ignored (each case's rule named
-//! beside it), GLib's file name collation for the order, and the
-//! freedesktop.org file manager interface for what Files is asked.
+//! beside it), GLib's file name collation for the order, and the folder
+//! the app that opens folders is asked to open, by D-Bus activation.
 
-use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::rc::Rc;
@@ -21,6 +20,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::utility_pane::Presentation;
+use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::until_telling;
@@ -29,10 +29,11 @@ use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::application;
-use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
+use atomos_text_editor::folder_pane::FolderPane;
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::window::Window;
+use gtk::gdk::{Key, ModifierType};
 
 use super::{
     activate, descendants, drained, fresh_settings, golden, page, said, scratch, until, window,
@@ -101,6 +102,18 @@ pub(super) fn folder_tests() -> Vec<Test> {
             without_path,
         ),
         Test::new("the_folder_opens_in_files_or_says_it_cannot", in_files),
+        Test::new(
+            "a_row_s_menu_opens_by_a_secondary_click_or_a_long_press_and_opens_its_row",
+            row_menu_opened,
+        ),
+        Test::new(
+            "the_menu_key_and_shift_f10_open_the_selected_row_s_menu_and_other_keys_pass",
+            row_menu_by_key,
+        ),
+        Test::new(
+            "a_row_s_menu_shows_its_file_or_its_folder_in_files",
+            row_in_files,
+        ),
         Test::new(
             "open_folder_asks_for_a_folder_beginning_in_the_one_shown",
             chosen_folder,
@@ -943,21 +956,73 @@ fn unreadable_folder() {
     window.destroy();
 }
 
-/// The file manager's interface, its one method the pane calls.
-const FILE_MANAGER_INTERFACE: &str = r#"<node>
-  <interface name="org.freedesktop.FileManager1">
-    <method name="ShowFolders">
-      <arg type="as" name="uris" direction="in"/>
-      <arg type="s" name="startup_id" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
+/// The app the tests install to open folders, reached by D-Bus
+/// activation, as Files is.
+const FOLDERS: &str = "de.ts13.atomos.test.Folders";
 
-/// "Open in Files" asks the file manager to show the folder; with no file
-/// manager on the bus a toast says it could not, and the journal why
-/// (requirement: "Open in Files is in the pane's menu"; technique:
-/// partition by the file manager's presence; oracle: the freedesktop.org
-/// file manager interface's `ShowFolders` and the program's message).
+/// Installs the app [`FOLDERS`] as the default for folders, and waits until
+/// GIO knows it.
+fn folders_app_installed() {
+    let data = glib::user_data_dir().join("applications");
+    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        data.join(format!("{FOLDERS}.desktop")),
+        format!(
+            "[Desktop Entry]\nType=Application\nName={FOLDERS}\nDBusActivatable=true\n\
+             MimeType=inode/directory;\n"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let config = glib::user_config_dir();
+    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        config.join("mimeapps.list"),
+        format!("[Default Applications]\ninode/directory={FOLDERS}.desktop\n"),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("GIO knows the app that opens folders", || {
+        folders_app().is_some_and(|id| id == format!("{FOLDERS}.desktop"))
+    });
+}
+
+/// Removes the app [`folders_app_installed`] installed, and waits until GIO
+/// forgets it.
+fn folders_app_removed() {
+    std::fs::remove_file(
+        glib::user_data_dir()
+            .join("applications")
+            .join(format!("{FOLDERS}.desktop")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::remove_file(glib::user_config_dir().join("mimeapps.list"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("GIO forgets the app that opens folders", || {
+        folders_app().is_none()
+    });
+}
+
+/// The desktop identifier of the app that opens folders.
+fn folders_app() -> Option<String> {
+    gio::AppInfo::default_for_type("inode/directory", false)
+        .and_then(|app| app.id())
+        .map(String::from)
+}
+
+/// The addresses the app that opens folders was asked to open, once it
+/// was asked `count` times, in order.
+fn folders_opened(app: &App, count: usize) -> Vec<Vec<String>> {
+    until("the app that opens folders asked", || {
+        app.opened().len() >= count
+    });
+    app.opened().into_iter().map(|(uris, _)| uris).collect()
+}
+
+/// "Open in Files" opens the folder with the app that opens folders --
+/// Files on the desktop -- through GTK's file launcher; with no such app a
+/// toast says it could not, and the journal why (requirement: "Open in
+/// Files is in the pane's menu"; technique: partition by the app's
+/// presence; oracle: the folder the app is asked to open, by D-Bus
+/// activation's `Open`, and the program's message).
 fn in_files() {
     let root = scratch();
     let (window, pane) = folder_opened(root.path());
@@ -972,46 +1037,272 @@ fn in_files() {
     });
     let unshown = journal::awaited(Sought::Message(&TEXT_EDITOR_FOLDER_NOT_SHOWN));
     assert_eq!(unshown.priority, Priority::Warning);
-
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let node = gio::DBusNodeInfo::for_xml(FILE_MANAGER_INTERFACE)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let interface = node
-        .lookup_interface(FILE_MANAGER)
-        .unwrap_or_else(|| panic!("no {FILE_MANAGER} interface"));
-    let asked: Rc<RefCell<Vec<String>>> = Rc::default();
-    let heard = Rc::clone(&asked);
-    let registration = bus
-        .register_object("/org/freedesktop/FileManager1", &interface)
-        .method_call(move |_, _, _, _, method, parameters, invocation| {
-            if method == "ShowFolders"
-                && let Some((uris, _)) = parameters.get::<(Vec<String>, String)>()
-            {
-                heard.borrow_mut().extend(uris);
-            }
-            invocation.return_value(None);
-        })
-        .build()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let on_bus = Rc::new(std::cell::Cell::new(false));
-    let acquired = Rc::clone(&on_bus);
-    let name_owner = gio::bus_own_name_on_connection(
-        &bus,
-        FILE_MANAGER,
-        gio::BusNameOwnerFlags::NONE,
-        move |_, _| acquired.set(true),
-        |_, _| {},
-    );
-    until("the file manager on the bus", || on_bus.get());
+    folders_app_installed();
+    let folders = App::served(FOLDERS).unwrap_or_else(|error| panic!("{}", said(&error)));
     activate(&pane, "folder.open-in-files");
-    until("the file manager asked", || !asked.borrow().is_empty());
+    let folder = gio::File::for_path(root.path()).uri().to_string();
+    assert_eq!(folders_opened(&folders, 1), [vec![folder]]);
+    window.destroy();
+    drop(folders);
+    folders_app_removed();
+}
+
+/// The widget of the row named `name` -- its expander --, once the list
+/// has made it.
+fn row_expander(pane: &FolderPane, name: &str) -> gtk::TreeExpander {
+    let found = || {
+        descendants(pane.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::TreeExpander>().ok())
+            .find(|expander| {
+                expander
+                    .list_row()
+                    .and_then(|row| row.item())
+                    .and_downcast::<gio::FileInfo>()
+                    .is_some_and(|info| info.display_name().as_str() == name)
+            })
+    };
+    until(&format!("the row {name} made"), || found().is_some());
+    found().unwrap_or_else(|| panic!("no row {name}"))
+}
+
+/// Emits a secondary click's press on the row named `name`, through the
+/// click its widget holds for it.
+fn row_secondary_click(pane: &FolderPane, name: &str) {
+    row_expander(pane, name)
+        .observe_controllers()
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+        .find(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+        .unwrap_or_else(|| panic!("no secondary click on the row {name}"))
+        .emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &4.0_f64]);
+    drained();
+}
+
+/// Emits a long press of a touch on the row named `name`, through the
+/// gesture its widget holds for it, which only a touch makes.
+fn row_long_press(pane: &FolderPane, name: &str) {
+    let press = row_expander(pane, name)
+        .observe_controllers()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<gtk::GestureLongPress>().ok())
+        .unwrap_or_else(|| panic!("no long press on the row {name}"));
+    assert!(press.is_touch_only(), "a pointer's long press opens a menu");
+    press.emit_by_name::<()>("pressed", &[&4.0_f64, &4.0_f64]);
+    drained();
+}
+
+/// Emits a key press on each key controller of the pane's list, the one
+/// added last first, as GTK delivers one, until one handles it; whether
+/// one did.
+fn list_key_pressed(pane: &FolderPane, key: Key, modifiers: ModifierType) -> bool {
+    let controllers = pane.list_view().observe_controllers();
+    let mut handled = false;
+    for position in 0..controllers.n_items() {
+        let controller = controllers
+            .item(position)
+            .and_downcast::<gtk::EventControllerKey>();
+        if let Some(controller) = controller.filter(|_| !handled) {
+            handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
+        }
+    }
+    drained();
+    handled
+}
+
+/// The context menu the pane shows, if any: held by the host around the
+/// list, as the kit finds it (`atomos_desktop_kit::menu::shown`).
+fn pane_menu(pane: &FolderPane) -> Option<gtk::PopoverMenu> {
+    let host = descendants(pane.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.buildable_id().as_deref() == Some("menu_host"))
+        .and_downcast::<adw::Bin>()
+        .unwrap_or_else(|| panic!("the pane holds no menu host"));
+    atomos_desktop_kit::menu::shown(&host)
+}
+
+/// The menu the pane shows, which `how` opened.
+fn pane_menu_shown(pane: &FolderPane, how: &str) -> gtk::PopoverMenu {
+    pane_menu(pane).unwrap_or_else(|| panic!("no menu {how}"))
+}
+
+/// The items of `menu`, in its one group, each its label and action.
+fn menu_items(menu: &gtk::PopoverMenu) -> Vec<(String, String)> {
+    let model = menu
+        .menu_model()
+        .unwrap_or_else(|| panic!("the menu has no model"));
+    assert_eq!(model.n_items(), 1, "one group");
+    let group = model
+        .item_link(0, gio::MENU_LINK_SECTION)
+        .unwrap_or_else(|| panic!("the menu has no group"));
+    let attribute = |index: i32, name: &str| {
+        group
+            .item_attribute_value(index, name, None)
+            .and_then(|value| value.get::<String>())
+            .unwrap_or_default()
+    };
+    (0..group.n_items())
+        .map(|index| {
+            (
+                attribute(index, gio::MENU_ATTRIBUTE_LABEL),
+                attribute(index, gio::MENU_ATTRIBUTE_ACTION),
+            )
+        })
+        .collect()
+}
+
+/// Chooses the item of `menu` that runs `action`, as GTK runs it: the menu
+/// closes, and the action runs from the menu's place among the widgets.
+fn menu_item_chosen(menu: &gtk::PopoverMenu, action: &str) {
+    menu.popdown();
+    activate(menu, action);
+}
+
+/// A secondary click on a file's row opens its context menu, "Open" and
+/// "Open in Files" in that order, and its "Open" opens the file in the
+/// window; a touch's long press on a folder's row opens the menu too, and
+/// its "Open" expands the folder, as activating the row does (requirement:
+/// R23.18, a context menu on every place a person can right-click;
+/// technique: partition by the gesture and by the entry's kind; oracle:
+/// the menu the kit finds in its host, the window's pages and the tree's
+/// rows).
+fn row_menu_opened() {
+    let root = scratch();
+    place(root.path(), "notes.txt", "notes\n");
+    place(root.path(), "folder/inner.txt", "inner\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["folder", "notes.txt"]);
+    row_secondary_click(&pane, "notes.txt");
+    let shown = pane_menu_shown(&pane, "on a secondary click");
     assert_eq!(
-        *asked.borrow(),
-        [gio::File::for_path(root.path()).uri().to_string()]
+        menu_items(&shown),
+        [
+            ("_Open".to_owned(), "folder.open-entry".to_owned()),
+            (
+                "Open in _Files".to_owned(),
+                "folder.open-entry-in-files".to_owned()
+            ),
+        ]
+    );
+    menu_item_chosen(&shown, "folder.open-entry");
+    assert!(
+        pane_menu(&pane).is_none(),
+        "the menu chosen from stays open"
+    );
+    until("the file opened", || {
+        page(&window)
+            .document()
+            .file()
+            .is_some_and(|file| file.equal(&gio::File::for_path(root.path().join("notes.txt"))))
+    });
+    row_long_press(&pane, "folder");
+    let shown = pane_menu_shown(&pane, "on a long press");
+    menu_item_chosen(&shown, "folder.open-entry");
+    until_rows(
+        &pane,
+        "the folder expanded",
+        &["folder", "  inner.txt", "notes.txt"],
+    );
+    // Open on an unfolded folder leaves it unfolded.
+    row_long_press(&pane, "folder");
+    menu_item_chosen(
+        &pane_menu_shown(&pane, "on an unfolded folder"),
+        "folder.open-entry",
+    );
+    drained();
+    assert_eq!(rows(&pane), ["folder", "  inner.txt", "notes.txt"]);
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// The Menu key and Shift+F10 on the list open the context menu of the row
+/// selected, for that row, and none where no row is selected; F10 alone
+/// and a letter pass on (requirement: R23.18, a context menu opened from
+/// the keyboard; technique: decision table over the key, its modifiers
+/// and the selection; oracle: the menu the kit finds in its host and the
+/// window's pages).
+fn row_menu_by_key() {
+    let root = scratch();
+    place(root.path(), "notes.txt", "notes\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["notes.txt"]);
+    assert!(list_key_pressed(&pane, Key::Menu, ModifierType::empty()));
+    assert!(pane_menu(&pane).is_none(), "a menu without a selection");
+    pane.list_view()
+        .model()
+        .and_downcast::<gtk::SingleSelection>()
+        .unwrap_or_else(|| panic!("the tree has no selection"))
+        .set_selected(position_of(&pane, "notes.txt"));
+    assert!(list_key_pressed(&pane, Key::F10, ModifierType::SHIFT_MASK));
+    pane_menu_shown(&pane, "by Shift+F10").popdown();
+    drained();
+    // Caps Lock on changes nothing.
+    assert!(list_key_pressed(
+        &pane,
+        Key::F10,
+        ModifierType::SHIFT_MASK | ModifierType::LOCK_MASK
+    ));
+    pane_menu_shown(&pane, "by Shift+F10 with Caps Lock").popdown();
+    drained();
+    assert!(pane_menu(&pane).is_none(), "the closed menu is shown");
+    assert!(!list_key_pressed(&pane, Key::F10, ModifierType::empty()));
+    assert!(!list_key_pressed(&pane, Key::a, ModifierType::empty()));
+    assert!(pane_menu(&pane).is_none(), "a menu by another key");
+    assert!(list_key_pressed(&pane, Key::Menu, ModifierType::empty()));
+    let shown = pane_menu_shown(&pane, "by the Menu key");
+    menu_item_chosen(&shown, "folder.open-entry");
+    until("the selected file opened", || {
+        page(&window)
+            .document()
+            .file()
+            .is_some_and(|file| file.equal(&gio::File::for_path(root.path().join("notes.txt"))))
+    });
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// A row's "Open in Files" opens the row's own entry's folder in the app
+/// that opens folders, not the pane's folder: a folder itself, a file's
+/// folder; the menu's items before any row's menu opened open nothing
+/// (requirement: R23.18, the row's menu acts on its row; technique:
+/// partition by the entry's kind, and no row; oracle: the folders the app
+/// is asked to open, by D-Bus activation's `Open`, and the window's pages).
+fn row_in_files() {
+    let root = scratch();
+    place(root.path(), "notes.txt", "notes\n");
+    place(root.path(), "folder/inner.txt", "inner\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["folder", "notes.txt"]);
+    folders_app_installed();
+    let folders = App::served(FOLDERS).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let address = |path: &Path| vec![gio::File::for_path(path).uri().to_string()];
+    let pages = window.pages().len();
+    activate(&pane, "folder.open-entry");
+    activate(&pane, "folder.open-entry-in-files");
+    drained();
+    assert_eq!(window.pages().len(), pages, "a page opened for no row");
+    row_secondary_click(&pane, "notes.txt");
+    menu_item_chosen(
+        &pane_menu_shown(&pane, "on a file's row"),
+        "folder.open-entry-in-files",
+    );
+    assert_eq!(folders_opened(&folders, 1), [address(root.path())]);
+    row_secondary_click(&pane, "folder");
+    menu_item_chosen(
+        &pane_menu_shown(&pane, "on a folder's row"),
+        "folder.open-entry-in-files",
+    );
+    assert_eq!(
+        folders_opened(&folders, 2),
+        [address(root.path()), address(&root.path().join("folder"))]
     );
     window.destroy();
-    gio::bus_unown_name(name_owner);
-    bus.unregister_object(registration)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(folders);
+    folders_app_removed();
 }

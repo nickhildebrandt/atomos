@@ -115,15 +115,6 @@ msgstr "_Αντιγραφή"
 msgid "Rena_me"
 msgstr "Μετονο_μασία"
 
-msgid "Mo_ve to Trash"
-msgstr "Μετακίνηση στα απο_ρρίμματα"
-
-msgid "_Restore From Trash"
-msgstr "_Επαναφορά από τα απορρίμματα"
-
-msgid "_Delete Permanently"
-msgstr "Οριστική _διαγραφή"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -139,6 +130,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Επαναφορά από τα απορρίμματα"
+
+msgid "Mo_ve to Trash"
+msgstr "Μετακίνηση στα απο_ρρίμματα"
+
+msgid "_Delete Permanently"
+msgstr "Οριστική _διαγραφή"
 
 msgid "New _Folder"
 msgstr "Νέος _φάκελος"
@@ -504,15 +504,6 @@ msgstr "Δεν υπάρχει εγκατεστημένη εφαρμογή για
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Αδυναμία πρόσβασης στο “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Αδυναμία επικόλλησης αρχείων στα Επισημασμένα"
-
-msgid "Cannot paste files into Recent"
-msgstr "Αδυναμία επικόλλησης αρχείων στα Πρόσφατα"
-
-msgid "Cannot paste files into Trash"
-msgstr "Αδυναμία επικόλλησης αρχείων στα Απορρίματα"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

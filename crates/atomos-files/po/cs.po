@@ -116,15 +116,6 @@ msgstr "_Kopírovat"
 msgid "Rena_me"
 msgstr "Přej_menovat"
 
-msgid "Mo_ve to Trash"
-msgstr "P_řesunout do koše"
-
-msgid "_Restore From Trash"
-msgstr "O_bnovit z koše"
-
-msgid "_Delete Permanently"
-msgstr "_Smazat trvale"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Přidat do oblíbených"
@@ -138,6 +129,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "O_bnovit z koše"
+
+msgid "Mo_ve to Trash"
+msgstr "P_řesunout do koše"
+
+msgid "_Delete Permanently"
+msgstr "_Smazat trvale"
 
 msgid "New _Folder"
 msgstr "Nová _složka"
@@ -512,15 +512,6 @@ msgstr "Pro soubory typu „%s“ není instalována vhodná aplikace"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Nelze přistupovat k „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Nelze vložit soubory do Oblíbených"
-
-msgid "Cannot paste files into Recent"
-msgstr "Nelze vložit soubory do Nedávných"
-
-msgid "Cannot paste files into Trash"
-msgstr "Nelze vložit soubory do Koše"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

@@ -106,15 +106,6 @@ msgstr "Sa_lin"
 msgid "Rena_me"
 msgstr "Na_ma Semula"
 
-msgid "Mo_ve to Trash"
-msgstr "A_lih ke dalam Tong Sampah"
-
-msgid "_Restore From Trash"
-msgstr "_Pulih Dari Tong Sampah"
-
-msgid "_Delete Permanently"
-msgstr ""
-
 msgid "_Star"
 msgstr ""
 
@@ -125,6 +116,15 @@ msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Save a Copy in This _Folder"
+msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Pulih Dari Tong Sampah"
+
+msgid "Mo_ve to Trash"
+msgstr "A_lih ke dalam Tong Sampah"
+
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "New _Folder"
@@ -455,15 +455,6 @@ msgstr ""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Tidak boleh mencapai \"%s\""
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
-msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

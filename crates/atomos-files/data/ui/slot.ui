@@ -262,7 +262,10 @@
                   <object class="AdwViewStackPage">
                     <property name="name">empty</property>
                     <property name="child">
+                      <!-- It takes the keyboard in the views' place, so that their keys, -->
+                      <!-- Paste and the context menu's among them, work in an empty folder. -->
                       <object class="AdwStatusPage" id="empty_page">
+                        <property name="focusable">true</property>
                         <property name="icon-name">folder-symbolic</property>
                       </object>
                     </property>
