@@ -265,6 +265,7 @@ workspace	atomos-secret 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
+workspace	atomos-semantics 0.1.0	-
 workspace	atomos-serving 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-setting-lines 0.1.0	-
@@ -902,6 +903,7 @@ workspace-tests	atomos-secret 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
+workspace-tests	atomos-semantics 0.1.0	-
 workspace-tests	atomos-serving 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-setting-lines 0.1.0	-
