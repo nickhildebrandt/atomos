@@ -67,7 +67,8 @@ pub fn bind(
         payload: atomos_cryptography::base64::encode_url(&json::write(account)),
         signature: String::new(),
     };
-    jws.signature = atomos_cryptography::base64::encode_url(&key.sign(&jws.signing_input())?);
+    let tag: [u8; mac::LENGTH] = key.sign(&jws.signing_input())?;
+    jws.signature = atomos_cryptography::base64::encode_url(&tag);
     Ok(jws)
 }
 
@@ -124,7 +125,10 @@ pub fn verify<'a>(
     })?;
     let holds = decode_url(&binding.signature)
         .ok()
-        .and_then(|mac| key.verify(&binding.signing_input(), &mac).ok())
+        .and_then(|tag| {
+            key.verify::<{ mac::LENGTH }>(&binding.signing_input(), &tag)
+                .ok()
+        })
         .unwrap_or(false);
     if holds {
         Ok(header.kid)

@@ -27,11 +27,14 @@ EX-5 names the verification an authenticator's protocol dictates --
 TOTP's HMAC-SHA-1, WebAuthn's ES256, EdDSA and RS256 -- verification only),
 [0368](0368-one-cms-atomos-cryptography-cms.md) (a module, `cms`, and the
 crate's private `der`),
-and the block codecowners (2026-12-25, archreview-r2, r25 and r56: SSH's wire
+the block codecowners (2026-12-25, archreview-r2, r25 and r56: SSH's wire
 encoding, the key formats' one owner, `ssh::wire`),
 [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, D-20261224-1337, recorded 2026-12-30:
 a standing exception, the dual signature of a device's attestation, a bare
-ML-DSA-87 signature beside the TPM's)
+ML-DSA-87 signature beside the TPM's),
+and the block macroute (2026-12-29, archreview-r71 R71-12: `mac` the one
+route of every HMAC a protocol names, HKDF's own HMACs left to HKDF,
+keyed once and duplicated per message, roadmap M4.293)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
@@ -114,7 +117,7 @@ policy reference in `PolicyAuthorize`.
 | `object` | *(added 2026-12-24 by objectseal, archreview-r28 R28-10)* the one seal of an object too large to hold at once, for every object atomos stores sealed -- a database's archive before the hub (M10.15), a blob of the S3 gateway (M23.8): the STREAM construction over AES-256-GCM in 64 KiB segments, each nonce the segment's number and its final-segment flag, under a key drawn for the object alone and wrapped by `seal`; the policy's `OBJECT_SEAL` row, its AEAD and segment measured ([measurement 0335](../measurements/0335-the-object-seal-s-cipher-and-segment.md)) | new |
 | `password` | Argon2id with `Cost`'s floor, default and ceiling, a `Salt` that is one, and its PHC name and version | vault |
 | `derive` | HKDF-SHA-256, extract and expand, no salt, a label per use (`subkey`) | vault, engine |
-| `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `atomos_secret::Bytes`, verified in constant time | dyndns, testd |
+| `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `atomos_secret::Bytes`, verified in constant time *(amended 2026-12-29 by macroute, archreview-r71 R71-12: the one route of every HMAC a protocol names, the HMAC inside HKDF left to HKDF -- an OpenSSL `EVP_MAC` context keyed once and duplicated for each message, the tag written into the caller's array of its protocol's length, whole or truncated, and HMAC-SHA-384 and -512 where a protocol names that digest, roadmap M4.293)* | dyndns, testd; s3, quic, acme, the TPM credential |
 | `base64` | OpenSSL's encoder (Q-205), and `decode_secret` into `atomos_secret::Bytes`: an encoding, here because this crate links OpenSSL | dyndns, engine, image, vault |
 | `tls` | the client's groups (`GROUPS`), TLS 1.2 suites and floor, the one `Client` and its `Stream`; the machine's trust store (`trust`); the hello reader (`hello`); and (2026-12-14) `Server`, a TLS server of `TLS_SERVER` (*since 2026-12-28* of `TLS_SERVING`) under a certificate of its own, which a test stands up for atomos's clients to ask -- the testkit's HTTPS publisher takes it, so that no test fixture chooses TLS itself | `atomos-https`; `Server` new; *since 2026-12-23* `atomos-dyndns`'s DNS over TLS, and the test world's zone server (`Server`) ([0038](0038-the-dyndns-program.md) amended) |
 | `Refused` | what OpenSSL said, as words: the one form an error of the library's leaves the crate in | new |
