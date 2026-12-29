@@ -1,0 +1,7 @@
+rustc 1.101.0 (4fe83d837 2026-12-22)
+
+Available codegen options:
+
+    -C                        ar=val -- this option has been removed
+    -C        control-flow-guard=val -- use Windows Control Flow Guard (default: no)
+    -C               relro-level=val -- choose which RELRO level to use

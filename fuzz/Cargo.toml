@@ -3971,3 +3971,11 @@ path = "targets/read_gnome_web_bookmarks.rs"
 [[bin]]
 name = "read_gnome_web_history"
 path = "targets/read_gnome_web_history.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
