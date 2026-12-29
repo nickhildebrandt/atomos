@@ -1103,7 +1103,9 @@ departs from upstream.
 49. **F** leaks. Port: Rust ownership (by construction).
 50. **F** an empty restored window can overwrite the default size with 0.
     Port: the session keeps no size at all; the compositor keeps every
-    window's place and size (R23.13, decision 0361).
+    window's place and size (R23.13, decision 0361). A window the
+    compositor keeps nothing of opens at upstream's 700 by 520
+    (`data/ui/window.ui`), not at what its content would take.
 
 ### 11.3 Search
 
