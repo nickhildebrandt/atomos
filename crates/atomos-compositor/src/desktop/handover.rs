@@ -789,7 +789,7 @@ impl Desktop {
     fn shows_a_surface(&self) -> bool {
         self.placed().iter().any(|placed| match placed {
             Placed::Surface { root, .. } => self.drawn(root).is_some(),
-            Placed::Fill { .. } | Placed::Close { .. } => false,
+            Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => false,
         })
     }
 }
