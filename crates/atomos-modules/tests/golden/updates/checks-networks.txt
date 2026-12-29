@@ -100,6 +100,7 @@ After=tpm2.target dev-tpmrm0.device
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
@@ -159,6 +160,7 @@ After=atomos-update-brake-clock.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
@@ -231,6 +233,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update trial
@@ -300,6 +303,7 @@ Description=Read this machine's minimum version from its TPM
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -370,6 +374,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update hardware
@@ -428,6 +433,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -508,6 +514,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -594,6 +601,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -664,6 +672,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -731,6 +740,7 @@ ConditionDirectoryNotEmpty=/run/atomos-update-restart
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 Restart=no
@@ -769,22 +779,6 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-== /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
-# Written by atomos: the socket of the atomos-update-receive service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS
-
-[Socket]
-ListenStream=7443
-Accept=yes
-MaxConnections=16
-MaxConnectionsPerSource=4
-NoDelay=yes
-KeepAlive=yes
-
-[Install]
-WantedBy=sockets.target
 == /etc/systemd/system/atomos-update-receive@.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-receive service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -796,7 +790,8 @@ ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple
-Slice=base-agent.slice
+Slice=base-agent-atomos\x2dupdate\x2dreceive.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -846,6 +841,25 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-update-receive@lan.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-receive service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS, on lan
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target nftables.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Socket]
+ListenStream=7443
+BindToDevice=lan
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+NoDelay=yes
+KeepAlive=yes
 == /etc/systemd/system/atomos-update-report.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-report service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -873,6 +887,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -918,6 +933,12 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/base-agent-atomos\x2dupdate\x2dreceive.slice.d/10-atomos-together.conf  file, 0644, 0:0
+# Written by atomos: all the atomos-update-receive service's instances at once, whichever socket accepted them.
+# Changes here are replaced on the next build; change the configuration instead.
+[Slice]
+MemoryMax=1024M
+TasksMax=64
 == /etc/systemd/system/boot-complete.target.requires/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/atomos-update-networks.service  link to ../atomos-update-networks.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
@@ -928,8 +949,12 @@ DevicePolicy=closed
 == /etc/systemd/system/multi-user.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-a.socket  link to ../atomos-update-push-a.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-b.socket  link to ../atomos-update-push-b.socket, 0777, 0:0
-== /etc/systemd/system/sockets.target.wants/atomos-update-receive.socket  link to ../atomos-update-receive.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-report.socket  link to ../atomos-update-report.socket, 0777, 0:0
+== /etc/systemd/system/sys-subsystem-net-devices-lan.device.d/10-atomos-upholds-atomos-update-receive.conf  file, 0644, 0:0
+# Written by atomos: the atomos-update-receive service listens on this interface whenever it is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Upholds=atomos-update-receive@lan.socket
 == /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -982,6 +1007,8 @@ enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:
+enable atomos-disk-self-test-extended.timer
+enable atomos-disk-self-test-short.timer
 enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
@@ -1041,7 +1068,6 @@ enable atomos-update-networks.service
 enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
 enable atomos-update-raise.service
-enable atomos-update-receive.socket
 enable atomos-update-report.socket
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service

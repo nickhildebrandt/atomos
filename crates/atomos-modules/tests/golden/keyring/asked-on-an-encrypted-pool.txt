@@ -22,6 +22,7 @@ Description=Ask for passwords on the serial line as well as the console
 [Service]
 Type=simple
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/bin/systemd-tty-ask-password-agent --query --console=/dev/ttyS0
 Restart=no
 # As root (§12b): this unit answers a question for a passphrase of a unit of root's, on the socket the question names.
@@ -78,6 +79,7 @@ Before=atomos-early-key.service shutdown.target
 [Service]
 Type=notify
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -143,6 +145,7 @@ Before=systemd-ask-password-wall.service
 [Service]
 Type=notify
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -217,6 +220,7 @@ After=atomos-keyring.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
