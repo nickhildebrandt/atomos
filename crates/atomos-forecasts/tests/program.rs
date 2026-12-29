@@ -321,7 +321,7 @@ fn connections_past_a_user_s_bound_are_answered_too_many_and_closed() {
 
 /// The text of the one entry `said` holds, an error of a start refused.
 fn not_started(said: &Said) -> String {
-    assert_eq!(said.said(), [FORECASTS_SERVICE_NOT_STARTED.name]);
+    assert_eq!(said.said(), [FORECASTS_SERVICE_NOT_STARTED.id]);
     said.texts(&FORECASTS_SERVICE_NOT_STARTED, Priority::Error)
         .swap_remove(0)
 }
@@ -522,7 +522,7 @@ fn a_socket_that_listens_no_more_is_said_once_and_left_at_once() {
     // Left at once, not at the idle time: said once, a warning, by the
     // socket and the cause -- never as a run of failures waited out.
     assert!(began.elapsed() < SERVING.idle);
-    assert_eq!(said.said(), [SOCKET_SHUT.name]);
+    assert_eq!(said.said(), [SOCKET_SHUT.id]);
     assert_eq!(
         said.texts(&SOCKET_SHUT, Priority::Warning),
         [format!(

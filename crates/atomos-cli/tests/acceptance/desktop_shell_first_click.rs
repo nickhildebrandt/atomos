@@ -24,7 +24,6 @@ use atomos_testkit::screen::{self, AfterSuper, Picture};
 use atomos_testkit::timeout::Timeout;
 
 use super::super::desktop::{PARKED, SCREEN, every_app_stopped, first_screen_that};
-use super::super::desktop_apps::STARTING;
 use super::super::gestures::the_harness_said;
 use super::first_overview::{DASH, opening_said, overview_held_ready_anew, overview_started_anew};
 use super::{READ, found_in_the_followed_journal, machine_now};
@@ -184,9 +183,12 @@ fn escaped(machine: &Machine) {
 
 /// Whether the app's unit started within an answer's bound since
 /// `pressed`, on the machine's clock, as its service manager says as the
-/// start begins (`STARTING`).
+/// start begins (systemd's `SD_MESSAGE_UNIT_STARTING`).
 fn started_since(port: u16, root: &Path, unit: &str, pressed: f64) -> bool {
-    let selection = format!("{STARTING} USER_UNIT={unit}");
+    let selection = format!(
+        "MESSAGE_ID={} USER_UNIT={unit}",
+        atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING)
+    );
     found_in_the_followed_journal(
         port,
         root,
@@ -215,7 +217,7 @@ fn presented_since(port: u16, root: &Path, pressed: f64) -> bool {
             &format!(
                 "journalctl -q --no-pager -b -o short-unix --since=@{pressed:.6} --follow \
                  MESSAGE_ID={}",
-                COMPOSITOR_WINDOW_FIRST_PRESENTED.id()
+                atomos_journal::message::id(&COMPOSITOR_WINDOW_FIRST_PRESENTED)
             ),
             Timeout::Start.duration(),
         ),

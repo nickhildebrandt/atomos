@@ -45,7 +45,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_cryptography::tls::Ends;
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     PROJECT_RESOLVER_CERTIFICATE_ENDED, PROJECT_RESOLVER_CERTIFICATE_ENDING,
     PROJECT_RESOLVER_UNANSWERED,
@@ -172,6 +171,17 @@ fn ended(name: &str, ends: i64) -> String {
     )
 }
 
+/// The critical line that a project's resolver presents a certificate that
+/// ended, `text` whose and when: the look's verdict and the source that
+/// presents it say it by this one place of its message (C-WARNINGS-2).
+fn certificate_ended(text: String) -> atomos_journal::Said {
+    (
+        Priority::Critical,
+        &PROJECT_RESOLVER_CERTIFICATE_ENDED,
+        text,
+    )
+}
+
 /// What is said of the resolver `name` at `address` that a look found
 /// `looked`, its last good look `kept`, judged by `at` (REQ-TIME-287,
 /// REQ-TIME-288) -- nothing where nothing is due:
@@ -200,14 +210,8 @@ pub fn verdict(
     looked: &Looked,
     kept: Option<Kept>,
     at: Judged,
-) -> Option<(Priority, &'static Message, String)> {
-    let critical = |text| {
-        Some((
-            Priority::Critical,
-            &PROJECT_RESOLVER_CERTIFICATE_ENDED,
-            text,
-        ))
-    };
+) -> Option<(Priority, &'static atomos_catalogue::Entry, String)> {
+    let critical = |text| Some(certificate_ended(text));
     match looked {
         Looked::Presented(ends) if ends.earliest() <= at.surely() => {
             critical(ended(name, ends.earliest()))
@@ -354,11 +358,8 @@ impl Synchroniser {
             .is_none_or(|told| now - told >= DAY)
         {
             self.looks.told.insert(name.to_owned(), now);
-            journal.say(
-                Priority::Critical,
-                &PROJECT_RESOLVER_CERTIFICATE_ENDED,
-                &why,
-            );
+            let (priority, message, text) = certificate_ended(why.clone());
+            journal.say(priority, message, text);
         }
         format!("; {why}")
     }
@@ -441,7 +442,7 @@ mod tests {
             said(&presented, None, set_at(ENDS - 30 * DAY)).expect("said thirty days before");
         assert_eq!(
             (priority, message),
-            (Priority::Warning, PROJECT_RESOLVER_CERTIFICATE_ENDING.name)
+            (Priority::Warning, PROJECT_RESOLVER_CERTIFICATE_ENDING.id)
         );
         assert_eq!(
             text,
@@ -494,7 +495,7 @@ mod tests {
             said(&refused(true), None, set_at(ENDS + DAY)),
             Some((
                 Priority::Critical,
-                PROJECT_RESOLVER_CERTIFICATE_ENDED.name,
+                PROJECT_RESOLVER_CERTIFICATE_ENDED.id,
                 "the project's resolver gw.home.arpa presents a certificate that ended on \
                  2027-03-31T12:00:00Z: no name is answered over TLS until its router is updated \
                  (decision 0392)"
@@ -522,7 +523,7 @@ mod tests {
             said(&Looked::Closed, Some(kept), set_at(ENDS + DAY)),
             Some((
                 Priority::Critical,
-                PROJECT_RESOLVER_CERTIFICATE_ENDED.name,
+                PROJECT_RESOLVER_CERTIFICATE_ENDED.id,
                 "the project's resolver gw.home.arpa at 192.168.1.1:853 closes before its \
                  handshake, and the certificate its last good look saw on 2027-03-29T12:00:00Z \
                  ended on 2027-03-31T12:00:00Z: no name is answered over TLS until its router is \
@@ -539,7 +540,7 @@ mod tests {
             let (priority, message, text) = said(&Looked::Closed, kept, set_at(at)).expect("said");
             assert_eq!(
                 (priority, message),
-                (Priority::Notice, PROJECT_RESOLVER_UNANSWERED.name)
+                (Priority::Notice, PROJECT_RESOLVER_UNANSWERED.id)
             );
             assert!(
                 text.contains("closes before its handshake: no name is answered by it now"),

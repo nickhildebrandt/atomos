@@ -96,25 +96,24 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use atomos_catalogue::Entry as Message;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Technical};
+use atomos_journal::message::NETWORK;
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ABSENT, NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED, NETWORK_MANAGER_CARD_CAME,
     NETWORK_MANAGER_CARD_EVENT_UNREAD, NETWORK_MANAGER_CARD_MISSING,
-    NETWORK_MANAGER_CHECKPOINT_ROLLED_BACK, NETWORK_MANAGER_CONFLICT, NETWORK_MANAGER_CONGESTION,
-    NETWORK_MANAGER_DEPARTED, NETWORK_MANAGER_DEPARTURE_ENDED, NETWORK_MANAGER_ENUMERATION_UNREAD,
-    NETWORK_MANAGER_FINDING, NETWORK_MANAGER_FINDING_ENDED, NETWORK_MANAGER_KERNEL_UNREACHABLE,
-    NETWORK_MANAGER_KERNEL_UNREAD, NETWORK_MANAGER_LINEAGE, NETWORK_MANAGER_MODEL_NOT_KEPT,
-    NETWORK_MANAGER_MODEL_REFUSED, NETWORK_MANAGER_MODEL_TAKEN_UP, NETWORK_MANAGER_PLAN_UNREAD,
-    NETWORK_MANAGER_PROFILE_NOT_KEPT, NETWORK_MANAGER_PROFILE_REFUSED,
-    NETWORK_MANAGER_PROFILES_CHANGED, NETWORK_MANAGER_PROFILES_UNREAD, NETWORK_MANAGER_SHARED_UID,
-    NETWORK_MANAGER_SOCKET_UNBOUND, NETWORK_MANAGER_STOPPED, NETWORK_MANAGER_UNPROTECTED,
-    NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
-    NETWORK_MANAGER_WRITTEN_AGAIN,
+    NETWORK_MANAGER_CHECKPOINT_ROLLED_BACK, NETWORK_MANAGER_CONFLICT, NETWORK_MANAGER_DEPARTED,
+    NETWORK_MANAGER_DEPARTURE_ENDED, NETWORK_MANAGER_ENUMERATION_UNREAD, NETWORK_MANAGER_FINDING,
+    NETWORK_MANAGER_FINDING_ENDED, NETWORK_MANAGER_KERNEL_UNREACHABLE,
+    NETWORK_MANAGER_KERNEL_UNREAD, NETWORK_MANAGER_MODEL_NOT_KEPT, NETWORK_MANAGER_MODEL_TAKEN_UP,
+    NETWORK_MANAGER_PROFILE_NOT_KEPT, NETWORK_MANAGER_PROFILES_CHANGED,
+    NETWORK_MANAGER_PROFILES_UNREAD, NETWORK_MANAGER_SHARED_UID, NETWORK_MANAGER_SOCKET_UNBOUND,
+    NETWORK_MANAGER_STOPPED, NETWORK_MANAGER_UNPROTECTED, NETWORK_MANAGER_WAITING,
+    NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN, NETWORK_MANAGER_WRITTEN_AGAIN,
 };
-use atomos_journal::message::{Message, NETWORK};
 use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
@@ -613,19 +612,19 @@ impl Said {
                 // was asked; the regulatory domain is the kernel's word. A
                 // congestion control is said as its own message: a way out
                 // that keeps the kernel's.
-                let (priority, link, message) = match finding {
-                    Finding::Offload { link, .. } => (
-                        Priority::Warning,
-                        Some(link.as_str()),
-                        &NETWORK_MANAGER_FINDING,
-                    ),
-                    Finding::Radios { .. } => (Priority::Warning, None, &NETWORK_MANAGER_FINDING),
-                    Finding::Congestion { .. } => {
-                        (Priority::Warning, None, &NETWORK_MANAGER_CONGESTION)
+                let (priority, link) = match finding {
+                    Finding::Offload { link, .. } => (Priority::Warning, Some(link.as_str())),
+                    Finding::Radios { .. } | Finding::Congestion { .. } => {
+                        (Priority::Warning, None)
                     }
                     Finding::Country { .. } | Finding::Uncountried { .. } => {
-                        (Priority::Notice, None, &NETWORK_MANAGER_FINDING)
+                        (Priority::Notice, None)
                     }
+                };
+                let message = if matches!(finding, Finding::Congestion { .. }) {
+                    crate::journal::congestion()
+                } else {
+                    &NETWORK_MANAGER_FINDING
                 };
                 say(
                     journal,
@@ -1463,7 +1462,7 @@ fn plan_at(
         Err(error) => {
             say(
                 journal,
-                (Priority::Error, &NETWORK_MANAGER_PLAN_UNREAD),
+                (Priority::Error, crate::journal::plan_unread()),
                 format!(
                     "the network plan {} cannot be read: {}",
                     path.display(),
@@ -1483,7 +1482,7 @@ fn plan_at(
         Err(error) => {
             say(
                 journal,
-                (Priority::Error, &NETWORK_MANAGER_PLAN_UNREAD),
+                (Priority::Error, crate::journal::plan_unread()),
                 said(&error),
                 &[],
             );
@@ -1503,7 +1502,7 @@ fn next_lineage(
     keeper.lineage().unwrap_or_else(|error| {
         say(
             journal,
-            (Priority::Error, &NETWORK_MANAGER_LINEAGE),
+            (Priority::Error, crate::journal::lineage()),
             format!(
                 "no new lineage can be drawn, so the one after {lineage} is taken: {}",
                 atomos_error::said(&error)
@@ -1542,7 +1541,7 @@ fn started(
                 model.lineage = next_lineage(&model.lineage, keeper, journal);
                 say(
                     journal,
-                    (Priority::Warning, &NETWORK_MANAGER_MODEL_REFUSED),
+                    (Priority::Warning, crate::journal::model_refused()),
                     format!(
                         "another model kept across the restart was refused, so the one taken up \
                          goes on under the new lineage {}",
@@ -1557,7 +1556,7 @@ fn started(
         Err(error) => {
             say(
                 journal,
-                (Priority::Warning, &NETWORK_MANAGER_MODEL_REFUSED),
+                (Priority::Warning, crate::journal::model_refused()),
                 format!(
                     "the model kept across the restart is not taken up: {}",
                     said(&error)
@@ -1582,7 +1581,7 @@ fn started(
         Err(error) => {
             say(
                 journal,
-                (Priority::Error, &NETWORK_MANAGER_LINEAGE),
+                (Priority::Error, crate::journal::lineage()),
                 format!("no lineage can be drawn for the model: {}", said(&error)),
                 &[],
             );
@@ -1766,14 +1765,14 @@ fn profiles_at(
                 Ok(()) => profiles.push(profile),
                 Err(refusal) => say(
                     journal,
-                    (Priority::Warning, &NETWORK_MANAGER_PROFILE_REFUSED),
+                    (Priority::Warning, crate::journal::profile_refused()),
                     format!("{} is not taken: {}", profile.key().said(), said(&refusal)),
                     &[],
                 ),
             },
             Err(error) => say(
                 journal,
-                (Priority::Warning, &NETWORK_MANAGER_PROFILE_REFUSED),
+                (Priority::Warning, crate::journal::profile_refused()),
                 format!(
                     "{} is not taken: {}",
                     profile::file_said(std::path::Path::new(&file.file)),

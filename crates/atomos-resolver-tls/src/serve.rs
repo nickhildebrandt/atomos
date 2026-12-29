@@ -53,7 +53,6 @@ use atomos_cryptography::tls::{self, ResolverServer, Stream, Uninterrupted, Wind
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
-use atomos_journal::message::Message;
 use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_CLIENT_ENDED, DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_GIVEN_WAY,
     DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
@@ -338,7 +337,7 @@ impl fmt::Debug for Judge {
 
 impl Judge {
     /// `text`, an instance of `message`, said at `priority` in its journal.
-    fn say(&self, priority: Priority, message: &'static Message, text: &str) {
+    fn say(&self, priority: Priority, message: &'static atomos_catalogue::Entry, text: &str) {
         self.journal
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -883,7 +882,7 @@ impl Drop for Slot {
 
 /// A line of the service, `text`, an instance of the catalogue's `message`
 /// ([`atomos_journal::message::resolver_tls`]), said in its journal.
-pub fn say(priority: Priority, message: &'static Message, text: &str) {
+pub fn say(priority: Priority, message: &'static atomos_catalogue::Entry, text: &str) {
     atomos_journal::say(priority, message, text);
 }
 
@@ -2011,7 +2010,7 @@ mod tests {
         /// message by its name, with its priority.
         fn said(&self) -> Vec<(&'static str, Priority)> {
             let named = |entry: Recorded| {
-                let name = entry.message.map_or("-", |message| message.name);
+                let name = entry.message.map_or("-", |message| message.id);
                 (name, entry.priority)
             };
             self.heard.try_iter().map(named).collect()
@@ -2047,12 +2046,12 @@ mod tests {
 
     /// The front's word that it serves nothing, said once.
     fn stopped() -> [(&'static str, Priority); 1] {
-        [(DNS_OVER_TLS_NO_VALID_CERTIFICATE.name, Priority::Critical)]
+        [(DNS_OVER_TLS_NO_VALID_CERTIFICATE.id, Priority::Critical)]
     }
 
     /// The front's word that it serves again, said once.
     fn again() -> [(&'static str, Priority); 1] {
-        [(DNS_OVER_TLS_SERVING_AGAIN.name, Priority::Notice)]
+        [(DNS_OVER_TLS_SERVING_AGAIN.id, Priority::Notice)]
     }
 
     /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.

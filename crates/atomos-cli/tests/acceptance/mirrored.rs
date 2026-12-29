@@ -576,7 +576,7 @@ fn full_share(line: &str) -> Option<u64> {
         line.strip_prefix(&format!("[{message}] the pool {POOL} is "))?
             .split_once(" % full")
     };
-    let share = match (said(POOL_FULL.name), said(POOL_ROOM_READ.name)) {
+    let share = match (said(POOL_FULL.id), said(POOL_ROOM_READ.id)) {
         (Some((share, advice)), _)
             if advice
                 .strip_prefix(": ")

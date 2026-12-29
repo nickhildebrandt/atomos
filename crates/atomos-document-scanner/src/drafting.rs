@@ -212,14 +212,10 @@ impl Drafts {
     pub fn in_store(store: Store) -> Self {
         let unkept = store.placed().err().map(|error| atomos_error::said(&error));
         if let Err(error) = store.swept() {
-            atomos_journal::say(
-                Priority::Warning,
-                &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
-                format_args!(
-                    "the drafts could not be swept: {}",
-                    atomos_desktop_kit::journal::said(&error)
-                ),
-            );
+            not_kept(format_args!(
+                "the drafts could not be swept: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ));
         }
         let (jobs, asked) = mpsc::channel();
         let worker = thread::spawn(move || work(&store, &asked));
@@ -296,16 +292,19 @@ fn work(store: &Store, asked: &mpsc::Receiver<Job>) {
             Job::Finish => break,
         };
         if let Err(error) = done {
-            atomos_journal::say(
-                Priority::Warning,
-                &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
-                // Never where: the draft lies below the person's home
-                // (CONTRIBUTING §12d).
-                format_args!(
-                    "the draft could not be kept: {}",
-                    atomos_desktop_kit::journal::said(&error)
-                ),
-            );
+            // Never where: the draft lies below the person's home
+            // (CONTRIBUTING §12d).
+            not_kept(format_args!(
+                "the draft could not be kept: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ));
         }
     }
+}
+
+/// Says `document-scanner-draft-not-kept`, a warning, `text` what of the
+/// drafts was not kept: the one place the message is said (C-WARNINGS-2).
+#[track_caller]
+fn not_kept(text: impl std::fmt::Display) {
+    atomos_journal::say(Priority::Warning, &DOCUMENT_SCANNER_DRAFT_NOT_KEPT, text);
 }

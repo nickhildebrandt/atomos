@@ -35,7 +35,6 @@ use std::fmt::Write as _;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 use atomos_journal::message::text_editor::TEXT_EDITOR_FONT_NOT_CHOSEN;
 use gtk::pango;
 use sourceview5::prelude::*;
@@ -308,9 +307,8 @@ impl Preferences {
         );
         imp.changing_indent_width.set(true);
         if let Err(error) = settings.set_int(keys::INDENT_WIDTH, stored) {
-            atomos_journal::say(
-                Priority::Warning,
-                &APP_SETTING_NOT_WRITTEN,
+            atomos_journal::desktop::setting_not_written(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the indent width, {}, could not be written: {}",
                     keys::INDENT_WIDTH,
@@ -339,9 +337,8 @@ impl Preferences {
             {
                 Ok(font) => {
                     if let Err(error) = settings.set_string(keys::CUSTOM_FONT, &font.to_str()) {
-                        atomos_journal::say(
-                            Priority::Warning,
-                            &APP_SETTING_NOT_WRITTEN,
+                        atomos_journal::desktop::setting_not_written(
+                            &mut atomos_journal::Process,
                             format_args!(
                                 "the font, {}, could not be written: {}",
                                 keys::CUSTOM_FONT,

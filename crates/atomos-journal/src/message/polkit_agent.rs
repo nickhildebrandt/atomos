@@ -6,15 +6,16 @@
 //! and its conversations with polkit's authentication helper. An answer the
 //! person types is never in any of them.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The agent is registered with polkitd as its session's agent.
-    POLKIT_AGENT_REGISTERED = Message {
-        id: 0x9c5d_fea6_48ab_4dde_8d83_6f55_7dab_5f69,
-        name: "polkit-agent-registered",
-        subject: "The polkit agent is registered for its session",
+    POLKIT_AGENT_REGISTERED = {
+        id: "polkit-agent-registered",
+        message_id: 0x9c5d_fea6_48ab_4dde_8d83_6f55_7dab_5f69,
+        kind: Operational,
+        category: Security,
+        title: "The polkit agent is registered for its session",
         explanation: "polkitd took the agent's registration as the \
                       authentication agent of the desktop session the entry \
                       names: from now on, where a program of that session \
@@ -27,10 +28,12 @@ messages! {
     };
 
     /// The agent could not serve its session, and ended.
-    POLKIT_AGENT_ENDED = Message {
-        id: 0xff26_0b67_c0b6_4502_9ddd_5c88_14aa_8e85,
-        name: "polkit-agent-ended",
-        subject: "The polkit agent could not serve its session and ended",
+    POLKIT_AGENT_ENDED = {
+        id: "polkit-agent-ended",
+        message_id: 0xff26_0b67_c0b6_4502_9ddd_5c88_14aa_8e85,
+        kind: Operational,
+        category: Reliability,
+        title: "The polkit agent could not serve its session and ended",
         explanation: "The agent ended with EX_UNAVAILABLE (69), for the \
                       reason the entry says: it runs in no open desktop \
                       session of its user's, the system bus could not be \
@@ -50,10 +53,12 @@ messages! {
 
     /// polkitd refused or did not answer the agent's unregistration at its
     /// end.
-    POLKIT_AGENT_NOT_UNREGISTERED = Message {
-        id: 0x4d1f_5f6c_cc6d_4a30_873d_eec1_f490_0eec,
-        name: "polkit-agent-not-unregistered",
-        subject: "The polkit agent ended without unregistering",
+    POLKIT_AGENT_NOT_UNREGISTERED = {
+        id: "polkit-agent-not-unregistered",
+        message_id: 0x4d1f_5f6c_cc6d_4a30_873d_eec1_f490_0eec,
+        kind: Operational,
+        category: Reliability,
+        title: "The polkit agent ended without unregistering",
         explanation: "As it ends, the agent asks polkitd to forget its \
                       registration, and polkitd refused or did not answer, \
                       for the reason the entry says -- most often because it \
@@ -66,10 +71,12 @@ messages! {
 
     /// polkitd left the system bus: its requests end, and the agent
     /// registers again when it comes back.
-    POLKIT_AGENT_AUTHORITY_LEFT = Message {
-        id: 0x1778_24ca_fc3d_47aa_a03b_a3da_7adf_fde7,
-        name: "polkit-agent-authority-left",
-        subject: "polkitd left the system bus",
+    POLKIT_AGENT_AUTHORITY_LEFT = {
+        id: "polkit-agent-authority-left",
+        message_id: 0x1778_24ca_fc3d_47aa_a03b_a3da_7adf_fde7,
+        kind: Operational,
+        category: Reliability,
+        title: "polkitd left the system bus",
         explanation: "The polkitd the agent was registered with left the \
                       system bus: it ended or was restarted. The dialog \
                       shown and every request waiting ended as withdrawn, \
@@ -82,10 +89,12 @@ messages! {
     };
 
     /// A call of the agent by anybody but polkitd was refused.
-    POLKIT_AGENT_CALLER_REFUSED = Message {
-        id: 0x2105_ecc7_d506_4522_865c_b90a_551f_cb79,
-        name: "polkit-agent-caller-refused",
-        subject: "A call of the polkit agent by another than polkitd was refused",
+    POLKIT_AGENT_CALLER_REFUSED = {
+        id: "polkit-agent-caller-refused",
+        message_id: 0x2105_ecc7_d506_4522_865c_b90a_551f_cb79,
+        kind: Operational,
+        category: Security,
+        title: "A call of the polkit agent by another than polkitd was refused",
         explanation: "The agent carries out a call only for polkitd: the \
                       connection that took its registration, owns \
                       org.freedesktop.PolicyKit1 and runs as polkitd's \
@@ -104,10 +113,12 @@ messages! {
     };
 
     /// polkitd's request for an authentication was refused unshown.
-    POLKIT_AGENT_REQUEST_REFUSED = Message {
-        id: 0x312b_ff09_e2b3_4c19_aedb_3d04_d832_4cce,
-        name: "polkit-agent-request-refused",
-        subject: "A request for an authentication was refused unshown",
+    POLKIT_AGENT_REQUEST_REFUSED = {
+        id: "polkit-agent-request-refused",
+        message_id: 0x312b_ff09_e2b3_4c19_aedb_3d04_d832_4cce,
+        kind: Operational,
+        category: Security,
+        title: "A request for an authentication was refused unshown",
         explanation: "polkitd asked the agent to authenticate the person for \
                       the action the entry names, and the agent refused \
                       without showing a dialog, for the reason the entry \
@@ -126,10 +137,12 @@ messages! {
     };
 
     /// An authentication was asked for, and waits for its dialog.
-    POLKIT_AGENT_AUTHENTICATION_ASKED = Message {
-        id: 0x4b47_1cf6_b038_44a2_9fc5_9407_5ee7_f0ac,
-        name: "polkit-agent-authentication-asked",
-        subject: "An authentication was asked of the person",
+    POLKIT_AGENT_AUTHENTICATION_ASKED = {
+        id: "polkit-agent-authentication-asked",
+        message_id: 0x4b47_1cf6_b038_44a2_9fc5_9407_5ee7_f0ac,
+        kind: Operational,
+        category: Security,
+        title: "An authentication was asked of the person",
         explanation: "polkitd asked the agent to authenticate the person for \
                       the action the entry names, on behalf of the process \
                       it names, and the agent took the request: its dialog \
@@ -140,10 +153,12 @@ messages! {
 
     /// An authentication's dialog ended: authenticated, dismissed or
     /// withdrawn.
-    POLKIT_AGENT_AUTHENTICATION_ENDED = Message {
-        id: 0xa77b_06c0_9ae0_4076_908a_ecaa_719f_aaf2,
-        name: "polkit-agent-authentication-ended",
-        subject: "An authentication ended",
+    POLKIT_AGENT_AUTHENTICATION_ENDED = {
+        id: "polkit-agent-authentication-ended",
+        message_id: 0xa77b_06c0_9ae0_4076_908a_ecaa_719f_aaf2,
+        kind: Operational,
+        category: Security,
+        title: "An authentication ended",
         explanation: "The dialog of the authentication for the action the \
                       entry names ended, as it says: authenticated -- \
                       polkit's helper took the person's answer, and polkitd \
@@ -155,10 +170,12 @@ messages! {
     };
 
     /// polkit's authentication helper could not be reached or written to.
-    POLKIT_AGENT_HELPER_UNREACHED = Message {
-        id: 0x67d2_0789_1589_4344_8d04_32da_271e_17d7,
-        name: "polkit-agent-helper-unreached",
-        subject: "polkit's authentication helper could not be reached",
+    POLKIT_AGENT_HELPER_UNREACHED = {
+        id: "polkit-agent-helper-unreached",
+        message_id: 0x67d2_0789_1589_4344_8d04_32da_271e_17d7,
+        kind: Operational,
+        category: Reliability,
+        title: "polkit's authentication helper could not be reached",
         explanation: "The agent authenticates the person through polkit's \
                       helper, at its socket, which checks the answer the \
                       person types. For the action the entry names it could \
@@ -176,10 +193,12 @@ messages! {
 
     /// A conversation with polkit's authentication helper ended before
     /// the authentication did.
-    POLKIT_AGENT_CONVERSATION_ENDED = Message {
-        id: 0x42f3_0acb_53ff_4f6f_9928_87d1_f0b4_e4ed,
-        name: "polkit-agent-conversation-ended",
-        subject: "A conversation with polkit's authentication helper ended",
+    POLKIT_AGENT_CONVERSATION_ENDED = {
+        id: "polkit-agent-conversation-ended",
+        message_id: 0x42f3_0acb_53ff_4f6f_9928_87d1_f0b4_e4ed,
+        kind: Operational,
+        category: Security,
+        title: "A conversation with polkit's authentication helper ended",
         explanation: "The helper's conversation for the action the entry \
                       names ended before the authentication did, for the \
                       reason the entry says: the helper closed the \

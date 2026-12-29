@@ -38,6 +38,7 @@ pub mod introspection;
 
 use std::collections::BTreeMap;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
@@ -48,7 +49,6 @@ use atomos_dbus::specified::{
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_journal::field::{Field, Personal, Technical};
-use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::secret_service::{
     COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM as ITEM_FIELD, PROGRAM,
     SECRET_SERVICE_CALLER_REFUSED, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
@@ -232,7 +232,7 @@ pub struct Outcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Audit {
     /// The catalogue's message it is an instance of.
-    pub message: &'static JournalMessage,
+    pub message: &'static Catalogued,
     /// What it says, for a person.
     pub text: String,
     /// Its fields.
@@ -242,7 +242,7 @@ pub struct Audit {
 impl Audit {
     /// A record of `message` saying `text`, with `fields`.
     #[must_use]
-    pub fn new(message: &'static JournalMessage, text: String, fields: Vec<Field>) -> Self {
+    pub fn new(message: &'static Catalogued, text: String, fields: Vec<Field>) -> Self {
         Self {
             message,
             text,

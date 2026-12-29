@@ -340,13 +340,13 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.name,
-                KEYRING_DEVICE_KEY.name,
-                KEYRING_SEAL_LACKING.name,
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
+                KEYRING_DEVICE_KEY.id,
+                KEYRING_SEAL_LACKING.id,
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_EARLY_KEY_NOT_OPENED.id,
+                KEYRING_EARLY_KEY_NOT_OPENED.id
             ],
             "{heard:?}"
         );
@@ -378,8 +378,8 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name
+                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
+                KEYRING_EARLY_KEY_NOT_OPENED.id
             ],
             "{heard:?}"
         );
@@ -446,8 +446,8 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_UNLOCK_KEY_NOT_HELD.name,
-                KEYRING_UNLOCK_KEY_NOT_HELD.name
+                KEYRING_UNLOCK_KEY_NOT_HELD.id,
+                KEYRING_UNLOCK_KEY_NOT_HELD.id
             ]
         );
         // Opened, it holds the unlock key alone for the keyring, and says
@@ -584,10 +584,10 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                KEYRING_EARLY_GIVEN.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_GIVEN.name
+                KEYRING_EARLY_GIVEN.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_GIVEN.id
             ],
             "{said:?}"
         );

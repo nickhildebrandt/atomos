@@ -30,6 +30,9 @@ kind = "own"
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The socket each read and write of which is bounded (§5d rule 38), and a
 # key's curve as the TPM's keys are on it.
 atomos-cryptography = { features = ["tpm"], workspace = true }

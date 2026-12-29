@@ -71,9 +71,7 @@ use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::Invalidity;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
 use atomos_frametrace::trace;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
-};
+use atomos_journal::message::compositor::{says_overview_late, says_window_first_presented};
 use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall::uinput::{
@@ -937,7 +935,7 @@ fn entered_of(entry: &Entry) -> Option<usize> {
 /// The window's first presentation `entry` says, where it is the
 /// compositor's and after `asked_us`.
 fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
-    if entry.field("MESSAGE_ID") != Some(COMPOSITOR_WINDOW_FIRST_PRESENTED.id().as_bytes()) {
+    if !says_window_first_presented(entry.field("MESSAGE_ID")?) {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -955,7 +953,10 @@ fn opening_of(entry: &Entry) -> Option<(i64, String)> {
             .field(name)
             .and_then(|value| std::str::from_utf8(value).ok())
     };
-    let said = if entry.field("MESSAGE_ID") == Some(COMPOSITOR_OVERVIEW_LATE.id().as_bytes()) {
+    // The warning read through the reader beside the catalogue's message
+    // (C-WARNINGS-2): of the opening's words, only the late one is an
+    // entry of the catalogue.
+    let said = if entry.field("MESSAGE_ID").is_some_and(says_overview_late) {
         "late".to_owned()
     } else if field("MESSAGE") == Some(OPENED) {
         let found = field(COMPONENT)?;
@@ -1406,7 +1407,7 @@ mod tests {
                 opening_of(&awaited).map(|(_, word)| word),
                 Some("awaited 412000 us, input held meanwhile: true".to_owned())
             );
-            let late_id = COMPOSITOR_OVERVIEW_LATE.id();
+            let late_id = atomos_journal::message::id(&COMPOSITOR_OVERVIEW_LATE);
             let late = entry(&late_id, "the overview's component showed no picture");
             assert_eq!(
                 opening_of(&late).map(|(_, word)| word),

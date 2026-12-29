@@ -244,11 +244,15 @@ impl Warning {
 /// no other entry does ([`Entry::impact`]). Its identifier is a literal, or
 /// the constant of a crate the configuration reaches where a program that
 /// does not reach it names the entry too: one definition both read
-/// (CONTRIBUTING §5d rule 28).
+/// (CONTRIBUTING §5d rule 28). An entry a crate beneath the configuration
+/// raises by its `&'static Entry` -- a fitness rule of the hardware's,
+/// which cannot reach this crate -- is declared in the catalogue's leaf and
+/// listed here after the others, `=> beneath: [..];`, led by `=>`, which no
+/// entry begins with: one declaration, in this catalogue all the same.
 macro_rules! entries {
     (@impact) => { None };
     (@impact $impact:ident) => { Some(Severity::$impact) };
-    ($($(#[$doc:meta])* $name:ident = $id:expr, $category:ident, $kind:ident $(($impact:ident))?, $known:ident, $subject:expr, $title:literal;)+) => {
+    ($($(#[$doc:meta])* $name:ident = $id:expr, $category:ident, $kind:ident $(($impact:ident))?, $known:ident, $subject:expr, $title:literal;)+ $(=> beneath: [$($beneath:path),+ $(,)?];)?) => {
         $(
             $(#[$doc])*
             pub static $name: Entry = Entry {
@@ -260,11 +264,14 @@ macro_rules! entries {
                 title: $title,
                 impact: entries!(@impact $($impact)?),
                 check: None,
+                message_id: None,
+                logged: None,
             };
         )+
 
-        /// Every entry, in the order of their pages.
-        pub static CATALOGUE: &[&Entry] = &[$(&$name),+];
+        /// Every entry, in the order of their pages: those declared here,
+        /// then those declared beneath.
+        pub static CATALOGUE: &[&Entry] = &[$(&$name),+ $($(, &$beneath)+)?];
     };
 }
 
@@ -938,30 +945,6 @@ entries! {
     /// A machine with fewer network ports than its image recommends.
     BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held(Low), Hardware, None,
         "The machine has fewer network ports than its image recommends";
-    /// The kernel of a machine of its own says its processor is affected by
-    /// a flaw and no mitigation in effect (D-20261224-0220; the rule
-    /// `atomos_hardware::fitness::PROCESSOR_VULNERABLE`): a program on the
-    /// machine may read what another keeps -- a limit of the processor or
-    /// its firmware, never raised in a virtual machine, whose processor is
-    /// its host's.
-    PROCESSOR_VULNERABLE = "processor-vulnerable", Hardware, Held(High), Hardware, None,
-        "The processor has a flaw the kernel leaves unmitigated";
-    /// The memory of a machine of its own is not encrypted where its
-    /// processor can encrypt it -- Intel's TME the firmware left off, AMD's
-    /// SME the firmware does not allow (roadmap M4.202; the rule
-    /// `atomos_hardware::fitness::MEMORY_READABLE_AFTER_RESET`): a reset
-    /// into a thief's program, or a module taken out, reads every key the
-    /// machine holds. A processor that cannot is the plain fact, no finding
-    /// (the coordinator's ruling of 2026-12-30 on attack-r34 (2)).
-    MEMORY_READABLE_AFTER_RESET = "memory-readable-after-reset", Hardware, Held(Medium), Hardware, None,
-        "The memory is not encrypted where the processor can encrypt it";
-    /// A graphics card whose driver refuses it while the kernel
-    /// encrypts memory with AMD's SME, which every image's command line asks
-    /// for: AMD's Raven family, whose screen stays on the firmware's picture
-    /// without its driver (roadmap M4.202; the rule
-    /// `atomos_hardware::fitness::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION`).
-    GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION = "graphics-refused-by-memory-encryption", Hardware, Held(Medium), Hardware, None,
-        "The graphics' driver refuses the GPU while memory is encrypted";
     /// A fact of the machine's hardware an image or a rule needed was
     /// there and could not be read, or said what its writer never writes
     /// (decision 0308's `unread`: detected and warned of, never repaired;
@@ -1089,6 +1072,13 @@ entries! {
     /// acknowledged -- the image is as current as the intake keeps it.
     BROWSER_RELEASE_PENDING = "browser-release-pending", Security, Information, Image, None,
         "The image's browser lacks a release the intake takes within its week";
+    // The entries the hardware's fitness rules raise, each by its entry
+    // (`atomos_hardware::fitness::RULES`).
+    => beneath: [
+        atomos_catalogue::fitness::PROCESSOR_VULNERABLE,
+        atomos_catalogue::fitness::MEMORY_READABLE_AFTER_RESET,
+        atomos_catalogue::fitness::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION,
+    ];
 }
 
 /// A finding as a command says it: with the reason the configuration
@@ -1807,6 +1797,12 @@ mod tests {
                 "{:?} twice",
                 one.id
             );
+        }
+        // Nor does a foreign entry, systemd's message read by its entry,
+        // take an identifier of the findings' or the checks' (decision 0256
+        // as amended 2026-12-29).
+        for foreign in atomos_catalogue::journal::systemd::ENTRIES {
+            assert_eq!(entry(foreign.id), None, "{:?} twice", foreign.id);
         }
     }
 

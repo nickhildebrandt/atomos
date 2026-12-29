@@ -65,6 +65,7 @@
 //! fails as often as a person mistypes, and is the event a SIEM counts
 //! guesses by.
 
+use atomos_catalogue::journal::MessageId;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::login::{
     ACCOUNT, LOGIN_AUTHENTICATED, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_REFUSED, STATUS,
@@ -102,11 +103,11 @@ pub const LOGIN: &str = atomos_journal::message::login::UNIT;
 /// systemd's `SD_MESSAGE_SESSION_START`: logind made a session for a
 /// user (`sd-messages.h`; systemd's catalogue, "New session `@SESSION_ID@`
 /// has been created for the user `@USER_ID@`").
-pub const SESSION_START: u128 = 0x8d45_620c_1a43_48db_b174_10da_57c6_0c66;
+pub const SESSION_START: MessageId = MessageId::new(0x8d45_620c_1a43_48db_b174_10da_57c6_0c66);
 
 /// systemd's `SD_MESSAGE_SESSION_STOP`: a session ended ("Session
 /// `@SESSION_ID@` has been terminated").
-pub const SESSION_STOP: u128 = 0x3354_9394_24b4_456d_9802_ca83_33ed_424a;
+pub const SESSION_STOP: MessageId = MessageId::new(0x3354_9394_24b4_456d_9802_ca83_33ed_424a);
 
 /// logind's field naming the user a session is of, by name.
 pub const USER_ID: FieldName = FieldName::new("USER_ID");
@@ -200,7 +201,7 @@ impl Status {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mapping {
     /// The entry's `MESSAGE_ID`.
-    pub message: u128,
+    pub message: MessageId,
     /// The system unit journald says wrote it ([`UNIT`]).
     pub unit: &'static str,
     /// The event's class.
@@ -212,6 +213,15 @@ pub struct Mapping {
     /// Each field of the entry that carries an attribute of the class, and
     /// the attribute's path: `user.name`.
     pub fields: &'static [(Field, &'static str)],
+}
+
+/// The identifier of `message`, one of the login service's messages, each
+/// of which has one: a row of one without fails the build.
+const fn identifier(message: &atomos_catalogue::Entry) -> MessageId {
+    match message.message_id {
+        Some(identifier) => identifier,
+        None => panic!("a row's message has an identifier"),
+    }
 }
 
 /// Every security event a machine says, as OCSF classes it.
@@ -241,7 +251,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: LOGIN_AUTHENTICATED.id,
+        message: identifier(&LOGIN_AUTHENTICATED),
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -252,7 +262,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: LOGIN_GUESS_FAILED.id,
+        message: identifier(&LOGIN_GUESS_FAILED),
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -264,7 +274,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: LOGIN_REFUSED.id,
+        message: identifier(&LOGIN_REFUSED),
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -276,7 +286,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: LOGIN_FAILED_CLOSED.id,
+        message: identifier(&LOGIN_FAILED_CLOSED),
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -298,12 +308,10 @@ fn text<'a>(entry: &'a Entry, name: &str) -> Option<&'a str> {
 
 /// The identity a `MESSAGE_ID` names, where it is one as systemd writes it:
 /// 32 hexadecimal digits and nothing else -- never a sign, a space or
-/// fewer digits, which [`u128::from_str_radix`] would take.
-fn identity(said: &str) -> Option<u128> {
-    if said.len() != 32 || !said.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    u128::from_str_radix(said, 16).ok()
+/// fewer digits, which the radix reader alone would take. The catalogue's
+/// one strict reader of an identifier ([`MessageId::read`]).
+fn identity(said: &str) -> Option<MessageId> {
+    MessageId::read(said)
 }
 
 /// The row `entry` is an event of, where it is one: its `MESSAGE_ID` a
@@ -406,8 +414,8 @@ mod tests {
         }
     }
 
-    fn id(message: u128) -> String {
-        format!("{message:032x}")
+    fn id(message: super::MessageId) -> String {
+        message.to_string()
     }
 
     #[test]
@@ -495,7 +503,9 @@ mod tests {
 
     #[test]
     fn an_event_s_record_carries_its_class_and_the_attributes_its_fields_give() {
-        let failed = id(atomos_journal::message::login::LOGIN_GUESS_FAILED.id);
+        let failed = id(super::identifier(
+            &atomos_journal::message::login::LOGIN_GUESS_FAILED,
+        ));
         let said = entry(&[
             ("MESSAGE_ID", &failed),
             ("_SYSTEMD_UNIT", LOGIN),

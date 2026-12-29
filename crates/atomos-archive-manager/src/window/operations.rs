@@ -29,9 +29,6 @@ use atomos_desktop_kit::operations::Scope;
 use atomos_desktop_kit::{file_manager, label};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_journal::message::archive_manager::{
-    ARCHIVE_MANAGER_NOT_OPENED, ARCHIVE_MANAGER_OPERATION_FAILED,
-};
 
 use super::Window;
 use crate::clock::Local;
@@ -98,15 +95,11 @@ pub fn failed(window: &Window, heading: Message, arguments: &[&str], failure: &F
         Failure::Engine(error) => messages::failure(error),
         Failure::Panicked => translated(messages::OPERATION_FAILED),
     };
-    atomos_journal::say(
-        Priority::Warning,
-        &ARCHIVE_MANAGER_OPERATION_FAILED,
-        format_args!(
-            "{}: {}",
-            journaled(heading),
-            atomos_desktop_kit::journal::said(failure)
-        ),
-    );
+    crate::journal::operation_failed(format_args!(
+        "{}: {}",
+        journaled(heading),
+        atomos_desktop_kit::journal::said(failure)
+    ));
     alert(window, &filled(heading, arguments), &body);
 }
 
@@ -263,9 +256,8 @@ fn shown_in_files(window: &Window, folder: &gio::File) {
         async move {
             let parent = window.upcast_ref::<gtk::Window>();
             if let Err(error) = file_manager::show_folder(Some(parent), &folder).await {
-                atomos_journal::say(
+                crate::journal::not_opened(
                     Priority::Warning,
-                    &ARCHIVE_MANAGER_NOT_OPENED,
                     atomos_desktop_kit::journal::said(&error),
                 );
                 window.toast(&translated(messages::UNLAUNCHED));
@@ -287,9 +279,8 @@ fn launch(window: &Window, file: &gio::File, choose: bool) {
             window,
             move |result| {
                 if let Err(error) = result {
-                    atomos_journal::say(
+                    crate::journal::not_opened(
                         Priority::Warning,
-                        &ARCHIVE_MANAGER_NOT_OPENED,
                         format_args!(
                             "a file could not be opened: {}",
                             atomos_desktop_kit::journal::said(&error)
@@ -377,14 +368,10 @@ async fn made(window: &Window, destination: &Path, force: bool) -> bool {
     let Err(error) = probe_io(move || std::fs::create_dir_all(folder)).await else {
         return true;
     };
-    atomos_journal::say(
-        Priority::Warning,
-        &ARCHIVE_MANAGER_OPERATION_FAILED,
-        format_args!(
-            "the destination folder could not be made: {}",
-            atomos_desktop_kit::journal::said(&error)
-        ),
-    );
+    crate::journal::operation_failed(format_args!(
+        "the destination folder could not be made: {}",
+        atomos_desktop_kit::journal::said(&error)
+    ));
     alert(
         window,
         &translated(messages::EXTRACTION_NOT_PERFORMED),
@@ -975,9 +962,8 @@ pub fn open_member(window: &Window, item: &Item, choose: bool) {
             // special member.
             other => {
                 let _ = other.inspect_err(|error| {
-                    atomos_journal::say(
+                    crate::journal::not_opened(
                         Priority::Info,
-                        &ARCHIVE_MANAGER_NOT_OPENED,
                         format_args!(
                             "a member opened is not there: {}",
                             atomos_desktop_kit::journal::said(error)

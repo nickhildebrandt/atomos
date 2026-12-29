@@ -84,10 +84,10 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES, NETWORK_MANAGER_LINE_IPV4,
-    NETWORK_MANAGER_LINE_LET_GO, NETWORK_MANAGER_LINE_NOT_KEPT, NETWORK_MANAGER_LINE_NOTICE,
-    NETWORK_MANAGER_LINE_RECORD_UNREAD, NETWORK_MANAGER_LINE_SESSION,
-    NETWORK_MANAGER_LINE_SESSION_ENDED, NETWORK_MANAGER_LINE_STEP_REFUSED,
-    NETWORK_MANAGER_LINE_TAKEN_UP, NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
+    NETWORK_MANAGER_LINE_LET_GO, NETWORK_MANAGER_LINE_NOTICE, NETWORK_MANAGER_LINE_RECORD_UNREAD,
+    NETWORK_MANAGER_LINE_SESSION, NETWORK_MANAGER_LINE_SESSION_ENDED,
+    NETWORK_MANAGER_LINE_STEP_REFUSED, NETWORK_MANAGER_LINE_TAKEN_UP,
+    NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
 };
 use atomos_journal::notify::notify_with;
 use atomos_journal::{Priority, Said};
@@ -460,7 +460,7 @@ impl Lined {
                 said.push((
                     (
                         Priority::Warning,
-                        &NETWORK_MANAGER_LINE_NOT_KEPT,
+                        crate::journal::line_not_kept(),
                         format!(
                             "what the line {} keeps across a restart could not be kept: {}",
                             self.session.network,
@@ -952,7 +952,7 @@ fn let_go(
             said.push((
                 (
                     Priority::Warning,
-                    &NETWORK_MANAGER_LINE_NOT_KEPT,
+                    crate::journal::line_not_kept(),
                     format!(
                         "{name}, which a restart kept, could not be taken out of systemd's \
                          store: {}",
