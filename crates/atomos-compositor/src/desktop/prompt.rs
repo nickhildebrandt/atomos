@@ -249,12 +249,17 @@ impl Desktop {
     /// once more as it goes -- to the window, the lock screen or nobody the
     /// keyboard goes back to -- so that a key held in the question, a
     /// password's included, is told to no other client, its release
-    /// neither (`SeatState::set_keyboard_focus_afresh`).
+    /// neither (`SeatState::set_keyboard_focus_afresh`). The composer
+    /// starts anew for the client the focus goes to; the one it leaves
+    /// drops what it showed.
     pub(super) fn give_keyboard_from_prompt(
         &mut self,
         target: Option<&WlSurface>,
         prompting: bool,
     ) {
+        if self.seat.keyboard_focus().as_ref() != target {
+            let _pending = self.text_composer.reset();
+        }
         if std::mem::replace(&mut self.prompting.keyboard, prompting) || prompting {
             self.seat.set_keyboard_focus_afresh(target);
         } else {
@@ -441,7 +446,15 @@ mod tests {
         );
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
         let cursor = Err(crate::cursor::Error::Missing);
-        let mut desktop = Desktop::new(&display.handle(), vec![output], keymap, cursor);
+        let mut desktop = Desktop::new(
+            &display.handle(),
+            vec![output],
+            keymap,
+            crate::input::keyboard::Keyboard::new(&crate::input::layout::Layout::default())
+                .expect("us")
+                .typing(),
+            cursor,
+        );
         assert_eq!(desktop.awaits_prompt_frame(), None);
         desktop.prompt_frame_presented(0);
         assert_eq!(desktop.awaits_prompt_frame(), None);

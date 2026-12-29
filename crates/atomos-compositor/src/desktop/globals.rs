@@ -2,9 +2,12 @@
 
 //! The globals the desktop makes on its display, each where its place in
 //! the order of the display's globals is kept: those every client sees,
-//! those made after every other, and those of the atomos user interface
-//! library.
+//! those made after every other, those of typing, and those of the atomos
+//! user interface library.
 
+use std::sync::Arc;
+
+use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::alpha_modifier::AlphaModifierState;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::commit_timing::CommitTimingState;
@@ -13,16 +16,19 @@ use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
+use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::motion::MotionState;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{PointerGesturesState, SeatState};
+use atomos_wayland::serial::SerialCounter;
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::single_pixel_buffer::SinglePixelBufferState;
 use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
+use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland_server::DisplayHandle;
 
 use super::Desktop;
@@ -75,6 +81,32 @@ impl Desktop {
         // before them, which keep their places.
         let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
         let _sessions = SessionManagementState::global::<Self>(display);
+    }
+    /// The globals of typing beside `seat`, made on `display` in this
+    /// order, and the input method's state: keys resolved and composed
+    /// once, for every client that reads them so (`atomos_keys_v1`) --
+    /// public, as a client learns of its own keys alone --; and the input
+    /// method's globals, seen by the client served in the input method's
+    /// role alone (`access::ROLES`, desktop-quality SE-16, SE-17).
+    pub(super) fn typing_globals(
+        display: &DisplayHandle,
+        seat: &SeatState,
+        serials: &Arc<SerialCounter>,
+    ) -> InputMethodState {
+        let _keys = seat.serve_keys::<Self>(display);
+        let input_method = InputMethodState::new::<Self>(
+            display,
+            seat.keymap(),
+            seat.repeat(),
+            Arc::clone(serials),
+            Box::new(|client| access::permits(client, Privilege::InputMethod)),
+        );
+        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
+            display,
+            seat.keymap(),
+            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
+        );
+        input_method
     }
     /// A layer of one colour, the factor a surface is drawn at, and the
     /// desktop's motions run on an app's layers while it sleeps: public
