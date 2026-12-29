@@ -8,6 +8,7 @@ use atomos_recipe::Recipe;
 use atomos_recipe::list::{
     Contradiction, Disposition, Library, Malformed, ModuleRecipe, Package, RecipeList, Refused,
 };
+use atomos_recipe::reason::Unreasoned;
 use atomos_recipe::value::Name;
 
 /// The list `text` read against `recipes` and `modules`, laid out as the
@@ -116,20 +117,27 @@ fn a_source_and_a_package_are_named_as_debian_policy_allows() {
 }
 
 // Requirement: an entry says what becomes of its source by exactly one
-// kind, a recipe entry names a recipe, a plan and a replacement name
-// what they are for, and what is taken finished holds no host package.
-// Technique: every count of kinds but one, an empty recipe list, an
-// empty plan and an empty replacement, a finished entry with a host's
-// package. Oracle: the module's grammar.
+// kind, a recipe entry names a recipe, what is taken finished or left
+// out holds no host package, and a source is left out for a reason
+// decided -- a decision, a row or a measurement --, never for a
+// departure still open or an upstream's citation, which names a release
+// the list has none of (roadmap M24.8, the r43 addendum: "a verified
+// disposition"). A plan and a replacement need name no library: a
+// source an example image carries is reason enough for an entry.
+// Technique: every count of kinds but one, an empty recipe list, a plan
+// and a replacement of no library, a finished and a left-out entry with
+// a host's package, a left-out entry of each kind of reason, of none and
+// of two. Oracle: the module's grammar.
 #[test]
-fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
+fn an_entry_says_exactly_one_kind_and_a_source_left_out_says_its_reason() {
     let none = refusal("zlib:\n  development: [zlib1g-dev]\n");
     assert!(none.contains(&Malformed::NotOneKind.to_string()), "{none}");
     let two = refusal("zlib:\n  recipe: [zlib-rs]\n  host: \"0069\"\n");
     assert!(two.contains(&Malformed::NotOneKind.to_string()), "{two}");
     let three = refusal(
         "gtk4:\n  planned:\n    row: M24.22\n    libraries: [libgtk-4.so.1]\n  \
-         replaced:\n    decision: D-20261226-1736\n    libraries: [libadwaita-1.so.0]\n",
+         replaced:\n    decision: D-20261226-1736\n    row: M22.470\n    libraries: \
+         [libadwaita-1.so.0]\n",
     );
     assert!(
         three.contains(&Malformed::NotOneKind.to_string()),
@@ -143,12 +151,63 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
     // One recipe is a list of one, not a name.
     let bare = refusal("zlib:\n  recipe: zlib-rs\n");
     assert!(bare.contains("expected a list here"), "{bare}");
-    for empty in [
-        "gtk4:\n  planned:\n    row: M24.22\n",
-        "gtk4:\n  replaced:\n    decision: D-20261226-1736\n",
+    // Each with the reason it leaves its source out for, as a reviewer
+    // reads it; none for a plan and a replacement.
+    for (of_an_image, reason) in [
+        ("netbase:\n  planned:\n    row: M24.29\n", None),
+        (
+            "iproute2:\n  replaced:\n    decision: D-20261226-1701\n    row: M24.44\n",
+            None,
+        ),
+        (
+            "cdebconf:\n  left_out: {decision: \"0300\"}\n",
+            Some("decision 0300"),
+        ),
+        (
+            "sensible-utils:\n  left_out: {row: M24.29}\n",
+            Some("row M24.29"),
+        ),
+        (
+            "mawk:\n  left_out: {measurement: 233}\n",
+            Some("measurement 0233"),
+        ),
     ] {
-        let said = refusal(empty);
-        assert!(said.contains(&Malformed::ForNothing.to_string()), "{said}");
+        let list = read_as_the_line(of_an_image, &[], &[]).unwrap_or_else(|error| {
+            panic!("{of_an_image}: {}", atomos_error::said(&error));
+        });
+        let reasons: Vec<Option<String>> = list
+            .entries()
+            .values()
+            .map(|entry| match &entry.disposition {
+                Disposition::Planned { libraries, .. }
+                | Disposition::Replaced { libraries, .. } => {
+                    assert!(libraries.is_empty(), "{of_an_image}");
+                    None
+                }
+                Disposition::LeftOut(reason) => Some(reason.at("")),
+                other => panic!("{of_an_image}: {other:?}"),
+            })
+            .collect();
+        assert_eq!(reasons, [reason.map(str::to_owned)], "{of_an_image}");
+    }
+    let open = refusal("mawk:\n  left_out: {open: D-20261220-2110}\n");
+    assert!(
+        open.contains(&Malformed::Undecided("D-20261220-2110".to_owned()).to_string()),
+        "{open}"
+    );
+    let cited = refusal("tar:\n  left_out: {upstream: [README:1]}\n");
+    assert!(cited.contains(&Malformed::Uncited.to_string()), "{cited}");
+    let on_hosts = refusal("mawk:\n  left_out: {row: M24.29}\n  development: [libgtk-4-dev]\n");
+    assert!(
+        on_hosts.contains(&Malformed::LeftOutOnHosts.to_string()),
+        "{on_hosts}"
+    );
+    for reasons in ["{decision: \"0300\", row: M24.29}", "{}"] {
+        let said = refusal(&format!("mawk:\n  left_out: {reasons}\n"));
+        assert!(
+            said.contains(&Unreasoned::NotOneKind.to_string()),
+            "{reasons}: {said}"
+        );
     }
     // Debian's LLVM on the hosts is no LLVM taken finished.
     let on_hosts = refusal(
@@ -165,28 +224,34 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
     assert!(twice.contains("zlib"), "{twice}");
 }
 
-// Requirement: every kind reads into its disposition; the libraries a
-// recipe ships are its runtime files' and links' that are libraries --
-// not its development part, its directories or its other files --, a
-// source built by several recipes provides each one's; and a plan's
-// and a replacement's libraries are provided but unbuilt. Technique:
-// one entry of each kind against the line's zlib-rs, systemd, glibc
-// and linux-headers, one source of two recipes. Oracle: their recipes'
-// outputs.
-#[test]
-fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
-    let list = read_as_the_line(
+/// A list of one entry of each kind, held to the line's zlib-rs, systemd,
+/// glibc and linux-headers: one source of two recipes, a replacement with
+/// its crate and one without.
+fn of_each_kind() -> atomos_recipe::list::RecipeList {
+    read_as_the_line(
         "zlib:\n  recipe: [zlib-rs]\n  development: [zlib1g-dev]\n\
          systemd:\n  recipe: [systemd]\n\
          glibc:\n  recipe: [glibc, linux-headers]\n\
          vte2.91:\n  planned:\n    row: M24.25\n    libraries: [libvte-2.91-gtk4.so.0]\n\
-         gtk4:\n  replaced:\n    decision: D-20261226-1736\n    libraries: [libgtk-4.so.1]\n\
+         gtk4:\n  replaced:\n    decision: D-20261226-1736\n    row: M22.470\n    libraries: \
+         [libgtk-4.so.1]\n\
+         pam:\n  replaced:\n    decision: D-20261227-1044\n    row: M6.6\n    crate: atomos-login\n    \
+         libraries: [libpam.so.0]\n\
          llvm-toolchain-19:\n  finished: D-20261224-0014\n\
-         dpkg:\n  host: \"0069\"\n  development: [dpkg-dev]\n",
+         dpkg:\n  host: \"0069\"\n  development: [dpkg-dev]\n\
+         cdebconf:\n  left_out: {decision: \"0300\"}\n",
         &named(&["zlib-rs", "systemd", "glibc", "linux-headers"]),
         &[],
     )
-    .expect("a list");
+    .expect("a list")
+}
+
+// Requirement: every kind reads into its disposition, and every source an
+// image carries has its entry or is named. Technique: one entry of each
+// kind ([`of_each_kind`]). Oracle: the module's grammar.
+#[test]
+fn each_kind_reads_into_its_disposition() {
+    let list = of_each_kind();
     let disposition = |source: &str| {
         &list
             .entries()
@@ -206,14 +271,22 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
     assert_eq!(recipe_names("glibc"), ["glibc", "linux-headers"]);
     assert!(matches!(
         disposition("vte2.91"),
-        Disposition::Planned { row, libraries }
-            if row.as_str() == "M24.25" && libraries[0].as_str() == "libvte-2.91-gtk4.so.0"
+        Disposition::Planned { row, libraries, linked_by }
+            if row.as_str() == "M24.25"
+                && libraries[0].as_str() == "libvte-2.91-gtk4.so.0"
+                && linked_by.is_empty()
     ));
     assert!(matches!(
         disposition("gtk4"),
-        Disposition::Replaced { decision, libraries }
+        Disposition::Replaced { decision, row, replacement: None, libraries }
             if decision.as_str() == "D-20261226-1736"
+                && row.as_str() == "M22.470"
                 && libraries[0].as_str() == "libgtk-4.so.1"
+    ));
+    assert!(matches!(
+        disposition("pam"),
+        Disposition::Replaced { replacement: Some(replacement), .. }
+            if replacement.as_str() == "atomos-login"
     ));
     assert!(
         matches!(disposition("llvm-toolchain-19"), Disposition::Finished(decision) if decision.as_str() == "D-20261224-0014")
@@ -221,9 +294,40 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
     assert!(
         matches!(disposition("dpkg"), Disposition::Host(decision) if decision.as_str() == "0069")
     );
+    assert!(matches!(
+        disposition("cdebconf"),
+        Disposition::LeftOut(reason) if reason.at("") == "decision 0300"
+    ));
+    // Every source an image carries has its entry, or is named.
+    assert_eq!(
+        list.unlisted(["zlib", "cdebconf", "netbase", "dpkg", "tar"]),
+        ["netbase", "tar"]
+    );
+    assert_eq!(list.unlisted([]), Vec::<&str>::new());
+}
+
+// Requirement: the libraries a recipe ships are its runtime files' and
+// links' that are libraries -- not its development part, its directories
+// or its other files --, a source built by several recipes provides each
+// one's; a plan's libraries are provided but unbuilt; a replaced source
+// provides none, the libraries its entry names awaited -- unbuilt --
+// whether it names its crate or not (the coordinator's ruling of
+// 2026-12-29). Technique: one entry of each kind ([`of_each_kind`]).
+// Oracle: their recipes' outputs.
+#[test]
+fn a_recipe_provides_the_libraries_it_ships_and_a_replacement_none() {
+    let list = of_each_kind();
     let provider = |library: &str| list.provider(library).map(Package::as_str);
     assert_eq!(provider("libz.so.1"), Some("zlib"));
-    assert_eq!(provider("libgtk-4.so.1"), Some("gtk4"));
+    // A replaced source provides nothing, its replacement standing or not;
+    // its libraries are still its own, one source's.
+    assert_eq!(provider("libgtk-4.so.1"), None);
+    assert_eq!(provider("libpam.so.0"), None);
+    let source_of = |library: &str| list.source_of(library).map(Package::as_str);
+    assert_eq!(source_of("libgtk-4.so.1"), Some("gtk4"));
+    assert_eq!(source_of("libpam.so.0"), Some("pam"));
+    assert_eq!(source_of("libz.so.1"), Some("zlib"));
+    assert_eq!(source_of("libgiac.so.0"), None);
     assert_eq!(provider("libvte-2.91-gtk4.so.0"), Some("vte2.91"));
     assert_eq!(provider("libc.so.6"), Some("glibc"));
     assert_eq!(provider("libudev.so.1"), Some("systemd"));
@@ -232,26 +336,24 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
     // ships.
     assert_eq!(provider("libz.so"), None);
     assert_eq!(provider("libgiac.so.0"), None);
+    // The base lacks what no source names; not what a replacement still to
+    // stand is yet to take away.
     assert_eq!(
-        list.unprovided([
-            "libz.so.1",
-            "libgiac.so.0",
-            "libgtk-4.so.1",
-            "libtss2-esys.so.0"
-        ]),
-        ["libgiac.so.0", "libtss2-esys.so.0"]
+        list.unprovided(["libz.so.1", "libgiac.so.0", "libgtk-4.so.1", "libpam.so.0"]),
+        ["libgiac.so.0"]
     );
-    // Of what is provided, a plan's and a replacement's are unbuilt; a
-    // recipe's and what no source provides are not.
+    // Unbuilt: a plan's, and a replacement's; not a recipe's, not what no
+    // source names.
     assert_eq!(
         list.unbuilt([
             "libz.so.1",
             "libvte-2.91-gtk4.so.0",
             "libc.so.6",
             "libgtk-4.so.1",
+            "libpam.so.0",
             "libgiac.so.0"
         ]),
-        ["libvte-2.91-gtk4.so.0", "libgtk-4.so.1"]
+        ["libvte-2.91-gtk4.so.0", "libgtk-4.so.1", "libpam.so.0"]
     );
     assert_eq!(
         list.developed_by("zlib1g-dev").map(Package::as_str),
@@ -286,7 +388,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
             &zlib
         )
         .to_string(),
-        "libz.so.1 is provided by zlib and by zlib-ng: a library is one source's"
+        "libz.so.1 is named by zlib and by zlib-ng: a library is one source's"
     );
     assert_eq!(
         contradiction(
@@ -326,7 +428,9 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
 fn an_entry_that_names_a_library_or_a_package_twice_is_refused() {
     for text in [
         "zlib:\n  recipe: [zlib-rs, zlib-rs]\n",
-        "gtk4:\n  replaced:\n    decision: D-20261226-1736\n    libraries: [libgtk-4.so.1, libgtk-4.so.1]\n",
+        "gtk4:\n  replaced:\n    decision: D-20261226-1736\n    row: M22.470\n    libraries: [libgtk-4.so.1, libgtk-4.so.1]\n",
+        "glib2.0:\n  planned:\n    row: M24.22\n    linked_by: [bluez, bluez]\n",
+        "nginx:\n  left_out: {decision: \"0300\"}\n  asked: {examples: [studio, studio], brief: a}\n",
         "gtk4:\n  planned:\n    row: M24.22\n    libraries: [libgtk-4.so.1, libgtk-4.so.1]\n",
         "zlib:\n  recipe: [zlib-rs]\n  development: [zlib1g-dev, zlib1g-dev]\n",
     ] {
@@ -496,4 +600,124 @@ fn a_module_s_recipe_is_pinned_by_its_release_s_content() {
         "{}",
         atomos_error::said(&refused)
     );
+}
+
+// Requirement: a source the base keeps only for the sources that link it
+// names them, one at least, each one the base keeps: it leaves with the
+// last of them, and the refusal says which still link it (the
+// coordinator's ruling of 2026-12-29 on glib2.0). A replacement names the
+// row that builds it (the same ruling). Technique: a plan for kept
+// linkers, an empty list, a linker that leaves beside one that stays, the
+// last linker leaving, a linker the list has no entry for, a replacement
+// with no row. Oracle: the module's grammar and contradictions.
+#[test]
+fn a_source_kept_for_its_linkers_leaves_with_the_last_of_them() {
+    let kept = "pipewire:\n  planned: {row: M24.23}\n\
+                bluez:\n  planned: {row: M24.25}\n";
+    let list = read_as_the_line(
+        &format!("{kept}glib2.0:\n  planned:\n    row: M24.22\n    linked_by: [pipewire, bluez]\n"),
+        &[],
+        &[],
+    )
+    .expect("a list");
+    let (_, glib) = list
+        .entries()
+        .iter()
+        .find(|(source, _)| source.as_str() == "glib2.0")
+        .expect("the entry");
+    assert!(matches!(
+        &glib.disposition,
+        Disposition::Planned { linked_by, .. }
+            if linked_by.iter().map(Package::as_str).eq(["pipewire", "bluez"])
+    ));
+    let empty = refusal("glib2.0:\n  planned:\n    row: M24.22\n    linked_by: []\n");
+    assert!(empty.contains(&Malformed::NoLinker.to_string()), "{empty}");
+    assert_eq!(
+        contradiction(
+            "pipewire:\n  planned: {row: M24.23}\n\
+             bluez:\n  left_out: {decision: \"0300\"}\n\
+             glib2.0:\n  planned:\n    row: M24.22\n    linked_by: [pipewire, bluez]\n",
+            &[]
+        )
+        .to_string(),
+        "glib2.0 is planned for the sources that link it, and bluez is none the base keeps: \
+         glib2.0 stays for pipewire, and leaves with the last of them"
+    );
+    assert_eq!(
+        contradiction(
+            "bluez:\n  replaced:\n    decision: \"0300\"\n    row: M24.25\n\
+             glib2.0:\n  planned:\n    row: M24.22\n    linked_by: [bluez]\n",
+            &[]
+        )
+        .to_string(),
+        "glib2.0 is planned for the sources that link it, and bluez is none the base keeps: \
+         glib2.0 stays for none, and leaves with the last of them"
+    );
+    assert!(matches!(
+        read_as_the_line(
+            "glib2.0:\n  planned:\n    row: M24.22\n    linked_by: [wireplumber]\n",
+            &[],
+            &[]
+        ),
+        Err(Refused::Contradiction(Contradiction::LinkerLeaves { linker, .. }))
+            if linker.as_str() == "wireplumber"
+    ));
+    let rowless = refusal("gtk4:\n  replaced:\n    decision: D-20261226-1736\n");
+    assert!(rowless.contains("row"), "{rowless}");
+}
+
+// Requirement: an example that asks by name for a package of a source the
+// list takes away -- left out or replaced -- contradicts the list, unless
+// the entry says the example still asks and the brief that changes it;
+// such an entry is unsettled, and one that names an example no longer
+// asking is stale (the coordinator's ruling of 2026-12-29: "no entry reads
+// as settled while an example contradicts it"). `asked` is taken only on
+// an entry that takes its source away, with one example at least.
+// Technique: each kind asked for by an example, the ask named and not,
+// for the example and another; an entry that names an ask no longer made;
+// `asked` on a plan and with no example. Oracle: the module's grammar.
+#[test]
+fn an_example_that_asks_for_what_the_list_takes_away_is_named() {
+    let list = read_as_the_line(
+        "nginx:\n  left_out: {decision: D-20261223-0653-3}\n  \
+         asked: {examples: [studio], brief: studioserved}\n\
+         firefox-esr:\n  left_out: {decision: \"0300\"}\n\
+         gtk4:\n  replaced:\n    decision: D-20261226-1736\n    row: M22.470\n\
+         chromium:\n  planned: {row: M24.24}\n",
+        &[],
+        &[],
+    )
+    .expect("a list");
+    let asked = ["nginx", "firefox-esr", "gtk4", "chromium", "unlisted"];
+    assert_eq!(list.unoffered("studio", asked), ["firefox-esr", "gtk4"]);
+    assert_eq!(
+        list.unoffered("company", asked),
+        ["nginx", "firefox-esr", "gtk4"]
+    );
+    assert_eq!(list.unoffered("studio", ["chromium"]), Vec::<&str>::new());
+    let stale = |example: &str, asked: &[&str]| -> Vec<String> {
+        list.no_longer_asked(example, asked.iter().copied())
+            .into_iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    assert_eq!(stale("studio", &["chromium"]), ["nginx"]);
+    assert_eq!(stale("studio", &["nginx"]), Vec::<String>::new());
+    assert_eq!(stale("company", &[]), Vec::<String>::new());
+    let (_, nginx) = list
+        .entries()
+        .iter()
+        .find(|(source, _)| source.as_str() == "nginx")
+        .expect("the entry");
+    assert_eq!(
+        nginx.asked.as_ref().map(|asked| asked.brief.as_str()),
+        Some("studioserved")
+    );
+    for text in [
+        "chromium:\n  planned: {row: M24.24}\n  asked: {examples: [lobby], brief: a}\n",
+        "nginx:\n  left_out: {decision: \"0300\"}\n  asked: {examples: [], brief: a}\n",
+    ] {
+        let said = refusal(text);
+        assert!(said.contains(&Malformed::Asked.to_string()), "{said}");
+    }
 }

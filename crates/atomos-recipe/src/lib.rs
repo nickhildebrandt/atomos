@@ -58,11 +58,13 @@
 //!
 //! Beside its recipes, a line keeps **the recipe list** ([`list`], its
 //! form; `atomos-base-line` holds the line's): every foreign source whose
-//! libraries atomos's programs link, or whose development files the build
-//! hosts hold, with what becomes of it -- a recipe of the line, a recipe a
-//! roadmap row plans, atomos's own in its place, taken finished, or kept
-//! on the hosts -- so that no library a program needs is missed by the
-//! base (roadmap M24.8).
+//! libraries atomos's programs link, whose development files the build
+//! hosts hold, or whose packages an example image carries, with what
+//! becomes of it -- a recipe of the line, a recipe a roadmap row plans,
+//! atomos's own in its place, a module's recipe, taken finished, kept on
+//! the hosts, or left out for its reason -- so that no library a program
+//! needs, and no source an image carries, is missed by the base (roadmap
+//! M24.8).
 //!
 //! What a recipe builds with is no Debian index: the line's build
 //! environment and compilers, and the artefacts of the other recipes it
