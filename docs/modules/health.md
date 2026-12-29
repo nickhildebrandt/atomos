@@ -26,8 +26,10 @@ stays. The image is the same either way; where it runs decides.
 `atomos-node-health`, the health part of the agent every machine runs, a
 program of atomos's in Rust (roadmap M7.16), says in the journal every alarm
 a hardware monitor's driver (`hwmon`) raises and every temperature at a
-critical mark its driver gives it, each named by its monitor, its chip and
-its attribute -- a critical, a lower critical or an emergency mark, a fan's
+critical mark its driver gives it, each named by its chip and the label its
+driver gives the sensor (`k10temp, Tctl`), else by its chip, its type and its
+channel (`k10temp, temperature 1`), its temperatures in degrees Celsius -- a critical, a lower
+critical or an emergency mark, a fan's
 alarm or a temperature's own at the journal's critical level; a high or a
 low mark, a voltage's alarm or a chassis opened at its warning level --
 once as it gets there, once at its notice level as it is back, and once as
@@ -35,16 +37,26 @@ every sensor is. And every rise of a memory controller's count of errors:
 corrected ones at the warning level, uncorrected ones at the critical level,
 with the modules that hold them. Each entry is a message of the catalogue
 (`journalctl -x` explains it), with its fields (`ATOMOS_DEVICE`,
-`ATOMOS_CHIP`, `ATOMOS_ATTRIBUTE`, `ATOMOS_READING`, `ATOMOS_LIMIT`;
+`ATOMOS_CHIP`, `ATOMOS_ATTRIBUTE`, `ATOMOS_LABEL`, `ATOMOS_READING`,
+`ATOMOS_LIMIT`;
 `ATOMOS_CONTROLLER`, `ATOMOS_CORRECTED`, `ATOMOS_UNCORRECTED`,
 `ATOMOS_ADDED`, `ATOMOS_MODULE`). Quiet otherwise. The limits are the
-drivers' own; atomos adds none. A temperature at its critical or emergency
-mark is judged by the runtime catalogue's check
+drivers' own; atomos adds none. Each is judged by the runtime catalogue's
+check of it (roadmap M7.16, amended 2026-12-27 and 2026-12-29): a
+temperature at its critical or emergency mark by
 [`temperature-high`](../warnings/runtime/temperature-high.md), so that a
-mark below 1 degree Celsius, which a chip states as nought, is none; what
-the catalogue has no entry for yet -- the alarms, the lower mark, the
-memory's counts -- the watch judges in the catalogue's verdicts itself
-(roadmap M7.16, amended 2026-12-27). Its verdict is what `systemctl status
+mark below 1 degree Celsius, which a chip states as nought, is none, at its
+lower critical mark by
+[`temperature-low`](../warnings/runtime/temperature-low.md); an alarm by
+[`fan-alarm`](../warnings/runtime/fan-alarm.md),
+[`voltage-alarm`](../warnings/runtime/voltage-alarm.md),
+[`current-alarm`](../warnings/runtime/current-alarm.md),
+[`intrusion-detected`](../warnings/runtime/intrusion-detected.md) or
+[`sensor-alarm`](../warnings/runtime/sensor-alarm.md); the memory's counts
+by [`memory-errors-corrected`](../warnings/runtime/memory-errors-corrected.md)
+and
+[`memory-errors-uncorrected`](../warnings/runtime/memory-errors-uncorrected.md),
+which are the entries said of a rise. Its verdict is what `systemctl status
 atomos-node-health` shows, and what the claims read, in the catalogue's
 words.
 

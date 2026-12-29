@@ -95,6 +95,7 @@ use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
+use atomos_compositor::journal;
 use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::lock_record::{self, Record};
@@ -105,14 +106,13 @@ use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUILT_TO_ABORT, COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING,
     COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CONSOLE_SWITCHES_FILTERED,
     COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED,
-    COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED,
-    COMPOSITOR_STARTS_UNLOCKED, COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_SYSTEMD_NOT_TOLD, OUTPUT,
-    OUTPUT_SIZE, SOCKET, STALLS_FROM, STEAL_FROM,
+    COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
+    COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_SYSTEMD_NOT_TOLD, OUTPUT, OUTPUT_SIZE, SOCKET,
+    STALLS_FROM, STEAL_FROM,
 };
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
@@ -347,7 +347,7 @@ fn drawn_as_found(path: &Path) -> ExitCode {
 /// build -- the compositor catches it and ends that client alone
 /// (`atomos_wayland::clients`); built to abort, as the workspace's
 /// `release` profile is, the process ends with every client.
-const ISOLATION: (Priority, &Message, &str) = if cfg!(panic = "unwind") {
+const ISOLATION: (Priority, &atomos_catalogue::Entry, &str) = if cfg!(panic = "unwind") {
     (
         Priority::Info,
         &COMPOSITOR_CLIENT_FAILURES_CONTAINED,
@@ -855,19 +855,17 @@ fn serve_interfaces<S: session::Screen + 'static>(
     profile: &Profile,
 ) -> Result<(), Error> {
     if *profile == Profile::Greeter {
-        say(
+        record(&journal::interfaces_not_served(
             Priority::Info,
-            &COMPOSITOR_INTERFACES_NOT_SERVED,
             NO_INTERFACE_FOR_A_GREETER,
-        );
+        ));
         return Ok(());
     }
     let Some(address) = address else {
-        say(
+        record(&journal::interfaces_not_served(
             Priority::Notice,
-            &COMPOSITOR_INTERFACES_NOT_SERVED,
             "no session bus (--bus): the privileged interfaces are not served",
-        );
+        ));
         return Ok(());
     };
     interfaces::start(handle, address, Callers::machine(), record)?;

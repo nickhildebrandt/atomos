@@ -774,7 +774,7 @@ mod tests {
     fn a_helper_not_confined_says_the_catalogue_s_message_with_its_cause() {
         let mut journal = Recording::default();
         unconfined(&Error::Filter(Errno::ACCESS), &mut journal);
-        assert_eq!(journal.said(), [HELPER_NOT_CONFINED.name]);
+        assert_eq!(journal.said(), [HELPER_NOT_CONFINED.id]);
         let entry = &journal.entries[0];
         assert_eq!(entry.priority, Priority::Critical);
         assert_eq!(

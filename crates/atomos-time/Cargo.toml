@@ -32,6 +32,9 @@ name = "stopped"
 # databases (decision 0290): the steerer's account's number, which the
 # retention takes its records by (decision 0295).
 atomos-accounts = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
 # hybrid key exchange, `ntske/1` and the exporter (decision 0074); and the
 # TPM the steerer keeps the latest time the machine vouches for in, named

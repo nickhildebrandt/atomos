@@ -80,9 +80,9 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
          \"$(systemctl show -P ConditionTimestampMonotonic \"$unit\")\" -gt 0 || exit 1; done",
         units.join(" ")
     );
-    // A unit that asks for an update, the core dump's message in systemd's
-    // catalogue and the account of a breaker's own.
-    let core = "fc2e22bc6ee647b6b90729ab34a250b1";
+    // A unit that asks for an update, a message of atomos's own in the
+    // journal's catalogue and the account of a breaker's own.
+    let (left_out, subject) = atomos_journal::message::journal::entries_left_out_in_the_catalogue();
     vec![
         Expectation {
             // The stamp of /etc taken away, and the linker's cache made again
@@ -140,11 +140,13 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
             // `journalctl` itself, which the test daemon runs and reads
-            // whole (`reading`): it lists the entry by its identifier and
-            // subject, and nothing where the database is not there.
+            // whole (`reading`): it reads back the stanza atomos's one
+            // writer of the catalogue made of the message
+            // (`atomos_catalogue::journal`), by its subject, and nothing
+            // where the database is not there.
             check: Check::CommandOutputContains {
-                argv: argv(&["journalctl", "--list-catalog", core]),
-                needle: core.to_owned(),
+                argv: argv(&["journalctl", "--dump-catalog", &left_out]),
+                needle: subject,
             },
         },
         Expectation {

@@ -944,7 +944,7 @@ fn control_alt_f2_without_a_seat_says_so() {
     world.tap(KEY_F2);
     assert!(named(world.session.take_said()).contains(&(
         Priority::Info,
-        COMPOSITOR_SWITCH_NOT_MADE.name,
+        COMPOSITOR_SWITCH_NOT_MADE.id,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
     assert!(!world.session.is_stopping());
@@ -1889,7 +1889,7 @@ fn following(
 fn away() -> (Priority, &'static str, String) {
     (
         Priority::Notice,
-        COMPOSITOR_SESSION_AWAY.name,
+        COMPOSITOR_SESSION_AWAY.id,
         "the session left the front".to_owned(),
     )
 }
@@ -1898,7 +1898,7 @@ fn away() -> (Priority, &'static str, String) {
 fn said_in_front() -> (Priority, &'static str, String) {
     (
         Priority::Notice,
-        COMPOSITOR_SESSION_IN_FRONT.name,
+        COMPOSITOR_SESSION_IN_FRONT.id,
         "the session is in front again".to_owned(),
     )
 }
@@ -1917,7 +1917,7 @@ fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
         named(world.session.take_said()),
         [(
             Priority::Info,
-            INPUT_DEVICE_TAKEN.name,
+            INPUT_DEVICE_TAKEN.id,
             "the input device touchpad is found".to_owned()
         )]
     );
@@ -1992,7 +1992,7 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         [
             (
                 Priority::Info,
-                INPUT_DEVICE_TAKEN.name,
+                INPUT_DEVICE_TAKEN.id,
                 "the input device touchpad is found".to_owned()
             ),
             said_in_front(),
@@ -2172,8 +2172,8 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
         .read_devices(world.now_us())
         .expect("the devices read");
     for (active, said) in [
-        (false, COMPOSITOR_SESSION_AWAY.name),
-        (true, COMPOSITOR_SESSION_IN_FRONT.name),
+        (false, COMPOSITOR_SESSION_AWAY.id),
+        (true, COMPOSITOR_SESSION_IN_FRONT.id),
     ] {
         stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
@@ -2181,7 +2181,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
             .session
             .take_said()
             .iter()
-            .any(|(_, message, _)| message.name == said)
+            .any(|(_, message, _)| message.id == said)
         {
             world
                 .session

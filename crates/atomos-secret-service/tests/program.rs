@@ -601,7 +601,7 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         );
         assert_eq!(
             journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.name],
+            [SECRET_SERVICE_NOT_STARTED.id],
             "{journal:?}"
         );
         assert_eq!(
@@ -1131,7 +1131,7 @@ fn a_start_that_cannot_be_says_why() {
         );
         assert_eq!(
             journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.name],
+            [SECRET_SERVICE_NOT_STARTED.id],
             "{journal:?}"
         );
         assert_eq!(journal.entries[0].priority, Priority::Error);

@@ -37,6 +37,9 @@ name = "speed"
 # Each record of a journal framed, appended, read and its torn tail cut in
 # the append form, by its one crate (§5d rule 52).
 atomos-append = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The helper each job runs in, started and confined as every atomos helper
 # is (decision 0139), Landlock granting beneath the folders it is handed.
 atomos-confinement = { workspace = true }

@@ -54,7 +54,6 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::Message;
 use atomos_monotonic::{Deadline, Monotonic};
 
 use crate::answer::{Answer, Ran, ran_once};
@@ -642,7 +641,7 @@ impl std::fmt::Display for Logged {
         parts.extend(self.message_id.as_ref().map(|identifier| {
             catalogued(identifier).map_or_else(
                 || format!("of MESSAGE_ID {identifier}"),
-                |message| format!("of the message {} ({identifier})", message.name),
+                |message| format!("of the message {} ({identifier})", message.id),
             )
         }));
         parts.extend(
@@ -658,7 +657,7 @@ impl std::fmt::Display for Logged {
 /// journal's one function finds an entry's message by its `MESSAGE_ID`
 /// ([`atomos_journal::identity`]); none for an identifier of another
 /// catalogue.
-fn catalogued(id: &str) -> Option<&'static Message> {
+fn catalogued(id: &str) -> Option<&'static atomos_catalogue::Entry> {
     identity::identity(&Read {
         id: Some(id),
         identifier: None,
@@ -1739,7 +1738,7 @@ pub(crate) mod tests {
     /// foreign one). Oracle: the catalogue, through `atomos_journal::identity`.
     #[test]
     fn a_message_of_the_catalogue_is_found_by_its_field_or_by_its_own_program_s_text() {
-        let periods = KEYRING_PERIODS.id();
+        let periods = atomos_journal::message::id(&KEYRING_PERIODS);
         let id = periods.as_str();
         let by_text = "{\"__CURSOR\":\"s=1\",\"PRIORITY\":\"6\",\"MESSAGE\":\"[keyring-periods] \
                        the keyring keeps the long run's short periods\",\
@@ -1775,7 +1774,14 @@ pub(crate) mod tests {
         // The name is the identity, not the text.
         assert!(!holds(by_text, &[unit, "-", id, "[keyring-periods]"]));
         // Another message of the catalogue is not this one.
-        assert!(!holds(by_text, &[unit, "-", KEYRING_STOPPED.id().as_str()]));
+        assert!(!holds(
+            by_text,
+            &[
+                unit,
+                "-",
+                atomos_journal::message::id(&KEYRING_STOPPED).as_str()
+            ]
+        ));
         // A foreign program's bracketed text is its own words.
         let Answer::Failed(why) = answer(foreign, &[unit, "-", id]) else {
             panic!("a foreign program's text taken for the keyring's message");

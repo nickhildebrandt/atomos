@@ -834,7 +834,7 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     let journal = portal.join().expect("the portal ended");
     assert_eq!(
         journal.said().first(),
-        Some(&PORTAL_SETTINGS_NOT_SERVED.name),
+        Some(&PORTAL_SETTINGS_NOT_SERVED.id),
         "{journal:?}"
     );
     assert!(

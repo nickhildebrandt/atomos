@@ -9,7 +9,7 @@ use atomos_brake::class::Class;
 use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
 use atomos_brake::ledger::Cause;
 use atomos_brake::limits::{Scope, Window};
-use atomos_journal::message::{Message, update};
+use atomos_journal::message::update;
 use atomos_journal::{Priority, Recording};
 
 use super::{
@@ -54,7 +54,7 @@ fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
     };
     let mut told = Recording::default();
     said_held(Ok(Some(peak)), &mut told);
-    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK.name]);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK.id]);
     let held = &told.entries[0];
     assert_eq!(held.priority, Priority::Info);
     assert_eq!(
@@ -69,7 +69,7 @@ fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
     // In no unit's own group: a warning, never a reading left out.
     let mut told = Recording::default();
     said_held(Ok(None), &mut told);
-    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.id]);
     assert_eq!(told.entries[0].priority, Priority::Warning);
     assert!(
         told.entries[0]
@@ -84,7 +84,7 @@ fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
     };
     let mut told = Recording::default();
     said_held(Err(unread), &mut told);
-    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.id]);
     assert_eq!(told.entries[0].priority, Priority::Warning);
     assert!(
         told.entries[0]
@@ -168,7 +168,7 @@ fn identities(said: &Recording) -> Vec<(&'static str, Priority)> {
         .iter()
         .map(|entry| {
             (
-                entry.message.map_or("-", |message| message.name),
+                entry.message.map_or("-", |message| message.id),
                 entry.priority,
             )
         })
@@ -205,9 +205,9 @@ fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
     assert_eq!(
         identities(&said),
         [
-            (update::BRAKE_UNSENSED.name, Priority::Warning),
-            (update::BRAKE_UNANCHORED.name, Priority::Warning),
-            (update::BRAKE_HALF_LIMIT.name, Priority::Warning),
+            (update::BRAKE_UNSENSED.id, Priority::Warning),
+            (update::BRAKE_UNANCHORED.id, Priority::Warning),
+            (update::BRAKE_HALF_LIMIT.id, Priority::Warning),
         ]
     );
     assert!(said.entries[0].text.contains("no clock"), "{said:?}");
@@ -227,8 +227,8 @@ fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
     assert_eq!(
         identities(&said),
         [
-            (update::BRAKE_APPROVED.name, Priority::Warning),
-            (update::RECOVERY_KEY_APPROVED.name, Priority::Critical),
+            (update::BRAKE_APPROVED.id, Priority::Warning),
+            (update::RECOVERY_KEY_APPROVED.id, Priority::Critical),
         ]
     );
     assert!(
@@ -249,7 +249,7 @@ fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
     };
     let mut said = Recording::default();
     passed_the_brake("20261216t0100z", &approved, &mut said);
-    assert_eq!(said.said(), [update::BRAKE_APPROVED.name]);
+    assert_eq!(said.said(), [update::BRAKE_APPROVED.id]);
     let text = &said.entries[0].text;
     assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
 }
@@ -275,7 +275,7 @@ fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
     blocked_by_the_brake("20261216t0100z", "nick", &blocked, &mut said);
     assert_eq!(
         identities(&said),
-        [(update::BRAKE_BLOCKED.name, Priority::Critical)]
+        [(update::BRAKE_BLOCKED.id, Priority::Critical)]
     );
     let text = &said.entries[0].text;
     for data in ["20261216t0100z", "nick", &"ab".repeat(32)] {
@@ -297,10 +297,10 @@ fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
     assert_eq!(
         identities(&said),
         [
-            (update::BRAKE_LEDGER_PUT_ASIDE.name, Priority::Critical),
-            (update::BRAKE_EPOCH.name, Priority::Critical),
-            (update::BRAKE_STILL_BLOCKED.name, Priority::Critical),
-            (update::APPROVAL_NOT_RELEASING.name, Priority::Warning),
+            (update::BRAKE_LEDGER_PUT_ASIDE.id, Priority::Critical),
+            (update::BRAKE_EPOCH.id, Priority::Critical),
+            (update::BRAKE_STILL_BLOCKED.id, Priority::Critical),
+            (update::APPROVAL_NOT_RELEASING.id, Priority::Warning),
         ]
     );
     assert!(said.entries[0].text.contains("not a ledger"), "{said:?}");
@@ -447,11 +447,11 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
             // write.
             let (condition, said) = read.1.clone().expect("the condition's alert");
             assert_eq!(priority, condition);
-            assert_eq!(message.name, update::MARKED_GOOD_UNKNOWN.name);
+            assert_eq!(message.id, update::MARKED_GOOD_UNKNOWN.id);
             assert_eq!(line, said.replace(NOT_RAISED, unwritten));
         } else {
             assert_eq!(priority, Priority::Error, "{trial:?}");
-            assert_eq!(message.name, update::RAISE_UNMARKED.name);
+            assert_eq!(message.id, update::RAISE_UNMARKED.id);
             assert_eq!(
                 line,
                 "the version that runs is on trial or marked bad, as the boot's \
@@ -463,14 +463,14 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
     // The assessment not read: its own alert said, naming what this
     // step did not write, nothing written.
     let unread = marked_good_judged(Err("reading the variable".to_owned()));
-    let line = |said: Option<(Priority, &Message, String)>| {
-        said.map(|(priority, message, line)| (priority, message.name, line))
+    let line = |said: Option<(Priority, &atomos_catalogue::Entry, String)>| {
+        said.map(|(priority, message, line)| (priority, message.id, line))
     };
     assert_eq!(
         line(unmarked_said(unread.clone(), unwritten)),
         Some((
             Priority::Alert,
-            update::MARKED_GOOD_UNKNOWN.name,
+            update::MARKED_GOOD_UNKNOWN.id,
             "reading the variable: whether the version that runs is marked good is not \
              known, so the record is not written"
                 .to_owned()
@@ -502,26 +502,20 @@ fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
         (
             lines
                 .into_iter()
-                .map(|(priority, message, line)| (priority, message.name, line))
+                .map(|(priority, message, line)| (priority, message.id, line))
                 .collect::<Vec<_>>(),
             decision,
         )
     };
     let late = passed_late(true).expect("said").to_owned();
     for passed in [false, true] {
-        let first = passed.then(|| {
-            (
-                Priority::Warning,
-                update::TRIAL_EARLY_DONE.name,
-                late.clone(),
-            )
-        });
+        let first = passed.then(|| (Priority::Warning, update::TRIAL_EARLY_DONE.id, late.clone()));
         let restarted: Vec<_> = first
             .iter()
             .cloned()
             .chain([(
                 Priority::Warning,
-                update::TRIAL_FALL_BACK.name,
+                update::TRIAL_FALL_BACK.id,
                 RESTARTED.to_owned(),
             )])
             .collect();
@@ -534,7 +528,7 @@ fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
             .cloned()
             .chain([(
                 Priority::Critical,
-                update::TRIAL_NO_TRY_LEFT.name,
+                update::TRIAL_NO_TRY_LEFT.id,
                 EXHAUSTED.to_owned(),
             )])
             .collect();
@@ -550,7 +544,7 @@ fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
             (
                 vec![(
                     Priority::Error,
-                    update::TRIAL_UNDECIDED.name,
+                    update::TRIAL_UNDECIDED.id,
                     "unread, so the machine is not started again".to_owned()
                 )],
                 Err(1)

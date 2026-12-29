@@ -38,7 +38,6 @@ use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
 use atomos_journal::message::greeter::{GREETER_NOT_CONNECTED, GREETER_POWER_MENU_NOT_OFFERED};
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall_process::process::Signal;
@@ -211,9 +210,8 @@ pub fn serve(
     until: impl Future<Output = ()> + 'static,
 ) -> ExitCode {
     if let Err(error) = adw::init() {
-        atomos_journal::say(
-            Priority::Critical,
-            &APP_TOOLKIT_NOT_STARTED,
+        atomos_journal::desktop::toolkit_not_started(
+            &mut atomos_journal::Process,
             atomos_error::said(&error),
         );
         return ExitCode::from(SOFTWARE);

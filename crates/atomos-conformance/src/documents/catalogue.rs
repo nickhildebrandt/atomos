@@ -9,11 +9,16 @@
 //! or `NAME = krate::CONSTANT`, where a program that does not reach the
 //! configuration names the entry too and the identifier is that crate's
 //! string constant -- a `const CONSTANT: &str = "id"` of a file of its
-//! `src/`, read as the compiler reads it.
+//! `src/`, read as the compiler reads it --; and each `krate::path::NAME`
+//! its `=> beneath: [..]` lists, an entry declared in a crate beneath the
+//! configuration that a crate the configuration cannot reach raises by
+//! reference: its identifier the `id: "id"` of that crate's one `static
+//! NAME` of a file of its `src/`.
 //! Each has its page, `docs/warnings/<id>.md`, which the catalogue's index,
 //! `docs/warnings/README.md`, links to; each page under `docs/warnings/` is
 //! an entry's; and each entry's constant is named on a line of some crate's
-//! `src/` besides the line that declares it. That a test names it raises
+//! `src/` besides the line that declares it -- one declared beneath besides
+//! the line that declares it and the line that lists it. That a test names it raises
 //! nothing, and a name in a comment is counted all the same: the count is of
 //! the lines a name is on, as the shell's check counted them, not of calls.
 //! The catalogue's own tests hold the identifiers' form; that no warning is
@@ -162,6 +167,43 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "an entry listed beneath that its crate does not declare",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = \"a\", S, H, C, None, \"t\";\n    => beneath: [atomos_b::c::B];\n}\n",
+                ),
+                // `B` made by a call, no entry written out: no identifier
+                // the rule can read, so not declared as an entry.
+                (
+                    "crates/atomos-b/src/c.rs",
+                    "pub static C: Entry = Entry { id: \"b\" };\npub static B: Entry = made(\"b\");\n",
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; B; }\n"),
+                (INDEX, "[a](a.md)\n"),
+                ("docs/warnings/a.md", "# a\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an entry listed beneath that nothing raises",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = \"a\", S, H, C, None, \"t\";\n    => beneath: [atomos_b::c::B];\n}\n",
+                ),
+                (
+                    "crates/atomos-b/src/c.rs",
+                    "pub static B: Entry = Entry { id: \"b\" };\n",
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "[a](a.md) [b](b.md)\n"),
+                ("docs/warnings/a.md", "# a\n"),
+                ("docs/warnings/b.md", "# b\n"),
+            ],
+            links: &[],
+        },
+        Case {
             name: "the catalogue gone",
             files: &[(INDEX, "# Findings\n")],
             links: &[],
@@ -210,6 +252,27 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "an entry declared beneath, listed, with its page and raised",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = \"a\", S, H, C, None, \"t\";\n    => beneath: [atomos_b::c::B];\n}\n",
+                ),
+                (
+                    "crates/atomos-b/src/c.rs",
+                    "pub static B: Entry = Entry { kind: K, id: \"b\" };\n",
+                ),
+                (
+                    "crates/atomos-cli/src/main.rs",
+                    "fn f() { A; }\nfn g() { B; }\n",
+                ),
+                (INDEX, "- [a](a.md)\n- [b](b.md)\n"),
+                ("docs/warnings/a.md", "# a\n"),
+                ("docs/warnings/b.md", "# b\n"),
+            ],
+            links: &[],
+        },
+        Case {
             name: "an entry whose identifier is a crate's constant, declared in a module of it",
             files: &[
                 (
@@ -251,8 +314,113 @@ enum Identifier {
         /// The constant, `PAP_ACKNOWLEDGEMENT`.
         constant: String,
     },
+    /// An entry declared beneath the configuration, listed by its path:
+    /// the crate as Rust names it, and the static's name, its last segment.
+    Beneath {
+        /// The crate, `atomos_catalogue`.
+        krate: String,
+        /// The path as written, `atomos_catalogue::fitness::PROCESSOR_VULNERABLE`.
+        path: String,
+    },
     /// Neither: what the rule cannot hold to a page.
     Unread,
+}
+
+/// The identifier the one `static` named `name` of the `src/` of the crate
+/// whose directory is `directory` in `tree` gives its entry -- the string
+/// of its field `id` --: None where no file, or more than one, declares it
+/// so.
+fn declared_beneath(tree: &Tree, directory: &str, name: &str) -> Option<String> {
+    let place = format!("{directory}/src/");
+    let declared: Vec<String> =
+        tree.under(&[place.as_str()])
+            .filter(|(path, _)| syntax::is_rust(path))
+            .filter_map(|(path, bytes)| syntax::read(path, bytes, ID).ok())
+            .flat_map(|file| {
+                file.items
+                    .iter()
+                    .filter_map(|item| match item {
+                        syn::Item::Static(declared) if declared.ident == name => {
+                            match &*declared.expr {
+                                syn::Expr::Struct(entry) => entry.fields.iter().find_map(|field| {
+                                    match (&field.member, &field.expr) {
+                                        (
+                                            syn::Member::Named(member),
+                                            syn::Expr::Lit(syn::ExprLit {
+                                                lit: syn::Lit::Str(id),
+                                                ..
+                                            }),
+                                        ) if member == "id" => Some(id.value()),
+                                        _ => None,
+                                    }
+                                }),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    match declared.as_slice() {
+        [id] => Some(id.clone()),
+        _ => None,
+    }
+}
+
+/// The entries `tokens`, an `entries!`'s, lists beneath, `=> beneath:
+/// [krate::path::NAME, ..]`: each by its static's name, its path and the
+/// line of its name; a path of one segment is no crate's, and unread.
+fn beneath(tokens: &[proc_macro2::TokenTree]) -> Vec<Entry> {
+    use proc_macro2::TokenTree::{Group, Ident, Punct};
+    let mut listed = Vec::new();
+    for window in tokens.windows(5) {
+        let [
+            Punct(equals),
+            Punct(arrow),
+            Ident(word),
+            Punct(colon),
+            Group(listed_paths),
+        ] = window
+        else {
+            continue;
+        };
+        if equals.as_char() != '='
+            || arrow.as_char() != '>'
+            || word != "beneath"
+            || colon.as_char() != ':'
+            || listed_paths.delimiter() != proc_macro2::Delimiter::Bracket
+        {
+            continue;
+        }
+        let inner: Vec<proc_macro2::TokenTree> = listed_paths.stream().into_iter().collect();
+        for path in inner.split(|token| matches!(token, Punct(comma) if comma.as_char() == ',')) {
+            let segments: Vec<&proc_macro2::Ident> = path
+                .iter()
+                .filter_map(|token| match token {
+                    Ident(segment) => Some(segment),
+                    _ => None,
+                })
+                .collect();
+            let (Some(first), Some(last)) = (segments.first(), segments.last()) else {
+                continue;
+            };
+            let written: String = path.iter().map(ToString::to_string).collect();
+            listed.push(Entry {
+                name: last.to_string(),
+                id: if segments.len() > 1 {
+                    Identifier::Beneath {
+                        krate: first.to_string(),
+                        path: written,
+                    }
+                } else {
+                    Identifier::Unread
+                },
+                line: syntax::place(last.span()).0,
+            });
+        }
+    }
+    listed
 }
 
 /// The string `constant` is declared as at the top of a file of the `src/`
@@ -339,6 +507,7 @@ fn entries(file: &syn::File) -> Vec<Entry> {
                 line: syntax::place(name.span()).0,
             });
         }
+        entries.extend(beneath(&tokens));
     }
     entries
 }
@@ -445,6 +614,22 @@ fn identified<'a>(
                     ),
                 }
             }
+            Identifier::Beneath { krate, path } => {
+                let folder = krate.replace('_', "-");
+                match directories
+                    .get(folder.as_str())
+                    .and_then(|directory| declared_beneath(tree, directory, name))
+                {
+                    Some(id) => {
+                        identified.push((name.as_str(), id, *line));
+                        continue;
+                    }
+                    None => format!(
+                        "warning `{path}`, listed beneath, is not one `static {name}` of an \
+                         entry with its `id` in a file of {folder}'s src/"
+                    ),
+                }
+            }
             Identifier::Unread => format!(
                 "warning {name}'s identifier is neither a string nor a crate's constant, \
                  `krate::CONSTANT`"
@@ -459,22 +644,6 @@ fn identified<'a>(
         });
     }
     identified
-}
-
-/// The identifiers of the catalogue's entries in `tree`, each as the rule
-/// reads it: where C-WARNINGS-2 holds them, the runtime entries' and the
-/// journal's messages' beside them, as one space.
-pub(super) fn identifiers(tree: &Tree) -> Vec<String> {
-    let Some(file) = tree
-        .file(CATALOGUE)
-        .and_then(|bytes| syntax::read(CATALOGUE, bytes, ID).ok())
-    else {
-        return Vec::new();
-    };
-    identified(tree, &entries(&file), &mut Vec::new())
-        .into_iter()
-        .map(|(_, id, _)| id)
-        .collect()
 }
 
 /// The rule's check.
@@ -514,6 +683,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let names: BTreeSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     let raised = lines_naming(tree, &names);
     let identified = identified(tree, &entries, &mut findings);
+    // The entries declared beneath: their declaration and their listing are
+    // two lines, a third is code that raises them.
+    let listed_beneath: BTreeSet<&str> = entries
+        .iter()
+        .filter(|entry| matches!(entry.id, Identifier::Beneath { .. }))
+        .map(|entry| entry.name.as_str())
+        .collect();
     for (name, id, line) in &identified {
         if tree.file(&format!("{PAGES}{id}.md")).is_none() {
             findings.push(finding(
@@ -528,7 +704,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
             findings.push(finding(INDEX, 0, format!("does not list \"{id}\"")));
         }
         // Its declaration is one line; a second is code that raises it.
-        if raised.get(name).copied().unwrap_or(0) < 2 {
+        let unraised = if listed_beneath.contains(name) { 3 } else { 2 };
+        if raised.get(name).copied().unwrap_or(0) < unraised {
             findings.push(finding(
                 CATALOGUE,
                 *line,
@@ -602,6 +779,11 @@ mod tests {
                     "{catalogue}:2 warning A's identifier is neither a string nor a crate's \
                      constant, `krate::CONSTANT`"
                 )],
+                vec![format!(
+                    "{catalogue}:3 warning `atomos_b::c::B`, listed beneath, is not one `static \
+                     B` of an entry with its `id` in a file of atomos-b's src/"
+                )],
+                vec![format!("{catalogue}:3 warning \"b\" is in the catalogue and nothing raises it")],
                 vec![format!("{catalogue}:0 is gone, and with it the warnings catalogue")],
                 vec![format!(
                     "{catalogue}:0 holds no entry the rule can read, a `NAME = \"id\"` of its `entries!`"
@@ -654,6 +836,41 @@ mod tests {
                         constant: "C".to_owned(),
                     },
                     line: 2,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entry_listed_beneath_is_a_crate_s_path_after_the_others() {
+        // Partition of a `=> beneath: [..]`: a path of a crate, one of a
+        // single segment (no crate's), a trailing comma; and a list led by
+        // another word, which lists nothing.
+        let file = syn::parse_file(
+            "entries! {\n    E = \"e\", S;\n    => beneath: [atomos_b::c::B, D,];\n    => \
+             other: [atomos_b::F];\n}\n",
+        )
+        .expect("Rust");
+        assert_eq!(
+            entries(&file),
+            [
+                Entry {
+                    name: "E".to_owned(),
+                    id: Identifier::Written("e".to_owned()),
+                    line: 2,
+                },
+                Entry {
+                    name: "B".to_owned(),
+                    id: Identifier::Beneath {
+                        krate: "atomos_b".to_owned(),
+                        path: "atomos_b::c::B".to_owned(),
+                    },
+                    line: 3,
+                },
+                Entry {
+                    name: "D".to_owned(),
+                    id: Identifier::Unread,
+                    line: 3,
                 },
             ]
         );

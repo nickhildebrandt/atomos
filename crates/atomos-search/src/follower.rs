@@ -40,7 +40,6 @@ use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_CHANGES_LOST, SEARCH_DIRECTORIES_UNMARKED, SEARCH_FEED_GRANTED, SEARCH_FEED_NOT_GRANTED,
     SEARCH_HOME_UNFOLLOWED, SEARCH_HOME_WALKED, SEARCH_INDEX_KEPT, SEARCH_INDEX_NOT_KEPT,
@@ -240,7 +239,7 @@ pub enum Error {
 
 /// What the follower says, how loud and as which message of the catalogue:
 /// to the journal, as the program says every line.
-pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str) + Sync);
+pub type Say<'a> = &'a (dyn Fn(Priority, &'static atomos_catalogue::Entry, &str) + Sync);
 
 /// The index `index` walked whole, then followed by `source` -- where
 /// there is one -- and kept at `kept`, `kept_after` after the first change

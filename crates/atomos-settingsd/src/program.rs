@@ -104,14 +104,13 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BACKLIGHT_PASSED_OVER, SETTINGSD_CALL_REFUSED, SETTINGSD_DELAYS_CHANGED,
-    SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_IDLENESS_UNWATCHED,
-    SETTINGSD_INHIBITORS_CHANGED, SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED,
-    SETTINGSD_LOGIND_MOVED, SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD,
-    SETTINGSD_MACHINE_SUSPENDING, SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT,
-    SETTINGSD_PANEL_BACKLIGHT_CHOSEN, SETTINGSD_PANEL_LEVEL_NOT_SET,
-    SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
-    SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_POWER_SUBSCRIBED_AGAIN, SETTINGSD_SERVING,
-    SETTINGSD_SESSION_LOCKING, SETTINGSD_VIRTUALISATION_UNKNOWN,
+    SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_INHIBITORS_CHANGED,
+    SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED, SETTINGSD_LOGIND_MOVED,
+    SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD, SETTINGSD_MACHINE_SUSPENDING,
+    SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT, SETTINGSD_PANEL_BACKLIGHT_CHOSEN,
+    SETTINGSD_PANEL_LEVEL_NOT_SET, SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
+    SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_SERVING, SETTINGSD_SESSION_LOCKING,
+    SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -125,6 +124,7 @@ use crate::bluetooth::{self, Hosted};
 use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
 use crate::idling::{self, Heard, Idling};
 use crate::interface::{self, Handled, Published};
+use crate::journal::{idleness_unwatched, power_subscribed_again};
 use crate::logind::{self, Told};
 use crate::notices;
 use crate::power::{self, Power};
@@ -935,9 +935,8 @@ impl Daemon {
         drop(connection);
         if self.power_ran {
             self.power_unran = false;
-            journal.say(
-                Priority::Notice,
-                &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
+            power_subscribed_again(
+                journal,
                 format_args!(
                     "the power service's subscription ended ({why}): subscribed again at once, the battery as it last said until it says its state"
                 ),
@@ -946,9 +945,8 @@ impl Daemon {
         }
         if !refused && !self.power_unran {
             self.power_unran = true;
-            journal.say(
-                Priority::Notice,
-                &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
+            power_subscribed_again(
+                journal,
                 format_args!(
                     "the power service's subscription ended ({why}) before it said its state: subscribed once more"
                 ),
@@ -1370,9 +1368,8 @@ fn idling(
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Option<Idling>, Error> {
     let Some(compositor) = compositor else {
-        journal.say(
-            Priority::Notice,
-            &SETTINGSD_IDLENESS_UNWATCHED,
+        idleness_unwatched(
+            journal,
             "the compositor handed the daemon no connection (WAYLAND_SOCKET), and the idle notifier is served on none other: nothing dims, locks or suspends by idleness (roadmap M22.71)",
         );
         return Ok(None);
@@ -1380,9 +1377,8 @@ fn idling(
     match Idling::over(compositor) {
         Ok(idling) => Ok(Some(idling)),
         Err(idling::Error::Missing(what)) => {
-            journal.say(
-                Priority::Notice,
-                &SETTINGSD_IDLENESS_UNWATCHED,
+            idleness_unwatched(
+                journal,
                 format_args!(
                     "the compositor offers no {what}: nothing dims, locks or suspends by idleness until it does (roadmap M22.71)"
                 ),

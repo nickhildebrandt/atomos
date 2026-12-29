@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_event_loop::EventLoop;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
@@ -490,7 +489,7 @@ impl Connection<'_> {
     #[track_caller]
     fn record(
         &self,
-        (priority, message): (Priority, &'static Message),
+        (priority, message): (Priority, &'static atomos_catalogue::Entry),
         text: &str,
         account: &str,
         more: &[(FieldName, &str)],
@@ -1087,7 +1086,7 @@ mod tests {
         // minute.
         assert_eq!(
             judged.said(),
-            [LOGIN_CONNECTION_NOT_ANSWERED.name],
+            [LOGIN_CONNECTION_NOT_ANSWERED.id],
             "{judged:?}"
         );
         // A descriptor the kernel names nobody by: said, at info, with how
@@ -1106,7 +1105,7 @@ mod tests {
             ),
             Caller::Other
         );
-        assert_eq!(journal.said(), [LOGIN_CONNECTION_NOT_ANSWERED.name]);
+        assert_eq!(journal.said(), [LOGIN_CONNECTION_NOT_ANSWERED.id]);
         let said = &journal.entries[0];
         assert_eq!(said.priority, Priority::Info);
         assert_eq!(

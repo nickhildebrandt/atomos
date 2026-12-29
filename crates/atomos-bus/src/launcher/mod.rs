@@ -87,10 +87,9 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::waiting::Source;
 use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::message::bus::{
-    BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED, BUS_NAME_NOT_STARTED,
-    BUS_NAME_STARTED, BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED,
-    BUS_POLICY_COMPILED_AGAIN, BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE, BUS_PROCESSES_HIDDEN,
-    BUS_SERVED, BUS_STARTED_WRONGLY, BUS_STOPPED,
+    BUS_BROKER_ENDED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED, BUS_NAME_STARTING,
+    BUS_NAMES_LEFT_OUT, BUS_POLICY_COMPILED_AGAIN, BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE,
+    BUS_PROCESSES_HIDDEN, BUS_SERVED,
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
@@ -103,6 +102,7 @@ use atomos_syscall_process::process::Signal;
 use crate::broker::{Instance, Options};
 use crate::controller::{Command, Configuration, Report};
 use crate::identity;
+use crate::journal;
 use crate::program::{CONTROLLER, PATIENCE};
 use activation::{Activatable, Activator, Failure, Outcome};
 
@@ -356,7 +356,7 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
     let launch = match Launch::read(&arguments) {
         Ok(launch) => launch,
         Err(usage) => {
-            journal.say(Priority::Error, &BUS_STARTED_WRONGLY, usage);
+            journal::started_wrongly(journal, usage);
             return ExitCode::from(USAGE);
         }
     };
@@ -387,11 +387,7 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
             &mut Systemd::of_the_process(),
         )),
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_STARTED_WRONGLY,
-                atomos_error::said(&why),
-            );
+            journal::started_wrongly(journal, atomos_error::said(&why));
             ExitCode::from(USAGE)
         }
     }
@@ -438,9 +434,8 @@ pub fn run(
     ) {
         Ok(prepared) => prepared,
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_NOT_STARTED,
+            journal::not_started(
+                journal,
                 format_args!("the bus could not be started: {}", atomos_error::said(&why)),
             );
             return if matches!(why, Error::Policy(_)) {
@@ -808,11 +803,7 @@ impl Supervised<'_> {
     fn finished(&mut self, how: Supervision, ended: impl FnOnce(&mut Self) -> u8) -> u8 {
         match how {
             Supervision::Stopped => {
-                self.journal.say(
-                    Priority::Info,
-                    &BUS_STOPPED,
-                    "the bus is stopped, and its broker with it",
-                );
+                journal::stopped(self.journal, "the bus is stopped, and its broker with it");
                 0
             }
             Supervision::BrokerEnded => ended(self),
@@ -824,9 +815,8 @@ impl Supervised<'_> {
     /// and the status the launcher ends with -- its broker ended with it,
     /// for the unit to start the bus again.
     fn loop_failed(&mut self, why: &str) -> u8 {
-        self.journal.say(
-            Priority::Error,
-            &BUS_LOOP_FAILED,
+        journal::loop_failed(
+            self.journal,
             format_args!("the launcher's loop failed: {why}"),
         );
         BROKER_ENDED
@@ -855,9 +845,8 @@ impl Supervised<'_> {
                 Err(ConnectionError::Closed) => return false,
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    self.journal.say(
-                        Priority::Error,
-                        &BUS_CONTROLLER_FAILED,
+                    journal::controller_failed(
+                        self.journal,
                         format_args!("the controller failed: {why}"),
                     );
                     return false;
@@ -884,11 +873,7 @@ impl Supervised<'_> {
                 }
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    self.journal.say(
-                        Priority::Error,
-                        &BUS_CONTROLLER_FAILED,
-                        format_args!("the broker sent {why}"),
-                    );
+                    journal::controller_failed(self.journal, format_args!("the broker sent {why}"));
                     return false;
                 }
             }
@@ -1014,9 +999,8 @@ impl Supervised<'_> {
         match sent {
             Ok(()) => true,
             Err(why) => {
-                self.journal.say(
-                    Priority::Error,
-                    &BUS_CONTROLLER_FAILED,
+                journal::controller_failed(
+                    self.journal,
                     format_args!("the broker could not be told: {}", atomos_error::said(&why)),
                 );
                 false

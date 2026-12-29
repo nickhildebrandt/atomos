@@ -774,7 +774,7 @@ fn say(priority: atomos_journal::Priority, line: &str) {
 /// [`atomos_serving::accepting`] names: the callback its `serve` takes.
 fn said_accepting(
     journal: &mut dyn atomos_journal::Journal,
-) -> impl FnMut(atomos_journal::Priority, &'static atomos_journal::message::Message, &str) + '_ {
+) -> impl FnMut(atomos_journal::Priority, &'static atomos_catalogue::Entry, &str) + '_ {
     move |priority, message, line| journal.say(priority, message, line)
 }
 
@@ -2145,6 +2145,6 @@ mod tests {
         let mut said = super::said_accepting(&mut recording);
         said(Priority::Warning, &CONNECTION_NOT_ACCEPTED, "not accepted");
         drop(said);
-        assert_eq!(recording.said(), [CONNECTION_NOT_ACCEPTED.name]);
+        assert_eq!(recording.said(), [CONNECTION_NOT_ACCEPTED.id]);
     }
 }

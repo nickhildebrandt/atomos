@@ -1011,7 +1011,7 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
         .entries
         .into_iter()
         .filter(|entry| {
-            entry.message.map(|message| message.name) == Some(SHELL_OVERVIEW_SEARCH_ENTERED.name)
+            entry.message.map(|message| message.id) == Some(SHELL_OVERVIEW_SEARCH_ENTERED.id)
         })
         .map(|entry| (entry.priority, entry.text))
         .collect();
