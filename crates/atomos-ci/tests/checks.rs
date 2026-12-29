@@ -161,7 +161,28 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
         "",
     ),
     ("contract", "check_toolchain", "toolchain", ""),
+    // Slice CI-6 (M0.87): the docbuild stage's checks, each a job of the
+    // driver's own (atomos_ci::docbuild), no rule.
+    ("docbuild", "check_documented_examples", "examples", ""),
+    (
+        "docbuild",
+        "check_documented_transcripts",
+        "transcripts",
+        "",
+    ),
+    ("docbuild", "check_manual", "manual", ""),
+    ("docbuild", "check_manual_in_a_browser", "manual", ""),
+    ("docbuild", "check_revision_statement", "revision", ""),
+    ("docbuild", "check_version_identity", "identity", ""),
 ];
+
+/// The skips of a stage the driver's own jobs run whole now, each with the
+/// stage: the shell's `skip`, which judged a check's skip by
+/// `ci/skips-allowed.tsv`, is the driver's judging of its jobs' skips by
+/// the same list ([`atomos_ci::skips::judged`]), which the shell keeps for
+/// the stages it still runs. Slice CI-6 (M0.87): the docbuild, the
+/// affected and the mechanism stages.
+const JUDGED: &[&str] = &["docbuild", "affected", "mechanism"];
 
 /// The checks of the shell a slice replaced by a construction rather than
 /// a job (decision 0259 \u{a7}14, the owner's 2026-12-21 rule: construction
@@ -452,6 +473,14 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
         sets.get_mut(stage.word())
             .expect("a stage")
             .insert((*check).to_owned());
+    }
+    // Each stage whose skips the driver judges runs no job of the shell's.
+    for stage in JUDGED {
+        let parsed: Stage = stage.parse().expect("a stage");
+        assert!(!shell.contains(&parsed), "{stage} is still the shell's");
+        sets.get_mut(*stage)
+            .expect("a stage")
+            .insert("skip".to_owned());
     }
     // Each check the driver runs itself is the driver's, and the shell no
     // longer has it.

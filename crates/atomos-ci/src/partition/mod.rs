@@ -702,22 +702,14 @@ fn read(path: &Path) -> Result<String, Error> {
 }
 
 /// `line` and its end appended to the file at `path`, made where it is not.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 fn append(path: &Path, line: &str) -> Result<(), Error> {
-    use std::io::Write as _;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
-        .map_err(|source| Error::File {
+    crate::evidence::appended(path, crate::evidence::Absent::Made, &format!("{line}\n")).map_err(
+        |source| Error::File {
             path: path.to_owned(),
             what: "written",
             source,
-        })
+        },
+    )
 }
 
 /// `parts times <history> <tier> <crate>/<target>...`: the file [`TIMES`]

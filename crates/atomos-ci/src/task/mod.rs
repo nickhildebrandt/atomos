@@ -276,6 +276,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "ci" => ci(rest, output),
         base::TASK => base::main(rest, output),
         crate::fix::TASK => crate::fix::main(rest, output),
+        crate::affected::TASK => crate::affected::main(rest, output),
         "judge" => judge(rest, output),
         "rerun" => crate::verdict::rerun::main(rest, output),
         crate::first_answer::TASK => crate::first_answer::main(rest, output),
@@ -352,6 +353,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 base [<root>]      the change's base a run compares with, of the repository at\n\
     \x20                    <root> or here: the object, a tab, and what it is; or why\n\
     \x20                    there is none and how to give one\n\
+    \x20 affected [<root>]  the crates whose tests the change since its base reaches, of\n\
+    \x20                    the repository at <root> or here: a crate a line, * for every\n\
+    \x20                    crate; or why they cannot be said\n\
     \x20 judge <history> <tier> <tree> [<records> <phases>], judge --replay <history> <tier>\n\
     \x20                    a run's times on a tree judged against a machine's history, and\n\
     \x20                    with its QEMU tests' records the phase that grew named\n\
@@ -733,6 +737,13 @@ pub enum Misused {
          other stage and no tier: a gate never writes what it judges"
     )]
     WriteGaps,
+    /// `--take-over` in a landing's gate: the release tier or the effect
+    /// stage, which run whole (decision 0275 F4 (a)).
+    #[error(
+        "--take-over takes nothing over in a landing's gate: the release tier and the effect \
+         stage run whole"
+    )]
+    TakenOver,
 }
 
 /// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
@@ -771,6 +782,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         match word.as_str() {
             "--strict" => asked.strict = true,
             "--keep-going" => asked.keep_going = true,
+            "--take-over" => asked.take_over = true,
             "--plan" => planned = true,
             "--tier" => {
                 words.next();
@@ -785,6 +797,11 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             _ => break,
         }
         words.next();
+    }
+    // A landing's gate takes nothing over: the release tier, and the effect
+    // stage, named below.
+    if asked.take_over && asked.tier == Some(Tier::Release) {
+        return Err(Misused::TakenOver);
     }
     // A run of the feature tier, stage 2, keeps going: its verdict is every
     // job's, a lane's run as a landing's (archreview-r48 R48-5).
@@ -813,6 +830,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     // A part is the effect stage's alone: its tests are what is divided.
     if asked.part.is_some() && asked.stages != [Stage::Effect] {
         return Err(Misused::Parted);
+    }
+    if asked.take_over && asked.stages.contains(&Stage::Effect) {
+        return Err(Misused::TakenOver);
     }
     Ok(if planned {
         Command::Plan(asked)
@@ -863,7 +883,7 @@ fn ci(arguments: &[String], output: &Output) -> ExitCode {
                 arguments,
                 output,
                 |machine, inputs| plan::plan(&asked, machine, inputs),
-                hook,
+                (hook, asked.take_over),
             )
         }
         Command::WriteGaps {
@@ -873,7 +893,7 @@ fn ci(arguments: &[String], output: &Output) -> ExitCode {
             arguments,
             output,
             |machine, inputs| plan::gaps_written(strict, machine, inputs),
-            false,
+            (false, false),
         ),
     }
 }
@@ -890,13 +910,15 @@ fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -
 }
 
 /// A run of the plan `planning` makes, `arguments` its command line --
-/// the commit hook's where `hook`: the reaper's, which starts the driver
+/// the commit hook's where `hook`, taking over what an earlier run of
+/// the same tree passed where `take_over` ([`crate::takeover`]): the
+/// reaper's, which starts the driver
 /// beneath it ([`crate::reaper`]); the driver is the one it started.
 fn run(
     arguments: &[String],
     output: &Output,
     planning: impl FnOnce(&Machine, Inputs) -> Plan,
-    hook: bool,
+    (hook, take_over): (bool, bool),
 ) -> ExitCode {
     let Some(reaper) = std::env::var_os(process::REAPER) else {
         return crate::reaper::reaped(arguments, output);
@@ -906,7 +928,7 @@ fn run(
     }
     let interrupted = noted();
     match planned(planning)
-        .and_then(|(plan, root)| pipeline(&plan, &root, hook, output, &interrupted))
+        .and_then(|(plan, root)| pipeline(&plan, &root, (hook, take_over), output, &interrupted))
     {
         Ok(code) => code,
         Err(error) => match error.signal() {
@@ -1094,19 +1116,22 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     }
     Ok(true)
 }
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
-/// hook's where `hook`: its status. A whole commit tier over stage 1's
-/// bound on a loaded machine counts only once the driver ran it again on
-/// the machine quiet ([`times::again_quiet`]): that run's status is the
-/// one it exits with, the first's figure said beside its own.
+/// hook's where `hook`, taking over what an earlier run of the same tree
+/// passed where `take_over`: its status. A whole commit tier over stage
+/// 1's bound on a loaded machine counts only once the driver ran it again
+/// on the machine quiet ([`times::again_quiet`]), whole, as the time it
+/// judges is the whole tier's: that run's status is the one it exits
+/// with, the first's figure said beside its own.
 fn pipeline(
     plan: &Plan,
     root: &Path,
-    hook: bool,
+    (hook, take_over): (bool, bool),
     output: &Output,
     interrupted: &Arc<AtomicI32>,
 ) -> Result<ExitCode, Error> {
-    let first = once(plan, root, hook, output, interrupted, None)?;
+    let first = once(plan, root, (hook, take_over), output, interrupted, None)?;
     let proc = Path::new(quiet::PROC);
     repeated(
         first,
@@ -1116,7 +1141,7 @@ fn pipeline(
                 quiet::measured(proc, quiet::WINDOW)
             })
         },
-        |before| Ok(once(plan, root, hook, output, interrupted, Some(before))?.0),
+        |before| Ok(once(plan, root, (hook, false), output, interrupted, Some(before))?.0),
     )
 }
 
@@ -1142,14 +1167,15 @@ fn repeated(
 /// What a run's times said, and the machine's load a core it ran under.
 type Weighed = (times::Said, Option<history::Load>);
 
-/// One run of the pipeline, as [`pipeline`] makes it; `before`, where it
-/// is the run once more on a quiet machine, what the run before it said
+/// One run of the pipeline, as [`pipeline`] makes it, taking over what an
+/// earlier run of the same tree passed where `take_over`; `before`, where
+/// it is the run once more on a quiet machine, what the run before it said
 /// of its bound: its status, and, where its jobs ran, what its times said
 /// and the machine's load it ran under.
 fn once(
     plan: &Plan,
     root: &Path,
-    hook: bool,
+    (hook, take_over): (bool, bool),
     output: &Output,
     interrupted: &Arc<AtomicI32>,
     before: Option<&str>,
@@ -1164,19 +1190,9 @@ fn once(
     if !ready(plan, root, output)? {
         return Ok((ExitCode::FAILURE, None));
     }
-    // The snapshots the planned stages judge against, refreshed first in
-    // the release tier (decision 0200, Q3), then found as they are.
-    let places = snapshot::Places::from_environment();
-    if plan.tier == Tier::Release
-        && let Err(error) = refreshed(plan, root, &places, output)
-    {
-        output.error(&format!(
-            "the release tier refreshes its snapshots first: {}",
-            atomos_error::said(&error)
-        ));
+    let Some(snapshots) = snapshots_of(plan, root, output) else {
         return Ok((ExitCode::FAILURE, None));
-    }
-    let snapshots = Snapshots::found(&places, jiff::Timestamp::now());
+    };
     let history = Places::from_environment().directory(&plan.machine.key)?;
     history::made(&history)?;
     // Each job's deadline, drawn as it starts from its stage's runs here in
@@ -1205,15 +1221,7 @@ fn once(
     // driver's own, and the kernel lets it go with the driver.
     let holder = held(root)?;
     let mut environment = environment_of(plan, &history, &directory);
-    // The run's temporary directory, said once with its file system and
-    // handed to every job ([`process::temporary`]).
-    let (temporary, said) = process::temporary();
-    output.note(&said);
-    environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
-    // The driver's own program, which a stage asks to judge its times; a
-    // stage told none refuses to run, as it does outside the driver.
-    let driver = found(std::env::current_exe())?;
-    environment.push((inputs::DRIVER.to_owned(), driver.display().to_string()));
+    let driver = handed_the_run(&mut environment, output)?;
     // The tree the run gates, by its name, read before any job writes:
     // every time the run keeps is kept under it, the shell script's too,
     // so that two runs of one tree are known as such (decision 0358).
@@ -1227,9 +1235,23 @@ fn once(
         environment.extend(revision(root)?);
     }
     // The change's base, said once and handed to the jobs that compare with
-    // it, and what the run leaves out by ci/obsolete.tsv against it; the
-    // run opens its events naming it (decision 0424 point 1).
+    // it, and what the run leaves out by ci/obsolete.tsv against it.
     let (left, base) = based(root, plan, output, &mut environment)?;
+    // The run's fingerprint kept beside its events, and where it was asked
+    // to, the jobs an earlier run of it passed taken over (decision 0275
+    // F4 (a)): the others alone run, and the run opens its events naming
+    // those (decision 0424 point 1); the jobs taken over are said after
+    // its end.
+    let taken = taken_over(
+        plan,
+        (root, &directory),
+        &tree,
+        &environment,
+        take_over,
+        output,
+    )?;
+    let remaining = crate::takeover::remaining(plan, &taken);
+    let plan = &remaining;
     let opening = opened(plan, &tree, &mut environment).based(base);
     environment.extend(snapshots.environment());
     // The index's files Cargo and the tools read, written out once for the
@@ -1262,6 +1284,7 @@ fn once(
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
+    crate::takeover::written(&directory, &taken).map_err(Error::Run)?;
     // Its end's read as its jobs ended, with its time: before a stage of
     // it is run again.
     let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
@@ -1308,6 +1331,40 @@ fn environment_of(plan: &Plan, history: &Path, directory: &Path) -> Vec<(String,
     environment.extend(kept_from_the_machine());
     environment.extend(placing(directory));
     environment
+}
+
+/// The snapshots the planned stages of `plan` judge against, refreshed
+/// first in the release tier (decision 0200, Q3), then found as they are;
+/// none where a refresh failed, which is said.
+fn snapshots_of(plan: &Plan, root: &Path, output: &Output) -> Option<Snapshots> {
+    let places = snapshot::Places::from_environment();
+    if plan.tier == Tier::Release
+        && let Err(error) = refreshed(plan, root, &places, output)
+    {
+        output.error(&format!(
+            "the release tier refreshes its snapshots first: {}",
+            atomos_error::said(&error)
+        ));
+        return None;
+    }
+    Some(Snapshots::found(&places, jiff::Timestamp::now()))
+}
+
+/// The run's temporary directory, said once with its file system, and the
+/// driver's own program, which a stage asks to judge its times, handed to
+/// every job in `environment` ([`process::temporary`]): a stage told no
+/// driver refuses to run, as it does outside the driver. The driver's
+/// program.
+fn handed_the_run(
+    environment: &mut Vec<(String, String)>,
+    output: &Output,
+) -> Result<PathBuf, Error> {
+    let (temporary, said) = process::temporary();
+    output.note(&said);
+    environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
+    let driver = found(std::env::current_exe())?;
+    environment.push((inputs::DRIVER.to_owned(), driver.display().to_string()));
+    Ok(driver)
 }
 
 /// How long the driver waits for a loaded machine to be quiet, to run a
@@ -1414,6 +1471,77 @@ fn quieted(
             false
         }
     }
+}
+
+/// The fingerprint of a run of `plan` in the repository at `root` on the
+/// tree named `tree`, with the checkout beside it ([`checkout_of`]) and the
+/// base `environment` hands its jobs, written into the run's `directory`
+/// ([`crate::takeover::FILE`]); and where the run was asked to take over
+/// (`take_over`), the jobs the newest earlier run of the same fingerprint
+/// passed, each said with the run it is taken from. None where the run
+/// was not asked, its tree has no name, or Git cannot say its checkout.
+///
+/// # Errors
+///
+/// The fingerprint could not be written.
+fn taken_over(
+    plan: &Plan,
+    (root, directory): (&Path, &Path),
+    tree: &str,
+    environment: &[(String, String)],
+    take_over: bool,
+    output: &Output,
+) -> Result<Vec<crate::takeover::Taken>, Error> {
+    let base = environment
+        .iter()
+        .find(|(name, _)| name == base::VARIABLE)
+        .map(|(_, commit)| commit.as_str());
+    let Some(print) = checkout_of(root)
+        .and_then(|checkout| crate::takeover::fingerprint(plan, tree, &checkout, base))
+    else {
+        return Ok(Vec::new());
+    };
+    let path = directory.join(crate::takeover::FILE);
+    std::fs::write(&path, &print).map_err(unmade(&path))?;
+    let (Some(runs), Some(name), true) = (
+        directory.parent(),
+        directory.file_name().map(|name| name.to_string_lossy()),
+        take_over,
+    ) else {
+        return Ok(Vec::new());
+    };
+    let taken = crate::takeover::taken(runs, &name, &print, plan);
+    for job in &taken {
+        output.note(&format!(
+            "{}: taken over from the run {} of the same tree, where it passed (decision 0275 F4 (a))",
+            job.job, job.from
+        ));
+    }
+    Ok(taken)
+}
+
+/// What a run's jobs read of the checkout at `root` beside its working
+/// tree, today ([`crate::takeover::Checkout`]) -- `-` for the commit of a
+/// repository of none yet -- or none where Git cannot say it, so that
+/// nothing is taken over.
+fn checkout_of(root: &Path) -> Option<crate::takeover::Checkout> {
+    let (head, _) = crate::repository::said(
+        root,
+        &["rev-parse", "--verify", "--quiet", "HEAD"],
+        crate::repository::Git::Inherited,
+    )
+    .ok()?;
+    let head = if head.exit.success() {
+        String::from_utf8_lossy(&head.output).trim().to_owned()
+    } else {
+        "-".to_owned()
+    };
+    let directories = atomos_directories::Directories::of_this_process();
+    Some(crate::takeover::Checkout {
+        head,
+        index: crate::repository::index_tree(root, &directories).ok()?,
+        day: crate::rules::today().to_string(),
+    })
 }
 
 /// The change's base in the repository at `root` -- the caller's
@@ -2060,11 +2188,20 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Deps(job) => crate::deps::run(
             *job,
             root,
-            &Program::new(crate::deps::CARGO).until(unset()),
+            &crate::deps::cargo().until(unset()),
             log,
             &snapshots().advisories,
             // The commit tier's judges the crates the change touched.
             within.tier == Tier::Commit,
+        ),
+        // The documentation's jobs, handed the revision the run stated and
+        // what it leaves out.
+        Work::Docbuild(job) => crate::docbuild::run(
+            *job,
+            &crate::docbuild::Setting::of_run(root, within.strict, unset(), |name| {
+                std::env::var(name).ok()
+            }),
+            log,
         ),
         // The generator writes into a path of the run's own, removed after.
         Work::Binding => crate::binding::run(root, &within.run.join("binding"), log, base),
@@ -2091,6 +2228,17 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Obsolete => crate::obsolete::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
+        // The tests of the change's crates, or of every crate.
+        Work::Tests { affected } => crate::steps::run(
+            root,
+            if *affected {
+                crate::model::Stage::Affected
+            } else {
+                crate::model::Stage::Mechanism
+            },
+            log,
+            within,
+        ),
         // The absolute budgets, on the machine the stage waits to be quiet,
         // their record kept in the run's history.
         Work::Budgets => crate::budgets::run(root, log, within),

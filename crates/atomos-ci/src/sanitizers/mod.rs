@@ -666,7 +666,7 @@ fn units(
         tested.join(", ")
     );
     if !tested.is_empty() {
-        let mut arguments = vec!["test", "--locked", "--no-run"];
+        let mut arguments = vec!["test", "--no-run"];
         for name in &tested {
             arguments.extend(["-p", name]);
         }
@@ -683,7 +683,7 @@ fn units(
         let program = setting
             .cargo(
                 &setting.root,
-                &["test", "--locked", "--no-fail-fast", "-p", name],
+                &["test", "--no-fail-fast", "-p", name],
                 &build,
             )
             .env(sanitizer.options(), options(sanitizer, &unit, false));
@@ -723,7 +723,7 @@ fn planted(
     }
     let unit = directory.join("planted");
     let program = setting
-        .cargo(&crate_, &["test", "--locked"], &crate_.join("target"))
+        .cargo(&crate_, &["test"], &crate_.join("target"))
         .args(["--", Breaker::of(sanitizer).test, "--exact"])
         .env(sanitizer.options(), options(sanitizer, &unit, true));
     Ok(Unit {
@@ -758,12 +758,7 @@ fn fuzzed(
         return Ok(Vec::new());
     }
     let fuzz = build.join("fuzz");
-    let mut arguments = vec![
-        "build",
-        "--locked",
-        "--manifest-path",
-        crate::replay::MANIFEST,
-    ];
+    let mut arguments = vec!["build", "--manifest-path", crate::replay::MANIFEST];
     for target in &targets {
         arguments.extend(["--bin", target.name]);
     }
@@ -933,16 +928,8 @@ fn revision(root: &Path) -> Result<String, Unrevised> {
 }
 
 /// `line` added to the end of the file at `path`, made where it is not.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the sanitizer runs' record, the CI's own: a line appended for each run, no state a program's next start needs (§5d rule 52)"
-)]
 fn append(path: &Path, line: &str) -> Result<(), std::io::Error> {
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(line.as_bytes())
+    crate::evidence::appended(path, crate::evidence::Absent::Made, line)
 }
 
 /// What the run found, written to `log`: each find as a failure, each
@@ -1372,6 +1359,53 @@ fn main() {
     /// planted crate not to be written, asked to end. Oracle: a job that
     /// cannot run every unit fails, saying why, or is cancelled -- never a
     /// pass -- and records a run that ended without its units as failed.
+    /// Verifies: REQ-CI-6160. Technique: scenario -- the job's cargo a
+    /// stand-in that writes down each command line, hands cargo the
+    /// question of the workspace's crates and fails every build at once, so
+    /// that the planted unit and the crates' tests are started and end.
+    /// Oracle: the rule that the driver's cargo holds the lock by its
+    /// global `--locked` alone (the review of 6b, finding 8): every command
+    /// line holds it once, before the subcommand.
+    #[test]
+    fn every_cargo_the_job_starts_is_locked_once() {
+        let repository = repository();
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let calls = results.path().join("calls");
+        let stand_in = results.path().join("cargo");
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+        atomos_testkit::executable::write(
+            &stand_in,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n\
+                 [ \"$2\" = metadata ] && exec '{cargo}' \"$@\"\nexit 1\n",
+                calls.display()
+            ),
+            0o755,
+        );
+        let setting = Setting {
+            cargo: Program::cargo_at(&stand_in),
+            ..setting(Sanitizer::Thread, repository.path(), results.path())
+        };
+        let (_, said) = ran(Sanitizer::Thread, &setting);
+        let lines = std::fs::read_to_string(&calls).expect("the calls");
+        let lines: Vec<&str> = lines.lines().collect();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("--locked test --no-run"))
+                && lines
+                    .iter()
+                    .any(|line| line.starts_with("--locked test --target")),
+            "{lines:?} {said}"
+        );
+        for line in &lines {
+            assert!(
+                line.starts_with("--locked ") && line.matches("--locked").count() == 1,
+                "{line}"
+            );
+        }
+    }
+
     #[test]
     fn a_job_that_cannot_run_its_units_fails_saying_why() {
         let results = tempfile::tempdir().expect("a directory of the test's own");
