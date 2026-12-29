@@ -270,8 +270,8 @@ impl SeatState {
     }
 
     /// The seat's shared state, held weakly: what shows whether it outlived
-    /// the seat.
-    #[cfg(test)]
+    /// the seat; the harness's test alone asks for it.
+    #[cfg(all(test, feature = "harness"))]
     pub(crate) fn shared(&self) -> std::sync::Weak<Mutex<Inner>> {
         Arc::downgrade(&self.inner)
     }
