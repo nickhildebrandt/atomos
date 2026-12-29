@@ -14,8 +14,8 @@ use atomos_syscall_process::random::Seeded;
 
 use super::{
     Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-    begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
-    shutting_down, started, swept, told, waiting,
+    begin_timed, end, heard, journal_masked, phase, placed, program, reset, shutting_down, started,
+    swept, told, waiting,
 };
 use crate::run::Run;
 use crate::timeout::Timeout;
@@ -788,15 +788,23 @@ fn every_secret_said_in_a_console_or_a_timeline_is_withheld() {
     assert_eq!(timeline, "[\n{\"name\":\"<withheld>\"}");
 }
 
-/// A journal in journald's export format: an entry of text fields, one
-/// with a binary field -- a message over two lines -- and one cut short
-/// in its binary field, as a machine stopped mid-write leaves it.
+/// The entry [`exported`] ends with, cut short in its binary field after
+/// a whole one.
+const CUT_ENTRY: &[u8] = b"_PID=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut";
+
+/// A journal in journald's export format, each entry's address last as
+/// journald forwards it: an entry of text fields, one with a binary
+/// field -- a message over two lines -- and one cut short in its binary
+/// field, as a machine stopped mid-write leaves it.
 fn exported(message: &str) -> Vec<u8> {
-    let mut export = b"__CURSOR=s=1\nMESSAGE=Starting wpa_supplicant\n_PID=1\n\n".to_vec();
-    export.extend_from_slice(b"__CURSOR=s=2\nMESSAGE\n");
+    let mut export = b"MESSAGE=Starting wpa_supplicant\n_PID=1\n__REALTIME_TIMESTAMP=1\n\
+                       __MONOTONIC_TIMESTAMP=1\n\n"
+        .to_vec();
+    export.extend_from_slice(b"MESSAGE\n");
     export.extend_from_slice(&u64::try_from(message.len()).expect("short").to_le_bytes());
     export.extend_from_slice(message.as_bytes());
-    export.extend_from_slice(b"\n_PID=2\n\n__CURSOR=s=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut");
+    export.extend_from_slice(b"\n_PID=2\n__REALTIME_TIMESTAMP=2\n__MONOTONIC_TIMESTAMP=2\n\n");
+    export.extend_from_slice(CUT_ENTRY);
     export
 }
 
@@ -856,16 +864,16 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
         let bytes = |name: &str| inflated(&journals.join(name));
         assert_eq!(bytes("1-cache-test-a1b2-gw.journal.export.gz"), tested);
         // Its whole entries as written; the one cut short ends it.
-        let whole = own.len() - b"__CURSOR=s=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut".len();
+        let whole = own.len() - CUT_ENTRY.len();
         let mut expected = own[..whole].to_vec();
-        expected.extend_from_slice(b"__CURSOR=s=3\n\n");
+        expected.extend_from_slice(b"_PID=3\n\n");
         assert_eq!(bytes("2-journal.export.gz"), expected);
     }
 }
 
 /// The entries of `export` as text, each field a name and a value.
 fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
-    export_entries(export)
+    crate::export::entries(export)
         .into_iter()
         .map(|entry| {
             entry
@@ -912,7 +920,7 @@ fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
     ];
     for (number, line) in armour.iter().enumerate() {
         export.extend_from_slice(
-            format!("__CURSOR=s=k\nMESSAGE={line}\n_PID=9\n_BOOT_ID=b\n\n").as_bytes(),
+            format!("__REALTIME_TIMESTAMP=k\nMESSAGE={line}\n_PID=9\n_BOOT_ID=b\n\n").as_bytes(),
         );
         if number == 0 {
             // Another program's line inside the armour: not its writer's.
@@ -938,7 +946,7 @@ fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
     export.extend_from_slice(b"\x03\0\0\0\0\0\0\0\0\x01\0\n\n");
     let withheld = || {
         vec![
-            field("__CURSOR", "s=k"),
+            field("__REALTIME_TIMESTAMP", "k"),
             field("MESSAGE", "<withheld>"),
             field("_PID", "<withheld>"),
             field("_BOOT_ID", "b"),
@@ -999,71 +1007,18 @@ fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_non
 }
 
 #[test]
-fn an_entry_cut_short_keeps_its_whole_fields_and_every_entry_after_it() {
-    // Technique: equivalence classes of where a machine stopped
-    // mid-write before it started again and wrote on (in a binary
-    // field's value, in its length, in a text field, between fields,
-    // at the file's end), of a field that says `__CURSOR=` in its text,
-    // and boundary value of a length (the largest). Oracle: the entries
-    // written whole before and after each cut, in their order, and the
-    // cut entry's whole fields; an entry begins as journalctl writes
-    // one, its cursor and then its time.
-    let begun = |number: &str| format!("__CURSOR=s={number}\n__REALTIME_TIMESTAMP={number}\n");
-    let mut export = format!("{}MESSAGE=first boot\n\n\n", begun("1")).into_bytes();
-    export.extend_from_slice(begun("2").as_bytes());
-    export.extend_from_slice(b"MESSAGE\n\x08\0\0\0\0\0\0\0part");
-    export.extend_from_slice(format!("{}MESSAGE=second boot\n\n", begun("3")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=cut he", begun("4")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=third boot\n\n", begun("5")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=whole\n", begun("6")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=fourth boot\n\n", begun("7")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE\n", begun("8")).as_bytes());
-    export.extend_from_slice(&u64::MAX.to_le_bytes());
-    export.extend_from_slice(b"__CURSOR=s=8b in a value\n");
-    export.extend_from_slice(format!("{}MESSAGE=fifth boot\n\n", begun("9")).as_bytes());
-    export.extend_from_slice(
-        format!(
-            "{}MESSAGE=it says __CURSOR=s=x in its text\n\n",
-            begun("10")
-        )
-        .as_bytes(),
-    );
-    export.extend_from_slice(format!("{}MESSAGE=cut at the e", begun("11")).as_bytes());
-    let cursor = |number: &str| {
-        vec![
-            field("__CURSOR", &format!("s={number}")),
-            field("__REALTIME_TIMESTAMP", number),
-        ]
-    };
-    let booted = |number: &str, boot: &str| {
-        let mut entry = cursor(number);
-        entry.push(field("MESSAGE", boot));
-        entry
-    };
-    let expected = [
-        booted("1", "first boot"),
-        cursor("2"),
-        booted("3", "second boot"),
-        cursor("4"),
-        booted("5", "third boot"),
-        booted("6", "whole"),
-        booted("7", "fourth boot"),
-        cursor("8"),
-        booted("9", "fifth boot"),
-        booted("10", "it says __CURSOR=s=x in its text"),
-        cursor("11"),
-    ];
-    assert_eq!(entries_of(&export), expected);
-    // Kept as read: every entry ended by its empty line.
-    assert_eq!(entries_of(&journal_masked(&export, &[])), expected);
-    // A cut with no cursor after it: nothing more is read.
-    assert_eq!(
-        entries_of(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
-        [
-            vec![field("__CURSOR", "s=1")],
-            vec![field("__CURSOR", "s=2")]
-        ]
-    );
+fn a_journal_cut_short_is_kept_as_read() {
+    // Technique: one case of a machine stopped mid-write and started
+    // again. Oracle: `crate::export::entries`, whose own tests hold how
+    // a cut is read: the record keeps the entries as read, each ended by
+    // its empty line.
+    let mut export = b"MESSAGE=first\n__MONOTONIC_TIMESTAMP=1\n\nMESSAGE=cut he".to_vec();
+    export.extend_from_slice(b"MESSAGE=second\n__MONOTONIC_TIMESTAMP=2\n\n");
+    let read = entries_of(&export);
+    assert_eq!(read.len(), 2);
+    // Nothing to withhold: kept byte for byte, the cut entry fused with
+    // the next start's first as it was read.
+    assert_eq!(journal_masked(&export, &[]), export);
 }
 
 #[test]

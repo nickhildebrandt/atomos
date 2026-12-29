@@ -247,6 +247,20 @@ fn each_claim_of_what_comes_from_outside_is_held_by_what_the_module_lays() {
             .map(|socket| socket.unit.to_owned())
             .collect::<Vec<_>>()
     );
+    // The early units of the packages' stopped with the machine (roadmap
+    // M0.605), each claimed as its module lays it: every file claim held
+    // by what the modules write is claims.rs's.
+    assert_eq!(
+        asked("hardening:stopped_with_the_machine/"),
+        expectations::STOPPED_WITH_THE_MACHINE
+            .iter()
+            .map(|(unit, _)| (*unit).to_owned())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        asked("system:keyboard/stopped_with_the_machine/"),
+        expectations::CONSOLE_STOPPED_WITH_THE_MACHINE.map(str::to_owned)
+    );
     let image = build("", &Nothing);
     for claim in &claims {
         if let Check::SymlinkTargetEndsWith { path, suffix } = &claim.check
@@ -408,6 +422,10 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 // dpkg too.
                 || rest.starts_with("importer_not_shipped/")
                 || rest.starts_with("varlink_for_root/")
+                // The early sockets of systemd's stopped with the machine:
+                // the file each claims, held to what the module writes by
+                // claims.rs, its claims to the table by a test below.
+                || rest.starts_with("stopped_with_the_machine/")
                 // That no socket of sshd's is there but the ssh block's: what
                 // the generator's mask is for, asked of a running machine
                 // handed an ssh.listen credential, which only one shows.
