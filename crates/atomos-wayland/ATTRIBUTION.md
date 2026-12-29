@@ -74,10 +74,10 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method, the virtual keyboard, pointer gestures, fifo, commit timing and the
-toplevel tag). Some keep the names Smithay's modules give the same things
-(`SessionLockHandler`, `DmabufHandler`,
-`VirtualKeyboardManagerState`), and each shares the shape
+method, the virtual keyboard, pointer gestures, pointer constraints, the
+relative pointer, fifo, commit timing and the toplevel tag). Some keep the
+names Smithay's modules give the same things (`SessionLockHandler`,
+`DmabufHandler`, `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
 translated. The linux-dmabuf module was held against Smithay's
 `src/wayland/dmabuf/` at the commit: its checks, their order and
@@ -136,11 +136,11 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/image_copy_capture/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/input_method/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/keyboard_shortcuts_inhibit/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/pointer_constraints.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/pointer_constraints.rs` -- atomos's own module of the protocol, from its specification and Mutter's, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/pointer_gestures.rs` -- atomos's own module of the protocol, from its specification and Mutter's, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/pointer_warp.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/presentation/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
-- `smithay:src/wayland/relative_pointer.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/relative_pointer.rs` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/single_pixel_buffer/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -226,7 +226,9 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
 - own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
+- own -> `src/seat/constraints.rs` -- pointer-constraints, from its specification; Mutter's `meta-wayland-pointer-constraints.c` read for when a constraint holds and where a lock leaves the pointer, no line translated
 - own -> `src/seat/gestures.rs` -- pointer-gestures, from its specification; Mutter's `meta-wayland-pointer-gesture-*.c` read for what a client is told, no line translated
+- own -> `src/seat/relative.rs` -- relative-pointer, from its specification
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
