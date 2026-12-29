@@ -4532,7 +4532,7 @@ feature_gated_steps() {
 # there by its own `cargo xtask release programs`, as it was released;
 # removed when the bench is done. The runs go to target/bench/run. A
 # scenario slower beyond its least change and its accepted factor, measured
-# twice, `atomos validate` over its row (validate-instructions-reference),
+# twice, `atomos validate` or the template engine over its row (M0.166),
 # a failed run of the candidate's, or a base it cannot build as it was
 # released fails the stage. What was not compared of a base that was built
 # is a skip, by a cause of a fixed set (docs/ci.md): a skip no row of
@@ -4597,7 +4597,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) note "bench: the candidate $candidate compared with the base $commit (status $status; $(rel "$run") holds every run)" ;;
-        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows or in its template engine than an engine-instructions-* row allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 
