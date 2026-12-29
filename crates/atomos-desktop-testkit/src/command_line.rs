@@ -9,6 +9,10 @@
 //!   read by the tree, the field codes a launcher fills given as it fills
 //!   them ([`unread`]): a start line the tree refuses is an app that does
 //!   not start;
+//! - the switch the app's unit starts it with ([`APP_SERVICE`], declared
+//!   once beside the help and the version) read by the tree as that switch
+//!   ([`unserved`]): a unit whose start line the tree refuses is an app the
+//!   bus cannot start, once the tree reads the app's words;
 //! - the program itself answering `--version`, `--help` and a word it does
 //!   not know as every program of atomos answers them, before it opens a
 //!   display ([`unanswered`]).
@@ -19,7 +23,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use atomos_arguments::{Asked, Environment, Program, read};
+use atomos_arguments::{APP_SERVICE, APP_SERVICE_NAME, Asked, Environment, Program, read};
 use atomos_testkit::run::Run;
 
 /// The file a launcher hands for a field code of a file or a URL: one,
@@ -240,15 +244,41 @@ pub fn unanswered(binary: &Path, line: &Program) -> Vec<String> {
     found
 }
 
+/// What breaks the rule that the tree `line` takes the switch every app's
+/// unit starts the app with -- [`APP_SERVICE`], the word the unit's writer
+/// writes from the same declaration (decision 0239) --: read alone, it is
+/// a command to run that names that switch. One sentence; empty where the
+/// tree takes it. Asked of every app by the conformance check, so that an
+/// app added is held to it without a line of its own.
+#[must_use]
+pub fn unserved(line: &Program) -> Vec<String> {
+    let word = format!("--{APP_SERVICE_NAME}");
+    let why = match read(line, &[OsString::from(&word)], &Environment::default()) {
+        Ok(Asked::Run(invocation)) if invocation.flag(&APP_SERVICE) => return Vec::new(),
+        Ok(Asked::Run(_)) => "the tree reads it as another word".to_owned(),
+        Ok(Asked::Help(_) | Asked::Version) => {
+            "the tree reads it as the help or the version".to_owned()
+        }
+        Err(refused) => format!(
+            "the tree refuses it: {}",
+            String::from_utf8_lossy(&refused.refusal.text())
+        ),
+    };
+    vec![format!(
+        "{word}, the switch the app's unit starts it with: {why}"
+    )]
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use atomos_arguments::{
-        Argument, Arity, Command, FAILURE, Flag, Kind, Operand, Program, SUCCESS, USAGE,
+        APP_SERVICE, Argument, Arity, Command, FAILURE, Flag, Kind, Operand, Program, SUCCESS,
+        USAGE,
     };
 
-    use super::{unanswered, unread};
+    use super::{unanswered, unread, unserved};
 
     /// `--tab`.
     static TAB: Flag = Flag::long("tab", "open a tab");
@@ -270,6 +300,41 @@ mod tests {
         usage: USAGE.status,
         exits: &[&SUCCESS, &FAILURE, &USAGE],
     };
+
+    /// An app that takes `--tab`, files, and the switch its unit starts it
+    /// with.
+    static SERVED_ROOT: Command = Command {
+        flags: &[&TAB, &APP_SERVICE],
+        operands: &[Operand::new(
+            Argument::new("FILE", Kind::Path),
+            Arity::Any,
+            "a file to open",
+        )],
+        exits: &[&SUCCESS, &FAILURE, &USAGE],
+        ..Command::named("atomos-opener", "open files")
+    };
+
+    static SERVED: Program = Program {
+        root: &SERVED_ROOT,
+        usage: USAGE.status,
+        exits: &[&SUCCESS, &FAILURE, &USAGE],
+    };
+
+    /// Verifies: REQ-ARG-16. Technique: partition -- a tree that takes the
+    /// unit's switch, one that does not. Oracle: specification (decision
+    /// 0239: every app's unit starts it with the one switch, which its tree
+    /// takes).
+    #[test]
+    fn a_tree_that_does_not_take_the_unit_s_switch_is_said() {
+        assert_eq!(unserved(&SERVED), Vec::<String>::new());
+        assert_eq!(
+            unserved(&LINE),
+            [
+                "--gapplication-service, the switch the app's unit starts it with: the tree \
+                 refuses it: unrecognized option '--gapplication-service'"
+            ]
+        );
+    }
 
     /// A crate whose `data/` holds `files`, each a name and its text.
     fn crate_with(files: &[(&str, &str)]) -> tempfile::TempDir {
