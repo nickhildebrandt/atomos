@@ -348,7 +348,7 @@ fn the_raise_still_ran(said: &str) -> bool {
 const VAULT_NOT_OPENED: &str = "[keyring-vault-not-opened] the vault did not open at this start";
 
 /// What the check of the minimum says as it holds the version that runs to
-/// the minimum, up to the minimum's day (`atomos-update floor held`); the
+/// the minimum, up to the minimum's day (`atomos-update floor check`); the
 /// raise says it again as it ends, of the minimum it raised.
 const HELD: &str = "the minimum version this machine's TPM holds is of ";
 

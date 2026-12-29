@@ -41,7 +41,8 @@ pub const EPOCH_DAY: i64 = 20_454;
 /// Where the unit that reads the minimum leaves what it read for the units
 /// that reach no TPM -- the writer of a push and the report: the count,
 /// [`COUNT`], or why it was not read, [`FAILED`]; and the record beside it
-/// ([`proven`]). The raise writes it again once it counted.
+/// ([`proven`]); and the check's pass, [`HELD`]. The check writes it at
+/// every start, and again after the raise counted.
 pub const DIRECTORY: &str = "/run/atomos-update-floor";
 
 /// The count's file under [`DIRECTORY`]: eight bytes, most significant
@@ -51,6 +52,20 @@ pub const COUNT: &str = "count";
 /// The file under [`DIRECTORY`] that says, in a line, why the minimum was
 /// not read: there in [`COUNT`]'s place.
 pub const FAILED: &str = "failed";
+
+/// The file under [`DIRECTORY`] the check of the minimum (`atomos-update
+/// floor check`) leaves on its passing verdicts alone, the version that runs
+/// held to the minimum, and takes away before it reads anything: what
+/// `boot-complete.target` asserts (`AssertPathExists=`), so that a boot is
+/// marked good on the check's own pass, never on its unit's state -- which
+/// systemd 257 may count as done while the check still runs (roadmap
+/// M9.101). Of `/run`, so that a pass lasts the boot it was left in and no
+/// longer.
+pub const HELD: &str = "held";
+
+/// [`HELD`] under [`DIRECTORY`], whole: the path `boot-complete.target`
+/// asserts.
+pub const PASS: &str = "/run/atomos-update-floor/held";
 
 /// How long the check of the minimum waits for the clock to be set, in
 /// seconds: two minutes -- and only for a version of an earlier day than
@@ -71,8 +86,8 @@ pub const CLOCK_PATIENCE: u32 = 120;
 /// push's writer, which starts after it.
 pub const RAISE_CLOCK_PATIENCE: u32 = 300;
 
-/// The word that tells `atomos-update floor held` and `floor outstanding`
-/// something can set the machine's clock
+/// The word that tells `atomos-update floor check`, `floor held` and
+/// `floor outstanding` something can set the machine's clock
 /// (`atomos_config::schema::time::settable`): a verdict that needs the
 /// clock waits for it [`CLOCK_PATIENCE`] at most, and a raise held back is
 /// the clock's to make, as it comes.
@@ -117,7 +132,14 @@ impl Floor {
 
 #[cfg(test)]
 mod tests {
-    use super::{EPOCH_DAY, Floor, count, day};
+    use super::{DIRECTORY, EPOCH_DAY, Floor, HELD, PASS, count, day};
+
+    #[test]
+    fn the_pass_boot_complete_asserts_is_the_one_the_check_leaves() {
+        // Requirement: roadmap M9.101 -- the target asserts the file the
+        // check leaves. Oracle: the directory and the file's own names.
+        assert_eq!(PASS, format!("{DIRECTORY}/{HELD}"));
+    }
 
     #[test]
     fn a_count_is_a_day_from_the_first_of_2026() {

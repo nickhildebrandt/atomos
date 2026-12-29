@@ -736,10 +736,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`trial-fall-back`](#trial-fall-back) | `atomos-update` | A version on trial did not complete its boot |
 | [`trial-no-try-left`](#trial-no-try-left) | `atomos-update` | No version on the ESP has a try left |
 | [`trial-stayed`](#trial-stayed) | `atomos-update` | A check of a boot failed while every newer version is out of tries |
+| [`trial-early-done`](#trial-early-done) | `atomos-update` | A boot did not complete though the check of the minimum passed |
 | [`trial-undecided`](#trial-undecided) | `atomos-update` | Whether the machine starts again is not decided |
 | [`marked-good-unknown`](#marked-good-unknown) | `atomos-update` | Whether the version that runs is marked good is not known |
+| [`raise-unmarked`](#raise-unmarked) | `atomos-update` | A step of the raise found the version that runs not marked good |
 | [`clock-state-unread`](#clock-state-unread) | `atomos-update` | Whether the clock is set could not be read |
 | [`minimum-unread`](#minimum-unread) | `atomos-update` | The minimum version could not be read |
+| [`minimum-pass-not-kept`](#minimum-pass-not-kept) | `atomos-update` | The check of the minimum could not keep its pass |
 | [`minimum-in-force`](#minimum-in-force) | `atomos-update` | The version that runs is held to the minimum version |
 | [`minimum-ahead-of-clock`](#minimum-ahead-of-clock) | `atomos-update` | The minimum version is ahead of the clock |
 | [`minimum-raised`](#minimum-raised) | `atomos-update` | The minimum version is raised |
@@ -9617,6 +9620,18 @@ The version that runs counts no try, a check of its boot's assessment failed, an
 
 A person decides: `systemctl --failed` names the check and `journalctl -b -u <check>` says why it failed; with that mended, push a version newer than the newest the entry names, which is not tried again.
 
+## trial-early-done
+
+**A boot did not complete though the check of the minimum passed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6f156c173801607b812cd435a1fa4169`
+
+### What it says
+
+The version that runs is on trial and its boot did not complete, yet the check of the minimum left its pass: where no other check of the boot's assessment failed, systemd 257 counted the check done before its verdict and judged boot-complete.target's assertion before the pass was there. The version is tried again, a try counted off; the next start is marked good where the race does not strike it.
+
+### What to do
+
+Nothing where another try follows. Where it struck every try, see whether another check failed: `systemctl --failed` names it.
+
 ## trial-undecided
 
 **Whether the machine starts again is not decided.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1743c146cef47db91c31486ed964025`
@@ -9641,6 +9656,18 @@ The boot's assessment could not be read -- the firmware's variable or the ESP un
 
 Mend what the entry names; the raise runs again at the next start.
 
+## raise-unmarked
+
+**A step of the raise found the version that runs not marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d0ec1d74679ae08d46c6787bcf795851`
+
+### What it says
+
+A step of atomos-update-raise.service that writes the TPM -- the record of the last version marked good, or the minimum version -- read the boot's assessment itself before it wrote, and found the version that runs on trial or marked bad: it wrote nothing, as a minimum raised for a version on trial would never come down. The raise's condition, which skips the unit then, was taken as passed before it ended (systemd 257's early done).
+
+### What to do
+
+Nothing: the raise runs again once the version is marked good.
+
 ## clock-state-unread
 
 **Whether the clock is set could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=240e447cb3984c20bf31200530282b13`
@@ -9664,6 +9691,18 @@ The minimum version the TPM holds, or the version that runs as its image says it
 ### What to do
 
 Mend what the entry names -- the TPM out of reach, its owner authorization set by another system, the root's os-release unread -- and start the unit again.
+
+## minimum-pass-not-kept
+
+**The check of the minimum could not keep its pass.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=96f2202fe8987aa196bf5bc23c5490f3`
+
+### What it says
+
+The check of the minimum takes away the pass an earlier run left before it reads anything, and leaves its own on a passing verdict alone, which boot-complete.target asserts. One of the two could not be done in /run/atomos-update-floor: the check passes nothing, and a version on trial is not marked good on this boot. The entry says what the file system said.
+
+### What to do
+
+See why /run/atomos-update-floor could not be written; the next start checks again.
 
 ## minimum-in-force
 

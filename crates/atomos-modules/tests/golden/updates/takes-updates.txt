@@ -222,7 +222,6 @@ WantedBy=timers.target
 [Unit]
 Description=Start a version on trial again whose boot did not complete
 DefaultDependencies=no
-OnSuccess=atomos-update-reboot.service
 Conflicts=shutdown.target
 After=sysinit.target basic.target
 Before=shutdown.target
@@ -232,6 +231,7 @@ Type=oneshot
 Slice=base-agent.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-update trial
 Restart=no
 KillSignal=SIGKILL
@@ -303,8 +303,7 @@ Slice=base-agent.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-update floor read
-ExecStart=/usr/lib/atomos/atomos-update floor held unsettable
+ExecStart=/usr/lib/atomos/atomos-update floor check unsettable
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
@@ -314,7 +313,7 @@ PrivatePIDs=yes
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
-TimeoutStartSec=5min
+TimeoutStartSec=300s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -711,6 +710,10 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
+
+[Install]
+WantedBy=atomos-update-trial-restart.target
+X-AtomosStartedBecause=a version on trial whose boot did not complete starts again once the trial left its reason, never once its unit is counted done
 == /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-receive service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -862,12 +865,36 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-update-trial-restart.path  file, 0644, 0:0
+# Written by atomos: what reaches atomos-update-trial-restart.target.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=A version on trial whose boot did not complete starts again, as /run/atomos-update-restart/trial is there
+
+[Path]
+PathExists=/run/atomos-update-restart/trial
+Unit=atomos-update-trial-restart.target
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-update-trial-restart.target  file, 0644, 0:0
+# Written by atomos: what is reached once /run/atomos-update-restart/trial is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=A version on trial whose boot did not complete starts again
+== /etc/systemd/system/atomos-update-trial-restart.target.wants/atomos-update-reboot.service  link to ../atomos-update-reboot.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.d/atomos-update-floor.service.conf  file, 0644, 0:0
+# Written by atomos: boot-complete.target, reached on the pass atomos-update-floor.service leaves alone.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+AssertPathExists=/run/atomos-update-floor/held
 == /etc/systemd/system/boot-complete.target.requires/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-fallback.timer  link to ../atomos-update-fallback.timer, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-hardware.service  link to ../atomos-update-hardware.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-update-trial-restart.path  link to ../atomos-update-trial-restart.path, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-a.socket  link to ../atomos-update-push-a.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-b.socket  link to ../atomos-update-push-b.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-receive.socket  link to ../atomos-update-receive.socket, 0777, 0:0
@@ -982,8 +1009,10 @@ enable atomos-update-hardware.service
 enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
 enable atomos-update-raise.service
+enable atomos-update-reboot.service
 enable atomos-update-receive.socket
 enable atomos-update-report.socket
+enable atomos-update-trial-restart.path
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 

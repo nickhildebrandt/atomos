@@ -1,0 +1,836 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of the program's modes ([`super`]): what each mode says, writes
+//! and answers, held here beside the program, which with them would be over
+//! the length a file may have (CONTRIBUTING.md §5d rule 10).
+
+use atomos_brake::approval::Approvers;
+use atomos_brake::class::Class;
+use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
+use atomos_brake::ledger::Cause;
+use atomos_brake::limits::{Scope, Window};
+use atomos_journal::message::{Message, update};
+use atomos_journal::{Priority, Recording};
+
+use super::{
+    EXHAUSTED, MODES, Mode, NOT_RAISED, RESTARTED, Starter, Unbraked, Unsaid, blocked_by_the_brake,
+    decided, marked_good_judged, not_held, outstanding_judged, passed_late, passed_the_brake,
+    refusal, restart_by_word, said_held, started_by, stayed_said, unconnected, unmarked_said,
+};
+use crate::braked::{Blocked, Kept, Passed};
+use crate::machine::Restart;
+
+#[test]
+fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {
+    // Requirement: roadmap M5.244 -- a restart is admitted by the quorum
+    // unless the administrator risks it by its named option. Technique:
+    // equivalence partitioning over the word as it was had: risked,
+    // kept, another word, none, and not had. Oracle: the reason left.
+    for (word, reason) in [
+        (Ok(b"risked\n".to_vec()), Restart::Risked),
+        (Ok(b"kept\n".to_vec()), Restart::Written),
+        (Ok(b"maybe\n".to_vec()), Restart::Written),
+        (Ok(Vec::new()), Restart::Written),
+        (
+            Err(std::io::ErrorKind::ConnectionReset.into()),
+            Restart::Written,
+        ),
+    ] {
+        assert_eq!(restart_by_word(word), reason);
+    }
+}
+
+/// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
+///
+/// Each class of what the reading gives -- a peak, no unit's own group,
+/// a file that does not read -- said as the requirement says it: the
+/// catalogue's entry with the bytes as its field, a warning that it
+/// runs in no group of its unit's own, a warning naming the file.
+#[test]
+fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
+    let peak = atomos_peer::peak::Peak {
+        unit: "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service".to_owned(),
+        bytes: 2_621_440,
+    };
+    let mut told = Recording::default();
+    said_held(Ok(Some(peak)), &mut told);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK.name]);
+    let held = &told.entries[0];
+    assert_eq!(held.priority, Priority::Info);
+    assert_eq!(
+        held.text,
+        "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service held at most 2621440 \
+         bytes"
+    );
+    assert_eq!(
+        held.fields,
+        [("ATOMOS_MEMORY_PEAK".to_owned(), "2621440".to_owned())]
+    );
+    // In no unit's own group: a warning, never a reading left out.
+    let mut told = Recording::default();
+    said_held(Ok(None), &mut told);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+    assert_eq!(told.entries[0].priority, Priority::Warning);
+    assert!(
+        told.entries[0]
+            .text
+            .contains("it runs in no group of its unit's own"),
+        "{told:?}"
+    );
+    assert_eq!(told.entries[0].fields, Vec::<(String, String)>::new());
+    let unread = atomos_peer::peak::Error::Unreadable {
+        path: "/sys/fs/cgroup/base.slice/x.service/memory.peak".into(),
+        source: std::io::Error::from_raw_os_error(2),
+    };
+    let mut told = Recording::default();
+    said_held(Err(unread), &mut told);
+    assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+    assert_eq!(told.entries[0].priority, Priority::Warning);
+    assert!(
+        told.entries[0]
+            .text
+            .contains("/sys/fs/cgroup/base.slice/x.service/memory.peak"),
+        "{told:?}"
+    );
+    assert_eq!(told.entries[0].fields, Vec::<(String, String)>::new());
+}
+
+/// Verifies: REQ-UPDATE-227. Technique: decision-table. Oracle:
+/// specification.
+///
+/// Every rule of who starts a mode: a unit's says what its unit held
+/// at most as it ends, but the brake's metrics, which a reader asks for
+/// every minute, and the trial, which says it itself before its last
+/// act (roadmap M9.103; the program's test of the trial counts it);
+/// udev's and a person's say none.
+#[test]
+fn every_mode_a_unit_starts_but_the_brake_s_metrics_says_what_its_unit_held() {
+    for mode in MODES {
+        let metrics = mode.words() == ["brake", "metrics"];
+        let trial = mode.words() == ["trial"];
+        assert_eq!(
+            mode.says_held,
+            mode.starter() == Starter::Unit && !metrics && !trial,
+            "{:?}",
+            mode.words()
+        );
+    }
+    assert!(
+        MODES
+            .iter()
+            .any(|mode| mode.words() == ["brake", "metrics"])
+    );
+}
+
+#[test]
+fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {
+    assert_eq!(
+        atomos_error::said(&Unbraked::Unclocked(atomos_syscall_process::Errno::INVAL)),
+        format!(
+            "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
+            atomos_syscall_process::Errno::INVAL
+        )
+    );
+}
+
+/// Two grants by nick, judged at `stage` with `with` of a limit of 5.
+fn judgement(stage: Stage, with: u64) -> Judgement {
+    let count = |scope, window| Count {
+        scope,
+        window,
+        before: with - 2,
+        with,
+        limit: 5,
+    };
+    Judgement {
+        act: Act {
+            class: Class::AdministratorGrants,
+            actor: "nick".to_owned(),
+            weight: 2,
+            objects: vec!["anna".to_owned(), "ben".to_owned()],
+            consent: Consent::Counted,
+        },
+        counts: [
+            count(Scope::Actor, Window::Hour),
+            count(Scope::Actor, Window::Day),
+            count(Scope::Project, Window::Hour),
+            count(Scope::Project, Window::Day),
+        ],
+        unsound: None,
+        stage,
+    }
+}
+
+/// What `said` -- what a writer told its journal -- holds: each entry's
+/// message and priority, in order.
+fn identities(said: &Recording) -> Vec<(&'static str, Priority)> {
+    said.entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.message.map_or("-", |message| message.name),
+                entry.priority,
+            )
+        })
+        .collect()
+}
+
+/// Requirement: decision 0097 -- a pass says nothing below half a limit;
+/// at half a limit a warning naming the version, beside what the pass
+/// kept of the ledger and the clocks; an approval a warning naming its
+/// approvers, and the recovery key's at the highest priority as well
+/// (Q-384). Technique: equivalence partitioning over the stages and
+/// the approvals. Oracle: the messages and priorities decision 0256
+/// gives each.
+#[test]
+fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
+    let quiet = Passed {
+        judgements: vec![judgement(Stage::Passed, 2)],
+        ..Passed::default()
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &quiet, &mut said);
+    assert_eq!(said.said(), Vec::<&str>::new());
+    let alerted = Passed {
+        judgements: vec![judgement(Stage::Passed, 2), judgement(Stage::Alerted, 3)],
+        kept: Kept {
+            unsensed: Some("no clock".to_owned()),
+            unanchored: Some("no anchor".to_owned()),
+            ..Kept::default()
+        },
+        ..Passed::default()
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &alerted, &mut said);
+    assert_eq!(
+        identities(&said),
+        [
+            (update::BRAKE_UNSENSED.name, Priority::Warning),
+            (update::BRAKE_UNANCHORED.name, Priority::Warning),
+            (update::BRAKE_HALF_LIMIT.name, Priority::Warning),
+        ]
+    );
+    assert!(said.entries[0].text.contains("no clock"), "{said:?}");
+    assert!(said.entries[1].text.contains("no anchor"), "{said:?}");
+    assert!(said.entries[2].text.contains("20261216t0100z"), "{said:?}");
+    // Approved by the recovery key: said at the highest priority.
+    let recovered = Passed {
+        approvers: Some(Approvers {
+            names: Vec::new(),
+            recovery: true,
+            passed_over: Vec::new(),
+        }),
+        ..Passed::default()
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &recovered, &mut said);
+    assert_eq!(
+        identities(&said),
+        [
+            (update::BRAKE_APPROVED.name, Priority::Warning),
+            (update::RECOVERY_KEY_APPROVED.name, Priority::Critical),
+        ]
+    );
+    assert!(
+        said.entries
+            .iter()
+            .all(|entry| entry.text.contains("20261216t0100z")),
+        "{said:?}"
+    );
+    // By four eyes: one entry, naming both, no use of the recovery key
+    // to say.
+    let approved = Passed {
+        approvers: Some(Approvers {
+            names: vec!["nick".to_owned(), "anna".to_owned()],
+            recovery: false,
+            passed_over: Vec::new(),
+        }),
+        ..Passed::default()
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &approved, &mut said);
+    assert_eq!(said.said(), [update::BRAKE_APPROVED.name]);
+    let text = &said.entries[0].text;
+    assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
+}
+
+/// Requirement: decision 0097 -- a block says at the highest priority
+/// the version, its signer and the statement an approval names; a
+/// block at an earlier pass is said as one still blocked; what the
+/// pass kept of the ledger comes first, and an approval that does not
+/// release it last, a warning. Technique: equivalence partitioning over
+/// a first block and one again with everything else to say. Oracle:
+/// the messages and priorities decision 0256 gives each.
+#[test]
+fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
+    let blocked = Blocked {
+        statement: [0xab; 32],
+        judgements: vec![judgement(Stage::Blocked, 6)],
+        wants: Consent::FourEyes,
+        before: false,
+        unapproved: None,
+        kept: Kept::default(),
+    };
+    let mut said = Recording::default();
+    blocked_by_the_brake("20261216t0100z", "nick", &blocked, &mut said);
+    assert_eq!(
+        identities(&said),
+        [(update::BRAKE_BLOCKED.name, Priority::Critical)]
+    );
+    let text = &said.entries[0].text;
+    for data in ["20261216t0100z", "nick", &"ab".repeat(32)] {
+        assert!(text.contains(data), "{data}: {said:?}");
+    }
+    let again = Blocked {
+        before: true,
+        wants: Consent::Recovery,
+        unapproved: Some("signed by a stranger".to_owned()),
+        kept: Kept {
+            unread: Some("not a ledger".to_owned()),
+            epochs: vec![Cause::Anchor],
+            ..Kept::default()
+        },
+        ..blocked
+    };
+    let mut said = Recording::default();
+    blocked_by_the_brake("20261216t0100z", "nick", &again, &mut said);
+    assert_eq!(
+        identities(&said),
+        [
+            (update::BRAKE_LEDGER_PUT_ASIDE.name, Priority::Critical),
+            (update::BRAKE_EPOCH.name, Priority::Critical),
+            (update::BRAKE_STILL_BLOCKED.name, Priority::Critical),
+            (update::APPROVAL_NOT_RELEASING.name, Priority::Warning),
+        ]
+    );
+    assert!(said.entries[0].text.contains("not a ledger"), "{said:?}");
+    assert!(
+        said.entries[1].text.contains(Cause::Anchor.said()),
+        "{said:?}"
+    );
+    assert!(
+        said.entries[3].text.contains("20261216t0100z")
+            && said.entries[3].text.contains("signed by a stranger"),
+        "{said:?}"
+    );
+}
+
+/// Requirement: decision 0067 -- the program is started in a mode by
+/// its words alone, each mode by words no other takes, each word its
+/// starter gives handed to it. Technique: each mode's words, those it
+/// names given as a starter gives them, and each one short. Oracle: the
+/// list itself, which no two modes may share an argument list of.
+#[test]
+fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
+    for mode in MODES {
+        let arguments: Vec<&str> = mode
+            .words()
+            .iter()
+            .map(|word| if word.starts_with('<') { "given" } else { word })
+            .collect();
+        let taking: Vec<&[&str]> = MODES
+            .iter()
+            .filter(|other| other.given(&arguments).is_some())
+            .map(Mode::words)
+            .collect();
+        assert_eq!(taking, [mode.words()], "{arguments:?}");
+        let named = mode
+            .words()
+            .iter()
+            .filter(|word| word.starts_with('<'))
+            .count();
+        assert_eq!(
+            mode.given(&arguments),
+            Some(vec!["given"; named]),
+            "{arguments:?}"
+        );
+        assert_eq!(mode.given(&arguments[1..]), None, "{arguments:?}");
+    }
+    let udev: Vec<&[&str]> = MODES
+        .iter()
+        .filter(|mode| mode.starter() == Starter::Udev)
+        .map(Mode::words)
+        .collect();
+    assert_eq!(udev, [["slot-of", "<device>"]]);
+    assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
+    assert_eq!(started_by(Starter::Person), "`brake`");
+}
+
+/// Requirement: decision 0078 -- where whether the version that runs
+/// is marked good cannot be said, the raise's unit fails, said at an
+/// alert's priority, and the minimum is not raised; marked good or not
+/// counted, it is; on trial -- a try left or none -- or marked bad, it
+/// skips, unsaid. Technique: equivalence partitioning over every state
+/// of the boot on trial and its two faults. Oracle: systemd.service(5)
+/// (`ExecCondition=`: 1 to 254 skip, 255 fails) and sd-daemon(3)
+/// (`<1>`, `SD_ALERT`).
+#[test]
+fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
+    use atomos_init::esp::trial::Trial;
+    let counted = atomos_init::slot::CountedFile {
+        directory: "/EFI/Linux".to_owned(),
+        name: "atomos_2+2-1.efi".to_owned(),
+    };
+    for (trial, status) in [
+        (Trial::Good, 0),
+        (Trial::Uncounted, 0),
+        (Trial::Restarted, 1),
+        (Trial::Exhausted, 1),
+        (Trial::Bad, 1),
+    ] {
+        assert_eq!(
+            marked_good_judged(Ok((trial, Some(counted.clone())))),
+            (status, None)
+        );
+    }
+    let unknown = " whether the version that runs is marked good is not known, so the \
+                   minimum is not raised";
+    assert_eq!(
+        marked_good_judged(Ok((Trial::Renamed, Some(counted)))),
+        (
+            255,
+            Some((
+                Priority::Alert,
+                format!(
+                    "the boot loader counted this boot's try in /EFI/Linux/atomos_2+2-1.efi, \
+                     which the ESP holds under none of the names its assessment gives \
+                     it:{unknown}"
+                )
+            ))
+        )
+    );
+    assert_eq!(
+        marked_good_judged(Err("reading the variable".to_owned())),
+        (
+            255,
+            Some((Priority::Alert, format!("reading the variable:{unknown}")))
+        )
+    );
+}
+
+/// Requirement: roadmap M9.100 -- each step of the raise that writes the
+/// TPM goes on only where the boot's assessment it read itself says the
+/// version that runs is marked good -- never on trial, never marked bad,
+/// never where that cannot be said -- whatever the raise's condition was
+/// taken to say: systemd 257 may count the condition as passed while it
+/// still runs. Technique: equivalence partitioning over every state of
+/// the boot on trial and its two faults, the assessment read as the
+/// condition reads it. Oracle: decision 0078 -- the minimum is raised to
+/// the version marked good alone; and the condition's own verdict,
+/// `marked_good_judged`'s status.
+#[test]
+fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked_good() {
+    use atomos_init::esp::trial::Trial;
+    let counted = atomos_init::slot::CountedFile {
+        directory: "/EFI/Linux".to_owned(),
+        name: "atomos_2+2-1.efi".to_owned(),
+    };
+    let unwritten = "the record is not written";
+    for trial in [
+        Trial::Good,
+        Trial::Uncounted,
+        Trial::Restarted,
+        Trial::Exhausted,
+        Trial::Bad,
+        Trial::Renamed,
+    ] {
+        let read = marked_good_judged(Ok((trial, Some(counted.clone()))));
+        let said = unmarked_said(read.clone(), unwritten);
+        // It goes on exactly where the condition would.
+        assert_eq!(said.is_none(), read.0 == 0, "{trial:?}");
+        let Some((priority, message, line)) = said else {
+            assert!(matches!(trial, Trial::Good | Trial::Uncounted), "{trial:?}");
+            continue;
+        };
+        if matches!(trial, Trial::Renamed) {
+            // The condition's own alert, naming what this step did not
+            // write.
+            let (condition, said) = read.1.clone().expect("the condition's alert");
+            assert_eq!(priority, condition);
+            assert_eq!(message.name, update::MARKED_GOOD_UNKNOWN.name);
+            assert_eq!(line, said.replace(NOT_RAISED, unwritten));
+        } else {
+            assert_eq!(priority, Priority::Error, "{trial:?}");
+            assert_eq!(message.name, update::RAISE_UNMARKED.name);
+            assert_eq!(
+                line,
+                "the version that runs is on trial or marked bad, as the boot's \
+                 assessment says it, so the record is not written: the raise's \
+                 condition, which skips it then, was taken as passed before it ended"
+            );
+        }
+    }
+    // The assessment not read: its own alert said, naming what this
+    // step did not write, nothing written.
+    let unread = marked_good_judged(Err("reading the variable".to_owned()));
+    let line = |said: Option<(Priority, &Message, String)>| {
+        said.map(|(priority, message, line)| (priority, message.name, line))
+    };
+    assert_eq!(
+        line(unmarked_said(unread.clone(), unwritten)),
+        Some((
+            Priority::Alert,
+            update::MARKED_GOOD_UNKNOWN.name,
+            "reading the variable: whether the version that runs is marked good is not \
+             known, so the record is not written"
+                .to_owned()
+        )),
+        "unread"
+    );
+    assert_eq!(
+        line(unmarked_said(unread.clone(), NOT_RAISED)).map(|(priority, _, line)| (priority, line)),
+        unread.1.clone(),
+        "unread, the raise's"
+    );
+    assert_eq!(
+        unread.1.map(|(priority, _)| priority),
+        Some(Priority::Alert)
+    );
+}
+
+/// Requirement: roadmap M9.101 -- a boot on trial that did not complete
+/// starts the machine again while a version keeps a try, and where none
+/// does stays, saying the critical line; the early done's line comes
+/// first wherever the check's pass is there, and nothing of it where it
+/// is not. Technique: decision table over every state and the pass.
+/// Oracle: decision 0067 and the coordinator's ruling of 2026-12-28 on
+/// the brief's Watch line.
+#[test]
+fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
+    use atomos_init::esp::trial::Trial;
+    let named = |(lines, decision): super::Decided| {
+        (
+            lines
+                .into_iter()
+                .map(|(priority, message, line)| (priority, message.name, line))
+                .collect::<Vec<_>>(),
+            decision,
+        )
+    };
+    let late = passed_late(true).expect("said").to_owned();
+    for passed in [false, true] {
+        let first = passed.then(|| {
+            (
+                Priority::Warning,
+                update::TRIAL_EARLY_DONE.name,
+                late.clone(),
+            )
+        });
+        let restarted: Vec<_> = first
+            .iter()
+            .cloned()
+            .chain([(
+                Priority::Warning,
+                update::TRIAL_FALL_BACK.name,
+                RESTARTED.to_owned(),
+            )])
+            .collect();
+        assert_eq!(
+            named(decided(Ok(Trial::Restarted), passed)),
+            (restarted, Ok(Some(RESTARTED)))
+        );
+        let exhausted: Vec<_> = first
+            .iter()
+            .cloned()
+            .chain([(
+                Priority::Critical,
+                update::TRIAL_NO_TRY_LEFT.name,
+                EXHAUSTED.to_owned(),
+            )])
+            .collect();
+        assert_eq!(
+            named(decided(Ok(Trial::Exhausted), passed)),
+            (exhausted, Err(1))
+        );
+        for quiet in [Trial::Uncounted, Trial::Good, Trial::Bad, Trial::Renamed] {
+            assert_eq!(named(decided(Ok(quiet), passed)), (Vec::new(), Ok(None)));
+        }
+        assert_eq!(
+            named(decided(Err("unread".to_owned()), passed)),
+            (
+                vec![(
+                    Priority::Error,
+                    update::TRIAL_UNDECIDED.name,
+                    "unread, so the machine is not started again".to_owned()
+                )],
+                Err(1)
+            )
+        );
+    }
+}
+
+#[test]
+fn a_start_the_early_done_struck_is_said_by_its_name() {
+    let said = passed_late(true).expect("said");
+    assert!(said.contains("systemd 257's early done"), "{said}");
+    assert!(said.contains("tried again"), "{said}");
+    assert_eq!(passed_late(false), None);
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: roadmap M9.100 -- whatever a step of the raise is
+    /// handed as its own read of the boot's assessment, it goes on only
+    /// for the status 0 the assessment gives a version marked good, and
+    /// says a line wherever it stops. Technique: property over every
+    /// status and line. Oracle: systemd.service(5) -- the status 0 the
+    /// condition passes on, and no other.
+    #[test]
+    fn a_step_of_the_raise_goes_on_for_a_version_marked_good_alone(
+        status in proptest::num::u8::ANY,
+        line in proptest::option::of("[a-z ]{0,20}"),
+    ) {
+        let said = line.map(|line| (Priority::Alert, line));
+        let stopped = unmarked_said((status, said.clone()), "the minimum is not raised")
+            .map(|(priority, _, line)| (priority, line));
+        proptest::prop_assert_eq!(stopped.is_none(), status == 0);
+        if status != 0 {
+            if let Some(said) = said {
+                proptest::prop_assert_eq!(stopped, Some(said));
+            } else {
+                let refused = stopped
+                    .is_some_and(|(_, line)| line.contains("so the minimum is not raised"));
+                proptest::prop_assert!(refused);
+            }
+        }
+    }
+}
+
+/// Requirement: decisions 0078 and 0098 -- a push refused is said by
+/// the message of its cause: its signature, its manifest, the minimum,
+/// an older version, a version that does not suit the machine, or a
+/// push not taken; a fault of the machine's is no refusal. Technique:
+/// equivalence partitioning, a cause of each message. Oracle: the
+/// messages' explanations, which name each cause.
+#[test]
+fn a_refusal_is_said_by_the_message_of_its_cause() {
+    use crate::judged::Refusal;
+    use crate::written::Error;
+    let version = || "20261216t0100z".to_owned();
+    for (error, message) in [
+        (
+            Error::Refused(Refusal::Schemes {
+                signed: "a".to_owned(),
+                required: "b".to_owned(),
+            }),
+            Some(&update::UPDATE_SIGNATURE_REFUSED),
+        ),
+        (
+            Error::Refused(Refusal::Elsewhere {
+                project: "a".to_owned(),
+                machine: "b".to_owned(),
+                own_project: "c".to_owned(),
+                own_machine: "d".to_owned(),
+            }),
+            Some(&update::UPDATE_MANIFEST_REFUSED),
+        ),
+        (
+            Error::Refused(Refusal::Floor {
+                version: version(),
+                floor: "2026-12-17".parse().expect("a day"),
+            }),
+            Some(&update::UPDATE_BELOW_MINIMUM),
+        ),
+        (
+            Error::Refused(Refusal::Older {
+                version: version(),
+                running: version(),
+            }),
+            Some(&update::UPDATE_OLDER),
+        ),
+        (
+            Error::Refused(Refusal::Hardware {
+                version: version(),
+                shortfalls: "memory".to_owned(),
+            }),
+            Some(&update::UPDATE_UNSUITED),
+        ),
+        (
+            Error::Refused(Refusal::Twin { version: version() }),
+            Some(&update::UPDATE_NOT_TAKEN),
+        ),
+        (
+            Error::Nothing {
+                why: "the same".to_owned(),
+            },
+            Some(&update::UPDATE_NOT_TAKEN),
+        ),
+        (Error::Clock(atomos_syscall_process::Errno::INVAL), None),
+    ] {
+        assert_eq!(refusal(&error), message, "{}", atomos_error::said(&error));
+    }
+}
+
+/// Requirement: decision 0078 -- the version that runs is said by the
+/// message of why it is not held to the minimum: of no day, below it,
+/// below the last version marked good, or the minimum ahead.
+/// Technique: equivalence partitioning, a cause of each message.
+#[test]
+fn a_version_not_held_is_said_by_the_message_of_its_cause() {
+    use crate::floor::{Ahead, Error};
+    let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
+    let version = || "20261216t0100z".to_owned();
+    for (error, message) in [
+        (
+            Error::Unversioned { version: version() },
+            &update::VERSION_UNDATED,
+        ),
+        (
+            Error::Below {
+                version: version(),
+                floor: day("2026-12-17"),
+            },
+            &update::VERSION_BELOW_MINIMUM,
+        ),
+        (
+            Error::BelowProven {
+                version: version(),
+                proven: day("2026-12-17"),
+            },
+            &update::VERSION_BELOW_MARKED_GOOD,
+        ),
+        (
+            Error::Ahead(Ahead {
+                day: day("2126-12-17"),
+                tomorrow: day("2026-12-17"),
+            }),
+            &update::MINIMUM_AHEAD,
+        ),
+    ] {
+        assert_eq!(not_held(&error), message, "{}", atomos_error::said(&error));
+    }
+}
+
+/// Requirement: the brief raiseunsaid -- a raise of the minimum the
+/// clock holds back is said after the raise's pass, and only while it
+/// is outstanding: never with the clock set, never on trial, never once
+/// the minimum is of the version's day, and never where the minimum or
+/// the version was not read. Technique: decision table over the clock,
+/// the boot's assessment and the minimum's day against the version's.
+/// Oracle: decision 0078 -- the minimum raised to the day of the version
+/// marked good, by a clock its keeper set.
+#[test]
+fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
+    use crate::floor::{Clock, Outstanding};
+    let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
+    let first = atomos_image::floor::Floor { count: 1 };
+    let raised = atomos_image::floor::Floor {
+        count: atomos_image::floor::count(today.number()),
+    };
+    let running = "20261226t0800z";
+    let held = |floor| move || Some((floor, running.to_owned()));
+    let floor: atomos_vault::administrator::Day = "2026-01-01".parse().expect("a day");
+    // No clock, marked good, the minimum below the version: said --
+    // the clock's to raise where something can set it, a time source's
+    // in the configuration where nothing can.
+    assert_eq!(
+        outstanding_judged(Clock::Unsynchronised, true, || true, held(first)),
+        Some(Outstanding::Unsynchronised {
+            version: running.to_owned(),
+            floor,
+            built: today,
+        })
+    );
+    assert_eq!(
+        outstanding_judged(Clock::Unsynchronised, false, || true, held(first)),
+        Some(Outstanding::Unsettable {
+            version: running.to_owned(),
+            floor,
+            built: today,
+        })
+    );
+    // The clock set: the raise runs, nothing outstanding to say -- and
+    // nothing more is read.
+    assert_eq!(
+        outstanding_judged(
+            Clock::Synchronised(today),
+            true,
+            || unreachable!("the clock decides first"),
+            || unreachable!("the clock decides first"),
+        ),
+        None
+    );
+    // On trial: no raise is due, whatever the clock.
+    assert_eq!(
+        outstanding_judged(
+            Clock::Unsynchronised,
+            true,
+            || false,
+            || { unreachable!("on trial decides first") }
+        ),
+        None
+    );
+    // Raised already, on an earlier start of the version: nothing.
+    assert_eq!(
+        outstanding_judged(Clock::Unsynchronised, true, || true, held(raised)),
+        None
+    );
+    // The minimum or the version not read: the raise's own steps said so.
+    assert_eq!(
+        outstanding_judged(Clock::Unsynchronised, false, || true, || None),
+        None
+    );
+}
+
+#[test]
+fn a_push_whose_stream_cannot_be_held_ends_one() {
+    // A process with too many files open: what dup(2) says of the
+    // descriptor it cannot copy.
+    assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
+}
+
+/// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+/// instance of its connection. Technique: the kernel's own failures of
+/// a write -- to a connection whose reader hung up, and to a
+/// descriptor opened only to read. Oracle: the report's end decided by
+/// `per_connection`: the reader's doing at debug with success, the
+/// reporter's own at error with failure.
+#[test]
+fn a_report_its_reader_hung_up_on_ends_well_and_one_it_cannot_write_fails() {
+    use std::io::Write as _;
+
+    let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+    drop(theirs);
+    let hung_up = ours.write_all(b"atomos-report\n").expect_err("no reader");
+    assert_eq!(
+        atomos_journal::per_connection::ended(&Unsaid(hung_up)),
+        (Priority::Debug, 0)
+    );
+    let mut read_only = std::fs::File::open("/dev/null").expect("opened");
+    let unwritable = read_only
+        .write_all(b"atomos-report\n")
+        .expect_err("read only");
+    assert_eq!(
+        atomos_journal::per_connection::ended(&Unsaid(unwritable)),
+        (Priority::Error, 1)
+    );
+}
+
+/// Verifies: REQ-UPDATE-241. Technique: partition. Oracle: specification.
+#[test]
+fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_priority() {
+    // Decision 0067, amended 2026-12-27: the versions named, and what a
+    // person can do; nothing where no version's UKI is out of tries.
+    let spent = ["20261227t0800z".to_owned(), "20261228t0800z".to_owned()];
+    let (priority, said) = stayed_said(Some("20261226t0800z"), &spent).expect("said");
+    assert_eq!(priority, Priority::Critical);
+    assert_eq!(
+        said,
+        "20261226t0800z runs, its boot counted by nothing, and a check of the boot failed, \
+         while 20261227t0800z, 20261228t0800z ran out of its tries here: no version on the \
+         ESP completes a boot on this machine -- as a fault of the machine's own, a TPM that \
+         does not answer or a link down, fails every version -- so it stays where it is, \
+         nothing repaired. A person decides: `systemctl --failed` names the check and \
+         `journalctl -b -u <check>` says why it failed, and with that mended a version newer \
+         than 20261228t0800z, which is not tried again, is pushed"
+    );
+    assert_eq!(stayed_said(Some("20261226t0800z"), &[]), None);
+    // An image that says no version: said all the same.
+    let (_, unversioned) = stayed_said(None, &spent).expect("said");
+    assert!(
+        unversioned
+            .starts_with("the version, whose image says none, runs, its boot counted by nothing"),
+        "{unversioned}"
+    );
+}

@@ -113,18 +113,24 @@ const CHECK: &str = "systemd-boot-check-no-failures.service";
 const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: CHECK,
     prerequisites: &[],
+    passed: None,
 };
 
 /// The minimum's read as a check of the boot's assessment (decision 0078):
 /// it reads the TPM, and so waits for it ([`systemd::Prerequisite::Tpm`]).
 /// Judged at its first start, as every check is: a version below the
 /// minimum stays below it however often it is read. Its program asks the
-/// TPM once (`atomos-update floor read`, through `atomos-tpm`) and waits
+/// TPM once (`atomos-update floor check`, through `atomos-tpm`) and waits
 /// out nothing: a TPM that does not answer is said, and the check fails
 /// (archreview-r1 item 3, the generated shell programs taken off images).
+/// Its pass is the file it leaves on a passing verdict alone
+/// ([`atomos_image::floor::PASS`]), which `boot-complete.target` asserts:
+/// the unit runs alone in a PID namespace of its own, and systemd 257 may
+/// count it as done while the check still runs (roadmap M9.101).
 const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: FLOOR,
     prerequisites: &[systemd::Prerequisite::Tpm],
+    passed: Some(atomos_image::floor::PASS),
 };
 
 /// The version's own networks as a check of the boot's assessment
@@ -134,6 +140,7 @@ const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 const NETWORKS_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: NETWORKS,
     prerequisites: &[],
+    passed: None,
 };
 
 /// The units the packages' scripts may enable that this module decides:
@@ -444,7 +451,7 @@ fn networks_step(config: &Config) -> Option<Step> {
     Some(
         systemd::written_by(&units::networks(&networks))
             .into_iter()
-            .chain(systemd::made_a_boot_check(NETWORKS))
+            .chain(systemd::made_a_boot_check(&NETWORKS_CHECKED))
             .fold(step, Step::writes),
     )
 }
@@ -519,7 +526,8 @@ fn units_step(config: &Config, published: &Published) -> Step {
     }
     for place in systemd::written_by_deadline(units::fallback_deadline().service)
         .into_iter()
-        .chain(systemd::made_a_boot_check(FLOOR))
+        .chain(systemd::made_a_boot_check(&FLOOR_CHECKED))
+        .chain(systemd::marked_by(units::trial_restart().target))
     {
         step = step.writes(place);
     }
@@ -564,6 +572,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
         )?;
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
+    systemd::marked(build.image, ID, &units::trial_restart())?;
     systemd::boot_check(build.image, ID, &FLOOR_CHECKED, Failed::declared(step)?)?;
     systemd::carried(
         build.image,

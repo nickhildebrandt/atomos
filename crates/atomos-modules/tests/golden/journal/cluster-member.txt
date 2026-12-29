@@ -5952,6 +5952,14 @@ The version that runs counts no try, a check of its boot's assessment failed, an
 
 What to do: A person decides: `systemctl --failed` names the check and `journalctl -b -u <check>` says why it failed; with that mended, push a version newer than the newest the entry names, which is not tried again.
 
+-- 6f156c173801607b812cd435a1fa4169
+Subject: A boot did not complete though the check of the minimum passed
+Defined-By: atomos
+
+The version that runs is on trial and its boot did not complete, yet the check of the minimum left its pass: where no other check of the boot's assessment failed, systemd 257 counted the check done before its verdict and judged boot-complete.target's assertion before the pass was there. The version is tried again, a try counted off; the next start is marked good where the race does not strike it.
+
+What to do: Nothing where another try follows. Where it struck every try, see whether another check failed: `systemctl --failed` names it.
+
 -- f1743c146cef47db91c31486ed964025
 Subject: Whether the machine starts again is not decided
 Defined-By: atomos
@@ -5968,6 +5976,14 @@ The boot's assessment could not be read -- the firmware's variable or the ESP un
 
 What to do: Mend what the entry names; the raise runs again at the next start.
 
+-- d0ec1d74679ae08d46c6787bcf795851
+Subject: A step of the raise found the version that runs not marked good
+Defined-By: atomos
+
+A step of atomos-update-raise.service that writes the TPM -- the record of the last version marked good, or the minimum version -- read the boot's assessment itself before it wrote, and found the version that runs on trial or marked bad: it wrote nothing, as a minimum raised for a version on trial would never come down. The raise's condition, which skips the unit then, was taken as passed before it ended (systemd 257's early done).
+
+What to do: Nothing: the raise runs again once the version is marked good.
+
 -- 240e447cb3984c20bf31200530282b13
 Subject: Whether the clock is set could not be read
 Defined-By: atomos
@@ -5983,6 +5999,14 @@ Defined-By: atomos
 The minimum version the TPM holds, or the version that runs as its image says it in the running root's /usr/lib/os-release, could not be read, and the version that runs is not held to the minimum, or the minimum not raised: the unit fails, and a version on trial falls back. The entry says what did not read.
 
 What to do: Mend what the entry names -- the TPM out of reach, its owner authorization set by another system, the root's os-release unread -- and start the unit again.
+
+-- 96f2202fe8987aa196bf5bc23c5490f3
+Subject: The check of the minimum could not keep its pass
+Defined-By: atomos
+
+The check of the minimum takes away the pass an earlier run left before it reads anything, and leaves its own on a passing verdict alone, which boot-complete.target asserts. One of the two could not be done in /run/atomos-update-floor: the check passes nothing, and a version on trial is not marked good on this boot. The entry says what the file system said.
+
+What to do: See why /run/atomos-update-floor could not be written; the next start checks again.
 
 -- 4dee7fa4e23d42acb3ac07506d9f7c0e
 Subject: The version that runs is held to the minimum version

@@ -2140,7 +2140,7 @@ fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
 }
 
 /// How the minimum's check says its verdict on a version of the minimum's
-/// day, the last line it says (`atomos-update floor held`): the minimum in
+/// day, the last line it says (`atomos-update floor check`): the minimum in
 /// force, and the version that runs.
 const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's TPM holds is of";
 

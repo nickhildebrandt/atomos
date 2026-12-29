@@ -118,6 +118,7 @@ fn pushed_context(machine: &Machine) -> Context {
         wait_for_the_clock: common::never_waited,
         tpm: common::NO_TPM,
         trigger: None,
+        floor_read: common::as_left,
     }
 }
 

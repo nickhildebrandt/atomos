@@ -79,6 +79,24 @@ impl From<atomos_cryptography::tpm::Error> for Unkept {
     }
 }
 
+/// What the check of the minimum reads of the TPM: the minimum and the
+/// record of the last version marked good beside it, each held to the Name
+/// atomos defines it with, or why not ([`read`]).
+pub type Read = (Result<Floor, Unkept>, Result<Proven, Unkept>);
+
+/// The minimum and the record beside it read from the TPM on `device`
+/// ([`Kept::minimum`], [`Kept::proven`]), or why not: where the TPM is not
+/// reached, its cause for both. Nothing is defined, counted or written.
+pub fn read(device: Device) -> Read {
+    match Kept::open(device) {
+        Ok(mut kept) => (kept.minimum(), kept.proven()),
+        Err(error) => {
+            let said = atomos_error::said(&error);
+            (Err(error), Err(Unkept::Unopened(said)))
+        }
+    }
+}
+
 /// The machine's TPM, opened for the updater, with its storage parent.
 #[derive(Debug)]
 pub struct Kept {
@@ -305,6 +323,33 @@ fn taken_away(directory: &Path, files: &[&str]) -> Result<(), std::io::Error> {
         }
     }
     Ok(())
+}
+
+/// The check's pass taken away from `directory`
+/// ([`atomos_image::floor::HELD`]), where there: what the check does
+/// before it reads anything, so that a pass an earlier run left never
+/// stands for this one's.
+///
+/// # Errors
+///
+/// What the file system said.
+pub fn unheld(directory: &Path) -> Result<(), std::io::Error> {
+    taken_away(directory, &[atomos_image::floor::HELD])
+}
+
+/// The check's pass left in `directory` ([`atomos_image::floor::HELD`]),
+/// whole: `running`, the version held to the minimum, and a line's end --
+/// what `boot-complete.target` asserts, left on a passing verdict alone.
+///
+/// # Errors
+///
+/// What the file system said.
+pub fn held(directory: &Path, running: &str) -> Result<(), std::io::Error> {
+    std::fs::create_dir_all(directory)?;
+    written_whole(
+        &directory.join(atomos_image::floor::HELD),
+        format!("{running}\n").as_bytes(),
+    )
 }
 
 /// The minimum as it was read, or why not, left in `directory` ([`left`]).

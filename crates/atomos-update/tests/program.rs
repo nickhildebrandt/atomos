@@ -32,17 +32,22 @@ fn context(machine: &Machine) -> Context {
         wait_for_the_clock: common::never_waited,
         tpm: common::NO_TPM,
         trigger: Some("atomos-update-fallback.timer".to_owned()),
+        floor_read: common::as_left,
     }
 }
 
 /// The check of the minimum as the unit runs it on a machine whose clock
 /// nothing the machine reaches can set: the kernel asked once, every
 /// verdict by the clock as the context reads it.
-const HELD: [&str; 3] = ["floor", "held", atomos_image::floor::UNSETTABLE];
+const HELD: [&str; 3] = ["floor", "check", atomos_image::floor::UNSETTABLE];
+
+/// The same check as the raise runs it once it counted: no pass taken
+/// away or left (roadmap M9.101).
+const HELD_AFTER_THE_RAISE: [&str; 3] = ["floor", "held", atomos_image::floor::UNSETTABLE];
 
 /// The same on a machine whose clock something can set: a verdict that
 /// needs the clock waits for it, by the context's wait.
-const HELD_SETTABLE: [&str; 3] = ["floor", "held", atomos_image::floor::SETTABLE];
+const HELD_SETTABLE: [&str; 3] = ["floor", "check", atomos_image::floor::SETTABLE];
 
 /// `context`, the kernel saying the clock is set where `set`.
 fn clocked(context: &Context, set: bool) -> Context {
@@ -329,6 +334,57 @@ fn never_asked() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::E
     panic!("a part udev or a person starts asked what a unit held")
 }
 
+std::thread_local! {
+    /// Where the trial leaves its reason, for [`asked_before_the_reason`]:
+    /// set by the test that runs the trial on this thread.
+    static TRIAL_REASON_AT: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// What a unit held, asked by the trial only while its reason is not there
+/// yet: the reason starts the machine again at once (roadmap M9.103), so
+/// everything the trial says is said before it.
+fn asked_before_the_reason() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    TRIAL_REASON_AT.with(|at| {
+        let at = at.borrow();
+        let reason = at.as_ref().expect("the reason's place set by the test");
+        assert!(!reason.exists(), "asked after the reason was left");
+    });
+    ASKED_BEFORE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    common::held()
+}
+
+/// How often [`asked_before_the_reason`] was asked.
+static ASKED_BEFORE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Requirement: roadmap M9.103 -- the trial says what its unit held, and
+/// everything else it says, before it leaves its reason, which a path unit
+/// turns into the machine's start again at once. Technique: scenario, a
+/// version on trial whose boot did not complete with the version before
+/// beside it. Oracle: the stand-in of what a unit held, which fails
+/// where it is asked once the reason is there.
+#[test]
+fn the_trial_says_everything_before_it_leaves_its_reason() {
+    use atomos_update::machine::{RESTART, Restart};
+    let machine = Machine::new(None);
+    let context = Context {
+        peak: asked_before_the_reason,
+        ..context(&machine)
+    };
+    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
+    // The check of the minimum passed late, its pass there: the start the
+    // early done struck, said by its name before the reason too.
+    let pass = pass_of(&machine);
+    std::fs::create_dir_all(pass.parent().expect("its directory")).expect("made");
+    std::fs::write(&pass, format!("{RUNNING}\n")).expect("left");
+    let reason = machine.path(RESTART).join(Restart::Trial.file());
+    TRIAL_REASON_AT.with(|at| *at.borrow_mut() = Some(reason.clone()));
+    assert_eq!(ran(&context, &["trial"]), 0);
+    assert!(reason.is_file(), "the reason left");
+    assert_eq!(ASKED_BEFORE.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
 /// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
 ///
 /// The modes partitioned by their starter, and a part's exit: a part a
@@ -351,9 +407,16 @@ fn a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_
     assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(ran(&unit, &["hardware"]), 1);
     assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // The trial says it itself, once, before its reason (roadmap M9.103):
+    // where it leaves none, and where it fails.
+    assert_eq!(ran(&unit, &["trial"]), 0);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 3);
+    std::fs::remove_dir_all(machine.path(atomos_update::machine::RESTART)).expect("taken away");
+    assert_eq!(ran(&unit, &["trial"]), 1);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 4);
     // Nothing started: nothing asked.
     assert_eq!(ran(&unit, &["upgrade"]), 2);
-    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 4);
     let other = Context {
         peak: never_asked,
         ..context(&machine)
@@ -364,27 +427,102 @@ fn a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_
     assert_eq!(ran(&other, &["brake", "metrics"]), 0);
 }
 
+/// Where the check of the minimum leaves its pass on `machine`
+/// ([`atomos_image::floor::HELD`]).
+fn pass_of(machine: &Machine) -> std::path::PathBuf {
+    machine.path(&format!(
+        "{}/{}",
+        atomos_image::floor::DIRECTORY.trim_start_matches('/'),
+        atomos_image::floor::HELD
+    ))
+}
+
+/// Requirement: roadmap M9.101 -- the pass `boot-complete.target` asserts
+/// is the boot's check's alone (`floor check`): the raise's `floor held`
+/// leaves none and takes none away; a clock word it does not know leaves
+/// none; a pass an earlier run left that cannot be taken away fails the
+/// check before it reads, and one that cannot be left fails it after.
+/// Technique: state transition over the pass, each run's verdict given.
+/// Oracle: the program's table of modes.
+#[test]
+fn only_the_boot_s_check_leaves_its_pass() {
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    let at = atomos_image::floor::count(running_day.number());
+    let pass = pass_of(&machine);
+    // The raise's run of it leaves no pass where it holds, and takes none
+    // away where it does not: the boot's check alone says.
+    machine.floor(at);
+    assert_eq!(ran(&context, &HELD_AFTER_THE_RAISE), 0);
+    assert!(!pass.exists(), "the raise's: no pass left");
+    assert_eq!(ran(&context, &HELD), 0);
+    machine.floor(at + 1);
+    assert_eq!(ran(&context, &HELD_AFTER_THE_RAISE), 1);
+    assert!(pass.is_file(), "the raise's: the check's pass kept");
+    // A clock word the module never writes: 2, and no pass either.
+    machine.floor(at);
+    assert_eq!(ran(&context, &HELD), 0);
+    assert_eq!(ran(&context, &["floor", "check", "sometimes"]), 2);
+    assert!(!pass.exists(), "an unknown clock: no pass");
+    assert_eq!(ran(&context, &["floor", "held", "sometimes"]), 2);
+    // A pass an earlier run left that cannot be taken away -- a directory
+    // in its place: the check fails before it reads anything.
+    std::fs::create_dir_all(pass.join("kept")).expect("made");
+    assert_eq!(ran(&context, &HELD), 1);
+    std::fs::remove_dir_all(&pass).expect("taken away");
+    // A pass that cannot be left -- something made in its place after the
+    // check took it away, as it read: held, and failed, as no pass is none.
+    let blocked = Context {
+        floor_read: |context| {
+            let pass = context.root.join(format!(
+                "{}/{}",
+                atomos_image::floor::DIRECTORY.trim_start_matches('/'),
+                atomos_image::floor::HELD
+            ));
+            std::fs::create_dir_all(pass.join("kept")).expect("made");
+            common::as_left(context)
+        },
+        ..context.clone()
+    };
+    assert_eq!(ran(&blocked, &HELD), 1);
+    assert!(pass.is_dir(), "no pass left");
+    std::fs::remove_dir_all(&pass).expect("taken away");
+}
+
 #[test]
 fn the_minimum_is_held_to_the_version_that_runs() {
-    // Decision 0078: `floor read` leaves the TPM's counter for `floor
-    // held`, which holds it to the version that runs. What `floor raise`
+    // Decision 0078: `floor check` reads the TPM's counter -- the test's
+    // stand-in, what it left as the check leaves it -- and holds it to the
+    // version that runs. What `floor raise`
     // counts the TPM up to is the software TPM's oracle's (tests/floor.rs).
     let machine = Machine::new(None);
     let context = context(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
+    // Whether the check left its pass, which `boot-complete.target`
+    // asserts (roadmap M9.101): on a passing verdict alone, and never one
+    // an earlier run left.
+    let pass = pass_of(&machine);
     // Counted to the day that runs already: held.
     assert_eq!(answered(&context, &HELD), (0, String::new()));
+    assert_eq!(
+        std::fs::read_to_string(&pass).expect("its pass"),
+        format!("{RUNNING}\n")
+    );
     // Counted once: held.
     machine.floor(1);
     assert_eq!(ran(&context, &HELD), 0);
+    assert!(pass.is_file(), "held");
     // A day ahead of the version that runs -- started from the boot menu,
     // or an older UKI put on the ESP: not held, whether the clock's keeper set the
-    // clock or not.
+    // clock or not -- and the pass the run before left taken away.
     machine.floor(at + 1);
     for set in [true, false] {
         assert_eq!(ran(&clocked(&context, set), &HELD), 1, "set: {set}");
+        assert!(!pass.exists(), "set: {set}: no pass");
     }
+    machine.floor(at + 1);
     // After tomorrow, 2026-12-14: ahead of a clock its keeper set -- held, never
     // a trial failed for it. By a clock nobody set, which may be the
     // firmware's set back: below.
@@ -399,6 +537,10 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     assert_eq!(ran(&unread, &HELD), 1, "unread clocks");
     let context = clocked(&context, true);
     assert_eq!(ran(&context, &HELD), 0);
+    assert_eq!(
+        std::fs::read_to_string(&pass).expect("the pass of a minimum ahead"),
+        format!("{RUNNING}\n")
+    );
     machine.floor(at);
     // The version that runs is the one its image says (decision 0078,
     // amended 2026-12-23): its UKI renamed on the ESP to a newer
@@ -435,7 +577,7 @@ fn the_minimum_is_held_to_the_version_that_runs() {
         assert_eq!(ran(&context, &HELD), 1, "{unversioned:?}");
     }
     runs_as(&machine, RUNNING);
-    // The TPM refused `floor read`: not held, the cause named.
+    // The TPM refused the check's read: not held, the cause named.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
     machine.write(&failed, "the TPM was not reached: Could not load tcti\n");
@@ -445,12 +587,18 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     std::fs::remove_dir_all(machine.path(directory)).expect("removed");
     assert_eq!(ran(&context, &HELD), 1);
     assert_eq!(ran(&context, &["floor", "lower"]), 2);
-    // No TPM reached: `floor read` leaves why, and `floor held` fails on it;
-    // `floor raise` raises nothing.
-    assert_eq!(ran(&context, &["floor", "read"]), 0);
-    assert_eq!(ran(&context, &HELD), 1);
+    // No TPM reached: the check leaves why, and fails on it; `floor raise`
+    // raises nothing.
+    let unreached = Context {
+        floor_read: atomos_update::program::read_the_tpm,
+        ..context.clone()
+    };
+    assert_eq!(ran(&unreached, &HELD), 1);
     assert!(machine.path(&failed).is_file());
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
+    assert_eq!(
+        answered(&unreached, &["floor", "raise"]),
+        (1, String::new())
+    );
 }
 
 thread_local! {
@@ -882,7 +1030,8 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     // stays.
     std::fs::remove_file(linux(&format!("atomos_{RUNNING}.efi"))).expect("taken away");
     counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
-    assert_eq!(ran(&context, &["trial"]), 1, "no try left");
+    // No try left: failed, and no reason left.
+    assert_eq!((ran(&context, &["trial"]), reasons()), (1, 0), "stays");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
         std::fs::set_permissions(
@@ -918,8 +1067,13 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     let context = context(&machine);
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
     let assessed = || ran(&context, &["marked-good"]);
+    // What the record's step ends with, past its unit's condition: it reads
+    // the assessment itself (roadmap M9.100) -- marked good, it goes on to a
+    // TPM this test does not reach, which it says and ends well on.
+    let recorded = || ran(&context, &["floor", "record"]);
     // Never counted: clean.
     assert_eq!(assessed(), 0, "clean");
+    assert_eq!(recorded(), 0, "clean");
     // Counted, and marked good since: its UKI under its name alone.
     counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
     assert_eq!(assessed(), 0, "good");
@@ -931,6 +1085,12 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     )
     .expect("counted");
     assert_eq!(assessed(), 1, "indeterminate");
+    assert_eq!(recorded(), 1, "indeterminate");
+    assert_eq!(
+        answered(&context, &["floor", "raise"]),
+        (1, String::new()),
+        "indeterminate"
+    );
     moved(
         Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
         Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
@@ -938,6 +1098,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     )
     .expect("marked bad");
     assert_eq!(assessed(), 1, "bad");
+    assert_eq!(recorded(), 1, "bad");
     // Under none of its names, a name with no count, and an unread
     // variable: not known, and failed.
     moved(
@@ -947,6 +1108,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     )
     .expect("renamed otherwise");
     assert_eq!(assessed(), 255, "renamed");
+    assert_eq!(recorded(), 1, "renamed");
     counted_in(&machine, &format!("atomos_{RUNNING}.efi"));
     assert_eq!(assessed(), 255, "no count");
     machine.write(&loader_boot_count_path(), [7, 0, 0, 0]);

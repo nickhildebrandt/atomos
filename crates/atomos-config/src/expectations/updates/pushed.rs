@@ -691,6 +691,9 @@ mod tests {
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
+                "updates:raise_proves_marked",
+                "updates:floor_passed",
+                "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
                 "updates:hardware",
                 "updates:hardware_secure_boot",
@@ -754,7 +757,7 @@ mod tests {
             claims
                 .iter()
                 .map(|claim| claim.id.as_str())
-                .take(20)
+                .take(23)
                 .collect::<Vec<_>>(),
             [
                 "updates:slot",
@@ -763,6 +766,9 @@ mod tests {
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
+                "updates:raise_proves_marked",
+                "updates:floor_passed",
+                "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
                 "updates:receiver",
                 "updates:receive_reached",

@@ -142,6 +142,7 @@ const SERVED: &str = "served";
 const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: SYNCHRONISER_UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// The step's input that names the networks it serves, as subnets: the
