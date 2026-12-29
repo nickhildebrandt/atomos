@@ -918,6 +918,7 @@ pub static ROOT: Command = Command {
         &crate::control_groups::CONTROL_GROUPS,
         &crate::coverage::COVERAGE,
         &crate::judging::DEADLINES,
+        &crate::manual::ENGINE,
         &crate::flakes::FLAKES,
         &GATING,
         &crate::manual::GENERATE,

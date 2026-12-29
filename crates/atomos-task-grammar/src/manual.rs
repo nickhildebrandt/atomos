@@ -490,6 +490,45 @@ pub static SANDBOX: Command = Command {
     )
 };
 
+/// The templates of the template engine `__engine render` renders, as
+/// `atomos-manual-build` pins them and the bench counts them (its
+/// `engine::ROWS`).
+pub const TEMPLATE_NAMES: [&str; 3] = ["firewall", "networkmanager", "site-page"];
+
+/// `--template`'s choice: a pinned template by its name.
+pub static TEMPLATES: [&[&str]; TEMPLATE_NAMES.len()] = crate::grammar::choices(&TEMPLATE_NAMES);
+
+/// `--template`: the pinned template rendered.
+pub static TEMPLATE: Flag = Flag::long("template", "the pinned template rendered")
+    .takes(Argument::new("TEMPLATE", Kind::Choice(&TEMPLATES)));
+
+/// `__engine render`: a pinned template compiled and rendered, as the
+/// bench counts the template engine's work.
+pub static ENGINE_RENDER: Command = Command {
+    description: "One of the template engine's templates pinned in atomos-manual-build -- the \
+                  firewall's ruleset, NetworkManager's settings or the website's start page in \
+                  its layout -- compiled and rendered from its text --times times, as its caller \
+                  does, and the bytes the last rendering made said: what the bench counts under \
+                  Valgrind's callgrind. Reads no target directory, no modules and no file.",
+    flags: &[&TEMPLATE, &crate::grammar::TIMES],
+    relations: &[Relation::AtLeastOne(&[&TEMPLATE])],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "render",
+        "Compile and render a pinned template, for the bench to count",
+    )
+};
+
+/// `__engine`: the template engine's pinned templates, for the bench.
+pub static ENGINE: Command = Command {
+    shown: false,
+    commands: &[&ENGINE_RENDER],
+    ..Command::named(
+        "__engine",
+        "Render the template engine's pinned templates, for the bench to count",
+    )
+};
+
 /// `--signature`: the detached signature of a release's manifest.
 pub static SIGNATURE: Flag = Flag::long(
     "signature",

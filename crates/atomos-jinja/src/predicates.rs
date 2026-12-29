@@ -65,7 +65,6 @@ pub(crate) fn is_callable(v: &Value) -> bool {
 
 mod builtins {
     use super::{Error, State, Value};
-    use crate::macros::ok;
     use crate::value::ValueKind;
     use crate::value::{ops, python_order};
 
@@ -175,7 +174,7 @@ mod builtins {
         if v.is_none() {
             return Ok(false);
         }
-        ok!(crate::undefined::assert_defined(v));
+        crate::undefined::assert_defined(v)?;
         Ok(v.try_iter().is_ok())
     }
 
@@ -302,8 +301,8 @@ mod builtins {
     ///
     /// This is useful when combined with [`select`](crate::filters::select).
     pub(crate) fn is_in(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        ok!(crate::undefined::assert_defined(other));
+        crate::undefined::assert_defined(value)?;
+        crate::undefined::assert_defined(other)?;
         ops::contains(other, value).map(|found| found.is_true())
     }
 
@@ -331,7 +330,7 @@ mod builtins {
     /// {% if 'upper' is filter %}...{% endif %}
     /// ```
     pub(crate) fn is_filter(state: &State, name: &Value) -> Result<bool, Error> {
-        ok!(crate::value::assert_hashable(name));
+        crate::value::assert_hashable(name)?;
         Ok(name
             .as_str()
             .is_some_and(|name| state.env().get_filter(name).is_some()))
@@ -343,7 +342,7 @@ mod builtins {
     /// {% if 'greaterthan' is test %}...{% endif %}
     /// ```
     pub(crate) fn is_test(state: &State, name: &Value) -> Result<bool, Error> {
-        ok!(crate::value::assert_hashable(name));
+        crate::value::assert_hashable(name)?;
         Ok(name
             .as_str()
             .is_some_and(|name| state.env().get_test(name).is_some()))
@@ -355,8 +354,8 @@ mod builtins {
     /// {{ 'foo' is lower }} -> true
     /// ```
     pub(crate) fn is_lower(state: &State, v: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(v));
-        Ok(cased_and_all(&ok!(state.text_of(v)), char::is_lowercase))
+        crate::undefined::assert_defined(v)?;
+        Ok(cased_and_all(&state.text_of(v)?, char::is_lowercase))
     }
 
     /// Checks if a string is all uppercase.
@@ -365,8 +364,8 @@ mod builtins {
     /// {{ 'FOO' is upper }} -> true
     /// ```
     pub(crate) fn is_upper(state: &State, v: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(v));
-        Ok(cased_and_all(&ok!(state.text_of(v)), char::is_uppercase))
+        crate::undefined::assert_defined(v)?;
+        Ok(cased_and_all(&state.text_of(v)?, char::is_uppercase))
     }
 
     /// Python's `islower` and `isupper`: at least one cased character, and
