@@ -54,6 +54,9 @@ adw = { workspace = true }
 # The desktop's one launcher: whether an entry is D-Bus activatable, and
 # an app's Activate with the activation token (decision 0239).
 atomos-activation = { workspace = true }
+# The one reader of command lines, by whose tree a component reads its role
+# before anything starts (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # Who a launcher entry's sender is, as the bus says it: the one answer of
 # GetConnectionCredentials the kit asks for over GDBus.
 atomos-dbus = { workspace = true }
@@ -116,6 +119,9 @@ atomos-notifications = { workspace = true }
 # The label colours a provider's live item is given in the tests
 # (decision 0267).
 atomos-palette = { workspace = true }
+# The words the session's units start each component with, which the
+# command line's tree is held to.
+atomos-programs = { workspace = true }
 # The settings daemon's names and introspection (decision 0215), which the
 # quick settings' own are checked against and its fake is served from.
 atomos-settingsd = { workspace = true }
