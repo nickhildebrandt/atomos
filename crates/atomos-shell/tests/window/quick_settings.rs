@@ -26,7 +26,9 @@ use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Ending, Services};
+use atomos_desktop_testkit::sound as sound_fixture;
 use atomos_desktop_testkit::wait::waited;
+use atomos_device_presentation::sound;
 use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
 use atomos_journal::{Priority, Recording};
 use atomos_shell::application;
@@ -52,6 +54,10 @@ use crate::{descendants, drained, looks, registered, said, state, test, texts, u
 
 pub(crate) fn quick_settings_tests() -> Vec<Test> {
     vec![
+        test(
+            "quick_settings::the_fixture_is_shown_in_each_state_as_the_daemon_publishes_it",
+            the_fixture_is_shown_in_each_state_as_the_daemon_publishes_it,
+        ),
         test(
             "quick_settings::the_menu_shows_what_its_owners_say",
             the_menu_shows_what_its_owners_say,
@@ -369,8 +375,6 @@ pub(crate) struct Side {
 pub(crate) struct Sound {
     /// The output.
     pub(crate) output: Side,
-    /// `OutputHeadphones`.
-    pub(crate) headphones: bool,
     /// The input.
     pub(crate) input: Side,
     /// `Recording`.
@@ -381,19 +385,21 @@ pub(crate) struct Sound {
     pub(crate) refusing: bool,
 }
 
-/// The device of a laptop's speakers.
-const SPEAKERS: (&str, &str) = (
-    "alsa_output.pci-0000_00_1f.3.analog-stereo",
-    "Built-in Audio Analog Stereo",
-);
+/// The laptop's speakers as the daemon lists them, of the desktop's sound
+/// fixture (`atomos_desktop_testkit::sound`): its key and its name, which
+/// the daemon's own test holds its publishing to.
+const SPEAKERS: (&str, &str) = (sound_fixture::SPEAKERS, sound_fixture::SPEAKERS_NAME);
 
-/// The device of a USB headset.
-const HEADSET: (&str, &str) = ("alsa_output.usb-headset.analog-stereo", "USB Headset");
+/// The fixture's USB headset.
+const HEADSET: (&str, &str) = (sound_fixture::HEADSET, sound_fixture::HEADSET_NAME);
 
-/// The device of a laptop's microphone.
-const MICROPHONE: (&str, &str) = (
-    "alsa_input.pci-0000_00_1f.3.analog-stereo",
-    "Built-in Audio Analog Stereo",
+/// The laptop's microphone.
+const MICROPHONE: (&str, &str) = (sound_fixture::MICROPHONE, sound_fixture::MICROPHONE_NAME);
+
+/// The headset's microphone.
+const HEADSET_MICROPHONE: (&str, &str) = (
+    sound_fixture::HEADSET_MICROPHONE,
+    sound_fixture::HEADSET_MICROPHONE_NAME,
 );
 
 /// `device` as the daemon lists it.
@@ -435,6 +441,31 @@ impl Sound {
         }
     }
 
+    /// What the settings daemon publishes of the desktop's fixture in a
+    /// state, `shown` (`atomos_desktop_testkit::sound::shown`), something
+    /// recording so that the input is laid.
+    pub(crate) fn of(shown: &sound_fixture::Shown) -> Self {
+        let listed = |entries: &[(&str, &str)]| -> Vec<(String, String)> {
+            entries.iter().copied().map(listed).collect()
+        };
+        Self {
+            output: Side {
+                volume: i32::from(shown.output_volume),
+                muted: shown.output_muted,
+                device: shown.output.to_owned(),
+                devices: listed(&shown.outputs),
+            },
+            input: Side {
+                volume: i32::from(shown.input_volume),
+                muted: false,
+                device: shown.input.to_owned(),
+                devices: listed(&shown.inputs),
+            },
+            recording: true,
+            ..Self::default()
+        }
+    }
+
     /// Its property `name`, as it publishes it.
     fn read(&self, name: &str) -> glib::Variant {
         match name {
@@ -442,7 +473,6 @@ impl Sound {
             "OutputMuted" => self.output.muted.to_variant(),
             "Output" => self.output.device.to_variant(),
             "Outputs" => self.output.devices.to_variant(),
-            "OutputHeadphones" => self.headphones.to_variant(),
             "InputVolume" => self.input.volume.to_variant(),
             "InputMuted" => self.input.muted.to_variant(),
             "Input" => self.input.device.to_variant(),
@@ -1154,9 +1184,10 @@ fn the_volume_is_the_settings_daemon_s() {
     // OutputVolume written, nought muting and any other level unmuting,
     // OutputMuted written, a silent device unmuted at a quarter, every
     // change announced before the write is answered --, volume.js's
-    // StreamSlider -- the slider at nought while muted, its icon the
-    // speakers', named Mute or Unmute -- and OutputIndicator -- the level's
-    // icon in the top bar --, and the goldens.
+    // StreamSlider -- the slider at nought while muted, named Mute or
+    // Unmute, its icon the desktop's one icon of a volume, the Sound
+    // page's (clarity round 3, root D1) -- and OutputIndicator -- the
+    // level's icon in the top bar --, and the goldens.
     let owners = laptop();
     let (state, _) = state();
     let model = followed(&state);
@@ -1164,11 +1195,14 @@ fn the_volume_is_the_settings_daemon_s() {
     let (window, menu) = quick_settings_window(&model, &state);
     let scale = menu.volume_scale(Direction::Output);
     let volume = panel.volume();
-    // Shown as the daemon says: the slider at its level, the speakers'
-    // icon, the level's icon in the top bar; the input hidden, no app
+    // Shown as the daemon says: the slider at its level, the level's icon
+    // on its button and in the top bar; the input hidden, no app
     // recording.
     assert!(at(&scale, 50.0), "the slider shows the daemon's level");
-    assert_eq!(model.output_icon(), "audio-speakers-symbolic");
+    assert_eq!(
+        model.output_icon(),
+        sound::icon(sound::Direction::Output, 50, false)
+    );
     assert!(volume.is_visible());
     assert_eq!(
         volume.icon_name().as_deref(),
@@ -1245,11 +1279,11 @@ fn the_volume_is_the_settings_daemon_s() {
 
 fn a_scroll_over_the_top_bar_moves_the_volume() {
     // Technique: state transition (scrolled up and down, at the top,
-    // headphones, refused, a word of another shape, gone) and boundary
-    // values. Oracle: volume.js's OutputIndicator -- a scroll over the
-    // volume of SLIDER_SCROLL_STEP a step, within the range --, its
-    // OutputStreamSlider's icon the headphones' where they are the output,
-    // the Sound interface's writes refused as errors, and the module's
+    // refused, a word of another shape, gone) and boundary values. Oracle:
+    // volume.js's OutputIndicator -- a scroll over the volume of
+    // SLIDER_SCROLL_STEP a step, within the range --, the slider's icon
+    // the level's at the top, the Sound interface's writes refused as
+    // errors, and the module's
     // documentation: a refusal said and the daemon's word shown again.
     let owners = laptop();
     let (state, _) = state();
@@ -1271,10 +1305,9 @@ fn a_scroll_over_the_top_bar_moves_the_volume() {
     let _: bool = scroll.emit_by_name("scroll", &[&0.0_f64, &-1.0_f64]);
     drained();
     assert_eq!(owners.sound.borrow().written.len(), writes);
-    // Headphones: the slider's icon is theirs.
-    sound_changed(&owners.power.0, &[("OutputHeadphones", true.to_variant())]);
-    until_undrained("the headphones' icon", || {
-        model.output_icon() == "audio-headphones-symbolic"
+    // At the top, the slider's icon is the level's high one.
+    until_undrained("the high level's icon", || {
+        model.output_icon() == "audio-volume-high-symbolic"
     });
     // A refusal is said, and the daemon's word shows again.
     owners.sound.borrow_mut().refusing = true;
@@ -1343,7 +1376,10 @@ fn the_input_shows_while_an_app_records() {
         ]
     );
     assert!(at(&scale, 70.0));
-    assert_eq!(model.input_icon(), "audio-input-microphone-symbolic");
+    assert_eq!(
+        model.input_icon(),
+        sound::icon(sound::Direction::Input, 70, false)
+    );
     let microphones = descendants(panel.quick_settings_button().upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
@@ -1366,11 +1402,7 @@ fn the_input_shows_while_an_app_records() {
     });
     // Its menu of devices open as the app stops: the slider hidden, its
     // menu closed.
-    devices_listed(
-        &owners,
-        Direction::Input,
-        &[MICROPHONE, ("alsa_input.usb-headset", "USB Headset")],
-    );
+    devices_listed(&owners, Direction::Input, &[MICROPHONE, HEADSET_MICROPHONE]);
     until_undrained("two inputs", || model.input_menu_enabled());
     menu.set_submenu(Item::Input, true);
     assert_eq!(menu.open_submenu(), Some(Item::Input));
@@ -1445,13 +1477,13 @@ fn a_menu_of_devices_keeps_its_focus_as_devices_come_and_go() {
             .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
             .map(|item| texts(&item).concat())
     };
-    assert_eq!(focus().as_deref(), Some("Built-in Audio Analog Stereo"));
+    assert_eq!(focus().as_deref(), Some(SPEAKERS.1));
     let hdmi = ("alsa_output.hdmi-stereo", "HDMI Audio");
     devices_listed(&owners, Direction::Output, &[HEADSET, SPEAKERS, hdmi]);
     until_undrained("three outputs", || {
         device_items(&menu, Item::Output, OUTPUT_DEVICE).len() == 3
     });
-    assert_eq!(focus().as_deref(), Some("Built-in Audio Analog Stereo"));
+    assert_eq!(focus().as_deref(), Some(SPEAKERS.1));
     devices_listed(&owners, Direction::Output, &[hdmi, HEADSET]);
     until_undrained("the built-in gone", || {
         device_items(&menu, Item::Output, OUTPUT_DEVICE).len() == 2
@@ -1460,12 +1492,73 @@ fn a_menu_of_devices_keeps_its_focus_as_devices_come_and_go() {
     assert_eq!(menu.open_submenu(), Some(Item::Output));
 }
 
+/// The desktop's sound fixture in each of its three states -- at half,
+/// muted, silent and not muted --, as the settings daemon publishes it over
+/// the bus (its own test, `the_daemon_publishes_the_desktop_s_fixture_as_
+/// every_reader_shows_it`, holds it to the same oracle), shown by the
+/// quick settings: each entry by the name the Settings' Sound page gives it
+/// (its window test of the same states), the one in use checked, and the
+/// slider's button by the desktop's one icon of a volume -- the lowest
+/// level's, not the muted one, at an unmuted nought (clarity round 3,
+/// root D1; the soundnames review, finding 6).
+fn the_fixture_is_shown_in_each_state_as_the_daemon_publishes_it() {
+    // Technique: equivalence over the three states. Oracle:
+    // `atomos_desktop_testkit::sound::shown`, written out by hand.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    for fixture in sound_fixture::State::ALL {
+        let shown = sound_fixture::shown(fixture);
+        let faked = Sound::of(&shown);
+        let changed: Vec<(&str, glib::Variant)> = [
+            "OutputVolume",
+            "OutputMuted",
+            "Output",
+            "Outputs",
+            "InputVolume",
+            "InputMuted",
+            "Input",
+            "Inputs",
+            "Recording",
+        ]
+        .into_iter()
+        .map(|name| (name, faked.read(name)))
+        .collect();
+        *owners.sound.borrow_mut() = faked;
+        sound_changed(&owners.power.0, &changed);
+        until_undrained("the state shown", || {
+            model.output_icon() == shown.output_icon && model.input_shown()
+        });
+        let named = |listed: &[(&str, &str)], used: &str| -> Vec<(String, bool)> {
+            listed
+                .iter()
+                .map(|(key, name)| ((*name).to_owned(), *key == used))
+                .collect()
+        };
+        assert_eq!(
+            device_items(&menu, Item::Output, OUTPUT_DEVICE),
+            named(&shown.outputs, shown.output),
+            "{fixture:?}"
+        );
+        assert_eq!(
+            device_items(&menu, Item::Input, INPUT_DEVICE),
+            named(&shown.inputs, shown.input),
+            "{fixture:?}"
+        );
+        assert_eq!(model.output_icon(), shown.output_icon, "{fixture:?}");
+    }
+    window.destroy();
+    drop(owners);
+}
+
 fn a_slider_s_menu_chooses_its_device() {
     // Technique: state transition (one device, two, opened, chosen,
     // refused, back to one while open). Oracle: volume.js's StreamSlider
     // -- the menu enabled with more than one device (menuEnabled), its
-    // header the headphones and "Sound Output", an item a device by its
-    // description, the default one checked (Ornament.CHECK), choosing one
+    // header the headphones and the desktop's noun "Output Device", where
+    // upstream says "Sound Output", an item an entry by its name as the
+    // Settings name it, the default one checked (Ornament.CHECK), choosing one
     // making it the default --, quickSettings.js's one submenu open at a
     // time, the Sound interface's Output, and the golden.
     let owners = laptop();
@@ -1483,25 +1576,15 @@ fn a_slider_s_menu_chooses_its_device() {
     arrow.emit_clicked();
     assert_eq!(menu.open_submenu(), Some(Item::Output));
     until_undrained("the menu revealed", || devices.is_child_revealed());
-    assert_eq!(
-        texts(&devices),
-        [
-            "Sound Output",
-            "Built-in Audio Analog Stereo",
-            "USB Headset"
-        ]
-    );
+    assert_eq!(texts(&devices), ["Output Device", SPEAKERS.1, HEADSET.1]);
     assert_eq!(
         device_items(&menu, Item::Output, OUTPUT_DEVICE),
-        [
-            ("Built-in Audio Analog Stereo".to_owned(), true),
-            ("USB Headset".to_owned(), false)
-        ]
+        [(SPEAKERS.1.to_owned(), true), (HEADSET.1.to_owned(), false)]
     );
     let focused = gtk::prelude::GtkWindowExt::focus(&window)
         .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
         .unwrap_or_else(|| panic!("nothing focused"));
-    assert_eq!(texts(&focused).concat(), "Built-in Audio Analog Stereo");
+    assert_eq!(texts(&focused).concat(), SPEAKERS.1);
     looks(&window, "quick-settings-output");
     // The power menu opened closes it: one at a time.
     pressed(&menu, Item::System);
@@ -1512,7 +1595,7 @@ fn a_slider_s_menu_chooses_its_device() {
     assert_eq!(menu.open_submenu(), Some(Item::Output));
     let headset = descendants(devices.upcast_ref())
         .into_iter()
-        .find(|widget| texts(widget).concat() == "USB Headset" && action_of(widget).is_some())
+        .find(|widget| texts(widget).concat() == HEADSET.1 && action_of(widget).is_some())
         .unwrap_or_else(|| panic!("no headset"));
     assert!(headset.activate());
     until_undrained("chosen", || {
@@ -1522,10 +1605,7 @@ fn a_slider_s_menu_chooses_its_device() {
     assert!(!arrow.is_active());
     until_undrained("checked", || {
         device_items(&menu, Item::Output, OUTPUT_DEVICE)
-            == [
-                ("Built-in Audio Analog Stereo".to_owned(), false),
-                ("USB Headset".to_owned(), true),
-            ]
+            == [(SPEAKERS.1.to_owned(), false), (HEADSET.1.to_owned(), true)]
     });
     // A device the daemon does not know is refused, and said.
     activated_with(&menu, OUTPUT_DEVICE, "gone");

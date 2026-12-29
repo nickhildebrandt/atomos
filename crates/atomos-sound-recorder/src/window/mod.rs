@@ -123,7 +123,7 @@ impl Window {
     /// R12.4).
     pub fn load(&self) {
         self.recordings().load();
-        self.microphones().start(self.devices().provider);
+        self.microphones().start((self.devices().server)());
     }
 
     /// Makes `list` the window's, the recordings the search finds the list
@@ -591,10 +591,10 @@ impl Window {
         let captured = self.microphones().capture(&chosen);
         if captured.missing {
             let toast = adw::Toast::builder()
-                .title(messages::text(&Text::with(
-                    messages::MICROPHONE_MISSING,
-                    &[&description],
-                )))
+                .title(atomos_microphones::choice::missing(
+                    &description,
+                    messages::translated,
+                ))
                 .use_markup(false)
                 .build();
             self.imp().toasts.add_toast(toast);

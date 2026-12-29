@@ -12,30 +12,41 @@
 //! and the tests of a target run in one process: [`plug`] replaces what
 //! is plugged in for the next test.
 //!
-//! Beside it, the microphones' provider, in the `PulseAudio` protocol's
-//! place: each microphone [`connect`]ed a device of the class
-//! `Audio/Source` with the `internal-name` that protocol's devices have,
-//! a monitor of an output among them where a test says so; and the
-//! speaker, a sink that counts the buffers the shutter's sound sends it.
+//! Beside it, the sound server, in the session's place: the desktop's one
+//! fake `PulseAudio` server (`atomos_desktop_testkit::sound::server`),
+//! started once a process, listing each microphone [`connect`]ed as the
+//! session's server lists its sources, a monitor of an output among them
+//! where a test says so; and the speaker, a sink that counts the buffers
+//! the shutter's sound sends it.
 
-use std::sync::Mutex;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+use atomos_desktop_testkit::sound::server::{Graph, Jack, NORM, Node, Sound};
 use gstreamer::prelude::*;
 
 /// The provider's factory.
 pub(crate) const NAME: &str = "atomostestcameras";
 
-/// The microphones' provider's factory.
-pub(crate) const MICROPHONES: &str = "atomostestmicrophones";
-
 /// A microphone a test connects: its name to the sound server, its
 /// description, and whether it is a monitor of an output.
 pub(crate) type Connected = (&'static str, &'static str, bool);
 
-/// The microphones connected.
-static CONNECTED: Mutex<Vec<Connected>> = Mutex::new(Vec::new());
+/// The sound server, and the directory its socket is in, for the process.
+static SERVER: LazyLock<(tempfile::TempDir, Sound)> = LazyLock::new(|| {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let sound = Sound::start(&directory.path().join("native"), Graph::default())
+        .unwrap_or_else(|error| panic!("the tests' sound server: {}", atomos_error::said(&error)));
+    (directory, sound)
+});
+
+/// Where the sound server listens.
+pub(crate) fn microphones() -> PathBuf {
+    SERVER.0.path().join("native")
+}
 
 /// The buffers the speaker was sent.
 static SOUNDED: AtomicUsize = AtomicUsize::new(0);
@@ -103,24 +114,26 @@ pub(crate) fn asked() -> Vec<Option<String>> {
     )
 }
 
-/// Connects `microphones` in place of those that were: said on the
-/// provider's bus where it is started, as the sound server's provider says
-/// a microphone plugged in or out.
+/// Connects `microphones` in place of those that were, said to the
+/// server's clients as the session's server says a source plugged in or
+/// out: each on no card, with its one port, in stereo.
 pub(crate) fn connect(microphones: &[Connected]) {
-    registered();
-    *CONNECTED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = microphones.to_vec();
-    let provider = gstreamer::DeviceProviderFactory::by_name(MICROPHONES)
-        .unwrap_or_else(|| panic!("the tests' microphones are registered"));
-    if provider.is_started() {
-        for device in provider.devices() {
-            provider.device_remove(&device);
-        }
-        for device in microphone_devices() {
-            provider.device_add(&device);
-        }
-    }
+    SERVER.1.change(|graph| {
+        graph.inputs = microphones
+            .iter()
+            .map(|&(name, description, monitor)| Node {
+                name: name.to_owned(),
+                description: description.to_owned(),
+                volumes: vec![NORM; 2],
+                muted: false,
+                port: Some("analog-input".to_owned()),
+                ports: vec![Jack::new("analog-input", "Analog Input")],
+                card: None,
+                form_factor: None,
+                monitor_of: monitor.then_some(0),
+            })
+            .collect();
+    });
 }
 
 /// The speaker: a sink that counts every buffer it is sent, as fast as
@@ -413,47 +426,6 @@ pub(crate) fn registered() {
         )
         .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_error::said(&error)));
     }
-    if gstreamer::DeviceProviderFactory::find(MICROPHONES).is_none() {
-        gstreamer::DeviceProvider::register(
-            None,
-            MICROPHONES,
-            gstreamer::Rank::NONE,
-            Microphones::static_type(),
-        )
-        .unwrap_or_else(|error| panic!("the tests' microphones: {}", atomos_error::said(&error)));
-    }
-}
-
-/// The devices of the microphones connected, as the `PulseAudio`
-/// protocol's provider makes them, with the output it lists beside them:
-/// a sink, no microphone.
-fn microphone_devices() -> Vec<gstreamer::Device> {
-    let connected = CONNECTED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let output = glib::Object::builder::<Microphone>()
-        .property("display-name", "Speakers")
-        .property("device-class", "Audio/Sink")
-        .property("internal-name", "speakers")
-        .build()
-        .upcast();
-    connected
-        .into_iter()
-        .map(|(name, description, monitor)| {
-            let properties = gstreamer::Structure::builder("pulse-proplist")
-                .field("device.class", if monitor { "monitor" } else { "sound" })
-                .build();
-            glib::Object::builder::<Microphone>()
-                .property("display-name", description)
-                .property("device-class", "Audio/Source")
-                .property("properties", properties)
-                .property("internal-name", name)
-                .build()
-                .upcast()
-        })
-        .chain(std::iter::once(output))
-        .collect()
 }
 
 /// Plugs in `cameras` in place of what was: said on the provider's bus
@@ -671,19 +643,6 @@ glib::wrapper! {
         @extends gstreamer::Device, gstreamer::Object;
 }
 
-glib::wrapper! {
-    /// The microphones' provider.
-    pub(crate) struct Microphones(ObjectSubclass<imp::Microphones>)
-        @extends gstreamer::DeviceProvider, gstreamer::Object;
-}
-
-glib::wrapper! {
-    /// One of its microphones, with the `internal-name` the `PulseAudio`
-    /// protocol's devices have.
-    pub(crate) struct Microphone(ObjectSubclass<imp::Microphone>)
-        @extends gstreamer::Device, gstreamer::Object;
-}
-
 mod imp {
     use std::sync::atomic::Ordering;
     use std::sync::{LazyLock, Mutex};
@@ -894,97 +853,4 @@ mod imp {
             Ok(element)
         }
     }
-
-    /// The microphones' provider's subclass: it probes what is connected.
-    #[derive(Debug, Default)]
-    pub(crate) struct Microphones;
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Microphones {
-        const NAME: &'static str = "AtomosTestMicrophones";
-        type Type = super::Microphones;
-        type ParentType = gstreamer::DeviceProvider;
-    }
-
-    impl ObjectImpl for Microphones {}
-
-    impl GstObjectImpl for Microphones {}
-
-    impl DeviceProviderImpl for Microphones {
-        fn metadata() -> Option<&'static gstreamer::subclass::DeviceProviderMetadata> {
-            static METADATA: LazyLock<gstreamer::subclass::DeviceProviderMetadata> =
-                LazyLock::new(|| {
-                    gstreamer::subclass::DeviceProviderMetadata::new(
-                        "atomos test microphones",
-                        "Source/Audio",
-                        "The microphones a test connects",
-                        "atomos",
-                    )
-                });
-            Some(&METADATA)
-        }
-
-        fn probe(&self) -> Vec<gstreamer::Device> {
-            super::microphone_devices()
-        }
-
-        /// Lists what is connected, as the sound server's provider lists
-        /// the session's sources as it starts. `GStreamer` forgets them as
-        /// it stops the provider.
-        fn start(&self) -> Result<(), gstreamer::LoggableError> {
-            for device in super::microphone_devices() {
-                self.obj().device_add(&device);
-            }
-            Ok(())
-        }
-    }
-
-    /// The microphone's subclass: its name to the sound server.
-    #[derive(Debug, Default)]
-    pub(crate) struct Microphone {
-        /// Its `internal-name`.
-        name: Mutex<String>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Microphone {
-        const NAME: &'static str = "AtomosTestMicrophone";
-        type Type = super::Microphone;
-        type ParentType = gstreamer::Device;
-    }
-
-    impl ObjectImpl for Microphone {
-        fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> = LazyLock::new(|| {
-                vec![
-                    glib::ParamSpecString::builder("internal-name")
-                        .construct_only()
-                        .build(),
-                ]
-            });
-            PROPERTIES.as_ref()
-        }
-
-        fn set_property(&self, _id: usize, value: &glib::Value, _spec: &glib::ParamSpec) {
-            *self
-                .name
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = value
-                .get::<Option<String>>()
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-        }
-
-        fn property(&self, _id: usize, _spec: &glib::ParamSpec) -> glib::Value {
-            self.name
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .to_value()
-        }
-    }
-
-    impl GstObjectImpl for Microphone {}
-
-    impl DeviceImpl for Microphone {}
 }

@@ -4,7 +4,7 @@
 //! real pipeline in every profile, step and layout of channels, from the
 //! microphone asked for, paused and resumed, stopped and kept, cancelled
 //! and kept to be deleted, and every way it fails said; and the
-//! microphones as the tests' device provider lists them.
+//! microphones as the tests' sound server lists them.
 
 mod common;
 
@@ -344,7 +344,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         let devices = Devices {
             source: no_source,
             sink: silence,
-            provider: provider::NAME,
+            server: provider::socket,
         };
         recorder.start(
             devices,
@@ -369,7 +369,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         let devices = Devices {
             source: unreadable,
             sink: silence,
-            provider: provider::NAME,
+            server: provider::socket,
         };
         recorder.start(
             devices,
@@ -428,7 +428,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
 const KEPT_TONE: Devices = Devices {
     source: kept_tone,
     sink: silence,
-    provider: provider::NAME,
+    server: provider::socket,
 };
 
 thread_local! {
@@ -448,7 +448,7 @@ fn said_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError
 const SAID_TONE: Devices = Devices {
     source: said_tone,
     sink: silence,
-    provider: provider::NAME,
+    server: provider::socket,
 };
 
 /// Starts a recording of the kept tone and waits for its first level.
@@ -595,7 +595,10 @@ fn the_session_s_devices_are_gstreamer_s_own() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(gstreamer::prelude::GstObjectExt::name(&speakers), "sink");
     let session = Devices::default();
-    assert_eq!(session.provider, "pulsedeviceprovider");
+    assert!(std::ptr::fn_addr_eq(
+        session.server,
+        atomos_microphones::socket as fn() -> _
+    ));
     assert!(std::ptr::fn_addr_eq(
         session.sink,
         atomos_sound_recorder::devices::speakers as fn() -> _
@@ -647,7 +650,7 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
         let devices = Devices {
             source: endless_tone,
             sink: silence,
-            provider: provider::NAME,
+            server: provider::socket,
         };
         recorder.start(
             devices,
@@ -668,11 +671,11 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
 /// The built-in microphone: one channel, the default.
 const BUILT_IN: Plugged = Plugged {
     default: true,
-    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", "1")
+    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", 1)
 };
 
 /// A headset of two channels.
-const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", 2);
 
 /// The monitor of the speakers, which is no microphone.
 const MONITOR: Plugged = Plugged {
@@ -680,46 +683,14 @@ const MONITOR: Plugged = Plugged {
     ..Plugged::microphone(
         "alsa_output.pci.analog-stereo.monitor",
         "Monitor of Speakers",
-        "2",
+        2,
     )
 };
-
-/// A microphone whose channels only its caps say.
-const CAPS_ONLY: Plugged = Plugged {
-    channels: None,
-    caps: &[1],
-    ..Plugged::microphone("bluez_input.phone", "Phone", "")
-};
-
-/// A microphone whose channels its sound server writes as an integer.
-const COUNTED: Plugged = Plugged {
-    channels: None,
-    integer: Some(2),
-    ..Plugged::microphone("alsa_input.usb.interface", "Audio Interface", "")
-};
-
-/// A microphone whose caps say no one count of channels.
-const UNCOUNTED: Plugged = Plugged {
-    channels: None,
-    caps: &[1, 2],
-    ..Plugged::microphone("alsa_input.usb.array", "Microphone Array", "")
-};
-
-/// A camera, which no recording captures sound from.
-const CAMERA: Plugged = Plugged {
-    class: "Video/Source",
-    ..Plugged::microphone("v4l2.camera", "Camera", "")
-};
-
-/// A source the sound server names nothing.
-const NAMELESS: Plugged = Plugged::microphone("", "Nameless", "2");
 
 #[test]
 fn the_microphones_follow_the_sound_server_or_leave_the_default() {
     on_context(|context| {
-        provider::plug(&[
-            HEADSET, BUILT_IN, MONITOR, CAPS_ONLY, COUNTED, UNCOUNTED, CAMERA, NAMELESS,
-        ]);
+        provider::plug(&[HEADSET, BUILT_IN, MONITOR]);
         let microphones = Microphones::new();
         assert!(microphones.found().is_empty(), "nothing before the start");
         assert!(!microphones.listed());
@@ -737,9 +708,9 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
             let changes = changes.clone();
             move |_| changes.set(changes.get() + 1)
         });
-        microphones.start(provider::NAME);
-        microphones.start(provider::NAME);
-        until_undrained_on(context, "the sources", || microphones.found().len() == 6);
+        microphones.start(provider::socket());
+        microphones.start(provider::socket());
+        until_undrained_on(context, "the sources", || microphones.found().len() == 3);
         assert!(microphones.listed());
         let found = microphones.found();
         let channels = |name: &str| {
@@ -748,13 +719,8 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
                 .find(|source| source.name == name)
                 .and_then(|source| source.channels)
         };
-        assert_eq!(channels(COUNTED.name), Some(2), "an integer count");
-        assert_eq!(channels(UNCOUNTED.name), None, "caps of two counts");
-        let phone = found
-            .iter()
-            .find(|source| source.name == "bluez_input.phone")
-            .unwrap_or_else(|| panic!("the phone is listed"));
-        assert_eq!(phone.channels, Some(1), "its caps say one channel");
+        assert_eq!(channels(HEADSET.name), Some(2), "a volume for each");
+        assert_eq!(channels(BUILT_IN.name), Some(1));
         let monitor = found
             .iter()
             .find(|source| source.monitor)
@@ -765,22 +731,14 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
                 .iter()
                 .any(|source| source.default && source.name == BUILT_IN.name)
         );
-        // Offered by description, the monitor not.
-        let offered: Vec<String> = microphones
-            .offered()
+        // Offered by the names they are shown by, the monitor not.
+        let (listed, _) = microphones.items("", "", atomos_sound_recorder::messages::translated);
+        let offered: Vec<String> = listed
             .into_iter()
-            .map(|source| source.description)
+            .skip(1)
+            .map(|listed| listed.description)
             .collect();
-        assert_eq!(
-            offered,
-            [
-                "Audio Interface",
-                "Built-in Audio",
-                "Headset",
-                "Microphone Array",
-                "Phone"
-            ]
-        );
+        assert_eq!(offered, ["Built-in Audio", "Headset"]);
         assert_eq!(
             microphones.capture(""),
             Captured {
@@ -817,7 +775,7 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
 }
 
 /// `microphones`, started, follow what is plugged in and out, each change
-/// counted in `changes`, and let the provider go as they stop or go.
+/// counted in `changes`, and let the server go as they stop or go.
 fn followed(
     context: &glib::MainContext,
     microphones: &Microphones,
@@ -847,70 +805,50 @@ fn followed(
     until_undrained_on(context, "the plugging in", || {
         microphones.found().len() == 2
     });
-    // The same list again says nothing, nor does a message of another
-    // kind on the provider's bus.
+    // The same list again says nothing.
     let drained = changes.get();
     microphones.set_found(microphones.found());
-    let provider_ = gstreamer::DeviceProviderFactory::by_name(provider::NAME)
-        .unwrap_or_else(|| panic!("the tests' provider is registered"));
-    gstreamer::prelude::DeviceProviderExt::bus(&provider_)
-        .post(gstreamer::message::Application::new(
-            gstreamer::Structure::new_empty("atomos-test"),
-        ))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drained_on(context);
     assert_eq!(changes.get(), drained);
     microphones.stop();
     microphones.stop();
-    // Started again, it lists anew -- what it found before stays listed
-    // meanwhile, so the start is waited out by its return: the start holds
-    // the microphones until it comes back from its thread, on this context.
-    let held = microphones.ref_count();
-    microphones.start(provider::NAME);
-    until_undrained_on(context, "the start's return", || {
-        microphones.ref_count() == held
+    // The connection is closed as the main loop next runs.
+    drained_on(context);
+    assert!(provider::let_go(), "stopped, it lets the server go");
+    // Started again, it lists anew.
+    microphones.start(provider::socket());
+    until_undrained_on(context, "the sources again", || {
+        microphones.found().len() == 2
     });
-    assert_eq!(microphones.found().len(), 2, "the sources again");
     microphones.stop();
-    // Stopped before its provider started, it lets the provider go.
+    // Stopped before the server answered, it lets the server go.
     let early = Microphones::new();
     assert_eq!(
         early.unavailable(),
         None,
         "unread, nothing says a recording cannot be made"
     );
-    early.start(provider::NAME);
+    early.start(provider::socket());
     early.stop();
-    // The worker's start comes back, and is stopped again: the start holds
-    // the microphones until it comes back from its thread, on this
-    // context, and then the test's is the only reference.
-    until_undrained_on(context, "the early start's return", || {
-        early.ref_count() == 1
-    });
+    drained_on(context);
     assert_eq!(early.found(), Vec::new());
-    // Started, stopped and started again before the first start came
-    // back: one start followed, the other stopped, and stopped, nothing
-    // follows the provider.
+    assert!(provider::let_go(), "the early start let go");
+    // Started, stopped and started again: one connection followed.
     let again = Microphones::new();
-    again.start(provider::NAME);
+    again.start(provider::socket());
     again.stop();
-    again.start(provider::NAME);
+    again.start(provider::socket());
     until_undrained_on(context, "the sources", || again.found().len() == 2);
-    until_undrained_on(context, "both starts' return", || again.ref_count() == 1);
     again.stop();
-    assert!(
-        !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
-        "each start stopped"
-    );
-    // Dropped while it follows, it lets the provider go too.
+    drained_on(context);
+    assert!(provider::let_go(), "each start stopped");
+    // Dropped while it follows, it lets the server go too.
     let dropped = Microphones::new();
-    dropped.start(provider::NAME);
+    dropped.start(provider::socket());
     until_undrained_on(context, "the sources", || dropped.found().len() == 2);
     drop(dropped);
-    assert!(
-        !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
-        "nothing follows the provider"
-    );
+    drained_on(context);
+    assert!(provider::let_go(), "nothing follows the server");
 }
 
 /// How long a refused start is watched: past the two seconds after which
@@ -928,32 +866,31 @@ fn counted(microphones: &Microphones) -> std::rc::Rc<std::cell::Cell<usize>> {
     changes
 }
 
-/// A provider not there, and one that refuses to start: nothing is
+/// A sound server not there, and one that refuses the client: nothing is
 /// listed, no recording can be made, said once, and the microphone
 /// chosen is asked for by its name, nothing saying it is not connected;
-/// started again where the provider starts, the microphones are found. A
+/// started again where the server answers, the microphones are found. A
 /// refused start is the one start: watched past a session's pause between
 /// two starts, with a sound server answering by then, the microphones
-/// asked the provider once, and stay unlistable, said once.
+/// connected once, and stay unlistable, said once.
 fn nothing_listed(context: &glib::MainContext) {
     provider::plug(&[BUILT_IN]);
     let absent = Microphones::new();
     let absent_changes = counted(&absent);
-    absent.start("atomosnosuchprovider");
-    until_undrained_on(context, "the absent provider's end", || {
+    absent.start(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-no-such-socket"));
+    until_undrained_on(context, "the absent server said", || {
         absent.unavailable() == Some(Unavailable::NoSoundServer)
     });
-    assert_eq!(absent_changes.get(), 1, "the absent provider said once");
-    until_undrained_on(context, "the provider let go", || !provider::started());
+    assert_eq!(absent_changes.get(), 1, "the absent server said once");
+    assert!(provider::let_go(), "the server let go");
     provider::refuse(true);
     let refused = Microphones::new();
     let changes = counted(&refused);
-    refused.start(provider::NAME);
-    // The start is made on a thread of its own, and its refusal told on
-    // this context: a pause before the provider may start again was
-    // outrun by a loaded machine, which started it after (the flake hunt,
-    // 2026-12-21). Waited for is the refusal as the microphones hold it.
-    until_undrained_on(context, "the provider's refusal", || {
+    refused.start(provider::socket());
+    // The refusal comes over the connection, on this context: waited for
+    // is the refusal as the microphones hold it, never a pause (the flake
+    // hunt, 2026-12-21).
+    until_undrained_on(context, "the server's refusal", || {
         refused.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -961,7 +898,7 @@ fn nothing_listed(context: &glib::MainContext) {
     // Started again, with a sound server now: the microphone is found, and
     // the refusal is no longer the reason.
     refused.stop();
-    refused.start(provider::NAME);
+    refused.start(provider::socket());
     assert_eq!(refused.unavailable(), None, "pending again");
     assert_eq!(changes.get(), 2, "the reason's end said");
     until_undrained_on(context, "the sources", || refused.found().len() == 1);
@@ -970,8 +907,8 @@ fn nothing_listed(context: &glib::MainContext) {
     let again_changes = counted(&refused_again);
     provider::refuse(true);
     let asked = provider::starts();
-    refused_again.start(provider::NAME);
-    until_undrained_on(context, "the provider's second refusal", || {
+    refused_again.start(provider::socket());
+    until_undrained_on(context, "the server's second refusal", || {
         refused_again.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -999,19 +936,19 @@ fn nothing_listed(context: &glib::MainContext) {
     refusal_after_the_stop(context);
 }
 
-/// Stopped before the provider's refusal came back: the refusal is not
-/// theirs, and nothing says a recording cannot be made.
+/// Stopped before the server's refusal came: the refusal is not theirs,
+/// and nothing says a recording cannot be made.
 fn refusal_after_the_stop(context: &glib::MainContext) {
     provider::plug(&[BUILT_IN]);
     provider::refuse(true);
     let stopped = Microphones::new();
-    stopped.start(provider::NAME);
+    stopped.start(provider::socket());
     stopped.stop();
-    // The start holds the microphones until it comes back from its
-    // thread: then the test's is the only reference.
-    until_undrained_on(context, "the refused start's return", || {
-        stopped.ref_count() == 1
-    });
+    // The follower holds no reference of the microphones', and its
+    // connection is closed as the main loop next runs.
+    assert_eq!(stopped.ref_count(), 1);
+    drained_on(context);
+    assert!(provider::let_go(), "the stopped start let go");
     provider::refuse(false);
     assert_eq!(stopped.unavailable(), None, "the stopped start's refusal");
     assert!(!stopped.listed());

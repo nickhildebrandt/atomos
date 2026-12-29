@@ -10,9 +10,9 @@ use atomos_pulseaudio::{Availability, Defaults, Device, Direction, NORM, Port, R
 use proptest::prelude::*;
 
 use super::{
-    Devices, Lean, Press, RAISED, TEST_PEAK, TEST_RATE, actions, all, choices, chosen, icon,
-    leaned, levels, messages, pressed, profile, profiles, slider_name, speakers, stream_mute,
-    stream_volume, test_sound, tooltip, view, volume,
+    Devices, Lean, TEST_PEAK, TEST_RATE, actions, all, choices, chosen, leaned, levels, messages,
+    muted, profile, profiles, slider_name, speakers, stream_mute, stream_volume, test_sound, view,
+    volume,
 };
 use crate::text::Text;
 use crate::view::{Entry, Header, Kind};
@@ -69,6 +69,64 @@ fn stream(index: u32, name: Option<&str>) -> Stream {
 
 /// A laptop's sound: speakers and headphones on one sink of a card of
 /// three profiles, a microphone and the sink's monitor.
+#[test]
+fn the_volume_s_button_mutes_or_unmutes_and_raises_a_silent_device_it_unmutes() {
+    // Requirement: the desktop's one act of a volume's button (the
+    // coordinator's ruling on finding 4 of the soundnames review; the fix
+    // round's self-review): the Sound page unmutes as the quick settings
+    // do. Technique: partition (mute, unmute a heard device, unmute a
+    // silent one, a device not listed). Oracle: gnome-shell's
+    // `icon-clicked`, a silent device unmuted at a quarter, as the
+    // settings daemon asks it.
+    let devices = Devices {
+        outputs: vec![device("speakers", NORM, true, false)],
+        inputs: vec![device("microphone", 0, true, false)],
+        ..Devices::default()
+    };
+    assert_eq!(
+        muted(&devices, Direction::Output, "speakers", true),
+        [Request::Mute(
+            Direction::Output,
+            String::from("speakers"),
+            true
+        )]
+    );
+    assert_eq!(
+        muted(&devices, Direction::Output, "speakers", false),
+        [Request::Mute(
+            Direction::Output,
+            String::from("speakers"),
+            false
+        )]
+    );
+    let raised = muted(&devices, Direction::Input, "microphone", false);
+    assert_eq!(
+        raised,
+        volume(
+            &devices,
+            Direction::Input,
+            "microphone",
+            atomos_device_presentation::sound::RAISED
+        )
+    );
+    assert_eq!(
+        raised.first(),
+        Some(&Request::Mute(
+            Direction::Input,
+            String::from("microphone"),
+            false
+        ))
+    );
+    assert_eq!(
+        muted(&devices, Direction::Input, "microphone", true),
+        [Request::Mute(
+            Direction::Input,
+            String::from("microphone"),
+            true
+        )]
+    );
+}
+
 fn laptop() -> Devices {
     let mut speakers = device("analog", NORM, false, false);
     speakers.card = Some(1);
@@ -91,6 +149,9 @@ fn laptop() -> Devices {
         cards: vec![Card {
             index: 1,
             name: String::from("card"),
+            description: String::from("Built-in Audio"),
+            form_factor: Some(String::from("internal")),
+            bus_path: None,
             profiles: vec![
                 profile_of("duplex", 1, 1, true),
                 profile_of("output", 1, 0, true),
@@ -269,55 +330,6 @@ fn every_message_is_listed_once() {
 }
 
 #[test]
-fn the_button_says_the_level_and_unmutes_raises_or_mutes() {
-    for (level, output, input) in [
-        (
-            0,
-            "audio-volume-muted-symbolic",
-            "microphone-sensitivity-muted-symbolic",
-        ),
-        (
-            1,
-            "audio-volume-low-symbolic",
-            "microphone-sensitivity-low-symbolic",
-        ),
-        (
-            29,
-            "audio-volume-low-symbolic",
-            "microphone-sensitivity-low-symbolic",
-        ),
-        (
-            30,
-            "audio-volume-medium-symbolic",
-            "microphone-sensitivity-medium-symbolic",
-        ),
-        (
-            69,
-            "audio-volume-medium-symbolic",
-            "microphone-sensitivity-medium-symbolic",
-        ),
-        (
-            70,
-            "audio-volume-high-symbolic",
-            "microphone-sensitivity-high-symbolic",
-        ),
-        (
-            100,
-            "audio-volume-high-symbolic",
-            "microphone-sensitivity-high-symbolic",
-        ),
-    ] {
-        assert_eq!(icon(Direction::Output, level), output, "{level}");
-        assert_eq!(icon(Direction::Input, level), input, "{level}");
-    }
-    assert_eq!(tooltip(0), messages::UNMUTE);
-    assert_eq!(tooltip(40), messages::MUTE);
-    assert_eq!(pressed(0, true), Press::Muted(false));
-    assert_eq!(pressed(0, false), Press::Raised(RAISED));
-    assert_eq!(pressed(40, false), Press::Muted(true));
-}
-
-#[test]
 fn a_volume_unmutes_first_and_keeps_the_balance() {
     let devices = Devices {
         outputs: vec![device("speakers", NORM, true, false)],
@@ -358,7 +370,9 @@ fn a_device_s_usable_ports_are_entries_of_their_own() {
     // Requirement: M22.137, ports. Technique: partition (a port of unknown
     // availability, one plugged in, one unplugged; a device of one port,
     // of none). Oracle: upstream's device row, which lists a card's ports
-    // as `description - origin` and hides one unplugged.
+    // and hides one unplugged, each named as the desktop names a device
+    // (`atomos_device_presentation::sound::names`): a port of the
+    // machine's own card alone, a device without a card by its own words.
     let mut devices = laptop();
     let mut single = device("hdmi", NORM, false, false);
     single.ports = vec![
@@ -375,11 +389,11 @@ fn a_device_s_usable_ports_are_entries_of_their_own() {
         [
             (
                 String::from("analog\u{1f}speaker"),
-                String::from("speaker described - analog described")
+                String::from("speaker described")
             ),
             (
                 String::from("analog\u{1f}headphones"),
-                String::from("headphones described - analog described")
+                String::from("headphones described")
             ),
             (String::from("hdmi"), String::from("hdmi described")),
         ]

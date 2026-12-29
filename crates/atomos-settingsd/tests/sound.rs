@@ -15,6 +15,12 @@ use std::time::{Duration, Instant};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_desktop_testkit::sound as sound_fixture;
+use atomos_desktop_testkit::sound::server::{
+    self as played, Graph, Jack, NO_ENTITY, Node, cards_values, commands, devices_values, event,
+    failed, recordings_values, reply, server_values,
+};
+use atomos_device_presentation::sound::RAISED;
 use atomos_journal::message::settingsd::{
     SETTINGSD_SOUND_CHANGE_REFUSED, SETTINGSD_SOUND_SERVER_REACHED,
     SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
@@ -26,9 +32,7 @@ use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
 use atomos_settingsd::sound::object::{self, Handled, INTERFACE, PATH};
 use atomos_settingsd::sound::session::{Error, Heard, QUEUE, Session};
-use atomos_settingsd::sound::{
-    Change, Published, RAISED, Refusal, Side, Snapshot, headphones, requests,
-};
+use atomos_settingsd::sound::{Change, Published, Refusal, Side, Snapshot, requests};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -36,10 +40,6 @@ use proptest::prelude::*;
 use common::machine::{Machine, PACE, SOUND, Setup, Sounding};
 use common::message::{broken, error_name, handed};
 use common::served::served_until_it;
-use common::sound::{
-    self as played, Graph, NO_ENTITY, Node, commands, devices_values, event, failed,
-    recordings_values, reply, server_values,
-};
 use common::{Journal, awaited};
 
 /// A device of the snapshot: two channels at `percent`, muted or not.
@@ -86,6 +86,7 @@ fn laptop_sound() -> Snapshot {
         },
         outputs: vec![device("speakers", 50, false), device("hdmi", 100, false)],
         inputs: vec![device("microphone", 80, false), monitor],
+        cards: Vec::new(),
         recordings: Vec::new(),
     }
 }
@@ -123,7 +124,7 @@ fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
         [("microphone".to_owned(), "microphone described".to_owned())]
     );
     assert_eq!(published.input.volume, Some(80));
-    assert!(!published.headphones && !published.recording);
+    assert!(!published.recording);
     // A default the server does not list, a monitor named the default, or
     // none: no device, no volume.
     let mut unlisted = laptop_sound();
@@ -252,23 +253,120 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
 }
 
 #[test]
-fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
-    // Requirement: M22.12, the output's icon as upstream. Technique:
-    // partition. Oracle: volume.js's `_findHeadphones`.
-    let mut speakers = device("speakers", 50, false);
-    assert!(!headphones(&speakers));
-    for form_factor in ["headphone", "headset"] {
-        speakers.form_factor = Some(form_factor.to_owned());
-        assert!(headphones(&speakers), "{form_factor}");
-    }
-    speakers.form_factor = Some("speaker".to_owned());
-    speakers.port = Some("analog-output-speaker".to_owned());
-    assert!(!headphones(&speakers));
-    speakers.port = Some("analog-output-headphones".to_owned());
-    assert!(headphones(&speakers));
+fn the_entries_are_the_settings_ones_and_choosing_a_port_asks_it() {
+    // Requirement: clarity round 3, root D1: one device, one entry, one
+    // name in the quick settings and in Settings. Technique: partition (a
+    // built-in card's two ports, a headset's one; the entry in use, another
+    // port of the default, another device). Oracle: the Settings' entries,
+    // `atomos_pulseaudio::choices::choices`, which the Sound page lists by,
+    // and upstream's `gvc_mixer_control_change_output`.
     let mut snapshot = laptop_sound();
-    snapshot.outputs[0].port = Some("[Out] Headphones1-headphone".to_owned());
-    assert!(Published::of(Some(&snapshot)).headphones);
+    let speakers = &mut snapshot.outputs[0];
+    speakers.card = Some(0);
+    speakers.ports = vec![
+        port("analog-output-speaker", "Speakers"),
+        port("analog-output-headphones", "Headphones"),
+    ];
+    speakers.port = Some("analog-output-speaker".to_owned());
+    let hdmi = &mut snapshot.outputs[1];
+    hdmi.card = Some(1);
+    hdmi.ports = vec![port("analog-output", "Analog Output")];
+    hdmi.port = Some("analog-output".to_owned());
+    snapshot.cards = vec![
+        card(0, "Built-in Audio", true),
+        card(1, "USB Headset", false),
+    ];
+    let published = Published::of(Some(&snapshot));
+    let settings: Vec<(String, String)> =
+        atomos_pulseaudio::choices::choices(&snapshot.outputs, &snapshot.cards)
+            .into_iter()
+            .map(|entry| (entry.key, entry.label))
+            .collect();
+    assert_eq!(published.output.devices, settings);
+    assert_eq!(
+        published.output.devices,
+        [
+            (
+                "speakers\u{1f}analog-output-speaker".to_owned(),
+                "Speakers".to_owned()
+            ),
+            (
+                "speakers\u{1f}analog-output-headphones".to_owned(),
+                "Headphones".to_owned()
+            ),
+            (
+                "hdmi".to_owned(),
+                "Analog Output \u{2013} USB Headset".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        published.output.device,
+        "speakers\u{1f}analog-output-speaker"
+    );
+    // The headphones: the port alone, shown at once.
+    let key = "speakers\u{1f}analog-output-headphones".to_owned();
+    assert_eq!(
+        requests(&snapshot, &Change::Device(Direction::Output, key.clone())),
+        Ok(vec![Request::Port(
+            Direction::Output,
+            "speakers".to_owned(),
+            "analog-output-headphones".to_owned()
+        )])
+    );
+    let after = changed(&snapshot, &Change::Device(Direction::Output, key.clone()));
+    assert_eq!(Published::of(Some(&after)).output.device, key);
+    // The entry in use: nothing to ask.
+    assert_eq!(
+        requests(
+            &snapshot,
+            &Change::Device(
+                Direction::Output,
+                "speakers\u{1f}analog-output-speaker".to_owned()
+            )
+        ),
+        Ok(Vec::new())
+    );
+    // A port of a device that is not the default: the port, then the
+    // default; and the port replaces another held for the same device.
+    let headset = changed(
+        &snapshot,
+        &Change::Device(Direction::Output, "hdmi".to_owned()),
+    );
+    assert_eq!(
+        requests(&headset, &Change::Device(Direction::Output, key)),
+        Ok(vec![
+            Request::Port(
+                Direction::Output,
+                "speakers".to_owned(),
+                "analog-output-headphones".to_owned()
+            ),
+            Request::Default(Direction::Output, "speakers".to_owned()),
+        ])
+    );
+}
+
+/// A port named `name`, described as `description`, available.
+fn port(name: &str, description: &str) -> atomos_pulseaudio::Port {
+    atomos_pulseaudio::Port {
+        name: name.to_owned(),
+        description: description.to_owned(),
+        available: atomos_pulseaudio::Availability::Yes,
+    }
+}
+
+/// The card of `index`, described as `description`, built in or not.
+fn card(index: u32, description: &str, built_in: bool) -> atomos_pulseaudio::cards::Card {
+    atomos_pulseaudio::cards::Card {
+        index,
+        name: format!("card{index}"),
+        description: description.to_owned(),
+        form_factor: built_in.then(|| "internal".to_owned()),
+        bus_path: None,
+        profiles: Vec::new(),
+        active: None,
+        ports: Vec::new(),
+    }
 }
 
 #[test]
@@ -322,7 +420,7 @@ proptest! {
 }
 
 /// A session opened at `now` and given the server's whole reading of
-/// `graph` -- its four parts, tagged from `first` --, whole.
+/// `graph` -- its five parts, tagged from `first` --, whole.
 fn answered_reading(
     session: &mut Session,
     graph: &mut Graph,
@@ -332,7 +430,8 @@ fn answered_reading(
     let mut bytes = reply(first, &server_values(graph));
     bytes.extend(reply(first + 1, &devices_values(graph, false)));
     bytes.extend(reply(first + 2, &devices_values(graph, true)));
-    bytes.extend(reply(first + 3, &recordings_values(graph)));
+    bytes.extend(reply(first + 3, &cards_values(graph)));
+    bytes.extend(reply(first + 4, &recordings_values(graph)));
     session.received(&bytes, now).expect("read")
 }
 
@@ -359,8 +458,17 @@ fn a_session_opens_named_and_subscribed_and_publishes_only_a_whole_reading() {
     let mut session = Session::new(now);
     assert_eq!(
         commands(session.outgoing()),
-        [(8, 0), (9, 1), (35, 2), (20, 3), (22, 4), (24, 5), (32, 6)],
-        "authenticate, name, subscribe, then the server, sinks, sources, recordings"
+        [
+            (8, 0),
+            (9, 1),
+            (35, 2),
+            (20, 3),
+            (22, 4),
+            (24, 5),
+            (89, 6),
+            (32, 7)
+        ],
+        "authenticate, name, subscribe, then the server, sinks, sources, cards, recordings"
     );
     assert_eq!(session.oldest(), Some(now));
     assert_eq!(session.snapshot(), None);
@@ -375,7 +483,8 @@ fn a_session_opens_named_and_subscribed_and_publishes_only_a_whole_reading() {
     bytes.extend(reply(3, &server_values(&graph)));
     bytes.extend(reply(4, &devices_values(&mut graph, false)));
     bytes.extend(reply(5, &devices_values(&mut graph, true)));
-    bytes.extend(reply(6, &recordings_values(&graph)));
+    bytes.extend(reply(6, &cards_values(&graph)));
+    bytes.extend(reply(7, &recordings_values(&graph)));
     let mut heard = Vec::new();
     for byte in &bytes {
         assert_eq!(session.snapshot(), None, "published before it was whole");
@@ -407,11 +516,11 @@ fn events_ask_one_reading_after_the_one_running() {
     let now = Instant::now();
     let mut graph = Graph::laptop();
     let mut session = opened(&mut graph, now);
-    // An event: a reading of four requests.
+    // An event: a reading of five requests.
     assert_eq!(session.received(&event(), now), Ok(Vec::new()));
     assert_eq!(
         commands(session.outgoing()),
-        [(20, 7), (22, 8), (24, 9), (32, 10)]
+        [(20, 8), (22, 9), (24, 10), (89, 11), (32, 12)]
     );
     session.sent(usize::MAX);
     // Three more while it runs: one reading more after it, no more.
@@ -422,17 +531,17 @@ fn events_ask_one_reading_after_the_one_running() {
     assert_eq!(session.outgoing(), [0_u8; 0], "none while one runs");
     graph.outputs[0].volumes = vec![NORM / 4; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 7, now),
+        answered_reading(&mut session, &mut graph, 8, now),
         [Heard::Read]
     );
     assert_eq!(
         commands(session.outgoing()),
-        [(20, 11), (22, 12), (24, 13), (32, 14)]
+        [(20, 13), (22, 14), (24, 15), (89, 16), (32, 17)]
     );
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(25));
     session.sent(usize::MAX);
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 11, now),
+        answered_reading(&mut session, &mut graph, 13, now),
         [Heard::Read]
     );
     assert_eq!(session.outgoing(), [0_u8; 0], "no event since: no reading");
@@ -456,22 +565,22 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     )
     .expect("asked");
     session.change(&asked, now).expect("sent");
-    assert_eq!(commands(session.outgoing()), [(36, 11)]);
+    assert_eq!(commands(session.outgoing()), [(36, 13)]);
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
     assert_eq!(session.held(), Some(now));
     session.sent(usize::MAX);
     // The reading asked before the change: the change held over it.
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 7, now),
+        answered_reading(&mut session, &mut graph, 8, now),
         [Heard::Read]
     );
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
     // Acknowledged, and a reading after it still from before: held.
-    assert_eq!(session.received(&reply(11, &[]), now), Ok(Vec::new()));
+    assert_eq!(session.received(&reply(13, &[]), now), Ok(Vec::new()));
     assert_eq!(session.received(&event(), now), Ok(Vec::new()));
     session.sent(usize::MAX);
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 12, now),
+        answered_reading(&mut session, &mut graph, 14, now),
         [Heard::Read]
     );
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
@@ -481,7 +590,7 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM / 5; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 16, now),
+        answered_reading(&mut session, &mut graph, 19, now),
         [Heard::Read]
     );
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(20));
@@ -491,7 +600,7 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM / 2; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 20, now),
+        answered_reading(&mut session, &mut graph, 24, now),
         [Heard::Read]
     );
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(50));
@@ -534,7 +643,7 @@ fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
     session.change(&unmuted, now).expect("sent");
     assert_eq!(
         commands(session.outgoing()),
-        [(36, 11), (39, 12), (36, 13), (39, 14)]
+        [(36, 13), (39, 14), (36, 15), (39, 16)]
     );
     session.sent(usize::MAX);
     let asked = (Some(RAISED), false);
@@ -545,20 +654,20 @@ fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
     assert_eq!(shown(&session), asked);
     // The reading asked before them: half way, unmuted, as before them.
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 7, now),
+        answered_reading(&mut session, &mut graph, 8, now),
         [Heard::Read]
     );
     assert_eq!(shown(&session), asked, "a reading from before the changes");
     // Acknowledged, and a reading asked after them still from before.
     let mut acknowledged = Vec::new();
-    for tag in 11..=14 {
+    for tag in 13..=16 {
         acknowledged.extend(reply(tag, &[]));
     }
     assert_eq!(session.received(&acknowledged, now), Ok(Vec::new()));
     assert_eq!(session.received(&event(), now), Ok(Vec::new()));
     session.sent(usize::MAX);
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 15, now),
+        answered_reading(&mut session, &mut graph, 17, now),
         [Heard::Read]
     );
     assert_eq!(
@@ -573,7 +682,7 @@ fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM * u32::from(RAISED) / 100; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 19, now),
+        answered_reading(&mut session, &mut graph, 22, now),
         [Heard::Read]
     );
     assert_eq!(shown(&session), asked);
@@ -605,11 +714,11 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
     }
     assert_eq!(
         commands(session.outgoing()),
-        [(36, 7), (39, 8), (36, 9), (39, 10), (39, 11)]
+        [(36, 8), (39, 9), (36, 10), (39, 11), (39, 12)]
     );
     session.sent(usize::MAX);
     let mut acknowledged = Vec::new();
-    for tag in 7..=11 {
+    for tag in 8..=12 {
         acknowledged.extend(reply(tag, &[]));
     }
     assert_eq!(session.received(&acknowledged, now), Ok(Vec::new()));
@@ -625,7 +734,7 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
     graph.outputs[0].volumes = vec![0; 2];
     graph.outputs[0].muted = true;
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 12, now),
+        answered_reading(&mut session, &mut graph, 13, now),
         [Heard::Read]
     );
     assert_eq!(shown(&session), asked, "a reading of the first change only");
@@ -636,13 +745,152 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM * u32::from(RAISED) / 100; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 16, now),
+        answered_reading(&mut session, &mut graph, 18, now),
         [Heard::Read]
     );
     assert_eq!(shown(&session), asked);
     assert!(!session.settle(now + PACE.answer), "nothing shown changes");
     assert_eq!(session.held(), None);
     assert_eq!(shown(&session), asked);
+}
+
+#[test]
+fn a_port_asked_with_its_device_as_the_default_is_held_until_a_reading_shows_the_port() {
+    // Requirement: M22.723, the entry chosen in the menu stays ticked while
+    // the server takes it. Technique: state transition. Oracle: a port of
+    // a device that is not the default changes nothing published by
+    // itself, so only its device's active port in a reading shows it.
+    let now = Instant::now();
+    let mut graph = Graph::laptop();
+    graph.outputs[0]
+        .ports
+        .push(Jack::new("analog-output-headphones", "Headphones"));
+    graph
+        .outputs
+        .push(Node::stereo("headset", "USB Headset", 80, "analog-output"));
+    graph.output = Some("headset".to_owned());
+    let mut session = opened(&mut graph, now);
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    let key = "speakers\u{1f}analog-output-headphones".to_owned();
+    let asked = requests(
+        session.snapshot().expect("read"),
+        &Change::Device(Direction::Output, key.clone()),
+    )
+    .expect("asked");
+    assert_eq!(asked.len(), 2, "the port, then the default: {asked:?}");
+    session.change(&asked, now).expect("sent");
+    assert_eq!(Published::of(session.snapshot()).output.device, key);
+    session.sent(usize::MAX);
+    // The reading asked before the change shows neither: both held.
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 8, now),
+        [Heard::Read]
+    );
+    assert_eq!(Published::of(session.snapshot()).output.device, key);
+    assert_eq!(session.held(), Some(now));
+    // A reading that shows the default but still the former port: PipeWire
+    // writes its default metadata before the device's route. The port
+    // stays held, so the entry asked stays the one shown.
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    assert_eq!(
+        commands(session.outgoing()),
+        [(20, 15), (22, 16), (24, 17), (89, 18), (32, 19)]
+    );
+    session.sent(usize::MAX);
+    graph.output = Some("speakers".to_owned());
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 15, now),
+        [Heard::Read]
+    );
+    assert_eq!(Published::of(session.snapshot()).output.device, key);
+    assert_eq!(session.held(), Some(now));
+    // A reading that shows the port too lets it go.
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    assert_eq!(
+        commands(session.outgoing()),
+        [(20, 20), (22, 21), (24, 22), (89, 23), (32, 24)]
+    );
+    session.sent(usize::MAX);
+    graph.outputs[0].port = Some("analog-output-headphones".to_owned());
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 20, now),
+        [Heard::Read]
+    );
+    assert_eq!(Published::of(session.snapshot()).output.device, key);
+    assert_eq!(session.held(), None);
+}
+
+#[test]
+fn a_port_asked_again_replaces_the_one_held_and_stays_held_to_its_bound() {
+    // Requirement: M22.723, the daemon bounded by what it serves: one
+    // port held a device. Technique: state transition (a port, then the
+    // other at once, back to the port the server last said). Oracle: the
+    // newest request of a kind for one device says what is shown; a change
+    // asking what the server last said is no word that it took it.
+    let now = Instant::now();
+    let mut graph = Graph::laptop();
+    graph.outputs[0]
+        .ports
+        .push(Jack::new("analog-output-headphones", "Headphones"));
+    let mut session = opened(&mut graph, now);
+    assert_eq!(session.received(&event(), now), Ok(Vec::new()));
+    session.sent(usize::MAX);
+    let headphones = "speakers\u{1f}analog-output-headphones".to_owned();
+    let speaker = "speakers\u{1f}analog-output-speaker".to_owned();
+    for key in [&headphones, &speaker] {
+        let asked = requests(
+            session.snapshot().expect("read"),
+            &Change::Device(Direction::Output, key.clone()),
+        )
+        .expect("asked");
+        assert_eq!(asked.len(), 1, "the port alone: {asked:?}");
+        session.change(&asked, now).expect("sent");
+        assert_eq!(Published::of(session.snapshot()).output.device, *key);
+    }
+    assert_eq!(commands(session.outgoing()), [(96, 13), (96, 14)]);
+    session.sent(usize::MAX);
+    // The reading asked before them shows the speaker's port, the one asked
+    // last -- which asked what the server last said, so a reading from
+    // before it shows it too, and lets it go no more than an unmuting of a
+    // device seen unmuted does: held, and shown, until the bound.
+    assert_eq!(
+        answered_reading(&mut session, &mut graph, 8, now),
+        [Heard::Read]
+    );
+    assert_eq!(Published::of(session.snapshot()).output.device, speaker);
+    assert_eq!(session.held(), Some(now));
+    assert!(!session.settle(now + PACE.answer), "nothing shown changes");
+    assert_eq!(session.held(), None);
+    assert_eq!(Published::of(session.snapshot()).output.device, speaker);
+}
+
+#[test]
+fn a_request_for_a_device_not_listed_changes_nothing_and_an_input_is_made_the_default() {
+    // Requirement: M22.723. Technique: partition (a port of a device the
+    // server does not list; another input chosen). Oracle: the server
+    // takes no request for a device it lacks; choosing a device makes it
+    // the default, as `gvc_mixer_control_change_input` does.
+    let mut snapshot = laptop_sound();
+    snapshot
+        .inputs
+        .push(device("headset-microphone", 70, false));
+    let before = snapshot.clone();
+    snapshot.apply(&Request::Port(
+        Direction::Output,
+        "nowhere".to_owned(),
+        "analog-output".to_owned(),
+    ));
+    assert_eq!(snapshot, before);
+    let chosen = changed(
+        &snapshot,
+        &Change::Device(Direction::Input, "headset-microphone".to_owned()),
+    );
+    assert_eq!(chosen.defaults.input.as_deref(), Some("headset-microphone"));
+    assert_eq!(
+        Published::of(Some(&chosen)).input.device,
+        "headset-microphone"
+    );
 }
 
 #[test]
@@ -735,7 +983,7 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
     session.sent(usize::MAX);
     graph.outputs[0].volumes = vec![NORM * 9 / 10; 2];
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 9 + steps, last),
+        answered_reading(&mut session, &mut graph, 10 + steps, last),
         [Heard::Read]
     );
     assert_eq!(session.held(), Some(last), "an earlier step asked the same");
@@ -766,12 +1014,12 @@ fn a_refused_change_is_heard_and_the_server_s_state_read_again() {
     session.sent(usize::MAX);
     assert!(Published::of(session.snapshot()).output.muted);
     assert_eq!(
-        session.received(&failed(7, NO_ENTITY), now),
+        session.received(&failed(8, NO_ENTITY), now),
         Ok(vec![Heard::Refused(NO_ENTITY)])
     );
     assert_eq!(
         commands(session.outgoing()),
-        [(20, 8), (22, 9), (24, 10), (32, 11)]
+        [(20, 9), (22, 10), (24, 11), (89, 12), (32, 13)]
     );
     // Refused again while that reading runs: one more after it.
     session
@@ -786,18 +1034,18 @@ fn a_refused_change_is_heard_and_the_server_s_state_read_again() {
         .expect("sent");
     session.sent(usize::MAX);
     assert_eq!(
-        session.received(&failed(12, NO_ENTITY), now),
+        session.received(&failed(14, NO_ENTITY), now),
         Ok(vec![Heard::Refused(NO_ENTITY)])
     );
     // Every change let go: the reading running shows the server's word,
     // and one more follows it.
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 8, now),
+        answered_reading(&mut session, &mut graph, 9, now),
         [Heard::Read]
     );
     assert!(!Published::of(session.snapshot()).output.muted);
     assert_eq!(
-        answered_reading(&mut session, &mut graph, 13, now),
+        answered_reading(&mut session, &mut graph, 15, now),
         [Heard::Read]
     );
     assert!(
@@ -990,7 +1238,7 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
         .array()
         .expect("a dictionary")
         .clone();
-    assert_eq!(all.entries().count(), 10);
+    assert_eq!(all.entries().count(), 9);
     for (name, value) in published.properties().expect("made") {
         assert_eq!(
             all.entry(name).and_then(Value::variant),
@@ -1214,11 +1462,10 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     assert_eq!(volume(&mut machine, "InputVolume"), 80);
     assert_eq!(property(&mut machine, "Output"), Value::from("speakers"));
     assert_eq!(property(&mut machine, "Recording"), Value::Boolean(false));
-    // Another client -- the Settings -- changes the speakers; headphones
-    // come; something records.
+    // Another client -- the Settings -- changes the speakers; something
+    // records.
     server(&machine).change(|graph| {
         graph.outputs[0].volumes = vec![NORM / 10; 2];
-        graph.outputs[0].port = Some("analog-output-headphones".to_owned());
         graph
             .recordings
             .push(Some("org.example.Recorder".to_owned()));
@@ -1226,10 +1473,6 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     awaited("the server's change", || {
         volume(&mut machine, "OutputVolume") == 10
     });
-    assert_eq!(
-        property(&mut machine, "OutputHeadphones"),
-        Value::Boolean(true)
-    );
     assert_eq!(property(&mut machine, "Recording"), Value::Boolean(true));
     // A second output comes.
     server(&machine).change(|graph| {
@@ -1242,6 +1485,68 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
             .array()
             .is_some_and(|outputs| outputs.items().len() == 2)
     });
+}
+
+/// The entries of the list property `name`, each its key and its name.
+fn entries(machine: &mut Machine, name: &str) -> Vec<(String, String)> {
+    property(machine, name)
+        .array()
+        .expect("a list")
+        .items()
+        .iter()
+        .map(|entry| {
+            let fields = entry.fields().expect("an entry");
+            let text = |at: usize| {
+                fields
+                    .get(at)
+                    .and_then(Value::string)
+                    .expect("a string")
+                    .to_owned()
+            };
+            (text(0), text(1))
+        })
+        .collect()
+}
+
+#[test]
+fn the_daemon_publishes_the_desktop_s_fixture_as_every_reader_shows_it() {
+    // Requirement: clarity round 3, root D1; the soundnames review,
+    // finding 6: the shell's words come from this daemon, so the daemon is
+    // held to what every reader shows. Technique: the desktop's fixture in
+    // its three states, served over the protocol and read over the bus.
+    // Oracle: `atomos_desktop_testkit::sound::shown`, written out by hand,
+    // which the shell's fake daemon and the Settings' Sound page are held
+    // to as well.
+    for state in sound_fixture::State::ALL {
+        let mut machine = sounding(Graph::of(&sound_fixture::laptop_at(state)));
+        let shown = sound_fixture::shown(state);
+        let owned = |listed: &[(&str, &str)]| -> Vec<(String, String)> {
+            listed
+                .iter()
+                .map(|(key, name)| ((*key).to_owned(), (*name).to_owned()))
+                .collect()
+        };
+        awaited("the fixture read", || {
+            entries(&mut machine, "Outputs") == owned(&shown.outputs)
+        });
+        assert_eq!(entries(&mut machine, "Inputs"), owned(&shown.inputs));
+        assert_eq!(property(&mut machine, "Output"), Value::from(shown.output));
+        assert_eq!(property(&mut machine, "Input"), Value::from(shown.input));
+        assert_eq!(
+            volume(&mut machine, "OutputVolume"),
+            i32::from(shown.output_volume),
+            "{state:?}"
+        );
+        assert_eq!(
+            property(&mut machine, "OutputMuted"),
+            Value::Boolean(shown.output_muted),
+            "{state:?}"
+        );
+        assert_eq!(
+            volume(&mut machine, "InputVolume"),
+            i32::from(shown.input_volume)
+        );
+    }
 }
 
 #[test]
@@ -1344,7 +1649,7 @@ fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
         Err("de.ts13.atomos.SettingsDaemon.Error.NoSoundServer".to_owned())
     );
     let place = machine.directory.path().join(common::machine::SOUND);
-    machine.sound = Some(played::Sound::start(&place, Graph::laptop()));
+    machine.sound = Some(played::Sound::start(&place, Graph::laptop()).expect("the sound server"));
     awaited("the server reached", || {
         volume(&mut machine, "OutputVolume") == 50
     });
@@ -1365,9 +1670,7 @@ fn a_server_that_ends_the_session_is_reached_again_at_once() {
     let mut machine = sounding(Graph::laptop());
     server(&machine).end();
     machine.journal.awaited(&SETTINGSD_SOUND_SESSION_ENDED, "");
-    awaited("a second client", || {
-        *server(&machine).clients.lock().expect("clients") == 2
-    });
+    awaited("a second client", || server(&machine).clients() == 2);
     awaited("the sound read again", || {
         volume(&mut machine, "OutputVolume") == 50
     });
@@ -1388,9 +1691,7 @@ fn a_server_that_ends_every_session_is_reached_again_at_once_once_a_first_wait()
         sound: Sounding::Played(ending),
         ..Setup::laptop()
     });
-    awaited("six clients", || {
-        *server(&machine).clients.lock().expect("clients") >= 6
-    });
+    awaited("six clients", || server(&machine).clients() >= 6);
     let took = start.elapsed();
     assert!(
         took >= PACE.retry_first + PACE.retry_longest,
@@ -1430,7 +1731,7 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
     // each request at once.
     let directory = tempfile::tempdir().expect("a directory");
     let place = directory.path().join(SOUND);
-    let played = played::Sound::start(&place, Graph::laptop());
+    let played = played::Sound::start(&place, Graph::laptop()).expect("the sound server");
     let mut journal = Journal::default();
     let mut connection = Connection::start(
         &place,
@@ -1474,7 +1775,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     // over bytes it never read is reset (ECONNRESET).
     let directory = tempfile::tempdir().expect("a directory");
     let place = directory.path().join(SOUND);
-    let played = played::Sound::start(&place, Graph::laptop());
+    let played = played::Sound::start(&place, Graph::laptop()).expect("the sound server");
     let mut journal = Journal::default();
     let mut connection = Connection::start(
         &place,
@@ -1529,9 +1830,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
         "{}",
         journal.text()
     );
-    awaited("the second client", || {
-        *played.clients.lock().expect("clients") == 2
-    });
+    awaited("the second client", || played.clients() == 2);
     // Its server gone before it wrote: the write fails.
     played.end();
     awaited("the server gone", || hung_up(&connection));
@@ -1553,9 +1852,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
                 .is_some_and(|(_, flags)| flags == PollFlags::IN)
         },
     );
-    awaited("the third client", || {
-        *played.clients.lock().expect("clients") == 3
-    });
+    awaited("the third client", || played.clients() == 3);
     played.end();
     awaited("the server gone", || hung_up(&connection));
     connection.serve(Instant::now(), &mut journal);
@@ -1601,9 +1898,7 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
     awaited("nothing known", || {
         volume(&mut machine, "OutputVolume") == -1
     });
-    awaited("tried again", || {
-        *server(&machine).clients.lock().expect("clients") >= 2
-    });
+    awaited("tried again", || server(&machine).clients() >= 2);
     server(&machine).change(|graph| graph.silent = false);
     awaited("read again", || volume(&mut machine, "OutputVolume") == 50);
     let mut garbled = Graph::laptop();
@@ -1626,9 +1921,7 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
         &SETTINGSD_SOUND_SESSION_ENDED,
         "the sound server answered error 1",
     );
-    awaited("tried again", || {
-        *server(&machine).clients.lock().expect("clients") >= 2
-    });
+    awaited("tried again", || server(&machine).clients() >= 2);
 }
 
 #[test]

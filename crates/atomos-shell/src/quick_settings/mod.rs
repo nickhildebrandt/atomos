@@ -14,8 +14,8 @@
 //! - **The sound** is the settings daemon's too
 //!   (`de.ts13.atomos.SettingsDaemon.Sound`), read and followed as the
 //!   power is: each direction's level, its muting, its default device and
-//!   the devices to choose from, whether the output is headphones and
-//!   whether an app records. A slider dragged, stepped by a key or scrolled
+//!   the devices to choose from -- the Settings' entries, named alike --,
+//!   and whether an app records. A slider dragged, stepped by a key or scrolled
 //!   over the top bar writes `OutputVolume` or `InputVolume`, as the
 //!   brightness slider writes; its icon writes the muting's opposite, shown
 //!   as asked until the daemon answers; a device chosen writes `Output` or
@@ -552,8 +552,9 @@ impl QuickSettings {
         );
     }
 
-    /// The person chooses the device of `direction` named `name`: the
-    /// daemon makes it the default, and announces it.
+    /// The person chooses the entry of `direction` keyed `name` -- a
+    /// device, or one of its ports: the daemon asks its port and makes its
+    /// device the default, and announces it.
     pub fn choose_device(&self, direction: Direction, name: &str) {
         if let Some(session) = self.imp().session.borrow().clone() {
             self.write_sound(
@@ -921,9 +922,6 @@ impl QuickSettings {
                     );
                 }
             }
-            if let Some(headphones) = bool_of("OutputHeadphones") {
-                sound.headphones = headphones;
-            }
             if let Some(recording) = bool_of("Recording") {
                 sound.recording = recording;
             }
@@ -1176,7 +1174,7 @@ impl QuickSettings {
             self.updated(muted, stream.muted());
             self.updated(shown, sound.shown(direction));
             self.updated(menu_enabled, stream.menu_enabled());
-            self.updated_text(icon, sound.slider_icon(direction));
+            self.updated_text(icon, sound.slider_icon(direction).unwrap_or_default());
             self.updated_text(device, stream.device());
         }
         self.updated_text(

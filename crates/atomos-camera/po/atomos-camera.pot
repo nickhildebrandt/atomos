@@ -52,9 +52,6 @@ msgstr ""
 msgid "S_ound Quality"
 msgstr ""
 
-msgid "_Microphone"
-msgstr ""
-
 msgid "Camera"
 msgstr ""
 
@@ -455,6 +452,9 @@ msgid "Less smooth movement; smaller files."
 msgstr ""
 
 msgid "Default Microphone"
+msgstr ""
+
+msgid "_Input Device"
 msgstr ""
 
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

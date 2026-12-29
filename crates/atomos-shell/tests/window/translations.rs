@@ -18,7 +18,9 @@ use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
 
 use crate::panel::{clock, menu_window, opened, panel};
-use crate::{looks, registered, said, state, test, texts, told, until_undrained, window};
+use crate::{
+    descendants, looks, registered, said, state, test, texts, told, until_undrained, window,
+};
 
 pub(crate) fn translations_tests() -> Vec<Test> {
     vec![test(
@@ -107,6 +109,20 @@ fn the_shell_in_german() {
     // writes the same battery: the one writer of a share (§5d rule 55).
     assert_eq!(model.percentage(), "57\u{a0}%");
     looks(&window, "quick-settings-de");
+    // The devices' headings are the desktop's nouns, in the Settings'
+    // German (clarity round 3, root D1), where gnome-shell's says
+    // "Tonausgang": the headings of the devices' menus, which are closed,
+    // the input's laid while an app records.
+    crate::quick_settings::sound_changed(&owners.power.0, &[("Recording", true.to_variant())]);
+    until_undrained("recording", || model.input_shown());
+    let shown: Vec<String> = descendants(menu.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.label().to_string())
+        .collect();
+    for noun in ["Ausgabeger\u{e4}t", "Eingabeger\u{e4}t"] {
+        assert!(shown.contains(&noun.to_owned()), "{noun}: {shown:?}");
+    }
     window.destroy();
     drop(owners);
     // A directory GLib cannot take is said, and the messages stay as they

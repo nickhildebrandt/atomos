@@ -2666,7 +2666,7 @@ can test.
 | `atomos-ecmascript-pattern` | The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor known by its EDID as `atomos-hardware` reads it, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, one machine's sound devices both readers of the sound show, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
@@ -2770,6 +2770,7 @@ can test.
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
+| `atomos-device-presentation` | A device's state as a person is shown it, the same in every part of the desktop that shows it: a sound device's icon by its level and muting, its name among the others and the nouns of devices and volume -- without GTK, which the shell, Settings and the apps that record all reach |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types and orders names: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, the ranking from what a person used and chose before, and one order of names |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
@@ -2787,12 +2788,12 @@ can test.
 | `atomos-session-driver` | The session driver: a person's session driven as a person drives it -- the one injector's virtual keyboard and pointers made through uinput, and the compositor's observation read, by which an app is opened by typing its name into the overview and every wait ends on what the compositor tells -- linked by the test agent and the hardware harness alone |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
-| `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
+| `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them, and the devices of a direction as a person chooses among them |
 | `atomos-system-settings-model` | The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports |
 | `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
 | `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation |
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
-| `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
+| `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources over the PulseAudio protocol, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-gstreamer` | GStreamer's one start: once, first in the main of every program that uses it, before its application and its second thread, with the types of GStreamer's base libraries that register a value transformation as they are first used; and its outcome, read wherever GStreamer is used |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-rollout` | An update's rollout across a project's machines in waves (Q-385, decision 0359): the wave plan derived as data from the version, the attested inventory and the project, the same inputs giving the same plan byte for byte, and its course halted at any deviation from it, which it warns of and never repairs |
@@ -3501,6 +3502,16 @@ inherited from the workspace, each by the crate it is:
   breakpoints and smallest size from (decision 0393). A leaf's measures
   come through its `Content` trait, which the text's paragraph
   implements, so that layout reaches no text, drawing or runtime.
+- `atomos-device-presentation` depends on `atomos-gettext` alone, whose
+  message type names its nouns: a device's state as a person is shown it
+  -- a sound device's icon by its level and muting, its name among the
+  others and the nouns of devices and volume --, made once for the
+  desktop shell's model, the Settings' model, the protocol's list of
+  devices they choose among and the apps' microphones, none of which may
+  depend on another (clarity round 3, root D1). Apache-2.0 and free of
+  GTK, so that every part that shows a device reaches it and it is
+  tested to every line; it reads nothing, each part handing it what it
+  read from the device's owner.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319); and so the one home
@@ -6093,7 +6104,8 @@ inherited from the workspace, each by the crate it is:
   checks find, on `atomos-palette`, whose accents it measures as drawn
   and holds to libadwaita's, on `atomos-journal`, whose process's journal
   it gives a place of its own and keeps each entry of for a window test to
-  wait for, on `atomos-arguments`, whose `Program` names an app's tree,
+  wait for, on `atomos-syscall`, whose poll(2) its fake sound server waits in,
+  on `atomos-arguments`, whose `Program` names an app's tree,
   and on `atomos-testkit`, whose timeouts it waits by and by whose
   `started` it reads an app's start lines with that tree, and by whose
   `unanswered` it holds a program's answers to `--help` and `--version`.

@@ -99,14 +99,8 @@ msgstr "Glasnoća zvuka"
 msgid "Open menu"
 msgstr "Otvori izbornik"
 
-msgid "Sound Output"
-msgstr "Zvučni izlaz"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Zvučni ulaz"
 
 msgid "Brightness"
 msgstr "Svjetlina"
@@ -315,14 +309,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ne odgovara"
 
-# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
-msgid "Mute"
-msgstr "Utišaj"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Unmute"
-msgstr "Uključi zvuk"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Održavanje budnim uključeno je u brzim postavkama"
@@ -336,3 +322,19 @@ msgstr "Nije dopušteno na ovom računalu"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Računalo nije odgovorilo"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Izlazni uređaj"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Ulazni uređaj"
+
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
+msgid "Mute"
+msgstr "Utišaj"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unmute"
+msgstr "Uključi zvuk"

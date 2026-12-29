@@ -820,6 +820,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-presentation"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+]
+
+[[package]]
 name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
@@ -3130,6 +3137,7 @@ dependencies = [
 name = "atomos-pulseaudio"
 version = "0.1.0"
 dependencies = [
+ "atomos-device-presentation",
  "thiserror",
 ]
 
@@ -3610,6 +3618,7 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-device-presentation",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
@@ -3634,6 +3643,7 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-device-presentation",
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",
@@ -3753,6 +3763,7 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-device-presentation",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",

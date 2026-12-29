@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	6b4717aebf9312c7
+inputs	5feba13c9a9cafbd
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -92,6 +92,7 @@ workspace	atomos-desktop-entry 0.1.0	-
 workspace	atomos-desktop-kit 0.1.0	-
 workspace	atomos-desktop-testkit 0.1.0	-
 workspace	atomos-device-plugin 0.1.0	-
+workspace	atomos-device-presentation 0.1.0	-
 workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-device-simulator 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
@@ -799,6 +800,7 @@ workspace-tests	atomos-desktop-entry 0.1.0	-
 workspace-tests	atomos-desktop-kit 0.1.0	-
 workspace-tests	atomos-desktop-testkit 0.1.0	-
 workspace-tests	atomos-device-plugin 0.1.0	-
+workspace-tests	atomos-device-presentation 0.1.0	-
 workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-device-simulator 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
@@ -1495,6 +1497,7 @@ release	atomos-dbus 0.1.0	-
 release	atomos-debian 0.1.0	-
 release	atomos-desktop-entry 0.1.0	-
 release	atomos-desktop-kit 0.1.0	-
+release	atomos-device-presentation 0.1.0	-
 release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
 release	atomos-diff 0.1.0	-

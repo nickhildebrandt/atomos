@@ -27,12 +27,11 @@ pub mod connection;
 pub mod object;
 pub mod session;
 
+use atomos_device_presentation::sound::Press;
+use atomos_pulseaudio::cards::Card;
+use atomos_pulseaudio::choices::{self, Choice};
 use atomos_pulseaudio::streams::Stream;
 use atomos_pulseaudio::{self as pulse, Defaults, Device, Direction, Request};
-
-/// The level a silent device is raised to as it is unmuted by its icon:
-/// gnome-shell's `UNMUTE_DEFAULT_VOLUME`, a quarter of the norm.
-pub const RAISED: u8 = 25;
 
 /// What the server said last, whole.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -43,6 +42,8 @@ pub struct Snapshot {
     pub outputs: Vec<Device>,
     /// Its sources, the monitors among them.
     pub inputs: Vec<Device>,
+    /// Its cards, which name the devices' entries.
+    pub cards: Vec<Card>,
     /// What records from a source.
     pub recordings: Vec<Stream>,
 }
@@ -60,6 +61,14 @@ impl Snapshot {
         listed
             .iter()
             .filter(|device| !device.monitor && !device.volumes.is_empty())
+    }
+
+    /// The entries of `direction` a person chooses among: each device, or
+    /// each of its usable ports, named as Settings names them
+    /// ([`choices::choices`]).
+    #[must_use]
+    pub fn choices(&self, direction: Direction) -> Vec<Choice<'_>> {
+        choices::choices(self.devices(direction), &self.cards)
     }
 
     /// The default device of `direction`, where the server names one it
@@ -107,6 +116,11 @@ impl Snapshot {
                     device.muted = *muted;
                 }
             }
+            Request::Port(direction, name, port) => {
+                if let Some(device) = self.named(*direction, name) {
+                    device.port = Some(port.clone());
+                }
+            }
             Request::Default(Direction::Output, name) => {
                 self.defaults.output = Some(name.clone());
             }
@@ -121,7 +135,6 @@ impl Snapshot {
             | Request::Recordings
             | Request::Playbacks
             | Request::Cards
-            | Request::Port(..)
             | Request::Profile(..)
             | Request::StreamVolume(..)
             | Request::StreamMute(..)
@@ -133,19 +146,6 @@ impl Snapshot {
     }
 }
 
-/// Whether `device` is headphones: built as headphones or a headset, or its
-/// active port's name says headphones -- gnome-shell's `_findHeadphones`,
-/// whose port test is a name's part, as ALSA's and `PulseAudio`'s names of
-/// headphones are many.
-#[must_use]
-pub fn headphones(device: &Device) -> bool {
-    matches!(device.form_factor.as_deref(), Some("headset" | "headphone"))
-        || device
-            .port
-            .as_deref()
-            .is_some_and(|port| port.contains("headphone"))
-}
-
 /// What the object shows of a direction: its default device.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Side {
@@ -154,10 +154,11 @@ pub struct Side {
     pub volume: Option<u8>,
     /// Whether the default device is muted.
     pub muted: bool,
-    /// The default device's name; empty where there is none.
+    /// The default device's entry by its key: its active port's where its
+    /// ports are entries; empty where there is none.
     pub device: String,
-    /// The devices to choose from, each its name and its description, in the
-    /// server's order.
+    /// The entries to choose from, each its key and its name
+    /// ([`Snapshot::choices`]), in the server's order.
     pub devices: Vec<(String, String)>,
 }
 
@@ -165,13 +166,16 @@ impl Side {
     /// The side of `direction` of what the server said.
     fn of(snapshot: &Snapshot, direction: Direction) -> Self {
         let chosen = snapshot.chosen(direction);
+        let entries = snapshot.choices(direction);
         Self {
             volume: chosen.map(|device| pulse::percent(&device.volumes)),
             muted: chosen.is_some_and(|device| device.muted),
-            device: chosen.map_or_else(String::new, |device| device.name.clone()),
-            devices: snapshot
-                .devices(direction)
-                .map(|device| (device.name.clone(), device.description.clone()))
+            device: chosen
+                .and_then(|device| choices::active(&entries, device))
+                .map_or_else(String::new, |entry| entry.key.clone()),
+            devices: entries
+                .iter()
+                .map(|entry| (entry.key.clone(), entry.label.clone()))
                 .collect(),
         }
     }
@@ -184,8 +188,6 @@ pub struct Published {
     pub output: Side,
     /// The input.
     pub input: Side,
-    /// Whether the default output is headphones ([`headphones`]).
-    pub headphones: bool,
     /// Whether an application records ([`Snapshot::recording`]).
     pub recording: bool,
 }
@@ -198,7 +200,6 @@ impl Published {
         snapshot.map_or_else(Self::default, |snapshot| Self {
             output: Side::of(snapshot, Direction::Output),
             input: Side::of(snapshot, Direction::Input),
-            headphones: snapshot.chosen(Direction::Output).is_some_and(headphones),
             recording: snapshot.recording(),
         })
     }
@@ -211,7 +212,8 @@ pub enum Change {
     Volume(Direction, u8),
     /// The default device of the direction muted, or not.
     Muted(Direction, bool),
-    /// The device named chosen as the direction's default.
+    /// The entry of the key chosen: its device as the direction's default,
+    /// on its port where the entry is one.
     Device(Direction, String),
 }
 
@@ -224,7 +226,7 @@ pub enum Refusal {
     /// The direction has no default device.
     #[error("there is no default device to change")]
     NoDevice,
-    /// The device named is none the server lists for the direction.
+    /// The entry named is none the server lists for the direction.
     #[error("the sound server lists no device {0:?} to choose")]
     Unknown(String),
 }
@@ -235,33 +237,37 @@ pub enum Refusal {
 ///   unmutes a muted one after its channels are set, their balance kept
 ///   ([`pulse::scaled`]) -- gnome-shell's `_sliderChanged`, which sets a
 ///   volume under one unit as nought, muted;
-/// - unmuting a silent device raises it to [`RAISED`] first -- its
+/// - unmuting a silent device raises it to a quarter first, the desktop's
+///   one act of a volume's button ([`Press::raised`]) -- its
 ///   `icon-clicked`;
-/// - a device chosen is the server's default, which WirePlumber keeps.
+/// - an entry chosen is its port, where it is one the device has not
+///   chosen, and its device the server's default, which WirePlumber keeps
+///   ([`choices::chosen`], as Settings asks it).
 ///
 /// Nothing is asked where the device already is as asked.
 ///
 /// # Errors
 ///
-/// [`Refusal`] where there is no default device, or no device of the name.
+/// [`Refusal`] where there is no default device, or no entry of the key.
 pub fn requests(snapshot: &Snapshot, change: &Change) -> Result<Vec<Request>, Refusal> {
     let (direction, level_asked, muted) = match change {
-        Change::Device(direction, name) => {
-            if snapshot
-                .devices(*direction)
-                .all(|device| device.name != *name)
-            {
-                return Err(Refusal::Unknown(name.clone()));
+        Change::Device(direction, key) => {
+            let entries = snapshot.choices(*direction);
+            if entries.iter().all(|entry| entry.key != *key) {
+                return Err(Refusal::Unknown(key.clone()));
             }
-            return Ok(vec![Request::Default(*direction, name.clone())]);
+            let default = match direction {
+                Direction::Output => snapshot.defaults.output.as_deref(),
+                Direction::Input => snapshot.defaults.input.as_deref(),
+            };
+            return Ok(choices::chosen(&entries, *direction, default, key));
         }
         Change::Volume(direction, percent) => (*direction, Some(*percent), *percent == 0),
         Change::Muted(direction, muted) => (*direction, None, *muted),
     };
     let device = snapshot.chosen(direction).ok_or(Refusal::NoDevice)?;
     // The level asked, or, where a silent device is unmuted, the quarter.
-    let silent = pulse::percent(&device.volumes) == 0;
-    let wanted = level_asked.or_else(|| (!muted && silent).then_some(RAISED));
+    let wanted = level_asked.or_else(|| Press::to(muted).raised(pulse::percent(&device.volumes)));
     let mut asked = Vec::new();
     // Judged on the channels, not the percent shown: a device at 99.6
     // percent asked 100 is set to the norm exactly.

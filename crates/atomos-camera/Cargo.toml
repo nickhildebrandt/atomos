@@ -55,6 +55,10 @@ atomos-camera-model = { workspace = true }
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
+# The desktop's words of sound devices: the microphone row's noun, the
+# default's one name and the form of one not connected, Settings' and the
+# Sound Recorder's (clarity round 4, K6).
+atomos-device-presentation = { workspace = true }
 # The one catalogue of encodings (decision 0296, M22.213): the picture
 # formats, the table a video's encoder is chosen from, the quality steps
 # and the sentences that explain every choice.

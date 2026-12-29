@@ -503,9 +503,13 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr "Ieškoti"
 
-# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
-msgid "System Default"
-msgstr "Sistemos numatytoji"
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Įvesties įrenginys"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Default Microphone"
+msgstr "Numatytasis mikrofonas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

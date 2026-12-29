@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, one machine's sound devices both readers of the sound show, and an app held to the rulebook's interaction patterns"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -83,12 +83,23 @@ atomos-layout = { workspace = true }
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
 atomos-palette = { workspace = true }
+# The sound devices of the one fixture the shell's and the Settings'
+# window tests show, as the protocol's types hold them (clarity round 3,
+# root D1).
+atomos-pulseaudio = { workspace = true }
 # The domain of atomos's one writer of quantities, whose catalogue a test
 # in a language compiles beside the app's (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# The fake sound server's socket, its connections accepted as atomos-serving
+# accepts them (decision 0381): its accepting held for the server's own
+# poll(2).
+atomos-serving = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }
+# The kernel's interface: poll(2), which the fake sound server waits in for
+# its client, its socket's accepting and its wake at once.
+atomos-syscall = { workspace = true }
 # A child the harness could not end, said by its threads as the kernel
 # says them, by the one lister and reader of a process's threads
 # (`proc_pid`, roadmap M0.465).

@@ -178,6 +178,10 @@ impl Preferences {
                 .sync_create()
                 .build();
         }
+        // The desktop's noun of the device sound comes from, Settings' own
+        // (clarity round 4, K6), where upstream had no choice.
+        imp.microphone
+            .set_title(&translated(messages::INPUT_DEVICE));
         preferences.fill_camera(window);
         preferences.explain(window);
         preferences.follow_microphones(&window.microphones());
@@ -491,24 +495,18 @@ impl Preferences {
 
     /// The microphone row's items: the default, the microphones
     /// `microphones` offer, and the one chosen where it is not connected
-    /// -- by the description it was chosen by; the chosen one selected.
+    /// -- by the description it was chosen by; the chosen one selected,
+    /// each named as the Sound Recorder and Settings name it
+    /// ([`Microphones::items`]).
     fn microphones_found(&self, microphones: &Microphones) {
         let imp = self.imp();
         let (chosen, description) = settings::microphone(&self.settings());
-        let mut items = vec![(String::new(), String::new())];
-        let mut labels = vec![translated(messages::DEFAULT_MICROPHONE)];
-        for found in microphones.offered() {
-            labels.push(found.description.clone());
-            items.push((found.name, found.description));
-        }
-        if !items.iter().any(|(name, _)| *name == chosen) {
-            labels.push(filled(messages::NOT_CONNECTED, &[&description]));
-            items.push((chosen.clone(), description));
-        }
-        let place = items
-            .iter()
-            .position(|(name, _)| *name == chosen)
-            .unwrap_or_default();
+        let (listed, place) = microphones.items(&chosen, &description, translated);
+        let labels: Vec<String> = listed.iter().map(|item| item.label.clone()).collect();
+        let items: Vec<(String, String)> = listed
+            .into_iter()
+            .map(|item| (item.name, item.description))
+            .collect();
         self.filled_by(|| {
             let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
             imp.microphones

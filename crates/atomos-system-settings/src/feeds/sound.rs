@@ -843,13 +843,19 @@ fn device_actions(
                     })
             },
         );
-        added(group, (mute, "(sb)"), send, devices, move |_, target| {
-            target
-                .get::<(String, bool)>()
-                .map(|(name, muted)| Request::Mute(direction, name, muted))
-                .into_iter()
-                .collect()
-        });
+        added(
+            group,
+            (mute, "(sb)"),
+            send,
+            devices,
+            move |devices, target| {
+                target
+                    .get::<(String, bool)>()
+                    .map_or_else(Vec::new, |(name, muted)| {
+                        sound::muted(devices, direction, &name, muted)
+                    })
+            },
+        );
     }
     for (name, lean) in [
         ("balance", Lean::Balance),

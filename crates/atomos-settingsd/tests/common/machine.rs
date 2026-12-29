@@ -15,6 +15,7 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_desktop_testkit::sound::server::{Graph, Sound};
 use atomos_journal::message::settingsd::SETTINGSD_SERVING;
 use atomos_journal::notify::Told;
 use atomos_namespace::ReverseDomainName;
@@ -29,7 +30,6 @@ use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
-use super::sound::{Graph, Sound};
 use super::{Journal, Outcome};
 
 /// The name the notification server owns, which its stand-in takes.
@@ -249,7 +249,7 @@ impl Machine {
             Sounding::Absent => (Some(sound_place), None),
             Sounding::Played(graph) => (
                 Some(sound_place.clone()),
-                Some(Sound::start(&sound_place, graph)),
+                Some(Sound::start(&sound_place, graph).expect("the sound server")),
             ),
         };
         let (compositor, stream) = Compositor::start(setup.offered);

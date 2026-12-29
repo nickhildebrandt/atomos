@@ -45,10 +45,9 @@ under the header bar says that no microphone is connected. The same
 reason shows when you point at **Record**. A machine with no sound service
 running cannot find a microphone at all, and the banner says that instead;
 once the sound service runs, close the Sound Recorder and open it again.
-The same holds where the sound service was restarted while the Sound
-Recorder was open: its microphones are those of before the restart, and a
-recording can fail, until every Sound Recorder window is closed and the
-Sound Recorder is opened again.
+The same holds where the sound service stopped or was restarted while the
+Sound Recorder was open: the banner says so, until you close the Sound
+Recorder and open it again.
 Plug in a microphone and **Record** is enabled again, with no restart.
 
 {{#picture sound-recorder-no-microphone}}
@@ -121,9 +120,18 @@ and so does a recording made while the folder changes.
 
 ## Choose the microphone
 
-Preferences lists the microphones under **Microphone**. **System Default**
-records from the input the system's sound settings choose, and follows
-them when they change. A microphone chosen by name is kept as your choice
+Preferences lists the microphones under **Microphone**, in the row
+**Input Device**, which has the name the system's sound settings give it.
+Each microphone has the name the sound settings and the quick settings
+show it by: one with more than one input, such as a laptop's internal
+microphone and the headset jack beside it, is named by the input it uses
+now, and its name changes with that input. The input is chosen in the
+sound settings or the quick settings, never here, so that a call using
+the same microphone is not moved under you. Two microphones of the same
+kind, such as two of one headset, are told apart by a number behind the
+second one's name, the same number as in the sound settings. **Default
+Microphone** records from the input the system's sound settings choose,
+and follows them when they change. A microphone chosen by name is kept as your choice
 while it is unplugged, shown as "not connected": a recording then uses the
 system's default and says so, and the next one after you plug it in again
 uses it. **Input Level** shows how loud the chosen microphone hears you,

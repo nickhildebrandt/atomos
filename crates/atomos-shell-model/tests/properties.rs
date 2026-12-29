@@ -31,7 +31,7 @@ use atomos_shell_model::file_action::{
 use atomos_shell_model::launcher::{COUNT, Entry, Heard, Identity, Launchers, Refused, Value};
 use atomos_shell_model::overview;
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
-use atomos_shell_model::quick_settings::{self, COLUMNS, Direction, Span, level_icon};
+use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
 use atomos_shell_model::search::{Question, Search};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
@@ -328,34 +328,18 @@ proptest! {
     }
 
     #[test]
-    fn the_volume_s_icon_rises_with_its_level_and_a_scroll_keeps_its_range(
+    fn a_scroll_over_the_volume_keeps_its_range(
         level in 0_u8..=100,
-        other in 0_u8..=100,
         steps in -60_i32..=60,
     ) {
-        // Requirement: M22.12, the volume shown and scrolled as GNOME does.
-        // Technique: property. Oracle: StreamSlider.getIcon -- a louder
-        // level never a quieter icon, muted the quietest --, slider.js's
-        // scroll -- SLIDER_SCROLL_STEP a step, within the range.
-        let (low, high) = (level.min(other), level.max(other));
-        for direction in Direction::ALL {
-            let rank = |volume, muted| loudness(level_icon(direction, volume, muted));
-            prop_assert!(rank(low, false) <= rank(high, false));
-            prop_assert_eq!(rank(level, true), 0);
-            prop_assert_eq!(rank(level, false) == 0, level == 0);
-        }
+        // Requirement: M22.12, the volume scrolled as GNOME does. Technique:
+        // property. Oracle: slider.js's scroll -- SLIDER_SCROLL_STEP a
+        // step, within the range. The volume's icon is the desktop's one,
+        // held by atomos-device-presentation's properties.
         let reached = quick_settings::scrolled(level, f64::from(steps));
         let expected = (i32::from(level) - 2 * steps).clamp(0, 100);
         prop_assert_eq!(i32::from(reached), expected);
     }
-}
-
-/// How loud a level's icon says it is, from 0 for muted to 3 for high.
-fn loudness(icon: &str) -> usize {
-    ["-muted-", "-low-", "-medium-", "-high-"]
-        .iter()
-        .position(|word| icon.contains(word))
-        .unwrap_or_else(|| panic!("{icon} is no level's icon"))
 }
 
 /// A key of an item, of a description, or of none.

@@ -96,14 +96,8 @@ msgstr "Lautstärke"
 msgid "Open menu"
 msgstr "Menü öffnen"
 
-msgid "Sound Output"
-msgstr "Tonausgang"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Toneingang"
 
 msgid "Brightness"
 msgstr "Helligkeit"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "»%s« antwortet nicht"
 
-msgid "Mute"
-msgstr "Stumm schalten"
-
-msgid "Unmute"
-msgstr "Stummschaltung aufheben"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Wach halten in den Schnelleinstellungen eingeschaltet"
@@ -330,3 +318,17 @@ msgstr "Auf diesem Computer nicht erlaubt"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Der Computer hat nicht geantwortet"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Ausgabegerät"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Eingabegerät"
+
+msgid "Mute"
+msgstr "Stumm schalten"
+
+msgid "Unmute"
+msgstr "Stummschaltung aufheben"
