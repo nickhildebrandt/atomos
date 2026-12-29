@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/enums.rs`, `src/enums.rs`, `src/widgets/camera_controls.rs`,
+//! `src/widgets/shutter_button.rs`; ported to Rust as one state machine of the window's
+//! capture.
+//!
 //! The states of the window's capture and the commands each allows.
 //!
 //! New in the port: upstream spreads them over Aperture's

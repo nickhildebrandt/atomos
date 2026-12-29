@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Weather of the atomos Desktop: GNOME Weather 50.0's window, places,
+//! atomos's own.
+//!
+//! The Weather of the atomos Desktop: GNOME Weather's window, places,
 //! forecasts and search provider, ported to Rust on GTK 4 and libadwaita
 //! (decision 0206). The engine underneath -- the forecast read, the
 //! conditions, units, days, hours, trends, the places kept and the search

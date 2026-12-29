@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/search-provider.vala`, `src/application.vala`; ported to Rust
+//! for the desktop shell's search, a query in words or a zone finding a place by identifier.
+//!
 //! The search provider: `org.gnome.Shell.SearchProvider2`, which the
 //! shell's search asks for the time at a place (decision 0262; the owner,
-//! 2026-12-20 ~23:42: "Clocks provides times and zones"; GNOME Clocks
-//! 51.0's `src/search-provider.vala`, which the port had left out),
+//! 2026-12-20 ~23:42: "Clocks provides times and zones"; GNOME Clocks'
+//! `src/search-provider.vala`, which the port had left out),
 //! declared by the desktop entry's `Implements=` and served at the
 //! application's own path.
 //!
@@ -62,7 +65,7 @@ pub const ADD_LOCATION: &str = "add-location";
 pub const SHOW_WORLD: &str = "show-world";
 
 /// How long an instance the bus started as a service runs after the last
-/// call: upstream's ten seconds as a service (GNOME Clocks 51.0's
+/// call: upstream's ten seconds as a service (GNOME Clocks'
 /// `src/application.vala`, lines 106-107), which each search renews
 /// (`src/search-provider.vala`, lines 181-185).
 pub const IDLE: Duration = Duration::from_secs(10);

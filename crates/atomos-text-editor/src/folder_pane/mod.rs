@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The folder pane, new in the port (the owner, 2026-12-20; roadmap
 //! M12.22): the folder a window opened, as a tree in a utility pane at the
 //! start of the window, below its header bar.

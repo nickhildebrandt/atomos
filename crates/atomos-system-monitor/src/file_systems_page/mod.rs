@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/disks.c`, `data/disks.ui`; ported to Rust, the columns
+//! made in code and which file systems are listed the model's.
+//!
 //! The File Systems page (upstream's `src/disks.c` and `data/disks.ui`):
 //! the file systems mounted, sorted by any column, by directory at first.
 //!

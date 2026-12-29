@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-new-folder-dialog.c`,
+//! `src/nautilus-rename-file-popover.c`; ported to Rust, a rename asked in a
+//! dialog rather than a popover.
+//!
 //! The dialog a name is typed in: a new folder's, or a file's new name
-//! (GNOME Files 52.alpha's `src/nautilus-new-folder-dialog.c` and
+//! (GNOME Files's `src/nautilus-new-folder-dialog.c` and
 //! `src/nautilus-rename-file-popover.c`, with the checks of
 //! `src/nautilus-filename-validator.c`, which the model ports).
 //!

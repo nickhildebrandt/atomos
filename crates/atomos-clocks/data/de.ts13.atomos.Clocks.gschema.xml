@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's settings schema (data/org.gnome.clocks.gschema.xml.in). -->
+<!-- Ported from GNOME Clocks' settings schema (data/org.gnome.clocks.gschema.xml.in). -->
 <schemalist>
   <enum id="de.ts13.atomos.Clocks.Panel">
     <value value="0" nick="world"/>

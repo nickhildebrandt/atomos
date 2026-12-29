@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The names of a workspace: its variables and its functions, one scope
 //! that every view of the workspace reads and writes (the owner's decision
 //! Q5 of 2026-12-20: one shared workspace across the views).

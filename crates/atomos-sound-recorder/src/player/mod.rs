@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recordingListWidget.ts`, `src/window.ts`; ported to Rust, played
+//! through `playbin3`, the position asked on the frame clock.
+//!
 //! The player: the view model of playback, which one recording at a time
 //! is played on (upstream's `GstPlayer` in `src/window.ts` and the
 //! handlers of `src/recordingListWidget.ts`).

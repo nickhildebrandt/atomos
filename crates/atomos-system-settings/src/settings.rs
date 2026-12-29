@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/org.gnome.Settings.gschema.xml`; ported to Rust,
+//! its last panel kept and the window's state left to the compositor.
+//!
 //! The Settings' settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.SystemSettings.gschema.xml`, ported from GNOME
 //! Settings' `shell/org.gnome.Settings.gschema.xml`), and the desktop's

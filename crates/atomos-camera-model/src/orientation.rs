@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/viewfinder.rs`; ported to Rust, the mirror a setting and a
+//! sensor's mounting corrected.
+//!
 //! How a camera's frames are turned before they are shown or written: the
 //! correction of the sensor's mounting, and the mirror of the viewfinder.
 //!

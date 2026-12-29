@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The dialog that adds a world clock (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/world-location-dialog.vala`,
+//! `data/ui/world-location-dialog.ui`; ported to Rust, the results ranked and folded and a
+//! result chosen added at once.
+//!
+//! The dialog that adds a world clock (GNOME Clocks'
 //! `World.LocationDialog`, `src/world-location-dialog.vala`,
 //! `data/ui/world-location-dialog.ui`): a search entry over the table of
 //! places, the dialog's whole width, and at most twelve results; the one a
 //! person activates is added, and the dialog closes, as the owner's brief
 //! asks after GNOME Clocks main, whose sources this port did not read
-//! (decision 0267) -- 51.0 chose a row first and added it by an Add button
+//! (decision 0267) -- the release followed chose a row first and added it by an Add button
 //! in the header, beside Cancel.
 //!
 //! The results are `atomos-places`' ranked search (F9, F10, D32), named

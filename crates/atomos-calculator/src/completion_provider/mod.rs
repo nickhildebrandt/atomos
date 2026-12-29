@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-display.vala`; ported to Rust, one type of three kinds,
+//! the currencies' provider not ported.
+//!
 //! The display's completion of a name being typed: the built-in keywords,
 //! the functions and the variables, each a provider of its own (GNOME
-//! Calculator 51.1's `BuiltinCompletionProvider`,
+//! Calculator's `BuiltinCompletionProvider`,
 //! `FunctionCompletionProvider` and `VariableCompletionProvider`,
 //! `src/math-display.vala`; its currencies' providers are not ported). One
 //! type, of three kinds, where upstream had a class each.

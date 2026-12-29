@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, the tape grown into a
+//! pane with a search.
+//!
 //! The history pane's subclass: its search bar, its pages and its list.
 
 #![expect(

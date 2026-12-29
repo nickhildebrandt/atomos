@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-application.c`, `src/editor-page-settings.c`;
+//! ported to Rust, the scheme the desktop's style chooses and the monospace font
+//! libadwaita's.
+//!
 //! The program's look: the style scheme a page is drawn in, the scheme it
-//! prints in, and the system's monospace font (GNOME Text Editor 51.0's
+//! prints in, and the system's monospace font (GNOME Text Editor's
 //! `editor-application.c`, `editor-page-settings.c`'s font).
 //!
 //! No app of the atomos Desktop sets its own colour scheme (the owner,

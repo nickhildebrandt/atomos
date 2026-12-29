@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the Calculator may ask Giac: the commands of the allow-list
 //! (decision 0204), each over expressions of the person's language, and
 //! the one text each is printed as.

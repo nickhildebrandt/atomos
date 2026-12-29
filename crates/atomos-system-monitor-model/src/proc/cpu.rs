@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/stat` (`proc_stat(5)`): the processors' times since boot, all of
 //! them together and each on its own, and when the machine booted (`btime`,
 //! which a process's start is counted from); its other lines are passed

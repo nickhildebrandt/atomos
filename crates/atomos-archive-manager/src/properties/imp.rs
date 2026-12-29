@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/dlg-prop.c`, `src/ui/properties.ui`; ported to
+//! Rust as the subclass of an `AdwDialog` template rewritten for GTK 4 and
+//! libadwaita.
+//!
 //! The properties dialog's subclass.
 
 use std::cell::RefCell;

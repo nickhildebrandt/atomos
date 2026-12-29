@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Hot plug as udev says it: a device's event on udev's monitor group of
 //! `NETLINK_KOBJECT_UEVENT`, read as libudev, `GUdev` and Mutter read it.
 //!

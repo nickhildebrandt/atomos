@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The arithmetic of two editing operations on whole lines, which the
 //! program carries out on its buffer: duplicating the lines a selection
 //! touches, and trimming the blanks a line ends in. Neither is GNOME Text
-//! Editor 51.0's: upstream's `buffer.duplicate-line` copied the selected
+//! Editor's: upstream's `buffer.duplicate-line` copied the selected
 //! text or the cursor's line, and upstream trims nothing; both are the
 //! owner's (2026-12-20, roadmap M12.22).
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A picture decoded by the memory-safe decoders glycin uses (decisions
 //! 0235 and 0247): JPEG by `zune-jpeg` through `atomos-jpeg`, the one
 //! JPEG decoder, at the smallest scale of its inverse DCT that holds the

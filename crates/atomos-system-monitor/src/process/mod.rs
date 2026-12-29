@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/proctable.cpp`, `src/util.cpp`; ported to Rust, an
+//! item kept and changed in place while its process lives.
+//!
 //! A process as the Processes page lists it: an item of its list models,
 //! holding the model's value, the text each column shows of it (the
 //! rulebook, R4.2), and its children in the dependencies' tree. An item is

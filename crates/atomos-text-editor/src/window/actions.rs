@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window's actions (GNOME Text Editor 51.0's
+//! Follows `gnome-text-editor`: `src/editor-window-actions.c`, `src/editor-window.c`; ported
+//! to Rust, found before the visible page's own group.
+//!
+//! The window's actions (GNOME Text Editor's
 //! `src/editor-window-actions.c` and the actions of `src/editor-window.c`).
 //! The visible page's own `page.*` actions are its group's, which the
 //! window inserts while it shows the page (`crate::page::GROUP`); the

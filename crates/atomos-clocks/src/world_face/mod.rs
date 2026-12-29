@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The world clocks (GNOME Clocks 51.0's `World.Face`,
+//! Follows `gnome-clocks`: `src/world-face.vala`, `data/ui/world-face.ui`; ported to Rust,
+//! sorted by the offset in force, kept by identifier, without the automatic clock.
+//!
+//! The world clocks (GNOME Clocks' `World.Face`,
 //! `src/world-face.vala`): a row for each place, sorted by its offset from
 //! UTC, kept in the settings by the places' identifiers, and the dialog
 //! that adds one.

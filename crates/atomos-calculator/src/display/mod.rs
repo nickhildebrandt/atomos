@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-display.vala`; ported to Rust, typing taken as edits
+//! of the engine's editor, the one truth.
+//!
 //! The display: the equation in a `GtkSourceView`, its completion, the
-//! backspace key, and the status line under it (GNOME Calculator 51.1's
+//! backspace key, and the status line under it (GNOME Calculator's
 //! `MathDisplay`, `src/math-display.vala`).
 //!
 //! The keys typed in it are read before the view sees them, as upstream's

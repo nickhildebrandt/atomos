@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A monitor's EDID read: who made it, which product and which one of them
 //! it is, its name, its size, and the timing it prefers -- what the base
 //! block of VESA's E-EDID 1.3 and 1.4 says, as the kernel hands it over in

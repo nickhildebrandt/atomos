@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2014 Richard Hughes and contributors -->
-<!-- Ported from GNOME Sound Recorder's AppStream metainfo (Vocalis, main at 902c7ee, and
+<!-- Ported from GNOME Sound Recorder's AppStream metainfo (Vocalis, and
      43.beta for the name); the formats are the four it records, not upstream's list. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.SoundRecorder</id>

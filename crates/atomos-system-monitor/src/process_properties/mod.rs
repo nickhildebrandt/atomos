@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/procproperties.cpp`, `data/procproperties.ui`; ported
+//! to Rust, a dialog renewed with each table, with a banner once the process has ended.
+//!
 //! A process's properties (upstream's `src/procproperties.cpp` and
 //! `data/procproperties.ui`): its ID and user, when it started, its
 //! priority and state, its use of the processors and of memory, and its

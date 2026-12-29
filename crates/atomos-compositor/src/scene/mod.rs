@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `clutter/clutter/clutter-damage-history.c`,
+//! `clutter/clutter/clutter-stage-view.c`, `clutter/clutter/clutter-stage.c`,
+//! `src/compositor/meta-cullable.c`, `src/compositor/meta-window-actor.c`; read in behaviour, on
+//! a flat list of elements instead of a scene graph.
+//!
 //! The scene of one output and its damage: what a frame shows, compared
 //! with what the frame before showed, so that a frame draws only what
 //! changed -- Clutter's stage views with their damage history and

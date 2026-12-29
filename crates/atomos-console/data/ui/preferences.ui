@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Console 51.0's
+<!-- Converted from GNOME Console's
      src/preferences/kgx-preferences-window.ui. The custom font is chosen
      with GTK's font dialog, restricted to monospaced families, rather than
      upstream's own font picker page (src/preferences/kgx-font-picker.ui),

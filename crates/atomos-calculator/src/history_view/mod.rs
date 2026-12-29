@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, the tape above the
+//! display become the kit's utility pane beside the keys, with a search.
+//!
 //! The history pane beside the keys: a window's calculations, newest
 //! first, each a row that inserts its answer at the display's cursor, and
-//! a search over them (GNOME Calculator 51.1's `HistoryView`,
+//! a search over them (GNOME Calculator's `HistoryView`,
 //! `src/math-history.vala`, the tape above the display).
 //!
 //! A row is used by a click, Enter or Space, through the window's

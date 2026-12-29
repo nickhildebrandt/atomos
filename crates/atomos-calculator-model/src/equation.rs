@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation.vala`, `lib/math-equation.vala`; ported to Rust, an
+//! evaluation that changes nothing and returns its effects.
+//!
 //! Evaluating an expression: lib/equation.vala's `Equation` and the
 //! evaluation half of lib/math-equation.vala's `MEquation`.
 //!

@@ -5,9 +5,10 @@ shell (roadmap M22.12, M22.13): the top bar with the Activities
 button, the workspace dots, the clock and its date menu; the activities
 overview with its search, workspace strip, window captions and dock; and
 the Alt+Tab window switcher; and the close dialog over an app that does
-not respond (roadmap M22.283). Ported from gnome-shell main (commit
-`9f080c59`), checked against 48.7 as Debian 13 ships it; the clock's
-formats from gnome-desktop 44.1's `GnomeWallClock`. The quick settings
+not respond (roadmap M22.283). Ported from gnome-shell main at the point
+the manifest follows (`crates/atomos-shell/Cargo.toml`), checked against
+48.7 as Debian 13 ships it; the clock's formats from gnome-desktop's
+`GnomeWallClock` at the point the same manifest follows. The quick settings
 and the system menu are ported from gnome-shell main at `119761e` (roadmap
 M22.12's quick-settings slice, its first part, section 3b), the volume
 from `js/ui/status/volume.js` at gnome-shell main (the slice's second
@@ -563,8 +564,8 @@ sees, which needs a product decision.
 
 ## 11. Interaction review
 
-The desktop shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
-2026-12-21 (R23.14).
+The desktop shell against the rulebook's §23 and gnome-shell main at the point
+the manifest follows (`crates/atomos-shell/Cargo.toml`), 2026-12-21 (R23.14).
 
 | Pattern | The desktop shell | Upstream main | State |
 |---|---|---|---|

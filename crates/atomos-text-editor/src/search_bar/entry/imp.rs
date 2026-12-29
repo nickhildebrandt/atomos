@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-search-entry.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The search entry's subclass: its template's children and the count it
 //! shows.
 

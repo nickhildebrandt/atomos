@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/app-window.vala`, `src/scanner.vala`; ported to Rust, the request
+//! held to the scanner's own resolutions and modes, without brightness and contrast.
+//!
 //! What a scan asks (upstream's `make_scan_options` in
 //! `src/app-window.vala` and its `ScanOptions`): from the person's choices
 //! -- a single page, the feeder, or the platen page after page; text or an

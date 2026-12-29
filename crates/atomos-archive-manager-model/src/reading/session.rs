@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One archive reader, as the engine holds it: the helper started with the
 //! archive and its end of the channel, each message sent and each answer
 //! waited for, and the helper ended by `SIGKILL` -- when its work is

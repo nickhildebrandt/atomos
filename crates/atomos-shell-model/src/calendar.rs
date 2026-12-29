@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/calendar.js`; ported to Rust without a screen, the week's first
+//! day handed in by the caller.
+//!
 //! The date menu's month calendar: gnome-shell's `Calendar` of
-//! `js/ui/calendar.js` (main at 9f080c59), its grid, its days' kinds and
-//! its week numbers.
+//! `js/ui/calendar.js`, its grid, its days' kinds and its week numbers.
 //!
 //! The grid is always six weeks (`_rebuildCalendar`), so that the menu
 //! keeps its height: a month that starts on the first day of the week is

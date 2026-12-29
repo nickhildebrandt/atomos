@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation-parser.vala`, `lib/function-manager.vala`,
+//! `lib/math-function.vala`; ported to Rust, the first failure ending the evaluation and a
+//! function's trees made once.
+//!
 //! The value of a tree: the `solve` methods of lib/equation-parser.vala's
 //! nodes, and the calls of lib/function-manager.vala's
 //! `evaluate_function` and lib/math-function.vala's `MathFunction.evaluate`.

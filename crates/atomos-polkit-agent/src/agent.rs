@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `src/shell-polkit-authentication-agent.c`,
+//! `js/ui/components/polkitAgent.js`; ported to Rust on GDBus without `libpolkit-agent-1`, the
+//! caller judged as polkitd and at most 16 requests waiting.
+//!
 //! The agent on the system bus: registered as its session's agent, serving
 //! polkit's `AuthenticationAgent` interface, one dialog at a time.
 //!

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/util.js`; ported to Rust over the login daemon's connection
+//! instead of GDM's D-Bus interfaces, every decision the model's.
+//!
 //! The greeter: the model's state machine
 //! (`atomos_greeter_model::conversation`) driven by what the person does in
 //! the window and by what the login daemon says on the connection, its

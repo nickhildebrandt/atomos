@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/status/system.js`, `js/misc/loginManager.js`; ported to Rust
+//! and GDBus, restart and power off offered only where logind allows them outright, asked
+//! without interaction, and no suspend.
+//!
 //! The top bar's power menu: the machine powered off or restarted through
 //! logind, as gnome-shell's system menu does in gdm mode
 //! (`js/ui/status/system.js`, `js/misc/loginManager.js`).

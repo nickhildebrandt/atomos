@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-window.vala`, `src/math-buttons.vala`; ported to Rust,
+//! the window's content moved into each tab, one workspace.
+//!
 //! The sheet's subclass: its template's children, its properties and its
 //! signal.
 

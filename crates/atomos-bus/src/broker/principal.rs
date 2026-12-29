@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/user.c`; the fair share of `user_charge_check` read and
+//! rewritten, no line translated, applied level by level along a principal of user, unit and
+//! connection, which is atomos's own.
+//!
 //! Who a connection acts for, and the one rule by which whatever the bus
 //! shares out -- a receiver's outbox among its senders, the bus's
 //! descriptors among its users -- is shared (decision 0240, amended

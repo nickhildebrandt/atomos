@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/autosave-manager.vala`; ported to Rust, the pages kept as the
+//! scanner sent them with a bounded index in place of raw decoded pixels and a key file.
+//!
 //! The draft: the document's pages kept between runs until it is saved
 //! (rulebook R22.13; upstream's `AutosaveManager`,
 //! `src/autosave-manager.vala`).

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page-view.vala`, `src/book-view.vala`; ported to Rust as the page
+//! view's GObject subclass, drawn by GTK's snapshot.
+//!
 //! The page view's subclass: its size and its drawing.
 
 use std::cell::{Cell, RefCell};

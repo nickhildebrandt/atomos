@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-save-changes-dialog.c`; ported to Rust, a draft
+//! saved under a name no file holds and a failed save stopping the closing.
+//!
 //! The question before documents with unsaved changes are closed: an alert
 //! listing them, each with a check that it is saved, and Cancel, Discard
-//! and Save (GNOME Text Editor 51.0's `src/editor-save-changes-dialog.c`).
+//! and Save (GNOME Text Editor's `src/editor-save-changes-dialog.c`).
 //!
 //! [`ask`] returns the person's answer; the window saves, discards or keeps
 //! the documents. A document saved here goes to its [`target`]: its own

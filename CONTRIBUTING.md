@@ -1894,7 +1894,7 @@ can test.
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-places` | The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by the desktop's one matching, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206) |
-| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
+| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
 | `atomos-weather` | The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -6670,6 +6670,35 @@ review: a trait reached through an alias or another crate's re-export.
     the kept files to the release's, as `sha256sum` writes them over its
     tree, and fails each one changed or gone.
 
+    **A ported crate's record** (desktop rules R19.1-R19.3) is the same
+    template, its sections each a level-two heading of these names, in this
+    order, and no other, a deeper heading dividing a section: after the
+    head, what the crate is in prose, naming the upstream by its title and
+    never its version, which stands in the manifest's `follows` and the
+    head alone; `## Licence`, upstream's notices word for word, its
+    copyright lines and authors among them; `## What atomos changed`, in
+    the present tense and with no date; `## Not taken`, each unit of the
+    upstream the app did not port, `` - `<upstream>:<unit>` -- <why> ``,
+    said once, in the app's crate, and `None.` in a crate where nothing of
+    its part was left; and `## Files`, total over its `src/` as an adopted
+    crate's, each pair's remark what of the upstream file is here and what
+    differs, a colon, and why. The upstream files its pairs name are what
+    the upstream watch reads the upstream's changes in: a change to a file
+    no line names goes unread. **Each file of a ported or studied crate's
+    `src/` says its origin first**: the first paragraph of its inner
+    documentation (`//!`) is ``Follows `<upstream>`: `<path>`, `<path>`;
+    `<upstream>`: `<path>`; <what atomos changed>.`` -- of a ported crate
+    derived from the lines of `## Files` that name the file, the upstreams
+    and their paths in the lines' order -- or `atomos's own.` for a file of
+    atomos's own; each upstream and path a code span, the last clause the
+    author's and never left out, for it is the notice the upstream's
+    licence asks a changed file to carry (the GPL's section 5(a)); no
+    version, author or licence stands in it. **An app follows each upstream
+    at one point** (archreview-r45; D-20261224-0130-2: GNOME releases its
+    desktop as one tested set): the ported crates of one `domain` that port
+    one upstream follow it at one `follows`, and the watch reads it once
+    for all of them.
+
     **A reader of a build input written to a published grammar holds the
     whole grammar** (archreview-r25 R25-3, the owner's rule of 2026-12-23
     that an adopted project's better standard becomes atomos's): the
@@ -6752,7 +6781,15 @@ in no line, an upstream declared two ways by the crates that adopt it, an
 upstream file listed and not kept or kept and not listed, one listed by two
 crates, a unit of the upstream neither followed nor said not taken, or
 said not taken and followed, a kept file or a unit outside its upstream's
-root, and a record of `ci/adopted/` of no adopted upstream. What
+root, and a record of `ci/adopted/` of no adopted upstream; a ported
+crate's file of `src/` its list names in no line, a Rust file of a ported
+crate's `src/` whose documentation's first paragraph is not the origin its
+lines derive or names upstream files without the clause of what atomos
+changed, a Rust file of a studied crate's `src/` that opens with neither
+form of an upstream its manifest declares, and two ported crates of one
+`domain` that follow one upstream at two points (REQ-CI-6163). The order
+and names of a ported record's sections: review: until the closed
+template's reader (roadmap M3.88) reads a ported record. What
 adopted code follows is read from the manifests alone, never kept beside
 them. The `deps` stage's
 `check_adopted_advisories` (the CI driver's `adopted` job, decision 0200)
@@ -6782,8 +6819,16 @@ after it came out, at once where it speaks of security or changes a
 safety comment), its deadline 14 days after that or 2 where urgent; a
 version followed that is yanked, not the file recorded, or recorded with
 files not its own is urgent at once (decision 0125 §6, changed 2026-12-22
-and 2026-12-26). The same job says each crate of either lock whose newest
-release is past the intake's week.
+and 2026-12-26). It reads a ported crate's upstream for what it changed
+after the point the port follows in the files its `## Files` names, each
+change classified by upstream's own markers -- an advisory's identifier in
+its message, a label naming security on the request that brought it, a
+line of its message that speaks of security -- a security fix an urgent
+item of its own, its deadline two days after it is first found, open until
+the port follows a point past it, the rest one item of upkeep with no
+deadline (desktop rule R19.3; roadmap M22.34 as amended 2026-12-29). The
+same job says each crate of either lock whose newest release is past the
+intake's week.
 Of what rule 47 asks of adopted code beyond that: the full
 standard, the merge and the better standards are held by every check of
 this document and by review (decision 0279 §7), and each learned rule

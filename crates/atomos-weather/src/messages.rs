@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
-//! Weather 50.0 wrote it (`src/app/*.ts`) or as the port adds it, and the
+//! Weather wrote it (`src/app/*.ts`) or as the port adds it, and the
 //! one way a message is translated: looked up in its domain, then filled.
 //!
 //! A message is the desktop's one [`Message`] (CONTRIBUTING §5d rule 28):

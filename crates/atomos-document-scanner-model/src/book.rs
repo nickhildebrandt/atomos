@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/book.vala`; ported to Rust, each change counted as a version so that
+//! a change made while a save runs is still one after it.
+//!
 //! The document's page set (upstream's `Book`, `src/book.vala`): its pages
 //! in order, the reorderings upstream offers for a feeder that scans one
 //! side -- the fronts, then the backs in either order, to be put together

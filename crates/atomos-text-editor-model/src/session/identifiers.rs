@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document.c`, `src/editor-session.c`; ported to
+//! Rust, each word a type that refuses what it may not hold.
+//!
 //! The words a session file holds, each a type that holds only what it
 //! may: a draft's identifier, a document's URI, an encoding's name, a
 //! language's identifier, a spelling dictionary's language and a draft's

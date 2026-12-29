@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's subclass of `GApplication`.
 
 use std::cell::{OnceCell, RefCell};

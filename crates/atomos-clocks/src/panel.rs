@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The four faces of the window (GNOME Clocks 51.0's `PanelId` and the
+//! Follows `gnome-clocks`: `src/clock.vala`; ported to Rust as one enum, no GObject interface
+//! of the program's own.
+//!
+//! The four faces of the window (GNOME Clocks' `PanelId` and the
 //! `Clock` interface, `src/clock.vala`): which one is shown, kept in the
 //! settings by its nick, and the order the navigation keys step through.
 //!

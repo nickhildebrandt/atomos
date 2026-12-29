@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Where each page's owning service is reached (decision 0217): the power
 //! service's and the Network Manager's Varlink sockets, PipeWire's
 //! `PulseAudio` server's socket in the person's runtime directory (decision

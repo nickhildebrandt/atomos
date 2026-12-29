@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/calendar.js`, `js/ui/dateMenu.js`; `gnome-desktop`:
+//! `libgnome-desktop/gnome-wall-clock.c`; their messages and notes, looked up in the shell's
+//! own domain.
+//!
 //! What the engine says: gnome-shell's and gnome-desktop's own messages,
 //! with their contexts, so that their translations apply (the rulebook,
 //! R5.4 and R9.5). The program looks them up in the shell's domain,

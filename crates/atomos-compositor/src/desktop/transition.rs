@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `clutter/clutter/clutter-timeline.c`; ported to Rust, its durations and curves
+//! the desktop's one motion.
+//!
 //! A value carried over time from where it is shown to where it is asked
 //! to go, by the desktop's one motion (`atomos_motion`, decision 0257):
 //! what Clutter's `clutter_actor_ease` does for gnome-shell's animations,

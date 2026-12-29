@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`; ported to Rust as the view model's subclass.
+//!
 //! The report's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

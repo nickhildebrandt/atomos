@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page-view.vala`; ported to Rust as a view model of a page, its
+//! picture decoded and reduced once on a worker, its turn the view's transform.
+//!
 //! A page of the document as the window shows it (the view model of a
 //! page, R4.2): the model's [`Page`], and what the page's view draws --
 //! the page reduced for the screen, upright as scanned, its rotation, and

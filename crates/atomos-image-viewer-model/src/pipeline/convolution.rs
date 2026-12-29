@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The separable convolution both the noise reduction's wavelet and the
 //! sharpening's blur are: a kernel along the rows, then the same along the
 //! columns, a pixel beyond the edge taken as the edge's (§5d rule 28).

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `libgweather`: `data/Locations.xml`; `gnome-clocks`:
+//! `src/world-location-dialog.vala`; ported to Rust as a table compiled in, each place named by
+//! an identifier.
+//!
 //! The places of the atomos Desktop, which the Clocks and the Weather read
-//! alike (decision 0206): libgweather 4.4.4's cities and named time zones,
+//! alike (decision 0206): libgweather's cities and named time zones,
 //! as `data/locations.tsv` holds them (decision 0108; the Clocks' porting
 //! specification, section 2.6), the search for one (GNOME Clocks'
 //! `World.LocationDialog`, `src/world-location-dialog.vala:106-185`), and

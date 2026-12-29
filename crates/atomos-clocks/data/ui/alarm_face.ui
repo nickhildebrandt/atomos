@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's data/ui/alarm-face.ui; its empty page
+<!-- Ported from GNOME Clocks' data/ui/alarm-face.ui; its empty page
      the kit's empty state (decision 0267). -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>

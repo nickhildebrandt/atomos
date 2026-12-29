@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`; ported to Rust without its windows,
+//! one JSON file in place of four stores.
+//!
 //! The session: the `ViewModel` of the program's documents and of what it
-//! keeps between runs (GNOME Text Editor 51.0's `EditorSession`,
+//! keeps between runs (GNOME Text Editor's `EditorSession`,
 //! `src/editor-session.c`, without its windows).
 //!
 //! The session makes the documents and follows them: it writes each

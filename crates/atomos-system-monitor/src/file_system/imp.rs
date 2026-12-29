@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/disk.c`; ported to Rust as a GTK 4 subclass.
+//!
 //! The file system item's subclass: what the File Systems page shows of
 //! one.
 

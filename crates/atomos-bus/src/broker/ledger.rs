@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The bus's descriptors, counted as they come and go (decision 0240,
 //! amended 2026-12-26): by the connection that holds them, by its user and
 //! for the whole bus, each count kept as the descriptors are taken and let

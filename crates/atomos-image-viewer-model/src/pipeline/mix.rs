@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 4: saturation, vibrance and the colour mix, in `OKLCh`.
 //!
 //! `OKLab`'s lightness, chroma and hue are perceptually even (Ottosson,

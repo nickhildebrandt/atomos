@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; its messages taken byte for byte,
+//! the port's own added.
+//!
 //! What the agent says to a person: every message untranslated, as GNOME
-//! Shell writes it (`js/ui/components/polkitAgent.js`, `main`), so that
+//! Shell writes it (`js/ui/components/polkitAgent.js`), so that
 //! GNOME Shell's translations apply unchanged, or as the port adds it.
 //!
 //! The model translates nothing. A message is the desktop's one message

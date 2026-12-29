@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the compositor shows: the windows, bottom to top, where each is,
 //! and each surface's pixels on the GPU -- the state Mutter's
 //! `MetaDisplay`, `MetaWindow` and `MetaWaylandSurface` hold, cut to what a

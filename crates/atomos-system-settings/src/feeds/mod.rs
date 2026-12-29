@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Each page fed by the one service that owns its setting (decision 0217),
 //! on the main loop (the rulebook, R12.1), for as long as the page lives:
 //!

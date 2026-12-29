@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Console 51.0's src/kgx-window.ui and
+<!-- Converted from GNOME Console's src/kgx-window.ui and
      src/kgx-pages.ui. The tabs are the window's own tab view rather than
      upstream's KgxPages; the fullscreen header is libadwaita's toolbar
      view's revealed top bars rather than upstream's KgxFullscreenBox; the

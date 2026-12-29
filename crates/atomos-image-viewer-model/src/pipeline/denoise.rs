@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 2: noise reduction by wavelet shrinkage, calibrated to the photo.
 //!
 //! Each channel is made roughly uniform in its noise by a square root --

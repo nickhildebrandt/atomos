@@ -18,7 +18,14 @@
 //! of another project those its code is cut from, each by its path from the
 //! upstream's root, as `ci/adopted/<upstream>.units` records them so that
 //! the rule reads no network -- are each either followed, holding a kept
-//! file, or in one adopting crate's `## Not taken`, never both. A crate that
+//! file, or in one adopting crate's `## Not taken`, never both. A ported
+//! crate's file list names every file of its `src/` too, and the crates of
+//! one app -- one `domain` of their manifests -- that port one upstream
+//! follow it at one point, as the watch reads it (desktop rule R19.3). Each
+//! file of a ported or studied crate's `src/` opens its documentation with
+//! its origin (the module `header`): of a ported crate the one its file list's lines
+//! derive, of a studied crate atomos's own or upstream files of an upstream
+//! the manifest declares. A crate that
 //! declares nothing, an upstream declared two ways, a file of `src/` in no
 //! line, a unit neither followed nor said not taken, a kept file or a unit
 //! outside its upstream's root, and a record of `ci/adopted/` of no adopted
@@ -35,6 +42,7 @@
 mod attribution;
 mod cases;
 pub mod declaration;
+mod header;
 pub mod sums;
 pub mod units;
 
@@ -133,6 +141,24 @@ pub fn adoptions<'a>(
     Ok(register)
 }
 
+/// The upstream files the `ATTRIBUTION.md` `text` lists of the upstream
+/// `name` in its `## Files`, each once, in the list's order: what a port
+/// follows of it, whose upstream changes the watch reads (desktop rule
+/// R19.3). None where the record has no list.
+#[must_use]
+pub fn followed_files(text: &str, name: &str) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for line in attribution::template(text).files.into_iter().flatten() {
+        if let Some((upstream, path)) = line.upstream
+            && upstream == name
+            && !paths.contains(&path)
+        {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
 /// A finding of the rule at `path`, line `line`.
 fn finding(path: &str, line: usize, message: String) -> Finding {
     Finding {
@@ -191,10 +217,29 @@ struct Adopted<'a> {
     untaken: Parts,
 }
 
+/// The `domain` the manifest `text` declares in `[package.metadata.atomos]`:
+/// the app or part of the system its crate belongs to.
+fn domain_of(text: &str) -> Option<String> {
+    let table: toml::Table = text.parse().ok()?;
+    table
+        .get("package")?
+        .get("metadata")?
+        .get("atomos")?
+        .get("domain")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// A ported crate's point of an upstream, as one app's crates are held to
+/// one: the crate's domain and the upstream's name, and the point followed
+/// with the manifest that declares it.
+type Points<'a> = BTreeMap<(String, String), Vec<(String, &'a str)>>;
+
 /// C-ORIGIN-1 over `tree`.
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut adopted = Vec::new();
+    let mut points: Points<'_> = BTreeMap::new();
     for manifest in crate_manifests(tree) {
         let text = tree.file(manifest).map_or_default(String::from_utf8_lossy);
         let origin = match declaration::read(&text) {
@@ -238,6 +283,41 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         let read = attribution::template(&text);
         held_head(&path, &origin, &read, &mut found);
+        if origin.kind() == Kind::Ported {
+            held_files(tree, directory, &path, &origin, &read, &mut found);
+            let listed = read.files.iter().flatten().map(|line| {
+                (
+                    line.upstream
+                        .as_ref()
+                        .map(|(name, upstream_path)| (name.as_str(), upstream_path.as_str())),
+                    line.file.as_str(),
+                )
+            });
+            held_origins(
+                tree,
+                directory,
+                &origin,
+                Some(&header::origins(listed)),
+                &mut found,
+            );
+            if let Some(domain) = tree
+                .file(manifest)
+                .and_then(|bytes| domain_of(&String::from_utf8_lossy(bytes)))
+            {
+                for upstream in origin.upstreams() {
+                    points
+                        .entry((domain.clone(), upstream.name().to_owned()))
+                        .or_default()
+                        .push((
+                            upstream.follows().unwrap_or(upstream.version()).to_owned(),
+                            manifest,
+                        ));
+                }
+            }
+        }
+        if origin.kind() == Kind::Studied {
+            held_origins(tree, directory, &origin, None, &mut found);
+        }
         if origin.kind() == Kind::Adopted {
             let listed = held_files(tree, directory, &path, &origin, &read, &mut found);
             let untaken = held_untaken(&path, &origin, &read, &mut found);
@@ -251,7 +331,99 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     held_kept(tree, &adopted, &mut found);
+    held_points(tree, &points, &mut found);
     found
+}
+
+/// Each Rust file of the `src/` of the crate at `directory`, of `origin`,
+/// held to the origin it is to state first: of a ported crate the one
+/// `derived` from its file list, by file; of a studied crate, `None`, its
+/// own or upstream files of a declared upstream.
+fn held_origins(
+    tree: &Tree,
+    directory: &str,
+    origin: &Origin,
+    derived: Option<&BTreeMap<String, Option<header::Origin>>>,
+    found: &mut Vec<Finding>,
+) {
+    let declared: Vec<&str> = origin.upstreams().iter().map(Upstream::name).collect();
+    let source = format!("{directory}/src/");
+    for (path, bytes) in tree.under(&[source.as_str()]) {
+        if !std::path::Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
+        {
+            continue;
+        }
+        let text = String::from_utf8_lossy(bytes);
+        let opening = header::paragraph(&text);
+        let stated = opening
+            .as_ref()
+            .and_then(|(said, _)| header::stated(said, &declared));
+        let line = opening.as_ref().map_or(0, |(_, line)| *line);
+        let said = opening
+            .as_ref()
+            .map_or("nothing", |(said, _)| said.as_str());
+        match derived {
+            Some(derived) => {
+                // A file the list does not name is the list's finding.
+                let Some(wanted) = derived.get(&path[directory.len() + 1..]) else {
+                    continue;
+                };
+                let holds = match (&stated, wanted) {
+                    (Some(header::Stated::Own), None) => true,
+                    (Some(header::Stated::Follows(stated)), Some(wanted)) => stated == wanted,
+                    _ => false,
+                };
+                if !holds {
+                    found.push(finding(
+                        path,
+                        line,
+                        format!(
+                            "its documentation opens with {said:?}, not the origin the lines of \
+                             `## {}` naming it derive: {:?} (\u{a7}5d rule 47)",
+                            attribution::FILES,
+                            header::derived(wanted.as_ref())
+                        ),
+                    ));
+                }
+            }
+            None if stated.is_none() => found.push(finding(
+                path,
+                line,
+                format!(
+                    "its documentation opens with {said:?}, not its origin: {:?}, or ``Follows \
+                     `<upstream>`: `<path>`; <what atomos changed>.`` of an upstream the manifest \
+                     declares ({}) (\u{a7}5d rule 47)",
+                    header::OWN,
+                    declared.join(", ")
+                ),
+            )),
+            None => {}
+        }
+    }
+}
+
+/// The points `points` holds of each ported upstream, one app's crates --
+/// one domain -- held to one point: every crate that follows another than
+/// the first named is a finding at its manifest.
+fn held_points(tree: &Tree, points: &Points<'_>, found: &mut Vec<Finding>) {
+    for ((domain, name), followed) in points {
+        // Each crate after the first, beside the first.
+        let first = followed.iter().take(1).cycle();
+        for ((first, by), (point, manifest)) in first.zip(followed.iter().skip(1)) {
+            if point != first {
+                found.push(finding(
+                    manifest,
+                    declared_on(tree, manifest),
+                    format!(
+                        "follows {name} at {point}, and {by} of the same app ({domain}) at \
+                         {first}: an app's crates follow each upstream at one point"
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// The head of the `ATTRIBUTION.md` at `path`, `read`, held to `origin`.
@@ -339,9 +511,10 @@ fn held_files(
             path,
             0,
             format!(
-                "has no `## {}`: adopted code lists every file of its src/, against the upstream \
-                 file it follows or as {}",
+                "has no `## {}`: {} code lists every file of its src/, against the upstream file \
+                 it follows or as {}",
                 attribution::FILES,
+                origin.kind(),
                 attribution::OWN
             ),
         ));
@@ -695,10 +868,12 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 47",
     holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
-            ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate lists every \
-            file of its src/, and the upstream files listed are those ci/adopted/ keeps, each \
-            listed once; every unit of an upstream, a path beneath its root, is followed or said \
-            not taken, and why",
+            ATTRIBUTION.md whose head is the manifest's upstreams; an adopted or ported crate lists \
+            every file of its src/, and the upstream files an adopted one lists are those \
+            ci/adopted/ keeps, each listed once; every unit of an adopted upstream, a path \
+            beneath its root, is followed or said not taken, and why; one app's ported crates \
+            follow an upstream at one point; each file of a ported or studied crate's src/ opens \
+            with its origin, a ported one's as its file list derives it",
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
@@ -714,8 +889,28 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Adoption, Error, adoptions, declaration};
+    use super::{Adoption, Error, adoptions, declaration, followed_files};
     use declaration::Kind;
+
+    /// Verifies: REQ-DEP-279.
+    /// Technique: partition -- the lines of a record's `## Files`: an
+    /// upstream file of the upstream asked, of another upstream, a file of
+    /// atomos's own, and one upstream file that two files follow; a record
+    /// with no list. Oracle: specification (rule 47's file list).
+    #[test]
+    fn the_files_a_port_follows_are_read_from_its_record_each_once() {
+        let record = "# Attribution\n\n## Files\n\n\
+                      - `app:src/window.c` -> `src/lib.rs` -- the window\n\
+                      - `lib:src/list.c` -> `src/lib.rs` -- a list\n\
+                      - own -> `src/tests.rs`\n\
+                      - `app:src/window.c` -> `src/window.rs` -- its frame\n\
+                      - `app:src/agent.c` -> `src/agent.rs` -- the agent\n";
+        assert_eq!(
+            followed_files(record, "app"),
+            ["src/window.c", "src/agent.c"]
+        );
+        assert_eq!(followed_files("# Attribution\n", "app"), [] as [String; 0]);
+    }
 
     /// A member manifest of `kind` with the upstreams `names`, each a
     /// crates.io release with the fields its kind takes: a checksum for

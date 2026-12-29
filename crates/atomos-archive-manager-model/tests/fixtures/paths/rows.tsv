@@ -1,4 +1,4 @@
-# File Roller 44.8's src/test-safe-path.c, a row per case: the upstream
+# File Roller's src/test-safe-path.c, a row per case: the upstream
 # line, the name as an archive holds it, the folder it is taken relative to,
 # and what is left of it -- `refused` where the name is no entry's. Upstream
 # called with absolute paths under /home/user; an entry's name is relative

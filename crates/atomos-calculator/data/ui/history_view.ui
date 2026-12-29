@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The history pane: a search bar over the list of calculations, newest
-     first, or the page that says there is none. GNOME Calculator 51.1's
+     first, or the page that says there is none. GNOME Calculator's
      src/ui/history-view.blp was the tape above the display, a list box of
      rows without search. -->
 <interface domain="atomos-calculator">

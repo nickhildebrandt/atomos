@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-picture-loader`: the decode helper (decisions 0139 and 0247),
 //! installed as `/usr/libexec/atomos/atomos-picture-loader` and started by
 //! `atomos_picture::client::Loader`.

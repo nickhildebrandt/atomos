@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Settings' model, without a screen: GNOME Settings' panels and their
 //! search, and what each page (roadmap M22.18) shows,
 //! made of the state the one service that owns each setting reports

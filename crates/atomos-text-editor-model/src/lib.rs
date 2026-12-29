@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Text Editor's model, without a screen: GNOME Text Editor 51.0's
+//! atomos's own.
+//!
+//! The Text Editor's model, without a screen: GNOME Text Editor's
 //! decisions that need no widget, ported to Rust.
 //!
 //! The program (`atomos-text-editor`) shows documents in GtkSourceView; what

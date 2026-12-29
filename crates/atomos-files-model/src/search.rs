@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-search-engine-simple.c`, `src/nautilus-file-utilities.c`,
+//! `src/nautilus-query.c`, `src/nautilus-search-hit.c`; ported to Rust, bounded, on one file system
+//! and matched by the desktop's one folding.
+//!
 //! A search of a folder and the folders below it by name: the simple
-//! search engine of GNOME Files 52 (`src/nautilus-search-engine-simple.c`,
+//! search engine of GNOME Files (`src/nautilus-search-engine-simple.c`,
 //! `nautilus_iterate_directory_recursive` of
 //! `src/nautilus-file-utilities.c`), the query it matches
 //! (`src/nautilus-query.c`) and the relevance a hit is sorted by

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Ported from Mutter 51.1, clutter/clutter/clutter-frame-clock.c
+// Ported from Mutter, clutter/clutter/clutter-frame-clock.c
 // (Copyright (C) 2019 Red Hat Inc.) and mtk/mtk/mtk-time-utils.c
 // (Copyright (C) 2025 Red Hat), both under the GNU Lesser General Public
 // License, version 2 or later; this crate's ATTRIBUTION.md names them.
 
+//! Follows `mutter`: `clutter/clutter/clutter-frame-clock.c`, `mtk/mtk/mtk-time-utils.c`; ported
+//! to Rust in integers, fixed refresh alone, each departure listed below.
+//!
 //! The frame clock of one output: when to draw the next frame, so that it
 //! is ready just before the vertical blank it is meant for, and which
 //! presentation time to tell the clients and animations it is for.

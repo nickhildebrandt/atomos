@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gpm-common.c`; `mutter`:
+//! `src/backends/meta-backlight-sysfs.c`; `gnome-shell`: `js/misc/brightnessManager.js`; ported
+//! to Rust without GLib, the panel's backlight read from sysfs, and a linear panel's percent a
+//! step of CIE 1976 lightness.
+//!
 //! The panel's backlight (decision 0215): which of the kernel's
 //! backlights is the panel's, what its levels are in percent, the steps
 //! the brightness keys and the quick settings move by, and the floor no

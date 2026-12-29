@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The System Monitor of the atomos Desktop: GNOME System Monitor's window,
 //! its Processes, Resources and File Systems pages, its settings and its
 //! translations, ported to Rust on GTK 4 and libadwaita. What it decides

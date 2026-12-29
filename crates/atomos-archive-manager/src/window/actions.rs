@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window's actions (File Roller 44.8's `src/fr-window-actions-entries.h`
+//! Follows `file-roller`: `src/fr-window-actions-entries.h`,
+//! `src/fr-window-actions-callbacks.c`; ported to Rust, those of cut, copy,
+//! paste and passwords left out, an action that would change the archive off
+//! where it cannot.
+//!
+//! The window's actions (File Roller's `src/fr-window-actions-entries.h`
 //! and `src/fr-window-actions-callbacks.c`), and when each can act: an
 //! action that would change the archive is off while work runs and where
 //! the archive cannot be changed, so that a read-only archive offers no

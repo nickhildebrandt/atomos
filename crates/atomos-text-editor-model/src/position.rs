@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-page-actions.c`, `src/editor-application.c`;
+//! ported to Rust, every number bounded and a missing column said as one.
+//!
 //! A place in a document a person names: the go-to-line bar's `12` or
-//! `12:4`, and the command line's `+12:4` (GNOME Text Editor 51.0's
+//! `12:4`, and the command line's `+12:4` (GNOME Text Editor's
 //! `editor_page_actions_goto_line`, `src/editor-page-actions.c`, and
 //! `parse_line_and_offset`, `src/editor-application.c`).
 //!

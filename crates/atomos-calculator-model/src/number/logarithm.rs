@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, exact where the logarithm is
+//! rational and otherwise rounded once.
+//!
 //! The logarithm to a base, `log(x; b)`, `log x` and `log\u{2099} x`: exact
 //! where it is a rational number, and otherwise rounded once.
 //!
 //! Upstream divided two natural logarithms (lib/number.vala, `logarithm`),
 //! three roundings, so that `log(2^29; 2)` came out below 29 at 2,000 bits
-//! and its floor 28; GNOME Calculator 51.1's `floor(log(3^27;3))` is 26
+//! and its floor 28; GNOME Calculator's `floor(log(3^27;3))` is 26
 //! (the porting specification, 13.1). Here a real argument to a positive
 //! real base is answered in three ways, each rounded once:
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The reader's end of its channel: a `SOCK_SEQPACKET` socket, each
 //! request read as one datagram, and the answers gathered into messages of
 //! as many as fit -- written once the next would not fit, at each answer

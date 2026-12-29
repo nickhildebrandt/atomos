@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The frame record of each output, as every machine that shows a desktop
 //! keeps it (roadmap M7.75): how many frames each monitor showed, when its
 //! rate fell, and why -- so that a machine at home that stutters says so

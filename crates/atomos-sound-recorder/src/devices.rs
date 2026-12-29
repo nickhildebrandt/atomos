@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/application.ts`; ported to Rust, the stream's role and icon as the
+//! element's own properties, not the environment.
+//!
 //! Where sound comes from and goes to: the elements a recording captures
 //! with and a recording is played on, and the device provider the
 //! microphones are listed by.

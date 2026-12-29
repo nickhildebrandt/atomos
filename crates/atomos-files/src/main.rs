@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-files`, Files of the atomos Desktop.
 
 #![forbid(unsafe_code)]

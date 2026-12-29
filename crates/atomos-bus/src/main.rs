@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `atomos-bus`: atomos's own D-Bus broker, the program (decision 0228,
 //! roadmap M22.37), started by its launcher, `atomos-bus-launch`, and by
 //! nothing else.

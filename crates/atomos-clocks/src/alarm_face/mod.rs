@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The alarms (GNOME Clocks 51.0's `Alarm.Face`, `src/alarm-face.vala`): a
+//! Follows `gnome-clocks`: `src/alarm-face.vala`, `data/ui/alarm-face.ui`; ported to Rust, the
+//! alarms the alarm service's and the list in the one shape of the four.
+//!
+//! The alarms (GNOME Clocks' `Alarm.Face`, `src/alarm-face.vala`): a
 //! row for each alarm, sorted by its time, the dialogs that add and edit
 //! one, the page shown while one rings, and the toast that says how long
 //! until an alarm set by a person rings.

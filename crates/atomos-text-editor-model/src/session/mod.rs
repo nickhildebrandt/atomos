@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`, `src/editor-sidebar-model.c`,
+//! `src/editor-sidebar-item.c`, `src/editor-document.c`; ported to Rust, one JSON document in
+//! place of upstream's four stores.
+//!
 //! What the Text Editor keeps between runs: its windows and their pages,
 //! the drafts of unsaved documents, and the documents a person opened, in
 //! one JSON document the program writes atomically (`session.json` in the
 //! program's data directory, beside the drafts directory). Ported from GNOME
-//! Text Editor 51.0's src/editor-session.c, with the order of the open
+//! Text Editor's src/editor-session.c, with the order of the open
 //! popover from src/editor-sidebar-model.c and src/editor-sidebar-item.c,
 //! and the drafts' and the metadata's handling from src/editor-document.c.
 //!

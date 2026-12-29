@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Files 52.alpha's window slot, one tab of a window (src/nautilus-window-slot.c -->
+<!-- GNOME Files's window slot, one tab of a window (src/nautilus-window-slot.c -->
 <!-- and nautilus-files-view.blp): the banners over the place shown, and the items in the -->
 <!-- grid or the list, or the page that says why there are none (the rulebook, R23.6). -->
 <interface domain="atomos-files">

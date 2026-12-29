@@ -2,7 +2,8 @@
 
 `atomos-notifications`, the daemon of rules R21.2 and R21.3: the queue, the
 unread count and Do Not Disturb, in a process without GTK, on disk within a
-second of a change. Ported from gnome-shell main (commit 9f080c59),
+second of a change. Ported from gnome-shell main at the point the manifest
+follows (`crates/atomos-notifications/Cargo.toml`),
 `js/ui/notificationDaemon.js` (717 lines), and so licensed
 GPL-3.0-or-later (CONTRIBUTING §11, the crate's `ATTRIBUTION.md`). The
 banners and the list that show what it holds are the desktop shell's

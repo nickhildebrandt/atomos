@@ -1,4 +1,4 @@
-# The rows of GNOME Text Editor 51.0's src/defaults/editor-page-defaults.c, `defaults[]`, each with its line
+# The rows of GNOME Text Editor's src/defaults/editor-page-defaults.c, `defaults[]`, each with its line
 # and its initialiser as upstream writes it, and what the layer of the language answers by
 # editor_page_defaults_get_*: spaces (:162), tab (:137), indent where above nought (:149), margin where above
 # nought (:127), and newline=true always (:169).

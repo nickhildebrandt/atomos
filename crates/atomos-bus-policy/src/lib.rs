@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus`: `bus/system.conf.in`, `bus/session.conf.in`; each bus's defaults read and
+//! rewritten as typed values, no line translated.
+//!
 //! The bus's policy: who may own which name, and who may send and receive
 //! which message (roadmap M22.37, its second part; research
 //! `dbus-broker.md` §4.3) -- `dbus-daemon`'s configuration language, the
@@ -23,8 +26,7 @@
 //!
 //! ## The semantics: `dbus-daemon`'s
 //!
-//! As dbus-daemon(1) says them ("CONFIGURATION FILE", `<policy>`), version
-//! 1.16:
+//! As dbus-daemon(1) says them ("CONFIGURATION FILE", `<policy>`):
 //!
 //! - **Contexts.** A rule stands in a `<policy>` of the default context, of
 //!   a group or of a user. A connection is held to the default context's

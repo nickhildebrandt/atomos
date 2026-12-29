@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/buttons-basic.blp: its grid of
+<!-- Converted from GNOME Calculator's src/ui/buttons-basic.blp: its grid of
      keys, which the basic, advanced and financial panels share. -->
 <interface domain="atomos-calculator">
   <requires lib="gtk" version="4.18"/>

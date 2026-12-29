@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/function-manager.vala`, `lib/math-variables.vala`; ported to
+//! Rust, the two files one worksheet in the Calculator's own readable format.
+//!
 //! A workspace written as text: the worksheet, the Calculator's own
 //! readable format (the owner's decision Q6 of 2026-12-20), and the file of
 //! the windows the program keeps between runs, whose tabs are worksheets.

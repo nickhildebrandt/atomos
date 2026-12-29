@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
-<!-- Ported from GNOME Text Editor 51.0's AppStream metainfo (data/org.gnome.TextEditor.metainfo.xml.in.in). -->
+<!-- Ported from GNOME Text Editor's AppStream metainfo (data/org.gnome.TextEditor.metainfo.xml.in.in). -->
 <component type="desktop-application">
   <id>de.ts13.atomos.TextEditor</id>
   <metadata_license>CC0-1.0</metadata_license>

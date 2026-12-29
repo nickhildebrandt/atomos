@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/place.c`, `src/core/window.c`; ported to Rust, left to right only.
+//!
 //! Where a new window goes: Mutter's `place.c`, as GNOME sets it
 //! (`org.gnome.mutter center-new-windows`, true by default).
 //!

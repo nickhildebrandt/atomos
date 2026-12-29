@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window (GNOME Clocks 51.0's `Window`, `src/window.vala`,
+//! Follows `gnome-clocks`: `src/window.vala`, `data/ui/window.ui`, `src/header-bar.vala`,
+//! `data/ui/header-bar.ui`; ported to Rust, the face written as it changes, the size the
+//! compositor's, a selection mode added.
+//!
+//! The window (GNOME Clocks' `Window`, `src/window.vala`,
 //! `data/ui/window.ui`, with the header bar of `src/header-bar.vala`): the
 //! four faces behind a view switcher -- in the header, or at the bottom
 //! below 600 sp -- the standalone page of a world clock, the page of a

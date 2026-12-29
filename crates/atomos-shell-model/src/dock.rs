@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/dash.js`, `js/ui/appDisplay.js`; ported to Rust without a
+//! screen, every app in one fixed order by name, no favourites.
+//!
 //! The dock's items: every app, as the atomos Desktop has no app grid (the
 //! owner, 2026-12-20), in one fixed order -- every app by its name, then the
 //! running windows of no installed app. The order is the same for every
@@ -7,7 +10,7 @@
 //! 2026-12-24 14:50): a name is found where the alphabet puts it, and nothing moves
 //! because an app was used or started.
 //!
-//! gnome-shell's dash (`js/ui/dash.js`, `_redisplay`, main at 9f080c59)
+//! gnome-shell's dash (`js/ui/dash.js`, `_redisplay`)
 //! showed the favourites (`org.gnome.shell favorite-apps`), then the
 //! running apps that are no favourite, and left the rest to the app grid
 //! (`js/ui/appDisplay.js`, sorted by name with `localeCompare`). Here the

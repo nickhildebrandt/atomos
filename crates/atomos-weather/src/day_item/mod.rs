@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A day of the daily view (GNOME Weather 50.0's `DayEntry`,
+//! Follows `gnome-weather`: `src/app/dailyForecast.ts`; ported to Rust, the wind's value and unit
+//! written from one measurement system.
+//!
+//! A day of the daily view (GNOME Weather's `DayEntry`,
 //! `src/app/dailyForecast.ts:205-380`): the engine's day written for its
 //! row -- the weekday and the date in the locale's words, the picture, the
 //! low and the high and where they lie on the week's scale, what falls --

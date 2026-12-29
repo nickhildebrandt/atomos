@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Archive Manager's engine, without a screen: the archive formats of
-//! GNOME's File Roller 44.8 (`src/fr-init.c`'s table,
+//! GNOME's File Roller (`src/fr-init.c`'s table,
 //! `src/fr-archive-libarchive.c`'s work), the listing a window shows
 //! (`src/fr-window.c`'s folder and flat views), extraction that never
 //! writes outside its destination, and archives written.

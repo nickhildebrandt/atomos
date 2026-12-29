@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/sound-chooser-row.vala`, `data/ui/sound-chooser-row.ui`;
+//! ported to Rust as gtk-rs's subclass.
+//!
 //! The sound row's subclass.
 
 use std::cell::RefCell;

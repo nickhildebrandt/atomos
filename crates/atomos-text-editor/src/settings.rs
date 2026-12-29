@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `data/org.gnome.TextEditor.gschema.xml`; ported to Rust, its
+//! string keys with a list of choices enumerations.
+//!
 //! The Text Editor's settings: the schema's identifier and keys, and the
 //! enumerations and flags it declares, mirrored as GLib types so that a key
 //! binds to a property by its nick (`data/de.ts13.atomos.TextEditor.gschema.xml`,
-//! ported from GNOME Text Editor 51.0's `data/org.gnome.TextEditor.gschema.xml`).
+//! ported from GNOME Text Editor's `data/org.gnome.TextEditor.gschema.xml`).
 //!
 //! Upstream's string keys with a list of choices (`indent-style`,
 //! `keybindings`) are enumerations here (the rulebook,

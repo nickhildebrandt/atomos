@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/function-manager.vala`; ported to Rust, without its file,
+//! which a workspace keeps.
+//!
 //! The functions an expression may call: lib/function-manager.vala's
 //! `FunctionManager`, without its file: a workspace keeps them
 //! ([`crate::workspace`]).

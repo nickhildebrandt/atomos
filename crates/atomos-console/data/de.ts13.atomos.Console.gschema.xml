@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Console 51.0's settings schema
+<!-- Ported from GNOME Console's settings schema
      (data/org.gnome.Console.gschema.xml.in). Not ported: theme, livery,
      custom-liveries and transparency, a colour scheme of one app's own that
      the rulebook leaves to the desktop (R23.10); shell, which the host's

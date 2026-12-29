@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland.c`; read in behaviour, the updates released by the
+//! primary output's frames alone.
+//!
 //! How the clients' content updates are paced: fifo-v1's barriers and
 //! commit-timing-v1's target times, held in each surface's queue by
 //! `atomos_wayland::compositor` and released here, by the frames of the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-init.c`, `src/fr-archive.c`; ported to Rust, cut to the
+//! types read and written in the process, a type told by its content first and its name second.
+//!
 //! The archive types the engine reads and writes: upstream's table of MIME
 //! types and extensions (`src/fr-init.c`, `mime_type_desc` and
 //! `file_ext_type`), cut to the types read and written in the process

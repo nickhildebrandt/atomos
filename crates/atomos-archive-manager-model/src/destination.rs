@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust, every name made
+//! beneath the destination by `openat2`, never through a link, where upstream checked names
+//! after the fact.
+//!
 //! The folder an archive is extracted into, written only beneath itself.
 //!
 //! Every file, folder and link is made by a system call on one name inside

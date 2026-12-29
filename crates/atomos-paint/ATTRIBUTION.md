@@ -11,8 +11,7 @@ drawing kit ([decision
 <https://github.com/linebender/vello>, Apache-2.0 OR MIT), linked as
 published, not adopted. hayro (repository <https://github.com/LaurenzV/hayro>,
 Apache-2.0 OR MIT), whose `hayro` crate draws its interpreter's output with
-vello_cpu, was read at upstream commit
-`abc33a272b68c018b12c9f56b918925fe97e54d4` (2026-12-22) for how it uses
+vello_cpu, was read for how it uses
 vello_cpu; both are named here as the origin only.
 
 What it takes from hayro is behaviour, read and rewritten, not code:

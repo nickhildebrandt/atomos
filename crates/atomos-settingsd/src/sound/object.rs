@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The daemon's sound on the session bus: `de.ts13.atomos.SettingsDaemon.Sound`
 //! at `/de/ts13/atomos/SettingsDaemon/Sound`, under the daemon's name, for
 //! the shell's quick settings and the volume keys (roadmap M22.12, M22.19),

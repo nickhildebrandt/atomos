@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a name that is not one was probably meant to be: the one function
 //! every suggestion of atomos is made by (D-20261223-0309, one way) -- a key
 //! of a block, a name the project gives, a package, a protocol, a word of a

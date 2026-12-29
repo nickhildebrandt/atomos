@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The entry of an input device taken, with the two fields the hardware
 //! test harness waits on (decision 0263, amendment of 2026-12-26), said
 //! through atomos-journal's journal of the process, which speaks journald's

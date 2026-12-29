@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- File Roller 44.8's delete dialog, src/ui/delete.ui and src/dlg-delete.c. -->
+<!-- File Roller's delete dialog, src/ui/delete.ui and src/dlg-delete.c. -->
 <interface domain="atomos-archive-manager">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosArchiveManagerDeleteDialog" parent="AdwDialog">

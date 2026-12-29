@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/hourlyForecast.ts`; the clock format's reading ported to Rust,
+//! a test's fixed time and zone beside it atomos's own.
+//!
 //! The time the window reads: the system's, or a test's, fixed until the
 //! test moves it -- so that a picture of a forecast shows the same hours
-//! every run --; the system's zone, or a test's; and the desktop's clock format, which the hours are
-//! written in (`org.gnome.desktop.interface`'s `clock-format`, which
-//! upstream read, `src/app/hourlyForecast.ts:141-149`).
+//! every run --; the system's zone, or a test's; and the desktop's clock
+//! format, which the hours are written in (`org.gnome.desktop.interface`'s
+//! `clock-format`, which upstream read, `src/app/hourlyForecast.ts:141-149`).
 
 use std::cell::Cell;
 use std::rc::Rc;

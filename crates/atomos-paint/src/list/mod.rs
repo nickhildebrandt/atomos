@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The display list: PDF's imaging model (ISO 32000-2 clauses 8 and 11)
 //! as a tree of items, so that a list turned back into a content stream
 //! loses nothing and the drawing kit's objects map onto it.

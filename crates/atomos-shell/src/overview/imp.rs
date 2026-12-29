@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/searchController.js`; ported to Rust, the areas and the input
+//! region told to the compositor after each allocation.
+//!
 //! The overview's subclass.
 
 use std::cell::{Cell, RefCell};

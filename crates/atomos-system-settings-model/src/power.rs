@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/power/cc-power-panel.c`,
+//! `panels/power/cc-battery-row.c`, `panels/power/cc-power-profile-row.c`; ported to Rust,
+//! made of the atomos power service's state in place of `UPower`'s and
+//! power-profiles-daemon's.
+//!
 //! The Power page: GNOME Settings' power panel (`panels/power/`), its
 //! battery level and its power modes, made of the state the atomos power
 //! service reports on `de.ts13.atomos.Power` (decision 0202) in place of `UPower`

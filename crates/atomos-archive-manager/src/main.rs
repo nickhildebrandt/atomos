@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-archive-manager`, the Archive Manager of the atomos Desktop.
 
 #![forbid(unsafe_code)]

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/legacy/e_date.c`; ported to Rust, the formats filled
+//! by GLib's `g_date_time_format`.
+//!
 //! When a process started, as the Started column and the process's
 //! properties write it (upstream's `procman_format_date_for_display`,
 //! `src/legacy/e_date.c`): today's and yesterday's by the time alone, the

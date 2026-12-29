@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/sound/cc-sound-panel.c`,
+//! `panels/sound/cc-sound-panel.blp`, `panels/sound/cc-device-combo-row.c`,
+//! `panels/sound/cc-volume-slider.c`, `panels/sound/cc-profile-combo-row.c`,
+//! `panels/sound/cc-balance-slider.c`, `panels/sound/cc-fade-slider.c`,
+//! `panels/sound/cc-subwoofer-slider.c`, `panels/sound/cc-level-bar.c`,
+//! `panels/sound/cc-output-test-wheel.c`, `panels/sound/cc-speaker-test-button.c`,
+//! `panels/sound/cc-volume-levels-page.c`, `panels/sound/cc-stream-row.c`; ported to Rust,
+//! made of what PipeWire's `PulseAudio` server says, with no volume above 100 percent and the
+//! applications' volumes a group of the page.
+//!
 //! The Sound page: GNOME Settings' `panels/sound/cc-sound-panel.blp`, made
 //! of what PipeWire's `PulseAudio` server says of the person's devices,
 //! cards and streams ([`atomos_pulseaudio`], decision 0241).

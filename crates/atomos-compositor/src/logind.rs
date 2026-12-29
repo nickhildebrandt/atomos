@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-launcher.c`, `src/backends/native/meta-device-pool.c`;
+//! read in behaviour, written over `atomos-dbus`, a session logind does not know an error.
+//!
 //! The compositor's session, as systemd-logind keeps it: the compositor runs
 //! as the person logged in, never as root, and logind opens the devices of
 //! the session's seat for it -- the DRM device, keyboards, mice and

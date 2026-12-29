@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-variables.vala`; ported to Rust, without its file,
+//! which a workspace keeps.
+//!
 //! The variables a person defines: lib/math-variables.vala's
 //! `MathVariables`, without its file: a workspace keeps them
 //! ([`crate::workspace`]).

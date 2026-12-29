@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The dialog that sets up a new alarm or edits one (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/alarm-setup-dialog.vala`, `data/ui/alarm-setup-dialog.ui`,
+//! `src/widgets.vala`; ported to Rust, a conflict only for the same minute on a shared day and
+//! a colour for the name.
+//!
+//! The dialog that sets up a new alarm or edits one (GNOME Clocks'
 //! `Alarm.SetupDialog`, `src/alarm-setup-dialog.vala`,
 //! `data/ui/alarm-setup-dialog.ui`): the time, in the desktop's clock
 //! format with a toggle of the half of the day in the 12-hour one, the

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The actions apps offer on files, in Files's context menus (decision
 //! 0329): what the installed apps declare, read for the process as its
 //! first window is made and again whenever the installed apps change

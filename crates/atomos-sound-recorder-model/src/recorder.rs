@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorderWidget.ts`; ported to Rust, a fourth state while the end of
+//! stream is waited for.
+//!
 //! The recorder's states and the commands each allows (upstream's
 //! `RecorderState` and the `recorder.*` actions' enabled states,
 //! `src/recorderWidget.ts`).

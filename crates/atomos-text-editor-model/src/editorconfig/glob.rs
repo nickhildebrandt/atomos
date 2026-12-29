@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A section name of an `.editorconfig` file, read as the glob it is
 //! (the `EditorConfig` specification 0.17.2, "Glob Expressions"), and
 //! matched against a path.

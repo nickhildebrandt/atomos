@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-application.c`; ported to Rust on the
+//! desktop kit's skeleton, no D-Bus service of its own, the search service's
+//! actions served instead.
+//!
 //! The application: what Files is, its command line, its actions beyond the
 //! kit's -- a new window; and the two the person's search service
 //! (`atomos-search serve`, roadmap M22.48) activates over the session bus
 //! with `org.freedesktop.Application.ActivateAction`, a window searching
-//! the home folder and a file opened -- and its windows (GNOME Files
-//! 52.alpha's `src/nautilus-application.c`). Files serves no search
+//! the home folder and a file opened -- and its windows (GNOME Files's
+//! `src/nautilus-application.c`). Files serves no search
 //! provider of its own: the shell's one provider of file names is the
 //! search service (searchserve, 2026-12-24).
 //!

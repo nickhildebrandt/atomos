@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/app-window.vala`, `src/simple-scan.vala`,
+//! `src/reorder-pages-dialog.vala`; ported to Rust on libadwaita, every call to the scan service on
+//! a worker, the Reorder Pages dialog an alert of five responses and the document kept in a draft.
+//!
 //! The window (upstream's `AppWindow`, `src/app-window.vala`, and the
 //! scanning half of `src/simple-scan.vala`): the scanners found and the
 //! one chosen, the scans and the pages they bring, the page selected

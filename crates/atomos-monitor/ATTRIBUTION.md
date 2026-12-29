@@ -6,9 +6,8 @@
 | kwin | git+https://invent.kde.org/plasma/kwin | 6 | - | GPL-2.0-or-later |
 
 This crate, the monitors of the atomos Desktop without a device (decision
-0341), follows **Mutter 51.1** (repository
-<https://gitlab.gnome.org/GNOME/mutter>, the tree of commit
-`41875922dabba1b03afd2edf3a5b5da8ad02ef9a`) in behaviour, and KWin 6's
+0341), follows **Mutter** (repository
+<https://gitlab.gnome.org/GNOME/mutter>) in behaviour, and KWin's
 output configuration store (<https://invent.kde.org/plasma/kwin>) in its
 identification of a monitor and its placement tracker, read for it and not
 translated. GNOME and KDE are named here as the origin only. Its first

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/loginDialog.js`, `js/ui/panel.js`; ported to Rust on GTK 4 and
+//! libadwaita, the pages cross-faded, without the session menu, the banner or the
+//! accessibility menu.
+//!
 //! The login screen's window: gnome-shell's `LoginDialog`
-//! (`js/gdm/loginDialog.js`, 48.7) and the top bar it shows in gdm mode,
+//! (`js/gdm/loginDialog.js`) and the top bar it shows in gdm mode,
 //! on GTK 4 and libadwaita.
 //!
 //! - **The top bar**: the clock in its middle ([`crate::clock`]); at its

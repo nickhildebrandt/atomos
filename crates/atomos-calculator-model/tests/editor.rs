@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The display's editing: GNOME Calculator 51.1's lib/math-equation.vala,
+//! The display's editing: GNOME Calculator's lib/math-equation.vala,
 //! `MathEquation` without GTK. Upstream has no test of it; each test here
 //! derives its expectation from the upstream lines it cites, and the
 //! property tests at the end hold what every edit keeps.

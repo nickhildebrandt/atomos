@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's preferences (data/preferences.ui, main at d464bed8):
+<!-- Ported from GNOME System Monitor's preferences (data/preferences.ui):
      the Resources, Processes and File Systems pages and their rows, with upstream's titles,
      access keys and groups, each row bound to its setting (src/preferences/mod.rs). Three
      departures, each by the rulebook: the pages' "Information Fields" - which columns a list

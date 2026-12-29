@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-tab.c`; ported to Rust, the escaping done here for PCRE2, the NUL
+//! character an escape.
+//!
 //! What a search in the scrollback looks for: the text typed, matched
 //! literally, and whether case counts.
 //!

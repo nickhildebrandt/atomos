@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one display list of atomos's PDF engine and drawing kit, and its
 //! rasteriser on the CPU (decision 0254 §2 to §4).
 //!

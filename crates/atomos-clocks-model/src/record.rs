@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-item.vala`, `src/timer-item.vala`; ported to Rust with
+//! the port's keys, refused whole where they do not read, the stopwatches' records new.
+//!
 //! The records of alarms, timers and stopwatches, read and written: the
 //! `serialize` and `deserialize` of `Alarm.Item`
 //! (`src/alarm-item.vala:302-378`) and `Timer.Item`

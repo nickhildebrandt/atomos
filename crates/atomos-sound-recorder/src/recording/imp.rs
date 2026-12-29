@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recording.ts`; ported to Rust as a GTK 4 subclass.
+//!
 //! The recording's subclass: its properties and its file.
 
 use std::cell::{Cell, RefCell};

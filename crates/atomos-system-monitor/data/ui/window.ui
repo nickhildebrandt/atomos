@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's data/interface.ui (main at d464bed8): the
+<!-- Ported from GNOME System Monitor's data/interface.ui: the
      header's view switcher over the three pages, the search toggle and the main menu.
      The pages are widgets of their own (processes_page.ui, resources_page.ui,
      file_systems_page.ui), and the search bar is the Processes page's, which alone is

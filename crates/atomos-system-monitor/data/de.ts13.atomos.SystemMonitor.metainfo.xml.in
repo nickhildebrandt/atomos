@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2016 Robert Roth -->
-<!-- Ported from GNOME System Monitor's AppStream metainfo (main at d464bed8); the second
+<!-- Ported from GNOME System Monitor's AppStream metainfo; the second
      paragraph no longer names a process's priority, which the port does not change yet. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.SystemMonitor</id>

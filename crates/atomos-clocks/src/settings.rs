@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `data/org.gnome.clocks.gschema.xml.in`; ported to Rust, one schema
+//! without the window's state, every key written as it changes.
+//!
 //! The Clocks' settings: the schema's identifier and keys
-//! (`data/de.ts13.atomos.Clocks.gschema.xml`, ported from GNOME Clocks
-//! 51.0's `data/org.gnome.clocks.gschema.xml.in`), and the desktop's clock
+//! (`data/de.ts13.atomos.Clocks.gschema.xml`, ported from GNOME Clocks'
+//! `data/org.gnome.clocks.gschema.xml.in`), and the desktop's clock
 //! format, which is the desktop's setting and not the app's.
 //!
 //! Upstream delayed the window's state until the window closed

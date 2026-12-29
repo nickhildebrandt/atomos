@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glib`: `gio/gunixmounts.c`; `nautilus`: `src/nautilus-sidebar.c`; ported to Rust over
+//! the kernel's mount table read by `atomos-mounts`, mounted file systems only.
+//!
 //! The drives the sidebar lists: what a person mounted, read from the
 //! kernel's mount table, as GIO's `g_unix_mount_guess_should_display`
-//! (`gio/gunixmounts.c`, which GNOME Files 52.alpha's sidebar asks through
+//! (`gio/gunixmounts.c`, which GNOME Files's sidebar asks through
 //! its volume monitor) decides it.
 //!
 //! A mount is shown where a person reaches it: below `/media` -- one level
@@ -11,8 +14,9 @@
 //! the home folder itself, nor a file system of the system's own
 //! ([`SYSTEM_KINDS`]), nor -- GIO's first rule -- one whose path holds a
 //! hidden part (`/.`), which is there for the purpose of hiding it: a
-//! container's overlay below `~/.local/share/containers`, for one. Each is named for the last part of where it is
-//! mounted, which udisks makes of the volume's label. The table is read by
+//! container's overlay below `~/.local/share/containers`, for one. Each is
+//! named for the last part of where it is mounted, which udisks makes of the
+//! volume's label. The table is read by
 //! `atomos-mounts`, the one reader of its format, from the file the
 //! program names -- [`MOUNT_TABLE`] on a running system; the program
 //! watches it for changes through GIO's mount monitor and asks again.

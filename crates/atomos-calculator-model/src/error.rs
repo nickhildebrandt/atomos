@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation.vala`, `lib/math-equation.vala`; ported to Rust,
+//! one value carrying the kind, the message and the span.
+//!
 //! Why an evaluation has no value: the kinds of lib/equation.vala's
 //! `ErrorCode`, the message a person reads and the characters of the
 //! expression it is about.

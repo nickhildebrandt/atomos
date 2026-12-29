@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; ported to Rust on GTK 4 and
+//! libadwaita, the identities a list and the avatar the name's initials.
+//!
 //! The authentication dialog: GNOME Shell's `AuthenticationDialog`
-//! (`js/ui/components/polkitAgent.js`, `main`) on GTK 4 and libadwaita.
+//! (`js/ui/components/polkitAgent.js`) on GTK 4 and libadwaita.
 //!
 //! What it shows, as GNOME Shell shows it: "Authentication Required" and
 //! the action's message from polkitd; the identity's avatar and name --

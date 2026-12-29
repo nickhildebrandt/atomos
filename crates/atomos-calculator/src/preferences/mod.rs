@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-preferences.vala`; ported to Rust, the result format
+//! moved here from the primary menu, the angle unit and word size a workspace's.
+//!
 //! The preferences: the result format, the digits after the radix,
 //! trailing zeroes and digit groups, each written to the settings at once
-//! and followed by every tab (GNOME Calculator 51.1's
+//! and followed by every tab (GNOME Calculator's
 //! `MathPreferencesDialog`, `src/math-preferences.vala`; its currency rows
 //! are not ported). The result format was upstream's primary menu's radio
 //! items, which a primary menu has none of (the rulebook, R23.2); its row

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The person's clock: the engine's [`Clock`] in the local time zone, as
 //! GLib knows it, for the times a ZIP archive keeps in MS-DOS's local form.
 

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/application.cpp`, `src/interface.cpp`,
+//! `src/load-graph.cpp`, `src/memmaps.cpp`, `src/openfiles.cpp`, `src/procdialogs.cpp`,
+//! `src/util.cpp`, `data/menus.ui`, `data/memmaps.ui`, `data/openfiles.ui`,
+//! `data/preferences.ui`, `data/shortcuts-dialog.ui`; ported to Rust, each message the
+//! desktop's one message type, the port's own messages beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
 //! System Monitor wrote it (`src/*.cpp`, `data/shortcuts-dialog.ui`) or as
 //! the port adds it, and the one way a message is translated: looked up in

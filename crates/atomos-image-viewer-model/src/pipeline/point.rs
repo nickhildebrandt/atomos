@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Steps 3 and 4 fused: the tone and the colour of each pixel alone, in
 //! one pass over a row of the kept planes.
 //!

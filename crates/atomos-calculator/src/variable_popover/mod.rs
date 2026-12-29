@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-variable-popover.vala`; ported to Rust, filled anew as
+//! it opens, from the tab's workspace.
+//!
 //! The variables key's popover: the answer, the random number, the
 //! person's variables, the constants by field, and the display's number
-//! stored under a new name (GNOME Calculator 51.1's `MathVariablePopover`,
+//! stored under a new name (GNOME Calculator's `MathVariablePopover`,
 //! `src/math-variable-popover.vala`).
 
 mod imp;

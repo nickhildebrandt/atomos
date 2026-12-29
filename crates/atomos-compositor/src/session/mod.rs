@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `clutter/clutter/clutter-timeline.c`; read in behaviour, an animation keeping
+//! its heads' frame clocks scheduled while it moves.
+//!
 //! One compositor session: the Wayland display, the desktop on it, one
 //! output's frame clock and the screen it draws on, turned by an event
 //! loop -- the part of Mutter's `MetaContext`, `ClutterStage` and

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Sound Recorder's model, without a screen: what GNOME Sound Recorder
-//! (Vocalis, `main` at 902c7ee) decides without `GStreamer`, GIO or GTK,
-//! ported to Rust.
+//! (Vocalis) decides without `GStreamer`, GIO or GTK, ported to Rust.
 //!
 //! Upstream decides these inside its widgets and its `GStreamer` code; here
 //! each is a value or a pure function the program (`atomos-sound-recorder`)

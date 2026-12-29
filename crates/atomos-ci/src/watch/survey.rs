@@ -1058,7 +1058,7 @@ mod tests {
         Evidence, Watched, changed_lines, due_of, is_changelog, reached, release_of, resolved,
         speaks_of_security, survey,
     };
-    use crate::watch::feeds::{Commit, Entry, Tag};
+    use crate::watch::feeds::{Change, Commit, Entry, Request, Tag};
     use crate::watch::items::{Found, Urgency};
     use crate::watch::upstreams::{File, Files, Unread, Upstreams};
 
@@ -1153,6 +1153,19 @@ mod tests {
                 .filter(|(path, _)| crate::watch::upstreams::wanted(path, units))
                 .map(|(path, file)| (path.clone(), file.clone()))
                 .collect())
+        }
+
+        fn history(
+            &self,
+            url: &str,
+            _since: &str,
+            _tips: &[String],
+        ) -> Result<Vec<Change>, Unread> {
+            Err(unread(url))
+        }
+
+        fn requests(&self, url: &str, _commit: &str) -> Result<Vec<Request>, Unread> {
+            Err(unread(url))
         }
 
         fn answers_at(&self, url: &str) -> Result<String, Unread> {

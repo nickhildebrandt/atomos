@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust, the radix handed in.
+//!
 //! How far a place's clock is from the local one:
 //! `get_time_difference_message` of `src/utils.vala:54-83`.
 //!

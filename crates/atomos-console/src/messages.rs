@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/shortcuts-dialog.ui`; ported to Rust, each message the desktop's one
+//! message type, the port's own beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
-//! Console 51.0 wrote it (`src/*.c`, `src/shortcuts-dialog.ui`) or as the
+//! Console wrote it (`src/*.c`, `src/shortcuts-dialog.ui`) or as the
 //! port adds it, and the one way a message is translated: looked up in the
 //! program's domain, then filled.
 //!

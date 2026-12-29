@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-function-popover.vala`; ported to Rust, filled anew as
+//! it opens, from the tab's workspace.
+//!
 //! The functions key's popover: the built-in functions by kind, the
-//! person's own, and a new one started (GNOME Calculator 51.1's
+//! person's own, and a new one started (GNOME Calculator's
 //! `MathFunctionPopover`, `src/math-function-popover.vala`).
 
 mod imp;

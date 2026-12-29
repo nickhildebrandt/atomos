@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The broker's program, `atomos-bus`, supervised by its launcher
 //! (`atomos-bus-launch`, roadmap M22.37) over the controller
 //! ([`crate::controller`]).

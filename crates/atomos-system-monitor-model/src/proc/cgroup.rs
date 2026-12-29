@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/cgroups/gsm-cgroups.c`, `src/cgroups/test.c`; ported
+//! to Rust, read from the kernel's file, upstream's cases beside the port's own.
+//!
 //! `/proc/<pid>/cgroup` (`cgroups(7)`): the control groups a process is
 //! in, as upstream's Control Group column names them
 //! (`src/cgroups/gsm-cgroups.c`, `extract_name`): each path once, in order,

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/timer-setup.vala`, `data/ui/timer-setup.ui`; ported to Rust as
+//! gtk-rs's subclass.
+//!
 //! The timer setup's subclass.
 
 use std::sync::LazyLock;

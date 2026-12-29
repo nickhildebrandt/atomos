@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/interface.cpp`, `src/procdialogs.cpp`,
+//! `data/interface.ui`; ported to Rust, every reading paused while the window is suspended, a
+//! signal sent only to the person's own processes.
+//!
 //! The window (upstream's `src/interface.cpp`): the three pages, the
 //! readings that feed them, the signals sent to the processes selected,
 //! and a process's dialogs.

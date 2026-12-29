@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro`: `hayro/src/glyph_cache.rs`; a glyph's coverage drawn once and reused, read and
+//! rewritten, no line translated, its entries held in the document's one store.
+//!
 //! Glyphs drawn: filled from the glyph coverage cache where they stand
 //! upright at a size it keeps, as outlines otherwise.
 //!

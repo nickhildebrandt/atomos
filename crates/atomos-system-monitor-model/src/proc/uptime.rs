@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/uptime` (`proc_uptime(5)`): how long the machine has run, the
 //! clock a sample is taken by, so that a rate is the bytes between two
 //! samples over the time the kernel says passed between them -- not the

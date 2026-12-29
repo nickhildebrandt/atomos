@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page.vala`; `get_image`'s turn and crop ported to Rust; the decoding
+//! by memory-safe decoders under a bound of pixels is atomos's own.
+//!
 //! A scanned page's pixels: decoded from the format the scanner handed it
 //! over in, turned, cropped, and reduced for the screen.
 //!

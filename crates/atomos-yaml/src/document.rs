@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A text read into its nodes, each scalar value open to being replaced by
 //! data before a type is read from them: what substitution works on
 //! ([decision 0282](../../../docs/decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md),

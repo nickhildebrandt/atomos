@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A password entry's text kept as a secret: typed into memory that is
 //! wiped when it goes, read from there by the program, and never handed to
 //! GTK while it is hidden.

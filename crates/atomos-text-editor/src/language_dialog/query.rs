@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-language-dialog.c`, `src/editor-language-row.c`;
+//! ported to Rust, folded by the desktop's one folding where upstream lowers.
+//!
 //! What a person typed into the search of the language and the encoding
-//! dialog, and which rows it keeps (GNOME Text Editor 51.0's
+//! dialog, and which rows it keeps (GNOME Text Editor's
 //! `editor_language_dialog_filter` and `_editor_language_row_match`,
 //! `src/editor-language-dialog.c`, `src/editor-language-row.c`).
 //!

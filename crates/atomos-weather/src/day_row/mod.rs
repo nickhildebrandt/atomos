@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A day of the daily view (GNOME Weather 50.0's `DayEntry`,
+//! Follows `gnome-weather`: `src/app/dailyForecast.ts`, `data/day-entry.ui`; ported to Rust, the
+//! popover opened by activating the row as well.
+//!
+//! A day of the daily view (GNOME Weather's `DayEntry`,
 //! `src/app/dailyForecast.ts:205-380`, `data/day-entry.ui`): the weekday
 //! and the date, the condition's picture, the low and the high with the
 //! day's range on the week's scale, what falls, and the button of the

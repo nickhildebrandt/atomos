@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-kms-impl-device-atomic.c`; read in behaviour, the
+//! commits made on the compositor's one loop.
+//!
 //! The monitors of a DRM device, driven by atomic commits: every connected
 //! monitor a head of its own -- a CRTC, its primary plane, a GBM surface
 //! drawn on the GPU and scanned out -- in its preferred mode, laid side by

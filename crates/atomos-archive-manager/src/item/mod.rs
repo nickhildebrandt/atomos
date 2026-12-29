@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`; ported to Rust as a list model's
+//! item in place of a `GtkListStore` row, shared by the list and the sidebar.
+//!
 //! One row of the list or of the sidebar: a file or a folder of the
-//! archive, with what its columns show (File Roller 44.8's `FrFileData` as
+//! archive, with what its columns show (File Roller's `FrFileData` as
 //! `src/fr-window.c` puts it into its `GtkListStore`).
 
 mod imp;
