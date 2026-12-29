@@ -15,7 +15,10 @@
 //!    copyleft of the file, so that every file the crate follows keeps it
 //!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest; or
 //!    `Apache-2.0 AND GPL-3.0-or-later`, a package that holds files under
-//!    each -- the fuzz targets, of which one feeds a port.
+//!    each -- the fuzz targets, of which one feeds a port. The one exception
+//!    is by name: the atomos Shell's crates ([`is_shell`]), fish adopted,
+//!    are `GPL-2.0-only` and nothing else (D-20261223-0532; the
+//!    coordinator's ruling of 2026-12-29, 3).
 //! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
 //!    reach into the program it is part of -- permissive, weak copyleft
 //!    (the file or the library), strong copyleft (the whole program) -- and
@@ -42,6 +45,14 @@
 //!    shows, manifest by manifest, every program whose licence it changes.
 //!    The graph is every feature's on every platform: what any build could
 //!    link.
+//! 4. **The Shell's boundary**: no crate of atomos depends on one of the
+//!    Shell's and no crate of the Shell's on one of atomos's, by any edge
+//!    -- normal, build or development --, and a program of the Shell links
+//!    only code whose licence has an alternative GPL-2.0-only can take in
+//!    ([`JOINS_SHELL`]): Apache-2.0 joins no GPL before version 3, so a
+//!    crate under `MIT OR Apache-2.0` is taken under MIT. `deny.toml`
+//!    excepts the Shell's crates from its list for GPL-2.0-only alone, by
+//!    name, and nothing else.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,6 +75,49 @@ pub const ADOPTED: &str = "MPL-2.0";
 
 /// The licences a member may be under.
 const OWN: [&str; 4] = [ATOMOS, DESKTOP, BOTH, ADOPTED];
+
+/// The atomos Shell's licence, fish's (D-20261223-0532): its crates' alone.
+pub const SHELL: &str = "GPL-2.0-only";
+
+/// The decision the Shell's licence and boundary are under.
+const BOUNDARY: &str = "D-20261223-0532";
+
+/// The licences a program conveyed under GPL-2.0-only may link: the
+/// permissive ones the Free Software Foundation lists as compatible with
+/// the GPL, version 2 (Apache-2.0 is not; its LLVM exception makes it so;
+/// CC-BY-4.0 joins version 3 alone), the LGPL of version 2.1, MPL-2.0,
+/// whose secondary licences name the GPL, version 2, and the GPL of version
+/// 2 itself. In the table's order.
+pub const JOINS_SHELL: [&str; 20] = [
+    "0BSD",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "NCSA",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "Zlib",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "MPL-2.0",
+    "GPL-2.0-or-later",
+    "GPL-2.0-only",
+];
+
+/// Whether the package `name` is a crate of the atomos Shell: the program
+/// `atomos-aosh` and its parts `atomos-aosh-<part>`, `atomos-aosh-sys`
+/// among them -- by name, as the coordinator ruled (2026-12-29, 3).
+#[must_use]
+pub fn is_shell(name: &str) -> bool {
+    name == "atomos-aosh" || name.starts_with("atomos-aosh-")
+}
 
 /// The decision every finding of the list is under.
 const OPEN: &str = "D-20261223-0809-6";
@@ -614,9 +668,9 @@ pub fn conveyed(strong: &BTreeSet<String>) -> String {
 pub struct Policy {
     /// The list.
     pub allowed: BTreeSet<String>,
-    /// Each crate excepted from the list; an exception that names none by
-    /// what it is.
-    pub exceptions: BTreeSet<String>,
+    /// Each crate excepted from the list, with the licences the exception
+    /// allows it; an exception that names none by what it is.
+    pub exceptions: BTreeMap<String, BTreeSet<String>>,
     /// `[[licenses.clarify]]`: each crate's expression, read from its
     /// licence files.
     pub clarified: BTreeMap<String, String>,
@@ -641,13 +695,30 @@ impl Policy {
                 .collect(),
             exceptions: entries("exceptions")
                 .map(|entry| {
-                    entry
+                    let name = entry
                         .get("crate")
                         .and_then(toml::Value::as_str)
                         .unwrap_or("an entry that names no crate")
-                        .to_owned()
+                        .to_owned();
+                    let allowed: BTreeSet<String> = entry
+                        .get("allow")
+                        .and_then(toml::Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(toml::Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    (name, allowed)
                 })
-                .collect(),
+                // Two entries of one crate are one exception of both
+                // lists, as cargo deny reads them.
+                .fold(BTreeMap::new(), |mut exceptions, (name, allowed)| {
+                    exceptions
+                        .entry(name)
+                        .or_insert_with(BTreeSet::new)
+                        .extend(allowed);
+                    exceptions
+                }),
             clarified: entries("clarify")
                 .filter_map(|entry| {
                     let name = entry.get("crate")?.as_str()?;
@@ -660,7 +731,8 @@ impl Policy {
 
     /// Every way it departs from the table: a licence the table lists and
     /// it does not, one it lists and the table does not class or classes
-    /// incompatible, and every exception.
+    /// incompatible, and every exception but a Shell crate's for its
+    /// licence.
     #[must_use]
     pub fn departures(&self) -> Vec<String> {
         let mut found = Vec::new();
@@ -681,9 +753,13 @@ impl Policy {
                 )),
             }
         }
-        for name in &self.exceptions {
+        for (name, allowed) in &self.exceptions {
+            // The one exception: a crate of the Shell, for its licence.
+            if is_shell(name) && allowed.len() == 1 && allowed.contains(SHELL) {
+                continue;
+            }
             found.push(format!(
-                "deny.toml's [licenses] excepts {name} from its list: the list is the whole policy, every open licence on it; take the exception out ({OPEN})"
+                "deny.toml's [licenses] excepts {name} from its list: the list is the whole policy, every open licence on it, but for the atomos Shell's crates, each for GPL-2.0-only alone ({BOUNDARY}); take the exception out ({OPEN})"
             ));
         }
         found
@@ -780,11 +856,16 @@ pub fn held(
                 read.insert(package.id.as_str(), licence);
             }
         }
+        boundary(workspace, metadata, &mut held.found);
         for package in metadata
             .packages
             .iter()
             .filter(|package| metadata.is_member(&package.id) && package.is_program())
         {
+            if is_shell(&package.name) {
+                shell_program(workspace, metadata, package, &read, &mut held.found);
+                continue;
+            }
             let program = Program {
                 workspace,
                 metadata,
@@ -829,6 +910,17 @@ fn judged(
         .filter(|licence| !licence.is_empty());
     if metadata.is_member(&package.id) {
         let licence = stated.unwrap_or_default();
+        if is_shell(name) {
+            if licence != SHELL {
+                found.push(format!(
+                    "{workspace}: {name} is licensed {licence:?}: a crate of the atomos Shell is {SHELL}, fish's licence, which the Shell keeps ({BOUNDARY})"
+                ));
+                return None;
+            }
+            return alternatives(licence)
+                .ok()
+                .map(|read| (licence.to_owned(), read));
+        }
         if !OWN.contains(&licence) {
             found.push(format!(
                 "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)",
@@ -933,6 +1025,74 @@ fn linked<'a>(metadata: &'a Metadata, root: &'a str) -> BTreeSet<&'a str> {
         }
     }
     reached
+}
+
+/// Every edge of `metadata` between a member of atomos's and one of the
+/// Shell's, either way and of any kind, into `found`: the Shell links
+/// nothing of atomos, and atomos nothing of the Shell (D-20261223-0532).
+/// A path between the two runs through such an edge, since no package
+/// outside the workspace depends on a member.
+fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
+    for node in metadata
+        .resolve
+        .nodes
+        .iter()
+        .filter(|node| metadata.is_member(&node.id))
+    {
+        let Some(from) = metadata.package(&node.id) else {
+            continue;
+        };
+        for edge in node
+            .deps
+            .iter()
+            .filter(|edge| metadata.is_member(&edge.pkg))
+        {
+            let Some(to) = metadata.package(&edge.pkg) else {
+                continue;
+            };
+            if is_shell(&from.name) != is_shell(&to.name) {
+                found.push(format!(
+                    "{workspace}: {} depends on {}, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process ({BOUNDARY})",
+                    from.name, to.name
+                ));
+            }
+        }
+    }
+}
+
+/// The program of the Shell `package` held to its licence: every package it
+/// links outside the workspace has an alternative of its licence that
+/// GPL-2.0-only takes in, each one that has none into `found`. (A member it
+/// links is the Shell's own: [`boundary`] says any other.)
+fn shell_program(
+    workspace: &str,
+    metadata: &Metadata,
+    package: &Package,
+    read: &BTreeMap<&str, Read>,
+    found: &mut Vec<String>,
+) {
+    for id in linked(metadata, &package.id) {
+        if metadata.is_member(id) {
+            continue;
+        }
+        let Some((licence, alternatives)) = read.get(id) else {
+            continue;
+        };
+        let joins = alternatives.iter().any(|alternative| {
+            alternative
+                .iter()
+                .all(|licence| JOINS_SHELL.contains(&licence.as_str()))
+        });
+        if !joins {
+            let name = metadata
+                .package(id)
+                .map_or_else(|| id.to_owned(), |linked| linked.name.clone());
+            found.push(format!(
+                "{workspace}: {} links {name}, licensed {licence:?}, of which no alternative joins {SHELL}, the Shell's (Apache-2.0 joins no GPL before version 3): take another crate for it ({BOUNDARY})",
+                package.name
+            ));
+        }
+    }
 }
 
 /// A program of a graph, with every package's licence read.
@@ -1085,10 +1245,10 @@ impl Program<'_> {
     }
 }
 
-/// The members of `workspaces` licensed GPL-3.0-or-later, by name, in
-/// order.
+/// The members of `workspaces` licensed `licence` -- [`DESKTOP`], the
+/// ports', or [`SHELL`], the atomos Shell's -- by name, in order.
 #[must_use]
-pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
+pub fn members_under(workspaces: &[(&str, &Metadata)], licence: &str) -> Vec<String> {
     let mut found: Vec<String> = workspaces
         .iter()
         .flat_map(|(_, metadata)| {
@@ -1096,7 +1256,7 @@ pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
                 .packages
                 .iter()
                 .filter(|package| {
-                    metadata.is_member(&package.id) && package.license.as_deref() == Some(DESKTOP)
+                    metadata.is_member(&package.id) && package.license.as_deref() == Some(licence)
                 })
                 .map(|package| package.name.clone())
         })
@@ -1112,8 +1272,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ADOPTED, ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, LICENCES, Policy, Unread,
-        alternatives, chosen, classed, conveyed, held, listed,
+        ADOPTED, ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, JOINS_SHELL, LICENCES,
+        Policy, SHELL, Unread, alternatives, chosen, classed, conveyed, held, is_shell, listed,
     };
     use crate::deps::metadata::{
         Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
@@ -1566,6 +1726,82 @@ mod tests {
             ],
             &[],
         ),
+        (
+            "the Shell: its crates GPL-2.0-only by name, on code under MIT, an alternative of MIT OR Apache-2.0",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-aosh-part", SHELL, "lib", None),
+                ("dual", "MIT OR Apache-2.0", "lib", None),
+                ("lgpl", "LGPL-2.1-or-later", "lib", None),
+            ],
+            &[
+                ("atomos-aosh", "atomos-aosh-part", None),
+                ("atomos-aosh-part", "dual", None),
+                ("atomos-aosh", "lgpl", None),
+            ],
+            &["atomos-aosh", "atomos-aosh-part"],
+            &[],
+            &[],
+        ),
+        (
+            "GPL-2.0-only for a crate that is not the Shell's",
+            &[("tool", SHELL, "bin", None)],
+            &[],
+            &["tool"],
+            &[
+                "case: tool is licensed \"GPL-2.0-only\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under another licence than fish's",
+            &[("atomos-aosh-part", "MIT", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"MIT\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell linking code under Apache-2.0 alone",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("apache", ATOMOS, "lib", None),
+            ],
+            &[("atomos-aosh", "apache", None)],
+            &["atomos-aosh"],
+            &[
+                "case: atomos-aosh links apache, licensed \"Apache-2.0\", of which no alternative joins GPL-2.0-only, the Shell's (Apache-2.0 joins no GPL before version 3): take another crate for it (D-20261223-0532)",
+            ],
+            &[],
+        ),
+        (
+            "a test of atomos's depending on a crate of the Shell",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("atomos-aosh-part", SHELL, "lib", None),
+            ],
+            &[("tool", "atomos-aosh-part", Some("dev"))],
+            &["tool", "atomos-aosh-part"],
+            &[
+                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process (D-20261223-0532)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell's build script depending on a crate of atomos's",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("kit", ATOMOS, "lib", None),
+            ],
+            &[("atomos-aosh", "kit", Some("build"))],
+            &["atomos-aosh", "kit"],
+            &[
+                "case: atomos-aosh depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process (D-20261223-0532)",
+            ],
+            &[],
+        ),
     ];
 
     #[test]
@@ -1723,14 +1959,28 @@ mod tests {
         broken.allowed.remove("MPL-2.0");
         broken.allowed.insert("GPL-2.0-only".to_owned());
         broken.allowed.insert("SSPL-1.0".to_owned());
-        broken.exceptions.insert("mdbook-core".to_owned());
+        broken
+            .exceptions
+            .insert("mdbook-core".to_owned(), set(&["MPL-2.0"]));
+        // The Shell's crates are excepted for their licence alone, by name.
+        broken
+            .exceptions
+            .insert("atomos-aosh-part".to_owned(), set(&[SHELL]));
+        broken
+            .exceptions
+            .insert("atomos-aosh".to_owned(), set(&[SHELL, "MPL-2.0"]));
+        broken
+            .exceptions
+            .insert("aosh-like".to_owned(), set(&[SHELL]));
         assert_eq!(
             broken.departures(),
             [
                 "deny.toml's [licenses] does not list MPL-2.0, an open licence, weak copyleft: list it (D-20261223-0809-6)",
                 "deny.toml's [licenses] lists GPL-2.0-only, which no program of atomos's can carry: Apache-2.0 and the GPL, version 3, are each joined with it by none (D-20261224-1329-2)",
                 "deny.toml's [licenses] lists SSPL-1.0, which the licence table does not class: class it in atomos-ci's deps::licences, or take it off (D-20261223-0809-6)",
-                "deny.toml's [licenses] excepts mdbook-core from its list: the list is the whole policy, every open licence on it; take the exception out (D-20261223-0809-6)",
+                "deny.toml's [licenses] excepts aosh-like from its list: the list is the whole policy, every open licence on it, but for the atomos Shell's crates, each for GPL-2.0-only alone (D-20261223-0532); take the exception out (D-20261223-0809-6)",
+                "deny.toml's [licenses] excepts atomos-aosh from its list: the list is the whole policy, every open licence on it, but for the atomos Shell's crates, each for GPL-2.0-only alone (D-20261223-0532); take the exception out (D-20261223-0809-6)",
+                "deny.toml's [licenses] excepts mdbook-core from its list: the list is the whole policy, every open licence on it, but for the atomos Shell's crates, each for GPL-2.0-only alone (D-20261223-0532); take the exception out (D-20261223-0809-6)",
             ]
         );
         // The departures come first among the rule's findings.
@@ -1745,6 +1995,36 @@ mod tests {
     }
 
     #[test]
+    fn the_shell_is_named_and_joins_only_what_gpl_2_0_only_takes_in() {
+        // Requirement: GPL-2.0-only is admitted for the atomos Shell's
+        // crates by name alone, and a program of the Shell links only what
+        // its licence takes in (the coordinator's ruling of 2026-12-29, 3;
+        // D-20261223-0532). Technique: boundary values of the name, and the
+        // joining list's invariants. Oracle: the names written by hand, the
+        // licence table's classes and the FSF's list as the docs say it.
+        for (name, shell) in [
+            ("atomos-aosh", true),
+            ("atomos-aosh-sys", true),
+            ("atomos-aosh-pcre2", true),
+            ("atomos-aoshx", false),
+            ("aosh", false),
+            ("atomos-ash", false),
+            ("atomos-output", false),
+        ] {
+            assert_eq!(is_shell(name), shell, "{name}");
+        }
+        assert!(!JOINS_SHELL.contains(&ATOMOS));
+        assert!(!JOINS_SHELL.contains(&"CC-BY-4.0"));
+        assert!(JOINS_SHELL.contains(&SHELL));
+        // Every licence of the list is one the table classes; the Shell's
+        // own is the one incompatible with atomos's that it takes.
+        for id in JOINS_SHELL {
+            let licence = classed(id).expect("classed");
+            assert!(licence.class != Class::Incompatible || id == SHELL, "{id}");
+        }
+    }
+
+    #[test]
     fn deny_toml_s_policy_is_read() {
         let config: toml::Table = "[licenses]\nallow = [\"MIT\", 1]\nexceptions = [{ crate = \"a\", allow = [\"MPL-2.0\"] }, { allow = [] }]\nclarify = [{ crate = \"b\", expression = \"MIT\" }, { crate = \"c\" }]\n"
             .parse()
@@ -1753,7 +2033,10 @@ mod tests {
         assert_eq!(policy.allowed, set(&["MIT"]));
         assert_eq!(
             policy.exceptions,
-            set(&["a", "an entry that names no crate"])
+            BTreeMap::from([
+                ("a".to_owned(), set(&["MPL-2.0"])),
+                ("an entry that names no crate".to_owned(), set(&[])),
+            ])
         );
         assert_eq!(
             policy.clarified,

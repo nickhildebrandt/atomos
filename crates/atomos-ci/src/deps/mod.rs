@@ -573,16 +573,19 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .map(|(name, metadata)| (*name, metadata))
         .collect();
     let held = licences::held(&workspaces, &policy, &attributed);
-    let desktop = licences::desktop_members(&workspaces);
+    let members = [licences::DESKTOP, licences::SHELL]
+        .map(|licence| (licence, licences::members_under(&workspaces, licence)));
     // Each licence a member or a program is under has its text in
-    // LICENSES/: the ports' GPL-3.0-or-later, and each a program is
-    // conveyed under.
+    // LICENSES/: the ports' GPL-3.0-or-later, the atomos Shell's
+    // GPL-2.0-only, and each a program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    if !desktop.is_empty() {
-        texts
-            .entry(licences::DESKTOP)
-            .or_default()
-            .extend(desktop.iter().map(String::as_str));
+    for (licence, under) in &members {
+        if !under.is_empty() {
+            texts
+                .entry(licence)
+                .or_default()
+                .extend(under.iter().map(String::as_str));
+        }
     }
     for computed in held.linking.iter().filter(|computed| computed.is_changed()) {
         texts
@@ -609,12 +612,13 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
             names.join(", ")
         }
     };
-    said.note(format!(
-        "{} member(s) licensed {} ({})",
-        desktop.len(),
-        licences::DESKTOP,
-        list(desktop.clone())
-    ));
+    for (licence, under) in members {
+        said.note(format!(
+            "{} member(s) licensed {licence} ({})",
+            under.len(),
+            list(under)
+        ));
+    }
     // The report: every program that links copyleft code beyond its
     // crate's licence, whose licence it changes or whose source the offer
     // carries.

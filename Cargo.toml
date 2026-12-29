@@ -332,6 +332,7 @@ members = [
     "crates/atomos-aosh-feature-flags",
     "crates/atomos-aosh-pcre2",
     "crates/atomos-aosh-printf",
+    "crates/atomos-aosh-sys",
     "crates/atomos-aosh-tempfile",
     "crates/atomos-aosh-util",
     "crates/atomos-aosh-wcstringutil",
@@ -866,18 +867,12 @@ atomos-aosh-widecharwidth = { path = "crates/atomos-aosh-widecharwidth", version
 atomos-aosh-widestring = { path = "crates/atomos-aosh-widestring", version = "0.1.0" }
 # The atomos Shell's dependencies (fish's, published releases; D-20261223-0532: it links
 # nothing of atomos).
-assert_matches = "1.5.0"
-itertools = "0.15.0"
-log = "0.4.34"
 lru = "0.18.0"
 macro_rules_attribute = "0.2.2"
 nix = { version = "0.31.4", default-features = false, features = ["event", "feature", "fs", "hostname", "inotify", "mman", "process", "resource", "signal", "term", "time", "user"] }
 num-traits = "0.2.19"
-once_cell = "1.21.4"
 pkg-config = "0.3.34"
 rand = { version = "0.10.4", default-features = false, features = ["thread_rng"] }
-serial_test = { version = "3.2.0", default-features = false }
-strum_macros = "0.28.0"
 unicode-segmentation = "1.12.0"
 unicode-width = "0.2.2"
 widestring = "1.2.0"

@@ -342,8 +342,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_escape_quotes() {
+        let _serial = serial();
         test_init();
         macro_rules! validate {
             ($cmd:expr, $quote:expr, $no_tilde:expr, $expected:expr) => {

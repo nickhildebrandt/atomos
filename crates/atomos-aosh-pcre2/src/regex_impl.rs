@@ -15,7 +15,6 @@ use crate::sys::{
     PCRE2_SUBSTITUTE_GLOBAL, PCRE2_SUBSTITUTE_OVERFLOW_LENGTH, PCRE2_SUBSTITUTE_UNSET_EMPTY,
     PCRE2_UCP, PCRE2_UNSET, PCRE2_UTF,
 };
-use log::debug;
 
 use crate::{
     error::Error,
@@ -181,9 +180,10 @@ impl<W: CodeUnitWidth> RegexBuilder<W> {
                 code.jit_compile()?;
             }
             JITChoice::Attempt => {
-                if let Err(err) = code.jit_compile() {
-                    debug!("JIT compilation failed: {}", err);
-                }
+                // Without the JIT the interpreter matches the same: a
+                // failed compilation only costs speed, and nothing logs here
+                // (the Shell's log is not this crate's).
+                let _ = code.jit_compile();
             }
         }
         let capture_names = code.capture_names()?;

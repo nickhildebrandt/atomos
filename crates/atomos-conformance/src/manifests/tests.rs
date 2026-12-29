@@ -677,6 +677,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-MANIFEST-1",
+        "a command line under GPL-2.0-only whose version line no test holds",
+        "atomos-a builds a program an image carries or a command line installed under GPL-2.0-only, which forbids it to link atomos-version, and no test of its src/ or tests/ holds the line it states to ci/release-identity.ere",
+    ),
+    (
+        "C-MANIFEST-1",
         "a program linking the kit whose main is its own",
         "atomos-a builds a program an image carries or a command line installed, and neither depends on atomos-version",
     ),
@@ -1539,6 +1544,39 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "is no Rust the rule can read",
     ),
 ];
+
+/// Verifies: §5d rule 2 by its condition (the coordinator's ruling 4
+/// of 2026-12-29). Technique: equivalence partitioning -- a command
+/// line under GPL-2.0-only whose test holds its line to the form, and
+/// the same program under MIT. Oracle: specification: a program whose
+/// licence forbids linking atomos-version answers by its own line held
+/// to the form, and any other still owes the link.
+#[test]
+fn a_program_that_may_not_link_the_version_answers_by_a_line_its_test_holds() {
+    let manifest = "[package]\nname = \"atomos-a\"\nlicense = \"GPL-2.0-only\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n";
+    let mut tree = Tree::new();
+    tree.insert("crates/atomos-a/Cargo.toml", manifest);
+    tree.insert(
+        "crates/atomos-a/src/version.rs",
+        "#[test]\nfn the_line_has_the_form() {\n    let _ = include_str!(\"../../../ci/release-identity.ere\");\n}\n",
+    );
+    let found = super::shape(&tree);
+    assert!(
+        !found
+            .iter()
+            .any(|finding| finding.message.contains("atomos-version")),
+        "{found:?}"
+    );
+    tree.insert(
+        "crates/atomos-a/Cargo.toml",
+        manifest.replace("GPL-2.0-only", "MIT"),
+    );
+    assert!(super::shape(&tree).iter().any(|finding| {
+        finding
+            .message
+            .contains("neither depends on atomos-version")
+    }));
+}
 
 #[test]
 fn every_breaker_is_found_for_its_own_reason() {
