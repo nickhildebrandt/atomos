@@ -200,6 +200,10 @@ pub(crate) const RULE: Rule = Rule {
     // each read by its one reader, and are the one place the debug
     // information is said.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "zlib",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, FUZZ, CONFIGURATION],
