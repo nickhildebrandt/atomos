@@ -14,6 +14,7 @@
 # row, its last day and its roadmap row (until:, row:), and what it
 # calls. The list only shrinks.
 # columns:	path	calls	[owner:]	why
+# subjects:	path: path
 crates/atomos-bluetooth/src/service.rs	std::os::unix::net::UnixListener::accept	owner: bluetoothout	until: 2027-03-26	row: M4.267	the Bluetooth interface's socket, accepted in the settings daemon's poll loop and said on each failure while the socket stays readable; it goes with the crate, which bluetoothout removes whole
 crates/atomos-bus/src/event_loop.rs	atomos_syscall::net::accept_from	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	the bus broker's sockets, accepted in its own loop that retries a failure after a fixed while
 crates/atomos-ci/src/admission/broker.rs	std::os::unix::net::UnixListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the admission broker's socket, accepted by a loop of its own

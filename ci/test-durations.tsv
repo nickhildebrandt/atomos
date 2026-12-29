@@ -9,6 +9,7 @@
 # a debt, its last day and row (M0.162) before its why.
 # kind: data
 # columns:	path	the literal	why
+# subjects:	path: path
 crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
 crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as its modification time
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time

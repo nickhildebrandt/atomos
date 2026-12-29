@@ -594,3 +594,18 @@ change's base -- never one the change writes or accepts -- that records
 each naming the crate, one of them in force, decide it, where the row
 before was decided by none of them, and neither row judges a double to be
 replaced, whose debt only the crate's leaving pays.
+
+**Amended 2026-12-29** (block listsresolve, roadmap M0.627; the owner's
+answer to Q-657, 2026-12-24 14:13, D-20261224-1413-4: tests of what is to
+be removed anyway are not kept up). The amendment of 2026-12-24 on
+`ci/obsolete.tsv` is overtaken: the owner grants each row of the list by
+his rule, so no row cites a grant of its own, and C-LISTS-2 takes a row
+the list gains as granted by the decision the row names -- a question
+settled on the base, or a registered decision -- while a last day moved
+later stays his to grant, as on every list. `contract/obsolete` holds the
+rule's conditions row by row, a test the quarantine's ledger holds among
+them (Q-643). Section 5's lists gain a fourth line of their header,
+`# subjects:`, and a rule over one tree, C-LISTS-3 (class P, stage 1):
+every cell of a column whose kind the header declares names a thing the
+tree has, so that the commit that takes a thing away takes its rows with
+it (the owner's weekly sweep, D-20261225-0926-6, made a check).

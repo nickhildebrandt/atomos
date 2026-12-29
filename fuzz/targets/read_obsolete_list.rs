@@ -2,8 +2,8 @@
 
 //! The list of the tests of what is on its way out, `ci/obsolete.tsv`, as
 //! its one reader types it (`atomos_conformance::obsolete::read`, CONTRIBUTING
-//! §9): its header, and each row's kind, exact name, decision, debt and
-//! grant. Whoever changes the checkout writes it. Whatever it is,
+//! §9): its header, and each row's kind, exact name, decision and debt,
+//! no grant of its own (Q-657). Whoever changes the checkout writes it. Whatever it is,
 //! the reader answers with rows or with the lines that do not read, never
 //! stops, and a row it reads says its name again as it was written.
 //!

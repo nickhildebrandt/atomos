@@ -918,13 +918,13 @@ mod tests {
             .linked("/etc/alternatives/nawk", "/usr/bin/mawk")
             .linked("/usr/bin/clang-19", "../lib/llvm-19/bin/./clang");
         let tools = crate::tools::read(
-            "package\tgroff\t-\ttests\tmanual pages\n\
-             package\tkbd\t-\ttests\tkeymaps\n\
-             package\tpython3-jinja2\t-\ttests\tJinja\n\
-             package\tchromium\t-\ttests,docbuild\tthe browser\n\
-             package\tclang-19\t-\tdeps\tthe binding\n\
-             package\tnot-here\t-\ttests\tnot installed\n\
-             cargo\tcargo-deny\t0.20.2\tdeps,tests\tlicences\n",
+            "package\tgroff\t-\ttests\tci/host-setup.sh\tmanual pages\n\
+             package\tkbd\t-\ttests\tci/host-setup.sh\tkeymaps\n\
+             package\tpython3-jinja2\t-\ttests\tci/host-setup.sh\tJinja\n\
+             package\tchromium\t-\ttests,docbuild\tci/host-setup.sh\tthe browser\n\
+             package\tclang-19\t-\tdeps\tci/host-setup.sh\tthe binding\n\
+             package\tnot-here\t-\ttests\tci/host-setup.sh\tnot installed\n\
+             cargo\tcargo-deny\t0.20.2\tdeps,tests\tci/host-setup.sh\tlicences\n",
         )
         .expect("read");
         (machine, tools)
@@ -1163,7 +1163,9 @@ mod tests {
         );
         // A row of the mechanism stage alone does not declare for the
         // flakes stage too.
-        let mechanism = crate::tools::read("package\tnmap\t-\tmechanism\tscans\n").expect("read");
+        let mechanism =
+            crate::tools::read("package\tnmap\t-\tmechanism\tci/host-setup.sh\tscans\n")
+                .expect("read");
         let held = |stages: &[Stage]| {
             undeclared(groups, PINNED_LIST, &mechanism, stages, &path(), &machine)
                 .expect("read")

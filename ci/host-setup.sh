@@ -3,7 +3,7 @@
 #
 # What needs root of what a machine needs to develop and test atomos, from
 # the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale, the
-# person's subordinate IDs, vhost-net, udmabuf, perf and the bound of the
+# person's subordinate IDs, udmabuf, perf and the bound of the
 # data waiting to be written. `cargo xtask setup`
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
@@ -49,12 +49,22 @@ if [ "${1:-}" = --slots ]; then
     shift 2
 fi
 
+# Every row of the list has its six columns or more -- kind, name, version,
+# stages, the file that uses it and why, then any the list gains --: one
+# with fewer is refused at its line, never passed over, so that no row
+# drops out of a machine's setup without a word.
+short=$(awk -F '\t' '!/^#/ && NF > 0 && NF < 6 { print NR ": " NF; exit }' "$here/tools.tsv")
+if [ -n "$short" ]; then
+    echo "host-setup: line ${short%%:*} of $here/tools.tsv has ${short#*: } column(s), not the list's six or more: kind, name, version, stages, used by and why" >&2
+    exit 1
+fi
+
 # The rows to set up: those named, each a name of the list; none named,
 # every row.
 declare -A wanted=()
 if [ "$#" -eq 0 ]; then
     while IFS= read -r name; do wanted[$name]=1; done \
-        < <(awk -F '\t' '!/^#/ && NF == 5 { print $2 }' "$here/tools.tsv")
+        < <(awk -F '\t' '!/^#/ && NF >= 6 { print $2 }' "$here/tools.tsv")
 else
     for name in "$@"; do
         if ! awk -F '\t' -v name="$name" '!/^#/ && $2 == name { found = 1 } END { exit !found }' \
@@ -164,27 +174,10 @@ if named subordinate-ids; then
     subordinate_ids "$who"
 fi
 
-# The virtual 10 GbE links between test machines are fast only with the
-# kernel's vhost-net, which Debian gives the kvm group alone. Given to the
-# user at the seat, as /dev/kvm already is, it needs no group and no new
-# login.
-# The node exists before its module is loaded -- a static node, made at boot
-# so that opening it loads the module -- and udev has no device to apply a
-# rule to until then: static_node gives the static node the tag as well.
-if named /dev/vhost-net; then
-    cat > /etc/udev/rules.d/70-atomos-vhost-net.rules <<'RULE'
-# atomos: the user at the seat may use vhost-net, as they may use /dev/kvm.
-KERNEL=="vhost-net", TAG+="uaccess", OPTIONS+="static_node=vhost-net"
-RULE
-    udevadm control --reload
-    # At once, for this session; the rule keeps it after a reboot.
-    setfacl -m "u:${who}:rw" /dev/vhost-net
-fi
-
 # The DMA-BUFs the graphics tests make of memory, as a client without a GPU
 # does, come from /dev/udmabuf, which Debian gives the kvm group, and
 # systemd's own 70-uaccess.rules the user at the seat from the next login.
-# Given to the person at once, as vhost-net is.
+# Given to the person at once.
 if named /dev/udmabuf; then
     setfacl -m "u:${who}:rw" /dev/udmabuf
 fi
@@ -214,8 +207,8 @@ fi
 # keeps every gate's processes from every other gate: kill(2) and a write
 # to another's files need the other's user or a capability no slot has.
 # Each slot
-#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm and
-#    /dev/vhost-net are the kvm group's (the QEMU tests). The group lanes
+#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm is
+#    the kvm group's (the QEMU tests). The group lanes
 #    grants nothing of this machine's own: it is what the slots share, for a
 #    gate host's shared work directories -- a directory of the group lanes,
 #    mode 1775, where every slot makes its own entries and removes none of

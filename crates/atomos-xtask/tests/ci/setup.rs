@@ -13,7 +13,7 @@ use crate::{Fixture, TOOLS, gone};
 #[test]
 fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let fixture = Fixture::new(&format!(
-        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tnothing\n"
+        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tci/host-setup.sh\tnothing\n"
     ));
     let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -141,7 +141,7 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
 #[test]
 fn a_signal_to_the_setup_ends_the_install_it_runs() {
     let fixture = Fixture::new(&format!(
-        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tall\tthe test's install\n"
+        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tall\tci/host-setup.sh\tthe test's install\n"
     ));
     let bin = fixture.directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");

@@ -7,9 +7,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use proptest::prelude::*;
+
 use super::{
     Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable, line, plan,
-    stale,
+    stale, strike, write_survivors,
 };
 use crate::continuous::campaigns::{Campaign, Ended};
 use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
@@ -635,19 +637,6 @@ fn an_open_row_s_input_is_tried_first_and_closes_when_it_passes() {
     ] {
         assert!(said.contains(line), "{line} in {said}");
     }
-}
-
-/// Partition of where a word stands in a text: alone, at either end,
-/// or as a part of a longer word, which is no mention of it.
-#[test]
-fn a_word_is_named_only_as_a_word_of_its_own() {
-    assert!(super::names("fn get() {}", "get"));
-    assert!(super::names("get", "get"));
-    assert!(super::names("x.get", "get"));
-    assert!(!super::names("fn get_all() {}", "get"));
-    assert!(!super::names("forget", "get"));
-    assert!(!super::names("getter forget", "get"));
-    assert!(!super::names("", "get"));
 }
 
 /// A mutation run's directory of the fixtures.
@@ -1666,4 +1655,96 @@ fn a_crash_at_any_step_of_an_import_leaves_each_file_as_before_or_whole() {
         apply(root, &after).expect("applied again");
         assert_eq!(read(), written, "{step:?}");
     }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-CI-6185. Technique: property-based over tables of
+    /// kept rows and rows of gone code -- a file the checkout lacks, a
+    /// function its file no longer names -- in any order. Oracle: the
+    /// table's own rule in its header (a survivor of code that is gone is
+    /// no row): exactly the n rows of gone code are struck, said once a
+    /// file, and every other row is written byte for byte as it stood.
+    #[test]
+    fn strike_takes_exactly_the_rows_of_gone_code(
+        rows in proptest::collection::vec((0_u8..3, "[a-z]{1,6}", 1_u32..99), 0..24),
+    ) {
+        let mut repository = Repository::default();
+        repository
+            .sources
+            .insert("crates/k/src/lib.rs".to_owned(), Some("fn kept() {}".to_owned()));
+        let mut gone = 0;
+        let mut files = BTreeSet::new();
+        for (fate, name, line) in &rows {
+            let (path, function) = match fate {
+                0 => ("crates/k/src/lib.rs".to_owned(), "kept".to_owned()),
+                1 => ("crates/k/src/lib.rs".to_owned(), format!("gone_{name}")),
+                _ => (format!("crates/gone-{name}/src/lib.rs"), "kept".to_owned()),
+            };
+            if *fate != 0 {
+                gone += 1;
+                files.insert(path.clone());
+            }
+            repository.survivors.push(Survivor {
+                path,
+                mutation: format!("replace < with <= in {function}"),
+                count: 1,
+                at: vec![(*line, 1)],
+                seen: "2026-12-09".parse().expect("a day"),
+                revision: "d3e45266".to_owned(),
+            });
+        }
+        let (left, said) = strike(&repository);
+        prop_assert_eq!(left.len() + gone, repository.survivors.len());
+        prop_assert_eq!(said.len(), files.len());
+        let kept: Vec<String> = repository
+            .survivors
+            .iter()
+            .filter(|row| row.path == "crates/k/src/lib.rs" && row.mutation.ends_with(" in kept"))
+            .map(|row| row.line().expect("a line"))
+            .collect();
+        let mut written: Vec<String> = left
+            .iter()
+            .map(|row| row.line().expect("a line"))
+            .collect();
+        written.sort();
+        let mut expected = kept;
+        expected.sort();
+        prop_assert_eq!(written, expected);
+    }
+}
+
+/// Verifies: REQ-CI-6185. Technique: error guessing, the two ways the
+/// survivors' table is not written. Oracle: specification -- a row no line
+/// may hold is refused before a byte is written, and a checkout whose
+/// `ci/` cannot take the file names the file.
+#[test]
+fn the_survivors_table_is_written_whole_or_refused_with_why() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let mut row = Survivor {
+        path: "crates/a/src/lib.rs".to_owned(),
+        mutation: "delete ! in f".to_owned(),
+        count: 1,
+        at: vec![(1, 1)],
+        seen: "2026-12-09".parse().expect("a day"),
+        revision: "d3e45266".to_owned(),
+    };
+    let lacking = write_survivors(directory.path(), std::slice::from_ref(&row))
+        .expect_err("no ci/ to write into");
+    assert!(matches!(lacking, Error::File { .. }), "{lacking:?}");
+    std::fs::create_dir(directory.path().join("ci")).expect("made");
+    write_survivors(directory.path(), std::slice::from_ref(&row)).expect("written");
+    let written =
+        std::fs::read_to_string(directory.path().join(survivors::PATH)).expect("read back");
+    assert!(written.starts_with(survivors::HEADER), "{written}");
+    row.mutation = "delete !\tin f".to_owned();
+    let refused = write_survivors(directory.path(), &[row]).expect_err("a tab in a column");
+    assert!(
+        matches!(refused, Error::Unwritable { path, .. } if path == survivors::PATH),
+        "{refused:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(directory.path().join(survivors::PATH)).expect("read back"),
+        written
+    );
 }

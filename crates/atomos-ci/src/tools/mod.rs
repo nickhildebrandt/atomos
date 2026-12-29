@@ -19,13 +19,14 @@
 //!   ([`setup`]);
 //! - **the page**, `docs/host-tools.md`, written from it ([`page`]).
 //!
-//! A row is five fields, tab-separated: its kind, its name, its version or
+//! A row is six fields, tab-separated: its kind, its name, its version or
 //! `-`, the stages that need it -- stage names, `all`, `compile` for every
 //! stage that compiles, `workspace` for those that compile every crate,
 //! the atomos Desktop's among them, `tests` for the stages that run the
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
 //! hand, which `ci/host-setup.sh` installs with every row and no preflight
-//! asks for -- comma-separated, and why.
+//! asks for -- comma-separated, the file that starts or uses it, which the
+//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -441,8 +442,10 @@ pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
 }
 
 /// The columns of a row of the list, as its header declares them.
-const TOOLS_FORM: atomos_tsv::Form<5> =
-    atomos_tsv::Form::new(["kind", "name", "version", "stages", "why"]);
+/// `used by` names the file that starts or uses the tool, which the lists'
+/// rule C-LISTS-3 holds to the tree (`# subjects:`); nothing here reads it.
+const TOOLS_FORM: atomos_tsv::Form<6> =
+    atomos_tsv::Form::new(["kind", "name", "version", "stages", "used by", "why"]);
 
 /// The list's text read: its rows, in order. A line that starts with `#`
 /// and a blank line are no row.
@@ -463,7 +466,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
             line: row.line,
             why,
         };
-        let [kind, name, version, stages, why] = &row.values;
+        let [kind, name, version, stages, _used_by, why] = &row.values;
         let kind = Kind::ALL
             .into_iter()
             .find(|known| known.word() == *kind)

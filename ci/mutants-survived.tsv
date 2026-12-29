@@ -12,6 +12,7 @@
 # run at their own revisions and the code moves among them.
 # kind: exceptions
 # columns:	path	mutation	mutants	at	seen	revision
+# subjects:	path: path	mutation: mutation in path
 crates/atomos-cache/src/lib.rs	replace || with && in Store::get	1	257:34	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	delete ! in bound	1	141:35	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	delete ! in build	1	400:20	2026-12-09	d3e45266
@@ -143,9 +144,6 @@ crates/atomos-cli/src/testing/mod.rs	replace Built::sampled -> Result<Vec<Neighb
 crates/atomos-cli/src/testing/mod.rs	replace Built::tested -> Result<()> with Ok(())	1	404:9	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace Carried::world_beside -> plan::World with Default::default()	1	241:9	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace after_a_build -> Result<()> with Ok(())	1	595:5	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	replace aired -> Result<Vec<SecretBox<str>>> with Ok(vec![SecretBox::from("")])	1	1124:5	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	replace aired -> Result<Vec<SecretBox<str>>> with Ok(vec![SecretBox::from("xyzzy")])	1	1124:5	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	replace aired -> Result<Vec<SecretBox<str>>> with Ok(vec![])	1	1124:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace around -> Result<PathBuf> with Ok(Default::default())	1	3019:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace breaks -> bool with false	1	645:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace breaks -> bool with true	1	645:5	2026-12-09	d3e45266
@@ -239,7 +237,6 @@ crates/atomos-config/src/expectations/firewall.rs	replace echoes -> Vec<Expectat
 crates/atomos-config/src/expectations/firewall.rs	replace match guard answered with false in echoes	1	869:26	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/firewall.rs	replace match guard answered with true in echoes	1	869:26	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in confined	1	420:36	2026-12-10	7a39c678
-crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in confined_under	1	359:58	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in running	1	380:58	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/journal.rs	replace == with != in where_kept	1	231:31	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/mod.rs	delete match arm "1" in reassigned	1	970:9	2026-12-09	eb867982
@@ -377,17 +374,9 @@ crates/atomos-engine/src/deb.rs	replace + with - in members	1	72:31	2026-12-10	c
 crates/atomos-engine/src/deliver.rs	delete match arm Content::File(_) in start	1	851:13	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/deliver.rs	replace loadable -> Result<(), Error> with Ok(())	1	577:5	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/deliver.rs	replace match guard left.is_empty() with true in followed	1	632:37	2026-12-10	cbcbf3c4
-crates/atomos-engine/src/der.rs	replace | with ^ in explicit	1	92:17	2026-12-11	4d197097
-crates/atomos-engine/src/der.rs	replace | with ^ in implicit	2	100:30 100:37	2026-12-11	4d197097
-crates/atomos-engine/src/der.rs	replace | with ^ in oid	1	57:30	2026-12-10	cbcbf3c4
-crates/atomos-engine/src/der.rs	replace | with ^ in tagged	1	24:23	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/images.rs	delete match arm Kind::Symlink(_) in entry_of	1	235:9	2026-12-11	4d197097
 crates/atomos-engine/src/images.rs	replace != with == in resolve	1	115:34	2026-12-11	4d197097
-crates/atomos-engine/src/manifest.rs	replace < with <= in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097
-crates/atomos-engine/src/manifest.rs	replace < with == in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097
-crates/atomos-engine/src/manifest.rs	replace < with > in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace << with >>	1	305:27	2026-12-11	4d197097
-crates/atomos-engine/src/manifest.rs	replace <impl Write for Hashing<'_, W>>::flush -> std::io::Result<()> with Ok(())	1	331:9	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace Manifest::json -> String with "xyzzy".into()	1	177:9	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace Manifest::json -> String with String::new()	1	177:9	2026-12-11	4d197097
 crates/atomos-engine/src/material.rs	replace != with == in openssh::private	1	361:33	2026-12-11	4d197097
@@ -439,10 +428,6 @@ crates/atomos-engine/src/progress.rs	replace Progress::began with ()	1	75:9	2026
 crates/atomos-engine/src/progress.rs	replace Progress::ended with ()	1	80:9	2026-12-11	e2f31700
 crates/atomos-engine/src/progress.rs	replace Stages::bounds -> &[Bound] with Vec::leak(Vec::new())	1	212:9	2026-12-11	e2f31700
 crates/atomos-engine/src/recorded.rs	delete field recorded from struct Self expression in crate::build::Prepared::from_record	1	421:13	2026-12-11	e2f31700
-crates/atomos-engine/src/rescue.rs	replace + with * in program	1	163:31	2026-12-11	e2f31700
-crates/atomos-engine/src/rescue.rs	replace + with - in program	1	163:31	2026-12-11	e2f31700
-crates/atomos-engine/src/rescue.rs	replace > with == in program	1	165:33	2026-12-11	e2f31700
-crates/atomos-engine/src/rescue.rs	replace > with >= in program	1	165:33	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/kept.rs	replace match guard error.kind() == io::ErrorKind::NotFound with true in directory	1	327:23	2026-12-11	90d38b14
 crates/atomos-engine/src/sandbox/mod.rs	delete ! in coverage::copied	2	268:16 284:16	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in discard	1	1408:40	2026-12-11	e2f31700
@@ -464,12 +449,10 @@ crates/atomos-engine/src/sandbox/mod.rs	replace coverage::as_the_runner_writes_i
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::as_the_runner_writes_it -> Option<std::ffi::OsString> with Some(Default::default())	1	231:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::copied with ()	1	252:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::copied_out with ()	1	239:9	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace coverage::mounted_in -> Result<(), super::Error> with Ok(())	1	209:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace discard -> std::io::Result<()> with Ok(())	1	1406:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace give_back with ()	1	1883:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in discard	1	1408:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in first_process	2	1270:27 1377:27	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in lay_the_overlay	1	2048:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with true in discard	1	1408:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with true in first_process	2	1270:27 1377:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in claim	1	947:27	2026-12-11	e2f31700
@@ -480,7 +463,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std:
 crates/atomos-engine/src/sandbox/mod.rs	replace take_the_system_away -> Result<(), Error> with Ok(())	1	1638:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with & in coverage::mounted_in	2	219:17 220:17	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in parent_in_the_tree	5	1840:34 1840:66 1847:34 1847:66 1849:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in runner	2	1522:13 1523:13	2026-12-11	e2f31700
@@ -488,7 +470,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::enter	1	661
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::run	2	812:40 812:71	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in coverage::mounted_in	2	219:17 220:17	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in mount_the_system	1	1925:55	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in namespaces	5	1152:13 1153:13 1154:13 1155:13 1159:13	2026-12-11	e2f31700
@@ -507,12 +488,6 @@ crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![0])	1	168:9	2026-12-11	e2f31700
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![1])	1	168:9	2026-12-11	e2f31700
 crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![0]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![1]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![0]	1	231:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![1]	1	231:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![]	1	231:5	2026-12-11	e2f31700
 crates/atomos-engine/src/snapshot.rs	replace << with >>	1	104:33	2026-12-11	e2f31700
 crates/atomos-engine/src/upstream.rs	replace == with != in Established::keep	1	418:71	2026-12-11	b511eb01
 crates/atomos-engine/src/upstream.rs	replace > with >= in one	2	902:27 931:13	2026-12-11	b511eb01
@@ -532,14 +507,7 @@ crates/atomos-engine/src/world.rs	replace == with != in signatures	2	565:43 565:
 crates/atomos-engine/src/world.rs	replace authority_looked_up_as -> Result<String, Error> with Ok("xyzzy".into())	1	274:5	2026-12-11	b511eb01
 crates/atomos-engine/src/world.rs	replace rdlength -> u16 with 0	1	659:5	2026-12-11	b511eb01
 crates/atomos-engine/src/world.rs	replace rdlength -> u16 with 1	1	659:5	2026-12-11	b511eb01
-crates/atomos-https/src/lib.rs	delete field roots from struct OpenSsl expression in agent_trusting_only	1	131:13	2026-12-11	b76b3324
 crates/atomos-https/src/lib.rs	replace *= with /= in <impl Resolver for Patient<R>>::resolve	1	92:27	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace <impl Transport for Tls>::is_open -> bool with false	1	255:9	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace <impl Transport for Tls>::is_open -> bool with true	1	255:9	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace <impl fmt::Debug for Tls>::fmt -> fmt::Result with Ok(Default::default())	1	230:9	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace > with < in <impl Transport for Tls>::await_input	1	251:19	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace > with == in <impl Transport for Tls>::await_input	1	251:19	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace > with >= in <impl Transport for Tls>::await_input	1	251:19	2026-12-11	b76b3324
 crates/atomos-https/src/lib.rs	replace || with && in <impl Connector<In> for OpenSsl>::connect	1	199:33	2026-12-11	b76b3324
 crates/atomos-image/src/authenticode.rs	replace * with + in unsigned	1	123:35	2026-12-11	b76b3324
 crates/atomos-image/src/authenticode.rs	replace * with / in unsigned	1	123:35	2026-12-11	b76b3324
@@ -767,8 +735,6 @@ crates/atomos-jinja/src/bounds.rs	replace > with == in <impl fmt::Write for Boun
 crates/atomos-jinja/src/bounds.rs	replace > with == in push_bounded	1	60:33	2026-12-12	65f9463f
 crates/atomos-jinja/src/bounds.rs	replace > with >= in <impl fmt::Write for Bounded>::write_str	1	76:38	2026-12-12	65f9463f
 crates/atomos-jinja/src/bounds.rs	replace > with >= in push_bounded	1	60:33	2026-12-12	65f9463f
-crates/atomos-jinja/src/bounds.rs	replace untrusted_size_hint -> usize with 0	1	24:5	2026-12-12	65f9463f
-crates/atomos-jinja/src/bounds.rs	replace untrusted_size_hint -> usize with 1	1	24:5	2026-12-12	65f9463f
 crates/atomos-jinja/src/compiler/ast.rs	delete match arm Expr::BinOp(c) in Expr<'_>::as_const	1	121:13	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/ast.rs	delete match arm Expr::Compare(c) in Expr<'_>::as_const	1	127:13	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/ast.rs	delete match arm Expr::Const(c) in Expr<'_>::as_const	1	113:13	2026-12-12	155858e2
@@ -783,7 +749,6 @@ crates/atomos-jinja/src/compiler/ast.rs	replace eval_binop -> Option<Value> with
 crates/atomos-jinja/src/compiler/ast.rs	replace eval_compare -> Option<Value> with None	1	181:5	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::compile_compare	2	734:75 738:55	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::compile_expr	1	462:12	2026-12-12	155858e2
-crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::sc_bool	2	222:47 224:46	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::start_else	1	198:53	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::start_for_loop	1	147:51	2026-12-12	155858e2
 crates/atomos-jinja/src/compiler/codegen.rs	delete ! in CodeGenerator<'source>::start_if	1	192:60	2026-12-12	155858e2
@@ -1025,7 +990,6 @@ crates/atomos-keyring/src/device_vault.rs	replace match guard error.kind() == st
 crates/atomos-keyring/src/issue.rs	replace Issued::is_empty -> bool with true	1	50:9	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/keep.rs	replace + with * in keep	1	165:34	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/keep.rs	replace > with >= in keep	1	179:21	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/lib.rs	replace say with ()	1	50:5	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	delete ! in answer	2	266:20 279:20	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace != with == in hand_over	1	152:37	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace == with != in hold	1	362:36	2026-12-12	9c4aa5c2
@@ -1134,25 +1098,6 @@ crates/atomos-testd/src/asked.rs	replace match guard line.ends_with('\n') with t
 crates/atomos-testd/src/asked.rs	replace present -> bool with false	1	136:5	2026-12-13	ee63406d
 crates/atomos-testd/src/asked.rs	replace present -> bool with true	1	136:5	2026-12-13	ee63406d
 crates/atomos-testd/src/asked.rs	replace serve with ()	1	147:5	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	delete ! in broken	1	668:9	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace += with *= in run_over	2	721:38 723:37	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace += with -= in run_over	1	721:38	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace == with != in applied	2	277:44 300:41	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace == with != in asked	1	48:67	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace == with != in by_its_kind	2	223:31 241:32	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace >= with < in asked_until	1	693:49	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace Broken::word -> &'static str with ""	1	637:9	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace Broken::word -> &'static str with "xyzzy"	1	637:9	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace ^ with & in applied	1	292:82	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace ^ with | in applied	1	292:82	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace asked -> bool with false	1	47:5	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace asked -> bool with true	1	47:5	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace match guard error.kind() == std::io::ErrorKind::CrossesDevices with false in applied	1	277:31	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace match guard error.kind() == std::io::ErrorKind::CrossesDevices with true in applied	1	277:31	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace match guard kind == "commands" with true in declared	1	67:46	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace match guard kind == "unbreakable" with true in declared	1	74:36	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace quoted -> String with "xyzzy".into()	1	337:5	2026-12-13	ee63406d
-crates/atomos-testd/src/breaking.rs	replace quoted -> String with String::new()	1	337:5	2026-12-13	ee63406d
 crates/atomos-testd/src/claim.rs	replace == with != in by_id	1	147:41	2026-12-13	ee63406d
 crates/atomos-testd/src/claim.rs	replace Claim::operators -> bool with false	1	39:9	2026-12-13	ee63406d
 crates/atomos-testd/src/claim.rs	replace Claim::operators -> bool with true	1	39:9	2026-12-13	ee63406d
@@ -1602,8 +1547,6 @@ crates/atomos-vault/src/authority.rs	replace <impl std::fmt::Debug for Root>::fm
 crates/atomos-vault/src/authority.rs	replace Root::named -> String with "xyzzy".into()	1	466:9	2026-12-13	669a2bc2
 crates/atomos-vault/src/authority.rs	replace Root::named -> String with String::new()	1	466:9	2026-12-13	669a2bc2
 crates/atomos-vault/src/authority.rs	replace within -> Result<(), ErrorStack> with Ok(())	1	572:5	2026-12-13	669a2bc2
-crates/atomos-vault/src/early.rs	replace bound -> String with "xyzzy".into()	1	135:5	2026-12-13	669a2bc2
-crates/atomos-vault/src/early.rs	replace bound -> String with String::new()	1	135:5	2026-12-13	669a2bc2
 crates/atomos-vault/src/format.rs	replace % with + in base64::decode	1	31:23	2026-12-13	669a2bc2
 crates/atomos-vault/src/format.rs	replace > with >= in usable_name	1	440:19	2026-12-13	669a2bc2
 crates/atomos-vault/src/format.rs	replace || with && in base64::decode	1	31:32	2026-12-13	669a2bc2

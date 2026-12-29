@@ -2383,8 +2383,8 @@ mod tests {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
             root.join("ci/tools.tsv"),
-            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
-             toolchain\trust\t-\tall\tthe pin\n",
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+             toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n",
         )
         .expect("written");
         std::fs::write(
