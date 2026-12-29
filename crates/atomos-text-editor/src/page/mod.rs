@@ -16,9 +16,7 @@ mod imp;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label;
-use atomos_journal::message::text_editor::{
-    TEXT_EDITOR_DOCUMENT_NOT_PRINTED, TEXT_EDITOR_DOCUMENT_NOT_SAVED,
-};
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_PRINTED;
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::{path, position};
 use gtk::subclass::prelude::*;
@@ -936,14 +934,10 @@ impl Page {
                 false
             }
             Err(error) => {
-                atomos_journal::say(
-                    atomos_journal::Priority::Warning,
-                    &TEXT_EDITOR_DOCUMENT_NOT_SAVED,
-                    format_args!(
-                        "a document could not be saved: {}",
-                        atomos_desktop_kit::journal::said(&error)
-                    ),
-                );
+                crate::journal::document_not_saved(format_args!(
+                    "a document could not be saved: {}",
+                    atomos_desktop_kit::journal::said(&error)
+                ));
                 let dialog = adw::AlertDialog::new(
                     Some(&translated(messages::SAVE_FAILED)),
                     Some(error.message()),

@@ -6,7 +6,6 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::build::{
     FILE_ATTRIBUTE_LEFT_OUT, PLAN_COUNTED, STAGE_OVERRAN, STEP_PLANNED,
 };
@@ -25,7 +24,7 @@ type Say = fn(&str);
 /// of the catalogue it is an instance of, its text and the event that says
 /// it; the notice of two lines, which the display lays out under each other
 /// and the journal's text prefixes each.
-const SAID: [(Priority, &str, &Message, &str, Say); 4] = [
+const SAID: [(Priority, &str, &atomos_catalogue::Entry, &str, Say); 4] = [
     (
         Priority::Error,
         "error",

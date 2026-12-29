@@ -394,7 +394,7 @@ impl Place {
             .into_iter()
             .map(|((priority, message, text), fields)| {
                 (
-                    (priority, message.name, text),
+                    (priority, message.id, text),
                     fields
                         .into_iter()
                         .map(|(name, value)| (name.word().to_owned(), value))
@@ -624,7 +624,7 @@ fn a_caller_in_a_unit_allowed_takes_the_screen_as_it_shows() {
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name)
+        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.id)
     );
     // Its size, and whose call it answered.
     assert!(
@@ -742,7 +742,7 @@ fn a_caller_outside_the_units_allowed_is_denied_and_it_is_said() {
         said,
         &(
             Priority::Notice,
-            COMPOSITOR_CALL_REFUSED.name,
+            COMPOSITOR_CALL_REFUSED.id,
             format!("refused a call judged in 0.000 ms: {text}")
         )
     );
@@ -875,9 +875,9 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
             .map(|(priority, message, _)| (*priority, *message))
             .collect::<Vec<_>>(),
         [
-            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.name),
-            (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name),
-            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.name)
+            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.id),
+            (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.id),
+            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.id)
         ],
         "{said:?}"
     );
@@ -1070,7 +1070,7 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
 fn stops_said(lines: &[(Priority, &str, String)]) -> usize {
     lines
         .iter()
-        .filter(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.name)
+        .filter(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.id)
         .count()
 }
 
@@ -1133,7 +1133,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     assert!(
         lines.borrow().contains(&(
             Priority::Notice,
-            COMPOSITOR_CALL_REFUSED.name,
+            COMPOSITOR_CALL_REFUSED.id,
             format!("refused a call of {sender}: {why}")
         )),
         "{:?}",
@@ -1175,7 +1175,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     assert!(
         last.as_ref()
             .is_some_and(|(priority, message, line)| *priority == Priority::Error
-                && *message == COMPOSITOR_INTERFACES_STOPPED.name
+                && *message == COMPOSITOR_INTERFACES_STOPPED.id
                 && line.contains("the session's bus failed: ")),
         "{last:?}"
     );
@@ -1312,7 +1312,7 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name)
+        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.id)
     );
     let line = &said[0].2;
     assert!(
@@ -1348,7 +1348,7 @@ fn a_picture_s_line_says_how_long_its_read_back_took_from_the_turn_that_started_
     assert_eq!((width, height), (WIDTH, HEIGHT));
     let said = place.said();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.id, "{said:?}");
     assert!(
         said[0]
             .2
@@ -1416,7 +1416,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         lines
             .borrow()
             .iter()
-            .any(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.name)
+            .any(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.id)
     });
     // Ended, their turn is held by the capture's ping alone.
     assert_eq!(Rc::strong_count(&lines), 2, "{:?}", lines.borrow());
@@ -1430,7 +1430,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         lines
             .borrow()
             .iter()
-            .all(|(_, message, _)| *message != COMPOSITOR_SCREENSHOT_TAKEN.name),
+            .all(|(_, message, _)| *message != COMPOSITOR_SCREENSHOT_TAKEN.id),
         "{:?}",
         lines.borrow()
     );
@@ -1517,7 +1517,7 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
             place.said(),
             vec![(
                 Priority::Notice,
-                COMPOSITOR_CALL_REFUSED.name,
+                COMPOSITOR_CALL_REFUSED.id,
                 format!("refused a call judged in 0.000 ms: {text}")
             )]
         );
@@ -1634,7 +1634,7 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
         place.said(),
         vec![(
             Priority::Notice,
-            COMPOSITOR_CALL_REFUSED.name,
+            COMPOSITOR_CALL_REFUSED.id,
             format!("refused a call judged in 12000.001 ms: {text}")
         )]
     );
@@ -1708,7 +1708,7 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.id, "{said:?}");
     assert!(
         said[0]
             .2
@@ -1732,7 +1732,7 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
         said,
         vec![(
             Priority::Notice,
-            COMPOSITOR_CALL_REFUSED.name,
+            COMPOSITOR_CALL_REFUSED.id,
             format!("refused a call judged in 1500.000 ms: {text}")
         )]
     );
@@ -1768,7 +1768,7 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.id, "{said:?}");
     assert!(
         said[0]
             .2
@@ -1789,7 +1789,7 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
         said,
         vec![(
             Priority::Notice,
-            COMPOSITOR_CALL_REFUSED.name,
+            COMPOSITOR_CALL_REFUSED.id,
             format!("refused a call judged in 12000.000 ms: {text}")
         )]
     );
@@ -2020,7 +2020,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         lines.borrow().first().cloned(),
         Some((
             Priority::Info,
-            COMPOSITOR_INTERFACES_SERVED.name,
+            COMPOSITOR_INTERFACES_SERVED.id,
             format!("the privileged interfaces are served as {NAME} on the session's bus")
         ))
     );
@@ -2050,7 +2050,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         (said[0].0, said[0].1),
-        (Priority::Warning, COMPOSITOR_INTERFACES_NOT_SERVED.name)
+        (Priority::Warning, COMPOSITOR_INTERFACES_NOT_SERVED.id)
     );
     // Why: the bus.
     assert!(said[0].2.contains("the session's bus failed"), "{said:?}");
@@ -2091,7 +2091,7 @@ fn a_cast_is_judged_as_a_picture_is_and_refused_to_a_caller_outside_the_units_al
     );
     let said = place.said();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_CAST_NOT_STARTED.name, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_CAST_NOT_STARTED.id, "{said:?}");
     assert!(
         said[0].2.starts_with("started no cast for :1.")
             && said[0]
@@ -2534,13 +2534,13 @@ fn a_window_cast_streams_its_pictures_through_pipewire_to_a_linked_consumer_unti
     assert!(
         said.iter()
             .any(|(priority, message, line)| *priority == Priority::Info
-                && *message == COMPOSITOR_CAST_STARTED.name
+                && *message == COMPOSITOR_CAST_STARTED.id
                 && line.starts_with(&format!("started cast 0 as node {node} for :1."))),
         "{said:?}"
     );
     assert!(
         said.iter()
-            .any(|(_, message, line)| *message == COMPOSITOR_CAST_ENDED.name
+            .any(|(_, message, line)| *message == COMPOSITOR_CAST_ENDED.id
                 && line.starts_with("cast 0 of :1.")
                 && line.ends_with(" stopped it")),
         "{said:?}"

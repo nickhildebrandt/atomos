@@ -21,10 +21,14 @@
 //! ([`NotJudged`]) -- and that line is said only where a rule that applies
 //! needed the fact.
 //!
-//! The kinds are decision 0154's ([`Effect`]): refused, held until the
-//! machine's file acknowledges it, information, silent. There is no fifth,
-//! "advice", kind: 0154 rules a recommendation tier out.
+//! A rule's finding is an entry of the one catalogue ([`Effect::Raises`]),
+//! and its kind is the entry's, one of decision 0154's: refused, held until
+//! the machine's file acknowledges it, information. There is no fourth,
+//! "advice", kind: 0154 rules a recommendation tier out. A rule without an
+//! entry is silent ([`Effect::Silent`]): it documents why a fact is not
+//! judged, and says nothing.
 
+use atomos_catalogue::{Entry, Kind};
 use serde::{Deserialize, Serialize};
 
 use crate::fact::{Known, Reading};
@@ -94,30 +98,27 @@ pub struct Source {
     pub quotation: &'static str,
 }
 
-/// What a finding of a rule does: one of decision 0154's kinds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+/// What a rule does: raise its entry of the one catalogue, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// What cannot be: the installer refuses the machine.
-    Refused,
-    /// Held until the machine's file acknowledges it with a reason: the
-    /// installer writes nothing before.
-    Held,
-    /// No bearing on security, reliability or correctness: said, `note[..]`.
-    Information,
-    /// Nothing is said: the rule documents why a fact is not judged.
-    Silent,
+    /// A finding of it is the entry `entry` (decision 0154): its identifier,
+    /// its kind -- refused, the installer refuses the machine; held until
+    /// the machine's file acknowledges it with a reason, the installer
+    /// writes nothing before; information, said as `note[..]` -- and its
+    /// page are the entry's (`atomos_catalogue::fitness`).
+    Raises(&'static Entry),
+    /// Nothing is said: the rule, of the identifier `id`, documents why a
+    /// fact is not judged, and has no entry.
+    Silent(&'static str),
 }
 
 impl Effect {
-    /// Its word, as the catalogue's kinds are written.
+    /// Its word: the entry's kind as the catalogue writes it, or `silent`.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Refused => "refused",
-            Self::Held => "held until acknowledged",
-            Self::Information => "information",
-            Self::Silent => "silent",
+            Self::Raises(entry) => entry.kind.word(),
+            Self::Silent(_) => "silent",
         }
     }
 }
@@ -147,16 +148,14 @@ pub struct Outcome {
 /// One rule of the table.
 #[derive(Debug)]
 pub struct Rule {
-    /// The identifier of its finding, the catalogue's entry.
-    pub id: &'static str,
+    /// What a finding of it does: the entry it raises, or nothing.
+    pub effect: Effect,
     /// Where it comes from.
     pub source: Source,
     /// When it applies.
     pub applies: Applies,
     /// What it reads, and how sure that is.
     pub reads: &'static str,
-    /// What a finding of it does.
-    pub kind: Effect,
     /// What its finding says before its evidence.
     pub says: &'static str,
     /// Whether what a machine is read to have contradicts its finding: an
@@ -181,7 +180,7 @@ pub static RULES: &[Rule] = &[
 /// 17): every machine of its own runs programs that must not read each
 /// other's data.
 pub const PROCESSOR_VULNERABLE: Rule = Rule {
-    id: "processor-vulnerable",
+    effect: Effect::Raises(&atomos_catalogue::fitness::PROCESSOR_VULNERABLE),
     source: Source {
         work: "the Linux kernel's ABI, `Documentation/ABI/testing/sysfs-devices-system-cpu`, v6.12",
         place: "`/sys/devices/system/cpu/vulnerabilities`",
@@ -204,7 +203,6 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
             running system's `IMAGE_ID` and `IMAGE_VERSION` are the build's, so its early \
             microcode is loaded -- and not reported where another system runs, or one whose \
             identity is not known",
-    kind: Effect::Held,
     says: "the kernel says the processor is affected, and no mitigation in effect, by",
     // A flaw the kernel no longer says may have been mended -- by a later
     // microcode, a firmware or a kernel -- and an acknowledgement of it is
@@ -222,7 +220,7 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
 /// finding, where the processor cannot (the coordinator's ruling of
 /// 2026-12-30 23:34 on attack-r34 (2)).
 pub const MEMORY_READABLE_AFTER_RESET: Rule = Rule {
-    id: "memory-readable-after-reset",
+    effect: Effect::Raises(&atomos_catalogue::fitness::MEMORY_READABLE_AFTER_RESET),
     source: Source {
         work: "the Linux kernel, v7.3.10",
         place: "`arch/x86/kernel/cpu/intel.c`:164-166, `detect_tme_early`",
@@ -248,7 +246,6 @@ pub const MEMORY_READABLE_AFTER_RESET: Rule = Rule {
             AMD's Raven graphics are listed and the image carries a session on the screen, the \
             remedy is TSME, which amdgpu does not refuse. A \
             processor that cannot encrypt memory is the plain fact, no finding",
-    kind: Effect::Held,
     says: "the memory is not encrypted, so that a reset into a program of a thief's own, or a \
            memory module taken out, reads every key and every open file it holds:",
     // Memory encryption switched on since in the firmware mends it: an
@@ -268,7 +265,7 @@ fn memory_readable(rule: &'static Rule, image: Image, inventory: &Inventory) -> 
         raised: None,
         not_judged: Some(NotJudged::of(
             subject,
-            rule.id,
+            rule.id(),
             &Reading::<()>::NotReported(why.into()),
         )),
     };
@@ -277,7 +274,7 @@ fn memory_readable(rule: &'static Rule, image: Image, inventory: &Inventory) -> 
             raised: None,
             not_judged: Some(NotJudged::of(
                 subject,
-                rule.id,
+                rule.id(),
                 &inventory.memory_encryption,
             )),
         };
@@ -335,7 +332,7 @@ fn ravens_of(inventory: &Inventory) -> Vec<Card> {
 /// machine left so silently where the image carries a session on its
 /// screen, and nothing said where none draws on the card.
 pub const GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION: Rule = Rule {
-    id: "graphics-refused-by-memory-encryption",
+    effect: Effect::Raises(&atomos_catalogue::fitness::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION),
     source: Source {
         work: "the Linux kernel, v7.3.10",
         place: "`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`:2419-2428, `amdgpu_pci_probe`",
@@ -357,7 +354,6 @@ pub const GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION: Rule = Rule {
             `/sys/devices/system/cpu/modalias`, corroborated by the processor's answer: raised \
             where the kernel uses SME; where it does not and another system runs, or its use is \
             not known, a Raven card is said as not judged",
-    kind: Effect::Held,
     says: "the kernel encrypts memory with AMD's SME, and amdgpu refuses",
     // Memory encryption switched off since, or another GPU, mends it.
     contradicts: never,
@@ -377,7 +373,7 @@ fn graphics_refused(rule: &'static Rule, image: Image, inventory: &Inventory) ->
         raised: None,
         not_judged: Some(NotJudged::of(
             "whether the kernel encrypts memory with SME",
-            rule.id,
+            rule.id(),
             reading,
         )),
     };
@@ -428,6 +424,33 @@ fn drawn(configuration: Configuration) -> bool {
     configuration.desktop
 }
 
+impl Rule {
+    /// Its identifier: its entry's, or a silent rule's own.
+    #[must_use]
+    pub fn id(&self) -> &'static str {
+        match self.effect {
+            Effect::Raises(entry) => entry.id,
+            Effect::Silent(id) => id,
+        }
+    }
+
+    /// The entry a finding of it is; none for a silent rule.
+    #[must_use]
+    pub fn entry(&self) -> Option<&'static Entry> {
+        match self.effect {
+            Effect::Raises(entry) => Some(entry),
+            Effect::Silent(_) => None,
+        }
+    }
+
+    /// Whether a finding of it is of the kind `kind`; never for a silent
+    /// rule, which raises none.
+    #[must_use]
+    pub fn is(&self, kind: Kind) -> bool {
+        self.entry().is_some_and(|entry| entry.kind == kind)
+    }
+}
+
 /// What [`PROCESSOR_VULNERABLE`] makes of `inventory` for `image`: each
 /// flaw unmitigated. One the kernel says lacks microcode lacks the microcode
 /// running now: on an image that carries none, a virtual machine's, it is
@@ -442,7 +465,7 @@ fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
             raised: None,
             not_judged: Some(NotJudged::of(
                 "the processor's flaws",
-                rule.id,
+                rule.id(),
                 &inventory.flaws,
             )),
         };
@@ -465,7 +488,7 @@ fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
         );
         NotJudged::of(
             "the processor's flaws that lack microcode",
-            rule.id,
+            rule.id(),
             &Reading::<()>::NotReported(why.into()),
         )
     });
@@ -562,14 +585,14 @@ pub struct Finding {
 /// A rule, as a record names it: by its identifier.
 impl Serialize for Rule {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.id)
+        serializer.serialize_str(self.id())
     }
 }
 
 /// Rules are one where their identifiers are.
 impl PartialEq for Rule {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
+        self.id() == other.id()
     }
 }
 
@@ -664,7 +687,7 @@ pub fn judged_by(
 ) -> (Vec<Finding>, Vec<NotJudged>) {
     let (mut findings, mut not_judged) = (Vec::new(), Vec::new());
     for rule in rules {
-        if !(rule.applies.to)(image.configuration) || rule.kind == Effect::Silent {
+        if !(rule.applies.to)(image.configuration) || rule.entry().is_none() {
             continue;
         }
         let outcome = (rule.judge)(rule, *image, inventory);
@@ -694,13 +717,13 @@ pub fn documented() -> String {
         let _ = writeln!(
             text,
             "| `{}` | {} | {} | {}, {}: {} | {} |",
-            rule.id,
+            rule.id(),
             rule.applies.when,
             rule.reads,
             rule.source.work,
             rule.source.place,
             rule.source.quotation,
-            rule.kind.word()
+            rule.effect.word()
         );
     }
     text
@@ -830,7 +853,7 @@ pub(crate) mod tests {
         ..super::PROCESSOR_VULNERABLE
     };
     static SILENT: Rule = Rule {
-        kind: Effect::Silent,
+        effect: Effect::Silent("never-said"),
         ..super::PROCESSOR_VULNERABLE
     };
     static CLEAR: Rule = Rule {
@@ -839,9 +862,10 @@ pub(crate) mod tests {
     };
 
     /// Requirement: decision 0154's kinds -- a rule that does not apply is
-    /// not asked, a silent rule says nothing, and each kind is written as
-    /// the catalogue writes it. Technique: decision table over applies and
-    /// kind. Oracle: decision 0154's table of kinds.
+    /// not asked, a silent rule says nothing, and a rule's kind is its
+    /// entry's, written as the catalogue writes it. Technique: decision
+    /// table over applies and effect. Oracle: decision 0154's table of
+    /// kinds.
     #[test]
     fn a_rule_that_does_not_apply_or_is_silent_says_nothing() {
         let machine = Inventory {
@@ -885,20 +909,13 @@ pub(crate) mod tests {
             r#"[{"rule":"processor-vulnerable","evidence":{"kind":"flaws","facts":[{"name":"tsa","said":"Vulnerable"}]}}]"#
         );
         assert_eq!(
-            [
-                Effect::Refused,
-                Effect::Held,
-                Effect::Information,
-                Effect::Silent
-            ]
-            .map(Effect::word),
-            [
-                "refused",
-                "held until acknowledged",
-                "information",
-                "silent"
-            ]
+            [SILENT.effect, super::PROCESSOR_VULNERABLE.effect].map(Effect::word),
+            ["silent", "held until acknowledged"]
         );
+        // A silent rule has its own identifier and no entry; a rule that
+        // raises one is named and kinded by it alone.
+        assert_eq!((SILENT.id(), SILENT.entry()), ("never-said", None));
+        assert!(!SILENT.is(atomos_catalogue::Kind::Held));
         // A finding is the same as another of the same rule and evidence.
         assert_eq!(findings, judged_by(RULES, &requirements, &machine).0);
         // A flaw since mended is never a contradiction of its
@@ -1226,7 +1243,7 @@ pub(crate) mod tests {
                  is off -- switch Total Memory Encryption on in the firmware's settings"
             )]
         );
-        assert_eq!(super::MEMORY_READABLE_AFTER_RESET.kind, Effect::Held);
+        assert!(super::MEMORY_READABLE_AFTER_RESET.is(atomos_catalogue::Kind::Held));
         let machine = Inventory {
             memory_encryption: known(MemoryEncryption::Off(Offered::Tme)),
             ..Inventory::default()
@@ -1397,7 +1414,7 @@ pub(crate) mod tests {
             );
         }
         let rule = &super::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION;
-        assert_eq!(rule.kind, Effect::Held);
+        assert!(rule.is(atomos_catalogue::Kind::Held));
         assert!(!(rule.contradicts)(&Inventory::default()));
     }
 
@@ -1440,6 +1457,24 @@ pub(crate) mod tests {
         }
     }
 
+    /// Requirement: brief onecatalogue item 4 (decision 0154, roadmap
+    /// M0.613) -- a rule's finding is the catalogue's entry, by reference:
+    /// its identifier and its kind are the entry's, and every entry the
+    /// fitness rules raise is a rule's, one each. Technique: exhaustive over
+    /// the table. Oracle: `atomos_catalogue::fitness::ENTRIES`.
+    #[test]
+    fn every_rule_raises_its_entry_of_the_one_catalogue_and_is_named_by_it() {
+        let raised: Vec<&Rule> = RULES.iter().filter(|rule| rule.entry().is_some()).collect();
+        assert_eq!(raised.len(), atomos_catalogue::fitness::ENTRIES.len());
+        for (rule, entry) in raised.into_iter().zip(atomos_catalogue::fitness::ENTRIES) {
+            assert!(rule.entry().is_some_and(|own| std::ptr::eq(own, *entry)));
+            assert_eq!(rule.id(), entry.id);
+            assert!(rule.is(entry.kind));
+        }
+        assert!(super::PROCESSOR_VULNERABLE.is(atomos_catalogue::Kind::Held));
+        assert!(!super::PROCESSOR_VULNERABLE.is(atomos_catalogue::Kind::Refused));
+    }
+
     /// Requirement: D-20261224-0220 item 3 -- every rule cites its source
     /// and the documentation is generated from the table. Technique: golden
     /// file (`ATOMOS_BLESS=1` writes it again). Oracle: the table itself, and
@@ -1449,7 +1484,7 @@ pub(crate) mod tests {
         let documented = super::documented();
         for rule in RULES {
             assert!(!rule.source.quotation.is_empty() && !rule.source.place.is_empty());
-            assert!(documented.contains(rule.source.quotation), "{}", rule.id);
+            assert!(documented.contains(rule.source.quotation), "{}", rule.id());
         }
         assert!(documented.contains("CPU is affected and no mitigation in effect"));
         atomos_testkit::golden::held(

@@ -40,10 +40,6 @@ const SWAP_HELD: &str = "/run/systemd/system/dev-zram0.swap.d/atomos-held.conf";
 const SETUP: &str = "systemd-zram-setup@zram0.service";
 const SETUP_HELD: &str = "/run/systemd/system/systemd-zram-setup@zram0.service.d/atomos-held.conf";
 
-/// The `MESSAGE_ID` of a unit's start (`SD_MESSAGE_UNIT_STARTING`), which
-/// the daemon reads the starts beside a held unit by.
-const STARTING: &str = "7d4958e842da4a758f6c1cdc7b36dcc5";
-
 /// What a unit of root's that wants `UNIT` -- one started after the stop,
 /// as NetworkManager's dispatcher was after the swap's on 2026-12-24 --
 /// leaves of it: started, `ActiveState` says so.
@@ -280,7 +276,10 @@ fn the_journal_says_what_the_daemon_reads_of_a_hold(as_root: &dyn Fn(&str) -> St
         }),
         "no skip of {SWAP} read as the daemon reads it: {swap:?}"
     );
-    let starts = entries(&format!("MESSAGE_ID={STARTING}"));
+    // A unit's start, systemd's `SD_MESSAGE_UNIT_STARTING`, which the daemon
+    // reads the starts beside a held unit by.
+    let starting = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
+    let starts = entries(&format!("MESSAGE_ID={starting}"));
     assert!(
         starts
             .iter()

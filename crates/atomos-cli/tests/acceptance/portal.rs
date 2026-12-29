@@ -15,7 +15,6 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     CALLER, CAST_NODE, COMPOSITOR_CALL_REFUSED, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED,
     COMPOSITOR_CAST_STARTED, COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_SCREENSHOT_TAKEN,
@@ -125,7 +124,11 @@ fn background(pixel: [u8; 3]) -> bool {
 /// What the compositor said this boot of `message`, read from the journal
 /// as root (`root` its key) by the message's identity
 /// ([`compositor::read_by_root`]).
-fn compositor_said(port: u16, root: &Path, message: &Message) -> Vec<CompositorEntry> {
+fn compositor_said(
+    port: u16,
+    root: &Path,
+    message: &atomos_catalogue::Entry,
+) -> Vec<CompositorEntry> {
     compositor::read_by_root(port, root, &[message])
         .unwrap_or_else(|| panic!("the session's journal could not be read"))
 }
@@ -138,7 +141,7 @@ fn compositor_said(port: u16, root: &Path, message: &Message) -> Vec<CompositorE
 fn compositor_entry(
     machine: &Machine,
     (port, root): (u16, &Path),
-    message: &Message,
+    message: &atomos_catalogue::Entry,
     the_one: impl Fn(&CompositorEntry) -> bool,
 ) -> CompositorEntry {
     compositor::awaited(
@@ -150,7 +153,7 @@ fn compositor_entry(
     )
     .into_iter()
     .find(|entry| the_one(entry))
-    .unwrap_or_else(|| panic!("the compositor said no such entry of {}", message.name))
+    .unwrap_or_else(|| panic!("the compositor said no such entry of {}", message.id))
 }
 
 /// Whether the compositor's `entry` names the caller it is of, its field

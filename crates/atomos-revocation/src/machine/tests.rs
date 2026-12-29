@@ -217,7 +217,7 @@ impl Tested {
     fn said(&self) -> Vec<&'static str> {
         self.said
             .try_iter()
-            .map(|said| said.message.map_or("-", |message| message.name))
+            .map(|said| said.message.map_or("-", |message| message.id))
             .collect()
     }
 }
@@ -482,7 +482,11 @@ fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
         );
     }
     assert_eq!(source.said(), ["revocation-list-missing"]);
-    assert_ne!(REVOCATION_LIST_MISSING.remedy, "");
+    assert!(
+        REVOCATION_LIST_MISSING
+            .logged
+            .is_some_and(|logged| !logged.remedy.is_empty())
+    );
     // A list signed two days ago: late, still used, nothing refused.
     let old = Moment(Moment::at(SystemTime::now()).0 - 2 * 86_400_000);
     write_list(&world.place().list(), old, &[]);
@@ -497,14 +501,14 @@ fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
         Some(Some(Late::List { as_of: old }))
     );
     world.handshake(&world.standing, &machine).0.expect("taken");
-    assert_eq!(source.said(), [REVOCATION_LIST_LATE.name]);
+    assert_eq!(source.said(), [REVOCATION_LIST_LATE.id]);
     // Current again: said once.
     write_list(&world.place().list(), Moment::at(SystemTime::now()), &[]);
     source.renewed();
     for _ in 0..2 {
         world.handshake(&world.standing, &machine).0.expect("taken");
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.name]);
+    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.id]);
     // A chain to the project's root is the table's: nothing of the list.
     let mut project = world.source(true);
     world.table(LISTED, &[[1; 32]]);
@@ -568,13 +572,17 @@ fn a_list_cut_short_or_written_over_after_its_reading_answers_not_known_once_sai
         assert_eq!(world.verdict(&world.standing, &machine), unreadable);
         assert!(revoked(world.verdict(&world.other, &machine)));
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.name]);
-    assert_ne!(REVOCATION_LIST_UNREADABLE.remedy, "");
+    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.id]);
+    assert!(
+        REVOCATION_LIST_UNREADABLE
+            .logged
+            .is_some_and(|logged| !logged.remedy.is_empty())
+    );
     // A list renamed over it: taken, current again.
     write_list(&place.list(), current, &[&world.other]);
     source.renewed();
     assert_eq!(world.verdict(&world.standing, &machine), read);
-    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.name]);
+    assert_eq!(source.said(), [REVOCATION_LIST_CURRENT.id]);
     // Written over in place by a list of the same length. The file
     // system's clock is coarse: the write is stamped apart from the
     // reading's moment -- at the epoch --, as a write after the clock's
@@ -602,7 +610,7 @@ fn a_list_cut_short_or_written_over_after_its_reading_answers_not_known_once_sai
         assert_eq!(world.verdict(&world.standing, &machine), unreadable);
         assert!(revoked(world.verdict(&world.other, &machine)));
     }
-    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.name]);
+    assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.id]);
 }
 
 /// Verifies: REQ-REVOCATION-31. Technique: scenario. Oracle: specification.
@@ -771,7 +779,7 @@ fn a_list_renamed_over_by_one_that_does_not_read_leaves_crlite_answering() {
     for _ in 0..2 {
         assert_eq!(crlite_verdict(&machine), by_crlite(current));
     }
-    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.name]);
+    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.id]);
 }
 
 /// A list renamed over the one `source` holds at `list`, `filters` its
@@ -790,7 +798,7 @@ fn refused_and_the_last_answers(
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].path, list);
     assert!(unread[0].why.contains(why), "{unread:?}");
-    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.name]);
+    assert_eq!(source.said(), [REVOCATION_PART_UNREAD.id]);
     for _ in 0..2 {
         assert_eq!(crlite_verdict(&machine), by_crlite(held));
     }

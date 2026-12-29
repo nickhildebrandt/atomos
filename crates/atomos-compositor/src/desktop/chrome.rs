@@ -18,8 +18,7 @@
 //! is drawn, so that it is sharp and needs no image file read.
 
 use atomos_graphics::{Format, Renderer, Size, Texture};
-use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 
 /// The side of the button's picture, in pixels: the disc, and room for
 /// its shadow below it.
@@ -203,14 +202,10 @@ impl CloseButton {
             Ok(textures) => *self = Self::Uploaded(Box::new(textures)),
             Err(error) => {
                 *self = Self::Refused;
-                said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_IMAGE_NOT_DRAWN,
-                    format!(
-                        "the overview's close button could not be uploaded, and is not drawn: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
+                said.push(crate::journal::image_not_drawn(format!(
+                    "the overview's close button could not be uploaded, and is not drawn: {}",
+                    atomos_error::said(&error)
+                )));
             }
         }
     }
@@ -314,8 +309,8 @@ mod tests {
         refused.upload_pictures(&mut renderer, 2, |_| vec![0; 3], &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(
-            (said[0].0, said[0].1.name),
-            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.name)
+            (said[0].0, said[0].1.id),
+            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.id)
         );
         // The picture it names.
         assert!(said[0].2.contains("close button"), "{said:?}");

@@ -75,10 +75,9 @@ use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_pi
 use atomos_graphics::Ticket;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::compositor::{
-    CALLER, CAST_NODE, COMPOSITOR_CALL_REFUSED, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED,
-    COMPOSITOR_CAST_STARTED, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
-    COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN, COMPOSITOR_SCREENSHOT_TAKEN,
-    PICTURE_SIZE, REFUSAL,
+    CALLER, CAST_NODE, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED, COMPOSITOR_CAST_STARTED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
+    COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
 };
 use atomos_journal::{Priority, Said};
 use atomos_namespace::ReverseDomainName;
@@ -1081,11 +1080,7 @@ impl Interfaces {
         let sender = sender_of(&call);
         if let Some(why) = busy(&self.judging, &sender) {
             self.said.push((
-                (
-                    Priority::Notice,
-                    &COMPOSITOR_CALL_REFUSED,
-                    format!("refused a call of {sender}: {why}"),
-                ),
+                crate::journal::call_refused(format!("refused a call of {sender}: {why}")),
                 vec![(CALLER, sender.clone()), (REFUSAL, BUSY.to_owned())],
             ));
             let answer = Message::error(&call, LIMITS_EXCEEDED, &why)?;
@@ -1237,14 +1232,10 @@ impl Interfaces {
         judged_in: Duration,
     ) -> Result<(), Error> {
         self.said.push((
-            (
-                Priority::Notice,
-                &COMPOSITOR_CALL_REFUSED,
-                format!(
-                    "refused a call judged in {}: {why}",
-                    milliseconds(judged_in)
-                ),
-            ),
+            crate::journal::call_refused(format!(
+                "refused a call judged in {}: {why}",
+                milliseconds(judged_in)
+            )),
             vec![(CALLER, sender_of(call)), (REFUSAL, word.to_owned())],
         ));
         let refused = Message::error(call, ACCESS_DENIED, why)?;
@@ -1327,9 +1318,8 @@ fn served_as_opened<S: Screen + 'static>(
             &COMPOSITOR_INTERFACES_SERVED,
             &format!("the privileged interfaces are served as {NAME} on the session's bus"),
         )),
-        Err(unserved) => record(&Entry::new(
+        Err(unserved) => record(&crate::journal::interfaces_not_served(
             Priority::Warning,
-            &COMPOSITOR_INTERFACES_NOT_SERVED,
             &format!(
                 "the privileged interfaces are not served: {}",
                 atomos_error::said(&unserved)

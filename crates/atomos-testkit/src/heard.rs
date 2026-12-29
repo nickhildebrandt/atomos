@@ -42,7 +42,6 @@ use std::time::Instant;
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::event::{self, Span};
-use atomos_journal::message::Message;
 
 /// Listen to what is said on this thread, and on every thread its listener
 /// is handed to, at every priority, for as long as the answer is held.
@@ -100,7 +99,7 @@ pub struct Line {
     pub priority: Priority,
     /// The message of the catalogue it is an instance of: every line the
     /// build side says is one.
-    pub identity: Option<&'static Message>,
+    pub identity: Option<&'static atomos_catalogue::Entry>,
     /// Its text.
     pub text: String,
     /// Its fields of its own, each its name and its value.
@@ -112,7 +111,7 @@ pub struct Line {
 impl Line {
     /// Whether it is an instance of `message`, by the message's identifier.
     #[must_use]
-    pub fn is(&self, message: &Message) -> bool {
+    pub fn is(&self, message: &atomos_catalogue::Entry) -> bool {
         self.identity
             .is_some_and(|identity| identity.id == message.id)
     }
@@ -160,7 +159,7 @@ impl Heard {
     ///
     /// Where a thread panicked while it held what was heard.
     #[must_use]
-    pub fn of(&self, message: &Message) -> Vec<String> {
+    pub fn of(&self, message: &atomos_catalogue::Entry) -> Vec<String> {
         self.said()
             .into_iter()
             .filter(|line| line.is(message))
@@ -213,7 +212,7 @@ impl Heard {
     #[must_use]
     pub fn awaited(
         &self,
-        message: &Message,
+        message: &atomos_catalogue::Entry,
         matching: impl Fn(&str) -> bool,
         until: Instant,
     ) -> bool {
@@ -329,7 +328,6 @@ mod tests {
     use atomos_journal::Priority;
     use atomos_journal::entry::FieldName;
     use atomos_journal::event::inherited;
-    use atomos_journal::message::Message;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{Line, Told, listen, listen_at};
@@ -338,23 +336,43 @@ mod tests {
     const MODULE: &str = module_path!();
 
     /// The message the tests' lines are instances of.
-    static SAID: Message = Message {
-        id: 0x5c1d_0e4b_8a37_4f62_b9c5_2d71_e8f0_3a96,
-        name: "said-by-a-capture-s-test",
-        subject: "A test of the capture said a line",
-        explanation: "A line the capture's own tests say.",
-        remedy: "Nothing.",
-        finding: None,
+    static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
+        id: "said-by-a-capture-s-test",
+        category: atomos_catalogue::Category::Build,
+        kind: atomos_catalogue::Kind::Information,
+        known: atomos_catalogue::Known::Operation,
+        subject: None,
+        title: "A test of the capture said a line",
+        impact: None,
+        check: None,
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x5c1d_0e4b_8a37_4f62_b9c5_2d71_e8f0_3a96,
+        )),
+        logged: Some(&atomos_catalogue::journal::Logged {
+            explanation: "A line the capture's own tests say.",
+            remedy: "Nothing.",
+            finding: None,
+        }),
     };
 
     /// Another message, which a test asks for besides [`SAID`].
-    static OTHER: Message = Message {
-        id: 0x9e02_6b7d_41c8_4d1a_a5f3_7c90_2b6e_d154,
-        name: "said-otherwise-by-a-capture-s-test",
-        subject: "A test of the capture said another line",
-        explanation: "Another line the capture's own tests say.",
-        remedy: "Nothing.",
-        finding: None,
+    static OTHER: atomos_catalogue::Entry = atomos_catalogue::Entry {
+        id: "said-otherwise-by-a-capture-s-test",
+        category: atomos_catalogue::Category::Build,
+        kind: atomos_catalogue::Kind::Information,
+        known: atomos_catalogue::Known::Operation,
+        subject: None,
+        title: "A test of the capture said another line",
+        impact: None,
+        check: None,
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x9e02_6b7d_41c8_4d1a_a5f3_7c90_2b6e_d154,
+        )),
+        logged: Some(&atomos_catalogue::journal::Logged {
+            explanation: "Another line the capture's own tests say.",
+            remedy: "Nothing.",
+            finding: None,
+        }),
     };
 
     /// A line as a capture keeps one said here, an instance of [`SAID`] of
@@ -420,13 +438,23 @@ mod tests {
     /// another, and a message none was said of.
     #[test]
     fn a_line_is_asked_for_by_its_message() {
-        static NONE: Message = Message {
-            id: 0x2f8a_63d0_c51e_4b97_8e46_0a1c_d7b2_95e3,
-            name: "said-by-no-capture-s-test",
-            subject: "No test of the capture says this",
-            explanation: "A message the capture's own tests say nothing of.",
-            remedy: "Nothing.",
-            finding: None,
+        static NONE: atomos_catalogue::Entry = atomos_catalogue::Entry {
+            id: "said-by-no-capture-s-test",
+            category: atomos_catalogue::Category::Build,
+            kind: atomos_catalogue::Kind::Information,
+            known: atomos_catalogue::Known::Operation,
+            subject: None,
+            title: "No test of the capture says this",
+            impact: None,
+            check: None,
+            message_id: Some(atomos_catalogue::journal::MessageId::new(
+                0x2f8a_63d0_c51e_4b97_8e46_0a1c_d7b2_95e3,
+            )),
+            logged: Some(&atomos_catalogue::journal::Logged {
+                explanation: "A message the capture's own tests say nothing of.",
+                remedy: "Nothing.",
+                finding: None,
+            }),
         };
         let log = listen();
         atomos_journal::event!(Debug, &SAID, "said with \x1b[2J in it");
@@ -438,9 +466,9 @@ mod tests {
         assert_eq!(
             log.said()
                 .iter()
-                .map(|line| line.identity.map(|message| message.name))
+                .map(|line| line.identity.map(|message| message.id))
                 .collect::<Vec<_>>(),
-            [Some(SAID.name), Some(OTHER.name), Some(SAID.name)]
+            [Some(SAID.id), Some(OTHER.id), Some(SAID.id)]
         );
     }
 

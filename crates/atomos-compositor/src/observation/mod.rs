@@ -425,11 +425,7 @@ impl Observation {
             .position(|observer| observer.number == number)?;
         let gone = self.observers.remove(index);
         ended_with(&gone);
-        Some((
-            Priority::Warning,
-            &COMPOSITOR_OBSERVER_GIVEN_UP,
-            format!("the observer, process {}, is given up: {why}", gone.pid),
-        ))
+        Some(given_up(gone.pid, why))
     }
 
     /// The windows `drawn`, by their numbers, drawn in a frame presented
@@ -516,11 +512,7 @@ impl Observation {
                 Some(why) => {
                     let gone = self.observers.remove(index);
                     ended_with(&gone);
-                    said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_OBSERVER_GIVEN_UP,
-                        format!("the observer, process {}, is given up: {why}", gone.pid),
-                    ));
+                    said.push(given_up(gone.pid, &why));
                 }
             }
         }
@@ -598,6 +590,16 @@ fn flushed(observer: &mut Observer) -> Option<String> {
     let queued = observer.connection.queued();
     (queued > QUEUED_MOST)
         .then(|| format!("it left {queued} bytes unread, more than {QUEUED_MOST}"))
+}
+
+/// `compositor-observer-given-up`, a warning: the observer, process `pid`,
+/// given up for `why` -- the one place the message is said (C-WARNINGS-2).
+fn given_up(pid: impl std::fmt::Display, why: impl std::fmt::Display) -> atomos_journal::Said {
+    (
+        Priority::Warning,
+        &COMPOSITOR_OBSERVER_GIVEN_UP,
+        format!("the observer, process {pid}, is given up: {why}"),
+    )
 }
 
 #[cfg(test)]
