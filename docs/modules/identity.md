@@ -242,8 +242,7 @@ no `/etc/machine-info`, and `installation` in `/etc/atomos/target`:
 
 ```yaml
 # gw01.atomos.yaml
-packages:
-  - vim
+target: installation
 ```
 
 An installed display, with a name a person can read, which `hostnamectl`

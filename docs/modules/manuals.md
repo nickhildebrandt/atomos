@@ -105,8 +105,8 @@ manuals: false
 index, and the image carries none. `mandb` builds one on the running machine,
 into the RAM overlay, where it lasts until the next boot.
 
-**A page is only there if its package is.** `man tcpdump` works on a machine
-whose configuration installs `tcpdump`, and nowhere else.
+**A page is only there if its package is.** `man btrfs` works on a machine
+whose configuration installs `btrfs-progs`, and nowhere else.
 
 ## Example
 
@@ -116,14 +116,13 @@ Every image, including the smallest:
 # gw01.atomos.yaml
 ```
 
-A machine with tools somebody will want to read about at the console. Each
-package's pages come with it:
+A machine whose package brings programs of its own, for a disk another
+system formatted as Btrfs. The package's pages come with it:
 
 ```yaml
-# gw01.atomos.yaml
+# laptop.atomos.yaml
 packages:
-  - vim
-  - tcpdump
+  - btrfs-progs
 ```
 
 ## See also

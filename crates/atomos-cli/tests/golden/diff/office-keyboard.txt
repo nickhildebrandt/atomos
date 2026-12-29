@@ -1,8 +1,8 @@
 Compare project with baseline · 4 steps
- ✓ [1/4] Plan the baseline's gw01 [..] s
- ✓ [2/4] Plan the project's gw01 [..] s
- ✓ [3/4] Plan the baseline's files [..] s
- ✓ [4/4] Plan the project's files [..] s
+ ✓ [1/4] Plan the baseline's gw01 [..]
+ ✓ [2/4] Plan the project's gw01 [..]
+ ✓ [3/4] Plan the baseline's files [..]
+ ✓ [4/4] Plan the project's files [..]
 ┌─ Changes to gw01 ────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     baseline/gw01.atomos.yaml                                                           │
 │ Project      project/gw01.atomos.yaml                                                            │

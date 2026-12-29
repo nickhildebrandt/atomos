@@ -51,8 +51,8 @@ file_cache: 50%
 
 # Debian packages to install, from trixie; recommends never. Default: none.
 packages:
-  - tcpdump
-  - vim
+  - openssl
+  - btrfs-progs
 
 # Files copied into the image at build time. Default: none.
 files:
