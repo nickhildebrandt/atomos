@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-mime-actions.c`,
+//! `src/nautilus-program-choosing.c`; a file opened by D-Bus activation through
+//! the desktop's one launcher rather than through GIO.
+//!
 //! A file opened in its type's app by D-Bus activation (the Desktop Entry
-//! Specification, "D-Bus Activation"; GNOME Files 52.alpha's
+//! Specification, "D-Bus Activation"; GNOME Files's
 //! `src/nautilus-mime-actions.c`, which launches through GIO).
 //!
 //! Files asks the app itself, on the session bus, to open the file:

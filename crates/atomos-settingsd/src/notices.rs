@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gsd-power-manager.c`; ported to Rust, the low
+//! battery's notice the one at 20 % and saying the power saver is on.
+//!
 //! The settings daemon's notifications (decision 0215), as the
 //! freedesktop Desktop Notifications Specification 1.3 asks them of the
 //! session's server (`org.freedesktop.Notifications`, rulebook R21.2):

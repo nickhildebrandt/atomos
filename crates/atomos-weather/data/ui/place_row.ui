@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Weather 50.0's src/app/locationRow.ui: a place's
+<!-- Ported from GNOME Weather's src/app/locationRow.ui: a place's
      name over its state and country, a mark where its forecast is shown, and
      a button that removes it, on every place kept (gw#291), or, on the
      current location's row, the switch of the automatic location. -->

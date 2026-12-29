@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! An alarm as the window shows it (GNOME Clocks 51.0's `Alarm.Item`,
+//! Follows `gnome-clocks`: `src/alarm-item.vala`; ported to Rust, the state machine the
+//! model's and every change asked of the alarm service.
+//!
+//! An alarm as the window shows it (GNOME Clocks' `Alarm.Item`,
 //! `src/alarm-item.vala`, whose state machine is the model's
 //! [`Alarm`]): its time, its days and its title in the desktop's clock
 //! format, its colour, and whether it is on, rings, is snoozed or was

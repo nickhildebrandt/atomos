@@ -1260,6 +1260,46 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-ORIGIN-1",
+        "a ported crate's file of src/ in no line of its list",
+        "lists no line of crates/atomos-port/src/new.rs",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported crate without a file list",
+        "has no `## Files`: ported code lists every file",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported file that names one of the two upstream files its lines derive",
+        "opens its documentation with \"Follows `gnome-shell`: `js/ui/panel.js`; the model.\", not the origin",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported file that follows upstream files and says nothing of what atomos changed",
+        "opens its documentation with \"Follows `gnome-shell`: `js/ui/panel.js`, `js/ui/panelMenu.js`.\", not the origin",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported file of atomos's own whose documentation says where upstream's code is",
+        "opens its documentation with \"The tests of GNOME Shell 48.7's panel.\", not the origin",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a studied crate's file that opens with no origin",
+        "opens its documentation with \"The policy of dbus 1.16.\", not its origin",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a studied crate's file that follows an upstream its manifest does not declare",
+        "opens its documentation with \"Follows `dbus-broker`: `src/bus/policy.c`; read anew.\", not its origin",
+    ),
+    (
+        "C-ORIGIN-1",
+        "two crates of one app that follow one upstream at two points",
+        "an app's crates follow each upstream at one point",
+    ),
+    (
+        "C-ORIGIN-1",
         "a record with a section of no name of the template",
         "which is no section of the template",
     ),

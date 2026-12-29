@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-display.vala`; ported to Rust, the proposal's properties
+//! a gtk-rs subclass.
+//!
 //! The completion proposal's subclass.
 
 use std::cell::RefCell;

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The console the compositor is shown on, which it does not hold, and the
 //! consoles it never switches (decision 0293, rule 2).
 //!

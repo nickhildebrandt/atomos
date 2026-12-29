@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The store kept on disk, so that a log-out, a restart or a crash of the
 //! daemon loses none of it (desktop-quality ST-4): Do Not Disturb, the next
 //! number and every notification, in `$XDG_STATE_HOME/atomos/notifications`.

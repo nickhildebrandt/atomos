@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/net/dev` (`proc_net_dev(5)`): each network interface's bytes
 //! received and sent since it came up.
 

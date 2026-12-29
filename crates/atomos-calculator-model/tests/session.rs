@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a solve does with the display: GNOME Calculator 51.1's
+//! What a solve does with the display: GNOME Calculator's
 //! lib/math-equation.vala, `solve`, `look_for_answer`,
 //! `repeat_last_operation`, `factorize` and `clear`. Upstream has no test of
 //! them; each test here derives its expectation from the upstream lines it

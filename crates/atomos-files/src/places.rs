@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-sidebar.c`; ported to Rust on the desktop
+//! kit's sidebar.
+//!
 //! The sidebar's places: Recent, Starred, Home, the person's own folders
-//! and the trash, then the drives mounted (GNOME Files 52.alpha's
+//! and the trash, then the drives mounted (GNOME Files's
 //! `src/nautilus-sidebar.c`). Other Locations, bookmarks and the network
 //! are later rows (roadmap M22.23); a drive is listed while mounted -- the
 //! model reads which from the kernel's mount table, the program hears of a

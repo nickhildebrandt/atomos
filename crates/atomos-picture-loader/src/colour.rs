@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glycin`: `glycin-core/src/icc.rs`; the embedded profile applied, read and rewritten, no
+//! line translated, the colours managed in the confined helper and a wide gamut kept rather than
+//! clipped to sRGB.
+//!
 //! A picture's colours managed in the helper, never in the program: its
 //! ICC profile or code points read by the one reader of profiles,
 //! `atomos-colour`, under the helper's confinement, and its pixels converted

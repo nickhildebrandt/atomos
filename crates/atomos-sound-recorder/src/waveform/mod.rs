@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/waveform.ts`; ported to Rust, drawn as GSK colour nodes, a slider
+//! the keyboard reaches.
+//!
 //! The waveform: the recorder's, the newest peak at the middle and the
 //! older ones going left, and the player's, the whole recording passing the
 //! middle as it plays (upstream's `WaveForm`, `src/waveform.ts`). Where each

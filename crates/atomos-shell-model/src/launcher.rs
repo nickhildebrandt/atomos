@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Unity launcher API's entries, which the dock shows under an app's
 //! icon: a progress bar, a count and an urgent mark.
 //!

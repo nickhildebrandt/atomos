@@ -5,7 +5,7 @@
 //! reads nothing of the machine's -- no service directory, `EXTERNAL`
 //! authentication alone, and every connection allowed to own every name,
 //! to send to every other and to receive from it -- which `dbus-daemon`
-//! 1.16 denies where no rule allows it -- as atomos's own session bus
+//! denies where no rule allows it -- as atomos's own session bus
 //! allows them; eavesdropping not, which atomos's broker refuses.
 //! The oracle the broker is held to conversation for conversation
 //! (`tests/differential.rs`); every other test of atomos meets atomos's own

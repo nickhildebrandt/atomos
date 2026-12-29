@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-window.c`, `src/kgx-pages.c`, `src/kgx-close-dialog.c`; ported to
+//! Rust, the tabs the window's own tab view.
+//!
 //! The window's subclass: its template's widgets and what it follows of
 //! its selected tab.
 

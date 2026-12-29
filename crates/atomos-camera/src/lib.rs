@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Camera of the atomos Desktop: GNOME Camera's (Snapshot's) viewfinder,
 //! pictures and videos, ported to Rust on GTK 4, libadwaita and
 //! `GStreamer`. What it decides without a screen -- which camera and which

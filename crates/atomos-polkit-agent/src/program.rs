@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program: the agent of the session it runs in, on the system bus,
 //! until the service manager or the compositor ends it.
 //!
