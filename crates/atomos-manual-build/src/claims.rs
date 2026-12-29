@@ -8,7 +8,7 @@
 //! this program, as it hands every task that links what the driver may not
 //! (decision 0200, amended 2026-12-28): a record's lines are unpacked by
 //! the workspace's one bounded decoder, which links Debian's compression
-//! libraries.
+//! libraries, and no package of the driver's graph says `links`.
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers and `atomos test`
