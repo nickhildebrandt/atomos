@@ -1,4 +1,4 @@
-# Porting GNOME Console 51.0
+# Porting GNOME Console
 
 The porting specification of `atomos-console` and
 `atomos-console-model` ([the playbook](../porting.md), step 0.2): the map
@@ -13,9 +13,8 @@ beside each manifest what it ports. Where the port departs from this plan,
 the crate's documentation is right and this page is the record of what was
 planned; section 0 lists the departures of the first build.
 
-Written 2026-12-21 from GNOME Console's 51.0 release tarball
-(meson project version `51.0`, `meson.build:4`; metainfo release 51.0 dated
-2026-09-14, `data/org.gnome.Console.metainfo.xml.in.in:29`). There is no git
+Written 2026-12-21 from GNOME Console's release tarball at the point the
+manifest follows (`crates/atomos-console/Cargo.toml`). There is no git
 metadata in the tarball, so no commit is named. Upstream's issue tracker was
 **not** read for this draft (playbook 0.1 asks for it; to do before the
 port starts). Every fact cites `file:line` relative to the tree root unless
@@ -121,7 +120,7 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (51.0)
+### 1.1 Upstream structure
 
 - One program, `kgx` (`org.gnome.Console`; `kgx-devel` and
   `org.gnome.Console.Devel` with `-Ddevel=true`, `meson.build:35-46`), in
@@ -179,7 +178,8 @@ What upstream uses that Debian 13 lacks or deprecates:
 
 ### 1.3 File -> Rust module map
 
-Line counts are `wc -l` of the 51.0 tree.
+Line counts are `wc -l` of the tree at the point the manifest follows
+(`crates/atomos-console/Cargo.toml`).
 
 Model crate `atomos-console-model` (no GTK, every input bounded, every
 reader a `read`/`parse` with a fuzz target):
@@ -718,9 +718,10 @@ behaviour contract, e.g.:
   `/bin/sh` with a warning. argv[0] is the full path, no `-` prefix and no
   `-l`: the shell is **not** a login shell.
 - Working directory: the given one, else `g_get_home_dir ()`.
-- Environment: the given one (never given in 51.0) or `g_get_environ ()`
+- Environment: the given one (never given upstream at the point the
+  manifest follows, `crates/atomos-console/Cargo.toml`) or `g_get_environ ()`
   of the primary instance (item 18), then set: `TERM_PROGRAM=kgx`,
-  `TERM_PROGRAM_VERSION=51.0` (`PACKAGE_VERSION`), `TERM=xterm-256color`
+  `TERM_PROGRAM_VERSION=<version>` (`PACKAGE_VERSION`), `TERM=xterm-256color`
   (`:343-351`), then the proxy variables (`:353`, section 9). VTE's
   `vte_pty_spawn_async` adds its own: `VTE_VERSION`,
   `COLORTERM=truecolor`, `PWD`, and removes `COLUMNS`/`LINES` (VTE
@@ -732,7 +733,8 @@ behaviour contract, e.g.:
   (`src/kgx-depot.c:170-197`, `:359-360`).
 - The train's tag is the UTF-8 basename of argv[0], or `tab`
   (`:267-271`).
-- No Flatpak host spawning in 51.0: the only Flatpak is the CI's devel
+- No Flatpak host spawning upstream at the point the manifest follows
+  (`crates/atomos-console/Cargo.toml`): the only Flatpak is the CI's devel
   manifest (`build-aux/flatpak/org.gnome.Console.Devel.json`); nothing in
   `src/` mentions `flatpak` or `HostCommand`.
 - While a tab is starting it is "working": the application is marked busy,

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-keyboard.c`, `src/wayland/meta-wayland-pointer.c`,
+//! `src/wayland/meta-wayland-seat.c`, `src/compositor/meta-window-drag.c`; the seat read in
+//! behaviour and the window drag ported to Rust, the place a drag would take shown beneath it.
+//!
 //! The pointer: where it is, the surface under it, its buttons and its
 //! scrolling, the image it shows, and a window moved with it -- the part of
 //! Mutter's `MetaWaylandPointer`, its implicit grab and its window drag

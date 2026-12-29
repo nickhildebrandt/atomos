@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The view mode's viewport (roadmap M22.27's view mode, Loupe 48.1's
+//! The view mode's viewport (roadmap M22.27's view mode, Loupe's
 //! `src/widgets/image/zoom.rs`, `scrollable.rs` and `rotation.rs`): the
 //! best fit, the zoom's bounds and steps, the point kept under the pointer,
 //! the scrolling's bounds, the turns, and the frame the screen needs --

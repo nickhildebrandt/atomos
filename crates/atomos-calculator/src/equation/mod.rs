@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, the buffer half of it,
+//! the engine's editor the one truth and a solve bounded and cancellable.
+//!
 //! The equation the display edits: the engine's editor (its text, cursor,
 //! answer and undo history) mirrored into the `GtkSourceView` buffer the
-//! display shows, and the solves it starts (GNOME Calculator 51.1's
+//! display shows, and the solves it starts (GNOME Calculator's
 //! `MathEquation`, `lib/math-equation.vala`, whose logic the engine took
 //! over; this is the buffer half of it).
 //!

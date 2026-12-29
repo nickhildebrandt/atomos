@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-open-popover.c`, `src/editor-search-model.c`;
+//! ported to Rust, the ranking the model crate's and the matches highlighted.
+//!
 //! The open popover: the recent documents, searched as a person types, and
-//! the button that opens a file (GNOME Text Editor 51.0's
+//! the button that opens a file (GNOME Text Editor's
 //! `EditorOpenPopover`, `src/editor-open-popover.c`, with its
 //! `EditorSearchModel`, `src/editor-search-model.c`).
 //!

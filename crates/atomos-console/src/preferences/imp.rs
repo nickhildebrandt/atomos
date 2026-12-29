@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/preferences/kgx-preferences-window.c`; ported to Rust, each setting
+//! written the moment it changes.
+//!
 //! The preferences' subclass: its template's rows and the settings they
 //! change.
 

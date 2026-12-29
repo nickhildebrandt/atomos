@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Calculator's side of the answers helper: the helper started by the
 //! desktop's helper mechanism (decision 0139) with one channel, a
 //! `SOCK_SEQPACKET` socket pair, as its only descriptor beside its

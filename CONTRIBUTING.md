@@ -2111,7 +2111,7 @@ can test.
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-places` | The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by the desktop's one matching, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206) |
-| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
+| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
 | `atomos-weather` | The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -7403,6 +7403,35 @@ dispatch alone, whatever protocol is written; the test that holds it is
     the kept files to the release's, as `sha256sum` writes them over its
     tree, and fails each one changed or gone.
 
+    **A ported crate's record** (desktop rules R19.1-R19.3) is the same
+    template, its sections each a level-two heading of these names, in this
+    order, and no other, a deeper heading dividing a section: after the
+    head, what the crate is in prose, naming the upstream by its title and
+    never its version, which stands in the manifest's `follows` and the
+    head alone; `## Licence`, upstream's notices word for word, its
+    copyright lines and authors among them; `## What atomos changed`, in
+    the present tense and with no date; `## Not taken`, each unit of the
+    upstream the app did not port, `` - `<upstream>:<unit>` -- <why> ``,
+    said once, in the app's crate, and `None.` in a crate where nothing of
+    its part was left; and `## Files`, total over its `src/` as an adopted
+    crate's, each pair's remark what of the upstream file is here and what
+    differs, a colon, and why. The upstream files its pairs name are what
+    the upstream watch reads the upstream's changes in: a change to a file
+    no line names goes unread. **Each file of a ported or studied crate's
+    `src/` says its origin first**: the first paragraph of its inner
+    documentation (`//!`) is ``Follows `<upstream>`: `<path>`, `<path>`;
+    `<upstream>`: `<path>`; <what atomos changed>.`` -- of a ported crate
+    derived from the lines of `## Files` that name the file, the upstreams
+    and their paths in the lines' order -- or `atomos's own.` for a file of
+    atomos's own; each upstream and path a code span, the last clause the
+    author's and never left out, for it is the notice the upstream's
+    licence asks a changed file to carry (the GPL's section 5(a)); no
+    version, author or licence stands in it. **An app follows each upstream
+    at one point** (archreview-r45; D-20261224-0130-2: GNOME releases its
+    desktop as one tested set): the ported crates of one `domain` that port
+    one upstream follow it at one `follows`, and the watch reads it once
+    for all of them.
+
     **A reader of a build input written to a published grammar holds the
     whole grammar** (archreview-r25 R25-3, the owner's rule of 2026-12-23
     that an adopted project's better standard becomes atomos's): the
@@ -7519,13 +7548,21 @@ Files` pairs or whose item of the crate its file does not declare; and a
 Rust file of `src/` whose documentation's first paragraph is not the
 origin its lines derive, or that follows upstream files and says nothing
 of what atomos changed. Each upstream of an adopted crate a line of any
-section names is one the manifest declares. C-ORIGIN-1 reads the closed
-template of an adopted crate's record; a ported crate's record comes
-under it with its conversion to it (R19.1), and a studied or generated
-crate's with roadmap M3.341's remainder -- review: until each is
-converted. The upstream's side of a name is held by the upstream watch
-(below). What adopted code follows is read from the manifests alone,
-never kept beside them. The `deps` stage's
+section names is one the manifest declares. C-ORIGIN-1 fails a ported
+crate's file of `src/` its list names in no line, a Rust file of a ported
+crate's `src/` whose documentation's first paragraph is not the origin its
+lines derive or names upstream files without the clause of what atomos
+changed, a Rust file of a studied crate's `src/` that opens with neither
+form of an upstream its manifest declares, and two ported crates of one
+`domain` that follow one upstream at two points (REQ-CI-6163). C-ORIGIN-1
+reads the closed template of an adopted crate's record; a ported crate's
+record, converted to it (R19.1), is read in it for its file list, the
+order and names of its sections -- review: until the reader holds a
+ported record whole -- and a studied or generated crate's comes under it
+with roadmap M3.341's remainder -- review: until each is converted. The
+upstream's side of a name is held by the upstream watch (below). What
+adopted code follows is read from the manifests alone, never kept beside
+them. The `deps` stage's
 `check_adopted_advisories` (the CI driver's `adopted` job, decision 0200)
 fails a vulnerability or an unsound advisory
 against a version followed -- or, for an upstream followed at a Git commit,
@@ -7564,9 +7601,17 @@ upstream whose release names the commit and the repository it was
 packaged from is read on that repository's default branch too: the
 commits after it that change a file followed are one item, fixes no
 release carries yet, keyed by the release and the newest commit; a branch
-that cannot be read so is said, and leaves the releases read. The same
-job says each crate of either lock whose newest release is past the
-intake's week. What is done with such an item --
+that cannot be read so is said, and leaves the releases read. The watch
+reads a ported crate's upstream for what it changed after the point the
+port follows in the files its `## Files` names, each change classified by
+upstream's own markers -- an advisory's identifier in its message, a label
+naming security on the request that brought it, a line of its message
+that speaks of security -- a security fix an urgent item of its own, its
+deadline two days after it is first found, open until the port follows a
+point past it, the rest one item of upkeep with no deadline (desktop rule
+R19.3; roadmap M22.34 as amended 2026-12-29). The same job says each crate
+of either lock whose newest release is past the intake's week. What is
+done with such an item --
 the upstream's difference read through `ATTRIBUTION.md`'s `## Files`,
 each change taken or declined with its reason, the code
 re-optimised and tested whole -- is written step by step in [the

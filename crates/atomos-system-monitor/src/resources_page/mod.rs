@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/load-graph.cpp`, `data/interface.ui`; ported to Rust,
+//! the graphs handed every reading whether shown or not, the colour buttons GTK's.
+//!
 //! The Resources page (upstream's `src/load-graph.cpp` and the Resources
 //! page of `data/interface.ui`): the last points of the processors, the
 //! memory and swap, the network and the disks, each a graph with its

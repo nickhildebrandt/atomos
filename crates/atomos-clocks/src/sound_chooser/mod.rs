@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/sound-chooser.vala`, `data/ui/sound-chooser.ui`,
+//! `src/alarm-sound-model.vala`; ported to Rust, the sounds collated in the user's language
+//! and a failed preview said.
+//!
 //! The page of the alarm dialog that chooses the alarm's sound: silence,
 //! then the sounds by their names in the user's language; choosing one
-//! plays it, choosing the chosen one again stops or plays it (GNOME Clocks
-//! 51.0's `SoundChooser`, `src/sound-chooser.vala`,
+//! plays it, choosing the chosen one again stops or plays it (GNOME Clocks'
+//! `SoundChooser`, `src/sound-chooser.vala`,
 //! `data/ui/sound-chooser.ui`, with `Alarm.SoundModel`,
 //! `src/alarm-sound-model.vala`).
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A single-pixel buffer's texture (`wp_single_pixel_buffer_v1`): one pixel
 //! of the colour its client told, uploaded once, never a byte of the
 //! client's memory read.

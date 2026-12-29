@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-file-undo-manager.c`; ported to Rust as
+//! the view model's subclass.
+//!
 //! The history's subclass.
 
 use std::cell::{Cell, RefCell};

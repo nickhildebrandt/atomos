@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Text Editor of the atomos Desktop: GNOME Text Editor 51.0 ported to
+//! atomos's own.
+//!
+//! The Text Editor of the atomos Desktop: GNOME Text Editor ported to
 //! Rust on GTK 4, libadwaita and GtkSourceView (docs/desktop/ports/
 //! text-editor.md).
 //!

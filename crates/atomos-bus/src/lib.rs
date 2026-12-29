@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! atomos's own D-Bus broker, its core ([decision
 //! 0228](../../../docs/decisions/0228-the-d-bus-broker-s-core.md); the
 //! broker's design, row B2, roadmap M22.36): one bus's connections, their
@@ -43,8 +45,8 @@
 //! ## The standard
 //!
 //! The D-Bus Specification, version 0.43 (2024), and its message bus.
-//! Where the spec leaves room, the broker follows `dbus-daemon` 1.16 and
-//! `dbus-broker` 37 where they agree, and says where it chose between
+//! Where the spec leaves room, the broker follows `dbus-daemon` and
+//! `dbus-broker` where they agree, and says where it chose between
 //! them, or departs from both, and why.
 
 #![forbid(unsafe_code)]

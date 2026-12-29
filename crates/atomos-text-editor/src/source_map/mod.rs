@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-source-map.c`; ported to Rust, one buffer
+//! followed at a time.
+//!
 //! The source map: GtkSourceView's overview of the whole document beside
 //! the text, on the background of the text's style scheme (GNOME Text
-//! Editor 51.0's `EditorSourceMap`, `src/editor-source-map.c`).
+//! Editor's `EditorSourceMap`, `src/editor-source-map.c`).
 //!
 //! Upstream bound the background anew each time the view's buffer changed,
 //! leaving the former binding in place, read a scheme without a `text`

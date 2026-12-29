@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-clocks-alarms`, the Clocks' alarm service of the atomos Desktop
 //! (decision 0138): a person's alarms and timers, kept and rung while
 //! Clocks is closed, the machine woken for them through `atomos-wake`.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A row of the list of stopwatches (new in the port: upstream had one
 //! stopwatch, the owner asked for several, 2026-12-20), in the one shape of
 //! the four lists (decision 0267, [`crate::overview`]): the stopwatch's

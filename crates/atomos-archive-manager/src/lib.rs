@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Archive Manager of the atomos Desktop: File Roller 44.8's window,
+//! atomos's own.
+//!
+//! The Archive Manager of the atomos Desktop: File Roller's window,
 //! dialogs, settings, translations and command line, ported to Rust on GTK
 //! 4 and libadwaita. The engine underneath -- the archives read, listed,
 //! extracted and written -- is `atomos-archive-manager-model`.

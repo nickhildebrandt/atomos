@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-converter.vala`; ported to Rust, without the
+//! currencies, the entry edited told by its focus controller.
+//!
 //! The conversion mode's converter: a category, a value in one unit and
-//! the same value in another, each editable (GNOME Calculator 51.1's
+//! the same value in another, each editable (GNOME Calculator's
 //! `MathConverter`, `src/math-converter.vala`). The currencies are not
 //! ported: they needed rates fetched from the network.
 //!

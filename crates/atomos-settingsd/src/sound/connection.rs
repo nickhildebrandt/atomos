@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The sound server's socket in the daemon's one wait (decision 0215): the
 //! person's `PulseAudio` socket, `pulse/native` in their runtime directory,
 //! where PipeWire's `PulseAudio` server listens and where the Settings reach

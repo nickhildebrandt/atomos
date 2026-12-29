@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-page-settings.c`, `src/editor-page-gsettings.c`;
+//! ported to Rust, the layering the model's and a property written the person's choice for
+//! the page.
+//!
 //! A page's settings: the `ViewModel` the page's view and its properties
-//! panel bind to (GNOME Text Editor 51.0's `EditorPageSettings` and its
+//! panel bind to (GNOME Text Editor's `EditorPageSettings` and its
 //! providers, `src/editor-page-settings*.c`, `src/editor-*-settings-
 //! provider.c`).
 //!

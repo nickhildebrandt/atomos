@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorder.ts`; ported to Rust, three steps of quality, MP3 the codec's
+//! own stream and no M4A.
+//!
 //! What a recording is encoded as: its [`Profile`] -- the container and
 //! the codec, as `GStreamer`'s elements make them -- its [`Quality`], the step
 //! of its encoder's settings, and its [`Channels`] (upstream's

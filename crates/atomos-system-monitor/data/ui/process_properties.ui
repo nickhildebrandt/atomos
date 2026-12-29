@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's data/procproperties.ui (main at d464bed8): a
+<!-- Ported from GNOME System Monitor's data/procproperties.ui: a
      process's details, status, usage and the long texts of its security context,
      command line, waiting channel and control group. Upstream's window is a dialog here
      (the rulebook, R23.8), its X Server Memory row left out (no X server), and its

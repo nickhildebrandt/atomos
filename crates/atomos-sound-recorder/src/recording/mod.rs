@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recording.ts`; ported to Rust, made of what the listing said, its
+//! name without its profile's extension.
+//!
 //! One recording, an item of the list (upstream's `Recording`,
 //! `src/recording.ts`): its file and name -- the file's name without the
 //! extension its profile gave it, which the list does not show (the port's

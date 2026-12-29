@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Which entries of an opened folder its `.gitignore` files ignore:
 //! gitignore(5) of Git 2.47, read and matched by this crate's own reader
 //! in place of Git, which the Text Editor neither runs nor links.

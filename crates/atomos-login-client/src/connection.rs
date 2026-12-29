@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A client's connection to the login daemon, `de.ts13.atomos.Login`: the
 //! client connects to the daemon's socket itself, at the path it is given
 //! ([`connected`]), and inherits no descriptor. The daemon answers the

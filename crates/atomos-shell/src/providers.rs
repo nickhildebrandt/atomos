@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/remoteSearch.js`; ported to Rust, the providers declared by
+//! `Implements=` in the image alone, each call with a deadline.
+//!
 //! The shell's providers (decision 0262): the apps whose desktop entries
 //! declare, by `Implements=`, what they contribute -- search results, live
 //! items, date-menu entries -- and the calls the shell makes of them on

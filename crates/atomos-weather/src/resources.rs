@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Weather's own icons, compiled into the program as one GResource
-//! (decision 0109): GNOME Weather 50.0's pictures of the conditions, large
+//! (decision 0109): GNOME Weather's pictures of the conditions, large
 //! and small, the hourly view's symbol and the day parts' thermometer
 //! (`data/icons/hicolor/scalable/status/`, which upstream installed into the
 //! hicolor theme), in `data/resources/weather.gresource`, which GLib's

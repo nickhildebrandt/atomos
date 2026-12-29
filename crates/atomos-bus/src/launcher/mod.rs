@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The bus's launcher, the work of `atomos-bus-launch` (roadmap M22.37,
 //! research `dbus-broker.md` §3): the one process of a bus that reads
 //! anything -- its socket from systemd, the machine's ID, its connections'
