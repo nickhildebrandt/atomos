@@ -8,7 +8,7 @@
 //!
 //! A chain of such waits that ends at `network-online.target` holds the
 //! boot until a network answers, and fails a version's trial where none
-//! does (decision 0061; the brief trialnetwork, item 4): the unit module
+//! does (decision 0061): the unit module
 //! refuses the direct form as it writes a unit, and the audit of the
 //! finished image ([`crate::audit::no_boot_target_waits_for_the_network`])
 //! the chain, of every writer's units -- a module's, a package's, a
@@ -21,18 +21,6 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use super::reader::file_name;
 use super::{Loaded, Manager, services, targets, yes};
-
-/// Units whose wait for the network is known and carried by a block of its
-/// own, and so not followed here: each with the block that carries it. The
-/// cluster's renewal is ordered after k3s, which starts once its cluster
-/// answers and after `network-online.target`: a server of a site's cluster
-/// whose uplink never answers still holds its boot -- the brief k3sordered
-/// gives k3s and the renewal their place, and takes this row away with it
-/// (the coordinator, 2026-12-28, on the review of trialnetwork).
-pub(crate) const CARRIED: [(&str, &str); 1] = [(
-    atomos_config::schema::update::RENEWAL,
-    "the brief k3sordered",
-)];
 
 /// The name the boot starts by, an alias of the target it names.
 const DEFAULT: &str = "default.target";
@@ -182,7 +170,7 @@ fn started(units: &Units<'_>) -> BTreeSet<String> {
 /// units the boot starts ([`started`]): an ordering against a unit nothing
 /// starts orders nothing (systemd.unit(5), `After=`). `network-online.target`
 /// counts whether anything starts it or not, as the next unit that wants it
-/// would start it. A unit of [`CARRIED`] is not followed.
+/// would start it.
 pub(crate) fn the_boot_waits_for_the_network(image: &Rootfs) -> Option<Vec<String>> {
     let services = services(image);
     let targets = targets(image);
@@ -225,9 +213,6 @@ pub(crate) fn the_boot_waits_for_the_network(image: &Rootfs) -> Option<Vec<Strin
             }
             chain.reverse();
             return Some(chain);
-        }
-        if CARRIED.iter().any(|(carried, _)| *carried == name) {
-            continue;
         }
         for waited in units.waited_by(&name) {
             let waited = aliased(image, &waited);
