@@ -11,8 +11,9 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, failures_of, how, outcome_said, read_command, read_setup,
-    summarised, summary_of, unnamed_said, unread_by_either, whole, withheld_into, withhold,
+    Command, Error, Misused, NO_BUS, drivers_unheld, failures_of, how, outcome_said, read_command,
+    read_setup, setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole,
+    withheld_into, withhold,
 };
 use crate::fix::{Chosen, fixed};
 use crate::machine::Machine;
@@ -977,15 +978,27 @@ fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
             "the sysroot was asked",
         )))
     };
-    assert_eq!(whole([true; 3], false, unasked).ok(), Some(true));
-    assert_eq!(whole([true; 3], true, || Ok(true)).ok(), Some(true));
-    assert_eq!(whole([true; 3], true, || Ok(false)).ok(), Some(false));
-    assert!(whole([true; 3], true, unasked).is_err());
-    for failed in 0..3 {
-        let mut done = [true; 3];
-        done[failed] = false;
-        assert_eq!(whole(done, false, unasked).ok(), Some(false), "{done:?}");
-        assert_eq!(whole(done, true, unasked).ok(), Some(false), "{done:?}");
+    let none = Vec::<String>::new;
+    assert_eq!(whole(none(), false, unasked).ok(), Some(none()));
+    assert_eq!(whole(none(), true, || Ok(true)).ok(), Some(none()));
+    let unlaid = whole(none(), true, || Ok(false)).expect("said");
+    assert_eq!(unlaid.len(), 1, "{unlaid:?}");
+    assert!(
+        unlaid[0].contains("`cargo xtask sysroot lay`"),
+        "{unlaid:?}"
+    );
+    assert!(whole(none(), true, unasked).is_err());
+    for failed in [
+        "the merge drivers",
+        "the host's tools",
+        "the list's declarations",
+    ] {
+        let failed = vec![failed.to_owned()];
+        assert_eq!(
+            whole(failed.clone(), false, unasked).ok(),
+            Some(failed.clone())
+        );
+        assert_eq!(whole(failed.clone(), true, unasked).ok(), Some(failed));
     }
 }
 
@@ -993,14 +1006,20 @@ fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
 fn setup_s_command_line_names_what_to_set_up_for() {
     let words =
         |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
-    assert_eq!(read_setup(&[]), Ok((false, Stage::ALL.to_vec())));
+    // No --for: every stage, and the checkout's own drivers.
+    assert_eq!(read_setup(&[]), Ok((false, None)));
     assert_eq!(
         read_setup(&words(&["--check", "--for", "package"])),
-        Ok((true, vec![Stage::Package]))
+        Ok((true, Some(vec![Stage::Package])))
     );
     assert_eq!(
         read_setup(&words(&["--for", "docs,docbuild"])),
-        Ok((false, vec![Stage::Docs, Stage::Docbuild]))
+        Ok((false, Some(vec![Stage::Docs, Stage::Docbuild])))
+    );
+    // `all` names every stage, and still a machine set up for stages.
+    assert_eq!(
+        read_setup(&words(&["--for", "all"])),
+        Ok((false, Some(Stage::ALL.to_vec())))
     );
     let refused = |arguments: &[&str]| {
         read_setup(&words(arguments)).map_err(|error| atomos_error::said(&error))
@@ -1025,6 +1044,152 @@ fn setup_s_command_line_names_what_to_set_up_for() {
             ))
         );
     }
+}
+
+/// Verifies: REQ-CI-381. Technique: decision-table -- the scope
+/// (`--for` or none) and the check (or the setup) against the merge
+/// drivers, a tool and an undeclared need of an oracle group (an installer
+/// that failed: the test after this one). Oracle: the brief setupscope -- the drivers
+/// hold only a checkout set up without `--for`, since no stage merges in
+/// it, and a scope notes them instead; every reason a closing line naming
+/// what is lacking.
+#[test]
+fn a_setup_fails_by_name_and_for_the_drivers_only_without_a_scope() {
+    let drivers = vec!["merge.atomos-rows.driver is not defined".to_owned()];
+    let lacked = crate::tools::Left {
+        lacking: vec![crate::tools::Missing {
+            tool: crate::tools::Tool {
+                kind: crate::tools::Kind::Cargo,
+                name: "cargo-deny".to_owned(),
+                version: Some("0.20.2".to_owned()),
+                stages: vec![Stage::Deps],
+                written: "deps".to_owned(),
+                why: "licences".to_owned(),
+            },
+            found: "not found along PATH".to_owned(),
+        }],
+        failed: None,
+    };
+    let none = crate::tools::Left::default();
+    let undeclared = vec![crate::oracle_tools::Undeclared {
+        need: "nmap".to_owned(),
+        groups: vec!["atomos-a".to_owned()],
+        why: "not on this machine".to_owned(),
+    }];
+    let drivers_lacking = "the check fails: this repository's configuration lacks the fold's \
+                           merge drivers, which a checkout set up without --for is held to, \
+                           since Git runs them at every merge, pick and rebase in it: \
+                           merge.atomos-rows.driver is not defined; `cargo xtask setup` writes \
+                           them";
+    let tool_lacking = "the check fails: this machine lacks 1 thing(s) of ci/tools.tsv a setup \
+                        can give: cargo cargo-deny 0.20.2";
+    let need_undeclared =
+        "the check fails: ci/tools.tsv does not declare 1 thing(s) the oracle groups run: nmap";
+    // Nothing lacking: nothing fails, scoped or not.
+    for scoped in [false, true] {
+        assert_eq!(
+            setup_failures(true, scoped, &[], &none, &[]),
+            Vec::<String>::new()
+        );
+    }
+    // The drivers alone: a failure of the whole checkout; a scope notes
+    // them instead, needed only where Git merges.
+    assert_eq!(
+        setup_failures(true, false, &drivers, &none, &[]),
+        [drivers_lacking]
+    );
+    assert_eq!(drivers_unheld(false, &drivers), None);
+    assert_eq!(
+        setup_failures(true, true, &drivers, &none, &[]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        drivers_unheld(true, &drivers).as_deref(),
+        Some(
+            "this repository's configuration lacks the fold's merge drivers, needed only where \
+             Git merges in this checkout -- a fold, a merge, a pick or a rebase -- which none of \
+             the stages named does: merge.atomos-rows.driver is not defined; `cargo xtask \
+             setup` writes them"
+        )
+    );
+    // No driver lacking: nothing noted.
+    assert_eq!(drivers_unheld(true, &[]), None);
+    // A tool and an undeclared need fail in both.
+    for scoped in [false, true] {
+        assert_eq!(
+            setup_failures(true, scoped, &[], &lacked, &[]),
+            [tool_lacking]
+        );
+        assert_eq!(
+            setup_failures(true, scoped, &[], &none, &undeclared),
+            [need_undeclared]
+        );
+    }
+    // All three, each its own line in this order.
+    assert_eq!(
+        setup_failures(true, false, &drivers, &lacked, &undeclared),
+        [drivers_lacking, tool_lacking, need_undeclared]
+    );
+    assert_eq!(
+        setup_failures(true, true, &drivers, &lacked, &undeclared),
+        [tool_lacking, need_undeclared]
+    );
+    // A setup that installs, and still lacks a tool, says so as itself.
+    assert_eq!(
+        setup_failures(false, true, &[], &lacked, &[]),
+        [
+            "the setup fails: this machine lacks 1 thing(s) of ci/tools.tsv a setup can give: \
+          cargo cargo-deny 0.20.2"
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-381. Technique: partition -- an installer that
+/// failed with nothing a row says lacking after it, and with a row still
+/// lacking. Oracle: the brief setupscope's review -- what the root's
+/// script sets up beyond the rows no second look sees, so a failed
+/// installer is a reason of its own, said before what is lacking.
+#[test]
+fn a_failed_installer_fails_the_setup_whatever_a_second_look_finds() {
+    let lacked = crate::tools::Left {
+        lacking: vec![crate::tools::Missing {
+            tool: crate::tools::Tool {
+                kind: crate::tools::Kind::Cargo,
+                name: "cargo-deny".to_owned(),
+                version: Some("0.20.2".to_owned()),
+                stages: vec![Stage::Deps],
+                written: "deps".to_owned(),
+                why: "licences".to_owned(),
+            },
+            found: "not found along PATH".to_owned(),
+        }],
+        failed: None,
+    };
+    // An installer that failed fails the setup, though nothing a row says
+    // is lacking after it -- its steps beyond the rows went undone -- and
+    // is said before what is still lacking.
+    let installer = "/usr/bin/sudo bash ci/host-setup.sh git ended with status 1";
+    let failed = crate::tools::Left {
+        lacking: Vec::new(),
+        failed: Some(installer.to_owned()),
+    };
+    assert_eq!(
+        setup_failures(false, true, &[], &failed, &[]),
+        [format!("the setup fails: {installer}")]
+    );
+    let both = crate::tools::Left {
+        failed: Some(installer.to_owned()),
+        ..lacked
+    };
+    assert_eq!(
+        setup_failures(false, false, &[], &both, &[]),
+        [
+            format!("the setup fails: {installer}"),
+            "the setup fails: this machine lacks 1 thing(s) of ci/tools.tsv a setup can give: \
+             cargo cargo-deny 0.20.2"
+                .to_owned()
+        ]
+    );
 }
 
 #[test]
