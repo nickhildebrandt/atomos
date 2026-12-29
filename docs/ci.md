@@ -49,6 +49,8 @@ cargo xtask release build --environment changed main <builds>  # a rebuild, list
 cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
 cargo xtask conservation <run>                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
+cargo xtask selection measure --recorded <file> ...  # every test run alone: the per-test function map
+cargo xtask selection backtest --map <file> ...      # lanes' changes selected by it and by affected, compared
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
 cargo xtask restructure plan                  # the move into the domain folders: its map and checks
