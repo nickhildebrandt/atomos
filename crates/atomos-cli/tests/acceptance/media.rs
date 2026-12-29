@@ -900,8 +900,9 @@ pub(crate) fn ada_s_sound_units(desktop: &Desktop) -> Vec<String> {
 /// unit's main process, which the server's start orders -- and the start
 /// of the compositor's first clients: the first of the shell's parts,
 /// units of the system's in her session slice, and the first of her apps,
-/// in her own manager's `app.slice` (measurement 0398: the session's apps
-/// start during her login). Each on the monotonic clock: a
+/// in her own manager's `app.slice`, where one started by then
+/// (measurement 0398: the session's apps start during her login; on this
+/// tree none does). Each on the monotonic clock: a
 /// unit's start as systemd keeps both clocks of it, the socket's by the
 /// server's pair, a process's by its start in clock ticks since the boot.
 /// The socket is bound before the first of them starts.
@@ -981,19 +982,23 @@ pub(crate) fn her_pulse_server_listens_before_her_session_s_first_client(desktop
             .unwrap_or_else(|| panic!("no {of} of her session was read:\n{read}"))
     };
     let (first_part, which_part) = first(&shell, "part of the shell");
-    let (first_app, which_app) = first(&app, "app");
+    // Her apps where one started by then: an app started later finds the
+    // socket bound all the more.
+    let first_app = app.iter().min().cloned();
     println!(
         "{MEASURED} 0232: the server's start to its socket {}; its socket to the compositor's \
          start {}; to the first of the shell's parts {} ({which_part}, of {}); to the first \
-         app {} ({which_app}, of {}); a process's start to 1/{ticks} s",
+         app {}; a process's start to 1/{ticks} s",
         between(pulse_started, bound),
         between(bound, compositor_started),
         between(bound, first_part),
         shell.len(),
-        between(bound, first_app),
-        app.len(),
+        first_app.as_ref().map_or_else(
+            || "none started yet".to_owned(),
+            |(at, which)| format!("{} ({which}, of {})", between(bound, *at), app.len())
+        ),
     );
-    let first = first_part.min(first_app);
+    let first = first_app.map_or(first_part, |(at, _)| first_part.min(at));
     assert!(
         pulse_started <= bound && bound < first,
         "the PulseAudio server's socket was not bound before her session's first client \
