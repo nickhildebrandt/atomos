@@ -54,7 +54,7 @@ mod link;
 use std::time::Duration;
 
 use atomos_network_plan::Authentication;
-use atomos_pppoe::ethernet::Address;
+use atomos_packet::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
 use atomos_pppoe::ppp::lcp::PPPOE_MRU;

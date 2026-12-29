@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-NET-840, REQ-NET-841. Technique: property. Oracle:
+//! invariant (every record within the capture's bytes, in order; every
+//! layer walked within its frame; each verdict said once; no panic).
+//!
 //! A run's capture of a machine's card, as `atomos test` reads it to
 //! classify what crossed the wires (`traffic:encrypted`, STD-SEC-59; §7:
 //! every parser boundary): pcap's header and records, a record the capture
-//! cut told by its own length, each frame's Ethernet, VLAN, PPPoE, ARP,
-//! IPv4, IPv6, TCP, UDP and ICMP headers, the resolvers a DHCP reply's
+//! cut told by its own length, each frame's Ethernet, VLAN, ARP, IPv4,
+//! IPv6, TCP, UDP and ICMP headers walked by `atomos-packet`, the one
+//! reader of a packet's headers (decision 0440), a PPPoE session's by
+//! `atomos-pppoe`'s, the resolvers a DHCP reply's
 //! options or an IPCP Configure-Ack name, and multicast DNS's datagrams as
 //! atomos-dns reads them, whole or as far as they were kept -- whatever a
 //! frame's lengths claim. What it reads is classified against a
@@ -17,9 +23,13 @@
 
 use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
 use atomos_config::schema::firewall::Port;
+use atomos_packet::frame::{self, Network};
+use atomos_packet::{capture, ethernet, ipv6};
 
-/// One run: the bytes as a capture, and what its frames are classified as.
+/// One run: the bytes as a capture, each frame walked, and what its frames
+/// are classified as.
 fn exercise(data: &[u8]) {
+    walk(data);
     let Ok(captured) = read(data) else {
         return;
     };
@@ -61,6 +71,31 @@ fn exercise(data: &[u8]) {
         verdicts.len(),
         "a verdict said twice: {verdicts:?}"
     );
+}
+
+/// The capture's records, each within the bytes after the one before it,
+/// and each frame's layers within the frame.
+fn walk(data: &[u8]) {
+    let Ok(read) = capture::read(data) else {
+        return;
+    };
+    let mut after = capture::HEADER;
+    for record in read.records() {
+        assert_eq!(record.at_byte, after, "records follow one another");
+        after = record.at_byte + capture::RECORD_HEADER + record.kept.len();
+        assert!(after <= data.len());
+        let Some(walked) = frame::walk(record.kept) else {
+            assert!(record.kept.len() < ethernet::HEADER);
+            continue;
+        };
+        let carried = match walked.network {
+            Network::Ipv4(packet, _) => packet.header.length() + packet.payload.len(),
+            Network::Ipv6(packet, _) => ipv6::HEADER + packet.payload.len(),
+            Network::Other(payload) => payload.len(),
+            Network::Arp(_) | Network::Unread => 0,
+        };
+        assert!(carried <= record.kept.len(), "a layer within its frame");
+    }
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

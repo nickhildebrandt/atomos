@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both"
+description = "PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both"
 
 [package.metadata.atomos]
 # The protocol both ends of a provider's line speak: the Network Manager's

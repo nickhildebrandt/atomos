@@ -26,8 +26,8 @@
 
 use std::time::Duration;
 
+use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
-use atomos_pppoe::ethernet::{self, Address};
 
 use crate::{Action, Fact, Failure, LeftBehind, Notice, Randomness, Timer, drawn, escaped};
 
@@ -226,7 +226,7 @@ impl Discovery {
         ethernet::write(
             to,
             self.wanted.hardware,
-            ethernet::DISCOVERY,
+            ethernet::PPPOE_DISCOVERY,
             &discovery::write(code, 0, &tags),
         )
     }
@@ -351,7 +351,7 @@ impl Discovery {
         let ethernet::Frame {
             destination,
             source,
-            ethertype: ethernet::DISCOVERY,
+            ethertype: ethernet::PPPOE_DISCOVERY,
             payload,
         } = ethernet::read(frame).ok()?
         else {
@@ -504,7 +504,7 @@ pub(crate) fn termination(hardware: Address, concentrator: Address, session: u16
     ethernet::write(
         concentrator,
         hardware,
-        ethernet::DISCOVERY,
+        ethernet::PPPOE_DISCOVERY,
         &discovery::write(Code::Termination, session, &[]),
     )
 }
@@ -516,7 +516,7 @@ pub(crate) fn terminates(frame: &[u8], hardware: Address, established: &Establis
     let Ok(read) = ethernet::read(frame) else {
         return false;
     };
-    read.ethertype == ethernet::DISCOVERY
+    read.ethertype == ethernet::PPPOE_DISCOVERY
         && read.destination == hardware
         && read.source == established.concentrator
         && discovery::read(read.payload).is_ok_and(|packet| {

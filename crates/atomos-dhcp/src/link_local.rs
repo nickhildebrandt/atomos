@@ -24,10 +24,10 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_cryptography::random::Seeded;
+use atomos_packet::arp::Packet;
 
 use crate::Randomness;
 use crate::acd::{self, Authority, Detector};
-use crate::arp::Packet;
 use crate::message::HardwareAddress;
 
 /// The first address of the range (RFC 3927, section 2.1).

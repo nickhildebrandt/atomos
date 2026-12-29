@@ -233,7 +233,7 @@ mod renewal {
     fn discovery_since(
         harness: &Harness,
         from: usize,
-    ) -> Vec<(atomos_pppoe::ethernet::Address, Code)> {
+    ) -> Vec<(atomos_packet::ethernet::Address, Code)> {
         harness.discovery_sent()[from..]
             .iter()
             .map(|(to, code, _, _)| (*to, *code))
@@ -258,7 +258,7 @@ mod renewal {
             discovery_since(&harness, sent),
             [
                 (AC, Code::Termination),
-                (atomos_pppoe::ethernet::BROADCAST, Code::Initiation)
+                (atomos_packet::ethernet::BROADCAST, Code::Initiation)
             ]
         );
         assert!(harness.facts.contains(&Fact::Ended {
@@ -294,7 +294,7 @@ mod renewal {
             discovery_since(&harness, sent),
             [
                 (AC, Code::Termination),
-                (atomos_pppoe::ethernet::BROADCAST, Code::Initiation)
+                (atomos_packet::ethernet::BROADCAST, Code::Initiation)
             ]
         );
     }
@@ -311,7 +311,7 @@ mod renewal {
         assert_ne!(harness.host_uniq(), uniq, "a discovery of its own");
         assert_eq!(
             discovery_since(&harness, 1),
-            [(atomos_pppoe::ethernet::BROADCAST, Code::Initiation)]
+            [(atomos_packet::ethernet::BROADCAST, Code::Initiation)]
         );
         // Waiting to dial again.
         let mut harness = Harness::confirmed(settings());
@@ -322,7 +322,7 @@ mod renewal {
         assert_eq!(harness.armed_for(Timer::Redial), None);
         assert_eq!(
             discovery_since(&harness, sent),
-            [(atomos_pppoe::ethernet::BROADCAST, Code::Initiation)]
+            [(atomos_packet::ethernet::BROADCAST, Code::Initiation)]
         );
         // Stopped: it stays so.
         harness.feed(Event::Stop);
@@ -414,7 +414,7 @@ mod renewal {
         assert!(harness.fire(Timer::Redial));
         assert_eq!(
             discovery_since(&harness, sent),
-            [(atomos_pppoe::ethernet::BROADCAST, Code::Initiation)]
+            [(atomos_packet::ethernet::BROADCAST, Code::Initiation)]
         );
     }
 }

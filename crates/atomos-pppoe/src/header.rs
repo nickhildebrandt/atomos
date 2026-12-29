@@ -44,6 +44,29 @@ pub enum Error {
 /// [`Error`], for a packet too short, of another version, or longer than
 /// what arrived.
 pub fn read(packet: &[u8]) -> Result<(u8, u16, &[u8]), Error> {
+    let (code, session, said, rest) = fields(packet)?;
+    let body = rest.get(..said).ok_or(Error::Length {
+        said,
+        left: rest.len(),
+    })?;
+    Ok((code, session, body))
+}
+
+/// The code, the session and what was kept of what the header says follows
+/// it: a capture's record of a frame cut by its snapshot length holds less
+/// than its header says, which is read as far as it goes.
+///
+/// # Errors
+///
+/// [`Error`], for a packet shorter than its header, or of another version.
+pub fn read_kept(packet: &[u8]) -> Result<(u8, u16, &[u8]), Error> {
+    let (code, session, said, rest) = fields(packet)?;
+    Ok((code, session, rest.get(..said).unwrap_or(rest)))
+}
+
+/// The header's code and session, the length it says, and the bytes after
+/// it.
+fn fields(packet: &[u8]) -> Result<(u8, u16, usize, &[u8]), Error> {
     let (header, rest) = packet.split_first_chunk::<LENGTH>().ok_or(Error::Short {
         length: packet.len(),
     })?;
@@ -59,11 +82,12 @@ pub fn read(packet: &[u8]) -> Result<(u8, u16, &[u8]), Error> {
         return Err(Error::Version { found: version });
     }
     let said = usize::from(u16::from_be_bytes([length_high, length_low]));
-    let body = rest.get(..said).ok_or(Error::Length {
+    Ok((
+        code,
+        u16::from_be_bytes([session_high, session_low]),
         said,
-        left: rest.len(),
-    })?;
-    Ok((code, u16::from_be_bytes([session_high, session_low]), body))
+        rest,
+    ))
 }
 
 /// The header for `code` in `session`, and `body` after it.
@@ -89,7 +113,7 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::{u8 as byte, u16 as word};
 
-    use super::{Error, read, write};
+    use super::{Error, read, read_kept, write};
 
     #[test]
     #[should_panic(expected = "a PPPoE packet atomos writes fits an Ethernet frame")]
@@ -129,6 +153,25 @@ mod tests {
             read(&[0x11, 0x65, 0, 7, 0, 1, 9, 0, 0, 0]),
             Ok((0x65, 7, &[9][..]))
         );
+    }
+
+    /// Verifies: REQ-NET-842. Technique: boundary. Oracle: specification
+    /// (RFC 2516 section 4: the length field says what follows the header).
+    #[test]
+    fn a_packet_cut_short_is_read_as_far_as_it_was_kept() {
+        assert_eq!(
+            read_kept(&[0x11, 0, 0, 7, 0, 4, 1, 2]),
+            Ok((0, 7, &[1, 2][..]))
+        );
+        assert_eq!(
+            read_kept(&[0x11, 0, 0, 7, 0, 1, 1, 2]),
+            Ok((0, 7, &[1][..]))
+        );
+        assert_eq!(
+            read_kept(&[0x21, 0, 0, 7, 0, 0]),
+            Err(Error::Version { found: 0x21 })
+        );
+        assert_eq!(read_kept(&[0x11]), Err(Error::Short { length: 1 }));
     }
 
     proptest::proptest! {

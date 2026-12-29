@@ -8,9 +8,10 @@
 //!
 //! - [`message`], [`option`], [`name`] and [`search`]: DHCP's messages and
 //!   options (RFC 2131, 2132, 3396, 3397, 3442), read and written.
-//! - [`datagram`] and [`arp`]: the IPv4 and UDP around a message, and ARP's
-//!   packets, as a packet socket carries them before the link has an
-//!   address.
+//! - [`datagram`]: the IPv4 and UDP around a message, as a packet socket
+//!   carries it before the link has an address -- their headers and
+//!   checksums `atomos-packet`'s, as ARP's packets that conflict detection
+//!   sends and hears are (decision 0440).
 //! - [`client`]: the client of one link, a state machine that decides and
 //!   does nothing.
 //! - [`lease`]: the option policy -- what a network may tell a machine --
@@ -43,7 +44,6 @@
 #![forbid(unsafe_code)]
 
 pub mod acd;
-pub mod arp;
 pub mod client;
 pub mod datagram;
 pub mod lease;

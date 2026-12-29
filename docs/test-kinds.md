@@ -191,7 +191,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-db | yes | yes | yes | yes |
 | atomos-reactor | yes | yes | yes | no -- it reads no format of a peer's: what a connection sends goes to its service's handler as it came, and the one byte its steering reads of a datagram, at a fixed place, is held to the kernel's verdicts by a test of crafted datagrams and to its stamp over every input by a property test |
 | atomos-pools | yes | yes | yes | yes |
-| atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
+| atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codecs it reads with are atomos-pppoe's for PPPoE and PPP and atomos-packet's for Ethernet, ARP and IPv4, held by their property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's and atomos-packet's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-realtime | yes | yes | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
@@ -219,6 +219,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-instance-channel | no -- every frame and the issuer's interface held through the public interface, by the tests of `tests/`, as the listener, the issuer and the fuzz target use them | yes | yes | yes |
 | atomos-instance-listener | no -- every module held through its public interface, by the tests of `tests/`, the program among them as systemd starts it | yes | no -- what a guest sends is the channel's to read, held by the channel's property tests and fuzz target; the program only relays frames read whole | no -- no target under fuzz/targets/ names its library; they fuzz atomos-instance-channel |
 | atomos-ip-address | yes | yes | yes | yes |
+| atomos-packet | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-netlink | yes | yes | yes | yes |

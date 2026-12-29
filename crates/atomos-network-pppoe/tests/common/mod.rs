@@ -15,8 +15,8 @@ use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{
     Action, Client, Event, Fact, Failure, LeftBehind, Randomness, Settings, Timer, Watch,
 };
+use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
-use atomos_pppoe::ethernet::{self, Address};
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP};
 use atomos_pppoe::ppp::{self, chap, control, options};
@@ -224,7 +224,7 @@ impl Harness {
             .map(|frame| {
                 let read = ethernet::read(frame).expect("a frame");
                 assert_eq!(read.source, HOST, "from our card");
-                assert_eq!(read.ethertype, ethernet::DISCOVERY);
+                assert_eq!(read.ethertype, ethernet::PPPOE_DISCOVERY);
                 let packet = discovery::read(read.payload).expect("a discovery packet");
                 let tags = packet
                     .tags
@@ -309,7 +309,7 @@ pub(crate) fn from_concentrator(
     ethernet::write(
         HOST,
         from,
-        ethernet::DISCOVERY,
+        ethernet::PPPOE_DISCOVERY,
         &discovery::write(code, session, tags),
     )
 }

@@ -31,8 +31,9 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_packet::arp::{Operation, Packet};
+
 use crate::Randomness;
-use crate::arp::{Operation, Packet};
 use crate::message::HardwareAddress;
 
 /// How many probes are sent.
@@ -264,7 +265,7 @@ impl Detector {
     /// The first of the announcements.
     fn announce(&mut self, now: Duration, out: &mut Vec<Output>) {
         out.push(Output::Send(Packet::announcement(
-            self.hardware,
+            self.hardware.0,
             self.address,
         )));
         self.state = State::Announcing;
@@ -275,7 +276,7 @@ impl Detector {
     fn woken(&mut self, now: Duration, random: &mut dyn Randomness, out: &mut Vec<Output>) {
         match self.state {
             State::Probing(sent) if sent < PROBES => {
-                out.push(Output::Send(Packet::probe(self.hardware, self.address)));
+                out.push(Output::Send(Packet::probe(self.hardware.0, self.address)));
                 let after = if sent + 1 < PROBES {
                     between(PROBE_MINIMUM, PROBE_MAXIMUM, random)
                 } else {
@@ -290,7 +291,7 @@ impl Detector {
             }
             State::Announcing => {
                 out.push(Output::Send(Packet::announcement(
-                    self.hardware,
+                    self.hardware.0,
                     self.address,
                 )));
                 self.state = State::Held;
@@ -303,7 +304,7 @@ impl Detector {
     /// `packet` heard: a conflict where another card claims the address, or
     /// probes for it while this one does.
     fn heard(&mut self, now: Duration, packet: Packet, out: &mut Vec<Output>) {
-        if packet.sender_hardware == self.hardware {
+        if packet.sender_hardware == self.hardware.0 {
             return;
         }
         let claims = packet.sender_address == self.address;
@@ -314,7 +315,7 @@ impl Detector {
         if !claims && !probes {
             return;
         }
-        let by = packet.sender_hardware;
+        let by = HardwareAddress(packet.sender_hardware);
         if !self.usable || matches!(self.state, State::Probing(_)) {
             // A conflict while probing (section 2.1.1): this card's probe
             // ends, and a manual address used meanwhile is given up.
@@ -354,7 +355,7 @@ impl Detector {
         self.defended = Some(now);
         out.push(Output::Conflict { by });
         out.push(Output::Send(Packet::announcement(
-            self.hardware,
+            self.hardware.0,
             self.address,
         )));
     }

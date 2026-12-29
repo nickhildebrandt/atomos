@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{Client, Event, Fact, Failure, Randomness, Settings, Watch};
-use atomos_pppoe::ethernet::{self, Address};
+use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::ppp::control::{self, code};
 use atomos_pppoe::ppp::protocol::LCP;
 use atomos_pppoe::ppp::{self, Method};
@@ -120,7 +120,7 @@ impl Card {
 impl Wire for Card {
     fn send(&mut self, frame: &[u8]) {
         let read = ethernet::read(frame).expect("the client's frame");
-        let (socket, protocol) = if read.ethertype == ethernet::DISCOVERY {
+        let (socket, protocol) = if read.ethertype == ethernet::PPPOE_DISCOVERY {
             (&self.discovery, eth::PPP_DISC)
         } else {
             (&self.session, eth::PPP_SES)

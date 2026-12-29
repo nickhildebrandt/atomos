@@ -506,7 +506,9 @@ dependencies = [
  "atomos-network-plan",
  "atomos-objects",
  "atomos-oci",
+ "atomos-packet",
  "atomos-password-policy",
+ "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-test-world",
@@ -680,6 +682,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
+ "atomos-packet",
  "atomos-publicsuffix",
  "thiserror",
 ]
@@ -1164,6 +1167,7 @@ dependencies = [
  "atomos-oci",
  "atomos-openraster",
  "atomos-oscal",
+ "atomos-packet",
  "atomos-paint",
  "atomos-password-policy",
  "atomos-pdf-font",
@@ -1872,6 +1876,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-ip-address",
  "atomos-network-plan",
+ "atomos-packet",
  "atomos-pppoe",
  "atomos-secret",
  "thiserror",
@@ -2020,6 +2025,13 @@ dependencies = [
  "thiserror",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-packet"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -2874,6 +2886,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-ntp",
  "atomos-objects",
+ "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-secret",

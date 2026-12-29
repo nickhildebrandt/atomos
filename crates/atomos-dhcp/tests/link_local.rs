@@ -8,9 +8,9 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_dhcp::arp::Packet;
 use atomos_dhcp::link_local::{Input, LinkLocal, Output};
 use atomos_dhcp::message::HardwareAddress;
+use atomos_packet::arp::Packet;
 use proptest::prelude::{prop_assert, proptest};
 
 use common::{CARD, Constant, milliseconds, seconds};
@@ -26,7 +26,7 @@ fn in_the_range(address: Ipv4Addr) -> bool {
 
 /// The peer claiming what `link_local` tries.
 fn peer_claims(link_local: &LinkLocal) -> Input {
-    Input::Heard(Packet::announcement(PEER, link_local.address()))
+    Input::Heard(Packet::announcement(PEER.0, link_local.address()))
 }
 
 /// Started at `now` on a link that sends, drawing nought: the first probe
@@ -41,7 +41,7 @@ fn conflicted_at(link_local: &mut LinkLocal, now: Duration) -> Vec<Output> {
     let probe = link_local.step(now, Input::Woken, &mut Constant(0));
     assert_eq!(
         probe[0],
-        Output::Send(Packet::probe(CARD, link_local.address()))
+        Output::Send(Packet::probe(CARD.0, link_local.address()))
     );
     let heard = peer_claims(link_local);
     link_local.step(now, heard, &mut Constant(0))
@@ -67,7 +67,7 @@ fn an_address_probed_clear_is_claimed_and_announced() {
         assert_eq!(
             link_local.step(milliseconds(now), Input::Woken, &mut Constant(0)),
             [
-                Output::Send(Packet::probe(CARD, address)),
+                Output::Send(Packet::probe(CARD.0, address)),
                 Output::Wake(milliseconds(next)),
             ]
         );
@@ -76,7 +76,7 @@ fn an_address_probed_clear_is_claimed_and_announced() {
         link_local.step(milliseconds(250), Input::Woken, &mut Constant(0)),
         [
             Output::Claimed(address),
-            Output::Send(Packet::announcement(CARD, address)),
+            Output::Send(Packet::announcement(CARD.0, address)),
             Output::Wake(milliseconds(350)),
         ]
     );
@@ -196,7 +196,7 @@ fn a_claimed_address_is_defended_once_and_lost_at_a_second_conflict_within_ten_s
     let heard = peer_claims(&link_local);
     assert_eq!(
         link_local.step(seconds(5), heard, &mut Constant(0)),
-        [Output::Send(Packet::announcement(CARD, claimed))]
+        [Output::Send(Packet::announcement(CARD.0, claimed))]
     );
     assert_eq!(
         link_local.step(seconds(6), heard, &mut Constant(0)),
@@ -207,7 +207,7 @@ fn a_claimed_address_is_defended_once_and_lost_at_a_second_conflict_within_ten_s
     assert_eq!(
         link_local.step(seconds(6), Input::Woken, &mut Constant(0)),
         [
-            Output::Send(Packet::probe(CARD, next)),
+            Output::Send(Packet::probe(CARD.0, next)),
             Output::Wake(seconds(6) + milliseconds(50)),
         ]
     );
@@ -223,7 +223,7 @@ proptest! {
         for conflict in 1..=12 {
             let now = seconds(conflict * 60);
             link_local.step(now, Input::Woken, &mut Constant(0));
-            let heard = Input::Heard(Packet::announcement(PEER, link_local.address()));
+            let heard = Input::Heard(Packet::announcement(PEER.0, link_local.address()));
             link_local.step(now, heard, &mut Constant(0));
             prop_assert!(in_the_range(link_local.address()));
         }

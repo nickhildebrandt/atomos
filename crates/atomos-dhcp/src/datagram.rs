@@ -20,23 +20,25 @@
 //! [`Payload::new`], which refuses more, and by [`read`], whose total
 //! length bounds what it reads -- so that no payload reaches a length the
 //! headers cannot say (CONTRIBUTING §6, a writer of a wire format is total).
+//!
+//! The headers, their fields and both checksums are read and written by
+//! `atomos-packet`, the one reader and writer of a packet's headers
+//! (decision 0440); what a stack delivers and what a client sends is this
+//! module's.
 
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::SocketAddrV4;
 
-/// IP's protocol number of UDP.
-const UDP: u8 = 17;
+use atomos_packet::checksum::ipv4_pseudo_header;
+use atomos_packet::{ipv4, protocol, udp};
 
 /// The header's length without options, and UDP's.
-const IP_HEADER: usize = 20;
-const UDP_HEADER: usize = 8;
+const IP_HEADER: usize = ipv4::LEAST_HEADER;
+const UDP_HEADER: usize = udp::HEADER;
 
 /// The most a datagram carries: what IPv4's total length, sixteen bits
 /// (RFC 791, section 3.1), leaves behind a header without options and
 /// UDP's.
 pub const LARGEST_PAYLOAD: usize = 65_535 - IP_HEADER - UDP_HEADER;
-
-/// The time to live of what the writer sends.
-const TIME_TO_LIVE: u8 = 64;
 
 /// DSCP's class selector 6, network control (RFC 2474), in the type of
 /// service's byte.
@@ -144,48 +146,45 @@ pub enum Error {
 ///
 /// Where it is none a stack would deliver: see [`Error`].
 pub fn read(input: &[u8], checksum: Checksum) -> Result<Datagram<'_>, Error> {
-    let first = *input.first().ok_or(Error::Short(input.len()))?;
-    let header = usize::from(first & 0x0f) * 4;
-    if first >> 4 != 4 || header < IP_HEADER {
-        return Err(Error::Version);
+    let short = Error::Short(input.len());
+    let packet = ipv4::read(input).map_err(|refused| match refused {
+        ipv4::Error::Version(_) | ipv4::Error::HeaderLength(_) => Error::Version,
+        ipv4::Error::Short(_) | ipv4::Error::TotalLength { .. } => short,
+    })?;
+    if !packet.whole() || packet.payload.len() < UDP_HEADER {
+        return Err(short);
     }
-    if input.len() < header + UDP_HEADER {
-        return Err(Error::Short(input.len()));
-    }
-    let total = usize::from(u16::from_be_bytes([input[2], input[3]]));
-    if total < header + UDP_HEADER || total > input.len() {
-        return Err(Error::Short(input.len()));
-    }
-    let packet = &input[..total];
-    if sum(&packet[..header], 0) != 0xffff {
+    if !packet.checksum_holds() {
         return Err(Error::HeaderChecksum);
     }
-    let fragment = u16::from_be_bytes([packet[6], packet[7]]);
-    // More fragments (0x2000), or an offset: a fragment.
-    if fragment & 0x3fff != 0 {
+    let header = packet.header;
+    if header.is_fragment() {
         return Err(Error::Fragment);
     }
-    if packet[9] != UDP {
-        return Err(Error::Protocol(packet[9]));
+    if header.protocol != protocol::UDP {
+        return Err(Error::Protocol(header.protocol));
     }
-    let source = Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]);
-    let destination = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
-    let udp = &packet[header..];
-    let length = u16::from_be_bytes([udp[4], udp[5]]);
-    if usize::from(length) != udp.len() {
+    let read = udp::read(packet.payload).map_err(|_| Error::Length)?;
+    let length = read.header.length;
+    if usize::from(length) != packet.payload.len() {
         return Err(Error::Length);
     }
     if checksum == Checksum::Ready
-        && u16::from_be_bytes([udp[6], udp[7]]) != 0
-        && sum(udp, pseudo_header(source, destination, udp.len())) != 0xffff
+        && read.header.checksum != 0
+        && !read.checksum_holds(ipv4_pseudo_header(
+            header.source,
+            header.destination,
+            protocol::UDP,
+            length,
+        ))
     {
         return Err(Error::Checksum);
     }
     Ok(Datagram {
-        source: SocketAddrV4::new(source, u16::from_be_bytes([udp[0], udp[1]])),
-        destination: SocketAddrV4::new(destination, u16::from_be_bytes([udp[2], udp[3]])),
+        source: SocketAddrV4::new(header.source, read.header.source_port),
+        destination: SocketAddrV4::new(header.destination, read.header.destination_port),
         payload: Payload {
-            bytes: &udp[UDP_HEADER..],
+            bytes: read.data,
             // UDP's length is the packet's total less a header of 20 bytes
             // or more, so a header of 20 before it keeps the sum within
             // sixteen bits.
@@ -203,56 +202,35 @@ impl Datagram<'_> {
             destination,
             payload,
         } = self;
-        let total = payload.total;
-        let mut packet = Vec::with_capacity(usize::from(total));
-        packet.extend_from_slice(&[0x45, NETWORK_CONTROL]);
-        packet.extend_from_slice(&total.to_be_bytes());
-        // No identification, no fragment: Don't Fragment set (RFC 6864,
-        // section 4.1: an atomic datagram's identification is not used).
-        packet.extend_from_slice(&[0, 0, 0x40, 0, TIME_TO_LIVE, UDP, 0, 0]);
-        packet.extend_from_slice(&source.ip().octets());
-        packet.extend_from_slice(&destination.ip().octets());
-        let checksum = !sum(&packet, 0);
-        packet[10..12].copy_from_slice(&checksum.to_be_bytes());
         // The total is of a header of 20 bytes and UDP's 8 at least.
-        let length = total - 20;
-        packet.extend_from_slice(&source.port().to_be_bytes());
-        packet.extend_from_slice(&destination.port().to_be_bytes());
-        packet.extend_from_slice(&length.to_be_bytes());
-        packet.extend_from_slice(&[0, 0]);
-        packet.extend_from_slice(payload.bytes);
-        let checksum = !sum(
-            &packet[IP_HEADER..],
-            pseudo_header(*source.ip(), *destination.ip(), usize::from(length)),
-        );
-        // A computed nought is sent as all ones (RFC 768).
-        let checksum = if checksum == 0 { 0xffff } else { checksum };
-        packet[IP_HEADER + 6..IP_HEADER + 8].copy_from_slice(&checksum.to_be_bytes());
-        packet
+        let length = payload.total - 20;
+        let datagram = udp::Header {
+            source_port: source.port(),
+            destination_port: destination.port(),
+            length,
+            checksum: 0,
+        }
+        .sealed(
+            ipv4_pseudo_header(*source.ip(), *destination.ip(), protocol::UDP, length),
+            payload.bytes,
+        )
+        .write(payload.bytes);
+        ipv4::Header {
+            version: ipv4::VERSION,
+            header_words: 5,
+            type_of_service: NETWORK_CONTROL,
+            total_length: payload.total,
+            // No identification, no fragment: Don't Fragment set (RFC 6864,
+            // section 4.1: an atomic datagram's identification is not used).
+            identification: 0,
+            fragment: ipv4::DONT_FRAGMENT,
+            time_to_live: ipv4::TIME_TO_LIVE,
+            protocol: protocol::UDP,
+            checksum: 0,
+            source: *source.ip(),
+            destination: *destination.ip(),
+        }
+        .sealed(&[])
+        .write(&[], &datagram)
     }
-}
-
-/// The sum of UDP's pseudo-header, in ones' complement, folded.
-fn pseudo_header(source: Ipv4Addr, destination: Ipv4Addr, length: usize) -> u16 {
-    let mut pseudo = [0u8; 12];
-    pseudo[..4].copy_from_slice(&source.octets());
-    pseudo[4..8].copy_from_slice(&destination.octets());
-    pseudo[9] = UDP;
-    // UDP's length fits two bytes, which the reader and the writer hold.
-    pseudo[10..].copy_from_slice(&u16::try_from(length).unwrap_or(u16::MAX).to_be_bytes());
-    sum(&pseudo, 0)
-}
-
-/// The Internet checksum's sum of `bytes` and `start` (RFC 1071): ones'
-/// complement over sixteen-bit words, an odd last byte padded with nought.
-fn sum(bytes: &[u8], start: u16) -> u16 {
-    let mut total = u32::from(start);
-    for pair in bytes.chunks(2) {
-        // A chunk holds one byte at least.
-        let word = u16::from_be_bytes([pair[0], pair.get(1).copied().unwrap_or(0)]);
-        total += u32::from(word);
-        total = (total & 0xffff) + (total >> 16);
-    }
-    // Folded after every word, so it fits.
-    u16::try_from(total).unwrap_or(u16::MAX)
 }

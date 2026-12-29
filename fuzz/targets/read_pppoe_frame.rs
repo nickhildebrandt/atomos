@@ -9,7 +9,8 @@
 //!
 //! Checksums: none.
 
-use atomos_pppoe::{discovery, ethernet, session};
+use atomos_packet::ethernet;
+use atomos_pppoe::{discovery, session};
 
 /// One run: the frame, then the packet in it; and each reader on the bytes
 /// as they are.

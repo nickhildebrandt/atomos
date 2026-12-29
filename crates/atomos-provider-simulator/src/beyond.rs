@@ -16,18 +16,15 @@
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
-use atomos_pppoe::ethernet;
+use atomos_packet::arp::{self, Operation, Packet};
+use atomos_packet::ethernet::{self, ARP, Address, IPV4};
+use atomos_packet::ipv4;
 
 use crate::{BEYOND, PROVIDER, Seen};
 
 /// The concentrator's hardware address on the world's wire: locally
 /// administered, and not the one it has on the machine's.
-pub(crate) const OURS: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x0f, 0x02];
-
-const ARP: u16 = 0x0806;
-const IPV4: u16 = 0x0800;
-const REQUEST: u16 = 1;
-const REPLY: u16 = 2;
+pub(crate) const OURS: Address = [0x52, 0x54, 0x00, 0x00, 0x0f, 0x02];
 
 /// How many packets are kept while the world's card is asked for: a session's
 /// first few, not a queue.
@@ -37,7 +34,7 @@ const KEPT: usize = 16;
 pub(crate) struct Beyond {
     seen: Seen,
     /// The world's card, once it said where it is.
-    world: Option<[u8; 6]>,
+    world: Option<Address>,
     /// What the session carried before then.
     waiting: Vec<Vec<u8>>,
 }
@@ -62,11 +59,16 @@ impl Beyond {
         if self.waiting.len() < KEPT {
             self.waiting.push(packet.to_vec());
         }
-        vec![ethernet::write(
+        vec![arp::frame(
             ethernet::BROADCAST,
             OURS,
-            ARP,
-            &arp(REQUEST, OURS, PROVIDER, [0; 6], BEYOND),
+            &Packet {
+                operation: Operation::Request,
+                sender_hardware: OURS,
+                sender_address: PROVIDER,
+                target_hardware: [0; 6],
+                target_address: BEYOND,
+            },
         )]
     }
 
@@ -79,18 +81,18 @@ impl Beyond {
         machine: Option<Ipv4Addr>,
     ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
         let Ok(ethernet::Frame {
+            destination,
             source,
             ethertype,
             payload,
-            ..
         }) = ethernet::read(frame)
         else {
             return (Vec::new(), Vec::new());
         };
         match ethertype {
             ARP => (self.arp(source, payload, machine), Vec::new()),
-            IPV4 if frame.get(..6) == Some(&OURS[..]) => {
-                let Some(packet) = ipv4(payload) else {
+            IPV4 if destination == OURS => {
+                let Some(packet) = whole_ipv4(payload) else {
                     return (Vec::new(), Vec::new());
                 };
                 let learned = self.learn(source);
@@ -108,34 +110,41 @@ impl Beyond {
     /// An ARP packet from `source`: answered where it asks for an address
     /// the concentrator stands for -- its own, and the machine's at
     /// `machine` -- learned from where the world says where it is.
-    fn arp(&mut self, source: [u8; 6], payload: &[u8], machine: Option<Ipv4Addr>) -> Vec<Vec<u8>> {
-        let Some((operation, sender, sender_address, target_address)) = arp_of(payload) else {
+    fn arp(&mut self, source: Address, payload: &[u8], machine: Option<Ipv4Addr>) -> Vec<Vec<u8>> {
+        let Ok(asked) = arp::read(payload) else {
             return Vec::new();
         };
-        let mut out = if sender_address == BEYOND {
-            self.learn(sender)
+        let mut out = if asked.sender_address == BEYOND {
+            self.learn(asked.sender_hardware)
         } else {
             Vec::new()
         };
-        if operation == REQUEST && (Some(target_address) == machine || target_address == PROVIDER) {
-            out.push(ethernet::write(
+        let target = asked.target_address;
+        if asked.operation == Operation::Request && (Some(target) == machine || target == PROVIDER)
+        {
+            out.push(arp::frame(
                 source,
                 OURS,
-                ARP,
-                &arp(REPLY, OURS, target_address, sender, sender_address),
+                &Packet {
+                    operation: Operation::Reply,
+                    sender_hardware: OURS,
+                    sender_address: target,
+                    target_hardware: asked.sender_hardware,
+                    target_address: asked.sender_address,
+                },
             ));
         }
         out
     }
 
     /// The world's card is at `card`: what waited for it, sent there.
-    fn learn(&mut self, card: [u8; 6]) -> Vec<Vec<u8>> {
+    fn learn(&mut self, card: Address) -> Vec<Vec<u8>> {
         if self.world != Some(card) {
             self.world = Some(card);
             self.seen
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(format!("the world beyond at {}", hardware(card)));
+                .push(format!("the world beyond at {}", ethernet::colons(card)));
         }
         std::mem::take(&mut self.waiting)
             .iter()
@@ -144,72 +153,60 @@ impl Beyond {
     }
 }
 
-/// An ARP packet for IPv4 on Ethernet.
-fn arp(
-    operation: u16,
-    sender: [u8; 6],
-    sender_address: Ipv4Addr,
-    target: [u8; 6],
-    target_address: Ipv4Addr,
-) -> Vec<u8> {
-    let mut packet = Vec::with_capacity(28);
-    packet.extend(1_u16.to_be_bytes());
-    packet.extend(IPV4.to_be_bytes());
-    packet.extend([6, 4]);
-    packet.extend(operation.to_be_bytes());
-    packet.extend(sender);
-    packet.extend(sender_address.octets());
-    packet.extend(target);
-    packet.extend(target_address.octets());
-    packet
-}
-
-/// An ARP packet's operation, sender, sender's address and target's address:
-/// only one for IPv4 on Ethernet.
-fn arp_of(payload: &[u8]) -> Option<(u16, [u8; 6], Ipv4Addr, Ipv4Addr)> {
-    if payload.get(..6)? != [0, 1, 8, 0, 6, 4] {
-        return None;
-    }
-    let operation = u16::from_be_bytes(payload.get(6..8)?.try_into().ok()?);
-    let sender: [u8; 6] = payload.get(8..14)?.try_into().ok()?;
-    let sender_address = <[u8; 4]>::try_from(payload.get(14..18)?).ok()?;
-    let target_address = <[u8; 4]>::try_from(payload.get(24..28)?).ok()?;
-    Some((
-        operation,
-        sender,
-        Ipv4Addr::from(sender_address),
-        Ipv4Addr::from(target_address),
-    ))
-}
-
 /// An IPv4 packet as long as it says it is, without what pads a short frame
-/// to Ethernet's least.
-fn ipv4(payload: &[u8]) -> Option<&[u8]> {
-    if payload.first()? >> 4 != 4 {
-        return None;
-    }
-    let length = usize::from(u16::from_be_bytes(payload.get(2..4)?.try_into().ok()?));
-    payload.get(..length)
-}
-
-/// A hardware address as people write one.
-fn hardware(card: [u8; 6]) -> String {
-    format!(
-        "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
-        card[0], card[1], card[2], card[3], card[4], card[5]
-    )
+/// to Ethernet's least: none where the frame holds less.
+fn whole_ipv4(payload: &[u8]) -> Option<&[u8]> {
+    let packet = ipv4::read(payload).ok().filter(ipv4::Packet::whole)?;
+    payload.get(..usize::from(packet.header.total_length))
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_pppoe::ethernet;
+    use atomos_packet::arp::{self, Operation, Packet};
+    use atomos_packet::ethernet::{self, ARP, Address, IPV4};
 
-    use super::{ARP, Beyond, IPV4, KEPT, OURS, REPLY, REQUEST, arp, arp_of};
+    use super::{Beyond, KEPT, OURS};
     use crate::{BEYOND, MACHINE, PROVIDER, Seen};
 
-    const WORLD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
+    const WORLD: Address = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
+
+    /// A question, and an answer.
+    const REQUEST: Operation = Operation::Request;
+    const REPLY: Operation = Operation::Reply;
+
+    /// An ARP packet of `operation`, from `sender` at `sender_address` to
+    /// `target` about `target_address`, as the leaf writes it.
+    fn arp(
+        operation: Operation,
+        sender: Address,
+        sender_address: Ipv4Addr,
+        target: Address,
+        target_address: Ipv4Addr,
+    ) -> Vec<u8> {
+        Packet {
+            operation,
+            sender_hardware: sender,
+            sender_address,
+            target_hardware: target,
+            target_address,
+        }
+        .bytes()
+    }
+
+    /// An ARP packet's operation, sender, sender's address and target's
+    /// address, where it is one.
+    fn arp_of(payload: &[u8]) -> Option<(Operation, Address, Ipv4Addr, Ipv4Addr)> {
+        arp::read(payload).ok().map(|packet| {
+            (
+                packet.operation,
+                packet.sender_hardware,
+                packet.sender_address,
+                packet.target_address,
+            )
+        })
+    }
 
     /// An IPv4 packet from `from` to `to`, its header and a few bytes after.
     fn packet(from: Ipv4Addr, to: Ipv4Addr) -> Vec<u8> {
