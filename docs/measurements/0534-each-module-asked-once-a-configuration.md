@@ -144,3 +144,34 @@ brief needsonce's (the coordinator's ruling of 2026-12-29). No module declares a
 need in its project today (`Module::in_project`), so the judgement is met
 whatever the modules; its asking is what finds a machine whose modules
 refuse it, for every command.
+
+## Lowered again: every atom of a dimension filled by words (2026-12-29)
+
+**Question:** What bound holds `validate`'s count over the reference once
+a set of all of a dimension's atoms (`Atoms::all`, `atomos-ruleset`) is
+filled a word at a time instead of an atom at a time -- every class a proof
+of the firewall begins from is made of such sets?
+
+**Answer:** **`<= 1649000000`**, 0.5 % above the higher of two hosts'
+counts, rounded up to a million -- the row's method (measurement 0492).
+
+**Input:** `a75bfb80b52` ("perf(ruleset): fill an atom set by words") and
+its base `7017fa84d1e` (stepsonce, `b290a9c7fc5`, with the grants Q-716 and
+Q-726, documents alone), each a worktree of its own on an Azure build VM of
+the same kind as above, each built by `cargo xtask release programs` and
+counted by `cargo xtask bench --count-validate <tree> --into <dir>`.
+
+| Host | Tree | Instructions |
+| --- | --- | --- |
+| build12 | `7017fa84d1e` | 1,962,405,959 |
+| build12 | `a75bfb80b52` | 1,640,018,265 |
+| build17 | `a75bfb80b52` | 1,639,543,400 |
+
+**Reading:** -322.4 M (-16.4 %) on one host; the second host counts the
+same tree 0.47 M lower, within the noise above. What `validate` says over
+the reference is the same byte for byte (its first form, `a15e504e953` on
+`246ed522347`, counted with symbols under callgrind against its base: the
+two outputs equal; libjemalloc -151.1 M -- an empty set's `calloc`, then
+every atom inserted by itself, where one allocation and a word fill now
+do -- libc -0.4 M, atomos's own code -332.5 M). Each set filled atom by atom
+again goes past the bound: +19.7 % over the tree that lowers it.
