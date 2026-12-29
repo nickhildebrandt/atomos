@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-window.c`, `src/kgx-pages.c`, `src/kgx-close-dialog.c`; ported to
+//! Rust, the header coloured by one status at a time, the commands listed by the host's service.
+//!
 //! The window: its tabs, the header that shows the selected tab's title,
 //! directory and status, and the questions before a running command is
 //! closed (upstream's `KgxWindow` and `KgxPages`, `src/kgx-window.c`,

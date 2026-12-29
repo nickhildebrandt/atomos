@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor-config-manager.c`,
+//! `src/backends/meta-monitor-config-store.c`; read in behaviour and not translated, a person's
+//! preferences joined to the machine's layout.
+//!
 //! The configuration a set is shown in: the machine's layout and a person's
 //! preferences joined, each monitor shown with its mode, rotation, scale and
 //! logical area, and the primary among them -- what the compositor applies

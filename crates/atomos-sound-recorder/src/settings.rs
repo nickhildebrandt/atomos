@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `data/app.drey.Vocalis.gschema.xml.in`; ported to Rust, the window's size
+//! the compositor's and the preferences' keys added.
+//!
 //! The Sound Recorder's settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.SoundRecorder.gschema.xml`, ported from GNOME
 //! Sound Recorder's `data/app.drey.Vocalis.gschema.xml.in`).

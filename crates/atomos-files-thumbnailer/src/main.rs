@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-files-thumbnailer`: the helper that makes Files's thumbnails
 //! (decision 0139), installed as `/usr/libexec/atomos/atomos-files-thumbnailer`
 //! and started by Files's model (`atomos_files_model::thumbnail::make`).

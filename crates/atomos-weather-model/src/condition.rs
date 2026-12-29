@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/city.ts`, `src/app/dailyForecast.ts`,
+//! `src/app/hourlyForecast.ts`; the pictures' choice ported to Rust, MET's 41 symbols read one to
+//! one and a code MET adds read as an unknown sky.
+//!
 //! MET Norway's weather symbols: the 41 conditions of `metno/weathericons`
 //! (`weather/legend.csv`), 21 of them as MET gives them by day, by night
 //! and in polar twilight, each with its icon and its text.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/unit.vala`; ported to Rust, each rounded factor an exact
+//! definition.
+//!
 //! The table of lib/unit.vala's `UnitManager.get_default`: every category
 //! and every unit in upstream's order, with upstream's identifiers, names
 //! and symbol lists byte for byte, and each conversion an exact affine map.

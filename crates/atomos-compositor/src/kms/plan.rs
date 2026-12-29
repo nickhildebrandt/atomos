@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-kms-impl-device.c`,
+//! `src/backends/native/meta-kms-crtc.c`; read in behaviour, a held frame committed at the middle
+//! of its refresh, not at its latch.
+//!
 //! The monitors of a DRM device planned without the device: which
 //! connected connector is shown by which CRTC through which planes, in
 //! which mode and at which scale, and the properties an atomic commit sets

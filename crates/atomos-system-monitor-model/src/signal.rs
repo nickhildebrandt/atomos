@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/procdialogs.cpp`, `src/procactions.cpp`,
+//! `src/action-impls/gsm-kill.c`; ported to Rust, sent through a pidfd and only to the
+//! person's own processes.
+//!
 //! A signal sent to a process: End, Force Stop, Pause and Resume, which a
 //! person confirms first (upstream's `src/procdialogs.cpp`), and who may
 //! send them.

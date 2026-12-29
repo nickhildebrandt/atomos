@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The settings a language has by default: GNOME Text Editor 51.0's
+//! The settings a language has by default: GNOME Text Editor's
 //! src/defaults/editor-page-defaults.c, whose rows
 //! tests/fixtures/defaults/rows.tsv holds as upstream writes them, each
 //! with what the layer of its language answers.

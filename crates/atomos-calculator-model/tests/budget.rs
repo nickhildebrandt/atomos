@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The bounds of an evaluation: GNOME Calculator 51.1's
+//! The bounds of an evaluation: GNOME Calculator's
 //! `test_evaluation_budget` (tests/test-equation.vala:937), each check a
 //! test of its own, and the bounds this port adds against the stack --
 //! brackets, operator chains and user functions calling one another -- and

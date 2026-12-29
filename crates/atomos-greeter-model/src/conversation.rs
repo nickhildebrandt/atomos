@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/loginDialog.js`, `js/gdm/authPrompt.js`, `js/gdm/util.js`;
+//! ported to Rust as one state machine over the login daemon's interface, the entry empty on
+//! every change, the daemon's wait after failures counted down, a lost connection the end.
+//!
 //! The login screen as one state machine: GNOME's `LoginDialog` and its
-//! `AuthPrompt` (`js/gdm/loginDialog.js`, `authPrompt.js`, `util.js`;
-//! 48.7, checked against `main`) over the login daemon's interface.
+//! `AuthPrompt` (`js/gdm/loginDialog.js`, `authPrompt.js`, `util.js`) over
+//! the login daemon's interface.
 //!
 //! Each [`Event`] -- a reply of the daemon's, the connection lost, an act of
 //! the person's, time passing -- gives a [`Reaction`]: the call to make

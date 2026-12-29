@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/libzfs_core.h`, `module/zfs/dsl_bookmark.c`; read and
+//! written anew, no line translated: the answer read as a typed list.
+//!
 //! A dataset's bookmarks, as `lzc_get_bookmarks()` (`<libzfs_core.h>`,
 //! OpenZFS 2.4.5) answers them: a list by each bookmark's short name -- the
 //! part after `#` -- of the properties asked, each a list of its value

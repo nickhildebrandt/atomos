@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Images drawn: decoded at the smallest scale the codec has that holds
 //! the size they are drawn at, reduced to that size by the one resampler
 //! where they were decoded larger (decision 0247 §8), and kept in the

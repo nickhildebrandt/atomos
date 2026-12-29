@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Console's model, without a screen: what GNOME Console (kgx, `main`
-//! at 51.0) decides without GTK or VTE, ported to Rust.
+//! atomos's own.
+//!
+//! The Console's model, without a screen: what GNOME Console (kgx) decides
+//! without GTK or VTE, ported to Rust.
 //!
 //! A terminal shows what programs write, and programs write escape
 //! sequences that set what the window shows around them -- its title, its

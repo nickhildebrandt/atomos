@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The print preview: the pages a print would print, in a dialog of the
 //! program's own, drawn by GTK's print operation itself through its
 //! `GtkPrintOperationPreview` -- where GTK, left to itself, writes them to a

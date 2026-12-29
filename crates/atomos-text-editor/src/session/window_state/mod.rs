@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the session knows of one open window: its documents in their
 //! order, the one it shows, whether it is in front, and the folder its
 //! folder pane shows -- what the session file keeps of a window, without

@@ -2353,7 +2353,7 @@ entered by the block that adds it.
 | M22.32 | amended 2026-12-25 | in force | REQ-TEST-412, REQ-TEST-413, R16.2, R16.3, R21.4, R22.4, R22.5, R22.7, R22.8, R22.9, R22.45 |
 | M22.429 | - | in force | none: no requirement of the DESKTOP pages names it yet |
 | M22.33 | amended 2026-12-22 | in force | REQ-TEST-100, REQ-TEST-103, REQ-TEST-414, REQ-TEST-415, R20.2, R20.3, R21.4, R22.17, R22.21, R22.49, R22.55, R22.57 |
-| M22.34 | amended 2026-12-20 | in force | none: a standing upkeep process of watching upstream, counted from 1.0 |
+| M22.34 | amended 2026-12-29 | in force | R19.3, REQ-DEP-279, REQ-DEP-280 |
 | M22.35 | - | in force | REQ-BUS-12, REQ-BUS-13, REQ-BUS-16, REQ-BUS-23, REQ-BUS-27 |
 | M22.36 | amended 2026-12-21 | in force | REQ-BUS-35, REQ-BUS-36, REQ-BUS-37, REQ-BUS-39, REQ-BUS-41, REQ-BUS-42, REQ-BUS-46, REQ-BUS-47, REQ-BUS-49, REQ-BUS-54, REQ-BUS-108, REQ-BUS-109, REQ-BUS-117, REQ-PERM-112 |
 | M22.37 | amended 2026-12-26 | in force | REQ-BUS-60, REQ-BUS-61, REQ-BUS-73, REQ-BUS-110, REQ-BUS-111, REQ-BUS-112, REQ-BUS-157, REQ-BUS-158, REQ-PERM-88, REQ-PERM-110, REQ-PERM-115, REQ-PERM-268, REQ-PERM-274, REQ-PERM-275, REQ-PERM-281 |

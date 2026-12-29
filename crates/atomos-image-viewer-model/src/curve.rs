@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The tone curve: a monotone cubic through the points a person places,
 //! after Fritsch and Carlson ("Monotone Piecewise Cubic Interpolation",
 //! SIAM J. Numer. Anal. 17(2), 1980).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The top bar's room: the work area is settled before an application's
 //! window is shown, so that a window never moves under a click aimed at it
 //! as the bar comes (the coordinator's ruling of 2026-12-24, finding 2 of

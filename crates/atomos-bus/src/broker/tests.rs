@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The broker driven without a socket: clients played by `atomos-dbus`'s
 //! own messages and authentication, their bytes handed in and what the
 //! bus writes them read back -- the spec's message bus, case by case.

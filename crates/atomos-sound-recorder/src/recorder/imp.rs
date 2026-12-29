@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorder.ts`; ported to Rust as a GTK 4 subclass.
+//!
 //! The recorder's subclass: its properties, its signals and the capture it
 //! runs.
 

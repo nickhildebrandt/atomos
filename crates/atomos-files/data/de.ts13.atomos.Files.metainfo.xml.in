@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
-<!-- Ported from GNOME Files 52.alpha's AppStream metainfo (data/org.gnome.Nautilus.metainfo.xml.in.in). -->
+<!-- Ported from GNOME Files's AppStream metainfo (data/org.gnome.Nautilus.metainfo.xml.in.in). -->
 <component type="desktop-application">
   <id>de.ts13.atomos.Files</id>
   <metadata_license>CC0-1.0</metadata_license>

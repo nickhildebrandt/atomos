@@ -1,17 +1,19 @@
-# Porting GNOME File Roller 44.8
+# Porting GNOME File Roller
 
 The porting specification of `atomos-archive-manager` and
 `atomos-archive-manager-model` ([the playbook](../porting.md), step 0.2): the
 map of upstream's files to Rust modules, the formats, the windows, the
 settings, the command line, the tests and the translations, and the list of
 upstream's bugs and weaknesses the port fixes (**F**) or leaves to a product
-decision (**D**). It was written from the 44.8 release (2026-11-15), its
-issues and its tests before the program's first line; the crates' own
+decision (**D**). It was written from upstream at the point the manifest
+follows (`crates/atomos-archive-manager/Cargo.toml`), its issues and its
+tests before the program's first line; the crates' own
 documentation says what each module is now, and `ATTRIBUTION.md` beside each
 manifest what it ports. Where the port departs from this plan, the crate's
 documentation is right and this page is the record of what was planned.
 
-`src/x.c:N` refers to 44.8. Issues are
+`src/x.c:N` refers to upstream at the point the manifest follows
+(`crates/atomos-archive-manager/Cargo.toml`). Issues are
 `https://gitlab.gnome.org/GNOME/file-roller/-/issues/N`, read 2026-12-18
 (140 open, about 200 recently closed).
 
@@ -701,7 +703,8 @@ is decided.
 
 The window held to the rulebook's §23 and to upstream main's current
 layout (file-roller `b3b07ce`, 2026-12-07, as the design's HIG strand read
-it: its primary menu is 44.8's, Password… included), at step 1 of the
+it: its primary menu is upstream's at the point the manifest follows,
+Password… included), at step 1 of the
 desktop's unification and again at step 3 (both 2026-12-20), when the
 window was laid out on the kit's operations, path bar and View Options
 (M12.17, M12.18). The owner decided that archives become part of Files and
@@ -724,7 +727,7 @@ with one (`tests/window/interaction.rs`), and the window is drawn at
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel; nothing raises the window (F30). Closing a window stops its view's work and lets writes run on, the application held, their end said by the kit's notification; closing the last window while writes run asks Keep Running, Cancel Operations or Back (M12.39), and the writes hold the session's end and sleep off at logind (R23.15). Results are toasts with one action, "Show the Files" and "Open the Archive", where upstream showed dialogs | kept (R23.5, decision 0140; `operations::violations` empty). Not built: a thin `.osd` bar in the view beside the indicator, which R23.5 allows and does not require |
 | Empty state | `AdwStatusPage` "No Archive Opened", "Open an archive or create a new one.", Open (suggested) and New Archive side by side, in an `AdwWrapBox` that sets them one above the other where a language makes them wider than the window | kept (R23.6); its icon is the app's own, the first empty state's illustration the HIG allows. Side by side alone, the two buttons were wider than 360 in German and fourteen other shipped languages (R23.7, M22.435); the window test holds the window at 360 in each of its languages |
 | Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
-| About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
+| About | the kit's dialog: File Roller's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
 | Preferences | none | kept: the Archive Manager has no setting a person changes across sessions (R23.10); the compression level stays a hidden key until D15 is decided |
 | Window state | the window's place and size the compositor's (decision 0361); whether the sidebar shows and the name column's width written as the window closes, as upstream wrote them | kept (R23.13). **Departure** from R8.3, which writes a setting when it changes: the sidebar's state is written once, and not where the narrow width collapsed it (§4) |
 | Tabs | none; one archive a window | kept (R23.3) |

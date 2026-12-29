@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The provided item's subclass.
 
 use std::cell::{Cell, RefCell};

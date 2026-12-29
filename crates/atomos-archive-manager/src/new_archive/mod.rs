@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-new-archive-dialog.c`,
+//! `src/ui/new-archive-dialog.ui`; ported to Rust as an `AdwDialog` without
+//! encryption and volumes, a folder that cannot be written said at once.
+//!
 //! The new archive dialog: the archive's name, its type by its extension,
-//! and its folder (File Roller 44.8's `src/fr-new-archive-dialog.c`). The
+//! and its folder (File Roller's `src/fr-new-archive-dialog.c`). The
 //! extension last chosen is offered first; a name already taken is asked
 //! about before it is replaced; a folder the person may not write into is
 //! said at once rather than when the first files are added.
