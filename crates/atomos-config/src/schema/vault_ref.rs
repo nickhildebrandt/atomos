@@ -96,7 +96,7 @@ pub(crate) fn validate(
     // A name as every name is written. The vault holds underscores too, for
     // the entries atomos keeps itself -- `ca_root`, `wireguard_<network>` --
     // which no reference can then name by mistake.
-    let usable = atomos_brake::kept::is_name(entry, LONGEST);
+    let usable = atomos_dns::name::is_name(entry, LONGEST);
     if usable {
         return Ok(());
     }

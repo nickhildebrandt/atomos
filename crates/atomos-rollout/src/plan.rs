@@ -316,9 +316,11 @@ fn covers(member: &Member) -> BTreeSet<Covered> {
 
 /// Whether `name` is one a project gives, as the updater reads one.
 fn named(name: &str) -> Result<(), Error> {
-    atomos_update_interface::well_named(name)
-        .map(|_| ())
-        .ok_or_else(|| Error::Name(name.to_owned()))
+    if atomos_dns::name::is_name(name, atomos_dns::name::LONGEST_LABEL) {
+        Ok(())
+    } else {
+        Err(Error::Name(name.to_owned()))
+    }
 }
 
 /// Whether `text` can be a model's vendor or product in a plan's text: on

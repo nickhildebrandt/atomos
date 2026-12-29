@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own"
+description = "DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, EDNS's OPT record, DNSSEC's records and their canonical form, a record's presentation line, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Bytes written as hexadecimal in a record's presentation line: the one
+# place for it (decision 0053).
+hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

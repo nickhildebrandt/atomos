@@ -84,11 +84,12 @@ pub fn url_at(url: &str) -> Option<(String, u16, String)> {
 }
 
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
-/// case, and its port, DNS over TLS's ([`super::dns::TLS_PORT`]) where it
-/// names none.
+/// case, and its port -- where it names none, DNS over TLS's
+/// ([`atomos_dns::TLS_PORT`], RFC 7858 section 3.1): an update goes over
+/// TLS alone, its server proved by the name the block gives it.
 #[must_use]
 pub fn primary_at(server: &str) -> Option<(String, u16)> {
-    host_and_port(server, super::dns::TLS_PORT)
+    host_and_port(server, atomos_dns::TLS_PORT)
 }
 
 /// A host and a port after a colon, `default` where there is none.
@@ -470,7 +471,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
         }
     }
     if let Some(key_name) = &dyndns.key_name
-        && !super::dns_name(key_name.value.trim_end_matches('.'))
+        && !atomos_dns::name::is_ldh_name(key_name.value.trim_end_matches('.'))
     {
         return Err(invalid(
             path,
@@ -535,17 +536,17 @@ fn invalid(
 
 /// A name or an IPv4 address -- what the server's certificate proves over
 /// TLS, as a DNS name or an address name (RFC 5280 section 4.2.1.6) -- and a
-/// port where it is not 853, never DNS's port in the clear. A name's top
-/// label is never all digits (RFC 3696 section 2): a host whose top label is
-/// all digits is an IPv4 address in full, four decimal octets without a
-/// leading zero, or none -- `192.0.2.053` is no name, and no address the
-/// check takes.
+/// port where it is not 853, never DNS's port in the clear. A host name's top
+/// label is never a number (RFC 3696 section 2,
+/// [`atomos_dns::name::is_host_name`]): a host whose top label is all digits
+/// is an IPv4 address in full, four decimal octets without a leading zero,
+/// or none -- `192.0.2.053` is no name, and no address the check takes.
 fn server(written: &str) -> bool {
     let host = match written.rsplit_once(':') {
         Some((host, port))
             if port
                 .parse::<u16>()
-                .is_ok_and(|port| port > 0 && port != super::dns::CLEAR_PORT) =>
+                .is_ok_and(|port| port > 0 && port != atomos_dns::PORT) =>
         {
             host
         }
@@ -554,12 +555,6 @@ fn server(written: &str) -> bool {
     };
     match super::networks::parse_octets(host) {
         Some(_) => true,
-        None => {
-            super::dns_name(host)
-                && host
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
-        }
+        None => atomos_dns::name::is_host_name(host),
     }
 }

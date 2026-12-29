@@ -59,16 +59,6 @@ use super::removed::{ClientGroups, FeedsKey, Removed};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
-/// DNS over TLS's port (RFC 7858 section 3.1): where a resolver is asked,
-/// and where a zone's primary takes `dyndns`'s update when its block names
-/// no other port.
-pub const TLS_PORT: u16 = 853;
-
-/// DNS's port in the clear (RFC 1035 section 4.2): where a resolver is
-/// asked over UDP and TCP, and never where a zone's primary takes
-/// `dyndns`'s update, which goes over TLS alone.
-pub const CLEAR_PORT: u16 = 53;
-
 /// How many resolvers a machine that serves DNS needs.
 ///
 /// Not a minimum that could be raised by configuration: it is the number below
@@ -818,9 +808,9 @@ fn each_allowance(path: &str, allowances: &[Allowance]) -> Result<(), Error> {
 /// the web's names rarely and the field's purpose never does.
 fn validate_tls(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     let value = &name.value;
+    // A host name's top label is never a number: no address passes.
     if value.contains('.')
-        && super::dns_name(value)
-        && super::networks::parse_octets(value).is_none()
+        && atomos_dns::name::is_host_name(value)
         && !value.bytes().any(|byte| byte.is_ascii_uppercase())
     {
         return Ok(());

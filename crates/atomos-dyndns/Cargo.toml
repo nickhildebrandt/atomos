@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271).
 atomos-dns = { workspace = true }
+# One exchange of an update or a question with the zone's primary over
+# the TLS stream the client opened, the answer held to the message.
+atomos-dns-exchange = { workspace = true }
 # Where its settings are and its credential's name, which the build names
 # too (decision 0367, §5d rule 4).
 atomos-dyndns-interface = { workspace = true }
