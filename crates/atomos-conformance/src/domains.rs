@@ -12,7 +12,7 @@
 //! may reach. Three domains hold groups: the atomos Desktop its apps and its
 //! session, each a folder per component, and its libraries; the Management
 //! Plane its control and identity groups and their libraries; the commands
-//! their families. The edges
+//! their families, the atomos Shell one of them. The edges
 //! the table does not permit but the structure needs are named, each with
 //! its reason ([`NAMED_EDGES`]).
 //!
@@ -203,13 +203,22 @@ pub const DOMAINS: &[Domain] = &[
         holds: "atomos's own commands for people and their scripts, each family a group (roadmap M24.30)",
         role: Role::Product,
         reaches: &["foundation"],
-        groups: &[Group {
-            name: "text",
-            holds: "the commands that read and write text and structured text: jq among them",
-            components: false,
-            reaches: None,
-            copyleft: false,
-        }],
+        groups: &[
+            Group {
+                name: "shell",
+                holds: "the atomos Shell (aosh), fish adopted under GPL-2.0-only, which links nothing of atomos (D-20261223-0532)",
+                components: false,
+                reaches: Some(&[]),
+                copyleft: false,
+            },
+            Group {
+                name: "text",
+                holds: "the commands that read and write text and structured text: jq among them",
+                components: false,
+                reaches: None,
+                copyleft: false,
+            },
+        ],
     },
     Domain {
         name: "plane",

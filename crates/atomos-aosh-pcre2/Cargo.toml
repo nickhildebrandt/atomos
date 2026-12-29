@@ -1,0 +1,35 @@
+[package]
+name = "atomos-aosh-pcre2"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's regular expressions: PCRE2 over UTF-32 text, the syntax `string match -r` and `string replace -r` document, PCRE2 linked dynamically (adopted from fish's rust-pcre2)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "85b7afba1a9d9bd445779800e5bcafeb732e4421"
+licence = "Unlicense OR MIT"
+name = "rust-pcre2"
+source = "git+https://github.com/fish-shell/rust-pcre2"
+version = "0.2.9-utf32"
+
+[dependencies]
+# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+libc = { workspace = true }
+# The binding's debugging lines.
+log = { workspace = true }
+
+[build-dependencies]
+# Finds the base line's libpcre2-32 to link it dynamically (CONTRIBUTING §3).
+pkg-config = { workspace = true }
+
+[lints]
+workspace = true
