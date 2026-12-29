@@ -97,6 +97,16 @@ impl Array {
         }
     }
 
+    /// An array of strings, `as`: each text an element of the array's own
+    /// type, so that it is always made.
+    #[must_use]
+    pub fn of_strings<'a>(texts: impl IntoIterator<Item = &'a str>) -> Self {
+        Self {
+            element: Type::String,
+            items: texts.into_iter().map(Value::from).collect(),
+        }
+    }
+
     /// An array of object paths, `ao`.
     #[must_use]
     pub fn of_paths(paths: Vec<ObjectPath>) -> Self {
@@ -578,6 +588,11 @@ mod tests {
             Array::of_bytes(&[1, 2]),
             Array::new(Type::Byte, vec![Value::Byte(1), Value::Byte(2)]).expect("bytes")
         );
+        assert_eq!(
+            Array::of_strings(["a", "b"]),
+            Array::new(Type::String, vec!["a".into(), "b".into()]).expect("strings")
+        );
+        assert_eq!(Array::of_strings([]).element(), &Type::String);
         assert_eq!(Value::UnixFd(2).unix_fd(), Some(2));
         assert_eq!(text.unix_fd(), None);
         let array = Array::new(Type::Byte, Vec::new()).expect("empty");
