@@ -30,7 +30,9 @@ use std::path::Path;
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, credential, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::building::{
@@ -587,6 +589,11 @@ const ENDING_ON_A_DESKTOP: &[&str] = &[
 /// person's, every one that ends of itself, and a start that fails. Oracle: journald's fields.
 #[test]
 fn a_desktop_machine_s_services_keep_their_last_words_under_their_unit() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::desktop::MEMORY,
+        machine::Display::Vga,
+    ));
     let at = workspace();
     let DesktopMachine {
         mut machine, port, ..
@@ -643,6 +650,17 @@ fn a_router_s_services_keep_their_last_words_under_their_unit() {
     acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
+    // The router alone, on what its image needs beyond what it is given.
+    let _machines = qemu::declared(Machines::like(
+        1,
+        &on_what_it_needs(
+            &at,
+            machine::Machine {
+                memory: machine::mebibytes(ROUTER_MEMORY),
+                ..described(&at)
+            },
+        ),
+    ));
     let provider = its_provider(&at, Proof::Chap);
     let (mut router, port) = with_ssh_forwarded_to(Some(on_its_office()), |office| {
         Machine::start(

@@ -68,6 +68,9 @@
 //!   ([`crate::control_groups`]);
 //! - `cargo xtask acceptance ...` -- a run of acceptance tests, admitted
 //!   by the memory their machines are given ([`crate::admission`]);
+//! - `cargo xtask declarations <directory> <binary> <history>...` -- what
+//!   each acceptance test declares of its machines, held to what its runs
+//!   measured ([`crate::admission::declarations`]);
 //! - `cargo xtask adopted lock <root>`, `adopted unjudged <root>
 //!   [<index>]` and `adopted advisories <root> <report.json>` -- adopted
 //!   code's lock, what the advisory snapshot cannot judge and the
@@ -308,6 +311,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "programs" => crate::programs::main(rest, output),
         "control-groups" => crate::control_groups::main(rest, output),
         "acceptance" => crate::admission::main(rest, output),
+        "declarations" => crate::admission::declarations::main(rest, output),
         "adopted" => crate::adopted::main(rest, output),
         "conservation" => conservation(rest, output),
         "shares" => shares(rest, output),

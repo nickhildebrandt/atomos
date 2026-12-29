@@ -48,6 +48,7 @@ cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the dea
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask stage-one <history>...  # stage 1's processor figure over the runs kept since its bound stepped
 cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>  # a run the shell script timed, kept as a row of the history
+cargo xtask declarations <directory> <binary> <history>...  # each QEMU test's declared machines against the most its runs held
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested

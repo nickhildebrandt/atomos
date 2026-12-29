@@ -40,18 +40,20 @@ use atomos_config::expectations::reading::LATE;
 use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Firmware, Machine, asked, booted_from, card, credential, described_with_a_harness_line, plain,
-    serial_number, user_network, workspace,
+    self, Firmware, Machine, Machines, asked, booted_from, card, credential,
+    described_with_a_harness_line, plain, serial_number, user_network, workspace,
 };
 use atomos_testkit::secure_boot::ANOTHER;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
+use crate::acceptance::atomos_test::{
+    a_boot_of_atomos_test, atomos_test_told, image_at_most, shared_with_every_test,
+};
 use crate::acceptance::building::{
     Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, machine_keys,
     project_keys, shipped, signed_with,
 };
-use crate::acceptance::pooled::{as_root, started_on_its_pool};
+use crate::acceptance::pooled::{ORDINARY, as_root, started_on_its_pool};
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
 use crate::common::value_of;
@@ -324,6 +326,13 @@ fn setup_s_targets_alone(said: &str) {
     assert_eq!(restarted.last(), Some(&"System Reboot"), "{targets:?}");
 }
 
+/// The machines of Setup's install onto the disk its settings name:
+/// Setup's, given the harness's memory, and `atomos test`'s boot of the
+/// disk it wrote beside it.
+fn setup_and_its_test() -> Machines {
+    Machines::of(1, qemu::MEMORY, machine::Display::OF_A_MACHINE).and(a_boot_of_atomos_test())
+}
+
 /// Setup's target reached in what the console `said`, every target reached
 /// before it one `sysinit.target` pulls in: every target reached, and those
 /// reached after Setup's.
@@ -345,6 +354,9 @@ pub(super) fn setup_s_target_reached(said: &str) -> (Vec<&str>, Vec<&str>) {
 
 #[test]
 fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() {
+    // The machine Setup ran on, ended but held until the test ends, beside
+    // the disk it wrote booted by `atomos test`.
+    let _machines = qemu::declared(setup_and_its_test());
     // Roadmap M8.29, decisions 0260 and 0133 as amended 2026-12-26: the
     // project's medium starts Setup by the machine's entry, and Setup's own
     // program, non-interactive, installs the image the machine started --
@@ -427,23 +439,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
         "no members listed"
     );
     // A boot entry for the disk, first in the firmware's boot order.
-    let store = atomos_qemu::variables::read(&std::fs::read(run.join("vars.fd")).expect("kept"))
-        .expect("a variable store");
-    let order = store
-        .find("BootOrder", atomos_qemu::variables::GLOBAL_VARIABLE)
-        .map(|order| atomos_image::boot_order::read(&order.data).expect("a boot order"))
-        .expect("a boot order");
-    let first = store
-        .find(
-            &atomos_image::boot_order::entry(order[0]),
-            atomos_qemu::variables::GLOBAL_VARIABLE,
-        )
-        .map(|entry| atomos_image::load_option::read(&entry.data).expect("a load option"))
-        .expect("the first entry");
-    assert!(
-        format!("{first:?}").contains("BOOTX64.EFI"),
-        "the first entry starts {first:?}"
-    );
+    the_disk_s_entry_is_first(&run);
     // And the disk starts: every claim holds on what Setup installed.
     let keys = keys.display().to_string();
     let (said, passed) = atomos_test_told(
@@ -473,8 +469,35 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     }
 }
 
+/// That the firmware's variables a start in `run` kept hold a boot entry
+/// for the disk Setup wrote first in their boot order.
+fn the_disk_s_entry_is_first(run: &Path) {
+    let store = atomos_qemu::variables::read(&std::fs::read(run.join("vars.fd")).expect("kept"))
+        .expect("a variable store");
+    let order = store
+        .find("BootOrder", atomos_qemu::variables::GLOBAL_VARIABLE)
+        .map(|order| atomos_image::boot_order::read(&order.data).expect("a boot order"))
+        .expect("a boot order");
+    let first = store
+        .find(
+            &atomos_image::boot_order::entry(order[0]),
+            atomos_qemu::variables::GLOBAL_VARIABLE,
+        )
+        .map(|entry| atomos_image::load_option::read(&entry.data).expect("a load option"))
+        .expect("the first entry");
+    assert!(
+        format!("{first:?}").contains("BOOTX64.EFI"),
+        "the first entry starts {first:?}"
+    );
+}
+
 #[test]
 fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Roadmap M8.29's breaker: settings that name the disk Setup runs from
     // -- its ESP mounted, its slot held by the kernel's verity -- are
     // refused as in use before a byte is written. Technique: breaker, the
@@ -730,6 +753,12 @@ fn keys_of(name: &str) -> Vec<String> {
 
 #[test]
 fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed() {
+    // Each disk's machine let go of before the next starts.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1, ruling 3, and the
     // coordinator's ruling of the evening): the medium chosen for `box`
     // beside a disk that holds anything else atomos recognises -- the
@@ -829,6 +858,11 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
 
 #[test]
 fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1): a disk that holds
     // `box`'s own atomos installation, started from the medium by `box`'s
     // entry, is said as `box` installed -- the update that keeps its data
@@ -1036,6 +1070,12 @@ fn started_into_setup_again(run: &Path, scenario: &KeptAFile) -> (Machine, Strin
 
 #[test]
 fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
+    // Each machine let go of before the next starts.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Realuse-r4-1, roadmap M8.50 as amended 2026-12-29: Setup installs
     // `box`; started from its disk, `box` keeps a file in its home
     // dataset; the medium is started again by `box`'s entry and Enter
@@ -1091,6 +1131,12 @@ fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
 
 #[test]
 fn the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed() {
+    // Each machine let go of before the next starts.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // The breaker of `atomos_setup_keeps_an_installed_machine_s_data_on_enter`
     // (the independent review of realuse-r4-1, finding 6): the same
     // scenario down the path a disk read as blank would take -- written
@@ -1144,6 +1190,7 @@ const DESKTOP: (&str, &str) = (
 
 #[test]
 fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::Vga));
     // Decision 0269 point 3 as amended 2026-12-28 (C27-b): a machine whose
     // session draws on its screen starts Setup with the consoles off the
     // screen, as its image's line says; Setup puts them on it before its
@@ -1218,6 +1265,12 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
 #[test]
 fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_anything_is_written()
 {
+    // Each case's machine let go of before the next starts.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Roadmap M8.51, decision 0078 as amended 2026-12-27: before its first
     // byte, Setup admits the UKI it would install by the db certificates
     // the image it runs names in its verified root and by the version the
@@ -1363,6 +1416,11 @@ fn blank(file: &Path) -> bool {
 
 #[test]
 fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
     // review of mediumsetup, (a)): a medium never begins an installation by
     // itself -- its menu waits for a choice, which is the consent to write
@@ -1453,6 +1511,11 @@ fn atomos_setup_s_restart_is_started_by_the_program_s_mark_through_its_path_unit
     // restart in Setup's own start comes through the mark's target is told
     // by `atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name`
     // ([`RESTART`]).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (machine, port, root, _) = started_on_its_pool(&at, None);
     restarted_by_its_mark_alone(

@@ -7,22 +7,25 @@
 //! of the one protocol are held to each other.
 //!
 //! The tests the runner starts are this program's own, by their names, as
-//! the effect stage starts an acceptance test: each reserves what a machine
-//! of its would be given at the broker its environment names, says when it
-//! was granted (`<name>.held`), holds it until the test that started the
-//! run releases it (`<name>.release`), and says when it gave it back
-//! (`<name>.ended`). Run by themselves, with no broker named, each holds
-//! that a machine's memory is then reserved nowhere, and the machine
-//! starts at once.
+//! the effect stage starts an acceptance test: each declares its machines
+//! and reserves what a machine of its would be given at the broker its
+//! environment names, says when it was granted (`<name>.held`), holds it
+//! until the test that started the run releases it (`<name>.release`), and
+//! says when it gave it back (`<name>.ended`). Run by themselves, with no
+//! broker named, each holds that a machine's memory is then declared and
+//! reserved nowhere, and the machine starts at once.
 
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use atomos_ci::admission::declarations::{self, Declared};
+use atomos_ci::admission::need::Need;
 use atomos_ci::admission::room::Host;
 use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
 use atomos_ci::machine::Kernel;
+use atomos_ci::process::Program;
 use atomos_qemu::reservation::{Beside, Error, Reservation};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_testkit::timeout::Timeout;
@@ -30,6 +33,9 @@ use atomos_testkit::watched::made;
 
 /// How long any one step of a run is waited for.
 const PATIENCE: Duration = Timeout::Start.duration();
+
+/// A group's `memory.events` where the kernel killed none of its processes.
+const NOTHING_KILLED: &str = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n";
 
 /// Nanoseconds since the epoch.
 fn nanoseconds_now() -> u128 {
@@ -51,21 +57,31 @@ fn placed(path: &Path, text: &str) {
     .expect("placed in the test's directory");
 }
 
+/// The test's machines declared at `mebibytes` at the broker its run names
+/// (`atomos_qemu::reservation::Reservation::declared_by`), held until it
+/// is dropped; nothing where no broker is named.
+fn declared(mebibytes: u64) -> Reservation {
+    Reservation::declared_by(mebibytes, |name| std::env::var_os(name)).expect("declared")
+}
+
 /// The memory of a machine of `mebibytes` reserved by the test `name` at
 /// the broker its run names, its test's other reservations doing as
-/// `beside` says -- once each of `after` is in the test's directory -- and
-/// held until `<name>.release` is. Where no broker is named, nothing is
-/// reserved, and the machine would start at once.
+/// `beside` says -- once each of `after` is in the test's directory, and
+/// the test declared that machine -- and held until `<name>.release` is.
+/// Where no broker is named, nothing is declared or reserved, and the
+/// machine would start at once.
 fn a_machine_held(name: &str, (mebibytes, beside): (u64, Beside), after: &[&str]) {
     let Some(broker) = std::env::var_os(BROKER.0) else {
         let alone = Reservation::taken((mebibytes, beside), None, None).expect("nothing to ask");
         assert!(!alone.held(), "a machine run alone reserves nothing");
+        assert!(!declared(mebibytes).held(), "and declares nothing");
         return;
     };
     let here = Path::new(".");
     for after in after {
         assert!(made(&here.join(after), PATIENCE), "{after} never came");
     }
+    let declaration = declared(mebibytes);
     let account = std::env::var(BROKER.1).expect("the test's account");
     let reservation =
         Reservation::taken((mebibytes, beside), Some(Path::new(&broker)), Some(account))
@@ -82,7 +98,7 @@ fn a_machine_held(name: &str, (mebibytes, beside): (u64, Beside), after: &[&str]
         &here.join(format!("{name}.ended")),
         &nanoseconds_now().to_string(),
     );
-    drop(reservation);
+    drop((reservation, declaration));
 }
 
 #[test]
@@ -101,25 +117,53 @@ fn another_machine_of_three_gibibytes() {
     );
 }
 
-/// A machine larger than the run's room: refused at once, saying the
-/// room, never waited for.
+/// Machines declared at more than the run's room together -- two of 4096
+/// MiB --: refused at once, saying the room, never waited for, before any
+/// of them starts.
 #[test]
 fn a_machine_larger_than_the_room() {
+    if std::env::var_os(BROKER.0).is_none() {
+        return;
+    }
+    let refused =
+        Reservation::declared_by(8192, |name| std::env::var_os(name)).expect_err("refused");
+    assert!(
+        matches!(&refused, Error::Refused { mebibytes: 8192, why }
+            if why == "8192 MiB is more than the run's room of 4096 MiB on this host, which the run said as it started: it never fits there, and is not waited for"),
+        "{refused:?}"
+    );
+}
+
+/// A machine asked for before its test declared its machines, and one past
+/// what it declared: each refused before it starts, saying why.
+#[test]
+fn machines_undeclared_and_past_their_declaration() {
     let Some(broker) = std::env::var_os(BROKER.0) else {
         return;
     };
     let account = std::env::var(BROKER.1).expect("the test's account");
-    let refused = Reservation::taken(
-        (8192, Beside::Held),
-        Some(Path::new(&broker)),
-        Some(account),
-    )
-    .expect_err("refused");
+    let asked = |mebibytes| {
+        Reservation::taken(
+            (mebibytes, Beside::Held),
+            Some(Path::new(&broker)),
+            Some(account.clone()),
+        )
+        .expect_err("refused")
+    };
+    let undeclared = asked(1024);
     assert!(
-        matches!(&refused, Error::Refused { mebibytes: 8192, why }
-            if why == "8192 MiB is more than the run's room of 4096 MiB on this host, which the run said as it started: the machine never fits there, and is not waited for"),
-        "{refused:?}"
+        matches!(&undeclared, Error::Refused { why, .. }
+            if why.starts_with("1024 MiB asked before its test declared its machines")),
+        "{undeclared:?}"
     );
+    let declaration = declared(1024);
+    let past = asked(1025);
+    assert!(
+        matches!(&past, Error::Refused { why, .. }
+            if why == "1025 MiB would take its test's machines past the 1024 MiB it declared, 0 MiB of them held or asked for already"),
+        "{past:?}"
+    );
+    drop(declaration);
 }
 
 /// A machine that holds the whole room and is never released: its test is
@@ -202,6 +246,114 @@ fn a_test_killed_in_the_shared_window() {
     );
 }
 
+/// Two machines of `mebibytes` each, declared together and started one by
+/// one as a test of several machines starts them: the first reserved and
+/// held, the second asked for once `other`, the test beside it, holds its
+/// first too and the test that started the run says `seconds`, and both
+/// held until the test ends. Where no broker is named, nothing is declared
+/// or reserved.
+fn two_machines_held(name: &str, other: &str, mebibytes: u64) {
+    let Some(broker) = std::env::var_os(BROKER.0) else {
+        return;
+    };
+    let here = Path::new(".");
+    let declaration = declared(2 * mebibytes);
+    let account = std::env::var(BROKER.1).expect("the test's account");
+    let first = Reservation::taken(
+        (mebibytes, Beside::Held),
+        Some(Path::new(&broker)),
+        Some(account.clone()),
+    )
+    .expect("the first machine granted");
+    placed(
+        &here.join(format!("{name}.first")),
+        &nanoseconds_now().to_string(),
+    );
+    assert!(
+        made(&here.join(format!("{other}.first")), PATIENCE),
+        "{other} never held its first machine"
+    );
+    assert!(made(&here.join("seconds"), PATIENCE), "never let ask");
+    let second = Reservation::taken(
+        (mebibytes, Beside::Held),
+        Some(Path::new(&broker)),
+        Some(account),
+    )
+    .expect("the second machine granted");
+    placed(
+        &here.join(format!("{name}.both")),
+        &nanoseconds_now().to_string(),
+    );
+    drop((first, second, declaration));
+}
+
+/// One of two tests whose machines, declared together, fill the run's room
+/// between them; each holds its first before it asks for its second.
+#[test]
+fn one_of_a_pair_of_two_machines() {
+    two_machines_held(
+        "one_of_a_pair_of_two_machines",
+        "the_other_of_a_pair_of_two_machines",
+        1024,
+    );
+}
+
+/// The other of the pair, admitted after the first.
+#[test]
+fn the_other_of_a_pair_of_two_machines() {
+    two_machines_held(
+        "the_other_of_a_pair_of_two_machines",
+        "one_of_a_pair_of_two_machines",
+        1024,
+    );
+}
+
+/// A test that starts no machine, and declares none.
+#[test]
+fn no_machine_at_all() {}
+
+/// Verifies: REQ-CI-641. Technique: partition (a test that declares, one
+/// that asks for a machine before it declares, one that starts none, one
+/// that asks for nothing within the bound). Oracle: specification: each
+/// test's first request is read and refused, so that it starts nothing, and
+/// one that asks for nothing declares nothing.
+#[test]
+fn what_each_test_declares_is_read_as_far_as_its_first_request() {
+    let binary = std::env::current_exe().expect("this program");
+    let log = tempfile::tempfile().expect("a log");
+    let tests: Vec<String> = [
+        "a_machine_of_three_gibibytes",
+        "machines_undeclared_and_past_their_declaration",
+        "no_machine_at_all",
+        "a_machine_that_waits_for_the_room",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let began = std::time::Instant::now();
+    let read = declarations::read(
+        &tests,
+        |test| Program::new(&binary).args(["--exact", test, "--test-threads=1"]),
+        &log,
+        // A test that declares does so as it starts: within the time an
+        // answer is given; the one that waits for the room is ended there.
+        Timeout::Answer.duration(),
+    )
+    .expect("read");
+    assert_eq!(
+        read,
+        [
+            (tests[0].clone(), Declared::At(3072)),
+            (tests[1].clone(), Declared::Undeclared(1024)),
+            (tests[2].clone(), Declared::Nothing),
+            (tests[3].clone(), Declared::Nothing),
+        ]
+    );
+    assert!(
+        began.elapsed() < PATIENCE,
+        "the one that waits was ended at the bound"
+    );
+}
+
 /// How a test of a run came out.
 #[derive(Debug)]
 struct Came {
@@ -225,10 +377,25 @@ impl Came {
 /// name, and the most that ran at once.
 fn run_admitted(
     directory: &Path,
-    (room, free): (u64, u64),
+    room: (u64, u64),
     tests: &[(&str, Duration)],
     steer: impl FnOnce(),
 ) -> (Vec<Came>, usize) {
+    let (came, most, _) = run_admitted_by(directory, room, tests, (Need::Measured(1), None), steer);
+    (came, most)
+}
+
+/// [`run_admitted`], each test admitted by `need`, the run's group in
+/// `slice` where one is named -- the run's own slice, which the caller lays
+/// with its bound --: how each came out, by name, the most that ran at
+/// once, and what the run said.
+fn run_admitted_by(
+    directory: &Path,
+    (room, free): (u64, u64),
+    tests: &[(&str, Duration)],
+    (need, slice): (Need, Option<&str>),
+    steer: impl FnOnce(),
+) -> (Vec<Came>, usize, String) {
     let binary = std::env::current_exe().expect("this program");
     // A host of the room, the run in no bounded group.
     let kernel = Kernel {
@@ -261,11 +428,22 @@ fn run_admitted(
     std::fs::create_dir_all(&kernel.settings).expect("made");
     std::fs::write(kernel.settings.join("dirty_bytes"), "0\n").expect("written");
     std::fs::write(kernel.settings.join("dirty_ratio"), "0\n").expect("written");
-    std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
     // The machine's root, which hands its groups the memory controller and
-    // has no bound of its own, and the run's group, unbounded, the kernel
-    // having killed none of its processes.
-    let group = kernel.groups.join("run.scope");
+    // has no bound of its own, and the run's group in `slice`, unbounded, the
+    // kernel having killed none of its processes; the slice laid by the
+    // caller where it names one.
+    let group = kernel.groups.join(slice.unwrap_or("")).join("run.scope");
+    std::fs::write(
+        &kernel.cgroup,
+        format!(
+            "0::/{}\n",
+            group
+                .strip_prefix(&kernel.groups)
+                .expect("in the root")
+                .display()
+        ),
+    )
+    .expect("written");
     std::fs::create_dir_all(&group).expect("made");
     std::fs::write(
         kernel.groups.join("cgroup.controllers"),
@@ -274,11 +452,7 @@ fn run_admitted(
     .expect("written");
     std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
     std::fs::write(group.join("memory.max"), "max\n").expect("written");
-    std::fs::write(
-        group.join("memory.events"),
-        "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
-    )
-    .expect("written");
+    std::fs::write(group.join("memory.events"), NOTHING_KILLED).expect("written");
     let asked = Run {
         jobs: 3,
         host: Host::of(&kernel).expect("the run's group read"),
@@ -302,14 +476,12 @@ fn run_admitted(
     let (sender, ended) = mpsc::channel();
     let running = std::thread::spawn(move || {
         // What the run says, kept: the test reads what it wrote.
-        let (output, _kept) = atomos_output::Output::kept(false);
-        let _ = sender.send(run(&asked, tests, |_| 1, &output));
+        let (output, kept) = atomos_output::Output::kept(false);
+        let _ = sender.send((run(&asked, tests, |_| need, &output), kept));
     });
     steer();
-    let most = ended
-        .recv_timeout(PATIENCE)
-        .expect("the run ended")
-        .expect("the run ran");
+    let (ran, kept) = ended.recv_timeout(PATIENCE).expect("the run ended");
+    let most = ran.expect("the run ran");
     running.join().expect("the run's thread");
     let mut came: Vec<Came> = std::fs::read_dir(directory)
         .expect("listed")
@@ -328,7 +500,7 @@ fn run_admitted(
         })
         .collect();
     came.sort_by(|first, second| first.name.cmp(&second.name));
-    (came, most)
+    (came, most, kept.status())
 }
 
 /// When `test` was granted its memory and when it gave it back, in
@@ -377,7 +549,7 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_
     let here = directory.path();
     let deadline = Timeout::Start.duration();
     let mut released = Vec::new();
-    let (came, most) = run_admitted(
+    let (came, most, said) = run_admitted_by(
         here,
         (4096, 4096),
         &[
@@ -385,6 +557,7 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_
             ("another_machine_of_three_gibibytes", deadline),
             ("a_machine_larger_than_the_room", deadline),
         ],
+        (Need::Measured(1), None),
         || {
             for _ in 0..2 {
                 release_the_next(here, &mut released);
@@ -392,6 +565,14 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_
         },
     );
     assert_eq!(most, 3, "all three admitted by their history: {came:?}");
+    assert!(
+        said.contains(
+            "a_machine_larger_than_the_room: its machines, declared at 8192 MiB, are refused \
+             before any of them starts: 8192 MiB is more than the run's room of 4096 MiB on this \
+             host"
+        ),
+        "the run names the test it refused: {said}"
+    );
     let said: Vec<(&str, &str, &str)> = came
         .iter()
         .map(|came| {
@@ -668,4 +849,128 @@ fn a_kill_in_a_window_two_tests_share_keeps_neither_s_peak() {
         "its own result is the last it says: {:?}",
         last("a_test_ended_before_the_kill")
     );
+}
+
+/// Verifies: REQ-CI-641. Technique: partition (a machine before its
+/// test's declaration; one past it). Oracle: specification: each is
+/// refused before it starts, and the run names the test.
+#[test]
+fn machines_undeclared_or_past_their_test_s_declaration_are_refused_before_they_start() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let test = "machines_undeclared_and_past_their_declaration";
+    let (came, _, said) = run_admitted_by(
+        here,
+        (4096, 4096),
+        &[(test, Timeout::Start.duration())],
+        (Need::Declared, None),
+        || {},
+    );
+    assert_eq!(came.len(), 1, "{came:?}");
+    assert_eq!(came[0].done[0], "0", "{came:?}");
+    for refused in [
+        format!(
+            "{test}: a machine of it, needing 1024 MiB, is refused before it starts: 1024 MiB \
+             asked before its test declared its machines"
+        ),
+        format!(
+            "{test}: a machine of it, needing 1025 MiB, is refused before it starts: 1025 MiB \
+             would take its test's machines past the 1024 MiB it declared"
+        ),
+    ] {
+        assert!(said.contains(&refused), "{said}");
+    }
+}
+
+/// Verifies: REQ-CI-490, REQ-CI-641. Technique: scenario (two tests never
+/// measured, each declaring two machines and holding its first, when the
+/// run's own group is filled by what is not theirs -- a build's memory --
+/// so that neither second fits). Oracle: specification: the run, stuck,
+/// ends the test admitted last, which has no verdict: said so and counted,
+/// its first words kept, it starts once more and passes; the other passes
+/// as it was.
+#[test]
+fn a_test_the_run_had_to_stop_has_no_verdict_and_starts_once_more() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    // The run's own slice bound at its room, holding nothing yet.
+    let group = here.join("groups/gate.slice");
+    std::fs::create_dir_all(&group).expect("made");
+    std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+    std::fs::write(group.join("memory.max"), format!("{}\n", 4096_u64 << 20)).expect("written");
+    let holding = |mebibytes: u64| {
+        placed(
+            &group.join("memory.current"),
+            &format!("{}\n", mebibytes << 20),
+        );
+        placed(
+            &group.join("memory.stat"),
+            "anon 0\nfile 0\nkernel 0\nshmem 0\ninactive_file 0\nactive_file 0\n\
+             slab_reclaimable 0\n",
+        );
+    };
+    holding(0);
+    let deadline = Timeout::Start.duration();
+    let stopped = "the_other_of_a_pair_of_two_machines";
+    let (came, most, said) = run_admitted_by(
+        here,
+        (4096, 4096),
+        &[
+            ("one_of_a_pair_of_two_machines", deadline),
+            (stopped, deadline),
+        ],
+        (Need::Declared, Some("gate.slice")),
+        || {
+            for test in ["one_of_a_pair_of_two_machines", stopped] {
+                assert!(made(&here.join(format!("{test}.first")), PATIENCE));
+            }
+            // What is not theirs fills the run's group: neither second
+            // fits, and nothing of the run's will free it.
+            holding(4096);
+            std::fs::write(here.join("seconds"), "").expect("let ask");
+            // Its log is written to as the run says it stopped it.
+            let log = here.join(format!("{stopped}.log"));
+            assert!(
+                atomos_testkit::watched::until(here, PATIENCE, || std::fs::read_to_string(&log)
+                    .is_ok_and(|said| said.contains("no verdict"))),
+                "the run never stopped it"
+            );
+            holding(0);
+        },
+    );
+    assert_eq!(most, 2, "both admitted at once, by nothing: {came:?}");
+    let ended: Vec<(&str, &str, &str)> = came
+        .iter()
+        .map(|came| {
+            (
+                came.name.as_str(),
+                came.done[0].as_str(),
+                came.done[2].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ended,
+        [
+            ("one_of_a_pair_of_two_machines", "0", "2048"),
+            (stopped, "0", "2048"),
+        ],
+        "both passed, each kept at both its machines: {said}"
+    );
+    let words = "no verdict: the run stopped it for room -- every running test waited for memory \
+                 only the run's own would free, and the run ended this one, admitted last of \
+                 those that held a reservation or a declaration; it was admitted by what it \
+                 declares of its machines, never measured here, and held or reserved 2048 MiB at \
+                 once by then; it starts once more, admitted by that";
+    assert!(said.contains(&format!("{stopped}: {words}")), "{said}");
+    assert!(
+        said.contains("1 run(s) of tests had no verdict: the run stopped them for room"),
+        "counted: {said}"
+    );
+    // What it said the first time stands before what it said again, the
+    // run's words between them.
+    let log = std::fs::read_to_string(here.join(format!("{stopped}.log"))).expect("said");
+    let (first, again) = log.split_once(words).expect("the run's words in its log");
+    assert!(!first.contains("test result"), "ended by the run: {log}");
+    assert!(again.contains("test result: ok. 1 passed"), "{log}");
 }

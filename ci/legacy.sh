@@ -5377,10 +5377,10 @@ user_scope_bound() {
 # at a time at most, and only as many as the run's room holds, which the
 # driver reads from the run's own control group and the host
 # (atomos_ci::admission::room) -- each test admitted by the most it held or
-# reserved in `memory` before, the next that fits where the next in order
-# does not, one at least, and each machine it starts admitted by all it is
-# given and its QEMU's own, which it reserves at the driver before QEMU
-# starts and waits for room for. What each held, its time and
+# reserved in `memory` before -- one never measured by what it declares of
+# its machines in its own code (atomos_ci::admission::need) --, the next that
+# fits, one at least, each machine reserved within that before QEMU starts;
+# one stopped for room has no verdict and runs once more. What each held, its time and
 # the time it waited for room are in `results`/<test>.done. MOST_AT_ONCE is
 # the most that ran together. With `--ignored` first, the tests are
 # ignored ones, a measurement's, and run as such.

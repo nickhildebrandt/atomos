@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use atomos_qemu::machine::Display;
 use atomos_testkit::contention::Contention;
-use atomos_testkit::qemu::{Machine, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -55,6 +55,13 @@ fn the_boot_s_time_on_a_screen_console() {
     // Measurement 0349: the bounded fixture without a session, on a virtio
     // GPU, booted on MACHINES machines the first time and again; each
     // boot's points said as they are read, and written where ROWS names.
+    // One at a time, each powered off before the next starts: the desktop's
+    // hardware on a virtio GPU.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        Display::VirtioVga,
+    ));
     let at = workspace();
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")

@@ -34,14 +34,14 @@ use std::time::{Duration, Instant};
 
 use atomos_image::entries::{self, Kind, Version};
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, drivers_of};
 use super::setup::every_image_s_uki;
 use super::{
-    LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported, slot_disk,
-    the_shipped_init_starting, utf_16,
+    GUEST_MEMORY, LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported,
+    slot_disk, the_shipped_init_starting, utf_16,
 };
 
 /// The variable the host tells the probe what to do by: under a vendor GUID
@@ -427,7 +427,7 @@ fn started(at: &Path, disk: &Path, acts: &str, chosen: Chosen<'_>) -> String {
         &firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(disk)],
             ..described(at)
         },
@@ -516,6 +516,11 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 /// them, PCR 12 as the TPM reads it, and `systemd-bless-boot` itself.
 #[test]
 fn setup_started_while_a_version_is_on_trial_counts_no_try_and_the_version_is_blessed() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");

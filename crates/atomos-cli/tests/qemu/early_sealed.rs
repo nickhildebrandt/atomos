@@ -22,7 +22,8 @@ use std::sync::LazyLock;
 use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
+    self, Machine, Machines, Said, booted_from, card, credential, described, plain, user_network,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -38,6 +39,10 @@ use crate::acceptance::slots::{of_the_start, on_the_esp};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
+
+/// The memory each machine of these tests is started with, in mebibytes:
+/// what each test declares it at, one machine started after the other.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP, by
 /// its message's name.
@@ -114,6 +119,7 @@ const HELD: [&str; 6] = [
 
 #[test]
 fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     // State transition over two starts of one disk and one TPM after
     // Setup's: created, then opened. The oracle: the claims the machine
     // answers of itself -- each early dataset its own encryption root,
@@ -134,7 +140,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&started_from(&at))],
                 // The kept fixture's `lan` is on the card in slot 0x10:
                 // without it the hardware is read short of what the version
@@ -264,6 +270,7 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
     // console, read once its start has ended whole -- every target reached,
     // every unit skipped by its condition, every failure -- and Setup's
     // program, which runs and says why it installs nothing yet.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     sealing_kept_built(&at);
     let uki = std::fs::read(output(&at, "efi")).expect("the UKI the build wrote");
@@ -295,7 +302,7 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
         &firmware,
         &run,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&started_from(&at))],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
             ..described(&run)
@@ -482,7 +489,7 @@ impl Installation {
             firmware,
             &self.directory,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                memory: MEMORY,
                 disks: vec![booted_from(&self.disk)],
                 cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
                 credentials: handed.to_vec(),
@@ -593,6 +600,7 @@ fn beside_the_seal(names: [&str; 2]) -> [String; 2] {
 
 #[test]
 fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_of_the_other() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     // Pairwise, two installations of one image (D-20261224-0120, decision
     // 0258 as amended 2026-12-24, REQ-VAULT-282, REQ-VAULT-283): each on a
     // disk and a TPM of its own, atomos Setup's stand-in makes each a key
@@ -659,6 +667,7 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
 
 #[test]
 fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_the_other() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     // Pairwise, two installations of one image whose hypervisor hands the
     // vault's passphrase (D-20261224-0120, decision 0258 as amended
     // 2026-12-27, REQ-VAULT-283, REQ-VAULT-346): each on a disk of its own,
