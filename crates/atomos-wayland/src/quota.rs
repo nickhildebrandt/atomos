@@ -181,6 +181,28 @@ pub const INPUT_POPUPS: usize = 8;
 /// seat.
 pub const VIRTUAL_KEYBOARDS: usize = 4;
 
+/// Motion objects of repeating motions one client may hold at a time
+/// (`atomos_motion_v1`'s pulse): each keeps the compositor drawing a
+/// frame a refresh while its window is seen, so their number is the work
+/// one client may hand the compositor without waking itself (the user
+/// interface library's review, A10). A view pulses one paused time; a few
+/// paused timers side by side, each its own layer, are the most an app
+/// shows. Past it, the client is ended with `too_many_repeating`.
+pub const REPEATING_MOTIONS: usize = 8;
+
+/// Motion objects of any motions one client may hold at a time
+/// (`atomos_motion_v1`): the compositor looks at each motion's layer every
+/// frame its motion changes. Under [`OBJECTS`] alone, a subsurface, its
+/// surface and its motion three objects each, one client could hold some
+/// 21,800 motions, and the look then cost one hash lookup each and a walk of
+/// the window's tree, in the order of a millisecond a frame -- more than a
+/// tenth of a frame at 120 Hz, from one client's motions alone. A view
+/// runs its caret and a few fades and moves at once; 64 is far past what
+/// one shows, and the look at that many is some 64 lookups and one walk of
+/// each window's tree, which the frame walks to draw it already. Past it,
+/// the client is ended with `too_many_motions`.
+pub const MOTIONS: usize = 64;
+
 /// Objects one client may hold -- every object of its connection the
 /// backend keeps, those it made and those the compositor made for it;
 /// past it, the client is ended with `wl_display.no_memory`
@@ -429,11 +451,11 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        atomos_clipboard_history, commit_timing, desktop_shell, ext_data_control, ext_idle_notify,
-        ext_session_lock, fifo, fractional_scale, input_method, linux_dmabuf, pointer_gestures,
-        presentation_time, primary_selection, security_context, tearing_control, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_session_management, xdg_shell,
-        xdg_toplevel_tag,
+        alpha_modifier, atomos_clipboard_history, atomos_motion, commit_timing, desktop_shell,
+        ext_data_control, ext_idle_notify, ext_session_lock, fifo, fractional_scale, input_method,
+        linux_dmabuf, pointer_gestures, presentation_time, primary_selection, security_context,
+        single_pixel_buffer, tearing_control, text_input, viewporter, virtual_keyboard, wayland,
+        xdg_activation, xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -446,8 +468,12 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 78] = [
+    const INTERFACES: [&Interface; 83] = [
+        &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
+        &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
+        &atomos_motion::interfaces::ATOMOS_MOTION_MANAGER_V1_INTERFACE,
+        &atomos_motion::interfaces::ATOMOS_MOTION_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMING_MANAGER_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMER_V1_INTERFACE,
         &desktop_shell::interfaces::ATOMOS_DESKTOP_SHELL_V1_INTERFACE,
@@ -483,6 +509,7 @@ mod tests {
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
+        &single_pixel_buffer::interfaces::WP_SINGLE_PIXEL_BUFFER_MANAGER_V1_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_MANAGER_V1_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_V1_INTERFACE,
         &text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE,

@@ -214,6 +214,9 @@ pub(crate) struct Told {
     /// `replaced`, `window restored <protocol id>`; and `configure` for
     /// each toplevel configure, so that the order of the two is read.
     pub(crate) sessions: Vec<String>,
+    /// Each motion's end told (`atomos_motion_v1.done`), in order: the
+    /// motion object's protocol id and the time, in microseconds.
+    pub(crate) motions_ended: Vec<(u32, u64)>,
 }
 
 /// What a presentation feedback was told.

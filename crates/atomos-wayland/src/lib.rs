@@ -34,7 +34,10 @@
 //! a refresh or a time, [`tearing_control`] whether a surface may be shown
 //! torn, [`toplevel_tag`] which of its application's windows a window is,
 //! [`session_management`] a client's session of windows whose layouts the
-//! compositor keeps, and [`security_context`] the
+//! compositor keeps, [`single_pixel_buffer`] a buffer of one colour,
+//! [`alpha_modifier`] the factor a surface is drawn at, [`motion`] the
+//! desktop's motions an app's layers run in the compositor
+//! (`atomos_motion_v1`, atomos's own), and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
@@ -65,6 +68,7 @@
 
 pub mod access;
 pub mod activation;
+pub mod alpha_modifier;
 pub mod clients;
 pub mod clipboard_history;
 pub mod commit_timing;
@@ -80,6 +84,7 @@ pub mod harness;
 pub mod input_method;
 pub mod linux_dmabuf;
 mod locking;
+pub mod motion;
 pub mod naming;
 pub mod output;
 pub mod presentation;
@@ -94,6 +99,7 @@ pub mod session_lock;
 pub mod session_management;
 pub mod shell;
 pub mod shm;
+pub mod single_pixel_buffer;
 pub mod socket;
 pub mod tearing_control;
 pub mod text_input;

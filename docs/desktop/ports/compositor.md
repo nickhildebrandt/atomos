@@ -595,6 +595,9 @@ imports buffers is not offered there.
 | `wp_presentation` | 2 | every connection | always |
 | `wp_viewporter` | 1 | every connection | always |
 | `wp_fractional_scale_manager_v1` | 1 | every connection | always |
+| `wp_single_pixel_buffer_manager_v1` | 1 | every connection | always |
+| `wp_alpha_modifier_v1` | 1 | every connection | always |
+| `atomos_motion_manager_v1` | 1 | every connection | always |
 | `zwp_primary_selection_device_manager_v1` | 1 | every connection | always |
 | `zwp_pointer_gestures_v1` | 3 | every connection | always |
 | `zwp_text_input_manager_v3` | 1 | every connection | always |
@@ -690,7 +693,7 @@ each request on an object the client holds with arguments of any value,
 and the compositor's acts between them; the oracle is the server's --
 served or a protocol error of an interface the client holds, never a
 panic -- and a second client still served. Pure checks inside have their
-own: `check_viewport`, `read_activation_token`.
+own: `check_viewport`, `check_motion_request`, `read_activation_token`.
 
 **What this slice found and left.**
 
@@ -699,7 +702,7 @@ own: `check_viewport`, `read_activation_token`.
 | P-1 | **wayland-backend panics when a request's handler sends a destructor event on the object that request makes** -- **closed** by block wlbackend (roadmap M22.5, 2026-12-26) (`common_poll.rs:284`: the object's data is set after the handler returns). A feedback past its quota answered with `discarded` at once ended the compositor. | `wayland-backend` 0.3.17 | The quota ends the client with `wl_display.no_memory` instead; no handler of the crate ends an object in the request that makes it. A defect of the backend, beside D-1, for its adoption (M22.5's later slice). **Closed 2026-12-26:** the adopted backend (`atomos-wayland-server`) reserves a new object's id while its request is served and holds no object without its data: the handler makes it (`DataInit::init`) or refuses it (`DataInit::refuse`, an error on the new id), an object made and destroyed in the same request is destroyed as any other, and an id neither made nor refused ends that client with `wl_display.error` `implementation` -- never a panic (`src/display/tests.rs`). **Changed 2026-12-27** (block wlbackend's review): an id can no longer be left neither made nor refused -- every variant holding a `New` reaches a handler (`Make::make`, `GlobalDispatch::bind`) that returns `Taken`, a receipt only `DataInit::init` or a refusal makes, the refusals `DataInit::refuse` (on the new id), `refuse_on` (on another object) and `refuse_on_display` (the `dispatch` module's `compile_fail` example and its twin, `dispatch::tests::forging_a_receipt_needs_the_field_only_this_module_sees`). |
 | P-2 | **GTK 4 cannot be a layer surface without gtk4-layer-shell**, which interposes libwayland's symbols, is version 1.0.4 in trixie (session lock only from 1.1), and is installed on no build host. The desktop shell's lane chose role-placed `xdg_toplevel`s, placed by the window-management lane by their connection's role. | the desktop shell, M22.12, M22.13 | **Changed 2026-12-23** (the owner, 02:51, D-20261223-0251-2: atomos need not support it, since GNOME does not either): the compositor offers no layer shell. Its protocol, its XML and generated code, the module, the privilege, the fuzz targets and the tests went with the block layershellout; the desktop shell's parts stay role-placed toplevels. |
 | P-3 | **The lock client, GTK, has the same limit**: `ext_session_lock_surface_v1` needs gtk4-layer-shell 1.1. | M22.11 | The lock is served to the specification; the login lane's recommendation, a Lock-role client that locks through the protocol and draws in role-placed toplevels, is M22.11's. |
-| P-4 | **Not yet served from the row**: cursor-shape (its XML names the tablet's tool, `zwp_tablet_tool_v2`, whose protocol is not pinned yet), fifo, commit-timing, linux-drm-syncobj, single-pixel-buffer, tearing-control, idle-inhibit, and wayland-backend's adoption (D-1, D-2). linux-dmabuf is served since 2026-12-22 (block dmabuf, F-17). | M22.5 | The row's later slices.**Changed 2026-12-25** (block presentpacing): fifo, commit-timing and tearing-control served, above. |
+| P-4 | **Not yet served from the row**: cursor-shape (its XML names the tablet's tool, `zwp_tablet_tool_v2`, whose protocol is not pinned yet), fifo, commit-timing, linux-drm-syncobj, tearing-control, idle-inhibit, and wayland-backend's adoption (D-1, D-2). linux-dmabuf is served since 2026-12-22 (block dmabuf, F-17). | M22.5 | The row's later slices.**Changed 2026-12-25** (block presentpacing): fifo, commit-timing and tearing-control served, above. |
 
 ## 8. A client that stops answering (M22.283)
 

@@ -71,10 +71,10 @@ protocol's specification, with no line of Smithay's, and names no file of
 Smithay's -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter, presentation
 time, fractional scale, linux-dmabuf, text input, the input method, the
-virtual keyboard, pointer gestures, fifo, commit timing and the toplevel
-tag). Some keep the names Smithay's modules give the same things
-(`SessionLockHandler`, `DmabufHandler`,
-`VirtualKeyboardManagerState`), and each shares the shape
+virtual keyboard, pointer gestures, fifo, commit timing, the toplevel tag,
+single-pixel buffers and the alpha modifier). Some keep the names
+Smithay's modules give the same things (`SessionLockHandler`,
+`DmabufHandler`, `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code is
 translated. The linux-dmabuf module is held against Smithay's
 `src/wayland/dmabuf/` at the commit followed: its checks, their order and
@@ -85,11 +85,11 @@ rather than Smithay's.
 atomos's own too is what has no counterpart in Smithay: which client sees
 which privileged global, each client dispatched on its own within a
 processor budget, the bounds themselves, how the journal names a client,
-atomos's private protocol with its shell, the one implementation of a
-selection that the clipboard and the primary selection share, and the
-reference compositor the fuzz targets drive the protocols with. The
-protocols' code is generated from their pinned XML and checked in, in
-`atomos-wayland-protocols` (decision 0112).
+atomos's private protocols with its shell and of the motions apps' layers
+run, the one implementation of a selection that the clipboard and the
+primary selection share, and the reference compositor the fuzz targets
+drive the protocols with. The protocols' code is generated from their
+pinned XML and checked in, in `atomos-wayland-protocols` (decision 0112).
 
 Smithay's commits after the one followed are read to `907cdaa7`, each
 listed in `docs/desktop/ports/compositor.md`; three change a file this
@@ -268,7 +268,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/utils/signaling.rs` -- its signalling between modules: modules call each other by name (the seat offers the selections in its one move of the keyboard's focus, `src/selection.rs`)
 - `smithay:src/utils/user_data.rs` -- its `UserDataMap`, Smithay's type-erased state: each surface's state is one typed record (`SurfaceState`), each role's its own
 - `smithay:src/utils/x11rb.rs` -- X11 as an event source, for XWayland: atomos has no X11 session, and XWayland waits for the desktop's question DQ-10 (`docs/desktop/ports/compositor.md`)
-- `smithay:src/wayland/alpha_modifier/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
+- `smithay:src/wayland/alpha_modifier/` -- atomos's own module of the protocol, `src/alpha_modifier.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/background_effect/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/buffer/` -- its traits of buffer management: a buffer's holds and its release are `compositor::Held`, after wlroots' `wlr_buffer_lock` (`src/compositor/mod.rs`)
 - `smithay:src/wayland/commit_timing/` -- atomos's own module of the protocol, `src/commit_timing.rs`, from its specification, with no line of Smithay's
@@ -295,7 +295,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/relative_pointer.rs` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, `src/security_context.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, `src/session_lock.rs`, from its specification, with no line of Smithay's
-- `smithay:src/wayland/single_pixel_buffer/` -- the protocol is not served yet, a later slice of roadmap M22.5; written for atomos from its specification when it comes
+- `smithay:src/wayland/single_pixel_buffer/` -- atomos's own module of the protocol, `src/single_pixel_buffer.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/tablet_manager/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, `src/text_input.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, `src/viewporter.rs`, from its specification, with no line of Smithay's
@@ -346,6 +346,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- a refused `accept(2)` pauses the listener and backs off instead of ending the event loop, and the directory it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from the environment: a client that filled the compositor's descriptors ended the session for every client, and inside the compositor's unit the directory PAM names in `XDG_RUNTIME_DIR` is not there (it binds in `$RUNTIME_DIRECTORY`); not-needed: Smithay mends it itself after the commit followed (commit `0316804`), an `accept(2)` that fails ending the loop no longer
 - own -> `src/access.rs` -- the privileged-role gate
 - own -> `src/activation.rs`
+- own -> `src/alpha_modifier.rs`
 - own -> `src/clients/account.rs` -- what a dispatch's processor time went to, counted by the one delegation
 - own -> `src/clients/clock.rs` -- the clock the clients' windows are counted on
 - own -> `src/clients/connections.rs` -- the connections served, bounded per holder and over all
@@ -373,6 +374,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
 - own -> `src/locking.rs`
+- own -> `src/motion.rs` -- atomos's private protocol, `atomos_motion_v1`
 - own -> `src/naming.rs` -- how the compositor's journal names a client, by who gave the name, a name another gave quoted whole
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
@@ -385,6 +387,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/session_management.rs`
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_desktop_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
+- own -> `src/single_pixel_buffer.rs`
 - own -> `src/tearing_control.rs`
 - own -> `src/text_input.rs`
 - own -> `src/toplevel_tag.rs`

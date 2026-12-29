@@ -1982,6 +1982,14 @@ name = "check_viewport"
 path = "targets/check_viewport.rs"
 
 [[bin]]
+name = "drive_motion"
+path = "targets/drive_motion.rs"
+
+[[bin]]
+name = "check_motion_request"
+path = "targets/check_motion_request.rs"
+
+[[bin]]
 name = "drive_xdg_activation"
 path = "targets/drive_xdg_activation.rs"
 

@@ -86,6 +86,9 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1::interface(),
         atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1::interface(),
         atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1::interface(),
+        atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1::interface(),
+        atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1::interface(),
+        atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1::interface(),
     ]
 }
 
@@ -1277,6 +1280,68 @@ mod tests {
             driver.run(&corpus("drive_fractional_scale", "second-object.bin")),
             Ending::Ended(Some(("wp_fractional_scale_manager_v1".to_owned(), 0)))
         );
+    }
+
+    /// The seeds of `drive_motion` reach what each is named for: a fade
+    /// applied with its parent's commit and told its end once a frame is
+    /// shown, a pulse that runs on past a frame until its object goes, a
+    /// layer whose factor its commit applied, and each refusal.
+    #[test]
+    fn the_motion_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_motion/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let motion = || {
+            Driver::new(
+                Access::Public,
+                &[
+                    "wl_compositor",
+                    "wl_subcompositor",
+                    "wp_single_pixel_buffer_manager_v1",
+                    "wp_alpha_modifier_v1",
+                    "atomos_motion_manager_v1",
+                ],
+            )
+            .expect("the harness")
+        };
+        let faded = seed("a-fade-run-and-ended.bin");
+        let (run, shown) = faded.split_at(faded.len() - 1);
+        let mut driver = motion();
+        assert_eq!(driver.run(run), Ending::Served);
+        assert_eq!(driver.harness().motions.len(), 1);
+        assert_eq!(driver.run(shown), Ending::Served);
+        assert!(driver.harness().motions.is_empty(), "told its end");
+        let pulse = seed("a-pulse-shown-and-stopped.bin");
+        let (shown, stopped) = pulse.split_at(pulse.len() - 2);
+        let mut driver = motion();
+        assert_eq!(driver.run(shown), Ending::Served);
+        assert_eq!(driver.harness().motions.len(), 1, "it repeats");
+        assert_eq!(driver.run(stopped), Ending::Served);
+        assert!(driver.harness().motions.is_empty(), "stopped as it went");
+        let mut driver = motion();
+        assert_eq!(driver.run(&seed("a-layer-at-half.bin")), Ending::Served);
+        let layer = driver.harness().surfaces[1].clone();
+        assert_eq!(
+            crate::compositor::with_state(&layer, |state| state.alpha_multiplier),
+            Some(0x7fff_ffff)
+        );
+        for (name, code) in [
+            ("an-unknown-motion.bin", 2),
+            ("a-window-s-own-surface.bin", 0),
+            ("a-move-from-nowhere.bin", 3),
+        ] {
+            let mut driver = motion();
+            assert_eq!(
+                driver.run(&seed(name)),
+                Ending::Ended(Some(("atomos_motion_manager_v1".to_owned(), code))),
+                "{name}"
+            );
+            assert!(driver.is_still_serving(), "{name}");
+        }
     }
 
     /// The objects of a client of the compositor, the seat, the shell and
