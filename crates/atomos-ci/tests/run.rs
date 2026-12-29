@@ -763,7 +763,7 @@ case "$ATOMOS_FIXTURE_VERDICT" in
     killed) kill -KILL $$ ;;
     fail) exit 1 ;;
     none) exit 0 ;;
-    '') printf '%s' '{"found":false,"quarantined":null,"failed":[],"foreign":[],"not_started":[]}' > "$written" ;;
+    '') printf '%s' '{"found":false,"quarantined":null,"failed":[],"foreign":[],"not_started":[],"refused":[]}' > "$written" ;;
     *) printf '%s' "$ATOMOS_FIXTURE_VERDICT" > "$written" ;;
 esac
 "#;
@@ -836,6 +836,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
         failed: Vec::new(),
         foreign: Vec::new(),
         not_started: Vec::new(),
+        refused: Vec::new(),
     };
     let within = Timeout::Start.duration();
     let (_directory, run, done) = coverage_judged(
@@ -890,6 +891,7 @@ fn a_red_of_the_base_is_carried_beside_its_failed_job() {
         failed: Vec::new(),
         foreign: vec![said.clone()],
         not_started: Vec::new(),
+        refused: Vec::new(),
     };
     let (_directory, _run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
@@ -930,6 +932,7 @@ fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
                 test: None,
             },
         ],
+        refused: Vec::new(),
     };
     let (_directory, _run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
