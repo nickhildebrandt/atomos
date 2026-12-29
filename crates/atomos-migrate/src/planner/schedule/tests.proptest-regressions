@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0257f2457e06580d7f4f70a06ea3dca442b601a73bf84228edbe7625503318fd # shrinks to u2 a member of groups 0 and 2, u0 of groups 1 and 2, every pass exclusive: group 2's pass brought u2 back while group 0's still held it out, and group 1's pass took u0 out beside it
