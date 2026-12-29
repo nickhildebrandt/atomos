@@ -102,6 +102,7 @@ User=ada
 Group=ada
 OOMScoreAdjust=0
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+LimitNOFILE=65536
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -282,7 +283,7 @@ Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-desktop
-LimitNOFILE=154624
+LimitNOFILE=158720
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -468,7 +469,7 @@ Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-greeter-session
-LimitNOFILE=154624
+LimitNOFILE=158720
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -697,6 +698,7 @@ Group=ada
 OOMPolicy=kill
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-session-manager/bus
 RuntimeDirectory=atomos-session-manager
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -763,6 +765,7 @@ RuntimeDirectory=atomos-shell-close-dialog
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/atomos-shell-close-dialog/runtime
 BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-close-dialog/config/dconf
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -825,6 +828,7 @@ RuntimeDirectory=atomos-shell-overview
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/atomos-shell-overview/runtime
 BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-overview/config/dconf
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -887,6 +891,7 @@ RuntimeDirectory=atomos-shell-panel
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/atomos-shell-panel/runtime
 BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-panel/config/dconf
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -949,6 +954,7 @@ RuntimeDirectory=atomos-shell-switcher
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/atomos-shell-switcher/runtime
 BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-switcher/config/dconf
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -1165,6 +1171,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.Calculator.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Calculator.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1187,6 +1198,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.Camera.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Camera.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1209,6 +1225,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Clocks.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1231,6 +1252,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.Console.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Console.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1253,6 +1279,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.Files.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.Files.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1275,6 +1306,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.SoundRecorder.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.SoundRecorder.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1297,6 +1333,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.SystemMonitor.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.SystemMonitor.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1319,6 +1360,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.SystemSettings.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.SystemSettings.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1341,6 +1387,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/app-de.ts13.atomos.TextEditor.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.TextEditor.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1363,6 +1414,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/atomos-clocks-alarms.service  file, 0644, 0:0
 # Written by atomos: atomos-clocks-alarms.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1386,6 +1442,10 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 
 [Install]
 WantedBy=graphical-session.target
@@ -1415,6 +1475,12 @@ SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 UMask=0077
 KeyringMode=private
+# The shells it starts inherit these, as an app's own programs.
+# What an app may open, and so what it can leave in flight over Unix
+# sockets, which the kernel counts for all of the person's programs: below
+# what the session's own programs may, so that they go on passing
+# descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=1024:16384
 == /usr/lib/systemd/user/atomos-desktop.target  file, 0644, 0:0
 # Written by atomos: atomos-desktop.target, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1445,6 +1511,10 @@ RestrictRealtime=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 RestrictAddressFamilies=AF_UNIX
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 
 # Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it walks the home with beneath a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights alone, and NoNewPrivileges=yes.
 
@@ -1474,6 +1544,10 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 
 [Install]
 WantedBy=graphical-session.target

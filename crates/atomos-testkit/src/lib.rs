@@ -67,7 +67,8 @@
 //! where the ports a protocol fixes are the test's: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
-//! reads it: [`elf`].
+//! reads it: [`elf`]. And a test run as a [`kernel_user`] of its own, for
+//! what the kernel counts per user, the descriptors in flight among it.
 //! And each kind of call the backup's programs make of `zfs`, and what
 //! OpenZFS answered to them, which a `zfs` is held to: [`zfs_answers`].
 //! And what a program a test started has [`told`] it through a named pipe,
@@ -144,6 +145,7 @@ pub mod http;
 pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
+pub mod kernel_user;
 pub mod line;
 pub mod linked;
 pub mod listening;

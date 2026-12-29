@@ -566,6 +566,17 @@ impl Broker {
         next
     }
 
+    /// `peer` ended by whoever drives the broker, for `why`, as the broker
+    /// ends one ([`Broker::ended`]): the event loop's own ends, such as
+    /// [`Ending::Holding`]. A connection already to be ended, or gone, is
+    /// left as it is.
+    pub fn cut(&mut self, peer: PeerId, why: Ending) {
+        if self.peers.contains_key(&peer) && !self.is_ending(peer) {
+            self.end(peer, why);
+            self.settle();
+        }
+    }
+
     /// `peer` hung up: its names released and handed on, its rules
     /// removed, the calls made to it answered with `NoReply`, its unique
     /// name said to be gone -- and every connection that saying ends, for

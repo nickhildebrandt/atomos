@@ -60,6 +60,33 @@
 //! why, to whoever runs it -- the bus's program, which says it in the
 //! journal.
 //!
+//! **What the bus passes, and leaves unread.** A descriptor the bus
+//! writes to a connection is in flight until that connection reads it,
+//! and counted against the bus's own user meanwhile: the kernel refuses
+//! every sender of that user once the count is past its soft limit of
+//! open files (`ETOOMANYREFS`, unix(7); measurement 0497). A connection
+//! that never reads could so make the bus carry its hoard, until every
+//! program of the person is refused (rulebook R22.64). So a message that
+//! carries descriptors is written to a connection only while at most
+//! [`UNREAD_DESCRIPTORS`](atomos_syscall::net::UNREAD_DESCRIPTORS) passed it stay unread with it, and only while
+//! all the bus's connections hold at most [`IN_FLIGHT`] so; else it waits
+//! in its outbox, the bus's own queue, under the outbox's budget, whose
+//! end is that connection's alone (decision 0240). A connection's reading
+//! is seen by an epoll instance that watches each connection awaited by
+//! its edge, which the kernel wakes as its peer reads; the instance's
+//! descriptor is among those `poll(2)` waits on. A connection whose
+//! messages wait for the bus's own bound is no connection that takes
+//! nothing ([`crate::broker::Outbox::held`]): an innocent receiver is
+//! never ended because others hold. The bound reached is put down to the
+//! connection that holds the most: ended, and said
+//! ([`Ending::Holding`]); its socket stays open, with what it holds
+//! counted, until it read or closed -- the kernel lets go of nothing a
+//! connection holds unread because the bus closed its end. The kernel's
+//! own refusal, where the person's other programs hold the count full, is
+//! told the supervisor once ([`Supervisor::unpassed`]), and what waits is
+//! tried again every [`RETRY`], as an exhaustion of descriptors is: no
+//! event tells that the count fell.
+//!
 //! **Its supervisor.** The loop is run by a [`Supervisor`], which it
 //! waits on beside the sockets and tells what concerns it: each connection
 //! accepted, whose identity the supervisor settles
@@ -77,7 +104,7 @@
 //! with the adopted event loop's system calls (decision 0149), and the
 //! loop moves to it then -- named in the roadmap's row.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::PathBuf;
@@ -85,10 +112,12 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_bus_policy::Groups;
+use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
 use atomos_syscall::net::{
-    RecvFlags, SendFlags, Waiting, accept_from, recvmsg, sendmsg, shutdown_reading,
+    MAX_DESCRIPTORS, Passage, RecvFlags, SendFlags, Unread, Waiting, accept_from, recvmsg, sendmsg,
+    shutdown_reading,
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -115,6 +144,21 @@ pub const READ: usize = 64 * 1024;
 /// neither ever waits to write while the other does; and what a burst of
 /// connections costs the supervisor at once.
 pub const AWAITING: usize = 64;
+
+/// The most descriptors the bus's connections may hold that it passed
+/// them and they may not have read, together: a broker's
+/// ([`atomos_syscall::net::IN_FLIGHT_BOUND`], 16,384), which no desktop's
+/// use comes near -- a portal hands one or a few at a time, each read at
+/// once. With an app's most (`atomos_modules`'s `APPS_IN_FLIGHT`, 16,637)
+/// and the compositor's own bound of the same figure, it stays below the
+/// soft limit of open files of the person's session programs, 65,536, so
+/// that the count of descriptors in flight that they share never refuses
+/// them (rulebook R22.64).
+pub const IN_FLIGHT: usize = atomos_syscall::net::IN_FLIGHT_BOUND;
+
+/// How many of the bus's connections a wait for their reading tells at
+/// most at once; the rest are told by the next.
+const TOLD: usize = 64;
 
 /// Why the loop ended.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -154,6 +198,14 @@ pub trait Supervisor {
 
     /// `peer`, ended by the bus for `why`, closed.
     fn ended(&mut self, peer: PeerId, why: &Ending);
+
+    /// The kernel refused to pass a message's descriptors
+    /// (`ETOOMANYREFS`): the bus's user holds more in flight than the
+    /// bus's soft limit of open files, though the bus's own connections
+    /// hold no more than [`IN_FLIGHT`] -- the person's other programs hold
+    /// the count. What waits is tried again every [`RETRY`]. Told once,
+    /// until a message's descriptors pass again.
+    fn unpassed(&mut self);
 
     /// `peer` hung up, and is closed.
     fn left(&mut self, peer: PeerId);
@@ -235,6 +287,9 @@ impl Supervisor for Local<'_> {
 
     fn left(&mut self, _: PeerId) {}
 
+    // A test's bus has no journal: what waits is its test's to see waiting.
+    fn unpassed(&mut self) {}
+
     // A test's bus has no journal: its refused connections are its test's
     // to see as closed.
     fn unadmitted(&mut self, _: &Unadmitted) {}
@@ -255,6 +310,8 @@ struct Ready {
     supervisor: bool,
     /// Whether the listening socket has a connection waiting.
     listening: bool,
+    /// Whether a connection awaited for its reading read.
+    reading: bool,
     /// Each connection that is, with what.
     peers: Vec<(PeerId, PollFlags)>,
 }
@@ -276,7 +333,41 @@ pub struct EventLoop {
     /// The connections that hung up and were closed, until the supervisor
     /// is told.
     left: Vec<PeerId>,
+    /// What each connection holds of the descriptors the bus passed it,
+    /// unread.
+    unread: BTreeMap<PeerId, Unread>,
+    /// The connections gone that still hold descriptors the bus passed
+    /// them unread: each socket kept open, until its peer read or closed,
+    /// with what it holds.
+    kept: BTreeMap<PeerId, (OwnedFd, Unread)>,
+    /// What every connection and every one kept holds so, together.
+    in_flight: usize,
+    /// The most they may: [`IN_FLIGHT`].
+    bound: usize,
+    /// The epoll instance each connection awaited for its reading is
+    /// watched by, by its edge: made once one is awaited.
+    reading: Option<OwnedFd>,
+    /// The connections it watches.
+    watched: BTreeSet<PeerId>,
+    /// Why a message's descriptors wait for no connection's own reading,
+    /// where one does: tried again after [`RETRY`].
+    full: Option<Full>,
+    /// Whether the kernel's refusal was told the supervisor since
+    /// descriptors last passed.
+    unpassed_told: bool,
     buffer: Vec<u8>,
+}
+
+/// Why a message's descriptors wait, other than for their receiver's own
+/// reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Full {
+    /// The bus's connections hold [`IN_FLIGHT`] unread.
+    Bound,
+    /// The kernel refused (`ETOOMANYREFS`).
+    Kernel,
+    /// No epoll instance could be made to see a connection's reading.
+    Unwatched,
 }
 
 impl EventLoop {
@@ -294,6 +385,14 @@ impl EventLoop {
             deadline: None,
             supervised: None,
             left: Vec::new(),
+            unread: BTreeMap::new(),
+            kept: BTreeMap::new(),
+            in_flight: 0,
+            bound: IN_FLIGHT,
+            reading: None,
+            watched: BTreeSet::new(),
+            full: None,
+            unpassed_told: false,
             buffer: vec![0; READ],
         }
     }
@@ -332,6 +431,9 @@ impl EventLoop {
             return Ok(ControlFlow::Break(()));
         }
         self.reap(supervisor);
+        if ready.reading {
+            self.read_seen();
+        }
         if ready.listening || !self.accepting {
             self.accepting = true;
             self.accept(supervisor)?;
@@ -355,6 +457,7 @@ impl EventLoop {
             self.reap(supervisor);
         }
         self.write();
+        self.put_down(supervisor);
         let now = Instant::now();
         self.deadline = self.broker.expire(now);
         self.reap(supervisor);
@@ -366,6 +469,8 @@ impl EventLoop {
         // What the supervisor's answers queued goes out before the next
         // wait, which wakes for an outbox only once it is not empty.
         self.write();
+        self.put_down(supervisor);
+        self.reap(supervisor);
         Ok(ControlFlow::Continue(()))
     }
 
@@ -377,7 +482,7 @@ impl EventLoop {
             supervisor.refused(peer, &why);
         }
         for (peer, why) in self.broker.ended() {
-            self.sockets.remove(&peer);
+            self.let_go(peer);
             supervisor.ended(peer, &why);
         }
         for peer in std::mem::take(&mut self.left) {
@@ -403,6 +508,10 @@ impl EventLoop {
                 },
             ),
         ];
+        if let Some(reading) = &self.reading {
+            descriptors.push(PollFd::new(reading, PollFlags::IN));
+        }
+        let first = descriptors.len();
         let mut order = Vec::with_capacity(self.sockets.len());
         for (peer, socket) in &self.sockets {
             let mut wanted = if self.broker.is_held(*peer) || !self.broker.admits_read(*peer) {
@@ -410,10 +519,14 @@ impl EventLoop {
             } else {
                 PollFlags::IN
             };
-            if self
-                .broker
-                .outbox_of(*peer)
-                .is_some_and(|outbox| !outbox.is_empty())
+            // A connection whose next message waits for its reading is
+            // told by the instance that watches it: `poll(2)` would tell it
+            // writable on and on.
+            if !self.watched.contains(peer)
+                && self
+                    .broker
+                    .outbox_of(*peer)
+                    .is_some_and(|outbox| !outbox.is_empty())
             {
                 wanted |= PollFlags::OUT;
             }
@@ -425,7 +538,7 @@ impl EventLoop {
                 tv_sec: 0,
                 tv_nsec: 0,
             }),
-            (!self.accepting).then_some(RETRY),
+            (!self.accepting || self.full.is_some()).then_some(RETRY),
             self.deadline.map(timespec),
             self.supervised.map(timespec),
         ]
@@ -437,9 +550,10 @@ impl EventLoop {
         Ok(Ready {
             supervisor: !descriptors[0].revents().is_empty(),
             listening: descriptors[1].revents().contains(PollFlags::IN),
+            reading: first > 2 && !descriptors[2].revents().is_empty(),
             peers: order
                 .into_iter()
-                .zip(&descriptors[2..])
+                .zip(&descriptors[first..])
                 .filter(|(_, descriptor)| !descriptor.revents().is_empty())
                 .map(|(peer, descriptor)| (peer, descriptor.revents()))
                 .collect(),
@@ -533,6 +647,8 @@ impl EventLoop {
     /// As much as each connection's socket takes written to it; a socket
     /// that fails is let go ([`EventLoop::drain`]).
     fn write(&mut self) {
+        // Why descriptors wait is found again by this write.
+        self.full = None;
         let peers: Vec<PeerId> = self.sockets.keys().copied().collect();
         for peer in peers {
             if !self.flush(peer) {
@@ -581,10 +697,44 @@ impl EventLoop {
     /// its own, and on a connected Unix socket the loop holds it has no
     /// failure to answer: only a descriptor that is no socket, or none, is
     /// refused.
+    ///
+    /// A message that carries descriptors waits where they would leave more
+    /// than [`UNREAD_DESCRIPTORS`](atomos_syscall::net::UNREAD_DESCRIPTORS) unread on the connection -- awaited for
+    /// its reading ([`EventLoop::watch`]) -- or more than the bus's bound
+    /// on all of them, or where the kernel refuses them (`ETOOMANYREFS`):
+    /// the connection is not to blame then, and stays.
     fn flushed(&mut self, peer: PeerId) -> Option<bool> {
+        let (connected, awaiting) = self.written(peer)?;
+        if awaiting {
+            self.watched_for(peer);
+        }
+        Some(connected)
+    }
+
+    /// As [`EventLoop::flushed`], and whether the next message waits for
+    /// `peer`'s reading.
+    fn written(&mut self, peer: PeerId) -> Option<(bool, bool)> {
         let socket = self.sockets.get(&peer)?;
         let outbox = self.broker.outbox(peer)?;
         while let Some(chunk) = outbox.chunk() {
+            let passing = chunk.fds.len();
+            if passing > 0 {
+                let unread = self.unread.entry(peer).or_default();
+                // A socket that cannot be asked is written to: its write
+                // tells what became of it.
+                let passage = unread
+                    .admits(socket, passing)
+                    .unwrap_or(Passage { now: true, read: 0 });
+                self.in_flight = self.in_flight.saturating_sub(passage.read);
+                if !passage.now {
+                    return Some((true, true));
+                }
+                if self.in_flight + passing > self.bound {
+                    self.full = Some(Full::Bound);
+                    outbox.held();
+                    return Some((true, false));
+                }
+            }
             let fds: Vec<BorrowedFd<'_>> = chunk.fds.iter().map(AsFd::as_fd).collect();
             // Non-blocking, so never interrupted.
             match sendmsg(
@@ -593,24 +743,184 @@ impl EventLoop {
                 &fds,
                 SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
             ) {
-                Ok(count) => outbox.written(count),
-                Err(Errno::AGAIN) => return Some(true),
+                Ok(count) => {
+                    if passing > 0 && count > 0 {
+                        self.unread.entry(peer).or_default().passed(passing);
+                        self.in_flight += passing;
+                        self.unpassed_told = false;
+                    }
+                    outbox.written(count);
+                }
+                Err(Errno::AGAIN) => return Some((true, false)),
+                Err(Errno::TOOMANYREFS) => {
+                    self.full = Some(Full::Kernel);
+                    outbox.held();
+                    return Some((true, false));
+                }
                 Err(_) => {
                     let _ = shutdown_reading(socket);
-                    return Some(false);
+                    return Some((false, false));
                 }
             }
         }
-        Some(true)
+        Some((true, false))
+    }
+
+    /// `peer`, whose next message waits for its reading, watched for it:
+    /// where no epoll instance can be made or take it, it is tried again
+    /// after [`RETRY`] instead.
+    fn watched_for(&mut self, peer: PeerId) {
+        if self.watched.contains(&peer) {
+            return;
+        }
+        let Some(socket) = self.sockets.get(&peer) else {
+            return;
+        };
+        if watch(&mut self.reading, peer, socket.as_fd()).is_ok() {
+            self.watched.insert(peer);
+        } else {
+            self.full = Some(Full::Unwatched);
+        }
+    }
+
+    /// Each connection watched whose peer read since: what it read let
+    /// go; one kept, read all or closed, closed in turn. Its next message
+    /// is written by the round's write.
+    fn read_seen(&mut self) {
+        let Some(reading) = &self.reading else {
+            return;
+        };
+        let mut events = Events::with_capacity(TOLD);
+        // Never waits, so never interrupted; a failure is none told.
+        let told: Vec<PeerId> = match epoll::wait(reading, &mut events, Some(&NOW)) {
+            Ok(_) => events.iter().map(|event| PeerId::new(event.data)).collect(),
+            Err(_) => Vec::new(),
+        };
+        for peer in told {
+            if let Some((socket, unread)) = self.kept.get_mut(&peer) {
+                let read = unread.read(&*socket).unwrap_or(unread.descriptors());
+                self.in_flight = self.in_flight.saturating_sub(read);
+                if unread.descriptors() == 0 {
+                    self.kept.remove(&peer);
+                    self.watched.remove(&peer);
+                }
+            } else if let (Some(socket), Some(unread)) =
+                (self.sockets.get(&peer), self.unread.get_mut(&peer))
+            {
+                let read = unread.read(socket).unwrap_or(0);
+                self.in_flight = self.in_flight.saturating_sub(read);
+                if unread.descriptors() == 0 {
+                    // Its next message's descriptors pass now: it is
+                    // waited on by `poll(2)` again. Not watched, it is not
+                    // told on.
+                    let _ = epoll::delete(reading, socket);
+                    self.watched.remove(&peer);
+                }
+            }
+        }
+    }
+
+    /// Where a message's descriptors waited for the bus's own bound, the
+    /// reading of every connection that holds looked at, and, where the
+    /// bound still holds, the connection that holds the most ended for it
+    /// ([`Ending::Holding`]); where the kernel refused, the supervisor told
+    /// once ([`Supervisor::unpassed`]). What waits is tried again by the
+    /// next round's write, after [`RETRY`] at the latest.
+    fn put_down(&mut self, supervisor: &mut dyn Supervisor) {
+        match self.full {
+            None | Some(Full::Unwatched) => {}
+            Some(Full::Kernel) => {
+                if !self.unpassed_told {
+                    self.unpassed_told = true;
+                    supervisor.unpassed();
+                }
+            }
+            Some(Full::Bound) => {
+                for (peer, unread) in &mut self.unread {
+                    if let Some(socket) = self.sockets.get(peer) {
+                        let read = unread.read(socket).unwrap_or(0);
+                        self.in_flight = self.in_flight.saturating_sub(read);
+                    }
+                }
+                for (socket, unread) in self.kept.values_mut() {
+                    let read = unread.read(&*socket).unwrap_or(0);
+                    self.in_flight = self.in_flight.saturating_sub(read);
+                }
+                self.kept.retain(|_, (_, unread)| unread.descriptors() > 0);
+                self.watched
+                    .retain(|peer| self.sockets.contains_key(peer) || self.kept.contains_key(peer));
+                if self.in_flight + MAX_DESCRIPTORS > self.bound
+                    && let Some((holder, holding)) = self
+                        .unread
+                        .iter()
+                        .filter(|(_, unread)| unread.descriptors() > 0)
+                        .max_by_key(|(peer, unread)| {
+                            (unread.descriptors(), std::cmp::Reverse(**peer))
+                        })
+                        .map(|(peer, unread)| (*peer, unread.descriptors()))
+                {
+                    self.broker.cut(holder, Ending::Holding(holding));
+                }
+            }
+        }
     }
 
     /// `peer` gone: told to the broker, and its socket closed.
     fn close(&mut self, peer: PeerId) {
         self.broker.hang_up(peer);
-        self.sockets.remove(&peer);
+        self.let_go(peer);
         self.left.push(peer);
     }
+
+    /// The socket of `peer`, gone, closed -- or kept open, where it holds
+    /// descriptors the bus passed it unread, until it read or closed: the
+    /// kernel lets go of none of them as the bus closes its end.
+    fn let_go(&mut self, peer: PeerId) {
+        let socket = self.sockets.remove(&peer);
+        let mut unread = self.unread.remove(&peer).unwrap_or_default();
+        let Some(socket) = socket else {
+            return;
+        };
+        let read = unread.read(&socket).unwrap_or(0);
+        self.in_flight = self.in_flight.saturating_sub(read);
+        if unread.descriptors() == 0 {
+            self.watched.remove(&peer);
+            return;
+        }
+        if !self.watched.contains(&peer) && watch(&mut self.reading, peer, socket.as_fd()).is_ok() {
+            self.watched.insert(peer);
+        }
+        self.kept.insert(peer, (socket, unread));
+    }
 }
+
+/// `socket`, of `peer`, watched by the instance `reading` for its peer's
+/// reading, by its edge: the instance made first where none is.
+///
+/// # Errors
+///
+/// Where the kernel refused: no descriptor or memory left, or the
+/// user's epoll watches used up.
+fn watch(reading: &mut Option<OwnedFd>, peer: PeerId, socket: BorrowedFd<'_>) -> Result<(), Errno> {
+    let reading = match reading {
+        Some(reading) => reading,
+        None => reading.insert(epoll::create()?),
+    };
+    epoll::add(
+        reading,
+        socket,
+        Event {
+            flags: EventFlags::OUT | EventFlags::EDGE,
+            data: peer.get(),
+        },
+    )
+}
+
+/// No time at all: a wait that only looks.
+const NOW: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 0,
+};
 
 /// Whether `errno` from `accept(2)` says the listening socket itself is
 /// broken -- not open, no socket, or not listening -- which the bus cannot
@@ -825,6 +1135,8 @@ mod tests {
 
         fn left(&mut self, _: PeerId) {}
 
+        fn unpassed(&mut self) {}
+
         fn unadmitted(&mut self, _: &crate::broker::Unadmitted) {}
 
         fn handled(
@@ -875,6 +1187,8 @@ mod tests {
         fn left(&mut self, peer: PeerId) {
             self.told.push(format!("left {}", peer.unique_name()));
         }
+
+        fn unpassed(&mut self) {}
 
         fn unadmitted(&mut self, why: &crate::broker::Unadmitted) {
             self.told.push(format!("unadmitted: {why}"));
@@ -1055,6 +1369,312 @@ mod tests {
             "taken once one is judged"
         );
         assert_eq!(clients.len(), AWAITING + 1);
+    }
+
+    /// A call of `from` to `to`'s `Take`, carrying `count` descriptors of
+    /// `/dev/null`, sent on `sender` as its `serial`th and read by
+    /// `driven`.
+    fn lent(
+        driven: &mut EventLoop,
+        sender: &UnixStream,
+        from: PeerId,
+        to: PeerId,
+        serial: u32,
+        count: usize,
+    ) {
+        let call = Message::method_call("/a", "Take")
+            .and_then(|call| call.with_interface(TEST))
+            .and_then(|call| call.with_destination(&to.unique_name()))
+            .and_then(|call| call.with_body(vec![atomos_dbus::value::Value::UnixFd(0)]))
+            .expect("a call")
+            .lending(count);
+        let bytes = call
+            .encode(NonZeroU32::new(serial).expect("not nought"))
+            .expect("encoded");
+        let null = std::fs::File::open("/dev/null").expect("null");
+        let fds = vec![null.as_fd(); count];
+        sendmsg(sender, &bytes, &fds, SendFlags::empty()).expect("sent");
+        assert!(driven.read(from));
+    }
+
+    /// The descriptors `client` received since it was last read, by what
+    /// it reads now.
+    fn descriptors_received(client: &UnixStream) -> usize {
+        let mut received = 0;
+        let mut buffer = vec![0_u8; 64 * 1024];
+        while let Ok(read) = atomos_syscall::net::recvmsg(
+            client,
+            &mut buffer,
+            atomos_syscall::net::RecvFlags::DONTWAIT,
+        ) {
+            if read.length == 0 {
+                break;
+            }
+            received += read.descriptors.len();
+        }
+        received
+    }
+
+    /// The ends `driven`'s supervisor is told now, each as `name: why`;
+    /// and how often it is told the kernel refused.
+    fn told(driven: &mut EventLoop) -> (Vec<String>, usize) {
+        struct Telling {
+            stop: UnixStream,
+            ended: Vec<String>,
+            unpassed: usize,
+        }
+        impl super::Supervisor for Telling {
+            fn descriptor(&self) -> std::os::fd::BorrowedFd<'_> {
+                self.stop.as_fd()
+            }
+            fn pending(&self) -> bool {
+                false
+            }
+            fn readable(&mut self, _: &mut Broker) -> std::ops::ControlFlow<()> {
+                std::ops::ControlFlow::Break(())
+            }
+            fn connected(&mut self, _: &mut Broker, _: PeerId) {}
+            fn refused(&mut self, _: PeerId, _: &str) {}
+            fn ended(&mut self, peer: PeerId, why: &crate::broker::Ending) {
+                self.ended.push(format!("{}: {why}", peer.unique_name()));
+            }
+            fn left(&mut self, _: PeerId) {}
+            fn unpassed(&mut self) {
+                self.unpassed += 1;
+            }
+            fn unadmitted(&mut self, _: &crate::broker::Unadmitted) {}
+            fn handled(
+                &mut self,
+                _: &mut Broker,
+                _: std::time::Instant,
+            ) -> std::ops::ControlFlow<(), Option<std::time::Duration>> {
+                std::ops::ControlFlow::Continue(None)
+            }
+        }
+        let (stop, _stopped) = UnixStream::pair().expect("a pair");
+        let mut telling = Telling {
+            stop,
+            ended: Vec::new(),
+            unpassed: 0,
+        };
+        driven.put_down(&mut telling);
+        driven.reap(&mut telling);
+        (telling.ended, telling.unpassed)
+    }
+
+    /// Verifies: REQ-BUS-154, R22.64. Technique: scenario, boundary.
+    /// Oracle: unix(7), `SIOCOUTQ`; the descriptors each client receives.
+    ///
+    /// A receiver that reads nothing is passed one message of 200
+    /// descriptors; the next, of 200 more, would leave more than one
+    /// message's worth unread, and waits -- while another receiver is
+    /// passed its own --, and passes once the first read.
+    #[test]
+    fn a_receiver_that_reads_nothing_holds_a_message_s_worth_and_the_rest_waits_for_its_reading() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut sender, from) = passing(&mut driven);
+        let (mut hoarding, holder) = passing(&mut driven);
+        let (mut other, served) = passing(&mut driven);
+        let _ = (
+            read_past(&mut sender, 2),
+            read_past(&mut hoarding, 2),
+            read_past(&mut other, 2),
+        );
+        // Each written before the next is read: the sender may have no more
+        // waiting in the bus than one read's worth beside it.
+        lent(&mut driven, &sender, from, holder, 2, 200);
+        driven.write();
+        lent(&mut driven, &sender, from, holder, 3, 200);
+        driven.write();
+        lent(&mut driven, &sender, from, served, 4, 200);
+        driven.write();
+        assert_eq!(driven.in_flight, 400);
+        assert!(driven.watched.contains(&holder));
+        assert!(
+            !driven
+                .broker
+                .outbox_of(holder)
+                .expect("connected")
+                .is_empty()
+        );
+        assert_eq!(
+            descriptors_received(&other),
+            200,
+            "the other receiver is served"
+        );
+        // Its reading lets the next pass.
+        assert_eq!(descriptors_received(&hoarding), 200);
+        driven.read_seen();
+        driven.write();
+        assert_eq!(descriptors_received(&hoarding), 200);
+        assert!(
+            driven
+                .broker
+                .outbox_of(holder)
+                .expect("connected")
+                .is_empty()
+        );
+        assert_eq!(told(&mut driven), (Vec::new(), 0), "nobody ended");
+    }
+
+    /// Verifies: REQ-BUS-154, R22.64. Technique: scenario, boundary.
+    /// Oracle: unix(7); the ends told, and the descriptors each client
+    /// receives.
+    ///
+    /// The bus's bound of descriptors in flight, here 300, reached by a
+    /// connection holding 200 unread: a message of 200 more to an innocent
+    /// receiver waits, and is not its stall; the connection that holds is
+    /// ended for it, said once with how many it held, its socket kept with
+    /// its count until its peer closed; then the message passes.
+    #[test]
+    fn the_bound_reached_is_put_down_to_the_connection_that_holds_the_most() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        driven.bound = 300;
+        let (mut sender, from) = passing(&mut driven);
+        let (mut hoarding, holder) = passing(&mut driven);
+        let (mut innocent, receiver) = passing(&mut driven);
+        let _ = (
+            read_past(&mut sender, 2),
+            read_past(&mut hoarding, 2),
+            read_past(&mut innocent, 2),
+        );
+        lent(&mut driven, &sender, from, holder, 2, 200);
+        driven.write();
+        lent(&mut driven, &sender, from, receiver, 3, 200);
+        driven.write();
+        assert_eq!(driven.full, Some(super::Full::Bound));
+        assert_eq!(descriptors_received(&innocent), 0, "the message waits");
+        let (ended, unpassed) = told(&mut driven);
+        assert_eq!(unpassed, 0);
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert!(
+            ended.first().is_some_and(|said| said.starts_with(&format!(
+                "{}: it holds 200 descriptors the bus passed it and it did not read",
+                holder.unique_name()
+            ))),
+            "{ended:?}"
+        );
+        assert!(
+            driven.sockets.contains_key(&receiver),
+            "the innocent receiver stays"
+        );
+        assert!(driven.kept.contains_key(&holder));
+        assert_eq!(driven.in_flight, 200, "what it holds still counts");
+        driven.write();
+        assert_eq!(
+            descriptors_received(&innocent),
+            0,
+            "still within the bound held"
+        );
+        drop(hoarding);
+        driven.read_seen();
+        assert!(driven.kept.is_empty());
+        assert_eq!(driven.in_flight, 0);
+        driven.write();
+        assert_eq!(descriptors_received(&innocent), 200);
+        assert_eq!(told(&mut driven), (Vec::new(), 0), "said once");
+    }
+
+    /// Verifies: REQ-BUS-154, R22.64. Technique: fault-injection. Oracle:
+    /// unix(7), `ETOOMANYREFS`; the supervisor's lines.
+    ///
+    /// The kernel refuses to pass a call's descriptor -- this process's
+    /// user holding more in flight than its soft limit of open files, by
+    /// none of the bus's connections --: the receiver is not ended, the
+    /// supervisor is told once over two rounds, and once the count falls
+    /// the descriptor passes. The test runs as a kernel user of its own,
+    /// whose count no other test meets.
+    #[test]
+    fn a_receiver_the_kernel_refuses_descriptors_waits_told_once_and_is_passed_them_after() {
+        let name = "event_loop::tests::a_receiver_the_kernel_refuses_descriptors_waits_told_once_and_is_passed_them_after";
+        if !atomos_testkit::kernel_user::entered(name).expect("run as a kernel user of its own") {
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut sender, from) = passing(&mut driven);
+        let (mut receiver, to) = passing(&mut driven);
+        let _ = (read_past(&mut sender, 2), read_past(&mut receiver, 2));
+        lent(&mut driven, &sender, from, to, 2, 1);
+        // The count past this process's soft limit: the bus's send of the
+        // descriptor is refused.
+        let in_flight = atomos_testkit::kernel_user::in_flight(1_024).expect("in flight");
+        let limit = atomos_syscall::process::getrlimit(atomos_syscall::process::Resource::Nofile)
+            .expect("the limit");
+        atomos_syscall::process::setrlimit(
+            atomos_syscall::process::Resource::Nofile,
+            atomos_syscall::process::Rlimit {
+                current: Some(1_024),
+                maximum: limit.maximum,
+            },
+        )
+        .expect("lowered");
+        driven.write();
+        assert_eq!(driven.full, Some(super::Full::Kernel));
+        assert_eq!(told(&mut driven), (Vec::new(), 1));
+        driven.write();
+        assert_eq!(told(&mut driven), (Vec::new(), 0), "told once");
+        assert!(driven.sockets.contains_key(&to), "the receiver stays");
+        drop(in_flight);
+        driven.write();
+        assert_eq!(driven.full, None);
+        assert_eq!(descriptors_received(&receiver), 1);
+        // The sender goes on.
+        sent(&mut sender, &bus_call("GetId", Vec::new()), 3);
+        assert!(driven.read(from));
+        driven.write();
+        let answers = read_past(&mut sender, 0);
+        assert!(
+            answers
+                .iter()
+                .any(|answer| answer.reply_serial() == NonZeroU32::new(3)),
+            "the sender is answered: {answers:?}"
+        );
+    }
+
+    /// Every message the bus wrote `client` since it was last read, the
+    /// first `lines` of the authentication's passed over.
+    fn read_past(client: &mut UnixStream, lines: usize) -> Vec<Message> {
+        client.set_nonblocking(true).expect("non-blocking");
+        let mut bytes = Vec::new();
+        let mut chunk = [0_u8; 4096];
+        while let Ok(count @ 1..) = client.read(&mut chunk) {
+            bytes.extend_from_slice(&chunk[..count]);
+        }
+        let mut rest = bytes.as_slice();
+        for _ in 0..lines {
+            let end = rest
+                .windows(2)
+                .position(|pair| pair == b"\r\n")
+                .expect("a line");
+            rest = &rest[end + 2..];
+        }
+        let mut messages = Vec::new();
+        while let Some(length) = Message::length(rest).expect("a length") {
+            messages.push(Message::read(&rest[..length]).expect("a message"));
+            rest = &rest[length..];
+        }
+        messages
+    }
+
+    /// A client of `driven` that agreed to pass descriptors, authenticated
+    /// and greeted (`Hello`): its end, and its peer.
+    fn passing(driven: &mut EventLoop) -> (UnixStream, PeerId) {
+        let mut client = connected(driven);
+        let peer = *driven.sockets.keys().last().expect("connected");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let hex = hex::encode(uid.to_string());
+        client
+            .write_all(
+                format!("\0AUTH EXTERNAL {hex}\r\nNEGOTIATE_UNIX_FD\r\nBEGIN\r\n").as_bytes(),
+            )
+            .expect("authenticated");
+        sent(&mut client, &bus_call("Hello", Vec::new()), 1);
+        read(driven, peer);
+        driven.write();
+        (client, peer)
     }
 
     /// Requirement: a connection is read only while what it holds of its

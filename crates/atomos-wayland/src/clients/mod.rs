@@ -99,6 +99,7 @@ pub mod clock;
 pub mod connections;
 mod deadline;
 pub mod machine;
+pub mod passing;
 mod room;
 mod spent;
 
@@ -110,6 +111,7 @@ use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -190,8 +192,16 @@ pub struct Clients {
     /// When they began to be served, on that clock: what the spans are
     /// counted from.
     began: Instant,
-    /// What watches the connections awaited for room.
+    /// What watches the connections awaited for room, and those something
+    /// waits on the reading of.
     waker: Waker,
+    /// What all the clients hold of the descriptors passed them, unread
+    /// ([`passing`]).
+    whole: Arc<passing::Whole>,
+    /// The clients gone that still hold descriptors passed them unread:
+    /// each connection kept open, until its peer read or closed, with what
+    /// it holds counted.
+    kept: Vec<(Arc<UnixStream>, Arc<ClientAccess>)>,
 }
 
 /// One client, as the dispatch keeps it.
@@ -222,6 +232,13 @@ struct Served {
     watch: Option<Watch>,
     /// Whether its connection is awaited for room.
     awaited: bool,
+    /// Whether its connection is watched for its reading: something waits
+    /// for it ([`passing`]).
+    reading: bool,
+    /// Whether the kernel refused the descriptors waiting for it at the
+    /// last look at its room ([`Clients::room`]): not awaited for room
+    /// then, which its socket has, but asked again at the next flush.
+    refused: AtomicBool,
 }
 
 /// A client watched since its window came past [`quota::JUDGED_TIME`]:
@@ -318,6 +335,21 @@ pub enum Dropped {
         /// How many it held when counted.
         objects: usize,
     },
+    /// It held descriptors the compositor passed it unread, the most of
+    /// any client, while the compositor could pass no more: the bound on
+    /// all of them, [`passing::IN_FLIGHT`], reached (rulebook R22.64).
+    Unread {
+        /// Its process.
+        pid: Option<i32>,
+        /// How many it held.
+        descriptors: usize,
+    },
+    /// More messages carrying descriptors would have waited for it to read
+    /// what it was passed before than [`passing::HELD_PASSES`].
+    Waiting {
+        /// Its process.
+        pid: Option<i32>,
+    },
     /// It was ended with `wl_display.error`: a request the protocol
     /// forbids, or a bound past which the compositor keeps nothing more of
     /// it.
@@ -391,6 +423,21 @@ impl fmt::Display for Dropped {
                 "{} was disconnected: it held {objects} objects, past the {} a client may",
                 who(*pid),
                 quota::OBJECTS
+            ),
+            Self::Unread { pid, descriptors } => write!(
+                formatter,
+                "{} was disconnected: it left {descriptors} descriptors the compositor passed it \
+                 unread, the most of any client, while the compositor could pass no more: the \
+                 {} its clients may hold so, together, were held",
+                who(*pid),
+                passing::IN_FLIGHT
+            ),
+            Self::Waiting { pid } => write!(
+                formatter,
+                "{} was disconnected: {} messages carrying descriptors waited for it to read what \
+                 it was passed before, the most that may",
+                who(*pid),
+                passing::HELD_PASSES
             ),
             Self::Refused {
                 pid,
@@ -575,6 +622,8 @@ impl Clients {
             clock: Box::new(clock),
             began,
             waker: Waker::new()?,
+            whole: Arc::new(passing::Whole::new(passing::IN_FLIGHT)),
+            kept: Vec::new(),
         })
     }
 
@@ -612,6 +661,7 @@ impl Clients {
         self.waker
             .watch(&socket)
             .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
+        access.passing().set(&socket, Arc::clone(&self.whole));
         let client = display
             .insert_client(stream, Arc::<ClientAccess>::clone(&access))
             .map_err(Unserved::Socket)?;
@@ -636,6 +686,8 @@ impl Clients {
             spent: Spent::default(),
             watch: None,
             awaited: false,
+            reading: false,
+            refused: AtomicBool::new(false),
         });
         Ok(client)
     }
@@ -663,13 +715,20 @@ impl Clients {
     /// backend writes everything it holds for it now and the socket takes
     /// more, none otherwise -- or for a client not served. A connection
     /// whose flush fails other than for want of room is ended, forgotten by
-    /// the next dispatch.
+    /// the next dispatch; but not for the kernel's refusal of the
+    /// descriptors waiting for it, its user's count in flight full
+    /// (`ETOOMANYREFS`, rulebook R22.64): none then, and the connection
+    /// not awaited for room until a look finds it passed.
     #[must_use]
     pub fn room(&self, display: &DisplayHandle, id: &ClientId) -> usize {
         self.served
             .iter()
             .find(|served| served.id == *id)
-            .map_or(0, |served| room::room(display, id, &served.socket))
+            .map_or(0, |served| {
+                let room = room::room(display, id, &served.socket);
+                served.refused.store(room.is_none(), Ordering::Relaxed);
+                room.unwrap_or(0)
+            })
     }
 
     /// Awaits room on the connections of `clients`, and no longer on any
@@ -677,8 +736,10 @@ impl Clients {
     /// room.
     pub fn await_room(&mut self, clients: &[ClientId]) {
         for served in &mut self.served {
-            let awaited = clients.contains(&served.id);
-            if awaited != served.awaited && self.waker.awaited(&served.socket, awaited) {
+            let awaited = clients.contains(&served.id) && !served.refused.load(Ordering::Relaxed);
+            if awaited != served.awaited
+                && self.waker.watched(&served.socket, awaited, served.reading)
+            {
                 served.awaited = awaited;
             }
         }
@@ -752,18 +813,106 @@ impl Clients {
             self.dispatch_one(display, state, ready)?;
         }
         self.say_refused();
+        self.passes(display, state)?;
         let handle = display.handle();
         let backend = handle.backend_handle();
         // A client forgotten closes its duplicate, the backend its own
         // socket before: the kernel takes it out of the waker's instance.
+        // One that holds descriptors passed it unread is kept, watched for
+        // its reading, until it read or closed.
         let ended = &mut self.ended;
+        let kept = &mut self.kept;
+        let waker = &self.waker;
         self.served.retain(|served| {
             let alive = backend.get_client_data(served.id.clone()).is_ok();
             if !alive {
                 ended.push(Ended { pid: served.pid });
+                if served.access.passing().looked_at() > 0
+                    && waker.watched(&served.socket, false, true)
+                {
+                    kept.push((Arc::clone(&served.socket), Arc::clone(&served.access)));
+                }
             }
             alive
         });
+        Ok(())
+    }
+
+    /// What waits for each client's reading sent where it may pass now
+    /// ([`passing`]), and each client kept let go of once it read; where a
+    /// send waited for the bound on all the clients, the bound put down to
+    /// the client that holds the most, ended for it ([`Dropped::Unread`]);
+    /// each client more sends would have waited for than
+    /// [`passing::HELD_PASSES`] ended ([`Dropped::Waiting`]); and each
+    /// connection watched for its reading while something waits for it.
+    fn passes<D: 'static>(&mut self, display: &mut Display<D>, state: &mut D) -> Result<(), Error> {
+        self.waker.drained(self.served.len() + self.kept.len());
+        // What each client that holds descriptors read, looked at once the
+        // backend wrote it what it held: a descriptor still in its buffer
+        // is in no socket's queue. A flush that fails is the flush's to
+        // tell: the client is ended by the next.
+        let handle = display.handle();
+        let mut backend = handle.backend_handle();
+        for served in &self.served {
+            let passing = served.access.passing();
+            if passing.unread().descriptors() > 0 {
+                let _ = backend.flush(Some(served.id.clone()));
+                passing.looked_at();
+            }
+        }
+        self.kept
+            .retain(|(_, access)| access.passing().looked_at() > 0);
+        let released = |served: &[Served]| {
+            for served in served {
+                for send in served.access.passing().released() {
+                    send();
+                }
+            }
+        };
+        released(&self.served);
+        let mut ending = Vec::new();
+        if self.whole.reached() {
+            if self.whole.full()
+                && let Some(holder) = self
+                    .served
+                    .iter()
+                    .map(|served| (served, served.access.passing().unread().descriptors()))
+                    .filter(|(_, descriptors)| *descriptors > 0)
+                    .max_by_key(|(_, descriptors)| *descriptors)
+                    .map(|(served, descriptors)| (served.id.clone(), served.pid, descriptors))
+            {
+                ending.push((holder.0, holder.1, Some(holder.2)));
+            }
+            released(&self.served);
+        }
+        ending.extend(
+            self.served
+                .iter()
+                .filter(|served| served.access.passing().overflowed())
+                .map(|served| (served.id.clone(), served.pid, None)),
+        );
+        for (id, pid, holding) in ending {
+            if self
+                .served
+                .iter()
+                .any(|served| served.id == id && !served.ending_said)
+            {
+                self.ending_said(&id);
+                self.dropped.push(match holding {
+                    Some(descriptors) => Dropped::Unread { pid, descriptors },
+                    None => Dropped::Waiting { pid },
+                });
+                self.end(display, state, &id, pid, Ending::NoMemory)?;
+            }
+        }
+        for served in &mut self.served {
+            let reading = served.access.passing().waiting();
+            if reading != served.reading
+                && self.waker.watched(&served.socket, served.awaited, reading)
+            {
+                served.reading = reading;
+            }
+        }
         Ok(())
     }
 

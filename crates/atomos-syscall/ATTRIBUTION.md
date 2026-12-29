@@ -215,6 +215,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/net/netlink/audit.rs` -- the kernel's audit status over `NETLINK_AUDIT`, as `AUDIT_GET` answers it (`linux/audit.h`); rustix has no audit
 - own -> `src/net/netdb.rs` -- rustix has no `getaddrinfo(3)`; written from its POSIX and glibc manual pages, for atomos-https's one lookup (decision 0405)
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
+- own -> `src/net/unread.rs` -- what a Unix socket's peer left unread, `SIOCOUTQ` (`linux/sockios.h`), and the descriptors a broker passed counted against it
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not
 - own -> `src/raw/bpf.rs` -- as `src/bpf.rs`

@@ -23,6 +23,7 @@ pub mod netdb;
 pub mod netdevice;
 pub mod netlink;
 pub mod sockopt;
+mod unread;
 
 use std::os::fd::{AsFd, OwnedFd};
 
@@ -38,6 +39,7 @@ pub use address::{
 pub use message::{
     MAX_DESCRIPTORS, Received, SendFlags, recvmsg, send_vectored, sendmsg, sendmsg_to,
 };
+pub use unread::{IN_FLIGHT_BOUND, Passage, SIOCOUTQ, UNREAD_DESCRIPTORS, Unread, unread};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

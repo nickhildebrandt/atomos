@@ -325,6 +325,26 @@ impl Restriction {
             }],
         })
     }
+
+    /// `ioctl` run only with `SIOCOUTQ`, the request that asks a socket
+    /// what its peer did not read yet -- a broker's look at whether a
+    /// connection read the descriptors it passed it
+    /// (`atomos_syscall::net::Unread`; rulebook R22.64) --, so that every
+    /// other request of a device or a socket ends the program. Each
+    /// program whose list holds `ioctl` for that look lays it in its own
+    /// code ([`AllowList::restricted`]); none where `ioctl` has no name
+    /// here.
+    #[must_use]
+    pub fn unread_asked() -> Option<Self> {
+        let ioctl = "ioctl".parse::<SystemCall>().ok()?;
+        Some(Self {
+            call: ioctl,
+            conditions: vec![Condition {
+                argument: Argument::Second,
+                values: [atomos_syscall::net::SIOCOUTQ].into(),
+            }],
+        })
+    }
 }
 
 /// Why restrictions were not laid on a list.
@@ -1218,6 +1238,37 @@ io_uring_setup  # a faster read
                 answered(&program, fcntl, [5, command, 0, 0, 0, 0]),
                 answer,
                 "fcntl command {command}"
+            );
+        }
+    }
+
+    /// Verifies: R22.64, REQ-BUS-154. Technique: partition. Oracle:
+    /// ioctl(2), `linux/sockios.h` -- `SIOCOUTQ` is 0x5411, `FIONREAD`
+    /// 0x541B, `TCGETS` 0x5401.
+    ///
+    /// `ioctl` laid with the restriction to `SIOCOUTQ` runs with it alone:
+    /// another request, and the same low word under another high one, end
+    /// the process.
+    #[test]
+    fn ioctl_restricted_to_what_a_peer_did_not_read_runs_with_siocoutq_alone() {
+        let restriction = Restriction::unread_asked().expect("ioctl is named");
+        assert_eq!(restriction.call, call("ioctl"));
+        let list = AllowList::read("ioctl\nread\n")
+            .expect("a list")
+            .restricted([restriction])
+            .expect("restricted");
+        let program = list.filter();
+        let ioctl = call("ioctl").number();
+        for (request, answer) in [
+            (0x5411, returned(Action::Allow)),
+            (0x541B, returned(Action::KillProcess)),
+            (0x5401, returned(Action::KillProcess)),
+            ((1 << 32) | 0x5411, returned(Action::KillProcess)),
+        ] {
+            assert_eq!(
+                answered(&program, ioctl, [5, request, 0, 0, 0, 0]),
+                answer,
+                "ioctl request {request:#x}"
             );
         }
     }

@@ -18,19 +18,24 @@ use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
+use atomos_syscall::net::UNREAD_DESCRIPTORS;
+use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
-use atomos_wayland::clients::{Clients, Unserved};
+use atomos_wayland::clients::passing;
+use atomos_wayland::clients::{Clients, Dropped, Unserved};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use proptest::prelude::*;
+use wayland_client::backend::WaylandError;
 use wayland_client::protocol::wl_shm::WlShm;
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
-use wayland_client::{Connection, EventQueue};
+use wayland_client::{Connection, DispatchError, EventQueue};
 use wayland_server::Display;
 use wayland_server::backend::ClientId;
 
-use common::client::Heard;
+use common::client::{Event, Heard};
 use common::server::{Served as _, Server};
 use common::{bound, memory, udmabuf_page};
 
@@ -42,6 +47,33 @@ const ROUNDS: usize = 4;
 /// with the bound and one more that its end makes a client keep, and the
 /// connections', few enough for the process's default limit of 1024.
 const KEPT_IN_A_RUN: usize = 512;
+
+/// What the other test programs of this user may hold in flight at once
+/// -- sent over Unix sockets, not yet read --, which the kernel counts
+/// against this process's soft limit of open files each time it passes a
+/// descriptor (unix(7), `ETOOMANYREFS`; measurement 0497): sixteen
+/// programs at once, as a gate runs them, each held to the default soft
+/// limit of 1,024 past which the kernel refuses it in turn. Without room
+/// for them this test's own clients are refused their pools and planes
+/// (stage 3's run of 2026-12-28: "cannot splice", errno 109).
+const IN_FLIGHT_BESIDE: u64 = 16 * 1024;
+
+/// The descriptor limit raised to what `wanted` more descriptors need,
+/// where the soft limit is lower, as `tests/connections.rs` raises it.
+fn room_in_flight(wanted: u64) {
+    let limit = getrlimit(Resource::Nofile).expect("the limit");
+    let needed = wanted + 256;
+    if limit.current.is_some_and(|current| current < needed) {
+        setrlimit(
+            Resource::Nofile,
+            Rlimit {
+                current: Some(limit.maximum.map_or(needed, |maximum| maximum.min(needed))),
+                maximum: limit.maximum,
+            },
+        )
+        .expect("the soft limit raised within the hard");
+    }
+}
 
 /// What a client keeps.
 #[derive(Debug, Clone, Copy)]
@@ -101,6 +133,23 @@ struct Client {
     shm: WlShm,
     dmabuf: ZwpLinuxDmabufV1,
     keeping: Vec<Keeping>,
+    /// What failed of its own connection, where something did: the kernel
+    /// refusing what it sent -- `ETOOMANYREFS`, where the user's descriptors
+    /// in flight passed the test's soft limit -- or its reading, which no
+    /// count of the compositor's is to blame for.
+    failed: Option<WaylandError>,
+}
+
+impl Client {
+    /// `result` of a flush or a read of its connection kept where it failed
+    /// by more than having nothing to do now: the first such failure.
+    fn judged<T>(&mut self, result: Result<T, WaylandError>) {
+        if let Err(error) = result
+            && !matches!(&error, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock)
+        {
+            self.failed.get_or_insert(error);
+        }
+    }
 }
 
 /// The compositor of a run: its display, its state and its clients.
@@ -115,9 +164,11 @@ impl Compositor {
     /// each heard read.
     fn pump(&mut self, served: &mut [Client]) {
         for _ in 0..ROUNDS {
-            for client in served.iter() {
-                // A client the compositor ended can write no more.
-                let _ = client.connection.flush();
+            for client in served.iter_mut() {
+                // A client the compositor ended can write no more: kept, and
+                // judged once the compositor's end of it is read.
+                let flushed = client.connection.flush();
+                client.judged(flushed);
             }
             self.clients
                 .dispatch(&mut self.display, &mut self.server)
@@ -126,12 +177,142 @@ impl Compositor {
             for client in served.iter_mut() {
                 if let Some(guard) = client.queue.prepare_read() {
                     // Nothing to read is no failure.
-                    let _ = guard.read();
+                    let read = guard.read();
+                    client.judged(read);
                 }
-                let _ = client.queue.dispatch_pending(&mut client.heard);
+                let dispatched = client.queue.dispatch_pending(&mut client.heard);
+                client.judged(dispatched.map_err(|error| match error {
+                    DispatchError::Backend(backend) => backend,
+                    other @ DispatchError::BadMessage { .. } => {
+                        WaylandError::Io(std::io::Error::other(other.to_string()))
+                    }
+                }));
             }
         }
     }
+}
+
+/// A client of `access` served on `compositor`, its registry read and
+/// `wl_shm` and the DMA-BUF global bound, the latter at `dmabuf`'s
+/// version; or why it was not served.
+fn joined(
+    compositor: &mut Compositor,
+    access: ClientAccess,
+    sandboxed: bool,
+    dmabuf: u32,
+) -> Result<Client, Unserved> {
+    let (near, far) = UnixStream::pair().expect("a socket pair");
+    let mut handle = compositor.display.handle();
+    let client = compositor
+        .clients
+        .insert(&mut handle, near, Arc::new(access))?;
+    let connection = Connection::from_socket(far).expect("connected");
+    let mut queue = connection.new_event_queue();
+    let handle = queue.handle();
+    let registry = connection.display().get_registry(&handle, ());
+    let mut heard = Heard::default();
+    compositor.pump(&mut []);
+    let _ = connection.flush();
+    compositor.pump(&mut []);
+    if let Some(guard) = queue.prepare_read() {
+        let _ = guard.read();
+    }
+    let _ = queue.dispatch_pending(&mut heard);
+    let shm: WlShm = bound(&heard, &registry, &handle, 1);
+    let dmabuf: ZwpLinuxDmabufV1 = bound(&heard, &registry, &handle, dmabuf);
+    Ok(Client {
+        id: client.id(),
+        sandboxed,
+        connection,
+        queue,
+        heard,
+        shm,
+        dmabuf,
+        keeping: Vec::new(),
+        failed: None,
+    })
+}
+
+/// Held by each test of this binary while it opens descriptors: the
+/// property counts every descriptor the process has open, and a test
+/// beside it that is passed descriptors would be counted in its place.
+static DESCRIPTORS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The DMA-BUF format tables `client` was told, each with its descriptor,
+/// by what it reads now.
+fn tables_told(client: &mut Client) -> usize {
+    if let Some(guard) = client.queue.prepare_read() {
+        let _ = guard.read();
+    }
+    let _ = client.queue.dispatch_pending(&mut client.heard);
+    client
+        .heard
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Event::DmabufFeedback(_, zwp_linux_dmabuf_feedback_v1::Event::FormatTable { .. })
+            )
+        })
+        .count()
+}
+
+/// Verifies: R22.64. Technique: scenario, boundary -- its breaker is the
+/// bound on what a client holds unread left out (`clients::passing`).
+/// Oracle: unix(7); the events each client reads; the compositor's lines.
+///
+/// A client that reads nothing asks for feedbacks of DMA-BUF formats, each
+/// told with the table's descriptor: the compositor passes it a message's
+/// worth, 253, holds what comes after for its reading, and ends it once
+/// more would wait than may, said with its process; another client is
+/// served all along, and told its own table.
+#[test]
+fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_may_wait() {
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    // Feedback is the global's from its version 4.
+    let mut hoarding = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let other = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let handle = hoarding.queue.handle();
+    for _ in 0..=UNREAD_DESCRIPTORS + passing::HELD_PASSES {
+        hoarding.dmabuf.get_default_feedback(&handle, ());
+    }
+    let flushed = hoarding.connection.flush();
+    hoarding.judged(flushed);
+    assert!(hoarding.failed.is_none(), "its requests written");
+    let mut others = [other];
+    compositor.pump(&mut others);
+    assert_eq!(
+        compositor.clients.take_dropped(),
+        [Dropped::Waiting {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid"))
+        }]
+    );
+    let told = tables_told(&mut hoarding);
+    assert!(
+        (1..=UNREAD_DESCRIPTORS).contains(&told),
+        "{told} tables passed the client that reads nothing"
+    );
+    let [other] = others;
+    let handle = other.queue.handle();
+    other.dmabuf.get_default_feedback(&handle, ());
+    let mut others = [other];
+    compositor.pump(&mut others);
+    let [mut other] = others;
+    assert_eq!(
+        tables_told(&mut other),
+        1,
+        "the other client is told its table"
+    );
 }
 
 /// The descriptors this process has open now.
@@ -149,6 +330,12 @@ proptest! {
     fn what_the_compositor_holds_for_its_clients_is_what_its_bounds_count(
         steps in prop::collection::vec(step(), 1..48),
     ) {
+        // What its own clients keep, and what the user's other programs
+        // hold in flight beside it.
+        room_in_flight(u64::try_from(KEPT_IN_A_RUN).expect("a count") + IN_FLIGHT_BESIDE);
+        let _alone = DESCRIPTORS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let display = Display::<Server>::new().expect("a display");
         let server = Server::made(&display.handle());
         let mut compositor = Compositor {
@@ -169,41 +356,16 @@ proptest! {
         for step in steps {
             match step {
                 Step::Connect(sandboxed) => {
-                    let (near, far) = UnixStream::pair().expect("a socket pair");
                     let access = if sandboxed {
                         ClientAccess::sandboxed(instance.clone())
                     } else {
                         ClientAccess::public()
                     };
                     let held = served.iter().filter(|client| client.sandboxed == sandboxed).count();
-                    let mut handle = compositor.display.handle();
-                    match compositor.clients.insert(&mut handle, near, Arc::new(access)) {
+                    match joined(&mut compositor, access, sandboxed, 3) {
                         Ok(client) => {
                             prop_assert!(held < quota::CONNECTIONS_PER_PROCESS);
-                            let connection = Connection::from_socket(far).expect("connected");
-                            let mut queue = connection.new_event_queue();
-                            let handle = queue.handle();
-                            let registry = connection.display().get_registry(&handle, ());
-                            let mut heard = Heard::default();
-                            compositor.pump(&mut []);
-                            let _ = connection.flush();
-                            compositor.pump(&mut []);
-                            if let Some(guard) = queue.prepare_read() {
-                                let _ = guard.read();
-                            }
-                            let _ = queue.dispatch_pending(&mut heard);
-                            let shm: WlShm = bound(&heard, &registry, &handle, 1);
-                            let dmabuf: ZwpLinuxDmabufV1 = bound(&heard, &registry, &handle, 3);
-                            served.push(Client {
-                                id: client.id(),
-                                sandboxed,
-                                connection,
-                                queue,
-                                heard,
-                                shm,
-                                dmabuf,
-                                keeping: Vec::new(),
-                            });
+                            served.push(client);
                         }
                         Err(Unserved::Refused(_)) => {
                             prop_assert_eq!(held, quota::CONNECTIONS_PER_PROCESS);
@@ -294,6 +456,15 @@ fn settled(
     // open is one of them, of their connections or of their far ends.
     let mut counted = 0;
     for client in served.iter() {
+        // A client whose own connection failed holds what the kernel let
+        // through, not what it asked: its count says nothing of the
+        // compositor's, and the failure is its connection's, said whole.
+        if let Some(error) = &client.failed {
+            return Err(TestCaseError::fail(format!(
+                "a client's own connection failed, which is no count of the compositor's: {}",
+                atomos_error::said(error)
+            )));
+        }
         let held = compositor.server.descriptors.held(&client.id);
         prop_assert_eq!(held, client.keeping.len());
         counted += held + quota::CONNECTION_DESCRIPTORS + 1;

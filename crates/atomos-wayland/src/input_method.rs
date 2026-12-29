@@ -469,11 +469,22 @@ where
                     return;
                 }
                 let mut inner = locked(&data.inner);
-                grab.keymap(
-                    KeymapFormat::XkbV1,
-                    inner.keymap.file().as_fd(),
-                    inner.keymap.size(),
-                );
+                // A descriptor: it waits where the input method holds a
+                // message's worth passed it unread
+                // (`crate::clients::passing`).
+                let later = || {
+                    let (grab, keymap) = (grab.clone(), Arc::clone(&inner.keymap));
+                    Some(Box::new(move || {
+                        grab.keymap(KeymapFormat::XkbV1, keymap.file().as_fd(), keymap.size());
+                    }) as crate::clients::passing::Later)
+                };
+                if crate::clients::passing::passes_now(grab.client(), 1, later) {
+                    grab.keymap(
+                        KeymapFormat::XkbV1,
+                        inner.keymap.file().as_fd(),
+                        inner.keymap.size(),
+                    );
+                }
                 grab.repeat_info(inner.repeat.rate, inner.repeat.delay);
                 inner.grab = Some(grab);
                 drop(inner);

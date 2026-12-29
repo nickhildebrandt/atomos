@@ -140,12 +140,18 @@ fn key_array(keys: &[u32]) -> Vec<u8> {
 
 /// A new keyboard told what every keyboard knows: the keymap, how keys
 /// repeat, and, where its client has the focus, that it has it.
+///
+/// The keymap is a descriptor: where its client holds a message's worth
+/// passed it unread, it waits for the client's reading
+/// ([`crate::clients::passing`]), and is sent after what follows it here.
 pub(super) fn introduce(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCounter) {
-    keyboard.keymap(
-        KeymapFormat::XkbV1,
-        inner.keymap.file().as_fd(),
-        inner.keymap.size(),
-    );
+    let later = || {
+        let (keyboard, keymap) = (keyboard.clone(), Arc::clone(&inner.keymap));
+        Some(Box::new(move || keymap_told(&keyboard, &keymap)) as crate::clients::passing::Later)
+    };
+    if crate::clients::passing::passes_now(keyboard.client(), 1, later) {
+        keymap_told(keyboard, &inner.keymap);
+    }
     if keyboard.version() >= wl_keyboard::EVENT_REPEAT_INFO_SINCE {
         keyboard.repeat_info(inner.repeat.rate, inner.repeat.delay);
     }
@@ -154,6 +160,11 @@ pub(super) fn introduce(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCo
     {
         enter(keyboard, surface, inner, serials.next_serial());
     }
+}
+
+/// `keyboard` told the keymap, a descriptor of `keymap`'s file.
+fn keymap_told(keyboard: &WlKeyboard, keymap: &KeymapFile) {
+    keyboard.keymap(KeymapFormat::XkbV1, keymap.file().as_fd(), keymap.size());
 }
 
 /// `keyboard` told it has the focus on `surface`, and the modifiers.

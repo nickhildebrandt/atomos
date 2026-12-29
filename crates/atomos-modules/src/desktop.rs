@@ -364,6 +364,13 @@ const COMPOSITOR_FILES: u32 = {
     // systemd reads a limit as a 32-bit number: a count past it fails the
     // build, never the machine.
     assert!(files <= u32::MAX as usize, "a limit systemd can read");
+    // Above what the session's own programs can leave in flight, and so
+    // above the apps' too (rulebook R22.64): the compositor passes its
+    // clients descriptors whatever any other program of the person's holds.
+    assert!(
+        files > (person::SESSION_FILES + person::MESSAGE_DESCRIPTORS) as usize,
+        "the compositor passes descriptors above what the session can hold in flight"
+    );
     files as u32
 };
 
@@ -1914,6 +1921,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
         .into_iter()
         .collect();
     program.limits.unswapped = true;
+    // It passes the compositor what was copied whatever the apps leave in
+    // flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
         program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -1958,6 +1968,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     program.restart = Restart::Recovering(SHELL_RECOVERY);
     program.directories.runtime.push(name);
     program.directories.alone.runtime = true;
+    // It draws -- its buffers passed to the compositor -- whatever the apps
+    // leave in flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
     program.environment = [
@@ -2320,6 +2333,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     program.kind = Kind::Notify;
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
+    // It passes descriptors on the person's bus whatever the apps leave in
+    // flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     program
         .directories
         .runtime

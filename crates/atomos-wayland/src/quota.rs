@@ -375,8 +375,10 @@ pub const OUTGOING_DESCRIPTORS: usize = OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRI
 
 /// Every descriptor the compositor may hold for its clients at once: for
 /// each of [`CONNECTIONS`], the [`DESCRIPTORS`] it keeps, the
-/// [`CONNECTION_DESCRIPTORS`] of the connection and the
-/// [`OUTGOING_DESCRIPTORS`] queued for it; and for each of
+/// [`CONNECTION_DESCRIPTORS`] of the connection, the
+/// [`OUTGOING_DESCRIPTORS`] queued for it and the
+/// [`HELD_PASSES`](crate::clients::passing::HELD_PASSES) waiting for its
+/// reading, each a selection's pipe at most; and for each of
 /// [`SECURITY_CONTEXTS`], its [`SECURITY_CONTEXT_DESCRIPTORS`]. The
 /// compositor's unit may open this many and its own besides
 /// (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that the
@@ -388,7 +390,10 @@ pub const OUTGOING_DESCRIPTORS: usize = OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRI
 /// client can fill the table that way until the backend of roadmap M22.5
 /// counts them against [`DESCRIPTORS`].
 pub const HELD_DESCRIPTORS: usize = CONNECTIONS
-    * (DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS)
+    * (DESCRIPTORS
+        + CONNECTION_DESCRIPTORS
+        + OUTGOING_DESCRIPTORS
+        + crate::clients::passing::HELD_PASSES)
     + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS;
 
 #[cfg(test)]
@@ -592,12 +597,15 @@ mod tests {
     fn the_descriptors_held_for_the_clients_are_every_connection_s_at_its_most_and_every_context_s()
     {
         // Oracle: the sum the bounds make, term by term.
-        let connection = DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS;
-        assert_eq!(connection, 256 + 2 + 341);
+        let connection = DESCRIPTORS
+            + CONNECTION_DESCRIPTORS
+            + OUTGOING_DESCRIPTORS
+            + crate::clients::passing::HELD_PASSES;
+        assert_eq!(connection, 256 + 2 + 341 + 16);
         assert_eq!(
             HELD_DESCRIPTORS,
             CONNECTIONS * connection + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS
         );
-        assert_eq!(HELD_DESCRIPTORS, 153_600);
+        assert_eq!(HELD_DESCRIPTORS, 157_696);
     }
 }

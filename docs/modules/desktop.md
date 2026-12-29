@@ -805,7 +805,7 @@ meanwhile and by which bound, and those left unsaid are said once the ten
 seconds have passed though no refusal follows; a part of the shell's is
 said always. The
 session's unit lets the compositor open every descriptor those bounds
-allow and its own 1024 besides (`LimitNOFILE=154624`), derived from the
+allow and its own 1024 besides (`LimitNOFILE=158720`), derived from the
 bounds rather than written as a number, so that no app can fill the
 compositor's table by what these bounds count. One road is still open: the
 descriptors a client sends beside messages that take none, which the
@@ -814,6 +814,48 @@ descriptors held, and once the table is full another client's next
 descriptor arrives closed: at a limit of 256 descriptors, an innocent
 client's surfaces are never made. Counting them against the same bound is
 planned (roadmap M22.5).
+
+**No app stops the session's programs from passing descriptors**
+(rulebook R22.64). The kernel counts the descriptors a user's processes
+have sent over Unix sockets and nobody has read, one count for every
+process of the person's, and refuses a sender the count has passed its own
+soft limit of open files (`ETOOMANYREFS`). One process brings that count
+to its hard limit and one message's 253 at the most; a second adds
+nothing ([measurement
+0497](../measurements/0497-descriptors-in-flight-per-kernel-user.md)). So
+each app's unit is written with `LimitNOFILE=1024:16384`
+(`person::APP_FILES`, the most Chromium asks for itself), and every
+program of the session that must go on -- the session manager, the
+shell's parts, the clipboard history, the person's service units and the
+sound server's -- with `LimitNOFILE=65536` (`person::SESSION_FILES`),
+above what any app can leave in flight; the compositor's limit lies above
+that again, and each order is asserted where the units are built.
+
+What the bus and the compositor pass would stay on their own count where
+its receiver never reads it, so each writes a message that carries
+descriptors to a connection only while one message's worth, 253, that it
+passed there is unread, and only while all its connections hold at most
+16,384 so: with an app's most, the two stay below 65,536. A message held
+back waits in that connection's own queue -- the compositor's holds 16 at
+most, past which the client is ended -- and goes once the connection
+read. Reaching the bound on all is put down to the connection that holds
+the most, ended and said in the journal with how many it held; a
+receiver waiting for that bound is never ended for it. The bus says the
+kernel's own refusal once and tries again every 100 ms. Should
+the kernel refuse the compositor a send all the same, its flush of every
+client goes on: what it could not pass waits for that client until the
+count falls -- the protocol library ends the client only once its 4 KiB
+of waiting output is full -- and every other client is served; a part of
+the shell's, whose turn is flushed on its own, is not ended for it
+either: its next piece waits, its connection not awaited for room it
+cannot use, and goes at the compositor's next flush after the count fell.
+A limit keeps no app from another: an app that
+hoards to its hard limit stops another app's passing as well, until each
+app runs as a kernel user of its own (roadmap M22.3). The session bus,
+while that is Debian's `dbus-daemon`, raises its own soft limit to
+524,288, but neither bound reaches it: an app's connection that never
+reads makes it carry descriptors on the person's count past the
+session's 65,536 (roadmap M22.728).
 
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its

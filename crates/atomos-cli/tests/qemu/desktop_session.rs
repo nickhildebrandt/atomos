@@ -61,7 +61,9 @@ use crate::acceptance::desktop::{
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, served, spread,
     the_compositor_s_cost, timed_by_fences, until_logged_in,
 };
-use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
+use crate::acceptance::desktop_hostile::{
+    hostile_clients_end_alone, the_shell_draws_beside_a_hoarding_app,
+};
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
@@ -954,6 +956,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, (&key, &root));
+    // The shell draws on and takes input beside an app that hoards
+    // descriptors in flight (rulebook R22.64): after every measurement of
+    // the session's memory, which the overview drawn would change.
+    the_shell_draws_beside_a_hoarding_app(&machine, port, &key, &at);
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,

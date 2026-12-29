@@ -1355,6 +1355,10 @@ RestrictRealtime=yes\n\
 SystemCallArchitectures=native\n\
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
 RestrictAddressFamilies=AF_UNIX\n\
+# Above what every app can leave in flight over Unix sockets, which the\n\
+# kernel counts for all of the person's programs: so that this one goes on\n\
+# passing descriptors whatever an app holds (rulebook R22.64).\n\
+LimitNOFILE=65536\n\
 \n\
 # Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's \
 files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule \

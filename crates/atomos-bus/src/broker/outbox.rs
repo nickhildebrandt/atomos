@@ -441,6 +441,14 @@ impl Outbox {
         }
     }
 
+    /// What waits held back by the bus itself, not by its connection: the
+    /// bus may pass the descriptors of its next frame to nobody now
+    /// ([`crate::event_loop::IN_FLIGHT`]). Its connection is not judged to
+    /// take nothing (`Outbox::progress`) while the bus holds it so.
+    pub fn held(&mut self) {
+        self.progressed = true;
+    }
+
     /// Whether nothing waits.
     #[must_use]
     pub fn is_empty(&self) -> bool {

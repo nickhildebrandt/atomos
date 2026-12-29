@@ -130,11 +130,20 @@ pub fn descriptor_limit() -> u64 {
 /// flags read or changed, or a descriptor copied, end the broker: every
 /// socket it reads comes to it not blocking (decision 0139). The
 /// restriction is laid here, in the broker's code
-/// ([`Restriction::descriptor_flags_read`]). A list not made holds why,
-/// and the broker's start ends with it ([`AllowList::made`]).
+/// ([`Restriction::descriptor_flags_read`]); and `ioctl` to `SIOCOUTQ`
+/// alone, the look at whether a connection read the descriptors the bus
+/// passed it ([`Restriction::unread_asked`], rulebook R22.64). A list not
+/// made holds why, and the broker's start ends with it
+/// ([`AllowList::made`]).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::made(SYSTEM_CALLS, [Restriction::descriptor_flags_read()])
+    AllowList::made(
+        SYSTEM_CALLS,
+        [
+            Restriction::descriptor_flags_read(),
+            Restriction::unread_asked(),
+        ],
+    )
 }
 
 /// The broker's limits: its address space bounded; the files it grows
@@ -480,6 +489,20 @@ impl Supervisor for Controlled<'_> {
 
     fn left(&mut self, peer: PeerId) {
         self.known.remove(&peer);
+    }
+
+    fn unpassed(&mut self) {
+        say(
+            self.journal,
+            Priority::Warning,
+            &format!(
+                "the kernel refused the bus to pass a message's descriptors: its user holds more \
+                 in flight, sent and not yet read, than the bus's limit of open files lets it \
+                 send, and none of them held by a connection of the bus's (ETOOMANYREFS); the \
+                 message waits, tried again every {} ms",
+                crate::event_loop::RETRY.tv_nsec / 1_000_000
+            ),
+        );
     }
 
     fn unadmitted(&mut self, why: &Unadmitted) {

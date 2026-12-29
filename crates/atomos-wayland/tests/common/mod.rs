@@ -161,6 +161,14 @@ impl Neighbour {
         self.queue.handle()
     }
 
+    /// What the neighbour asked written to the server's socket, and not
+    /// read there yet.
+    pub(crate) fn sent(&self) {
+        self.connection
+            .flush()
+            .expect("the neighbour's requests sent");
+    }
+
     /// The protocol error the neighbour was ended with, if it was.
     pub(crate) fn protocol_error(&self) -> Option<ProtocolError> {
         self.connection.protocol_error()
@@ -530,6 +538,35 @@ impl<S: Served> World<S> {
     /// the world's clients are not served through `atomos_wayland::clients`.
     pub(crate) fn take_dropped(&mut self) -> Vec<Dropped> {
         self.clients.as_mut().map_or_default(Clients::take_dropped)
+    }
+
+    /// The room the compositor finds on the client's connection now
+    /// (`Clients::room`), and whether the loop is woken for it once its room
+    /// is awaited -- awaited no longer after. Of a world served through
+    /// `atomos_wayland::clients` alone.
+    pub(crate) fn room(&mut self) -> (usize, bool) {
+        let clients = self
+            .clients
+            .as_mut()
+            .expect("the world's clients served through atomos_wayland::clients");
+        let handle = self.display.handle();
+        let id = self.client.id();
+        let room = clients.room(&handle, &id);
+        clients.await_room(std::slice::from_ref(&id));
+        let woken = {
+            let waker = clients.room_waker();
+            let mut asked = [atomos_syscall::event::PollFd::new(
+                &waker,
+                atomos_syscall::event::PollFlags::IN,
+            )];
+            let look = atomos_syscall::time::Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            atomos_syscall::event::poll(&mut asked, Some(&look)).expect("polled") == 1
+        };
+        clients.await_room(&[]);
+        (room, woken)
     }
 
     /// Both sides pumped until each has handled what the other said.

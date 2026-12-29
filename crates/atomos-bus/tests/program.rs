@@ -162,7 +162,7 @@ fn main() -> ExitCode {
     if let Some(role) = std::env::var_os(ROLE) {
         return played(&role);
     }
-    let tests = vec![
+    let tests: Vec<Trial> = [
         Trial::test(
             "every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte",
             every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte,
@@ -251,12 +251,29 @@ fn main() -> ExitCode {
             "a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager",
             a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager,
         ),
+    ]
+    .into_iter()
+    .chain(the_kernel_s_limits())
+    .collect();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
+}
+
+/// The trials of what the kernel's limits of descriptors do to the bus.
+fn the_kernel_s_limits() -> [Trial; 3] {
+    [
         Trial::test(
             "under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count",
             under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count,
         ),
-    ];
-    atomos_test_harness::main(Threads::Asked, |_| tests)
+        Trial::test(
+            "a_receiver_the_kernel_refuses_descriptors_waits_said_once_and_is_passed_them_after",
+            a_receiver_the_kernel_refuses_descriptors_waits_said_once_and_is_passed_them_after,
+        ),
+        Trial::test(
+            "an_app_hoarding_through_a_receiver_that_never_reads_leaves_another_app_served",
+            an_app_hoarding_through_a_receiver_that_never_reads_leaves_another_app_served,
+        ),
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -1602,9 +1619,11 @@ impl Journal {
     }
 }
 
-/// A journal of its own.
+/// A journal of its own, in the system's temporary directory: the one a
+/// test run as a kernel user of its own may write in
+/// (`atomos_testkit::kernel_user`).
 fn kept_journal() -> Journal {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let directory = atomos_testkit::shallow::directory("journal").expect("a directory");
     let file = std::fs::File::options()
         .write(true)
         .create_new(true)
@@ -2605,4 +2624,141 @@ fn a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager() -> 
     ));
     launched.heard_line(&format!("the name {} could not be started", MISSING.word()));
     Ok(())
+}
+
+/// Verifies: REQ-BUS-154, R22.64. Technique: fault-injection. Oracle:
+/// unix(7), `ETOOMANYREFS`; measurement 0497; the journal's line.
+///
+/// The kernel refuses the bus a message's descriptors -- the bus's user
+/// holding more in flight than the bus's soft limit of open files, by
+/// none of the bus's connections --: the receiver is not ended; the
+/// refusal is said once in the journal, with why; and once the count
+/// falls, the message is passed, its descriptor with it. The test, as a
+/// kernel user of its own, the broker's too, sends more descriptors than
+/// [`LIMITED`] into sockets nobody reads, then lets them go.
+fn a_receiver_the_kernel_refuses_descriptors_waits_said_once_and_is_passed_them_after()
+-> Result<(), Failed> {
+    if !atomos_testkit::kernel_user::entered(
+        "a_receiver_the_kernel_refuses_descriptors_waits_said_once_and_is_passed_them_after",
+    )
+    .map_err(|error| atomos_error::said(&error))?
+    {
+        return Ok(());
+    }
+    let journal = kept_journal();
+    let mut played = Played::limited(session(), &journal.file);
+    let mut receiver = played.joined("atomos-receiver.service");
+    let mut sender = played.joined("atomos-sender.service");
+    let waiting = receiver.unique_name().to_string();
+    // Past the broker's limit; the test's own soft limit, which it sends
+    // by, is raised past it.
+    let hoard = atomos_testkit::kernel_user::in_flight(LIMITED)
+        .map_err(|error| atomos_error::said(&error))?;
+    sender
+        .send(&lending(&waiting, 1)?, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let refused = "the kernel refused the bus to pass a message's descriptors";
+    let waits = "(ETOOMANYREFS); the message waits, tried again every 100 ms";
+    let said = |text: &str| {
+        text.lines()
+            .filter(|line| line.contains(refused) && line.ends_with(waits))
+            .count()
+    };
+    let text = journal_text(&journal, |text| said(text) > 0);
+    if said(&text) == 0 {
+        return Err(format!("the refusal not said: {text}").into());
+    }
+    drop(hoard);
+    let fds = taken(&mut receiver)?;
+    if fds != 1 {
+        return Err(format!("{fds} descriptors passed once the count fell, not one").into());
+    }
+    let text = journal_text(&journal, |_| true);
+    if said(&text) != 1 || text.contains(&format!("ended the connection {waiting} ")) {
+        return Err(format!("not said once, or the receiver ended: {text}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-BUS-154, R22.64. Technique: scenario -- the review's of
+/// the block; its breaker is the bound on what a connection holds unread
+/// left out. Oracle: unix(7); measurement 0497; what each app is passed.
+///
+/// An app hoards descriptors in flight, 1,518 of the broker's 1,774, and
+/// sends two messages of 200 descriptors through the bus to a connection
+/// of its own that never reads. The bus passes that connection the first
+/// alone; the second waits in its outbox, so that what the bus carries of
+/// the hoard stays one message's worth, and a second app is still passed
+/// what it is sent. Without the bound the bus would carry 400, past its
+/// own limit with the hoard, and the kernel would refuse it the second
+/// app's.
+fn an_app_hoarding_through_a_receiver_that_never_reads_leaves_another_app_served()
+-> Result<(), Failed> {
+    if !atomos_testkit::kernel_user::entered(
+        "an_app_hoarding_through_a_receiver_that_never_reads_leaves_another_app_served",
+    )
+    .map_err(|error| atomos_error::said(&error))?
+    {
+        return Ok(());
+    }
+    let journal = kept_journal();
+    let mut played = Played::limited(session(), &journal.file);
+    let never_reading = played.joined("app-hoarding.service");
+    let mut hoarding = played.joined("app-hoarding.service");
+    let mut served = played.joined("app-served.service");
+    let mut serving = played.joined("app-served.service");
+    let hoard = atomos_testkit::kernel_user::in_flight(1_265)
+        .map_err(|error| atomos_error::said(&error))?;
+    if hoard.held() != 1_518 {
+        return Err(format!("{} held, not 1,518", hoard.held()).into());
+    }
+    let holder = never_reading.unique_name().to_string();
+    for _ in 0..2 {
+        hoarding
+            .send(&lending(&holder, 200)?, PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?;
+        // Its answer comes after the bus read the message before it.
+        hoarding
+            .call(&bus_call("GetId", Vec::new()), PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?;
+    }
+    let name = served.unique_name().to_string();
+    serving
+        .send(&lending(&name, 1)?, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let fds = taken(&mut served)?;
+    drop((hoard, never_reading));
+    if fds == 1 {
+        Ok(())
+    } else {
+        Err(format!("{fds} descriptors passed the second app, not one").into())
+    }
+}
+
+/// How many descriptors the first `Take` `receiver` is sent carries,
+/// passing over what the bus says before it.
+fn taken(receiver: &mut Connection) -> Result<usize, Failed> {
+    loop {
+        let mut message = receiver
+            .receive(PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?
+            .ok_or("nothing passed")?;
+        if message.member().map(ToString::to_string).as_deref() == Some("Take") {
+            return Ok(message.take_fds().len());
+        }
+    }
+}
+
+/// A call to `destination` carrying `count` descriptors, each of
+/// `/dev/null`.
+fn lending(destination: &str, count: usize) -> Result<Message, Failed> {
+    let fds = (0..count)
+        .map(|_| std::fs::File::open("/dev/null").map(OwnedFd::from))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Message::method_call("/a", "Take")
+        .and_then(|call| call.with_interface(FIRST))
+        .and_then(|call| call.with_destination(destination))
+        .and_then(|call| call.with_body(vec![Value::UnixFd(0)]))
+        .map_err(|error| atomos_error::said(&error))?
+        .with_fds(fds))
 }

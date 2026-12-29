@@ -88,6 +88,14 @@ name = "bus_policies"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 
+[[test]]
+# What the person's units' limits of open files leave in flight, held to
+# the kernel: hoarders and senders are this binary in a role, run as a
+# kernel user of the test's own in a user namespace of its own (rulebook
+# R22.64).
+harness = false
+name = "descriptors_in_flight"
+
 [dependencies]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).
@@ -318,6 +326,14 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
+# The most descriptors one message carries (`SCM_MAX_FD`), held equal to
+# the person's units' figure (`person::MESSAGE_DESCRIPTORS`), and what the
+# test of what those units' limits leave in flight sends by
+# (tests/descriptors_in_flight.rs).
+atomos-syscall = { workspace = true }
+# The kernel's answer to a sender of descriptors, `ETOOMANYREFS`, as the
+# one system-call crate names it (tests/descriptors_in_flight.rs).
+atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }

@@ -120,6 +120,19 @@ pub enum Ending {
     /// `Hello` is answered ([`crate::identity`]).
     #[error("who it is could not be settled")]
     Unidentified(#[source] Unidentified),
+    /// It holds this many descriptors the bus passed it and it did not
+    /// read, while the bus may pass no more to anyone: every descriptor
+    /// passed and not yet read is in flight, counted against the bus's own
+    /// user (unix(7)), and the bus keeps what its connections hold so
+    /// under its own bound, over all of them
+    /// ([`crate::event_loop::IN_FLIGHT`]; rulebook R22.64). Of the
+    /// connections holding, it held the most.
+    #[error(
+        "it holds {0} descriptors the bus passed it and it did not read, the most of any \
+         connection, while the bus may pass no more: its bound of descriptors in flight is \
+         reached"
+    )]
+    Holding(usize),
 }
 
 /// The most descriptors that may wait on a connection: those of a message
