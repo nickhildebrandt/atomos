@@ -14,5 +14,12 @@ domain = "commands/shell"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# The C library's calls of the line editor (the Shell's block M3).
+libc = { workspace = true }
+# The terminal's settings of the line editor, through nix's `tcgetattr` and
+# `tcsetattr`, which keep the settings' fields and their structure as one.
+nix = { workspace = true }
+
 [lints]
 workspace = true
