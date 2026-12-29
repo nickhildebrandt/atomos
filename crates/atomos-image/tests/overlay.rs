@@ -520,7 +520,10 @@ fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
     patched(boot + 26, &low.to_le_bytes());
     let said = atomos_error::said(&read::esp(&image).expect_err("loops"));
     assert!(
-        said.ends_with(&format!("a FAT directory at cluster {root} reached twice")),
+        said.ends_with(&format!(
+            "the FAT directory /EFI/BOOT (cluster {root}) reaches cluster {root}, which the root \
+             holds"
+        )),
         "{said}"
     );
     patched(boot + 20, &kept);

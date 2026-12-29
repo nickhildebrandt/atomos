@@ -18,10 +18,12 @@
 //! way to write. **Bounded:** the tables are read only where they lie within
 //! the bytes the volume was opened in, so a boot sector cannot make it
 //! allocate more than its source holds; every cluster is walked at most
-//! once, its owner kept in one table; the walk of the tree is iterative,
-//! never recursive, with each directory's place an index into one list, so
-//! a cycle of directories, a depth of ten thousand, or a path no buffer
-//! would hold is a finding or nothing, never a fault of the checker's own.
+//! once, its owner kept in the one record of owners the reader's walk of a
+//! tree keeps too ([`Owners`]), as large as the volume's bytes; the walk of
+//! the tree is iterative, never recursive, with each directory's place an
+//! index into one list, so a cycle of directories, a depth of ten thousand,
+//! or a path no buffer would hold is a finding or nothing, never a fault of
+//! the checker's own.
 //!
 //! What each class means is bootheal's damage model's (its D-numbers): the
 //! ESP's healer takes the class from here and heals by it; a person's
@@ -29,7 +31,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::boot::{Directory, FIRST_CLUSTER, Geometry, Kind, Link, State, Unusable};
+use crate::boot::{Directory, FIRST_CLUSTER, Geometry, Kind, Link, Owners, State, Unusable};
 use crate::entry::{self, Found, Listed};
 use crate::medium::Source;
 use crate::read::DIRECTORY_LARGEST;
@@ -384,19 +386,28 @@ impl Report {
     /// The path of `place` from the root, its names joined by `/`.
     #[must_use]
     pub fn path(&self, place: Place) -> String {
-        let mut names = Vec::new();
-        let mut at = Some(place);
-        // Each place's parent was listed before it, so the walk up ends at
-        // the root, which has no name of its own.
-        while let Some(here) = at.and_then(|here| self.places.get(here)) {
-            if here.parent.is_some() {
-                names.push(here.name.as_str());
-            }
-            at = here.parent;
-        }
-        names.reverse();
-        names.join("/")
+        path(&self.places, place)
     }
+}
+
+/// The path of `place` among `places` from the root, its names joined by
+/// `/`: the check's places and the reader's walk of a tree
+/// ([`crate::read::Reader::files`]), each place a parent and a name, never
+/// a path held for each, which a tree ten thousand deep would make a
+/// square of its depth.
+pub(crate) fn path(places: &[Named], place: Place) -> String {
+    let mut names = Vec::new();
+    let mut at = Some(place);
+    // Each place's parent was listed before it, so the walk up ends at the
+    // root, which has no name of its own.
+    while let Some(here) = at.and_then(|here| places.get(here)) {
+        if here.parent.is_some() {
+            names.push(here.name.as_str());
+        }
+        at = here.parent;
+    }
+    names.reverse();
+    names.join("/")
 }
 
 /// The check of the volume `volume` says, in `source`.
@@ -446,7 +457,7 @@ pub fn check(source: &dyn Source, volume: Volume) -> Result<Report, std::io::Err
         at: volume.at,
         geometry,
         report,
-        owner: Vec::new(),
+        owners: Owners::of(&geometry),
         directories: match geometry.root {
             Directory::Chain(first) => HashMap::from([(0, first)]),
             Directory::Region { .. } => HashMap::new(),
@@ -471,9 +482,9 @@ struct Checking<'s> {
     report: Report,
     /// The table in use, an entry a cluster, the two first included.
     table: Vec<u32>,
-    /// Which place's chain each cluster is in: nought for none, the place
-    /// plus one for any.
-    owner: Vec<u32>,
+    /// Which place's chain each cluster is in, of the clusters within the
+    /// volume's bytes.
+    owners: Owners,
     /// The places that are directories, each with its first cluster: the
     /// root's among them where it is a chain.
     directories: HashMap<Place, u32>,
@@ -583,7 +594,6 @@ impl Checking<'_> {
         let mut first = vec![0u8; length];
         self.load(self.geometry.table_in_use(), &mut first)?;
         self.table = kind.entries(&first, entries);
-        self.owner = vec![0; self.table.len()];
         let head = kind.mask() & !0xFF | u32::from(self.media);
         if self.table[0] & kind.mask() != head {
             self.found(Finding::TableHead {
@@ -657,7 +667,6 @@ impl Checking<'_> {
     fn chain(&mut self, place: Place, first: u32, most: u32) -> Option<u32> {
         let kind = self.geometry.kind;
         let clusters = self.reachable();
-        let mine = u32::try_from(place + 1).unwrap_or(u32::MAX);
         let within = |cluster: u32| (FIRST_CLUSTER..clusters + FIRST_CLUSTER).contains(&cluster);
         if !within(first) {
             self.found(Finding::StartOutside {
@@ -669,16 +678,16 @@ impl Checking<'_> {
         let mut cluster = first;
         let mut count = 0;
         loop {
-            match self.owner[cluster as usize] {
-                0 => self.owner[cluster as usize] = mine,
-                owner if owner == mine => {
+            match self.owners.give(cluster, place) {
+                Ok(()) => {}
+                Err(owner) if owner == place => {
                     self.found(Finding::Looped { place, cluster });
                     return None;
                 }
-                other => {
+                Err(other) => {
                     self.found(Finding::Crossed {
                         place,
-                        other: other as usize - 1,
+                        other,
                         cluster,
                     });
                     return None;
@@ -878,15 +887,9 @@ impl Checking<'_> {
     /// class is the same whichever of two entries the walk takes first: a
     /// chain run into further along is crossed whichever is walked first.
     fn reached(&mut self, place: Place, first: u32) -> bool {
-        let Some(owner) = self
-            .owner
-            .get(first as usize)
-            .copied()
-            .filter(|owner| *owner != 0)
-        else {
+        let Some(other) = self.owners.owner(first) else {
             return false;
         };
-        let other = owner as usize - 1;
         if self.directories.get(&other) == Some(&first) {
             self.found(Finding::DirectoryTwice {
                 place,
@@ -966,7 +969,7 @@ impl Checking<'_> {
         let lost: Vec<u32> = (FIRST_CLUSTER..clusters + FIRST_CLUSTER)
             .filter(|cluster| {
                 let link = kind.link(self.table[*cluster as usize], clusters);
-                self.owner[*cluster as usize] == 0 && link != Link::Free && link != Link::Bad
+                self.owners.owner(*cluster).is_none() && link != Link::Free && link != Link::Bad
             })
             .collect();
         if lost.is_empty() {

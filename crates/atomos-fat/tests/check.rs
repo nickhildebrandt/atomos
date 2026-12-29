@@ -1239,16 +1239,51 @@ fn fsck_fat_agrees_with_the_check_on_clean_volumes_and_on_each_class_of_damage()
     assert!(fsck_fat_finds_clean(&image.bytes, "bad and in no chain"));
 }
 
+/// `directories` directories put in the FAT16 root of `image` after its
+/// last entry, each its own first cluster, all linked on to one tail of
+/// `tail` clusters at the volume's end.
+fn run_into_one_tail(image: &mut Image, directories: usize, tail: u32) {
+    let reader = image.reader();
+    let Directory::Region { at: root, .. } = reader.root() else {
+        panic!("a FAT16 root is a region");
+    };
+    let next = reader
+        .listed(reader.root())
+        .expect("read")
+        .iter()
+        .map(|listed| listed.index + 1)
+        .max()
+        .expect("names");
+    let last = image.free();
+    let chain: Vec<u32> = (last + 1 - tail..=last).collect();
+    for pair in chain.windows(2) {
+        image.link(pair[0], pair[1]);
+    }
+    image.link(last, Kind::Fat16.end());
+    for number in 0..directories {
+        let first = chain[0] - 1 - u32::try_from(number).expect("small");
+        let mut name = *b"D          ";
+        name[1..3].copy_from_slice(format!("{number:02}").as_bytes());
+        let at = usize::try_from(root).expect("small") + (next + number) * 32;
+        image.bytes[at..at + 32].copy_from_slice(&atomos_fat::entry::made(&name, true, first, 0));
+        image.link(first, chain[0]);
+    }
+}
+
 /// Verifies: REQ-BOOT-242, REQ-BOOT-243. Technique: partition. Oracle: approved.
 #[test]
 fn the_fat_fuzz_targets_seeds_are_written_volumes_and_their_damage() {
     // The committed seeds of `read_fat_volume` and `check_fat_volume`, the
     // same for both: each kind written, and of FAT16 the hostile shapes a
     // reader walks into -- a loop, a cross-link, a directory that holds its
-    // own parent, a lost chain, boot sectors of numbers no volume has. Each
-    // is the volume's front, the noughts after its last byte dropped, as
-    // the targets lay an input over noughts; the deep tree and the FAT32
-    // layout of a mebibyte are the targets' own and `repair_esp`'s.
+    // own parent, two directories run into one tail and sixty-four into
+    // one of 200 clusters -- which a walk that read each whole would read
+    // past twice what the volume's clusters hold, the bound the reader's
+    // target holds it to -- a lost chain, boot sectors of numbers no volume
+    // has. Each is the volume's front, the noughts after its last byte
+    // dropped, as the targets lay an input over noughts; the deep tree and
+    // the FAT32 layout of a mebibyte are the targets' own and
+    // `repair_esp`'s.
     let mut seeds: Vec<(&str, Image)> = vec![
         ("fat12", Image::of(Kind::Fat12)),
         ("fat16", Image::of(Kind::Fat16)),
@@ -1268,6 +1303,17 @@ fn the_fat_fuzz_targets_seeds_are_written_volumes_and_their_damage() {
     cycle.bytes[at + 26..at + 28]
         .copy_from_slice(&u16::try_from(efi).expect("small").to_le_bytes());
     seeds.push(("directory-cycle", cycle));
+    let mut merged = Image::of(Kind::Fat16);
+    let (_, docs) = merged.entry("docs");
+    let (_, linux) = merged.entry("EFI/Linux");
+    let tail = merged.free();
+    merged.link(tail, Kind::Fat16.end());
+    merged.link(docs, tail);
+    merged.link(linux, tail);
+    seeds.push(("merged-tail", merged));
+    let mut long = Image::of(Kind::Fat16);
+    run_into_one_tail(&mut long, 64, 200);
+    seeds.push(("merged-long-tail", long));
     let mut lost = Image::of(Kind::Fat16);
     let free = lost.free();
     lost.link(free, Kind::Fat16.end());

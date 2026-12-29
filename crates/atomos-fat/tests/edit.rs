@@ -10,6 +10,7 @@ use std::os::unix::fs::FileExt as _;
 use atomos_fat::boot::Sector;
 use atomos_fat::edit::{Editor as Shared, Error};
 use atomos_fat::medium::{Medium, Source};
+use atomos_fat::read::Reader;
 use atomos_fat::write::{self as fat, Format, Layout};
 
 /// What the machine's `program` wrote to its standard output, run with
@@ -902,7 +903,16 @@ fn named_too(file: &File, path: &str, short: &[u8; 11], (first, size): (u32, u32
     pointed(file, at, first, size);
 }
 
-/// Verifies: REQ-BOOT-87. Technique: fault-injection, scenario. Oracle: reference.
+/// Every file on the volume in `file`, of [`BYTES`] at its start, read whole
+/// by the reader ([`Reader::files`]), by its path.
+fn read_whole(file: &File) -> Vec<(String, Vec<u8>)> {
+    Reader::open(file, 0, BYTES)
+        .expect("FAT32")
+        .files()
+        .expect("every file")
+}
+
+/// Verifies: REQ-BOOT-87, REQ-BOOT-242. Technique: fault-injection, scenario. Oracle: reference.
 #[test]
 fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept() {
     // A UKI staged, and put in place by the kernel's FAT driver -- the new
@@ -963,6 +973,18 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     // And a third name on the chain, eight-and-three with no extension:
     // listed as it is written.
     named_too(&file, "EFI/Linux/DOUBLE", b"DOUBLE     ", (first, size));
+    // The volume mkfs.fat made read whole by the reader: each name on the
+    // one chain read as the file it names, as files may share clusters.
+    let whole = read_whole(&file);
+    for name in [
+        "20261213t1200z.new",
+        "DOUBLE",
+        "atomos_20261213t1200z+3-0.efi",
+    ] {
+        let path = format!("EFI/Linux/{name}");
+        assert!(whole.contains(&(path, uki.clone())), "{name}");
+    }
+    assert_eq!(whole.len(), 4, "and the running one");
     let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
     assert_eq!(
         esp.sharing("EFI/Linux").expect("listed"),
