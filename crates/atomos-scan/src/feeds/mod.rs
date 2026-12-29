@@ -496,6 +496,7 @@ mod tests {
         } = Addresses::default();
         for address in [tracker, osv, nvd, kev, epss] {
             let read = atomos_http_agent::Address::read(&address)
+                .ok()
                 .filter(|read| read.scheme() == "https")
                 .unwrap_or_else(|| panic!("{address} is no HTTPS address"));
             assert!(

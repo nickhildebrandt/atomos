@@ -542,6 +542,13 @@ impl Downloading {
         self.decoder.certain()
     }
 
+    /// The bytes still to come of a content whose framing states its
+    /// length ([`Decoder::left`]).
+    #[must_use]
+    pub fn left(&self) -> Option<u64> {
+        self.decoder.left()
+    }
+
     /// Whether only the trailer section is left of the content
     /// ([`Decoder::trailing`]).
     #[must_use]

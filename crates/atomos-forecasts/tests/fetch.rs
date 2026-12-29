@@ -337,7 +337,7 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     .outcome
     .expect_err("refused");
     assert!(
-        matches!(error, Error::Unasked(Failure::Insecure)),
+        matches!(error, Error::Unasked(Failure::Insecure { .. })),
         "{}",
         atomos_error::said(&error)
     );

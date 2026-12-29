@@ -9,15 +9,15 @@
 use std::net::Ipv4Addr;
 
 /// Why the address could not be had from where it is asked. Each says
-/// where without the address's query, which may carry a token
+/// where once -- by the host and port the client's failure names, or by
+/// the address without its query, which may carry a token
 /// ([`crate::without_query`], §6).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It could not be asked.
-    #[error("asking {url}")]
+    /// It could not be asked: the client's failure beneath names the host
+    /// and port it concerns.
+    #[error("asking the address service")]
     Unasked {
-        /// Where.
-        url: String,
         /// What the client said.
         #[source]
         why: atomos_http_agent::Failure,
@@ -31,11 +31,10 @@ pub enum Error {
         /// The status.
         status: u16,
     },
-    /// The answer could not be read.
-    #[error("reading what {url} answered")]
+    /// The answer could not be read: the client's refusal beneath names
+    /// the host and port it came from.
+    #[error("reading what the address service answered")]
     Unread {
-        /// Where.
-        url: String,
         /// Why it was not read.
         #[source]
         why: atomos_http_agent::Unread,
@@ -75,7 +74,7 @@ pub fn asked(client: &atomos_https::Client, url: &str) -> Result<Ipv4Addr, Error
         .get(url)
         .header("User-Agent", crate::USER_AGENT)
         .call(ANSWER)
-        .map_err(|why| Error::Unasked { url: said(), why })?;
+        .map_err(|why| Error::Unasked { why })?;
     let status = answer.status();
     if !(200..300).contains(&status) {
         return Err(Error::Status {
@@ -83,9 +82,7 @@ pub fn asked(client: &atomos_https::Client, url: &str) -> Result<Ipv4Addr, Error
             status,
         });
     }
-    let body = answer
-        .read()
-        .map_err(|why| Error::Unread { url: said(), why })?;
+    let body = answer.read().map_err(|why| Error::Unread { why })?;
     let body = String::from_utf8(body).map_err(|_| Error::NotText { url: said() })?;
     read(&said(), &body)
 }

@@ -83,7 +83,7 @@ pub use resolver::{Overdue, Remembering, socket_addresses};
 /// ([`tls::Error::Changed`]). Any other failure is none.
 #[must_use]
 pub fn device_refusal(failure: &Failure) -> Option<&tls::Error> {
-    let Failure::Refused(refusal) = failure else {
+    let Failure::Refused { cause: refusal, .. } = failure else {
         return None;
     };
     refusal
@@ -106,7 +106,7 @@ pub fn device_refusal(failure: &Failure) -> Option<&tls::Error> {
 /// are no such refusal.
 #[must_use]
 pub fn refused_by_proxy(failure: &Failure) -> bool {
-    let Failure::Connection(error) = failure else {
+    let Failure::Proxy(error) = failure else {
         return false;
     };
     let Some(inner) = error.get_ref() else {
@@ -129,7 +129,7 @@ mod tests {
 
     use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_http::{Head as _, Limits, Request};
-    use atomos_http_agent::policy::{self, Policy};
+    use atomos_http_agent::policy::{self, Family, Policy};
     use atomos_http_agent::{Bound, Failure, Step, Unread};
     use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
     use atomos_testkit::timeout::Timeout;
@@ -794,7 +794,17 @@ mod tests {
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n";
         const TO_THE_CLOSE: &[u8] = b"HTTP/1.1 200 OK\r\n\r\nok";
         const SHORT: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nok";
-        let cut = "the answer was cut short";
+        // A body cut short, said with how much of it came, of the length
+        // its head stated where it stated one; the server's port, which the
+        // test does not choose, left out.
+        let read_through = |asking, response, ending| {
+            read_through(asking, response, ending).map_err(|why| {
+                let (of, came) = why.split_once(" was cut short: ").expect("cut short");
+                assert!(of.starts_with("the answer of "), "{why}");
+                came.to_owned()
+            })
+        };
+        let cut = "2 bytes came";
         for asking in [Asking::Device, Asking::World] {
             assert_eq!(
                 read_through(asking, LENGTH, Ending::Cut),
@@ -818,7 +828,7 @@ mod tests {
             );
             assert_eq!(
                 read_through(asking, SHORT, Ending::Closed),
-                Err(cut.to_owned())
+                Err("2 bytes of 4 came".to_owned())
             );
         }
         // atomos's own: no end without the closure is taken where any of
@@ -940,7 +950,7 @@ mod tests {
             .get(&format!("http://127.0.0.1:{}/", device.address().port()))
             .call(bound())
             .expect_err("plain");
-        assert!(matches!(plain, Failure::Insecure), "{plain:?}");
+        assert!(matches!(plain, Failure::Insecure { .. }), "{plain:?}");
         let unconfirmed = Client::for_device(policy(), None)
             .get(&address)
             .call(bound())
@@ -966,7 +976,7 @@ mod tests {
             ),
             "{changed:?}"
         );
-        assert!(crate::device_refusal(&Failure::Unfound).is_none());
+        assert!(crate::device_refusal(&Failure::Unbounded).is_none());
     }
 
     // Requirement: §5d rule 38 -- a handshake ends by the time to connect
@@ -1006,7 +1016,13 @@ mod tests {
             .call(atomos_http_agent::Bound::new(1, bound))
             .expect_err("never made");
         let took = started.elapsed();
-        assert!(matches!(failed, Failure::Late(Step::Whole)), "{failed:?}");
+        assert_eq!(
+            atomos_error::said(&failed),
+            format!(
+                "no connection to 127.0.0.1:{port} was made within 300 ms, the time the whole \
+                 request is given"
+            )
+        );
         assert!(took >= bound, "{took:?}");
         assert!(took < Timeout::Answer.duration() / 2, "held for {took:?}");
         let sent = dripping.join().expect("the server");
@@ -1293,8 +1309,8 @@ mod tests {
             assert!(!said.contains("secret"), "{said}");
             proxy.join().expect("the proxy");
         }
-        assert!(!crate::refused_by_proxy(&Failure::Unconnected));
-        assert!(!crate::refused_by_proxy(&Failure::Connection(
+        assert!(!crate::refused_by_proxy(&Failure::Unbounded));
+        assert!(!crate::refused_by_proxy(&Failure::Proxy(
             std::io::Error::from(std::io::ErrorKind::BrokenPipe)
         )));
     }
@@ -1390,23 +1406,94 @@ mod tests {
         }
     }
 
+    /// A resolver that answers every name by its function.
+    #[derive(Debug)]
+    struct Saying(fn() -> std::io::Result<Vec<SocketAddr>>);
+
+    impl Resolve for Saying {
+        fn resolve(
+            &self,
+            _: &str,
+            _: u16,
+            _: Option<Duration>,
+        ) -> std::io::Result<Vec<SocketAddr>> {
+            (self.0)()
+        }
+    }
+
     // Requirement: a host whose name has no address, asked directly, is
     // not found -- never a connection's failure -- so that a caller tells
-    // a name nobody serves from a server that is down. Technique: a
-    // resolver that answers with no address. Oracle: the failure.
+    // a name nobody serves from a server that is down; a resolver that
+    // could not answer is said as that, in its own words beneath; a host
+    // with no address of the one family the program connects by says that
+    // family (brief ownwords, clarity round 33, N33-1). Technique:
+    // partition of the resolver's answers -- none, the name unknown
+    // (`EAI_NONAME`), a failure, IPv6 alone for a program on IPv4, late.
+    // Oracle: the sentences, written out.
     #[test]
-    fn a_host_whose_name_has_no_address_is_not_found() {
-        let failed = through(Inside, Proxies::default())
-            .get("http://nowhere.test/")
-            .call(bound())
-            .expect_err("no address");
-        assert!(matches!(failed, Failure::Unfound), "{failed:?}");
+    fn a_host_the_resolver_gives_no_address_of_is_said_by_why() {
+        let said = |resolver: Box<dyn Resolve>, family: Family| {
+            let policy = policy();
+            let network = Network {
+                lookup: Addressing::over(&policy, resolver),
+                family,
+                ..Network::of(&policy)
+            };
+            let failed = Client::over_network(policy, network, None)
+                .get("http://nowhere.test/")
+                .call(bound())
+                .expect_err("no address");
+            atomos_error::said(&failed)
+        };
+        assert_eq!(
+            said(Box::new(Inside), Family::Any),
+            "the machine's resolver knows no address of nowhere.test"
+        );
+        assert_eq!(
+            said(
+                Box::new(Saying(|| {
+                    // `EAI_NONAME`, -2 in the C library's netdb.h.
+                    Err(atomos_syscall::net::netdb::Error::Resolver {
+                        code: -2,
+                        said: "Name or service not known".to_owned(),
+                    }
+                    .into())
+                })),
+                Family::Any
+            ),
+            "the machine's resolver knows no address of nowhere.test: Name or service not known"
+        );
+        assert_eq!(
+            said(
+                Box::new(Failing("Temporary failure in name resolution")),
+                Family::Any
+            ),
+            "the machine's resolver could not look nowhere.test up: Temporary failure in name \
+             resolution"
+        );
+        assert_eq!(
+            said(
+                Box::new(Saying(|| Ok(vec![SocketAddr::from((
+                    std::net::Ipv6Addr::LOCALHOST,
+                    80
+                ))]))),
+                Family::V4
+            ),
+            "the machine's resolver knows no IPv4 address of nowhere.test, and its program \
+             connects over IPv4 alone"
+        );
+        let late = said(Box::new(Late), Family::Any);
+        assert!(
+            late.starts_with("the machine's resolver gave no address of nowhere.test within "),
+            "{late}"
+        );
     }
 
     // Requirement: a request's own step times bound its steps (decision
     // 0405 point 2): a connection with no time to be made is late, said as
-    // the step's. Technique: the boundary, no time at all. Oracle: the
-    // failure.
+    // the step's, of the host and port connected to -- a proxy's, where it
+    // goes through one. Technique: the boundary, no time at all; directly
+    // and through a proxy. Oracle: the failure.
     #[test]
     fn a_connection_given_no_time_of_its_own_is_late_as_its_step() {
         let failed = through(Loopback, Proxies::default())
@@ -1417,7 +1504,50 @@ mod tests {
             })
             .call(bound())
             .expect_err("no time");
-        assert!(matches!(failed, Failure::Late(Step::Connect)), "{failed:?}");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "no connection to late.test:9 was made within 0 ms"
+        );
+        // Through a proxy, the connection is the proxy's: its host and
+        // port are said.
+        let proxy = Proxy::read("http://proxy.test:3128").expect("a proxy");
+        let failed = through(Loopback, both(proxy))
+            .get("https://late.test:9/")
+            .steps(atomos_http_agent::policy::Steps {
+                connect: Some(Duration::ZERO),
+                ..atomos_http_agent::policy::Steps::NONE
+            })
+            .call(bound())
+            .expect_err("no time");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "no connection to proxy.test:3128 was made within 0 ms"
+        );
+    }
+
+    // Requirement: the brief ownwords (clarity round 33, N33-1) -- a plain
+    // request forwarded by a proxy names the proxy in its failures, the
+    // peer it was made to, never the origin it never reached. Technique: a
+    // forward proxy that takes the request and never answers. Oracle: the
+    // sentence, written out.
+    #[test]
+    fn a_forwarded_request_s_failure_names_the_proxy() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = silent.local_addr().expect("its address").port();
+        let proxied = Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
+        let failed = through(Loopback, both(proxied))
+            .get("http://archive.test/dists/trixie/InRelease")
+            .within(Duration::from_millis(300))
+            .call(bound())
+            .expect_err("never answered");
+        assert_eq!(
+            atomos_error::said(&failed),
+            format!(
+                "proxy.test:{port} had not begun its answer within 300 ms, the time the whole \
+                 request is given"
+            )
+        );
+        drop(silent);
     }
 
     // Requirement: only `GET` and `HEAD` go through a forward proxy (the
@@ -1433,8 +1563,15 @@ mod tests {
             .send(b"posted", bound())
             .expect_err("not forwarded");
         assert!(
-            matches!(&failed, Failure::Connection(error) if error.kind() == std::io::ErrorKind::Unsupported),
+            matches!(&failed, Failure::Proxy(error) if error.kind() == std::io::ErrorKind::Unsupported),
             "{failed:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&failed),
+            format!(
+                "a plain-HTTP address is asked through the proxy http://proxy.test:{port} with \
+                 GET or HEAD alone, and this request is POST"
+            )
         );
         assert_eq!(forward.join().expect("the proxy"), "");
     }
@@ -1493,7 +1630,10 @@ mod tests {
                 .get(&format!("https://ending.test:{port}/"))
                 .call(bound())
                 .expect_err("no handshake");
-            assert!(matches!(failed, Failure::Connection(_)), "{failed:?}");
+            assert!(
+                matches!(&failed, Failure::Connection { at, .. } if *at == format!("ending.test:{port}")),
+                "{failed:?}"
+            );
         }
         server.join().expect("the server");
     }
@@ -1542,13 +1682,17 @@ mod tests {
         let proxy = format!("http://proxy.test:{}", closed.port());
         let refused = asked(Box::new(Loopback), &proxy);
         assert!(
-            matches!(&refused, Failure::Connection(error)
+            matches!(&refused, Failure::Proxy(error)
                 if error.kind() == std::io::ErrorKind::ConnectionRefused),
             "{refused:?}"
         );
         named(refused, &proxy, "Connection refused");
         let late = asked(Box::new(Late), "http://proxy.test:3128");
-        assert!(matches!(late, Failure::Late(Step::Resolve)), "{late:?}");
+        assert!(
+            matches!(&late, Failure::Late(late)
+                if late.step == Step::Resolve && late.at == "proxy.test"),
+            "{late:?}"
+        );
         let unaddressed = asked(Box::new(Loopback), "http://proxy{test:3128");
         let said = atomos_error::said(&unaddressed);
         assert!(
@@ -1606,7 +1750,14 @@ mod tests {
             .within(Duration::from_millis(300))
             .call(bound())
             .expect_err("no answer in time");
-        assert!(matches!(late, Failure::Late(Step::Whole)), "{late:?}");
+        // The tunnel the proxy never answered: said of the proxy.
+        assert_eq!(
+            atomos_error::said(&late),
+            format!(
+                "no connection to proxy.test:{port} was made within 300 ms, the time the whole \
+                 request is given"
+            )
+        );
         let head = silent.join().expect("the proxy");
         assert!(
             head.starts_with("CONNECT archive.test:443 HTTP/1.1\r\n"),
@@ -1696,14 +1847,14 @@ mod tests {
     }
 
     /// What the client said of `answer`: its failure's words.
-    fn refused(answer: Vec<u8>) -> String {
+    fn refused(answer: Vec<u8>) -> (String, String) {
         let port = answering_once(answer);
         let failed = Client::new(policy())
             .get(&format!("http://127.0.0.1:{port}/"))
             .call(bound())
             .expect_err("refused");
-        assert!(matches!(failed, Failure::Malformed(_)), "{failed:?}");
-        atomos_error::said(&failed)
+        assert!(matches!(failed, Failure::Malformed { .. }), "{failed:?}");
+        (format!("127.0.0.1:{port}"), atomos_error::said(&failed))
     }
 
     /// An interface of a device that has written `bytes`, as many at a
@@ -1732,14 +1883,14 @@ mod tests {
     }
 
     /// What a client over a link said of `answer`: its failure's words.
-    fn refused_over_a_link(answer: Vec<u8>) -> String {
+    fn refused_over_a_link(answer: Vec<u8>) -> (String, String) {
         let links = atomos_http_agent::Links::new(vec![Box::new(Replying(answer, 0))], None);
         let failed = atomos_http_agent::Client::over(policy::LINKED_SCANNER, links)
             .get("http://localhost/eSCL/ScannerStatus")
             .call(bound())
             .expect_err("refused");
-        assert!(matches!(failed, Failure::Malformed(_)), "{failed:?}");
-        atomos_error::said(&failed)
+        assert!(matches!(failed, Failure::Malformed { .. }), "{failed:?}");
+        ("localhost:80".to_owned(), atomos_error::said(&failed))
     }
 
     // Requirement: the brief httpsclient's breakers -- an answer framed
@@ -1751,10 +1902,14 @@ mod tests {
     fn an_answer_framed_twice_is_refused_and_one_framed_once_read() {
         let twice = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n";
         for refused in [refused, refused_over_a_link] {
-            let said = refused(twice.to_vec());
-            assert!(
-                said.starts_with("the server's answer is no HTTP/1.1: "),
-                "{said}"
+            let (at, said) = refused(twice.to_vec());
+            assert_eq!(
+                said,
+                format!(
+                    "the answer of {at} is no HTTP/1.1: the answer's content is not framed as one \
+                     reading allows: the message names both Transfer-Encoding and Content-Length \
+                     (RFC 9112 section 6.3)"
+                )
             );
         }
         for once in [
@@ -1798,18 +1953,22 @@ mod tests {
     }
 
     /// The breakers of R80-2, each answer refused as `refused` says.
-    fn r80_2_refused_by(refused: fn(Vec<u8>) -> String) {
+    fn r80_2_refused_by(refused: fn(Vec<u8>) -> (String, String)) {
+        // Why, after the server's host and port, which each refusal names.
+        let why = |(at, said): (String, String)| {
+            let head = format!("the answer of {at} is no HTTP/1.1: ");
+            assert!(said.starts_with(&head), "{said}");
+            said.strip_prefix(&head).unwrap_or_default().to_owned()
+        };
         let name = format!("HTTP/1.1 200 OK\r\n{}: x\r\n\r\n", "N".repeat(65_536));
         assert_eq!(
-            refused(name.into_bytes()),
-            "the server's answer is no HTTP/1.1: the answer's head does not read: \
-             line 2 is longer than 8192 bytes"
+            why(refused(name.into_bytes())),
+            "the answer's head does not read: line 2 is longer than 8192 bytes"
         );
         let fields = format!("HTTP/1.1 200 OK\r\n{}\r\n", "A: 1\r\n".repeat(101));
         assert_eq!(
-            refused(fields.into_bytes()),
-            "the server's answer is no HTTP/1.1: the answer's head does not read: \
-             the head holds more than 100 fields"
+            why(refused(fields.into_bytes())),
+            "the answer's head does not read: the head holds more than 100 fields"
         );
     }
 
@@ -1859,7 +2018,7 @@ mod tests {
             .expect("a head");
         let broken = answer.read().expect_err("its chunks do not read");
         assert!(
-            matches!(broken, Unread::Broken(Failure::Malformed(_))),
+            matches!(broken, Unread::Broken(Failure::Malformed { .. })),
             "{broken:?}"
         );
         let said = atomos_error::said(&broken);
@@ -1876,7 +2035,10 @@ mod tests {
             after: Duration::from_secs(3),
         };
         let io = std::io::Error::new(std::io::ErrorKind::TimedOut, stood);
-        let failure = Failure::Connection(io);
+        let failure = Failure::Connection {
+            at: "registry.test:443".to_owned(),
+            cause: io,
+        };
         assert_eq!(
             atomos_http_agent::stood_still(&failure),
             Some(Duration::from_secs(3))
@@ -1887,7 +2049,7 @@ mod tests {
             atomos_http_agent::stood_still(&wrapped),
             Some(Duration::from_secs(3))
         );
-        assert_eq!(atomos_http_agent::stood_still(&Failure::Unfound), None);
+        assert_eq!(atomos_http_agent::stood_still(&Failure::Unbounded), None);
     }
 
     // Requirement: Client::through -- a peer alive but silent is given up
@@ -1920,6 +2082,10 @@ mod tests {
             atomos_http_agent::stood_still(&unread),
             Some(still),
             "{unread:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&unread),
+            format!("nothing of the answer of 127.0.0.1:{port} came for 200 ms: 2 bytes of 9 came")
         );
         assert!(started.elapsed() < Timeout::Answer.duration() / 2);
         drop(client);

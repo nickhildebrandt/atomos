@@ -290,7 +290,9 @@ mod tests {
         ));
         // An error of no device's refusal is the printer's being out of
         // reach, said.
-        let standing = refused(&Error::Truncated);
+        let standing = refused(&Error::Truncated(atomos_http_agent::Unread::Untaken(
+            std::io::ErrorKind::OutOfMemory.into(),
+        )));
         assert!(
             matches!(&standing, Standing::Unreachable(_)),
             "{standing:?}"

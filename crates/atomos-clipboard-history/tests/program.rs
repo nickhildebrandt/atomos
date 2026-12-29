@@ -35,19 +35,46 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 }
 
 /// Requirement: the program takes no argument but `--version`, and a
-/// failure is said, never silent (§5d rule 27). Technique: equivalence
-/// partitioning -- an argument, and no compositor. Oracle: the program's
-/// `Refused`, said on its standard error, and exit 1.
+/// failure is said, never silent (§5d rule 27); the compositor's socket it
+/// could not reach is named, or that none is, with the system's reason
+/// (§6). Technique: equivalence partitioning -- an argument, no socket
+/// named, a name with no directory, a socket nobody serves. Oracle: the
+/// program's `Refused`, said on its standard error, and exit 1.
 #[test]
 fn an_argument_or_no_compositor_ends_it_with_the_reason_said() {
-    for (arguments, said) in [
+    for (arguments, environment, said) in [
         (
             &["--frobnicate"][..],
+            &[][..],
             "usage: atomos-clipboard-history takes no argument but --version",
         ),
-        (&[][..], "the compositor's socket could not be connected to"),
+        (
+            &[][..],
+            &[][..],
+            "the environment names no compositor's socket: WAYLAND_DISPLAY is unset or empty; \
+             the program runs as its unit in a person's session, which names it",
+        ),
+        (
+            &[][..],
+            &[("WAYLAND_DISPLAY", "nowhere-0")][..],
+            "the compositor's socket \"nowhere-0\" is a name alone, and XDG_RUNTIME_DIR, the \
+             directory it is in, is unset; the program runs as its unit in a person's session, \
+             which names it",
+        ),
+        (
+            &[][..],
+            &[
+                ("WAYLAND_DISPLAY", "nowhere-0"),
+                ("XDG_RUNTIME_DIR", "/nonexistent/atomos-runtime"),
+            ][..],
+            "the compositor's socket \"/nonexistent/atomos-runtime/nowhere-0\" could not be \
+             connected to -- the session's compositor listens on it while it runs, and the \
+             program's unit starts it again after a wait: No such file or directory (os error 2)",
+        ),
     ] {
-        let out = program()
+        let out = environment
+            .iter()
+            .fold(program(), |run, (key, value)| run.env(key, value))
             .args(arguments)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

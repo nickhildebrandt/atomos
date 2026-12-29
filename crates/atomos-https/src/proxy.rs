@@ -534,20 +534,24 @@ impl Proxy {
             head: request.len(),
             ..Limits::STANDARD
         };
+        let lineless = || Unforwarded::Lineless {
+            proxy: self.to_string(),
+        };
         let Ok(Some(whole)) = RequestLine::read(request, &own) else {
-            return Err(Unforwarded::Lineless);
+            return Err(lineless());
         };
         let line = whole.head;
         if !line.target().starts_with('/') {
-            return Err(Unforwarded::Lineless);
+            return Err(lineless());
         }
         if !matches!(line.method(), "GET" | "HEAD") {
             return Err(Unforwarded::Method {
+                proxy: self.to_string(),
                 method: line.method().to_owned(),
             });
         }
         let target = format!("{origin}{}", line.target());
-        let line = line.targeting(&target).map_err(|_| Unforwarded::Lineless)?;
+        let line = line.targeting(&target).map_err(|_| lineless())?;
         Ok(self.written(&[&line.written()], &request[whole.length..]))
     }
 
@@ -584,7 +588,7 @@ impl Proxy {
 impl Forward for Proxy {
     fn forwarded(&self, head: &[u8], origin: &str) -> Result<SecretBox<Vec<u8>>, Failure> {
         Self::forwarded(self, head, origin).map_err(|refused| {
-            Failure::Connection(std::io::Error::new(
+            Failure::Proxy(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
                 refused,
             ))
@@ -592,7 +596,7 @@ impl Forward for Proxy {
     }
 
     fn unheard(&self, why: atomos_http::Error) -> Failure {
-        Failure::Connection(std::io::Error::new(
+        Failure::Proxy(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             Unforwarded::Statusless {
                 proxy: self.to_string(),
@@ -602,7 +606,7 @@ impl Forward for Proxy {
     }
 
     fn unauthorised(&self, line: String) -> Failure {
-        Failure::Connection(std::io::Error::new(
+        Failure::Proxy(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             Unforwarded::Unauthorised {
                 proxy: self.to_string(),
@@ -637,15 +641,22 @@ impl fmt::Debug for Proxy {
 pub enum Unforwarded {
     /// A method other than GET or HEAD.
     #[error(
-        "a plain-HTTP address is asked through a proxy with GET or HEAD alone, and this request is {method}"
+        "a plain-HTTP address is asked through the proxy {proxy} with GET or HEAD alone, and this request is {method}"
     )]
     Method {
+        /// The proxy.
+        proxy: String,
         /// The method.
         method: String,
     },
     /// Its start is no request line, `METHOD /target HTTP/1.1`.
-    #[error("the request to forward does not begin with a request line, `METHOD /target HTTP/1.1`")]
-    Lineless,
+    #[error(
+        "the request to forward through the proxy {proxy} does not begin with a request line, `METHOD /target HTTP/1.1`"
+    )]
+    Lineless {
+        /// The proxy.
+        proxy: String,
+    },
     /// The proxy answered `407`: it asks for credentials, or refused those
     /// it was given.
     #[error(
@@ -1158,14 +1169,15 @@ mod tests {
             assert_eq!(
                 refused,
                 Unforwarded::Method {
+                    proxy: "http://proxy:3128".to_owned(),
                     method: method.to_owned()
                 }
             );
             assert_eq!(
                 refused.to_string(),
                 format!(
-                    "a plain-HTTP address is asked through a proxy with GET or HEAD alone, \
-                     and this request is {method}"
+                    "a plain-HTTP address is asked through the proxy http://proxy:3128 with GET \
+                     or HEAD alone, and this request is {method}"
                 )
             );
         }
@@ -1186,12 +1198,13 @@ mod tests {
                 .forwarded(request, "http://archive.test")
                 .map(|_| ())
                 .expect_err("no request line");
-            assert_eq!(refused, Unforwarded::Lineless, "{request:?}");
+            assert_eq!(
+                refused.to_string(),
+                "the request to forward through the proxy http://proxy:3128 does not begin with \
+                 a request line, `METHOD /target HTTP/1.1`",
+                "{request:?}"
+            );
         }
-        assert_eq!(
-            Unforwarded::Lineless.to_string(),
-            "the request to forward does not begin with a request line, `METHOD /target HTTP/1.1`"
-        );
     }
 
     #[test]
@@ -1422,7 +1435,10 @@ mod tests {
                 }
                 Err(refused) => {
                     prop_assert!(matches!(method.as_str(), "POST" | "get"));
-                    prop_assert_eq!(refused, Unforwarded::Method { method });
+                    prop_assert_eq!(
+                        refused,
+                        Unforwarded::Method { proxy: "http://proxy:3128".to_owned(), method }
+                    );
                 }
             }
         }

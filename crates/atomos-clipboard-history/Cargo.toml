@@ -34,6 +34,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# A path the environment named, said quoted as every foreign text is
+# (§6b).
+atomos-terminal-text = { workspace = true }
 # What --version says, as every program does (decision 0068).
 atomos-version = { workspace = true }
 # The client side of ext-data-control-v1 and of atomos_clipboard_history_v1,

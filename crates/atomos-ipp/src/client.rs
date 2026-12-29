@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use atomos_http_agent::policy::Steps;
-use atomos_http_agent::{Bound, Failure, Step, Unread};
+use atomos_http_agent::{Bound, Failure, Unread};
 
 use crate::Unusable;
 use crate::job::{self, Job};
@@ -103,10 +103,12 @@ pub enum Error {
     /// An answer longer than an answer may be.
     #[error("the printer's answer is longer than 4 MiB")]
     Oversized,
-    /// An answer whose body ended before the length it said, or whose
-    /// chunks were cut off.
-    #[error("the printer's answer ended early")]
-    Truncated,
+    /// An answer whose body did not arrive whole: it ended before the
+    /// length it said, its chunks were cut off, it stood still, its
+    /// framing broke, or what took it failed -- the client's refusal
+    /// beneath, with how much of it came.
+    #[error("the printer's answer did not arrive whole")]
+    Truncated(#[source] Unread),
     /// An answer to another request than the one made.
     #[error("the printer answered request {answered}, where {asked} was made")]
     Mismatched {
@@ -436,24 +438,28 @@ fn address(uri: &str) -> Result<String, Error> {
 /// one cut short -- before the end its framing says, or, over TLS, by a
 /// connection that ended without TLS's closure before it was whole -- one
 /// still arriving when its time was over, or late by the request's whole
-/// -- said as the step that took too long, the body's or the whole's -- a
-/// connection that failed, said as the client's failure of it, or a body
-/// whose framing broke, which ends it early too.
+/// -- said as the client says it, with the time and how much came -- a
+/// connection that failed, said as the client's failure of it; or one cut
+/// short, one that stood still, one whose framing broke or that could not
+/// be taken, which did not arrive whole: the client's refusal held whole,
+/// with how much came.
 fn received(unread: Unread) -> Error {
     match unread {
         Unread::Oversized { .. } => Error::Oversized,
-        Unread::Late { .. } => Error::Unreachable(Failure::Late(Step::Body)),
-        Unread::Broken(Failure::Late(step)) => Error::Unreachable(Failure::Late(step)),
-        Unread::Broken(Failure::Connection(error)) => {
-            Error::Unreachable(Failure::Connection(error))
-        }
-        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
+        Unread::Late(late) => Error::Unreachable(Failure::Late(late)),
+        Unread::Broken(failure @ Failure::Connection { .. }) => Error::Unreachable(failure),
+        // Cut short or stood still: the client's refusal, with how much
+        // of the body came.
+        unread @ (Unread::CutShort { .. }
+        | Unread::Stalled { .. }
+        | Unread::Broken(_)
+        | Unread::Untaken(_)) => Error::Truncated(unread),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_http_agent::{Failure, Step, Unread};
+    use atomos_http_agent::{Failure, Given, Late, Step, Unread};
 
     use super::{Error, address, numbered, received};
 
@@ -524,33 +530,64 @@ mod tests {
     /// the error's documented meaning.
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
+        let at = || "192.0.2.1:443".to_owned();
         assert!(matches!(
-            received(Unread::Oversized { most: 1 }),
+            received(Unread::Oversized { at: at(), most: 1 }),
             Error::Oversized
         ));
-        assert!(matches!(received(Unread::CutShort), Error::Truncated));
+        let came = atomos_http_agent::Came { bytes: 1, of: None };
         assert!(matches!(
-            received(Unread::Late {
-                within: std::time::Duration::ZERO
-            }),
-            Error::Unreachable(Failure::Late(Step::Body))
+            received(Unread::CutShort { at: at(), came }),
+            Error::Truncated(Unread::CutShort { .. })
         ));
         assert!(matches!(
-            received(Unread::Broken(Failure::Late(Step::Whole))),
-            Error::Unreachable(Failure::Late(Step::Whole))
+            received(Unread::Untaken(std::io::ErrorKind::OutOfMemory.into())),
+            Error::Truncated(Unread::Untaken(_))
         ));
+        for given in [
+            Given::Step(std::time::Duration::ZERO),
+            Given::Request(std::time::Duration::ZERO),
+        ] {
+            let late = Late {
+                at: at(),
+                step: Step::Body,
+                given,
+                came: Some(came),
+            };
+            assert!(matches!(
+                received(Unread::Late(late.clone())),
+                Error::Unreachable(Failure::Late(said)) if said == late
+            ));
+        }
         let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
-        let unreachable = received(Unread::Broken(Failure::Connection(gone)));
+        let unreachable = received(Unread::Broken(Failure::Connection {
+            at: at(),
+            cause: gone,
+        }));
         assert!(
             matches!(&unreachable, Error::Unreachable(failure) if failure.device_gone()),
             "{}",
             atomos_error::said(&unreachable)
         );
         assert!(matches!(
-            received(Unread::Broken(Failure::Other(
-                "the server's answer is no HTTP"
-            ))),
-            Error::Truncated
+            received(Unread::Broken(Failure::Unbounded)),
+            Error::Truncated(Unread::Broken(Failure::Unbounded))
         ));
+        let stalled = received(Unread::Stalled {
+            at: at(),
+            still: atomos_http_agent::StoodStill {
+                after: std::time::Duration::from_secs(1),
+            },
+            came,
+        });
+        assert!(
+            matches!(stalled, Error::Truncated(Unread::Stalled { .. })),
+            "{stalled:?}"
+        );
+        let stood = std::error::Error::source(&stalled).expect("the client's refusal");
+        assert_eq!(
+            atomos_error::said(stood),
+            "nothing of the answer of 192.0.2.1:443 came for 1 s: 1 byte came"
+        );
     }
 }

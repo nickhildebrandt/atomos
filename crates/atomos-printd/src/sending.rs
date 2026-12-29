@@ -198,7 +198,7 @@ fn failed(error: &client::Error) -> Failed {
         {
             Failed::Wait(Wait::Busy, why)
         }
-        client::Error::Unreachable(_) | client::Error::Truncated => {
+        client::Error::Unreachable(_) | client::Error::Truncated(_) => {
             match printers::refused(error) {
                 Standing::KeyChanged { .. } => {
                     Failed::Abort(printers::refused(error).hindrance().unwrap_or(why))

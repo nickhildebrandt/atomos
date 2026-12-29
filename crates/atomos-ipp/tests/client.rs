@@ -401,7 +401,7 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
             cut: true,
             ..Faults::default()
         }),
-        Error::Truncated
+        Error::Truncated(_)
     ));
     assert_eq!(LONGEST_ANSWER, 4 * 1024 * 1024);
 }

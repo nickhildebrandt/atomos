@@ -21,7 +21,7 @@ use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_escl_simulator::{self as simulator, Device, Faults};
 use atomos_http_agent::policy::{self, Policy};
-use atomos_http_agent::{Failure, Step};
+use atomos_http_agent::{Failure, Given, Late, Step, Unread};
 use atomos_https::Client;
 use atomos_testkit::timeout::Timeout;
 
@@ -857,7 +857,7 @@ fn a_page_cut_off_is_said_truncated() {
             .next(&job, &mut sink, &endless())
             .expect_err("cut off");
         assert!(
-            matches!(error, Error::Truncated),
+            matches!(error, Error::Truncated(_)),
             "{}",
             atomos_error::said(&error)
         );
@@ -971,7 +971,7 @@ fn a_page_in_flight_is_ended_by_a_cancel_from_another_thread() {
     assert_eq!(first, b"012");
     said(scanner.cancel(&job));
     match scanning.join().expect("the scan's thread") {
-        Err(Error::Truncated) => {}
+        Err(Error::Truncated(_)) => {}
         Err(error) => panic!("{}", atomos_error::said(&error)),
         Ok(page) => panic!("a page whole: {page:?}"),
     }
@@ -994,19 +994,29 @@ fn every_error_says_what_went_wrong() {
             "the scanner is out of service; switch it off and on again, then scan again",
         ),
         (Error::Cancelled, "the scan was cancelled"),
-        (Error::Truncated, "the scanner's answer ended early"),
+        (
+            Error::Truncated(Unread::Untaken(std::io::ErrorKind::OutOfMemory.into())),
+            "the scanner's answer did not arrive whole",
+        ),
     ] {
         assert_eq!(error.to_string(), said);
     }
-    let unreachable = Error::Unreachable(Failure::Unconnected);
+    let unreachable = Error::Unreachable(Failure::Unconnected {
+        at: "192.0.2.1:443".to_owned(),
+        cause: std::io::Error::other("refused"),
+    });
     assert_eq!(
         atomos_error::said(&unreachable),
-        "the scanner could not be reached: no connection could be made"
+        "the scanner could not be reached: no connection to 192.0.2.1:443 could be made: refused"
     );
-    let late = Error::Unreachable(Failure::Late(Step::Answer));
+    let late = Error::Unreachable(Failure::Late(Late {
+        at: "192.0.2.1:443".to_owned(),
+        step: Step::Answer,
+        given: Given::Step(std::time::Duration::from_secs(30)),
+        came: None,
+    }));
     assert_eq!(
         atomos_error::said(&late),
-        "the scanner could not be reached: the step `receive response` took longer than it was \
-         given"
+        "the scanner could not be reached: 192.0.2.1:443 had not begun its answer within 30 s"
     );
 }

@@ -8,7 +8,7 @@
     {
       "id": "build-machine-short",
       "kind": "operational",
-      "text": "build.network: http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111) -- let this machine reach the archive, or name the proxy it reaches it through with https_proxy and http_proxy"
+      "text": "build.network: http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111) -- let this machine reach the archive, or name the proxy it reaches it through with https_proxy and http_proxy"
     }
   ],
   "result": {
@@ -69,7 +69,7 @@
       },
       {
         "failing": "warns",
-        "found": "http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111)",
+        "found": "http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111)",
         "id": "build.network",
         "runs": "doctor",
         "state": "short"

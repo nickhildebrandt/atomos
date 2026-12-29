@@ -761,7 +761,7 @@ impl<D: Discovery> Service<D> {
                 }) => Refusal::KeyChanged(id.to_owned(), Shown::of(presented), confirmed.clone()),
                 _ => self.unreached(id, error),
             },
-            client::Error::Truncated => self.unreached(id, error),
+            client::Error::Truncated(_) => self.unreached(id, error),
             client::Error::Condition(condition) => {
                 Refusal::Condition(id.to_owned(), condition.word())
             }
@@ -1442,10 +1442,22 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(atomos_http_agent::Failure::Unconnected),
+                Error::Unreachable(atomos_http_agent::Failure::Unconnected {
+                    at: "192.0.2.1:443".to_owned(),
+                    cause: std::io::ErrorKind::ConnectionRefused.into(),
+                }),
                 Refusal::Unreachable(id.to_owned()),
             ),
-            (Error::Truncated, Refusal::Unreachable(id.to_owned())),
+            (
+                Error::Truncated(atomos_http_agent::Unread::CutShort {
+                    at: "192.0.2.1:443".to_owned(),
+                    came: atomos_http_agent::Came {
+                        bytes: 2,
+                        of: Some(4),
+                    },
+                }),
+                Refusal::Unreachable(id.to_owned()),
+            ),
             (
                 Error::Condition(Condition::FeederJammed),
                 Refusal::Condition(id.to_owned(), "feederJammed"),
@@ -1462,9 +1474,10 @@ mod tests {
         // its cause, so that a network lost is told from a refusal.
         assert_eq!(
             journal.said(),
-            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection \
-             could be made\n\
-             <6>atomos-scand: scanner uuid:s: the scanner's answer ended early\n"
+            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection to \
+             192.0.2.1:443 could be made: connection refused\n\
+             <6>atomos-scand: scanner uuid:s: the scanner's answer did not arrive whole: the \
+             answer of 192.0.2.1:443 was cut short: 2 bytes of 4 came\n"
         );
         let unreached = journal.said().len();
         for error in [

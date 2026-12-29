@@ -212,13 +212,16 @@ fn unreadable(length: u64) -> String {
     "x".repeat(usize::try_from(length).expect("a small length"))
 }
 
-/// Whether `why` says an answer was refused for being longer than `most`
-/// bytes, and where it came from.
-fn longer_than(most: u64, why: &str) -> bool {
-    why.starts_with("reading what http://127.0.0.1:")
-        && why.ends_with(&format!(
-            " answered: the answer is longer than the {most} bytes it may be"
+/// Whether `why` says an answer of `whom` was refused for being longer
+/// than `most` bytes, and where it came from: the loopback, at a port
+/// each server of the bound's run chooses.
+fn longer_than(whom: &str, most: u64, why: &str) -> bool {
+    let at = why
+        .strip_prefix(&format!(
+            "reading what {whom} answered: the answer of 127.0.0.1:"
         ))
+        .and_then(|rest| rest.strip_suffix(&format!(" is longer than the {most} bytes it may be")));
+    at.is_some_and(|port| port.parse::<u16>().is_ok())
 }
 
 /// Boundary of the provider's bound, 4096 bytes: an answer as long is read
@@ -246,10 +249,10 @@ fn a_provider_s_answer_longer_than_any_is_refused_and_where_it_came_from_said() 
             matches!(
                 error,
                 dyndns2::Error::Unread {
-                    why: atomos_http_agent::Unread::Oversized { most: 4096 },
+                    why: atomos_http_agent::Unread::Oversized { most: 4096, .. },
                     ..
                 }
-            ) && longer_than(4096, &atomos_error::said(error))
+            ) && longer_than("the provider's server", 4096, &atomos_error::said(error))
         },
     );
     assert_eq!(
@@ -281,10 +284,10 @@ fn an_address_longer_than_any_is_refused_and_where_it_came_from_said() {
             matches!(
                 error,
                 service::Error::Unread {
-                    why: atomos_http_agent::Unread::Oversized { most: 1024 },
+                    why: atomos_http_agent::Unread::Oversized { most: 1024, .. },
                     ..
                 }
-            ) && longer_than(1024, &atomos_error::said(error))
+            ) && longer_than("the address service", 1024, &atomos_error::said(error))
         },
     );
     assert_eq!(read, unreadable(1024));
@@ -330,13 +333,20 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
         .expect("a connection");
-    let base = format!("http://{}", held.local_addr().expect("its end"));
+    let at = held.local_addr().expect("its end");
+    let base = format!("http://{at}");
     let why = atomos_error::said(
         &service::asked(&provider_client(&base), &base).expect_err("nobody there"),
     );
-    assert!(why.starts_with(&format!("asking {base}: ")), "{why}");
-    // The provider's server, by its address without its query, which may
-    // carry a token (§6).
+    assert_eq!(
+        why,
+        format!(
+            "asking the address service: no connection to {at} could be made: Connection \
+             refused (os error 111)"
+        )
+    );
+    // The provider's server, by the host and port the client names, never
+    // its address's query, which may carry a token (§6).
     let server = format!("{base}/nic/update?token=s3cr3t");
     let refused = dyndns2::send(
         &provider_client(&base),
@@ -347,14 +357,17 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     )
     .expect_err("nobody there");
     assert!(
-        matches!(&refused, dyndns2::Error::Unasked { server, .. } if *server == format!("{base}/nic/update")),
+        matches!(&refused, dyndns2::Error::Unasked { .. }),
         "{}",
         atomos_error::said(&refused)
     );
     let why = atomos_error::said(&refused);
-    assert!(
-        why.starts_with(&format!("asking {base}/nic/update: ")),
-        "{why}"
+    assert_eq!(
+        why,
+        format!(
+            "asking the provider's server: no connection to {at} could be made: Connection \
+             refused (os error 111)"
+        )
     );
     assert!(!why.contains("s3cr3t"), "{why}");
 }
