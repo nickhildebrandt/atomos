@@ -26,11 +26,12 @@
 use std::collections::VecDeque;
 
 use atomos_cryptography::base64::encode_url;
+use atomos_cryptography::jose::{Signer, Unsigned};
 use atomos_http::{Request, RequestLine, Response, Scheme, Target};
 use jiff::Timestamp;
 
 use crate::json::{self, Malformed};
-use crate::jws::{self, Signer, Unsigned};
+use crate::jws;
 use crate::key::KeyAuthorization;
 use crate::media::{self, JOSE, PROBLEM};
 use crate::nonce::{self, Nonce};

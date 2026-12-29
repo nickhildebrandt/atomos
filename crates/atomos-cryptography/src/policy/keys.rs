@@ -555,6 +555,12 @@ impl Profile {
             // SSH's signatures: Ed25519 for every key, the persons', the
             // authorities' and the host's, as the row's today has it.
             Self::SshSignatures(_) => Some(Algorithm::Key(Kind::Ed25519)),
+            // A one-time password's seed: as long as the digest a new seed's
+            // HMAC runs over, the profile's first.
+            Self::OneTime(one_time) => one_time
+                .digests
+                .first()
+                .map(|digest| Algorithm::Symmetric(digest.length())),
             Self::Password(_)
             | Self::KeyDerivation(_)
             | Self::Digest(_)
@@ -569,6 +575,7 @@ impl Profile {
             | Self::SshKeyAgreement(_)
             | Self::SshCiphersAndMacs(_)
             | Self::ForeignSignatures(_)
+            | Self::SignedTokens(_)
             | Self::Passphrases(_) => None,
         }
     }
