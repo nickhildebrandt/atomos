@@ -3921,11 +3921,14 @@ cleared -- so that the target's later tests do not pay for it.
   menu, which opens with a grab, is not shown on the widget tests'
   display, which grants a grab only to a press. A text field's own menu
   is GTK's: the desktop's QEMU test holds the Text Editor's first one to
-  its picture.
+  its picture. [The table of context menus](context-menus.md) lists, for
+  every place in the apps and the shell, the menu a right click opens
+  there or why none opens; a new place a person can right-click gets its
+  row there with its menu.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.312 | in force | interaction.operability | major | test: decision-table, scenario, fault-injection |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.312; M22.739 | in force | interaction.operability | major | test: decision-table, scenario, fault-injection |
 
 ## What this page adds to CONTRIBUTING
 
