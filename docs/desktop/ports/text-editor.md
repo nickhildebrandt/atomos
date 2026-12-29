@@ -696,7 +696,51 @@ outside Vim mode and while the view is editable.
 
 ## 6. Command line
 
-Upstream's options, through GApplication: `-i`/`--ignore-session`,
+The command line is declared as its tree in `atomos-arguments`' model, in
+the model crate (`command_line::COMMAND_LINE`, D-20261223-0659-4): GNU's
+`getopt_long` grammar -- options before, between or after the files,
+clustered (`-in`), long names by any unambiguous prefix, `--` ending
+them --, `-i`/`--ignore-session`, `-n`/`--new-window`,
+`-s`/`--standalone` and the operands `[FILE]...`, each word of which the
+model reads as today (`arguments::Arguments::of`: a file or an address,
+`-` for standard input, `+`, `+N`, `+N:M` beside a file; an empty word a
+file too). `--help` is written from the tree, in English as every atomos
+command line's (CLI-074); the version is GNU's `--version` alone, which
+the reader answers. What a command line read by the tree asks is the
+model's `command_line::launch`, without the toolkit: the process
+(`Process::Shared`, keeping the session unless `--ignore-session`, or
+`Process::Apart` for `--standalone` and for standard input), the
+application's actions in order -- one that opens a file's word at its
+target for each position, `new-window` for `--new-window` without files --,
+the files, whether they open in a new window (the hint `new-window`), and
+whether standard input was named twice. The tree is what the program will
+read its command line by, and the launch what it will hand its first
+instance, once the desktop's own application library takes that
+hand-over (05-uiapplication1); until then GLib reads the command line as
+described below. What the tree changes, then:
+
+- The version only as GNU's `--version`, read anywhere on the line
+  (`--standalone --version` answers it too); `--help` lists the tree's
+  options in English rather than GOption's translated ones.
+- Upstream's hidden `--exit-after-startup` and GLib's own options
+  (`--gapplication-service`, `--help-all`) are refused in GNU's words with
+  status 2.
+- A position goes to the running instance by an action of its own (new:
+  its name the own application library's to give, 05-uiapplication1),
+  before the files are opened: opening files carries files and a hint alone.
+- `--new-window` is taken only from a process that shares the instance;
+  the instance is to honour it only where it shows a window already (a
+  launch it is handed, not its own first), as upstream's
+  first instance ignored it (`editor_application_command_line` honours
+  it only from a remote command line, `editor-application.c:562-568`).
+- Standard input (`-`) is read by a process apart, as `--standalone` runs,
+  which neither restores nor writes the shared session; the launching
+  process says "Standard input was requested multiple times" itself.
+  Upstream's opens it in the running instance; this needs a file
+  descriptor passed over the bus, which `org.freedesktop.Application`
+  has not; the own application library (05-uiapplication1) may carry it.
+
+Today the program reads upstream's options through GApplication: `-i`/`--ignore-session`,
 `-n`/`--new-window`, `-s`/`--standalone` (read with the local options,
 before registration, where the kit's `program::separate` makes the
 instance `NON_UNIQUE` -- upstream pre-scans `argv` for it), `--version`;

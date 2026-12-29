@@ -843,6 +843,31 @@ mod tests {
         );
     }
 
+    /// The test program's command line: the program alone, with `--help`
+    /// and `--version`.
+    static LINE: atomos_arguments::Program = atomos_arguments::Program {
+        root: &ROOT,
+        usage: atomos_arguments::USAGE.status,
+        exits: &[
+            &atomos_arguments::SUCCESS,
+            &atomos_arguments::FAILURE,
+            &atomos_arguments::USAGE,
+        ],
+    };
+
+    /// The command line's root: the program.
+    static ROOT: atomos_arguments::Command = atomos_arguments::Command {
+        exits: &[
+            &atomos_arguments::SUCCESS,
+            &atomos_arguments::FAILURE,
+            &atomos_arguments::USAGE,
+        ],
+        ..atomos_arguments::Command::named(
+            "atomos-template-test",
+            "a program of the template's tests",
+        )
+    };
+
     /// A program of the tests' own, with Preferences.
     static PROGRAM: Program = Program {
         identifier: atomos_namespace::name!("KitTest", "Template"),
@@ -865,6 +890,7 @@ mod tests {
         close: program::CLOSE_WINDOW,
         keys: &[],
         keyboard: Keyboard::Application,
+        command_line: &LINE,
     };
 
     /// Verifies: R9.4. Technique: partition (a message a list names twice,
