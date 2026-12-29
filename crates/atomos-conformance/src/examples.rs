@@ -52,6 +52,10 @@ pub(crate) const RULE: Rule = Rule {
     // A property of the inventory of the tests (decision 0279's class T):
     // the examples are run as doc tests, and each library has one.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "rust",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/", DEBTS],

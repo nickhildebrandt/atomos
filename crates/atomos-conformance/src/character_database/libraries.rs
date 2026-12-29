@@ -301,6 +301,11 @@ pub(crate) const RULE: Rule = Rule {
     // A table matched to the tree (decision 0279): the lock's libraries
     // and the manifests.
     class: Class::Positive,
+    // A key of Cargo's manifest and lock file.
+    spellings: &[crate::Spelling {
+        text: "version",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, LOCK, LIST, "crates/"],
