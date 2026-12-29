@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	2909a75af3260bc7
+inputs	40cba0417a519371
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -165,6 +165,8 @@ workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
 workspace	atomos-layer-memory 0.1.0	-
 workspace	atomos-layout 0.1.0	-
+workspace	atomos-lease-names 0.1.0	-
+workspace	atomos-lease-names-definition 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-lexical-path 0.1.0	-
 workspace	atomos-location 0.1.0	-
@@ -186,7 +188,6 @@ workspace	atomos-monotonic 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
-workspace	atomos-name-order 0.1.0	-
 workspace	atomos-namespace 0.1.0	-
 workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
@@ -219,6 +220,7 @@ workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-places 0.1.0	-
+workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
@@ -821,6 +823,8 @@ workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
 workspace-tests	atomos-layer-memory 0.1.0	-
 workspace-tests	atomos-layout 0.1.0	-
+workspace-tests	atomos-lease-names 0.1.0	-
+workspace-tests	atomos-lease-names-definition 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-lexical-path 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
@@ -842,7 +846,6 @@ workspace-tests	atomos-monotonic 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
-workspace-tests	atomos-name-order 0.1.0	-
 workspace-tests	atomos-namespace 0.1.0	-
 workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-
@@ -875,6 +878,7 @@ workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
+workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
@@ -1441,6 +1445,8 @@ release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
 release	atomos-layer-memory 0.1.0	-
 release	atomos-layout 0.1.0	-
+release	atomos-lease-names 0.1.0	-
+release	atomos-lease-names-definition 0.1.0	-
 release	atomos-ledger 0.1.0	-
 release	atomos-lexical-path 0.1.0	-
 release	atomos-login 0.1.0	-
@@ -1457,7 +1463,6 @@ release	atomos-monotonic 0.1.0	-
 release	atomos-motion 0.1.0	-
 release	atomos-mounts 0.1.0	-
 release	atomos-multiprecision 0.1.0	-
-release	atomos-name-order 0.1.0	-
 release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
 release	atomos-network-plan 0.1.0	-
@@ -1480,6 +1485,7 @@ release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
 release	atomos-places 0.1.0	-
+release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
@@ -1909,6 +1915,7 @@ atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
 atomos-cli	atomos-layer-memory 0.1.0	-
+atomos-cli	atomos-lease-names-definition 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-lexical-path 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
@@ -1931,6 +1938,7 @@ atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-plugin-registries 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2160,6 +2168,7 @@ atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
 atomos-manual-build	atomos-layer-memory 0.1.0	-
+atomos-manual-build	atomos-lease-names-definition 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-lexical-path 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
@@ -2188,6 +2197,7 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
