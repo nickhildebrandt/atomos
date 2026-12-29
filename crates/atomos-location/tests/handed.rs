@@ -29,7 +29,7 @@ fn a_hand_over_that_cannot_be_taken_is_said_and_ends_the_program() {
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-location: what systemd handed it could not be taken: descriptor 3 is not open\n\
-         <3>atomos-location: it is started by its socket alone, and systemd handed it none\n"
+        "<3>[location-service-not-started] what systemd handed it could not be taken: descriptor 3 is not \
+         open\n<3>[location-service-not-started] it is started by its socket alone, and systemd handed it none\n"
     );
 }
