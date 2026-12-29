@@ -40,7 +40,7 @@ use atomos_etcd::client::{Client, Files, K3S, Place};
 use atomos_etcd::turn::{
     Admission as Admitting, Rejoin as Rejoining, Renewal, WITHIN, taken_at_once, waited,
 };
-use atomos_journal::message::{Message, update};
+use atomos_journal::message::update;
 use atomos_journal::{Journal, Priority, Process, say};
 use atomos_monotonic::{Clock, Monotonic};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -205,12 +205,22 @@ impl Saying<'_> {
         &mut self,
         admission: &Admission,
         priority: Priority,
-        message: &'static Message,
+        message: &'static atomos_catalogue::Entry,
         line: &dyn std::fmt::Display,
     ) {
         stands(self.machine, ADMISSION, &admission.value());
         if self.told(admission) {
             self.say(priority, message, line);
+        }
+    }
+
+    /// `admission`, a refusal, written as the standing, and `line` said as
+    /// the restart not admitted where it is told.
+    #[track_caller]
+    fn refused(&mut self, admission: &Admission, line: &dyn std::fmt::Display) {
+        stands(self.machine, ADMISSION, &admission.value());
+        if self.told(admission) {
+            crate::journal::restart_not_admitted(&mut *self.journal, line);
         }
     }
 
@@ -222,7 +232,12 @@ impl Saying<'_> {
     /// `line`, an instance of `message`, said at `priority`, as the updater
     /// says its lines.
     #[track_caller]
-    fn say(&mut self, priority: Priority, message: &'static Message, line: &dyn std::fmt::Display) {
+    fn say(
+        &mut self,
+        priority: Priority,
+        message: &'static atomos_catalogue::Entry,
+        line: &dyn std::fmt::Display,
+    ) {
         self.journal.say(priority, message, line);
     }
 }
@@ -247,10 +262,8 @@ fn admitted_by(
                 "the reasons to start the machine again were not read: {}",
                 atomos_error::said(&error)
             );
-            saying.said(
+            saying.refused(
                 &Admission::Held(why.clone()),
-                Priority::Error,
-                &update::RESTART_NOT_ADMITTED,
                 &format_args!("{why} -- {WHAT_TO_DO}"),
             );
             return 1;
@@ -292,10 +305,8 @@ fn admitted_by(
         Ok(etcd) => quorum_waited(&mut saying, etcd, clock, what_to_do),
         Err(why) => {
             let why = format!("no client of the cluster's etcd: {why}");
-            saying.said(
+            saying.refused(
                 &Admission::Held(why.clone()),
-                Priority::Error,
-                &update::RESTART_NOT_ADMITTED,
                 &format_args!("{why} -- {what_to_do}"),
             );
             1
@@ -352,12 +363,7 @@ fn quorum_waited(
                     ),
                 );
             }
-            saying.said(
-                &held,
-                Priority::Error,
-                &update::RESTART_NOT_ADMITTED,
-                &format_args!("{why} -- {what_to_do}"),
-            );
+            saying.refused(&held, &format_args!("{why} -- {what_to_do}"));
             1
         }
     }
@@ -385,11 +391,9 @@ fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
     let etcd = match etcd {
         Ok(etcd) => etcd,
         Err(why) => {
-            say(
-                Priority::Warning,
-                &update::TURN_NOT_RENEWED,
-                format_args!("the cluster's turn was not renewed: no client of its etcd: {why}"),
-            );
+            crate::journal::turn_not_renewed(format_args!(
+                "the cluster's turn was not renewed: no client of its etcd: {why}"
+            ));
             return;
         }
     };
@@ -407,11 +411,9 @@ fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
     );
     match renewed {
         Ok(renewed) => say(Priority::Notice, &update::TURN_RENEWED, renewed.said()),
-        Err(why) => say(
-            Priority::Warning,
-            &update::TURN_NOT_RENEWED,
-            format_args!("the cluster's turn was not renewed: {why}"),
-        ),
+        Err(why) => crate::journal::turn_not_renewed(format_args!(
+            "the cluster's turn was not renewed: {why}"
+        )),
     }
 }
 
@@ -442,7 +444,7 @@ fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
         Err(why) => {
             let why = format!("no client of the cluster's etcd: {why}");
             said(&Rejoin::Short(why.clone()));
-            say(Priority::Warning, &update::REJOIN_SHORT, why);
+            crate::journal::rejoin_short(why);
             return;
         }
     };
@@ -471,7 +473,7 @@ fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
         Err(why) => {
             let why = format!("the cluster's quorum was not whole: {why}");
             said(&Rejoin::Short(why.clone()));
-            say(Priority::Warning, &update::REJOIN_SHORT, why);
+            crate::journal::rejoin_short(why);
         }
     }
 }

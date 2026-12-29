@@ -17,7 +17,6 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{CLOCK_STATUS_SET, CLOCK_STEPPED};
 
 use crate::steering::{Leap, Request};
@@ -35,8 +34,10 @@ pub const STATUSES: [Leap; 4] = [Leap::None, Leap::Insert, Leap::Delete, Leap::U
 
 /// Each kind of record: the catalogue's message it is an instance of, and
 /// the field its datum is in -- what the retention looks an entry up by and
-/// reads.
-pub const KINDS: [(&Message, FieldName); 2] = [(&CLOCK_STEPPED, STEP), (&CLOCK_STATUS_SET, STATUS)];
+/// reads; the one place each message is named (C-WARNINGS-2), a step
+/// first, then a status.
+pub const KINDS: [(&atomos_catalogue::Entry, FieldName); 2] =
+    [(&CLOCK_STEPPED, STEP), (&CLOCK_STATUS_SET, STATUS)];
 
 /// One record of the clock: what one of the steerer's entries says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,9 +63,10 @@ impl Record {
     ///
     /// [`Unrecorded`] for a value the steerer never writes, in any other
     /// spelling than its own, or a message that is no record's.
-    pub fn read(message: &Message, value: &[u8]) -> Result<Self, Unrecorded> {
+    pub fn read(message: &atomos_catalogue::Entry, value: &[u8]) -> Result<Self, Unrecorded> {
         let text = std::str::from_utf8(value).map_err(|_| Unrecorded)?;
-        if message.id == CLOCK_STEPPED.id {
+        let [(stepped, _), (status, _)] = KINDS;
+        if message.id == stepped.id {
             let nanoseconds: i64 = text.parse().map_err(|_| Unrecorded)?;
             // As `i64`'s Display writes it and in no other spelling -- a
             // sign only where negative, no nought before the digits -- so
@@ -75,7 +77,7 @@ impl Record {
                 Err(Unrecorded)
             };
         }
-        if message.id == CLOCK_STATUS_SET.id {
+        if message.id == status.id {
             return STATUSES
                 .into_iter()
                 .find(|leap| Self::status_word(*leap) == text)
@@ -98,10 +100,11 @@ impl Record {
 
     /// The catalogue's message it is an instance of.
     #[must_use]
-    pub fn message(self) -> &'static Message {
+    pub fn message(self) -> &'static atomos_catalogue::Entry {
+        let [(stepped, _), (status, _)] = KINDS;
         match self {
-            Self::Stepped(_) => &CLOCK_STEPPED,
-            Self::Now(_) => &CLOCK_STATUS_SET,
+            Self::Stepped(_) => stepped,
+            Self::Now(_) => status,
         }
     }
 
@@ -172,7 +175,7 @@ mod tests {
         };
         assert_eq!(entry.priority, record.priority());
         (
-            entry.message.map_or("-", |message| message.name),
+            entry.message.map_or("-", |message| message.id),
             name.clone(),
             value.clone(),
         )
@@ -216,7 +219,7 @@ mod tests {
             .zip(KINDS)
         {
             let (name, said_field, _) = kept(record);
-            assert_eq!((name, said_field.as_str()), (message.name, field.word()));
+            assert_eq!((name, said_field.as_str()), (message.id, field.word()));
         }
     }
 

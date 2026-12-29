@@ -54,8 +54,7 @@ use atomos_dbus::specified::{
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::realtime::{
-    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
-    REALTIME_REFUSED, REALTIME_UNGUARDED,
+    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_UNGUARDED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -620,15 +619,16 @@ fn judged(
         Err(untold) => {
             let why = atomos_error::said(&untold);
             match kept.untold.admit((), Instant::now()) {
-                Admission::Admitted => journal.locked().say(
-                    Priority::Notice,
-                    &REALTIME_REFUSED,
-                    format_args!("refused a caller the bus could not tell: {why}"),
+                Admission::Admitted => crate::journal::refused(
+                    &mut **journal.locked(),
+                    None,
+                    &[],
+                    &format!("refused a caller the bus could not tell: {why}"),
                 ),
-                Admission::Refused => journal.locked().say(
-                    Priority::Notice,
-                    &REALTIME_CALLS_LIMITED,
-                    format_args!(
+                Admission::Refused => crate::journal::calls_limited(
+                    &mut **journal.locked(),
+                    &[],
+                    &format!(
                         "refused callers the bus could not tell more than {} times within {} \
                          s: not said again until the window ends",
                         settings.bounds.calls,
@@ -650,13 +650,10 @@ fn judged(
                 settings.bounds.window.as_secs()
             );
             if admission == Admission::Refused {
-                journal.locked().record(
-                    &Entry::new(
-                        Priority::Notice,
-                        &REALTIME_CALLS_LIMITED,
-                        &format!("refused realtime scheduling until the window ends: {why}"),
-                    )
-                    .with(&[(USER, user.as_str())]),
+                crate::journal::calls_limited(
+                    &mut **journal.locked(),
+                    &[(USER, user.as_str())],
+                    &format!("refused realtime scheduling until the window ends: {why}"),
                 );
             }
             return Err((ACCESS_DENIED, why));
@@ -664,24 +661,20 @@ fn judged(
     }
     if asking == Asking::RaisedNice {
         let why = "a raised nice level is not granted: realtime scheduling alone is";
-        journal.locked().record(
-            &Entry::new(
-                Priority::Notice,
-                &REALTIME_REFUSED,
-                &format!("refused user {uid}: {why}"),
-            )
-            .with(&[(USER, user.as_str())]),
+        crate::journal::refused(
+            &mut **journal.locked(),
+            None,
+            &[(USER, user.as_str())],
+            &format!("refused user {uid}: {why}"),
         );
         return Err((ACCESS_DENIED, why.to_owned()));
     }
     let request = asked(call, call.signature().as_ref()).inspect_err(|(_, why)| {
-        journal.locked().record(
-            &Entry::new(
-                Priority::Notice,
-                &REALTIME_REFUSED,
-                &format!("refused realtime scheduling to user {uid}: {why}"),
-            )
-            .with(&[(USER, user.as_str())]),
+        crate::journal::refused(
+            &mut **journal.locked(),
+            None,
+            &[(USER, user.as_str())],
+            &format!("refused realtime scheduling to user {uid}: {why}"),
         );
     })?;
     realtime(settings, kept, uid, &pidfd, request, journal)
@@ -730,36 +723,34 @@ fn realtime(
             Ok(Vec::new())
         }
         Err(why) => {
-            let message = refused_as(&why);
+            let own = refused_as(&why);
             let why = atomos_error::said(&why);
-            journal.locked().record(
-                &Entry::new(
-                    Priority::Notice,
-                    message,
-                    &format!(
-                        "refused realtime scheduling to thread {} of user {uid}: {why}",
-                        request.thread
-                    ),
-                )
-                .with(&fields),
+            crate::journal::refused(
+                &mut **journal.locked(),
+                own,
+                &fields,
+                &format!(
+                    "refused realtime scheduling to thread {} of user {uid}: {why}",
+                    request.thread
+                ),
             );
             Err((ACCESS_DENIED, why))
         }
     }
 }
 
-/// The message a refusal is said as: a caller that may not ask, the
-/// compositor or sound server of a session not at a seat's screen, or any
-/// other refusal.
-fn refused_as(why: &Refusal) -> &'static atomos_journal::message::Message {
+/// The message of its own a refusal is said as: a caller that may not ask,
+/// the compositor or sound server of a session not at a seat's screen;
+/// none for any other refusal, said as a refusal.
+fn refused_as(why: &Refusal) -> Option<&'static atomos_catalogue::Entry> {
     match why {
         Refusal::Caller(caller::Refusal::Neither { .. } | caller::Refusal::NotLeader { .. }) => {
-            &REALTIME_CALLER_NOT_ENTITLED
+            Some(&REALTIME_CALLER_NOT_ENTITLED)
         }
         Refusal::Caller(caller::Refusal::Unseated { .. } | caller::Refusal::Behind { .. }) => {
-            &REALTIME_CALLER_AWAY
+            Some(&REALTIME_CALLER_AWAY)
         }
-        _ => &REALTIME_REFUSED,
+        _ => None,
     }
 }
 

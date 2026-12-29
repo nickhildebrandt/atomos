@@ -143,7 +143,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
     );
     // A stream carries the message by its name before the text
     // (decision 0256 as amended 2026-12-25).
-    let streamed = format!("[{}] said by the stream, then ended", ENTRIES_LEFT_OUT.name);
+    let streamed = format!("[{}] said by the stream, then ended", ENTRIES_LEFT_OUT.id);
     assert_eq!(
         said(&streamed, "_SYSTEMD_UNIT").as_deref(),
         Some(STREAM_UNIT),

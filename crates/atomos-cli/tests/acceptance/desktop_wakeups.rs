@@ -231,7 +231,7 @@ pub(crate) fn rested(port: u16, root: &Path, rest: Duration) -> Rest {
 /// the rest. Asked after a rest, not between two, as [`jobs`] is.
 pub(crate) fn drops_said(port: u16, root: &Path, rest: &Rest) -> u64 {
     let (before, after) = rest.tasks.clock;
-    let id = atomos_journal::message::compositor::FRAME_RATE_FELL.id();
+    let id = atomos_journal::message::id(&atomos_journal::message::compositor::FRAME_RATE_FELL);
     let (ran, said) = logged_in_as(
         "root",
         port,

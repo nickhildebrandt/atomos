@@ -69,10 +69,9 @@ use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::message::bus::{
-    BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED,
-    BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED, BUS_POLICY_COMPILED_AGAIN,
-    BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE, BUS_PROCESSES_HIDDEN, BUS_SERVED,
-    BUS_STARTED_WRONGLY, BUS_STOPPED,
+    BUS_BROKER_ENDED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED, BUS_NAME_STARTING,
+    BUS_NAMES_LEFT_OUT, BUS_POLICY_COMPILED_AGAIN, BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE,
+    BUS_PROCESSES_HIDDEN, BUS_SERVED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -86,6 +85,7 @@ use atomos_syscall_process::process::Signal;
 use crate::broker::{Instance, Options};
 use crate::controller::{Command, Configuration, Report};
 use crate::identity;
+use crate::journal;
 use crate::program::{CONTROLLER, PATIENCE};
 use activation::{Activatable, Activator, Failure, Outcome};
 
@@ -339,7 +339,7 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
     let launch = match Launch::read(&arguments) {
         Ok(launch) => launch,
         Err(usage) => {
-            journal.say(Priority::Error, &BUS_STARTED_WRONGLY, usage);
+            journal::started_wrongly(journal, usage);
             return ExitCode::from(USAGE);
         }
     };
@@ -363,11 +363,7 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
     match handed {
         Ok(listener) => ExitCode::from(run(launch, listener, broker, places, journal)),
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_STARTED_WRONGLY,
-                atomos_error::said(&why),
-            );
+            journal::started_wrongly(journal, atomos_error::said(&why));
             ExitCode::from(USAGE)
         }
     }
@@ -411,9 +407,8 @@ pub fn run(
     ) {
         Ok(prepared) => prepared,
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_NOT_STARTED,
+            journal::not_started(
+                journal,
                 format_args!("the bus could not be started: {}", atomos_error::said(&why)),
             );
             return if matches!(why, Error::Policy(_)) {
@@ -607,9 +602,8 @@ impl Supervised<'_> {
                     if signal::signalfd_read(signals) == Ok(Signal::HUP) {
                         self.compile_again("SIGHUP");
                     } else {
-                        self.journal.say(
-                            Priority::Info,
-                            &BUS_STOPPED,
+                        journal::stopped(
+                            self.journal,
                             "the bus is stopped, and its broker with it",
                         );
                         return 0;
@@ -687,9 +681,8 @@ impl Supervised<'_> {
                 Err(ConnectionError::Closed) => return false,
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    self.journal.say(
-                        Priority::Error,
-                        &BUS_CONTROLLER_FAILED,
+                    journal::controller_failed(
+                        self.journal,
                         format_args!("the controller failed: {why}"),
                     );
                     return false;
@@ -716,11 +709,7 @@ impl Supervised<'_> {
                 }
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    self.journal.say(
-                        Priority::Error,
-                        &BUS_CONTROLLER_FAILED,
-                        format_args!("the broker sent {why}"),
-                    );
+                    journal::controller_failed(self.journal, format_args!("the broker sent {why}"));
                     return false;
                 }
             }
@@ -845,9 +834,8 @@ impl Supervised<'_> {
         match told(&mut self.connection, command) {
             Ok(()) => true,
             Err(why) => {
-                self.journal.say(
-                    Priority::Error,
-                    &BUS_CONTROLLER_FAILED,
+                journal::controller_failed(
+                    self.journal,
                     format_args!("the broker could not be told: {}", atomos_error::said(&why)),
                 );
                 false

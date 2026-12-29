@@ -77,7 +77,7 @@ fn lost_and_held(port: u16, root: &Path) -> Result<(), String> {
     let (mount, started) = rest.split_once("STARTED\n").unwrap_or((rest, ""));
     let entry = format!(
         "[{}] {}",
-        atomos_journal::message::pools::DATASET_MISSING.name,
+        atomos_journal::message::pools::DATASET_MISSING.id,
         atomos_pools_model::datasets::missing("data", "data/srv")
     );
     let mut wrong = Vec::new();

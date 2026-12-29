@@ -39,6 +39,8 @@
 //! - [`launcher`]: the launcher's work, `atomos-bus-launch`'s: the socket
 //!   from systemd, the bus compiled, the broker started, each connection
 //!   judged.
+//! - [`journal`]: the messages more than one place of the launcher and the
+//!   broker says, each by one function.
 //!
 //! ## The standard
 //!
@@ -53,6 +55,7 @@ pub mod broker;
 pub mod controller;
 pub mod event_loop;
 pub mod identity;
+pub mod journal;
 pub mod launcher;
 pub mod matches;
 pub mod names;

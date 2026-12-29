@@ -7,15 +7,16 @@
 //! [`super::journal::CONNECTION_NOT_ACCEPTED`] and
 //! [`super::journal::ACCEPTING_AGAIN`].
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not start serving its socket.
-    PRINT_SERVICE_NOT_STARTED = Message {
-        id: 0xd125_6620_aad8_481c_b9d4_387f_8366_858f,
-        name: "print-service-not-started",
-        subject: "The print service could not start",
+    PRINT_SERVICE_NOT_STARTED = {
+        id: "print-service-not-started",
+        message_id: 0xd125_6620_aad8_481c_b9d4_387f_8366_858f,
+        kind: Operational,
+        category: Reliability,
+        title: "The print service could not start",
         explanation: "atomos-printd is started by systemd for its socket, \
                       atomos-printd.socket, which it is handed as its standard \
                       input, with the state directory systemd makes for it, and \
@@ -32,10 +33,12 @@ messages! {
 
     /// The service stopped serving: its socket shut down or could not be
     /// waited on.
-    PRINT_SOCKET_LOST = Message {
-        id: 0xbb4d_847c_1222_44ea_a89a_5091_921a_ce3a,
-        name: "print-socket-lost",
-        subject: "The print service lost its socket",
+    PRINT_SOCKET_LOST = {
+        id: "print-socket-lost",
+        message_id: 0xbb4d_847c_1222_44ea_a89a_5091_921a_ce3a,
+        kind: Operational,
+        category: Reliability,
+        title: "The print service lost its socket",
         explanation: "The print service's socket was shut down, or the kernel \
                       refused to wait on it -- the entry says which, with the \
                       cause -- and the service ended with a failure. systemd \
@@ -48,10 +51,12 @@ messages! {
     };
 
     /// A connection was closed unanswered: too many are answered.
-    PRINT_CONNECTION_TURNED_AWAY = Message {
-        id: 0x9ce5_5b1c_52f4_4ad3_b226_ffe9_3abc_8732,
-        name: "print-connection-turned-away",
-        subject: "A connection to the print service was turned away",
+    PRINT_CONNECTION_TURNED_AWAY = {
+        id: "print-connection-turned-away",
+        message_id: 0x9ce5_5b1c_52f4_4ad3_b226_ffe9_3abc_8732,
+        kind: Operational,
+        category: Reliability,
+        title: "A connection to the print service was turned away",
         explanation: "The print service answers at most 32 connections at once, \
                       and at most 8 of one account's or of all users no account \
                       names together, so that no program keeps the others from \
@@ -65,10 +70,12 @@ messages! {
     };
 
     /// A request could not be answered for a failure of the service's own.
-    PRINT_REQUEST_FAILED = Message {
-        id: 0x336b_f6ce_47cc_4ee4_8a31_a7d0_8246_db85,
-        name: "print-request-failed",
-        subject: "A print request could not be answered",
+    PRINT_REQUEST_FAILED = {
+        id: "print-request-failed",
+        message_id: 0x336b_f6ce_47cc_4ee4_8a31_a7d0_8246_db85,
+        kind: Operational,
+        category: Reliability,
+        title: "A print request could not be answered",
         explanation: "A request to the print service failed for a fault of the \
                       service's or the machine's, not the caller's: a job could \
                       not be given a UUID, its document could not be kept in \
@@ -84,10 +91,12 @@ messages! {
 
     /// The device directory's printers or the print rights could not be
     /// read.
-    PRINT_DIRECTORY_UNREAD = Message {
-        id: 0xc664_dc6d_cbce_40c6_9077_6095_5907_8106,
-        name: "print-directory-unread",
-        subject: "The print service's printers or rights could not be read",
+    PRINT_DIRECTORY_UNREAD = {
+        id: "print-directory-unread",
+        message_id: 0xc664_dc6d_cbce_40c6_9077_6095_5907_8106,
+        kind: Operational,
+        category: Reliability,
+        title: "The print service's printers or rights could not be read",
         explanation: "The print service reads the printers the device directory \
                       hands the machine, /var/lib/atomos-printd/printers, and \
                       the print rights, /var/lib/atomos-printd/rights, whole at \
@@ -102,10 +111,12 @@ messages! {
     };
 
     /// A spooled document could not be removed.
-    PRINT_DOCUMENT_NOT_REMOVED = Message {
-        id: 0x6d44_8df8_fd86_41a3_ba16_27d3_cc54_67d1,
-        name: "print-document-not-removed",
-        subject: "A print job's document could not be removed",
+    PRINT_DOCUMENT_NOT_REMOVED = {
+        id: "print-document-not-removed",
+        message_id: 0x6d44_8df8_fd86_41a3_ba16_27d3_cc54_67d1,
+        kind: Operational,
+        category: Reliability,
+        title: "A print job's document could not be removed",
         explanation: "The print service keeps a job's document in \
                       /var/lib/atomos-printd/jobs until the job is over and \
                       removes it then, and removes every document a run before \
@@ -120,10 +131,12 @@ messages! {
     };
 
     /// The local network could not be asked for printers.
-    PRINTERS_NOT_BROWSED = Message {
-        id: 0x722c_fabe_bff6_4b15_8d02_6a39_1b4c_5e13,
-        name: "printers-not-browsed",
-        subject: "The local network could not be asked for printers",
+    PRINTERS_NOT_BROWSED = {
+        id: "printers-not-browsed",
+        message_id: 0x722c_fabe_bff6_4b15_8d02_6a39_1b4c_5e13,
+        kind: Operational,
+        category: Reliability,
+        title: "The local network could not be asked for printers",
         explanation: "The print service finds the device directory's printers on \
                       the local network by DNS-SD over multicast DNS, and could \
                       not ask, for the cause the entry gives. No printer is \
@@ -135,10 +148,12 @@ messages! {
     };
 
     /// A printer showed another key than the one confirmed for it.
-    PRINTER_KEY_CHANGED = Message {
-        id: 0x8bd1_23c3_5744_4b41_927a_a318_a8f0_993d,
-        name: "printer-key-changed",
-        subject: "A printer showed another key than the one confirmed for it",
+    PRINTER_KEY_CHANGED = {
+        id: "printer-key-changed",
+        message_id: 0x8bd1_23c3_5744_4b41_927a_a318_a8f0_993d,
+        kind: Operational,
+        category: Security,
+        title: "A printer showed another key than the one confirmed for it",
         explanation: "The print service reaches a printer of the device directory \
                       over IPPS alone, by the key confirmed for it, and the \
                       printer the entry names showed the key it gives instead: \
@@ -153,10 +168,12 @@ messages! {
     };
 
     /// A job was taken by its printer.
-    PRINT_JOB_TAKEN = Message {
-        id: 0x42d7_1e81_ba0a_404b_be78_8c07_ded9_0c79,
-        name: "print-job-taken",
-        subject: "A print job was taken by its printer",
+    PRINT_JOB_TAKEN = {
+        id: "print-job-taken",
+        message_id: 0x42d7_1e81_ba0a_404b_be78_8c07_ded9_0c79,
+        kind: Information,
+        category: Build,
+        title: "A print job was taken by its printer",
         explanation: "The print service sent a job to its printer, which took it: \
                       the job prints there, and the service follows it until the \
                       printer says it is over. The entry names the job, and the \
@@ -166,10 +183,12 @@ messages! {
     };
 
     /// A job waits for its printer.
-    PRINT_JOB_WAITING = Message {
-        id: 0x9423_6d5e_0c13_4783_b1b9_6d58_080d_e4a8,
-        name: "print-job-waiting",
-        subject: "A print job waits for its printer",
+    PRINT_JOB_WAITING = {
+        id: "print-job-waiting",
+        message_id: 0x9423_6d5e_0c13_4783_b1b9_6d58_080d_e4a8,
+        kind: Operational,
+        category: Build,
+        title: "A print job waits for its printer",
         explanation: "The print service could not send a job now: its printer \
                       did not answer, was busy or stopped, or said why not, as \
                       the entry quotes it. The job is sent again after a pause \
@@ -182,10 +201,12 @@ messages! {
     };
 
     /// A job is over: its outcome, every job's (Q-366).
-    PRINT_JOB_OVER = Message {
-        id: 0x54d8_7712_1256_4c3d_bc49_3ce9_26fd_c983,
-        name: "print-job-over",
-        subject: "A print job is over",
+    PRINT_JOB_OVER = {
+        id: "print-job-over",
+        message_id: 0x54d8_7712_1256_4c3d_bc49_3ce9_26fd_c983,
+        kind: Operational,
+        category: Build,
+        title: "A print job is over",
         explanation: "A print job ended: completed, cancelled, aborted, or no \
                       longer followed. Every job's end is said once, with the \
                       fields ATOMOS_PRINT_JOB, the job's number, \

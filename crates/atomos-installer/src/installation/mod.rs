@@ -717,7 +717,7 @@ pub fn hardware_held(
         output.note(&format!(
             "{}, which the configuration acknowledges ({})",
             finding.said(),
-            finding.rule().id
+            finding.rule().id()
         ));
     }
     // What could not be read is warned of (decision 0308, detect and

@@ -13,7 +13,6 @@ use atomos_hotplug::service::{Service, USB_NAME, USB_STATE};
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
-use atomos_journal::message::Message;
 use atomos_journal::message::hotplug::{
     USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
     USB_GATES_KEPT, USB_GATES_OPENED, USB_HELD, USB_INTERFACE_NOT_ADMITTED, USB_MARK_NOT_REMOVED,
@@ -50,7 +49,7 @@ fn rounds(service: &mut Service, state: State) -> Recording {
 /// Whether `journal` says the verdict `message` -- admitted, held or
 /// refused, each at its priority -- of the USB device or interface `name`
 /// while the machine is `state`.
-fn told(journal: &Recording, message: &Message, name: &str, state: &str) -> bool {
+fn told(journal: &Recording, message: &atomos_catalogue::Entry, name: &str, state: &str) -> bool {
     let priority = if message.id == USB_ADMITTED.id {
         Priority::Info
     } else if message.id == USB_HELD.id {
@@ -67,7 +66,7 @@ fn told(journal: &Recording, message: &Message, name: &str, state: &str) -> bool
 }
 
 /// Whether `journal` says `message` at `priority`.
-fn says(journal: &Recording, message: &Message, priority: Priority) -> bool {
+fn says(journal: &Recording, message: &atomos_catalogue::Entry, priority: Priority) -> bool {
     said(&journal.entries, message, priority, &[])
 }
 
@@ -131,7 +130,7 @@ fn a_locked_machine_admits_input_and_what_is_built_in_and_holds_a_stick() {
         assert!(
             told(&journal, message, name, "locked"),
             "{} {name} in {journal:?}",
-            message.name
+            message.id
         );
     }
     // One verdict each, and the state: nothing else.
@@ -283,7 +282,7 @@ fn a_device_being_admitted_when_the_service_ended_is_refused_from_its_next_start
     let (mut service, journal) = started(&machine);
     assert_eq!(
         journal.said(),
-        [USB_DEVICE_ENDED_THE_SERVICE.name],
+        [USB_DEVICE_ENDED_THE_SERVICE.id],
         "{journal:?}"
     );
     assert_eq!(journal.entries[0].priority, Priority::Critical);
@@ -348,7 +347,7 @@ fn opening_admits_every_device_and_says_so_as_critical() {
     ));
     assert_eq!(machine.switch("1-2", "1-2"), "1");
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
-    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
+    assert_eq!(journal.said(), [USB_GATES_OPENED.id], "{journal:?}");
     assert_eq!(journal.entries[0].priority, Priority::Critical);
     std::fs::remove_file(
         machine
@@ -406,7 +405,7 @@ fn opening_after_a_device_ended_the_service_opens_nothing() {
         .trim_ascii_end(),
         "0"
     );
-    assert_eq!(journal.said(), [USB_GATES_KEPT.name], "{journal:?}");
+    assert_eq!(journal.said(), [USB_GATES_KEPT.id], "{journal:?}");
     assert_eq!(journal.entries[0].priority, Priority::Critical);
     // Marks that cannot be read may hold one: nothing is opened either.
     std::fs::remove_dir_all(machine.runtime().join("refused")).expect("removed");
@@ -418,7 +417,7 @@ fn opening_after_a_device_ended_the_service_opens_nothing() {
         &mut journal
     ));
     assert_eq!(machine.switch("1-2", "1-2"), "0");
-    assert_eq!(journal.said(), [USB_GATES_KEPT.name], "{journal:?}");
+    assert_eq!(journal.said(), [USB_GATES_KEPT.id], "{journal:?}");
     assert_eq!(journal.entries[0].priority, Priority::Critical);
 }
 
@@ -535,7 +534,7 @@ fn a_lock_that_cannot_be_kept_is_said_and_remembered_by_the_run() {
         let (mut service, journal) = started(&machine);
         assert_eq!(
             journal.said(),
-            [USB_MEMORY_NOT_KEPT.name],
+            [USB_MEMORY_NOT_KEPT.id],
             "{unreadable}: {journal:?}"
         );
         assert_eq!(journal.entries[0].priority, Priority::Error);

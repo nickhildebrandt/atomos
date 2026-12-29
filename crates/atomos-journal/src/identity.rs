@@ -17,7 +17,7 @@
 //! message that program says, or one every program or a library says: a
 //! foreign program's bracketed text is its own words, never an identity.
 
-use crate::message::{self, Message};
+use crate::message;
 
 /// An entry as a reader has it from the journal: the fields that tell its
 /// message.
@@ -37,7 +37,7 @@ pub struct Read<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identified<'a> {
     /// The message of the catalogue it is an instance of.
-    pub message: &'static Message,
+    pub message: &'static atomos_catalogue::Entry,
     /// What it says beside its identity.
     pub text: &'a str,
 }
@@ -52,7 +52,7 @@ pub struct Identified<'a> {
 pub fn identity<'a>(entry: &Read<'a>) -> Option<Identified<'a>> {
     if let Some(id) = entry.id {
         return message::all()
-            .find(|(_, message)| message.id().eq_ignore_ascii_case(id.trim()))
+            .find(|(_, message)| message.message_id.is_some_and(|known| known.is(id)))
             .map(|(_, message)| Identified {
                 message,
                 text: entry.text,
@@ -63,13 +63,13 @@ pub fn identity<'a>(entry: &Read<'a>) -> Option<Identified<'a>> {
     let rest = entry.text.strip_prefix('[')?;
     let (name, text) = rest.split_once("] ")?;
     message::all()
-        .find(|(program, message)| message.name == name && own_name(program.name, identifier))
+        .find(|(program, message)| message.id == name && own_name(program.name, identifier))
         .map(|(_, message)| Identified { message, text })
 }
 
 /// Whether `entry` is an instance of `message`, as [`identity`] finds it.
 #[must_use]
-pub fn is(entry: &Read<'_>, message: &Message) -> bool {
+pub fn is(entry: &Read<'_>, message: &atomos_catalogue::Entry) -> bool {
     identity(entry).is_some_and(|found| found.message.id == message.id)
 }
 
@@ -96,7 +96,7 @@ mod tests {
     /// unknown, none). Oracle: the catalogue.
     #[test]
     fn an_entry_s_message_is_found_by_its_field_or_by_its_own_program_s_text() {
-        let id = KEYRING_PERIODS.id();
+        let id = crate::message::id(&KEYRING_PERIODS);
         let by_field = Read {
             id: Some(&id),
             identifier: None,
@@ -110,7 +110,7 @@ mod tests {
             })
         );
         // Upper case is the same identifier.
-        let upper = KEYRING_PERIODS.id().to_ascii_uppercase();
+        let upper = crate::message::id(&KEYRING_PERIODS).to_ascii_uppercase();
         assert!(is(
             &Read {
                 id: Some(&upper),

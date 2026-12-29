@@ -13,8 +13,6 @@
 use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
-use atomos_journal::Priority;
-use atomos_journal::message::location::LOCATION_SERVICE_NOT_STARTED;
 use atomos_location::program::{IDLE, Places, run};
 
 fn main() -> ExitCode {
@@ -27,9 +25,8 @@ fn main() -> ExitCode {
     }
     let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
-        atomos_journal::say(
-            Priority::Error,
-            &LOCATION_SERVICE_NOT_STARTED,
+        atomos_location::journal::not_started(
+            journal,
             format_args!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")
@@ -40,9 +37,8 @@ fn main() -> ExitCode {
     let listener = match inherited {
         Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &LOCATION_SERVICE_NOT_STARTED,
+            atomos_location::journal::not_started(
+                journal,
                 format_args!(
                     "what systemd handed it could not be taken: {}",
                     atomos_error::said(&error)

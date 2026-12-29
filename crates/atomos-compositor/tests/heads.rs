@@ -1055,7 +1055,7 @@ fn a_monitor_unplugged_takes_its_output_and_brings_its_windows_onto_the_primary(
     assert!(
         said.contains(&(
             Priority::Notice,
-            COMPOSITOR_MONITORS_LAID_OUT.name,
+            COMPOSITOR_MONITORS_LAID_OUT.id,
             String::from("the monitors are LEFT-1")
         )),
         "{said:?}"
@@ -1162,7 +1162,7 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
         .take_said()
         .into_iter()
         .filter(|(priority, message, _)| {
-            *priority == Priority::Debug && message.name == COMPOSITOR_FRAME_RECORDS.name
+            *priority == Priority::Debug && message.id == COMPOSITOR_FRAME_RECORDS.id
         })
         .flat_map(|(_, _, line)| {
             atomos_compositor_interface::frame_record::read(&line).expect("records")
@@ -1276,7 +1276,7 @@ fn a_screen_without_hot_plug_says_none_and_a_failure_is_said_whole() {
         said.last(),
         Some(&(
             Priority::Warning,
-            COMPOSITOR_SCREEN_FAILURE.name,
+            COMPOSITOR_SCREEN_FAILURE.id,
             String::from(
                 "the monitors could not be read: the display's file descriptor failed: the card is gone"
             )
@@ -1420,8 +1420,8 @@ fn away_and_back(
 ) -> Vec<(Priority, &'static str, String)> {
     let mut heard = Vec::new();
     for (active, said) in [
-        (false, COMPOSITOR_SESSION_AWAY.name),
-        (true, COMPOSITOR_SESSION_IN_FRONT.name),
+        (false, COMPOSITOR_SESSION_AWAY.id),
+        (true, COMPOSITOR_SESSION_IN_FRONT.id),
     ] {
         stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
@@ -1462,7 +1462,7 @@ fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
     assert!(
         said.contains(&(
             Priority::Warning,
-            COMPOSITOR_SCREEN_FAILURE.name,
+            COMPOSITOR_SCREEN_FAILURE.id,
             String::from(
                 "the monitors could not be read again: the display's file descriptor failed: the card is gone"
             )
@@ -1814,7 +1814,7 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
     assert!(!world.session.is_blanked());
     assert!(common::named(world.session.take_said()).contains(&(
         Priority::Info,
-        COMPOSITOR_SCREEN_ON.name,
+        COMPOSITOR_SCREEN_ON.id,
         "the screen is on again: input woke it".to_owned()
     )));
     let until = std::time::Instant::now() + Timeout::Answer.duration();

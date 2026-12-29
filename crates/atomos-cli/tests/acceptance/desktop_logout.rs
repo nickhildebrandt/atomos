@@ -35,7 +35,6 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::camera::CAMERA_PORTAL_ABSENT;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_CONCEALED_LATE,
@@ -79,7 +78,7 @@ const UNIT: &str = "atomos-desktop.service";
 /// `STOP_BOUND_US`, the manager's answer and the clients' leaving by
 /// `ending::ASKING` and `ending::ENDING` -- so a run that never gets past
 /// one is named by it.
-const ENDING_STEPS: [(&[&Message], &str); 4] = [
+const ENDING_STEPS: [(&[&atomos_catalogue::Entry], &str); 4] = [
     (&[&COMPOSITOR_STOPPING], "to be asked to stop"),
     (
         &[&COMPOSITOR_CONTENT_CONCEALED, &COMPOSITOR_CONCEALED_LATE],
@@ -121,7 +120,7 @@ fn waiting_for(entries: &[CompositorEntry]) -> &'static str {
 
 /// How many entries of `message` the compositors of this boot said, as
 /// root reads them.
-fn how_many(port: u16, root: &Path, message: &Message) -> usize {
+fn how_many(port: u16, root: &Path, message: &atomos_catalogue::Entry) -> usize {
     compositor::read_through(&|script| as_root(port, root, script), &[message]).len()
 }
 
@@ -138,7 +137,12 @@ fn said_by(port: u16, root: &Path, cursor: &str, leader: u32) -> Vec<CompositorE
 /// The `short-unix` lines of the compositor's entries of `message` after
 /// `cursor`, found by their identity ([`entries`]): a line each, its
 /// program named.
-fn lines_of(port: u16, root: &Path, cursor: &str, message: &Message) -> Vec<String> {
+fn lines_of(
+    port: u16,
+    root: &Path,
+    cursor: &str,
+    message: &atomos_catalogue::Entry,
+) -> Vec<String> {
     let asked = entries::command(
         &format!("--after-cursor='{cursor}' SYSLOG_IDENTIFIER={IDENTIFIER}"),
         &["_PID"],
@@ -605,17 +609,6 @@ fn unserved(said: &str) -> usize {
         .count()
 }
 
-/// The journal's mark of a unit's run beginning, said by its service
-/// manager as the run's start job begins, before the unit's program runs
-/// (systemd's `SD_MESSAGE_UNIT_STARTING`): so before anything the run says.
-const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
-
-/// The journal's mark of a unit's run ended, however it ended -- stopped,
-/// failed or killed with its slice -- said by its service manager as the
-/// run is gone ("Consumed ... CPU time", systemd's
-/// `SD_MESSAGE_UNIT_RESOURCES`).
-const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
-
 /// What the machine's journal recorded this boot of the Camera's warnings
 /// that the session bus has no Camera portal -- its entries of
 /// `camera-portal-absent`, found by their identity -- and of the runs
@@ -646,6 +639,13 @@ impl Warnings {
             )
         };
         let stamps = |said: &str| -> Vec<u64> { said.lines().filter_map(monotonic).collect() };
+        // The journal's marks of a unit's run, said by its service manager:
+        // its start job begun, before the unit's program runs, so before
+        // anything the run says; and the run gone, however it ended --
+        // stopped, failed or killed with its slice ("Consumed ... CPU time").
+        let id = atomos_journal::message::id;
+        let starting = id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
+        let ended = id(&atomos_catalogue::journal::systemd::UNIT_RESOURCES);
         let camera = atomos_programs::CAMERA.identifier.map_or_else(
             || panic!("the Camera has no app ID"),
             |identifier| atomos_peer::unit::app_unit(identifier.word()),
@@ -656,8 +656,10 @@ impl Warnings {
         );
         let lines: Vec<String> = warnings.iter().map(entries::Said::short_unix).collect();
         let record = Self {
-            runs: stamps(&journal(&format!("{STARTING} USER_UNIT={camera}"))),
-            ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
+            runs: stamps(&journal(&format!(
+                "MESSAGE_ID={starting} USER_UNIT={camera}"
+            ))),
+            ended: stamps(&journal(&format!("MESSAGE_ID={ended} USER_UNIT={camera}"))),
             warned: warnings
                 .iter()
                 .filter_map(|said| said.field("__MONOTONIC_TIMESTAMP")?.parse().ok())
@@ -887,7 +889,7 @@ fn not_logged_in_again(
          served {served} times before the logout, {} times now; every entry of {}:\n\
          {serving}\n{}\n{unit}\n{stops}\n{}",
         how_many(port, root, &COMPOSITOR_SERVING),
-        COMPOSITOR_SERVING.name,
+        COMPOSITOR_SERVING.id,
         compositor::Listing(&compositor),
         tail(&plain(&machine.said()))
     );

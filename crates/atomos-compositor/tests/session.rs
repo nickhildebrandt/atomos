@@ -891,7 +891,7 @@ fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
         said,
         [(
             atomos_journal::Priority::Warning,
-            COMPOSITOR_BUFFER_REFUSED.name,
+            COMPOSITOR_BUFFER_REFUSED.id,
             String::from(
                 "a surface's buffer was not shown: its stride, 4116 bytes, is longer than its row of 16 bytes and a page"
             )
@@ -907,7 +907,7 @@ fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
     assert_eq!(world.session.desktop().unexposed_callbacks(), 2);
     let said = common::named(world.session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_BUFFER_REFUSED.name);
+    assert_eq!(said[0].1, COMPOSITOR_BUFFER_REFUSED.id);
     assert!(
         said[0]
             .2
@@ -937,7 +937,7 @@ fn after_a_refused_buffer_the_next_is_read_whole_whatever_its_damage() {
     world.until(|told| told.done.len() == 2, "the refused frame");
     let said = common::named(world.session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, COMPOSITOR_BUFFER_REFUSED.name);
+    assert_eq!(said[0].1, COMPOSITOR_BUFFER_REFUSED.id);
     // Green again, readable, damaged in one pixel: drawn whole.
     let green = world.buffer(20, 20, 0xff00_ff00);
     window.surface.attach(Some(&green), 0, 0);
@@ -1113,7 +1113,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
                   largest texture, ";
     assert!(
         said.iter().any(
-            |(_, message, line)| *message == COMPOSITOR_BUFFER_REFUSED.name
+            |(_, message, line)| *message == COMPOSITOR_BUFFER_REFUSED.id
                 && line.starts_with(larger)
         ),
         "{said:?}"
@@ -1141,7 +1141,7 @@ fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
     let said = common::named(world.session.take_said());
     assert!(
         said.iter().any(
-            |(_, message, line)| *message == COMPOSITOR_BUFFER_REFUSED.name
+            |(_, message, line)| *message == COMPOSITOR_BUFFER_REFUSED.id
                 && line.contains("its client shrank it")
         ),
         "{said:?}"
@@ -1666,7 +1666,7 @@ fn an_application_s_window_is_said_once_at_its_first_presentation() {
     );
     let said: Vec<String> = journal
         .into_iter()
-        .filter(|(_, message, _)| *message == COMPOSITOR_WINDOW_FIRST_PRESENTED.name)
+        .filter(|(_, message, _)| *message == COMPOSITOR_WINDOW_FIRST_PRESENTED.id)
         .map(|(priority, _, line)| {
             assert_eq!(priority, Priority::Info, "{line}");
             line

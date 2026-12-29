@@ -1438,7 +1438,10 @@ mod tests {
     fn the_compositor_s_entry_counts_for_its_device_and_node_alone() {
         let (name, node) = ("ATOMOS_INPUT_NAME", "ATOMOS_INPUT_NODE");
         assert_eq!((INPUT_NAME.word(), INPUT_NODE.word()), (name, node));
-        assert_eq!(INPUT_DEVICE_TAKEN.id(), "1918cb869546f1472cfb23c0b4d873c7");
+        assert_eq!(
+            atomos_journal::message::id(&INPUT_DEVICE_TAKEN),
+            "1918cb869546f1472cfb23c0b4d873c7"
+        );
         assert_eq!(COMPOSITOR, "/usr/lib/atomos/atomos-compositor");
         let touchpad = [
             (name, "atomos hardware harness touchpad"),

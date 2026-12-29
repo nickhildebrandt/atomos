@@ -14,16 +14,17 @@
 //! entry, the early key, a network's secret -- is an audit record, said
 //! whole however many a unit asks for (decision 0256 §3).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The keyring could not open the vault or serve what it holds, and
     /// stopped.
-    KEYRING_STOPPED = Message {
-        id: 0x6789_1fcd_152c_4dc8_9d4f_7d90_5a8b_f98a,
-        name: "keyring-stopped",
-        subject: "The keyring stopped, and gives no secret",
+    KEYRING_STOPPED = {
+        id: "keyring-stopped",
+        message_id: 0x6789_1fcd_152c_4dc8_9d4f_7d90_5a8b_f98a,
+        kind: Operational,
+        category: Security,
+        title: "The keyring stopped, and gives no secret",
         explanation: "The keyring could not serve what it holds, and stopped: the entry \
                       says why -- a socket could not be made, a table of credentials \
                       could not be read, an entry a table names is not in the vault, or \
@@ -39,10 +40,12 @@ messages! {
 
     /// The vault did not open at this start, and the machine runs without
     /// its secrets.
-    KEYRING_VAULT_NOT_OPENED = Message {
-        id: 0x68a4_6ea2_c5e8_48e1_9cd7_0e22_849d_f201,
-        name: "keyring-vault-not-opened",
-        subject: "The vault did not open, and the machine runs without its secrets",
+    KEYRING_VAULT_NOT_OPENED = {
+        id: "keyring-vault-not-opened",
+        message_id: 0x68a4_6ea2_c5e8_48e1_9cd7_0e22_849d_f201,
+        kind: Operational,
+        category: Security,
+        title: "The vault did not open, and the machine runs without its secrets",
         explanation: "The keyring could not open the machine's vault at this start, for \
                       the cause the entry names, and stays up without it (Q-499): what \
                       needs a secret of the vault waits on atomos-vault-opened.service \
@@ -54,10 +57,12 @@ messages! {
     };
 
     /// The early key did not open at this start.
-    KEYRING_EARLY_KEY_NOT_OPENED = Message {
-        id: 0xf869_9b9c_c163_46a9_8101_2af5_eba1_29f6,
-        name: "keyring-early-key-not-opened",
-        subject: "The early key did not open, and the pool's first datasets stay shut",
+    KEYRING_EARLY_KEY_NOT_OPENED = {
+        id: "keyring-early-key-not-opened",
+        message_id: 0xf869_9b9c_c163_46a9_8101_2af5_eba1_29f6,
+        kind: Operational,
+        category: Security,
+        title: "The early key did not open, and the pool's first datasets stay shut",
         explanation: "The early unit could not open the vault, and so derived no early \
                       key, for the cause the entry names: the device vault's and the \
                       journal's datasets stay shut, the device vault kept in memory and \
@@ -68,10 +73,12 @@ messages! {
     };
 
     /// The vault's gate found the vault open.
-    KEYRING_GATE_OPEN = Message {
-        id: 0x1a6f_5d02_3fc9_444d_83ab_adef_e7b3_144e,
-        name: "keyring-gate-open",
-        subject: "The vault is open, and what needs a secret of it starts",
+    KEYRING_GATE_OPEN = {
+        id: "keyring-gate-open",
+        message_id: 0x1a6f_5d02_3fc9_444d_83ab_adef_e7b3_144e,
+        kind: Operational,
+        category: Security,
+        title: "The vault is open, and what needs a secret of it starts",
         explanation: "atomos-vault-opened.service found the keyring's socket that gives \
                       secrets, which it makes once the vault opened: what needs a secret \
                       of the vault starts after it.",
@@ -80,10 +87,12 @@ messages! {
     };
 
     /// The vault's gate found the vault shut by the machine's measured state.
-    KEYRING_GATE_SHUT_BY_THE_MACHINE = Message {
-        id: 0x573f_7a35_c3a9_4b1b_b4cf_2126_cf9b_1c4b,
-        name: "keyring-gate-shut-by-the-machine",
-        subject: "The vault is shut by the machine's Secure Boot state, and nothing failed",
+    KEYRING_GATE_SHUT_BY_THE_MACHINE = {
+        id: "keyring-gate-shut-by-the-machine",
+        message_id: 0x573f_7a35_c3a9_4b1b_b4cf_2126_cf9b_1c4b,
+        kind: Operational,
+        category: Security,
+        title: "The vault is shut by the machine's Secure Boot state, and nothing failed",
         explanation: "atomos-vault-opened.service found the keyring's mark that this \
                       machine's measured Secure Boot state is not the one the vault was \
                       sealed in: nothing that needs a secret of it starts, and the gate \
@@ -96,10 +105,12 @@ messages! {
     };
 
     /// The vault's gate found the vault shut.
-    KEYRING_GATE_SHUT = Message {
-        id: 0xf100_5ae8_bce4_4ee2_891e_c92f_4f4f_81cf,
-        name: "keyring-gate-shut",
-        subject: "The vault is not open, and what needs a secret of it does not start",
+    KEYRING_GATE_SHUT = {
+        id: "keyring-gate-shut",
+        message_id: 0xf100_5ae8_bce4_4ee2_891e_c92f_4f4f_81cf,
+        kind: Operational,
+        category: Security,
+        title: "The vault is not open, and what needs a secret of it does not start",
         explanation: "atomos-vault-opened.service found no socket of the keyring's that \
                       gives secrets: the vault did not open at this start, nothing that \
                       needs a secret of it starts, and the gate fails -- a version on \
@@ -110,10 +121,12 @@ messages! {
     };
 
     /// The early unit could not open, make or give the early key.
-    KEYRING_EARLY_KEY_FAILED = Message {
-        id: 0xfbd9_06c4_bfef_4bd1_bbde_ec81_737a_cd67,
-        name: "keyring-early-key-failed",
-        subject: "The early key was not opened or given",
+    KEYRING_EARLY_KEY_FAILED = {
+        id: "keyring-early-key-failed",
+        message_id: 0xfbd9_06c4_bfef_4bd1_bbde_ec81_737a_cd67,
+        kind: Operational,
+        category: Security,
+        title: "The early key was not opened or given",
         explanation: "The early unit opens the key that unlocks the datasets the vault \
                       itself needs first, or makes it on a pool's first start, and gives \
                       it to the unit that loads it. It could not: the entry says why -- \
@@ -130,10 +143,12 @@ messages! {
 
     /// What a unit made was handed to the keyring, kept, and taken away
     /// from where the unit left it.
-    KEYRING_HANDED_OVER = Message {
-        id: 0x4bb1_7095_3833_464c_912c_9841_8ed1_cf75,
-        name: "keyring-handed-over",
-        subject: "A secret a unit made is kept, and taken from its file",
+    KEYRING_HANDED_OVER = {
+        id: "keyring-handed-over",
+        message_id: 0x4bb1_7095_3833_464c_912c_9841_8ed1_cf75,
+        kind: Operational,
+        category: Security,
+        title: "A secret a unit made is kept, and taken from its file",
         explanation: "A unit that makes something the vault keeps -- a host key, a \
                       certificate -- ran `atomos-keyring keep`, which handed the file to \
                       the keyring: the keyring kept it as the entry the entry names, and \
@@ -144,10 +159,12 @@ messages! {
     };
 
     /// What a unit made was kept, and its file could not be taken away.
-    KEYRING_HANDED_OVER_LEFT_BEHIND = Message {
-        id: 0xe67a_1f60_21bb_4b75_a390_136d_a13a_9aaf,
-        name: "keyring-handed-over-left-behind",
-        subject: "A secret a unit made is kept, and its file is still there",
+    KEYRING_HANDED_OVER_LEFT_BEHIND = {
+        id: "keyring-handed-over-left-behind",
+        message_id: 0xe67a_1f60_21bb_4b75_a390_136d_a13a_9aaf,
+        kind: Operational,
+        category: Security,
+        title: "A secret a unit made is kept, and its file is still there",
         explanation: "`atomos-keyring keep` handed a file a unit made to the keyring, \
                       which kept it, and the file -- or its public half -- could not be \
                       taken away: the secret lies on the disk beside the device vault, \
@@ -159,10 +176,12 @@ messages! {
     };
 
     /// What a unit made was not handed to the keyring.
-    KEYRING_NOT_HANDED_OVER = Message {
-        id: 0x2b10_f155_f266_4a9f_9e77_6fa3_61c5_04db,
-        name: "keyring-not-handed-over",
-        subject: "A secret a unit made was not handed to the keyring",
+    KEYRING_NOT_HANDED_OVER = {
+        id: "keyring-not-handed-over",
+        message_id: 0x2b10_f155_f266_4a9f_9e77_6fa3_61c5_04db,
+        kind: Operational,
+        category: Security,
+        title: "A secret a unit made was not handed to the keyring",
         explanation: "`atomos-keyring keep` was to hand a file a unit made to the \
                       keyring, and could not: the file could not be read, the keyring \
                       refused to keep it, or the keyring did not answer. The entry says \
@@ -179,10 +198,12 @@ messages! {
 
 
     /// The TPM opened the vault's passphrase from its seal.
-    KEYRING_VAULT_OPENED_BY_TPM = Message {
-        id: 0x87d1_68fe_0dc0_42fd_9576_c72c_98b6_da43,
-        name: "keyring-vault-opened-by-tpm",
-        subject: "The TPM opened the vault's passphrase from its seal",
+    KEYRING_VAULT_OPENED_BY_TPM = {
+        id: "keyring-vault-opened-by-tpm",
+        message_id: 0x87d1_68fe_0dc0_42fd_9576_c72c_98b6_da43,
+        kind: Operational,
+        category: Security,
+        title: "The TPM opened the vault's passphrase from its seal",
         explanation: "The keyring opened the vault's passphrase through the TPM itself, \
                       from the seal on the ESP the entry names, as atomos sealed it at \
                       the installation: the keyring's unit opens the vault with it, and \
@@ -192,10 +213,12 @@ messages! {
     };
 
     /// The vault was opened with this device's own key.
-    KEYRING_DEVICE_KEY = Message {
-        id: 0x9ff9_d69b_4067_400b_964c_d6cd_e8e1_fd79,
-        name: "keyring-device-key",
-        subject: "The vault is opened with this device's own key",
+    KEYRING_DEVICE_KEY = {
+        id: "keyring-device-key",
+        message_id: 0x9ff9_d69b_4067_400b_964c_d6cd_e8e1_fd79,
+        kind: Operational,
+        category: Security,
+        title: "The vault is opened with this device's own key",
         explanation: "The TPM, or a passphrase through the key's wraps on the boot \
                       set, opened this device's own unlock key, made at random at the \
                       installation, and the vault's master key wrapped under it, and \
@@ -207,10 +230,12 @@ messages! {
     };
 
     /// A place of the boot set keeps no seal of the vault that reads.
-    KEYRING_SEAL_LACKING = Message {
-        id: 0x5c9a_3cd9_ea01_41c1_a842_0c0e_3fb3_7f92,
-        name: "keyring-seal-lacking",
-        subject: "An ESP of the boot set lacks the vault's seal",
+    KEYRING_SEAL_LACKING = {
+        id: "keyring-seal-lacking",
+        message_id: 0x5c9a_3cd9_ea01_41c1_a842_0c0e_3fb3_7f92,
+        kind: Operational,
+        category: Security,
+        title: "An ESP of the boot set lacks the vault's seal",
         explanation: "The boot set keeps the vault's seal on each of its ESPs, and the \
                       one the entry names keeps none that reads: the entry says why. \
                       The TPM opened the passphrase from another, so the machine starts \
@@ -223,10 +248,12 @@ messages! {
     };
 
     /// A place of the boot set keeps no wraps of the device's key that read.
-    KEYRING_DEVICE_KEY_WRAP_LACKING = Message {
-        id: 0xbebe_0c50_f15a_46b4_a8bc_38ca_4b34_0e59,
-        name: "keyring-device-key-wrap-lacking",
-        subject: "An ESP of the boot set lacks the device key's wraps",
+    KEYRING_DEVICE_KEY_WRAP_LACKING = {
+        id: "keyring-device-key-wrap-lacking",
+        message_id: 0xbebe_0c50_f15a_46b4_a8bc_38ca_4b34_0e59,
+        kind: Operational,
+        category: Security,
+        title: "An ESP of the boot set lacks the device key's wraps",
         explanation: "The boot set keeps the wrap of this device's own key under the \
                       passphrase, and the vault's master key wrapped under that key, on \
                       each of its ESPs, and the one the entry names keeps none that \
@@ -241,10 +268,12 @@ messages! {
     };
 
     /// The device's key was opened from its wraps at a place of the boot set.
-    KEYRING_DEVICE_KEY_FROM_WRAPS = Message {
-        id: 0x548d_742c_f130_4182_b51f_3b07_5e1d_8405,
-        name: "keyring-device-key-from-wraps",
-        subject: "The device's key is opened from its wraps",
+    KEYRING_DEVICE_KEY_FROM_WRAPS = {
+        id: "keyring-device-key-from-wraps",
+        message_id: 0x548d_742c_f130_4182_b51f_3b07_5e1d_8405,
+        kind: Operational,
+        category: Security,
+        title: "The device's key is opened from its wraps",
         explanation: "A passphrase -- a person's, or the hypervisor's credential -- \
                       opened this device's own key from its wrap at the place of the \
                       boot set the entry names, and the vault's master key from the \
@@ -254,10 +283,12 @@ messages! {
     };
 
     /// A passphrase a person typed did not open the vault.
-    KEYRING_PASSPHRASE_REFUSED = Message {
-        id: 0x98f9_c972_89f3_40f3_8d79_4da6_6f4a_f6ed,
-        name: "keyring-passphrase-refused",
-        subject: "A passphrase typed does not open the vault",
+    KEYRING_PASSPHRASE_REFUSED = {
+        id: "keyring-passphrase-refused",
+        message_id: 0x98f9_c972_89f3_40f3_8d79_4da6_6f4a_f6ed,
+        kind: Operational,
+        category: Security,
+        title: "A passphrase typed does not open the vault",
         explanation: "A person was asked for the vault's passphrase, and the one typed \
                       does not open it; it is asked for again. Each try costs the \
                       derivation's time, which is the delay a guesser meets. Many of \
@@ -269,10 +300,12 @@ messages! {
     };
 
     /// The question for the vault's passphrase names no machine.
-    KEYRING_MACHINE_UNNAMED = Message {
-        id: 0xb245_fbb9_4d27_4c02_91bd_6789_f42f_e2e9,
-        name: "keyring-machine-unnamed",
-        subject: "The question for the passphrase names no machine",
+    KEYRING_MACHINE_UNNAMED = {
+        id: "keyring-machine-unnamed",
+        message_id: 0xb245_fbb9_4d27_4c02_91bd_6789_f42f_e2e9,
+        kind: Operational,
+        category: Reliability,
+        title: "The question for the passphrase names no machine",
         explanation: "The keyring asks a person for the vault's passphrase by a question \
                       that names the machine by the kernel's node name, and the kernel \
                       gave none: the entry says why. The question names \"this machine\" \
@@ -284,10 +317,12 @@ messages! {
 
 
     /// The device's key the early unit reached opens no master wrap.
-    KEYRING_HANDED_KEY_OPENS_NO_VAULT = Message {
-        id: 0x05f0_963c_1e2b_472b_97fa_3447_0150_0c39,
-        name: "keyring-handed-key-opens-no-vault",
-        subject: "The device's key the early unit reached opens no master wrap",
+    KEYRING_HANDED_KEY_OPENS_NO_VAULT = {
+        id: "keyring-handed-key-opens-no-vault",
+        message_id: 0x05f0_963c_1e2b_472b_97fa_3447_0150_0c39,
+        kind: Operational,
+        category: Security,
+        title: "The device's key the early unit reached opens no master wrap",
         explanation: "The early unit reached this device's own key with the passphrase \
                       a person typed, or with the hypervisor's credential, and handed it \
                       to the keyring so that the start derives it once; no master wrap \
@@ -301,10 +336,12 @@ messages! {
     };
 
     /// What the early unit holds was not asked for in time.
-    KEYRING_EARLY_NOT_ASKED_FOR = Message {
-        id: 0xf3ee_33d6_61e8_44a7_95b0_5448_5c64_46a4,
-        name: "keyring-early-not-asked-for",
-        subject: "The early key was not asked for in time, and is given to nobody",
+    KEYRING_EARLY_NOT_ASKED_FOR = {
+        id: "keyring-early-not-asked-for",
+        message_id: 0xf3ee_33d6_61e8_44a7_95b0_5448_5c64_46a4,
+        kind: Operational,
+        category: Security,
+        title: "The early key was not asked for in time, and is given to nobody",
         explanation: "The early unit gives the early key, the key sealed and the \
                       passphrase each once, to the units that ask for them, and waits for \
                       them a few minutes at most: the entry names what was not asked for \
@@ -316,10 +353,12 @@ messages! {
     };
 
     /// The early unit gave what it holds to a unit that asked.
-    KEYRING_EARLY_GIVEN = Message {
-        id: 0x5d06_f5ff_d0ab_4987_9180_a354_63a1_6c84,
-        name: "keyring-early-given",
-        subject: "The early key or its passphrase was given to a unit",
+    KEYRING_EARLY_GIVEN = {
+        id: "keyring-early-given",
+        message_id: 0x5d06_f5ff_d0ab_4987_9180_a354_63a1_6c84,
+        kind: Operational,
+        category: Security,
+        title: "The early key or its passphrase was given to a unit",
         explanation: "An audit record: the early unit gave the unit the entry names \
                       what it asked for -- the early key, the key sealed, or the \
                       passphrase it was opened with -- once, as the unit is the one that \
@@ -329,10 +368,12 @@ messages! {
     };
 
     /// The early unit gave nothing to a connection.
-    KEYRING_EARLY_REFUSED = Message {
-        id: 0x2433_573a_ff68_4714_95c5_5178_fc83_aa60,
-        name: "keyring-early-refused",
-        subject: "Nothing of the early key was given to who asked",
+    KEYRING_EARLY_REFUSED = {
+        id: "keyring-early-refused",
+        message_id: 0x2433_573a_ff68_4714_95c5_5178_fc83_aa60,
+        kind: Operational,
+        category: Security,
+        title: "Nothing of the early key was given to who asked",
         explanation: "A process connected to the early unit's socket and was given \
                       nothing: it is not the unit that may have what it asked for, it \
                       asked for something given already, it could not be told apart, or \
@@ -343,10 +384,12 @@ messages! {
     };
 
     /// A unit was given its credential.
-    KEYRING_CREDENTIAL_GIVEN = Message {
-        id: 0x6a24_e9da_e143_4122_9662_7698_aa0e_e164,
-        name: "keyring-credential-given",
-        subject: "A unit was given its credential",
+    KEYRING_CREDENTIAL_GIVEN = {
+        id: "keyring-credential-given",
+        message_id: 0x6a24_e9da_e143_4122_9662_7698_aa0e_e164,
+        kind: Operational,
+        category: Security,
+        title: "A unit was given its credential",
         explanation: "An audit record: systemd asked, for the unit the entry names, the \
                       credential its configuration gives it, and the keyring gave it. \
                       Said whole however many a unit asks for.",
@@ -355,10 +398,12 @@ messages! {
     };
 
     /// A credential was not given.
-    KEYRING_CREDENTIAL_NOT_GIVEN = Message {
-        id: 0xbcb9_8466_9cff_40b0_b15c_9289_721a_3ee7,
-        name: "keyring-credential-not-given",
-        subject: "A credential was not given",
+    KEYRING_CREDENTIAL_NOT_GIVEN = {
+        id: "keyring-credential-not-given",
+        message_id: 0xbcb9_8466_9cff_40b0_b15c_9289_721a_3ee7,
+        kind: Operational,
+        category: Security,
+        title: "A credential was not given",
         explanation: "A process asked the keyring for a credential and was given \
                       nothing: it is not systemd starting a unit, the unit is given no \
                       such credential, the vault holds no such entry, or it could not be \
@@ -371,10 +416,12 @@ messages! {
     };
 
     /// What a unit handed over was kept in the device vault.
-    KEYRING_ENTRY_KEPT = Message {
-        id: 0xe191_5f5a_de9c_4ee8_9fb7_c83c_bfe1_9f83,
-        name: "keyring-entry-kept",
-        subject: "An entry a unit handed over is kept",
+    KEYRING_ENTRY_KEPT = {
+        id: "keyring-entry-kept",
+        message_id: 0xe191_5f5a_de9c_4ee8_9fb7_c83c_bfe1_9f83,
+        kind: Operational,
+        category: Security,
+        title: "An entry a unit handed over is kept",
         explanation: "An audit record: the unit the entry names handed the keyring \
                       something it made, as the entry the configuration lets it keep, \
                       and the keyring kept it in the machine's device vault. Said whole \
@@ -386,10 +433,12 @@ messages! {
     };
 
     /// What a unit handed over was not kept.
-    KEYRING_ENTRY_NOT_KEPT = Message {
-        id: 0x1aa0_d79e_d0a3_4612_82a8_6fba_d266_188c,
-        name: "keyring-entry-not-kept",
-        subject: "Something a unit handed over was not kept",
+    KEYRING_ENTRY_NOT_KEPT = {
+        id: "keyring-entry-not-kept",
+        message_id: 0x1aa0_d79e_d0a3_4612_82a8_6fba_d266_188c,
+        kind: Operational,
+        category: Security,
+        title: "Something a unit handed over was not kept",
         explanation: "A process handed the keyring something to keep and it was not \
                       kept: the process is in no unit, its unit may keep no such entry, \
                       it handed nothing over, or the device vault could not keep it. \
@@ -401,10 +450,12 @@ messages! {
     };
 
     /// The device vault is kept in memory, as the machine has no pool.
-    KEYRING_DEVICE_VAULT_IN_MEMORY = Message {
-        id: 0x1614_0508_7870_4f53_9a3c_a332_0079_ad56,
-        name: "keyring-device-vault-in-memory",
-        subject: "The device vault is kept in memory, as the machine has no pool",
+    KEYRING_DEVICE_VAULT_IN_MEMORY = {
+        id: "keyring-device-vault-in-memory",
+        message_id: 0x1614_0508_7870_4f53_9a3c_a332_0079_ad56,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is kept in memory, as the machine has no pool",
         explanation: "The machine keeps what it makes -- its SSH host key among it -- in \
                       a device vault on its first pool, and this machine has no pool: \
                       what it makes is kept in memory and is gone when it stops, so \
@@ -418,10 +469,12 @@ messages! {
     };
 
     /// The device vault was made, at the start its pool's record planned it.
-    KEYRING_DEVICE_VAULT_MADE = Message {
-        id: 0x18e7_0f2b_102d_4ee7_9e46_c020_23b1_3bb8,
-        name: "keyring-device-vault-made",
-        subject: "The device vault was made, empty, as its pool's record planned it",
+    KEYRING_DEVICE_VAULT_MADE = {
+        id: "keyring-device-vault-made",
+        message_id: 0x18e7_0f2b_102d_4ee7_9e46_c020_23b1_3bb8,
+        kind: Operational,
+        category: Security,
+        title: "The device vault was made, empty, as its pool's record planned it",
         explanation: "The keyring made the device vault in the file the entry names, \
                       empty, because the record of what its pool was given (the user \
                       property atomos:made of the pool's root) holds it planned and not \
@@ -435,10 +488,12 @@ messages! {
 
     /// The device vault is lost: its pool's record holds it made, and its
     /// file is not there.
-    KEYRING_DEVICE_VAULT_LOST = Message {
-        id: 0x21b3_e936_0f60_4368_84df_4e55_9a3e_8667,
-        name: "keyring-device-vault-lost",
-        subject: "The device vault is lost, and no new one is made",
+    KEYRING_DEVICE_VAULT_LOST = {
+        id: "keyring-device-vault-lost",
+        message_id: 0x21b3_e936_0f60_4368_84df_4e55_9a3e_8667,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is lost, and no new one is made",
         explanation: "The keyring keeps what the machine makes itself -- its SSH host \
                       key, its router pair's certificates -- in the device vault, a \
                       file on the first pool made once. The pool is open, and the file \
@@ -457,10 +512,12 @@ messages! {
     };
 
     /// The device vault is not open: its pool is not open where it is kept.
-    KEYRING_DEVICE_VAULT_NOT_OPEN = Message {
-        id: 0xad04_1c3b_f000_4d61_9796_0516_e71d_4936,
-        name: "keyring-device-vault-not-open",
-        subject: "The device vault is not open, as its pool is not open",
+    KEYRING_DEVICE_VAULT_NOT_OPEN = {
+        id: "keyring-device-vault-not-open",
+        message_id: 0xad04_1c3b_f000_4d61_9796_0516_e71d_4936,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is not open, as its pool is not open",
         explanation: "The machine has a pool, and the directory the device vault is \
                       kept in, which the entry names, is not on it at this start: the \
                       pool was not imported, or the device vault's dataset not mounted. \
@@ -477,10 +534,12 @@ messages! {
 
     /// The device vault, planned by its pool's record, could not be made at
     /// this start.
-    KEYRING_DEVICE_VAULT_NOT_MADE = Message {
-        id: 0xa22b_af08_6322_465f_b181_2986_a6b7_381e,
-        name: "keyring-device-vault-not-made",
-        subject: "The device vault could not be made at this start",
+    KEYRING_DEVICE_VAULT_NOT_MADE = {
+        id: "keyring-device-vault-not-made",
+        message_id: 0xa22b_af08_6322_465f_b181_2986_a6b7_381e,
+        kind: Operational,
+        category: Security,
+        title: "The device vault could not be made at this start",
         explanation: "The record of what the pool was given holds the device vault \
                       planned and not yet made, and the keyring could not make it in \
                       the file the entry names: the entry says why -- the pool refused \
@@ -497,10 +556,12 @@ messages! {
 
     /// The device vault is not known at this start: its pool's record was
     /// not told.
-    KEYRING_DEVICE_VAULT_NOT_KNOWN = Message {
-        id: 0xf1ee_e79b_6013_4485_aaab_d42e_c7c5_688a,
-        name: "keyring-device-vault-not-known",
-        subject: "The device vault is not known at this start, as its pool's record was not told",
+    KEYRING_DEVICE_VAULT_NOT_KNOWN = {
+        id: "keyring-device-vault-not-known",
+        message_id: 0xf1ee_e79b_6013_4485_aaab_d42e_c7c5_688a,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is not known at this start, as its pool's record was not told",
         explanation: "The file the entry names is not there, and the machine's storage gave \
                       no answer about it: atomos-device-vault-record.service, which reads \
                       the device vault's entry in the record of what its pool was given and \
@@ -517,10 +578,12 @@ messages! {
     };
 
     /// The device vault's gate found the device vault kept.
-    KEYRING_DEVICE_VAULT_GATE_OPEN = Message {
-        id: 0xa9ac_e1b7_0401_48fe_9d91_10c4_5da3_8b5a,
-        name: "keyring-device-vault-gate-open",
-        subject: "The device vault is kept, and what takes from it starts",
+    KEYRING_DEVICE_VAULT_GATE_OPEN = {
+        id: "keyring-device-vault-gate-open",
+        message_id: 0xa9ac_e1b7_0401_48fe_9d91_10c4_5da3_8b5a,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is kept, and what takes from it starts",
         explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
                       the device vault open at this start, and it does: the SSH server and \
                       what takes its keys from the device vault start after it.",
@@ -529,10 +592,12 @@ messages! {
     };
 
     /// The device vault's gate found the device vault refused.
-    KEYRING_DEVICE_VAULT_GATE_SHUT = Message {
-        id: 0xe3ae_4412_c4d3_4a72_bf33_344d_79a7_5615,
-        name: "keyring-device-vault-gate-shut",
-        subject: "The device vault is refused at this start, and nothing failed",
+    KEYRING_DEVICE_VAULT_GATE_SHUT = {
+        id: "keyring-device-vault-gate-shut",
+        message_id: 0xe3ae_4412_c4d3_4a72_bf33_344d_79a7_5615,
+        kind: Operational,
+        category: Security,
+        title: "The device vault is refused at this start, and nothing failed",
         explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
                       the device vault open at this start, and the keyring refused it, \
                       saying why as its own entry (keyring-device-vault-lost, -not-open, \
@@ -546,10 +611,12 @@ messages! {
     };
 
     /// The device vault's gate had no answer from the keyring.
-    KEYRING_DEVICE_VAULT_GATE_UNANSWERED = Message {
-        id: 0x4b94_85bd_2191_4bba_b435_6f4b_512d_77fd,
-        name: "keyring-device-vault-gate-unanswered",
-        subject: "The keyring did not answer the device vault's gate",
+    KEYRING_DEVICE_VAULT_GATE_UNANSWERED = {
+        id: "keyring-device-vault-gate-unanswered",
+        message_id: 0x4b94_85bd_2191_4bba_b435_6f4b_512d_77fd,
+        kind: Operational,
+        category: Security,
+        title: "The keyring did not answer the device vault's gate",
         explanation: "atomos-device-vault-kept.service asked the keyring whether it holds \
                       the device vault open, and had no answer at its socket: the gate \
                       fails, and nothing that takes from the device vault starts.",
@@ -559,10 +626,12 @@ messages! {
     };
 
     /// What the device vault kept was written, and something was left undone.
-    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED = Message {
-        id: 0x4ca5_5007_862d_41ca_b91d_7d9c_b02d_6295,
-        name: "keyring-device-vault-write-unfinished",
-        subject: "The device vault was written, and something was left undone",
+    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED = {
+        id: "keyring-device-vault-write-unfinished",
+        message_id: 0x4ca5_5007_862d_41ca_b91d_7d9c_b02d_6295,
+        kind: Operational,
+        category: Security,
+        title: "The device vault was written, and something was left undone",
         explanation: "The keyring wrote the device vault's file whole and holds what it \
                       kept -- a vault it made, or a router pair member's certificate \
                       -- and then could not flush the file's directory to the disk, or \
@@ -575,10 +644,12 @@ messages! {
     };
 
     /// NetworkManager was given a network's secret.
-    KEYRING_NETWORK_SECRET_GIVEN = Message {
-        id: 0x1616_83e3_dc39_4cec_b590_4c7c_47a6_a116,
-        name: "keyring-network-secret-given",
-        subject: "NetworkManager was given a network's secret",
+    KEYRING_NETWORK_SECRET_GIVEN = {
+        id: "keyring-network-secret-given",
+        message_id: 0x1616_83e3_dc39_4cec_b590_4c7c_47a6_a116,
+        kind: Operational,
+        category: Security,
+        title: "NetworkManager was given a network's secret",
         explanation: "An audit record: NetworkManager asked the keyring for a secret of \
                       a network's connection -- a PPPoE session's password, a Wi-Fi \
                       network's passphrase -- and was given it. The entry names the \
@@ -589,10 +660,12 @@ messages! {
     };
 
     /// Messages that came while the keyring waited were let go.
-    KEYRING_BUS_MESSAGES_LET_GO = Message {
-        id: 0x834c_1cd4_4bca_4e66_9062_51bc_6c0c_1495,
-        name: "keyring-bus-messages-let-go",
-        subject: "Messages of the system bus were let go, and NetworkManager is asked for again",
+    KEYRING_BUS_MESSAGES_LET_GO = {
+        id: "keyring-bus-messages-let-go",
+        message_id: 0x834c_1cd4_4bca_4e66_9062_51bc_6c0c_1495,
+        kind: Operational,
+        category: Reliability,
+        title: "Messages of the system bus were let go, and NetworkManager is asked for again",
         explanation: "More messages came on the system bus while the keyring waited for \
                       an answer than it keeps, and the rest were let go; one of them may \
                       have said that NetworkManager went or came, so the keyring asks the \
@@ -604,10 +677,12 @@ messages! {
     };
 
     /// NetworkManager did not take the keyring as its secret agent.
-    KEYRING_AGENT_NOT_TAKEN = Message {
-        id: 0x803b_74c8_41ac_43cb_b235_59a3_4594_ca5e,
-        name: "keyring-agent-not-taken",
-        subject: "NetworkManager did not take the keyring as its secret agent",
+    KEYRING_AGENT_NOT_TAKEN = {
+        id: "keyring-agent-not-taken",
+        message_id: 0x803b_74c8_41ac_43cb_b235_59a3_4594_ca5e,
+        kind: Operational,
+        category: Reliability,
+        title: "NetworkManager did not take the keyring as its secret agent",
         explanation: "The keyring asked NetworkManager to take it as the agent that \
                       gives its networks' secrets, and NetworkManager refused or did not \
                       answer in time: until it starts again, it asks nobody, and a \
@@ -619,10 +694,12 @@ messages! {
     };
 
     /// A PPPoE session was not let dial, as the vault is shut.
-    KEYRING_DIAL_HELD = Message {
-        id: 0xc574_8608_b9af_480c_a936_f214_8af2_475e,
-        name: "keyring-dial-held",
-        subject: "A PPPoE session is not dialled, as the vault is not open",
+    KEYRING_DIAL_HELD = {
+        id: "keyring-dial-held",
+        message_id: 0xc574_8608_b9af_480c_a936_f214_8af2_475e,
+        kind: Operational,
+        category: Security,
+        title: "A PPPoE session is not dialled, as the vault is not open",
         explanation: "The PPPoE session the entry names has its password in the vault, \
                       which did not open at this start: the keyring does not let it dial, \
                       as its provider would refuse a session without a password and it \
@@ -634,10 +711,12 @@ messages! {
     };
 
     /// A PPPoE session was let dial, its password being there.
-    KEYRING_DIAL_LET = Message {
-        id: 0x9b6d_ec90_a0d7_496e_8955_07d1_8e10_6e86,
-        name: "keyring-dial-let",
-        subject: "A PPPoE session is let dial, its password being there",
+    KEYRING_DIAL_LET = {
+        id: "keyring-dial-let",
+        message_id: 0x9b6d_ec90_a0d7_496e_8955_07d1_8e10_6e86,
+        kind: Operational,
+        category: Security,
+        title: "A PPPoE session is let dial, its password being there",
         explanation: "A PPPoE session's profile waits, never dialling, until its \
                       password is there: now that NetworkManager took the keyring, which \
                       holds it, the keyring let the session the entry names dial.",
@@ -646,10 +725,12 @@ messages! {
     };
 
     /// A PPPoE session could not be let dial.
-    KEYRING_DIAL_NOT_LET = Message {
-        id: 0xb1f9_f5e9_a475_4a51_98cc_bc13_11cc_6f53,
-        name: "keyring-dial-not-let",
-        subject: "A PPPoE session could not be let dial",
+    KEYRING_DIAL_NOT_LET = {
+        id: "keyring-dial-not-let",
+        message_id: 0xb1f9_f5e9_a475_4a51_98cc_bc13_11cc_6f53,
+        kind: Operational,
+        category: Security,
+        title: "A PPPoE session could not be let dial",
         explanation: "A PPPoE session's profile waits, never dialling, until its \
                       password is there, and the keyring, which holds it, could not let \
                       it dial: NetworkManager refused to change the profile or did not \
@@ -660,10 +741,12 @@ messages! {
     };
 
     /// The keyring's secret agent ended, as its connection to the bus did.
-    KEYRING_AGENT_ENDED = Message {
-        id: 0x65f0_27ba_720e_418a_9db5_5785_98fc_c13c,
-        name: "keyring-agent-ended",
-        subject: "NetworkManager is no longer answered",
+    KEYRING_AGENT_ENDED = {
+        id: "keyring-agent-ended",
+        message_id: 0x65f0_27ba_720e_418a_9db5_5785_98fc_c13c,
+        kind: Operational,
+        category: Reliability,
+        title: "NetworkManager is no longer answered",
         explanation: "The keyring's connection to the system bus could not be made, or \
                       ended: NetworkManager is given no network's secret any more, and a \
                       connection that needs one fails when it next asks. The keyring \
@@ -675,10 +758,12 @@ messages! {
     };
 
     /// The system bus ended the keyring's connection in order.
-    KEYRING_AGENT_BUS_ENDED = Message {
-        id: 0x93a7_63b5_bf3f_4752_b3d8_73e9_7d9c_e84e,
-        name: "keyring-agent-bus-ended",
-        subject: "The system bus ended its connection to the keyring in order",
+    KEYRING_AGENT_BUS_ENDED = {
+        id: "keyring-agent-bus-ended",
+        message_id: 0x93a7_63b5_bf3f_4752_b3d8_73e9_7d9c_e84e,
+        kind: Operational,
+        category: Reliability,
+        title: "The system bus ended its connection to the keyring in order",
         explanation: "The system bus closed the keyring's connection between two whole \
                       messages, as a bus that is stopped does -- at the machine's \
                       shutdown, say: NetworkManager is no longer answered until the \
@@ -689,10 +774,12 @@ messages! {
     };
 
     /// The internal CA's intermediate was issued for this boot.
-    KEYRING_INTERMEDIATE_ISSUED = Message {
-        id: 0xe73a_401d_173e_4baa_8a40_665c_7cdd_2a7b,
-        name: "keyring-intermediate-issued",
-        subject: "The internal CA's servers' intermediate is issued",
+    KEYRING_INTERMEDIATE_ISSUED = {
+        id: "keyring-intermediate-issued",
+        message_id: 0xe73a_401d_173e_4baa_8a40_665c_7cdd_2a7b,
+        kind: Operational,
+        category: Security,
+        title: "The internal CA's servers' intermediate is issued",
         explanation: "The keyring issued the internal CA's intermediate for servers, and \
                       the servers' certificates under it, from the root the vault \
                       holds, as it does at every start: the units given them serve with \
@@ -702,10 +789,12 @@ messages! {
     };
 
     /// The internal CA's intermediate could not be issued.
-    KEYRING_INTERMEDIATE_NOT_ISSUED = Message {
-        id: 0x6e30_8a97_f657_42ee_9d4f_8ca3_5c75_1621,
-        name: "keyring-intermediate-not-issued",
-        subject: "The internal CA's servers' intermediate could not be issued",
+    KEYRING_INTERMEDIATE_NOT_ISSUED = {
+        id: "keyring-intermediate-not-issued",
+        message_id: 0x6e30_8a97_f657_42ee_9d4f_8ca3_5c75_1621,
+        kind: Operational,
+        category: Security,
+        title: "The internal CA's servers' intermediate could not be issued",
         explanation: "The keyring could not issue the internal CA's intermediate for \
                       servers, or a server's certificate under it, from the root the \
                       vault holds: the entry says why. At a start, the units it is for \
@@ -718,10 +807,12 @@ messages! {
     };
 
     /// A router pair member's certificate was issued and could not be kept.
-    KEYRING_PAIR_CERTIFICATE_NOT_KEPT = Message {
-        id: 0xc7ad_9f52_c837_476d_9e5a_74f6_41c3_c2b1,
-        name: "keyring-pair-certificate-not-kept",
-        subject: "A router pair member's certificate was issued and could not be kept",
+    KEYRING_PAIR_CERTIFICATE_NOT_KEPT = {
+        id: "keyring-pair-certificate-not-kept",
+        message_id: 0xc7ad_9f52_c837_476d_9e5a_74f6_41c3_c2b1,
+        kind: Operational,
+        category: Security,
+        title: "A router pair member's certificate was issued and could not be kept",
         explanation: "The keyring issued a router pair member's certificate and could \
                       not keep it in the device vault: it is given now, and where a \
                       later one cannot be issued, an older one kept before is given in \
@@ -732,10 +823,12 @@ messages! {
     };
 
     /// A router pair member is given the certificate kept from before.
-    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE = Message {
-        id: 0x4128_7778_e304_4ea0_bf61_f161_2704_2855,
-        name: "keyring-pair-certificate-from-before",
-        subject: "A router pair member is given its certificate kept from before",
+    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE = {
+        id: "keyring-pair-certificate-from-before",
+        message_id: 0x4128_7778_e304_4ea0_bf61_f161_2704_2855,
+        kind: Operational,
+        category: Security,
+        title: "A router pair member is given its certificate kept from before",
         explanation: "The keyring could not issue a router pair member's certificate, \
                       and gives it the one kept from when it was last issued: the pair \
                       serves on, and the member's partner refuses that certificate once \
@@ -747,10 +840,12 @@ messages! {
     };
 
     /// A router pair member is given no certificate.
-    KEYRING_PAIR_CERTIFICATE_NONE = Message {
-        id: 0x3a49_5eb6_65f3_4b48_80e5_632f_36ff_9ff1,
-        name: "keyring-pair-certificate-none",
-        subject: "A router pair member is given no certificate",
+    KEYRING_PAIR_CERTIFICATE_NONE = {
+        id: "keyring-pair-certificate-none",
+        message_id: 0x3a49_5eb6_65f3_4b48_80e5_632f_36ff_9ff1,
+        kind: Operational,
+        category: Security,
+        title: "A router pair member is given no certificate",
         explanation: "The keyring could not issue a router pair member's certificate, \
                       and keeps none from before: the member's partner serves alone -- \
                       the pair's primary without its partner, its standby not at all. \
@@ -761,10 +856,12 @@ messages! {
     };
 
     /// A certificate was issued again before the one there ended.
-    KEYRING_ISSUED_AGAIN = Message {
-        id: 0x6513_5910_107d_4367_bcf5_840b_2794_54e6,
-        name: "keyring-issued-again",
-        subject: "A certificate is issued again",
+    KEYRING_ISSUED_AGAIN = {
+        id: "keyring-issued-again",
+        message_id: 0x6513_5910_107d_4367_bcf5_840b_2794_54e6,
+        kind: Operational,
+        category: Security,
+        title: "A certificate is issued again",
         explanation: "The keyring's watch issued again the internal CA's servers' \
                       intermediate, or a router pair member's certificate: the one \
                       before ends soon, begins only after the machine's clock, or was \
@@ -775,10 +872,12 @@ messages! {
     };
 
     /// A unit was restarted to take a certificate issued again.
-    KEYRING_UNIT_RESTARTED = Message {
-        id: 0xa346_9865_f584_4716_91f4_6baf_6882_9067,
-        name: "keyring-unit-restarted",
-        subject: "A unit is restarted to take a certificate issued again",
+    KEYRING_UNIT_RESTARTED = {
+        id: "keyring-unit-restarted",
+        message_id: 0xa346_9865_f584_4716_91f4_6baf_6882_9067,
+        kind: Operational,
+        category: Security,
+        title: "A unit is restarted to take a certificate issued again",
         explanation: "The keyring asked systemd to restart the unit the entry names, \
                       which takes the certificate issued again as it starts; a unit that \
                       does not run takes it when it next starts.",
@@ -787,10 +886,12 @@ messages! {
     };
 
     /// A unit could not be restarted to take a certificate issued again.
-    KEYRING_UNIT_NOT_RESTARTED = Message {
-        id: 0xa494_3c37_c8c4_4beb_abd9_e200_04aa_d17d,
-        name: "keyring-unit-not-restarted",
-        subject: "A unit was not restarted to take a certificate issued again",
+    KEYRING_UNIT_NOT_RESTARTED = {
+        id: "keyring-unit-not-restarted",
+        message_id: 0xa494_3c37_c8c4_4beb_abd9_e200_04aa_d17d,
+        kind: Operational,
+        category: Security,
+        title: "A unit was not restarted to take a certificate issued again",
         explanation: "The keyring issued a certificate again and could not have systemd \
                       restart the unit the entry names: it serves the certificate before \
                       until it is restarted, which the entry says ends when, and the \
@@ -801,10 +902,12 @@ messages! {
     };
 
     /// A root of the machine's certificates ends soon.
-    KEYRING_ROOT_ENDING = Message {
-        id: 0x9832_9fae_6fe9_4163_a578_d328_d668_1768,
-        name: "keyring-root-ending",
-        subject: "A root of the machine's certificates ends soon",
+    KEYRING_ROOT_ENDING = {
+        id: "keyring-root-ending",
+        message_id: 0x9832_9fae_6fe9_4163_a578_d328_d668_1768,
+        kind: Operational,
+        category: Security,
+        title: "A root of the machine's certificates ends soon",
         explanation: "The internal CA's root, or a router pair's authority, ends within \
                       two months: the entry names it, the day and how many days are \
                       left, and is said every day until another is made. What is issued \
@@ -818,10 +921,12 @@ messages! {
     };
 
     /// A root of the machine's certificates has ended.
-    KEYRING_ROOT_ENDED = Message {
-        id: 0xd851_74f0_01c8_4fcf_aa57_13fc_2ff3_a68a,
-        name: "keyring-root-ended",
-        subject: "A root of the machine's certificates has ended",
+    KEYRING_ROOT_ENDED = {
+        id: "keyring-root-ended",
+        message_id: 0xd851_74f0_01c8_4fcf_aa57_13fc_2ff3_a68a,
+        kind: Operational,
+        category: Security,
+        title: "A root of the machine's certificates has ended",
         explanation: "The internal CA's root, or a router pair's authority, ended on the \
                       day the entry names: no device trusts what is served with the \
                       internal CA's certificates, or neither member of the router pair \
@@ -835,10 +940,12 @@ messages! {
 
     /// The keyring said at its start which periods it keeps its certificates
     /// by (Q-266): every start of `atomos-keyring`.
-    KEYRING_PERIODS = Message {
-        id: 0x7140_dfc3_22fe_44f7_9222_80d7_458c_1fb8,
-        name: "keyring-periods",
-        subject: "The periods the keyring keeps the internal CA's certificates by",
+    KEYRING_PERIODS = {
+        id: "keyring-periods",
+        message_id: 0x7140_dfc3_22fe_44f7_9222_80d7_458c_1fb8,
+        kind: Operational,
+        category: Security,
+        title: "The periods the keyring keeps the internal CA's certificates by",
         explanation: "The keyring said at its start which periods it keeps. \
                       ATOMOS_PERIODS is shipped where they are an image's own, \
                       and short where the keyring's configuration says so: the \
@@ -856,10 +963,12 @@ messages! {
 
     /// The keyring's answering of hand-overs while the vault is shut ended,
     /// for its loop's failure.
-    KEYRING_REFUSING_ENDED = Message {
-        id: 0xb47c_239c_d141_47d9_ae3f_fd8f_814d_5cfe,
-        name: "keyring-refusing-ended",
-        subject: "Hand-overs to a shut vault are answered no more",
+    KEYRING_REFUSING_ENDED = {
+        id: "keyring-refusing-ended",
+        message_id: 0xb47c_239c_d141_47d9_ae3f_fd8f_814d_5cfe,
+        kind: Operational,
+        category: Reliability,
+        title: "Hand-overs to a shut vault are answered no more",
         explanation: "The vault did not open at this start, and the keyring \
                       answers each unit that hands it something to keep with a \
                       refusal that says why. That answering ended: the loop that \
@@ -873,10 +982,12 @@ messages! {
 
     /// The keyring's answering of the start's two units of the device vault
     /// ended, for its loop's failure.
-    KEYRING_DECIDING_ENDED = Message {
-        id: 0xaebe_67f0_4b7d_4c69_9b7c_6f1c_821d_907d,
-        name: "keyring-deciding-ended",
-        subject: "The device vault's units are answered no more",
+    KEYRING_DECIDING_ENDED = {
+        id: "keyring-deciding-ended",
+        message_id: 0xaebe_67f0_4b7d_4c69_9b7c_6f1c_821d_907d,
+        kind: Operational,
+        category: Security,
+        title: "The device vault's units are answered no more",
         explanation: "At each start two units speak of the device vault on \
                       the keyring's device socket: the one that tells it what \
                       its pool's record says, and the gate that asks whether \
@@ -891,10 +1002,12 @@ messages! {
 
     /// The keyring's agent waits for the system bus, whose socket does not
     /// listen yet.
-    KEYRING_AGENT_WAITS_FOR_BUS = Message {
-        id: 0xa9f0_4320_6824_4f29_b95d_4839_a60d_2483,
-        name: "keyring-agent-waits-for-bus",
-        subject: "The keyring waits for the system bus to answer NetworkManager",
+    KEYRING_AGENT_WAITS_FOR_BUS = {
+        id: "keyring-agent-waits-for-bus",
+        message_id: 0xa9f0_4320_6824_4f29_b95d_4839_a60d_2483,
+        kind: Information,
+        category: Build,
+        title: "The keyring waits for the system bus to answer NetworkManager",
         explanation: "The keyring answers NetworkManager for its networks' secrets on the \
                       system bus, whose socket does not listen yet -- the TPM opened the \
                       vault before the bus's socket was made at boot. It waits for the \
@@ -906,14 +1019,55 @@ messages! {
     };
 
     /// NetworkManager took the keyring as its secret agent.
-    KEYRING_AGENT_TAKEN = Message {
-        id: 0xac47_fbcc_53c3_4289_8327_c3c3_c1ce_aef0,
-        name: "keyring-agent-taken",
-        subject: "NetworkManager took the keyring as its secret agent",
+    KEYRING_AGENT_TAKEN = {
+        id: "keyring-agent-taken",
+        message_id: 0xac47_fbcc_53c3_4289_8327_c3c3_c1ce_aef0,
+        kind: Information,
+        category: Build,
+        title: "NetworkManager took the keyring as its secret agent",
         explanation: "NetworkManager registered the keyring as the agent it asks for its \
                       networks' secrets -- at the keyring's start, and again each time \
                       NetworkManager came back.",
         remedy: "Nothing.",
         finding: None,
     };
+}
+
+/// How the keyring's line saying that it gave the network `name` its
+/// secret `setting` begins on its stream, the message's name before its
+/// text: what a claim of a test image reads in the keyring's journal, so
+/// that the keyring stays [`KEYRING_NETWORK_SECRET_GIVEN`]'s one sayer
+/// (C-WARNINGS-2). The comma after the name tells `external` from
+/// `external2`, and the colon after the setting ends it.
+#[must_use]
+pub fn network_secret_given_line(name: &str, setting: &str) -> String {
+    format!("[{}] {name}, {setting}: ", KEYRING_NETWORK_SECRET_GIVEN.id)
+}
+
+/// How the keyring's line saying that it let the `PPPoE` session `name`
+/// dial begins on its stream: the message's name and the network's, so
+/// that the keyring stays [`KEYRING_DIAL_LET`]'s one sayer (C-WARNINGS-2).
+#[must_use]
+pub fn dial_let_line(name: &str) -> String {
+    format!("[{}] {name}: ", KEYRING_DIAL_LET.id)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Requirement: a claim finds the keyring's lines on its stream by the
+    /// message's name and what each names, the secret's network and
+    /// setting, or the session's network, so that the keyring stays their
+    /// one sayer (C-WARNINGS-2). Technique: equivalence classes (one line of
+    /// each). Oracle: the names as the catalogue's page writes them.
+    #[test]
+    fn the_keyring_s_lines_are_found_by_the_message_s_name_and_the_network_s() {
+        assert_eq!(
+            super::network_secret_given_line("external", "pppoe.password"),
+            "[keyring-network-secret-given] external, pppoe.password: "
+        );
+        assert_eq!(
+            super::dial_let_line("uplink"),
+            "[keyring-dial-let] uplink: "
+        );
+    }
 }

@@ -158,15 +158,11 @@ pub fn set(asked: Result<bool, atomos_syscall_process::Errno>) -> bool {
     match asked {
         Ok(synchronised) => synchronised,
         Err(error) => {
-            atomos_journal::say(
-                atomos_journal::Priority::Warning,
-                &atomos_journal::message::update::CLOCK_STATE_UNREAD,
-                format_args!(
-                    "the kernel would not say whether the clock is set, and it is taken as not \
+            crate::journal::clock_state_unread(format_args!(
+                "the kernel would not say whether the clock is set, and it is taken as not \
                      set: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+                atomos_error::said(&error)
+            ));
             false
         }
     }

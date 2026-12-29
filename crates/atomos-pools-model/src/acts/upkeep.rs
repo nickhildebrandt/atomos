@@ -9,7 +9,7 @@
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
     POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
-    POOL_ROOM_UNREAD, POOL_TRIMMED, POOL_UNHEALTHY,
+    POOL_ROOM_UNREAD,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -136,17 +136,15 @@ pub fn trimmed(
             format!("no disk of the pool {pool} can be written to: nothing is trimmed"),
         );
     } else if trimmed.is_empty() && left.is_empty() {
-        told.say(
-            Priority::Info,
-            &POOL_TRIMMED,
+        crate::journal::trimmed(
+            &mut told,
             format!("no disk of the pool {pool} takes a discard"),
         );
         return told;
     }
     for one in unsupported {
-        told.say(
-            Priority::Info,
-            &POOL_TRIMMED,
+        crate::journal::trimmed(
+            &mut told,
             format!("{one} of the pool {pool} takes no discard: nothing to trim"),
         );
     }
@@ -167,7 +165,7 @@ pub fn trimmed(
         } else {
             format!("the pool {pool}'s disks {} are trimmed", trimmed.join(", "))
         };
-        told.say(Priority::Info, &POOL_TRIMMED, line);
+        crate::journal::trimmed(&mut told, line);
     }
     told
 }
@@ -190,16 +188,16 @@ pub fn checked(pool: &str, state: &PoolState, status: Option<(&str, Option<&str>
         );
         return told;
     }
-    told.fail(
-        &POOL_UNHEALTHY,
+    crate::journal::unhealthy(
+        &mut told,
         format!("the pool {pool} is {}", state.health().word()),
     );
     for device in state.troubled() {
-        told.fail(&POOL_UNHEALTHY, troubled(device));
+        crate::journal::unhealthy(&mut told, troubled(device));
     }
     if state.permanent_errors > 0 {
-        told.fail(
-            &POOL_UNHEALTHY,
+        crate::journal::unhealthy(
+            &mut told,
             format!(
                 "the pool {pool} lost data in {} places it could not repair",
                 state.permanent_errors
@@ -207,8 +205,8 @@ pub fn checked(pool: &str, state: &PoolState, status: Option<(&str, Option<&str>
         );
     }
     if let Some((word, message)) = status {
-        told.fail(
-            &POOL_UNHEALTHY,
+        crate::journal::unhealthy(
+            &mut told,
             match message {
                 Some(message) => format!("ZFS says {word}, explained as {message}"),
                 None => format!("ZFS says {word}"),

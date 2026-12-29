@@ -18,6 +18,7 @@ pub mod clock;
 pub mod delete_dialog;
 pub mod extract_dialog;
 pub mod item;
+pub mod journal;
 pub mod keys;
 pub mod messages;
 pub mod new_archive;

@@ -521,8 +521,8 @@ mod tests {
         };
         let (priority, message, line) = refused(Path::new("/dev/input/event7"), &error);
         assert_eq!(
-            (priority, message.name),
-            (Priority::Warning, COMPOSITOR_INPUT_DEVICE_REFUSED.name)
+            (priority, message.id),
+            (Priority::Warning, COMPOSITOR_INPUT_DEVICE_REFUSED.id)
         );
         // The device, and why, with every cause.
         assert_eq!(

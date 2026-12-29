@@ -15,6 +15,10 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+# The one catalogue, whose entries are the messages a step of a pool's acts
+# says in the journal, each with its `MESSAGE_ID` (decision 0256 §2, amended
+# 2026-12-29): a leaf on nothing.
+atomos-catalogue = { workspace = true }
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }

@@ -32,8 +32,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
-use atomos_journal::message::time::SAVED_TIME_FAILED;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 
 use crate::steering::{Bounds, Moment, Refusal};
 
@@ -240,9 +239,8 @@ impl Saver {
             Ok(()) => self.failing = false,
             Err(error) => {
                 if !self.failing {
-                    journal.say(
-                        Priority::Warning,
-                        &SAVED_TIME_FAILED,
+                    crate::journal::saved_time_failed(
+                        journal,
                         format_args!(
                             "the clock's time could not be saved, and the next boot raises the \
                              clock to an earlier one: {}",

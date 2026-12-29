@@ -30,7 +30,6 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
     COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_SHELL_PART_ENDED, COMPOSITOR_SHELL_PART_SERVED,
@@ -683,7 +682,10 @@ pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
     // opened, which asks again. Its last word is what the entries show
     // now: an earlier entry of the same words would not tell a later
     // change.
-    let entries = format!("MESSAGE_ID={}", SHELL_POWER_MENU_ENTRIES.id());
+    let entries = format!(
+        "MESSAGE_ID={}",
+        atomos_journal::message::id(&SHELL_POWER_MENU_ENTRIES)
+    );
     let said = said_in_the_journal_of(
         port,
         root,
@@ -767,7 +769,7 @@ fn silent_logind_said(port: u16, root: &Path, verb: &str, why: &str) {
         &format!(
             "journalctl -b -q --no-pager -o cat -u atomos-session-manager.service \
              MESSAGE_ID={} --grep='^{LOGIND_SILENT}{verb}: ' | tail -n 1; true",
-            SESSION_END_ALLOWANCE_UNKNOWN.id()
+            atomos_journal::message::id(&SESSION_END_ALLOWANCE_UNKNOWN)
         ),
     );
     let said = said.trim();
@@ -1313,7 +1315,7 @@ fn settings_not_hers_are_not_read(
         println!(
             "{READ} the bar over her link to {foreign}: {width} columns; its mount's options and \
              its entries of {}:\n{seen}",
-            SHELL_SETTINGS_NOT_OWN.name
+            SHELL_SETTINGS_NOT_OWN.id
         );
         assert!(
             width.abs_diff(narrow) <= CLOCK_SLACK,
@@ -1406,11 +1408,11 @@ fn entry_in_the_journal(
     port: u16,
     root: &Path,
     since: f64,
-    (messages, words): (&[&Message], &str),
+    (messages, words): (&[&atomos_catalogue::Entry], &str),
     within: Duration,
 ) -> f64 {
     let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
-    let names: Vec<&str> = messages.iter().map(|message| message.name).collect();
+    let names: Vec<&str> = messages.iter().map(|message| message.id).collect();
     found_in_the_followed_journal(
         port,
         root,

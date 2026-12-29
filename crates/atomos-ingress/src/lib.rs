@@ -22,6 +22,7 @@
 //! - [`xdp`]: the reader of the object, the loader on atomos-syscall's
 //!   `bpf` calls, its runs, the ports a network's frames arrive on, and how
 //!   the program is attached to an interface.
+//! - `journal`: the messages more than one run says, each by one function.
 //! - [`program`]: `load`, `unload`, `attach`, `detach`, `attach-card` and
 //!   `detach-card`.
 //! - [`statement`]: the statement that the program protects a network,
@@ -35,6 +36,7 @@
 
 pub mod assessment;
 pub mod clients;
+mod journal;
 pub mod program;
 pub mod statement;
 pub mod xdp;
