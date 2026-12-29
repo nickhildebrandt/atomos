@@ -1308,6 +1308,7 @@ at the rates that measurement assumes.
 | crates/atomos-tpm/src/usage.rs | critical | M18.4; REQ-TPM-29 | the device's usage keys under two approvals per signer; a fault signs in a state no signer approved |
 | crates/atomos-tree-digest/ | major | [0007](../decisions/0007-initial-dependencies.md); M15.77 | the content digest of a tree of files |
 | crates/atomos-tree-digest/src/lib.rs | critical | [0007](../decisions/0007-initial-dependencies.md); M15.77; REQ-BUILD-726 | one canonical form of a tree under the one framed SHA-256, which every step reading a tree is keyed by; a part left out serves a step its change should invalidate |
+| crates/atomos-tree-walk/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.54; M24.36 | the repository's one walk of a tree by descriptor, beneath its root and following no link; an error walks out of the root or misses a directory |
 | crates/atomos-error/ | major | CONTRIBUTING §5d; [0200](../decisions/0200-the-ci-in-rust.md) | an error said whole on one line, every program's last word |
 | crates/atomos-example-operation/ | minor | REQ-CI-671; M15.116 | how the examples that build only with an administrator are operated to their first build, for the bench and the effect stage's test of each example; for developers alone |
 | crates/atomos-escl/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); M22.96 | the eSCL client of network scanners, whose documents are anybody's on the network; a fault is a refused scan |
@@ -1352,6 +1353,7 @@ at the rates that measurement assumes.
 | crates/atomos-files-model/ | major | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); M22.23 | Files's model; listing, ordering and searching fail visibly |
 | crates/atomos-files-model/src/conflict.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | keeps a taken name free, the newcomer renamed; a fault replaces a person's file |
 | crates/atomos-files-model/src/drives.rs | major | M22.23 | the mounted drives the sidebar lists |
+| crates/atomos-files-model/src/engine.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.54 | which engine searches a folder: the person's search asked where its index holds it, the walk where not; a fault walks, or ends a search cut short and says why, visibly |
 | crates/atomos-files-model/src/lib.rs | major | M22.23 | the crate's surface |
 | crates/atomos-files-model/src/listing.rs | major | M22.23 | a folder's entries and what the views show; a fault is visible |
 | crates/atomos-files-model/src/location.rs | major | M22.23 | the location the path bar or command line names; a fault opens the wrong folder, visibly |
@@ -2554,6 +2556,7 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the privileged program's library: its error and its two modules |
 | crates/atomos-search-feed/src/main.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | starts one connection's service |
 | crates/atomos-search-feed/src/service.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.48; REQ-PERM-70; REQ-PERM-73; REQ-PERM-75 | sheds every capability and sets no_new_privs before the feed is read, so an error leaves CAP_SYS_ADMIN with a person's peer |
+| crates/atomos-search-interface/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md); [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md); M22.54; CONTRIBUTING §5d rule 4 | what the person's search service, the shell and Files speak, held once; an error shows Files another folder's names or none |
 | crates/atomos-search/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the person's names index, kept in their own process and encrypted home; a failure finds nothing, visibly |
 | crates/atomos-secret-patterns/ | major | [0059](../decisions/0059-the-test-strategy.md); M0.268 | the secrets scan of one file and the one redaction of evidence; its one module is critical and named below |
 | crates/atomos-secret-patterns/src/lib.rs | critical | REQ-CI-26 | the scan for secrets in the tree and the history, and what a test's record withholds; a secret missed is published |

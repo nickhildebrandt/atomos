@@ -2217,6 +2217,7 @@ can test.
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
+| `atomos-tree-walk` | The walk of a tree of directories by descriptor that the names index, Files' search and the command line's find take: each directory opened beneath the tree's root with openat2, following no symbolic link and on the mounts the walk is held to, its entries read from its descriptor with their types, by several threads while the caller's thread alone decides what is walked next |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the desktop shell over Varlink |
 | `atomos-systemd-client` | systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors |
@@ -2285,6 +2286,7 @@ can test.
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
+| `atomos-search-interface` | What the person's search service and those who ask it speak on the session bus (decisions 0205, 0262): its name, its object's description, GNOME Shell's search provider's calls read and answers made, Files asked to open what was found, and Find -- the names beneath a folder the index holds -- with the client Files asks it by |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
 | `atomos-scanner-interface` | The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
@@ -5067,11 +5069,23 @@ inherited from the workspace, each by the crate it is:
   records nothing itself, and every program that makes, shows or reads a
   recovery code -- `atomos-vault` and `atomos-cli` for the project's key
   today -- asks it. `atomos-search` depends on `atomos-matching`, on
-  `atomos-syscall` for the walk and the changes, on `atomos-uri`, whose
-  `file` URI a result's identifier is (decision 0366), and on
-  `atomos-search-feed-interface`, the feed's protocol and its client; no
+  `atomos-syscall` for the changes, on `atomos-tree-walk`, the walk of a
+  tree by descriptor beneath its root, which walks the home, on `atomos-uri`, whose
+  `file` URI a result's identifier is (decision 0366), on
+  `atomos-search-feed-interface`, the feed's protocol and its client, and
+  on `atomos-search-interface`, what it speaks on the session bus; no
   app depends on it -- an app is a provider the desktop shell asks over
-  the session bus (decision 0205). `atomos-search-feed` depends on
+  the session bus, and Files' model asks it by `atomos-search-interface`
+  (decision 0205, roadmap M22.54). `atomos-search-interface` depends on
+  `atomos-dbus`, on which the service is asked, and on
+  `atomos-namespace`, which its names are built from, and on nothing of
+  the service's: Files' model, the shell's tests and the service depend
+  on it alike (§5d rule 4). `atomos-tree-walk` depends on `atomos-syscall` and
+  `atomos-syscall-process` alone: a leaf, so that a model may reach it --
+  Files' model walks a folder by it where the index does not hold it --
+  and the walk the index, Files' search and the command line's `find`
+  take (archreview-r24 R24-5); a walk that follows links within its root,
+  `atomos-pdf-font`'s of the system's fonts, does not take it yet. `atomos-search-feed` depends on
   `atomos-syscall`, on `atomos-mounts`, whose table a home's mount and the
   datasets beneath it are judged against, on `atomos-varlink`, which it
   speaks, on `atomos-search-feed-interface`, what it speaks, on

@@ -70,8 +70,8 @@ planned.
 | nautilus-file-operations.c (8114) | copy, move, rename, new folder, delete | model `operation` (`copy`, `move_to`, `rename`, `create_folder`, `delete`) | nothing replaced (F6, F7) |
 | GIO's `g_local_file_trash` (`gio/glocalfile.c`), the Trash Specification 1.0 | the home trash | model `trash` (`Trash`, `Info`) | home trash only (D4) |
 | nautilus-file-undo-operations.c (2715), nautilus-file-undo-manager.c (276) | undo and redo | model `undo` (`Record`, `History`, `label`); program `history/` (ViewModel) | a bounded stack (F11) |
-| nautilus-search-engine-simple.c (244), nautilus-file-utilities.c (`nautilus_iterate_directory_recursive`), nautilus-query.c (583), nautilus-search-hit.c (409) | search of a folder and below it | model `search` (`Query`, `search`, relevance) | bounded (F12); one file system (D7) |
-| nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
+| nautilus-search-engine-simple.c (244), nautilus-file-utilities.c (`nautilus_iterate_directory_recursive`), nautilus-query.c (583), nautilus-search-hit.c (409) | search of a folder and below it | model `search` (`Query`, `walked`, `indexed`) over the descriptor walk, `atomos-tree-walk`; model `engine`, which asks the central search's index by `Find` | bounded (F12); one file system (D7); no relevance (D19) |
+| nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the central search's names index where it holds the folder, the walk where it does not (decision 0205, M22.54) | one provider a search, never both (D19) |
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
 | nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `for_content_type`, `ask`, written from the specifications), which the desktop shell launches by too; program `launcher.rs` (`open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
@@ -744,8 +744,9 @@ The port adds:
   `location` (each row GLib 2.84 answers for the same input, read
   through python-gi on Debian 13, the port's departures said), `launch`
   (bus names and object paths as the specifications make them),
-  `naming`, `search` (the walk's order, links, hidden entries, file
-  systems, every bound, relevance), `starred`, `drives` (mount tables as
+  `naming`, `search` (the walk against the deleted walk's recorded
+  results, links, hidden entries, file systems, every bound, the index's
+  names shown and hidden as a walk's), `starred`, `drives` (mount tables as
   the kernel writes them), `thumbnail` (the policy and the protocol, every
   malformation), `messages` (every message listed once, as upstream
   wrote it), `versions` (the decision table -- unchanged, changed,
@@ -825,7 +826,7 @@ Dropped:
 | Dropped | Why |
 |---|---|
 | gvfs and its back ends (SMB, SFTP, MTP, Google Drive) | the row: no gvfs network back ends |
-| The indexer (TinySPARQL, localsearch): full-text search, Search Everywhere, the search filter popover, Recent by the indexer | the row: no indexer; search is the folder's own crawler |
+| The indexer (TinySPARQL, localsearch): full-text search, Search Everywhere, the search filter popover, Recent by the indexer | the central search (decision 0205) is atomos's index: Files asks its names index, `atomos-search serve`, by its `Find` (M22.54); full-text search waits for its contents index (M22.51); Search Everywhere, the filter popover and Recent by an indexer are not ported |
 | Tags beyond the star | the row: no tags |
 | Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3); in their place the actions apps declare in their desktop entries (section 3.9, decision 0329), with no code of theirs in Files |
 | Open in Console's key, Ctrl+period (`view.current-directory-console`) | Open in Console is the Console's action on files (section 3.9, decision 0329), offered by the menus; a key of Files's would bind Files to one app's action, which an image may leave out with its app, and Files binds only its own (the coordinator's ruling, 2026-12-24) |
@@ -920,9 +921,13 @@ brackets are upstream issues.
     a new folder that holds files since asks first, as undoing a copy
     does.
 12. **F** A search has no bound on its results and no end [#4141, #3452]:
-    at most 10,000 hits, 64 folders deep, 30 seconds, and a bound on the
-    folders it holds to walk next; a search cut short says so in a banner,
-    where upstream gave no sign.
+    at most 10,000 hits, 30 seconds, and a bound on the folders it holds
+    to walk next; a search cut short says so in a banner, where upstream
+    gave no sign. **Amended 2026-12-29** (filesonsearch): the bound of 64
+    folders deep is gone -- the index holds names at any depth, and a
+    walk's depth is bounded by `PATH_MAX`, which `openat2(2)` holds every
+    path it opens to; the index's answer is bounded at 10,000 names too, and
+    one cut short says so as the walk's does.
 13. **F** Toggling hidden files reloads every folder and flashes the empty
     page [#164, #3758] (`src/nautilus-files-view.c:2478-2492`): hidden is
     a filter of the view's model, applied without a read.
@@ -1001,7 +1006,7 @@ decided.
 | D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | refused with a reason of its own | the per-mount trash in a later slice; never an offer to delete at once |
 | D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one `Open` a file | group per app as upstream, one `Open` with every file of the app; ask above five |
 | D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264]; NFD's canonical order made `\u{e8}` miss a name where a mark of a lower class follows it | both sides folded by the desktop's one folding (`atomos_matching::folded`, decision 0205), each character on its own: case and accents aside either way round, and a name holds its text folded whatever follows it; words parted at any white space, the ideographic space too, where upstream parts them at the ASCII space alone (2026-12-22) | decided by decision 0205 |
-| D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | enters no folder on another file system (`st_dev`): a search of the home folder does not walk a disk mounted below it | keep the port's |
+| D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | the walk enters no folder on another mount (`statx`'s mount identifier, by the descriptor walk): a search of a folder outside the home does not walk a disk mounted below it; within the home the index answers, which holds the person's granted datasets beside the home's own mount and no other (decision 0205, 6.) | keep the port's |
 | D8 | A name taken where a file is copied or moved | the conflict dialog: Replace (the default since !2147), Merge, Skip, Rename [#603] | keeps both, the newcomer named `name (2).ext`; nothing replaced | the dialog in a later slice, Keep Both its default |
 | D9 | Dates | ICU's relative words ("Today", "Yesterday", "3 days ago") and `date-time-format` | GLib's locale formats: the time today, day and month this year, the date before | ICU's words in a later slice |
 | D10 | A folder's Size | its item count ("%'u items") | empty; a size sort orders folders by name | the count in a later slice |
@@ -1013,6 +1018,7 @@ decided.
 | D16 | The sidebar's person's folders | Home, Recent, Starred, (Desktop), Network, Trash, then bookmarks, which hold the person's folders | Home, Recent, Starred, the person's folders as fixed items, Trash, then drives | bookmarks, a later row of the port |
 | D17 | Undoing a copy | deletes the copies for good after "Permanently Delete…?" [#4219] | asks as upstream asks, then deletes them for good; declined, the copy stays to be undone | kept |
 | D18 | Restoring from the trash | undoable ("_Undo Restore From Trash") [#2526 asks a toast] | not recorded in the history | record it, with a toast naming where it went |
+| D19 | Where a search's names come from | the loaded folder, the indexer and the crawler together, their hits merged and ranked by relevance | the central search's names index where it holds the folder -- beneath the home, not held closed -- asked by `Find` with Show Hidden Files' state, the index's names listed and the folders it holds closed beneath the folder (`.git`, `node_modules`, a tagged cache) walked, on the folder's own mount; a kept index answers at once, what changed since the last session found once the walk at the start has swapped in; the descriptor walk (`atomos-tree-walk`) where the index does not hold the folder, on the search's worker thread alone; the service not reached: the search ends shown as cut short and the journal says why (`files-index-not-asked`), no walk in its place; no relevance, as the views never sorted by it (D15); what is hidden -- a dot name, a backup's `~`, a `.hidden` list's name -- is Files' own filter of what either finds | decided (filesonsearch, archreview-r24 R24-5, clarity r36 A36-3) |
 
 ### 9.5 Against the rulebook's later rules
 

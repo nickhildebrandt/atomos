@@ -1992,11 +1992,13 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     // no other mount is granted the mark of a whole file system) and is
     // followed by the service's own marks; a file made there after the
     // walk is found by the provider, asked on the person's session bus as
-    // the shell asks it; and what any person sends the feed's socket ends
+    // the shell asks it; Files' own question answered as Files lists it
+    // (roadmap M22.54); and what any person sends the feed's socket ends
     // each of its instances successfully.
     use acceptance::alarms::a_desktop_to_log_in_to;
     use acceptance::search::{
         a_file_made_in_the_home_is_found_by_the_shell_s_search,
+        files_search_asks_the_index_its_own_question,
         the_home_is_refused_the_feed_and_followed_by_its_own_marks,
         what_anybody_sends_the_feed_ends_each_of_its_instances_successfully,
     };
@@ -2005,6 +2007,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     let desktop = a_desktop_to_log_in_to(&at);
     the_home_is_refused_the_feed_and_followed_by_its_own_marks(&desktop);
     a_file_made_in_the_home_is_found_by_the_shell_s_search(&desktop);
+    files_search_asks_the_index_its_own_question(&desktop);
     what_anybody_sends_the_feed_ends_each_of_its_instances_successfully(&desktop);
 }
 

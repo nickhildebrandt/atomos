@@ -104,6 +104,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-search | yes | yes | yes | yes |
 | atomos-search-feed | yes | yes | no -- what a peer sends it is a Varlink call without parameters, read by atomos-varlink, and a byte that asks; the refusals and frames it writes are atomos-search-feed-interface's, whose properties hold them | no -- the same: the call is atomos-varlink's to read, and what it answers is the interface's, fuzzed by read_feed_answers |
 | atomos-search-feed-interface | yes | yes | yes | yes |
+| atomos-search-interface | yes | yes | yes | yes |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |
 | atomos-desktop-entry | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
@@ -353,6 +354,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-rollout | yes | yes | yes | yes |
 | atomos-test-harness | yes | yes | yes | no -- it parses nothing of its own: a test program's words are read by atomos-arguments' reader, which `read_command_line` fuzzes, and the harness takes what it read |
 | atomos-tree-digest | no -- its one function is held through its public interface, by the tests of `tests/`, as every reader of a tree calls it | yes | yes | no -- it parses nothing: a tree is handed to it typed, entry by entry, and its property tests drive it over any tree read in any order |
+| atomos-tree-walk | yes | yes | yes | no -- it parses nothing a person hands it: a directory's entries are the kernel's getdents64(2) records, read by atomos-syscall's `Dir`, and its property tests walk any generated tree, links and renames among it |
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
 | atomos-quic | yes | yes | yes | yes |

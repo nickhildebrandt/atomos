@@ -247,13 +247,27 @@ mod tests {
     /// Technique: equivalence of the two sides' names. Oracle: Files' own.
     #[test]
     fn the_names_the_search_asks_files_by_are_files_own() {
-        assert_eq!(atomos_search::interface::FILES, SCHEMA);
+        assert_eq!(atomos_search_interface::FILES, SCHEMA);
         // GApplication's object, its identifier's dots made slashes.
         assert_eq!(
-            atomos_search::interface::FILES_PATH,
+            atomos_search_interface::FILES_PATH,
             format!("/{}", SCHEMA.word().replace('.', "/"))
         );
-        assert_eq!(atomos_search::interface::OPEN_FILE, OPEN_FILE);
-        assert_eq!(atomos_search::interface::SEARCH, SEARCH);
+        assert_eq!(atomos_search_interface::OPEN_FILE, OPEN_FILE);
+        assert_eq!(atomos_search_interface::SEARCH, SEARCH);
+    }
+
+    /// Verifies: R18.2. Technique: boundary. Oracle: specification.
+    ///
+    /// What Files asks the search with is within what the service reads
+    /// (roadmap M22.54): the longest query Files makes is the longest text
+    /// `Find` takes. Inputs: equivalence of the two sides' bounds. Judged by:
+    /// the interface's bound.
+    #[test]
+    fn the_longest_query_files_asks_with_is_the_longest_the_search_reads() {
+        assert_eq!(
+            atomos_files_model::search::LONGEST_QUERY,
+            atomos_search_interface::TERM_BYTES
+        );
     }
 }
