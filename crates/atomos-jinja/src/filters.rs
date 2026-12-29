@@ -15,7 +15,6 @@
 
 use crate::error::Error;
 use crate::escaping::{AutoEscape, write_escaped};
-use crate::macros::ok;
 use crate::output::Output;
 use crate::value::Value;
 use crate::vm::State;
@@ -32,7 +31,7 @@ pub(crate) fn safe(v: String) -> Value {
 /// Escapes a value for HTML, as Jinja2's `|escape` and `|e` do whatever the
 /// template's own escaping: a safe value as it is, anything else as text.
 pub(crate) fn escape(v: &Value) -> Result<Value, Error> {
-    ok!(crate::undefined::assert_defined(v));
+    crate::undefined::assert_defined(v)?;
     escape_html(v)
 }
 
@@ -44,7 +43,7 @@ pub(crate) fn escape_html(v: &Value) -> Result<Value, Error> {
     }
     let mut rv = String::with_capacity(v.as_str().map_or(0, str::len));
     let mut out = Output::new(&mut rv);
-    ok!(write_escaped(&mut out, AutoEscape::Html, v));
+    write_escaped(&mut out, AutoEscape::Html, v)?;
     Ok(Value::from_safe_string(rv))
 }
 
@@ -63,7 +62,6 @@ mod builtins {
         MAX_ITEMS, MAX_TEXT, collect_bounded, push_bounded, text_of, too_long, too_many,
     };
     use crate::error::ErrorKind;
-    use crate::macros::{ok, some};
     use crate::numeric;
     use crate::printf::{self, Conversion};
     use crate::splitting::splitn_whitespace;
@@ -87,7 +85,7 @@ mod builtins {
     /// before the result is refused. As `lower`, `title` and `capitalize`, which map as Python
     /// does, a word at a time where a capital sigma ends one.
     pub(crate) fn upper(value: StringInput<'_>) -> Result<Value, Error> {
-        ok!(fuel::walk(Walk::Transformed, value.as_str().len()));
+        fuel::walk(Walk::Transformed, value.as_str().len())?;
         let output = value.as_str().to_uppercase();
         Ok(value.preserve_safety(output))
     }
@@ -100,7 +98,7 @@ mod builtins {
     ///
     /// Mapped whole before the bound is held, as [`upper`] is.
     pub(crate) fn lower(value: StringInput<'_>) -> Result<Value, Error> {
-        ok!(fuel::walk(Walk::Transformed, value.as_str().len()));
+        fuel::walk(Walk::Transformed, value.as_str().len())?;
         let output = value.as_str().to_lowercase();
         Ok(value.preserve_safety(output))
     }
@@ -115,7 +113,7 @@ mod builtins {
     /// <title>{{ title|title }}</title>
     /// ```
     pub(crate) fn title(v: Cow<'_, str>) -> Result<String, Error> {
-        ok!(fuel::walk(Walk::Transformed, v.len()));
+        fuel::walk(Walk::Transformed, v.len())?;
         let between =
             |c: char| crate::unicode::is_space(c) || matches!(c, '-' | '(' | '{' | '[' | '<');
         let mut rv = String::with_capacity(v.len());
@@ -163,7 +161,7 @@ mod builtins {
     /// ```
     pub(crate) fn capitalize(value: StringInput<'_>) -> Result<Value, Error> {
         let text = value.as_str();
-        ok!(fuel::walk(Walk::Transformed, text.len()));
+        fuel::walk(Walk::Transformed, text.len())?;
         let output = match text.chars().next() {
             None => String::new(),
             // The rest lowercased as part of the whole, which a final sigma
@@ -240,7 +238,7 @@ mod builtins {
         new: StringInput<'_>,
         count: Option<i64>,
     ) -> Result<Value, Error> {
-        ok!(fuel::walk(Walk::Read, value.as_str().len()));
+        fuel::walk(Walk::Read, value.as_str().len())?;
         let safety_aware = !matches!(state.auto_escape(), AutoEscape::None)
             && (value.is_safe() || old.is_safe() || new.is_safe());
         // A negative count, as no count, is every one.
@@ -267,16 +265,16 @@ mod builtins {
         // Where any of the three is safe, the result is too, and each that
         // is not is escaped first, `old` among them: MarkupSafe's `replace`.
         if safety_aware {
-            let old = ok!(old.format());
-            let (text, new) = (ok!(value.format()), ok!(new.format()));
-            ok!(fits(&text, &old, &new));
+            let old = old.format()?;
+            let (text, new) = (value.format()?, new.format()?);
+            fits(&text, &old, &new)?;
             let replaced = |text: &str, new: &str| match count {
                 Some(count) => text.replacen(&*old, new, count),
                 None => text.replace(&*old, new),
             };
             Ok(Value::from_safe_string(replaced(&text, &new)))
         } else {
-            ok!(fits(value.as_str(), old.as_str(), new.as_str()));
+            fits(value.as_str(), old.as_str(), new.as_str())?;
             Ok(Value::from(replaced(value.as_str(), new.as_str())))
         }
     }
@@ -289,7 +287,7 @@ mod builtins {
     /// <p>Search results: {{ results|length }}
     /// ```
     pub(crate) fn length(v: &Value) -> Result<usize, Error> {
-        ok!(crate::undefined::assert_defined(v));
+        crate::undefined::assert_defined(v)?;
         // The silent undefined is Jinja2's lenient one, which has none.
         if v.is_undefined() {
             return Ok(0);
@@ -393,7 +391,7 @@ mod builtins {
                 (lowered(key.clone(), case_sensitive), pair)
             })
             .collect();
-        ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
+        assert_sortable(keyed.iter().map(|(key, _)| key))?;
         keyed.sort_by(|(a, _), (b, _)| ordered(a, b, reverse));
         Ok(keyed
             .into_iter()
@@ -416,7 +414,7 @@ mod builtins {
     /// </dl>
     /// ```
     pub(crate) fn items(v: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(v));
+        crate::undefined::assert_defined(v)?;
         if v.is_undefined() {
             return Ok(Value::from(Vec::<Value>::new()));
         }
@@ -450,7 +448,7 @@ mod builtins {
         if value.kind() == ValueKind::String
             && let Some(string) = value.as_str()
         {
-            ok!(fuel::walk(Walk::Read, string.len()));
+            fuel::walk(Walk::Read, string.len())?;
             Ok(value.preserve_safety(string.chars().rev().collect()))
         } else {
             value.reverse()
@@ -475,12 +473,12 @@ mod builtins {
         value: StringInput<'_>,
         chars: Option<Cow<'_, str>>,
     ) -> Result<Value, Error> {
-        ok!(fuel::walk(Walk::Read, value.as_str().len()));
+        fuel::walk(Walk::Read, value.as_str().len())?;
         let output = match chars {
             Some(chars) => {
                 // The characters set apart once, and each of the text's
                 // looked up in them at once, however many they are.
-                ok!(fuel::walk(Walk::Transformed, chars.len()));
+                fuel::walk(Walk::Transformed, chars.len())?;
                 let trimmed = Trimmed::of(&chars);
                 value
                     .as_str()
@@ -512,9 +510,9 @@ mod builtins {
             let mut output = String::new();
             for (index, item) in iter.enumerate() {
                 if index > 0 {
-                    ok!(push_bounded(&mut output, joiner));
+                    push_bounded(&mut output, joiner)?;
                 }
-                ok!(push_bounded(&mut output, &ok!(text_of(&item))));
+                push_bounded(&mut output, &text_of(&item)?)?;
             }
             Ok(output)
         }
@@ -527,19 +525,19 @@ mod builtins {
             let mut output = String::new();
             for (index, item) in iter.enumerate() {
                 if index > 0 {
-                    ok!(push_bounded(&mut output, joiner));
+                    push_bounded(&mut output, joiner)?;
                 }
                 match item.as_str() {
-                    Some(safe) if item.is_safe() => ok!(push_bounded(&mut output, safe)),
-                    _ => ok!(push_bounded(&mut output, &ok!(state.format(&item)))),
+                    Some(safe) if item.is_safe() => push_bounded(&mut output, safe)?,
+                    _ => push_bounded(&mut output, &state.format(&item)?)?,
                 }
             }
             Ok(output)
         }
 
         let joiner_str = joiner.as_ref().map_or_default(StringInput::as_str);
-        ok!(crate::undefined::assert_defined(value));
-        let iter = ok!(crate::undefined::try_iter(value)
+        crate::undefined::assert_defined(value)?;
+        let iter = crate::undefined::try_iter(value)
             .map_err(|error| {
                 Error::new(
                     ErrorKind::InvalidOperation,
@@ -547,11 +545,11 @@ mod builtins {
                 )
                 .with_source(error)
             })
-            .and_then(crate::bounds::collect_bounded));
+            .and_then(crate::bounds::collect_bounded)?;
         // Each item -- or its attribute -- is written as text, and an
         // undefined one is refused, as `StrictUndefined` refuses to be text
         // in Jinja2's join.
-        let items: Vec<Value> = ok!(iter
+        let items: Vec<Value> = iter
             .into_iter()
             .map(|item| {
                 let value = match attribute.as_deref() {
@@ -560,31 +558,31 @@ mod builtins {
                 };
                 crate::undefined::assert_defined(&value).map(|()| value)
             })
-            .collect());
+            .collect::<Result<_, Error>>()?;
 
         if matches!(state.auto_escape(), AutoEscape::None) {
             return join_plain(items.into_iter(), joiner_str).map(Value::from);
         }
 
         if joiner.as_ref().is_some_and(StringInput::is_safe) {
-            return Ok(Value::from_safe_string(ok!(join_safe(
+            return Ok(Value::from_safe_string(join_safe(
                 state,
                 items.into_iter(),
-                joiner_str
-            ))));
+                joiner_str,
+            )?));
         }
 
         // A plain joiner only becomes safe if at least one item is safe.
         if items.iter().any(Value::is_safe) {
             let joiner = match joiner.as_ref() {
-                Some(joiner) => ok!(joiner.format()),
+                Some(joiner) => joiner.format()?,
                 None => Cow::Borrowed(""),
             };
-            Ok(Value::from_safe_string(ok!(join_safe(
+            Ok(Value::from_safe_string(join_safe(
                 state,
                 items.into_iter(),
-                &joiner
-            ))))
+                &joiner,
+            )?))
         } else {
             join_plain(items.into_iter(), joiner_str).map(Value::from)
         }
@@ -613,7 +611,7 @@ mod builtins {
         maxsplits: Option<i64>,
     ) -> Result<Value, Error> {
         let string = Arc::<str>::try_from(value.clone())?;
-        ok!(fuel::walk(Walk::Read, string.len()));
+        fuel::walk(Walk::Read, string.len())?;
         // Python splits at most `maxsplit` times, into one piece more; a negative
         // `maxsplit` is no limit.
         let maxsplits = maxsplits
@@ -648,7 +646,7 @@ mod builtins {
     /// ```
     pub(crate) fn lines(value: &Value) -> Result<Value, Error> {
         let string = Arc::<str>::try_from(value.clone())?;
-        ok!(fuel::walk(Walk::Read, string.len()));
+        fuel::walk(Walk::Read, string.len())?;
         collect_bounded(
             string
                 .lines()
@@ -670,7 +668,7 @@ mod builtins {
         boolean: Option<Value>,
     ) -> Result<Value, Error> {
         let boolean = match boolean {
-            Some(boolean) => ok!(crate::undefined::is_true(&boolean)),
+            Some(boolean) => crate::undefined::is_true(&boolean)?,
             None => false,
         };
         Ok(if value.is_undefined() || (boolean && !value.is_true()) {
@@ -775,11 +773,8 @@ mod builtins {
     /// {{ "x"|int(-1) }} -> -1
     /// ```
     pub(crate) fn int(value: &Value, default: Given, base: Option<i128>) -> Result<Value, Error> {
-        ok!(refuse_undefined(value));
-        ok!(fuel::walk(
-            Walk::Read,
-            value.text_bytes().map_or(0, <[u8]>::len)
-        ));
+        refuse_undefined(value)?;
+        fuel::walk(Walk::Read, value.text_bytes().map_or(0, <[u8]>::len))?;
         let fallback = || default.0.clone().unwrap_or_else(|| Value::from(0));
         // A base Python refuses is an error Jinja2 catches, and the text is
         // then read as a float: any base outside 0 and 2 to 36 is that.
@@ -804,11 +799,8 @@ mod builtins {
     /// {{ "42.5"|float == 42.5 }} -> true
     /// ```
     pub(crate) fn float(value: &Value, default: Given) -> Result<Value, Error> {
-        ok!(refuse_undefined(value));
-        ok!(fuel::walk(
-            Walk::Read,
-            value.text_bytes().map_or(0, <[u8]>::len)
-        ));
+        refuse_undefined(value)?;
+        fuel::walk(Walk::Read, value.text_bytes().map_or(0, <[u8]>::len))?;
         let fallback = || default.0.clone().unwrap_or_else(|| Value::from(0.0));
         match &value.0 {
             ValueRepr::String(s, _) => Ok(str_to_float(s).map_or_else(fallback, Value::from)),
@@ -840,10 +832,10 @@ mod builtins {
                 "sum() can't sum strings, use |join instead",
             ));
         }
-        let iter = ok!(gone_through(values));
+        let iter = gone_through(values)?;
         for item in iter {
             let value = match attribute.as_deref() {
-                Some(attribute) => ok!(item.get_path(attribute)),
+                Some(attribute) => item.get_path(attribute)?,
                 None => item,
             };
             if value.is_undefined() {
@@ -852,8 +844,8 @@ mod builtins {
                 return Err(Error::from(ErrorKind::UndefinedError));
             }
             // Each addition as `+` makes it in a template, an instruction.
-            ok!(fuel::consume(1));
-            rv = ok!(ops::add(&rv, &value));
+            fuel::consume(1)?;
+            rv = ops::add(&rv, &value)?;
         }
         Ok(rv)
     }
@@ -984,8 +976,8 @@ mod builtins {
             value.kind(),
             ValueKind::Seq | ValueKind::Iterable | ValueKind::Map
         ) {
-            let rev = ok!(value.reverse());
-            let mut iter = ok!(rev.try_iter());
+            let rev = value.reverse()?;
+            let mut iter = rev.try_iter()?;
             Ok(iter.next().unwrap_or_default())
         } else {
             Err(Error::new(
@@ -1038,18 +1030,18 @@ mod builtins {
         attribute: Option<&str>,
         toward: Ordering,
     ) -> Result<Value, Error> {
-        let iter = ok!(crate::undefined::try_iter(value)
+        let iter = crate::undefined::try_iter(value)
             .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
                     .with_source(error)
             })
-            .and_then(crate::bounds::collect_bounded));
+            .and_then(crate::bounds::collect_bounded)?;
         let case_sensitive = case_sensitive.unwrap_or(false);
         let keyed: Vec<(Value, Value)> = iter
             .into_iter()
             .map(|item| (sort_key(&item, attribute, case_sensitive), item))
             .collect();
-        ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
+        assert_sortable(keyed.iter().map(|(key, _)| key))?;
         let mut best: Option<(Value, Value)> = None;
         for (key, item) in keyed {
             let better = best
@@ -1108,12 +1100,12 @@ mod builtins {
         case_sensitive: Option<bool>,
         attribute: Option<Cow<'_, str>>,
     ) -> Result<Value, Error> {
-        let iter = ok!(crate::undefined::try_iter(value)
+        let iter = crate::undefined::try_iter(value)
             .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
                     .with_source(error)
             })
-            .and_then(crate::bounds::collect_bounded));
+            .and_then(crate::bounds::collect_bounded)?;
         let case_sensitive = case_sensitive.unwrap_or(false);
         let mut keyed: Vec<(Value, Value)> = iter
             .into_iter()
@@ -1123,9 +1115,9 @@ mod builtins {
         // refused always, also in a list of one, which Jinja2 never compares
         // and so lets through (`refused-strictly`).
         for (key, _) in &keyed {
-            ok!(crate::undefined::assert_defined(key));
+            crate::undefined::assert_defined(key)?;
         }
-        ok!(assert_sortable_as_lists(keyed.iter().map(|(key, _)| key)));
+        assert_sortable_as_lists(keyed.iter().map(|(key, _)| key))?;
         let reverse = reverse.unwrap_or(false);
         keyed.sort_by(|(a, _), (b, _)| ordered(a, b, reverse));
         Ok(Value::from(
@@ -1140,12 +1132,12 @@ mod builtins {
     /// string this returns the characters.  If the value is undefined
     /// an empty list is returned.
     pub(crate) fn list(value: &Value) -> Result<Value, Error> {
-        let iter = ok!(crate::undefined::try_iter(value)
+        let iter = crate::undefined::try_iter(value)
             .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
                     .with_source(error)
             })
-            .and_then(crate::bounds::collect_bounded));
+            .and_then(crate::bounds::collect_bounded)?;
         Ok(Value::from(iter))
     }
 
@@ -1153,11 +1145,11 @@ mod builtins {
     ///
     /// If the string has been marked as safe, that value is preserved.
     pub(crate) fn string(value: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
+        crate::undefined::assert_defined(value)?;
         Ok(if value.kind() == ValueKind::String {
             value.clone()
         } else {
-            Value::from(ok!(text_of(value)).into_owned())
+            Value::from(text_of(value)?.into_owned())
         })
     }
 
@@ -1206,8 +1198,8 @@ mod builtins {
         if count > MAX_ITEMS {
             return Err(too_many());
         }
-        ok!(fuel::consume_items(count));
-        let items = ok!(gone_through(value));
+        fuel::consume_items(count)?;
+        let items = gone_through(value)?;
         let len = items.len();
         let items_per_slice = len / count;
         let slices_with_extra = len % count;
@@ -1262,7 +1254,7 @@ mod builtins {
         if count == 0 {
             return Err(Error::new(ErrorKind::InvalidOperation, "count cannot be 0"));
         }
-        let items = ok!(gone_through(value));
+        let items = gone_through(value)?;
         // The items are the ones there were; what fills out the last batch to
         // `count` is made here -- paid for, and bounded as every list made is.
         let short = items.len() % count;
@@ -1274,7 +1266,7 @@ mod builtins {
         if fillers != 0 && count > MAX_ITEMS {
             return Err(too_many());
         }
-        ok!(fuel::consume_items(fillers));
+        fuel::consume_items(fillers)?;
         let mut rv = Vec::with_capacity(items.len().div_ceil(count));
         let mut items = items.into_iter();
         while items.len() != 0 {
@@ -1301,7 +1293,7 @@ mod builtins {
         first: Option<bool>,
         blank: Option<bool>,
     ) -> Result<Value, Error> {
-        ok!(refuse_undefined(value));
+        refuse_undefined(value)?;
         // Text only: Jinja2 adds a line break to it, which nothing else takes.
         let Some(text) = value.as_str() else {
             return Err(Error::new(
@@ -1312,15 +1304,13 @@ mod builtins {
         let (first, blank) = (first.unwrap_or(false), blank.unwrap_or(false));
         // Every character looked at for a line break Python knows, once to
         // count the lines and once to lay them: two walks.
-        ok!(fuel::walk(Walk::Read, text.len()));
-        ok!(fuel::walk(Walk::Read, text.len()));
+        fuel::walk(Walk::Read, text.len())?;
+        fuel::walk(Walk::Read, text.len())?;
         let width = match width {
             None => Indention::Spaces(4),
             Some(ref width) if let Some(text) = width.as_str() => Indention::Text(text.to_owned()),
             // As Python repeats a space: none for a width below one.
-            Some(width) => {
-                Indention::Spaces(usize::try_from(ok!(i128::try_from(width))).unwrap_or(0))
-            }
+            Some(width) => Indention::Spaces(usize::try_from(i128::try_from(width)?).unwrap_or(0)),
         };
 
         // The indention is every line's but the first's, and the first's
@@ -1333,7 +1323,7 @@ mod builtins {
         if text.len().saturating_add(added) > MAX_TEXT {
             return Err(too_long());
         }
-        ok!(fuel::consume_items(added));
+        fuel::consume_items(added)?;
         let indention = match width {
             _ if places == 0 => String::new(),
             Indention::Spaces(width) => " ".repeat(width),
@@ -1384,7 +1374,7 @@ mod builtins {
         let mut start = Some(0);
         let mut chars = text.char_indices().peekable();
         std::iter::from_fn(move || {
-            let from = some!(start);
+            let from = start?;
             while let Some((at, c)) = chars.next() {
                 let end = match c {
                     '\r' if chars.peek().is_some_and(|&(_, next)| next == '\n') => {
@@ -1423,36 +1413,38 @@ mod builtins {
         let mut rv = vec![];
         // Nothing to go through where there is nothing, as Jinja2 has it:
         // none, nought, false and empty give no items rather than an error.
-        if !ok!(crate::undefined::is_true(value)) {
+        if !crate::undefined::is_true(value)? {
             return Ok(rv);
         }
         let test = if let Some(test_name) = test_name {
-            Some(ok!(state
-                .env()
-                .get_test(&test_name)
-                .ok_or_else(|| Error::from(ErrorKind::UnknownTest))))
+            Some(
+                state
+                    .env()
+                    .get_test(&test_name)
+                    .ok_or_else(|| Error::from(ErrorKind::UnknownTest))?,
+            )
         } else {
             None
         };
         // The arguments a test is called with, the item's value first: one
         // list for every item, rather than one made for each.
         let mut test_args = Vec::with_capacity(args.0.len() + 1);
-        for value in ok!(gone_through(value)) {
+        for value in gone_through(value)? {
             let test_value = if let Some(ref attr) = attr {
-                ok!(value.get_path(attr))
+                value.get_path(attr)?
             } else {
                 value.clone()
             };
             let passed = if let Some(test) = test {
                 // Each item tested as `is` tests it in a template: the
                 // test's instruction paid for here, its call by the call.
-                ok!(fuel::consume(1));
+                fuel::consume(1)?;
                 test_args.clear();
                 test_args.push(test_value);
                 test_args.extend(args.0.iter().cloned());
-                ok!(test.call(state, &test_args)).is_true()
+                test.call(state, &test_args)?.is_true()
             } else {
-                ok!(crate::undefined::is_true(&test_value))
+                crate::undefined::is_true(&test_value)?
             };
             if passed != invert {
                 rv.push(value);
@@ -1564,23 +1556,23 @@ mod builtins {
     ) -> Result<Vec<Value>, Error> {
         let mut rv = Vec::with_capacity(value.len().unwrap_or(0));
         // As `select`: none, nought, false and empty are no items.
-        if !ok!(crate::undefined::is_true(value)) {
+        if !crate::undefined::is_true(value)? {
             return Ok(rv);
         }
 
         // attribute mapping
         let (args, kwargs): (&[Value], Kwargs) = crate::value::from_args(&args)?;
 
-        if let Some(attr) = ok!(kwargs.get::<Option<Value>>("attribute")) {
+        if let Some(attr) = kwargs.get::<Option<Value>>("attribute")? {
             if !args.is_empty() {
                 return Err(Error::from(ErrorKind::TooManyArguments));
             }
             let default = if kwargs.has("default") {
-                ok!(kwargs.get::<Value>("default"))
+                kwargs.get::<Value>("default")?
             } else {
                 Value::UNDEFINED
             };
-            for value in ok!(gone_through(value)) {
+            for value in gone_through(value)? {
                 let sub_val = match attr.as_str() {
                     Some(path) => value.get_path(path),
                     None => value.get_item(&attr),
@@ -1597,28 +1589,28 @@ mod builtins {
                     (Err(error), _) => return Err(error),
                 });
             }
-            ok!(kwargs.assert_all_used());
+            kwargs.assert_all_used()?;
             return Ok(rv);
         }
 
         // filter mapping
-        let filter_name = ok!(args
+        let filter_name = args
             .first()
-            .ok_or_else(|| Error::new(ErrorKind::InvalidOperation, "filter name is required")));
-        let filter_name = ok!(filter_name.as_str().ok_or_else(|| {
+            .ok_or_else(|| Error::new(ErrorKind::InvalidOperation, "filter name is required"))?;
+        let filter_name = filter_name.as_str().ok_or_else(|| {
             Error::new(ErrorKind::InvalidOperation, "filter name must be a string")
-        }));
+        })?;
 
-        let filter = ok!(state
+        let filter = state
             .env()
             .get_filter(filter_name)
-            .ok_or_else(|| Error::from(ErrorKind::UnknownFilter)));
-        for value in ok!(gone_through(value)) {
+            .ok_or_else(|| Error::from(ErrorKind::UnknownFilter))?;
+        for value in gone_through(value)? {
             let new_args = Some(value.clone())
                 .into_iter()
                 .chain(args.iter().skip(1).cloned())
                 .collect::<Vec<_>>();
-            rv.push(ok!(filter.call(state, &new_args)));
+            rv.push(filter.call(state, &new_args)?);
         }
         Ok(rv)
     }
@@ -1675,7 +1667,7 @@ mod builtins {
         let default = default.0.unwrap_or(Value::UNDEFINED);
         let case_sensitive = case_sensitive.unwrap_or(false);
         // Each item by what it sorts by, and the value its group is shown by.
-        let mut keyed: Vec<(Value, Value, Value)> = ok!(ok!(gone_through(value))
+        let mut keyed: Vec<(Value, Value, Value)> = gone_through(value)?
             .into_iter()
             .map(|item| {
                 // Each part of the attribute's path paid for as it is looked
@@ -1686,8 +1678,8 @@ mod builtins {
                 }
                 Ok((lowered(grouper.clone(), case_sensitive), grouper, item))
             })
-            .collect::<Result<_, Error>>());
-        ok!(assert_sortable(keyed.iter().map(|(key, ..)| key)));
+            .collect::<Result<_, Error>>()?;
+        assert_sortable(keyed.iter().map(|(key, ..)| key))?;
         keyed.sort_by(|(a, ..), (b, ..)| a.cmp(b));
 
         let mut rv = Vec::new();
@@ -1727,13 +1719,13 @@ mod builtins {
         let case_sensitive = case_sensitive.unwrap_or(false);
         let mut rv = Vec::new();
         let mut seen = BTreeSet::new();
-        let iter = ok!(gone_through(values));
+        let iter = gone_through(values)?;
         for item in iter {
             let key = match attribute.as_deref() {
                 Some(attribute) => item.get_path_or_default(attribute, &Value::UNDEFINED),
                 None => item.clone(),
             };
-            ok!(crate::value::assert_hashable(&key));
+            crate::value::assert_hashable(&key)?;
             if seen.insert(lowered(key, case_sensitive)) {
                 rv.push(item);
             }
@@ -1885,10 +1877,10 @@ mod builtins {
         args: Rest<Value>,
         kwargs: Kwargs,
     ) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(format_str));
+        crate::undefined::assert_defined(format_str)?;
         // Any value's text, as Jinja2 takes it: written out only where the
         // value is no text already, and refused past the most text there is.
-        let text = ok!(text_of(format_str));
+        let text = text_of(format_str)?;
         let string = text.as_ref();
         let mapping = Value::from(kwargs);
         let no_kwargs = mapping.len().is_none_or(|len| len == 0);
@@ -1905,7 +1897,7 @@ mod builtins {
         if !format_str.is_safe() {
             return printf::format(string, args, &|_, _| Ok(None)).map(Value::from);
         }
-        let output = ok!(printf::format(string, args, &|value, conversion| {
+        let output = printf::format(string, args, &|value, conversion| {
             if conversion == Conversion::Character {
                 return Err(Error::new(
                     ErrorKind::InvalidOperation,
@@ -1920,7 +1912,7 @@ mod builtins {
             } else {
                 escape_html(value).map(|escaped| Some(Value::from(escaped.to_string())))
             }
-        }));
+        })?;
         Ok(Value::from_safe_string(output))
     }
 
@@ -1940,19 +1932,19 @@ mod builtins {
     /// {{ "ab"|center(6) }} -> "  ab  "
     /// ```
     pub(crate) fn center(value: &Value, width: Option<i128>) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        let text = ok!(text_of(value));
-        ok!(fuel::walk(Walk::Read, text.len()));
+        crate::undefined::assert_defined(value)?;
+        let text = text_of(value)?;
+        fuel::walk(Walk::Read, text.len())?;
         let width = width.unwrap_or(80);
         let length = text.chars().count();
         let margin = width.saturating_sub(i128::try_from(length).unwrap_or(i128::MAX));
         if margin <= 0 {
             return Ok(value.preserve_safety(text.into_owned()));
         }
-        let margin = ok!(usize::try_from(margin)
+        let margin = usize::try_from(margin)
             .ok()
             .filter(|margin| text.len().saturating_add(*margin) <= MAX_TEXT)
-            .ok_or_else(too_long));
+            .ok_or_else(too_long)?;
         // The width's own last bit, as Python takes it: a width that fits in
         // no usize is past the bound already.
         let odd = usize::from(width % 2 != 0);
@@ -2044,11 +2036,11 @@ mod builtins {
         end: Given,
         leeway: Given,
     ) -> Result<Value, Error> {
-        let length = ok!(Measure::of(length, 255));
-        let leeway = ok!(Measure::of(leeway, 5));
+        let length = Measure::of(length, 255)?;
+        let leeway = Measure::of(leeway, 5)?;
         let end = end.0.unwrap_or_else(|| Value::from("..."));
         let end_length =
-            Measure::Whole(i128::try_from(ok!(super::builtins::length(&end))).unwrap_or(i128::MAX));
+            Measure::Whole(i128::try_from(super::builtins::length(&end)?).unwrap_or(i128::MAX));
         if !end_length.at_most(length) {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
@@ -2061,12 +2053,12 @@ mod builtins {
                 "expected leeway >= 0",
             ));
         }
-        let size = i128::try_from(ok!(super::builtins::length(value))).unwrap_or(i128::MAX);
+        let size = i128::try_from(super::builtins::length(value)?).unwrap_or(i128::MAX);
         if Measure::Whole(size).at_most(length.plus(leeway)) {
             return Ok(value.clone());
         }
-        let killwords = ok!(flag(killwords, false));
-        let keep = ok!(length.whole()).saturating_sub(ok!(end_length.whole()));
+        let killwords = flag(killwords, false)?;
+        let keep = length.whole()?.saturating_sub(end_length.whole()?);
         let (Some(text), Some(end_text)) = (value.as_str(), end.as_str()) else {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
@@ -2109,14 +2101,14 @@ mod builtins {
         wrapstring: Option<StringInput<'_>>,
         break_on_hyphens: Given,
     ) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
+        crate::undefined::assert_defined(value)?;
         let Some(text) = value.as_str() else {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
                 "wordwrap wraps text",
             ));
         };
-        let width = ok!(Measure::of(width, 79));
+        let width = Measure::of(width, 79)?;
         // Python cuts a word at its hyphens where the flag is `True` itself;
         // it asks the flags' truth only where a word is too long for a line.
         let hyphen_chunks = break_on_hyphens
@@ -2128,7 +2120,7 @@ mod builtins {
         let (joiner, safe) = wrapstring
             .as_ref()
             .map_or(("\n", false), |joiner| (joiner.as_str(), joiner.is_safe()));
-        ok!(fuel::walk(Walk::Transformed, text.len()));
+        fuel::walk(Walk::Transformed, text.len())?;
         // As long as the text, which lines joined by a line break are.
         let mut wrapped = String::with_capacity(text.len().min(MAX_TEXT));
         for (paragraphs, paragraph) in crate::splitting::split_lines(text).enumerate() {
@@ -2174,18 +2166,18 @@ mod builtins {
                     }
                 };
                 if paragraphs > 0 || laid > 0 {
-                    ok!(push_bounded(&mut wrapped, joiner));
+                    push_bounded(&mut wrapped, joiner)?;
                 }
                 // Lines joined by markup are escaped, as `Markup.join` does.
                 if safe {
-                    ok!(push_bounded(&mut wrapped, &html_escaped(line)));
+                    push_bounded(&mut wrapped, &html_escaped(line))?;
                 } else {
-                    ok!(push_bounded(&mut wrapped, line));
+                    push_bounded(&mut wrapped, line)?;
                 }
                 laid += 1;
             }
             if laid == 0 && paragraphs > 0 {
-                ok!(push_bounded(&mut wrapped, joiner));
+                push_bounded(&mut wrapped, joiner)?;
             }
         }
         Ok(if safe {
@@ -2202,9 +2194,9 @@ mod builtins {
     /// {{ "two words"|wordcount }} -> 2
     /// ```
     pub(crate) fn wordcount(value: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        let text = ok!(text_of(value));
-        ok!(fuel::walk(Walk::Read, text.len()));
+        crate::undefined::assert_defined(value)?;
+        let text = text_of(value)?;
+        fuel::walk(Walk::Read, text.len())?;
         let mut count = 0_usize;
         let mut inside = false;
         for c in text.chars() {
@@ -2225,7 +2217,7 @@ mod builtins {
     /// {{ {"q": "a b"}|urlencode }} -> "q=a+b"
     /// ```
     pub(crate) fn urlencode(value: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
+        crate::undefined::assert_defined(value)?;
         if let Some(text) = value.as_str() {
             return url_quoted(text, false).map(Value::from);
         }
@@ -2240,8 +2232,8 @@ mod builtins {
                 if matches!(object.repr(), ObjectRepr::Seq | ObjectRepr::Iterable) =>
             {
                 let mut pairs = Vec::new();
-                for item in ok!(gone_through(value)) {
-                    let both = ok!(collect_bounded(ok!(crate::undefined::try_iter(&item))));
+                for item in gone_through(value)? {
+                    let both = collect_bounded(crate::undefined::try_iter(&item)?)?;
                     let [key, value] = <[Value; 2]>::try_from(both).map_err(|both| {
                         Error::new(
                             ErrorKind::InvalidOperation,
@@ -2252,25 +2244,19 @@ mod builtins {
                 }
                 pairs
             }
-            _ => return url_quoted(&ok!(text_of(value)), false).map(Value::from),
+            _ => return url_quoted(&text_of(value)?, false).map(Value::from),
         };
         let mut query = String::new();
         for (index, (key, value)) in pairs.iter().enumerate() {
             // Python writes each as text, which an undefined one refuses.
-            ok!(crate::undefined::assert_defined(key));
-            ok!(crate::undefined::assert_defined(value));
+            crate::undefined::assert_defined(key)?;
+            crate::undefined::assert_defined(value)?;
             if index > 0 {
-                ok!(push_bounded(&mut query, "&"));
+                push_bounded(&mut query, "&")?;
             }
-            ok!(push_bounded(
-                &mut query,
-                &ok!(url_quoted(&ok!(text_of(key)), true))
-            ));
-            ok!(push_bounded(&mut query, "="));
-            ok!(push_bounded(
-                &mut query,
-                &ok!(url_quoted(&ok!(text_of(value)), true))
-            ));
+            push_bounded(&mut query, &url_quoted(&text_of(key)?, true)?)?;
+            push_bounded(&mut query, "=")?;
+            push_bounded(&mut query, &url_quoted(&text_of(value)?, true)?)?;
         }
         Ok(Value::from(query))
     }
@@ -2278,7 +2264,7 @@ mod builtins {
     /// Text as Python's `urllib.parse.quote` writes it: `/` kept but for a
     /// query, where a space is `+`.
     fn url_quoted(text: &str, query: bool) -> Result<String, Error> {
-        ok!(fuel::walk(Walk::Transformed, text.len()));
+        fuel::walk(Walk::Transformed, text.len())?;
         let mut quoted = String::with_capacity(text.len());
         for byte in text.bytes() {
             match byte {
@@ -2309,8 +2295,8 @@ mod builtins {
     pub(crate) fn filesizeformat(value: &Value, binary: Given) -> Result<Value, Error> {
         let bytes = match &value.0 {
             ValueRepr::Bool(truth) => f64::from(u8::from(*truth)),
-            ValueRepr::String(text, _) => ok!(as_size(text)),
-            ValueRepr::SmallStr(text) => ok!(as_size(text.as_str())),
+            ValueRepr::String(text, _) => as_size(text)?,
+            ValueRepr::SmallStr(text) => as_size(text.as_str())?,
             _ if value.kind() == ValueKind::Number => as_f64(value).unwrap_or(f64::NAN),
             _ => {
                 return Err(Error::new(
@@ -2319,7 +2305,7 @@ mod builtins {
                 ));
             }
         };
-        let binary = ok!(flag(binary, false));
+        let binary = flag(binary, false)?;
         let base: u32 = if binary { 1024 } else { 1000 };
         let prefixes: [&str; 8] = if binary {
             ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"]
@@ -2396,9 +2382,9 @@ mod builtins {
     /// {{ "<p>a &amp;  <b>b</b></p>"|striptags }} -> "a & b"
     /// ```
     pub(crate) fn striptags(value: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        let text = ok!(text_of(value));
-        ok!(fuel::walk(Walk::Transformed, text.len()));
+        crate::undefined::assert_defined(value)?;
+        let text = text_of(value)?;
+        fuel::walk(Walk::Transformed, text.len())?;
         let bare = without_tags(&without_comments(&text));
         let mut spaced = String::with_capacity(bare.len());
         for word in bare
@@ -2491,7 +2477,7 @@ mod builtins {
     /// <ul{{ {"class": "list", "id": none}|xmlattr }}> -> <ul class="list">
     /// ```
     pub(crate) fn xmlattr(state: &State, value: &Value, autospace: Given) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
+        crate::undefined::assert_defined(value)?;
         let pairs: Vec<(Value, Value)> = match &value.0 {
             ValueRepr::Object(object) if object.repr() == ObjectRepr::Map => {
                 object.try_iter_pairs().into_iter().flatten().collect()
@@ -2523,21 +2509,15 @@ mod builtins {
                 ));
             }
             if !attributes.is_empty() {
-                ok!(push_bounded(&mut attributes, " "));
+                push_bounded(&mut attributes, " ")?;
             }
-            ok!(push_bounded(
-                &mut attributes,
-                &ok!(escape_html(key)).to_string()
-            ));
-            ok!(push_bounded(&mut attributes, "=\""));
-            ok!(push_bounded(
-                &mut attributes,
-                &ok!(escape_html(item)).to_string()
-            ));
-            ok!(push_bounded(&mut attributes, "\""));
+            push_bounded(&mut attributes, &escape_html(key)?.to_string())?;
+            push_bounded(&mut attributes, "=\"")?;
+            push_bounded(&mut attributes, &escape_html(item)?.to_string())?;
+            push_bounded(&mut attributes, "\"")?;
         }
         // Asked before whether there is anything, as Python's `and` asks.
-        let autospace = ok!(flag(autospace, true));
+        let autospace = flag(autospace, true)?;
         if autospace && !attributes.is_empty() {
             attributes.insert(0, ' ');
         }
@@ -2555,8 +2535,8 @@ mod builtins {
     /// {{ "<b>"|safe|forceescape }} -> "&lt;b&gt;"
     /// ```
     pub(crate) fn forceescape(value: &Value) -> Result<Value, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        let escaped = html_escaped(&ok!(text_of(value)));
+        crate::undefined::assert_defined(value)?;
+        let escaped = html_escaped(&text_of(value)?);
         if escaped.len() > MAX_TEXT {
             return Err(too_long());
         }
@@ -2578,12 +2558,12 @@ mod builtins {
             None => None,
             _ if value.kind() == ValueKind::String => None,
             Some(indent) if indent.is_none() => None,
-            Some(indent) => Some(ok!(json_indent(&indent))),
+            Some(indent) => Some(json_indent(&indent)?),
         };
-        Ok(Value::from_safe_string(ok!(crate::json::dumps(
+        Ok(Value::from_safe_string(crate::json::dumps(
             value,
-            indent.as_deref()
-        ))))
+            indent.as_deref(),
+        )?))
     }
 
     /// An indentation as Python's `json` takes it: text as itself, and a
