@@ -757,7 +757,7 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
     let without = rejecting(port, root, "without-noto", &[format!("{DIRECTORY}/*")]);
     let mut pictures = Vec::new();
     for (what, configuration) in [("faces-before", without.as_str()), ("faces-after", "")] {
-        let unit = atomos_peer::unit::app_unit("org.chromium.Chromium");
+        let unit = atomos_app_id::app_unit("org.chromium.Chromium");
         as_ada(
             port,
             key,
@@ -930,7 +930,7 @@ fn in_the_text_editor(
     what: &str,
     (environment, text): (&[&str], &str),
 ) -> (Picture, PathBuf) {
-    let unit = atomos_peer::unit::app_unit(EDITOR_ID);
+    let unit = atomos_app_id::app_unit(EDITOR_ID);
     as_ada(
         port,
         key,
@@ -1569,7 +1569,7 @@ pub(crate) fn the_starts_with_the_faces_and_without_measured(
         said.push('\n');
     }
     for app in super::caches::MEASURED_APPS {
-        let unit = atomos_peer::unit::app_unit(app);
+        let unit = atomos_app_id::app_unit(app);
         let start = format!(
             "systemctl --user stop {unit} && {}",
             super::desktop_apps::activations(&[app])

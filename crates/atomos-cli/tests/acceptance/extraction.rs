@@ -94,7 +94,7 @@ fn through() -> Vec<u8> {
 
 /// The Archive Manager's app unit, as her service manager names it.
 fn archives_unit() -> String {
-    atomos_peer::unit::app_unit(ARCHIVES)
+    atomos_app_id::app_unit(ARCHIVES)
 }
 
 /// The batch that extracts `archive` beneath `into`, laid by `ada` as a
