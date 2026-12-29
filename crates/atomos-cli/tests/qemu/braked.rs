@@ -409,11 +409,18 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
 
 /// The operator's own tests the keeper's machine asks once its claims hold
 /// (Q-186): the keeper's unit started as its timer starts it, and ended 0;
-/// then its log's head, which says the minimum it signed.
+/// then its log's head, which says the minimum it signed; then the
+/// brake's clock, the oneshot every instance of the writer requires,
+/// started ten times in a row and each start ended 0 -- twice systemd's
+/// default burst of five in ten seconds, which refused the sixth
+/// (`start-limit-hit`) and with it the writer that required it.
 const KEEPER_TESTS: &str = "tests:\n  - name: brake-kept\n    command: [/usr/bin/systemctl, \
                             start, atomos-update-brake-keep.service]\n    timeout: 120s\n  - \
                             name: brake-pruned\n    file: /efi/EFI/atomos/brake/checkpoint\n    \
-                            contains: pruned 256\n";
+                            contains: pruned 256\n  - name: brake-clock-ten\n    command: \
+                            [/bin/sh, -c, \"for start in 1 2 3 4 5 6 7 8 9 10; do systemctl \
+                            start atomos-update-brake-clock.service || exit 1; done\"]\n    \
+                            timeout: 120s\n";
 
 /// The ESP of `update`'s disk holding a velocity brake's ledger whose
 /// entries a wall clock NTS set made `days` days ago -- three publishes of the
@@ -490,7 +497,9 @@ fn ledger_aged(update: &Updated, at: &std::path::Path, days: u64) {
 /// keeper's own unit, started as its timer starts it -- reading no
 /// minimum, which it is shown none of -- ends 0, its open tile closed
 /// with padding and taken away under the minimum it signed first,
-/// `pruned 256`, nothing carried above it, as no block waits.
+/// `pruned 256`, nothing carried above it, as no block waits. And the
+/// brake's clock started ten times in a row, each start taken (boundary:
+/// past systemd's default start burst).
 #[test]
 fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period() {
     let at = workspace();
@@ -503,7 +512,7 @@ fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period
     ledger_aged(&update, &at, 100);
     let Started { machine, .. } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    for test in ["brake-kept", "brake-pruned"] {
+    for test in ["brake-kept", "brake-pruned", "brake-clock-ten"] {
         assert!(
             said.contains(&format!("TESTD ok tests:{test} [")),
             "tests:{test} did not hold:\n{}",
