@@ -9,7 +9,8 @@
 //! attack of the exhaustion catalogue ([`super::exhaustion`]), with
 //! [`prelude`]'s words: every service running in the base before is the
 //! same run after -- its invocation unchanged, and nothing it did failed --
-//! the base started a process within twenty seconds while the upper layer
+//! the base started a process within twenty seconds of the time its
+//! machine ran while the upper layer
 //! was at its worst, the kernel killed nothing outside the workload for
 //! want of memory, it stalled for memory no longer than a budget, and it
 //! read back from disk no more pages than a budget, which a base whose
@@ -142,11 +143,55 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   counts the time the hypervisor did not run the machine as well, so that
 ///   a stall the host's load lengthened reads as such -- and judged as
 ///   measured, since the base stalled all the same;
-/// - `spawns` starts a process in the base, `sentinel` the unit that stands
-///   for its services, and `stand_in` the one that stands for the
-///   workload's;
-/// - `stuck`, where a start in the base did not end within its twenty
-///   seconds, notes once what it waited on: the processors' pressure, the
+/// - `hypervised` says whether the machine is a virtual one -- the
+///   `hypervisor` flag the processor's CPUID gives a guest, as the kernel
+///   lists it among `/proc/cpuinfo`'s `flags` -- and `machine_kind`, run
+///   once, keeps that in `virtual_machine` (decision 0152 as amended
+///   2026-12-29, the coordinator's ruling (B) on forkbombbase's review): a
+///   machine's own hardware has no host to stop it, so there the clock
+///   counts, and only a virtual machine is given back the time its host
+///   did not run it;
+/// - `run_time` reads the machine's clock and each processor's accounted
+///   time into `run_at` (its uptime, then a figure for each processor, in
+///   milliseconds), and `ran_since`, given such a reading, the clock's time
+///   since (`waited_ms`), the time the machine stood still in it
+///   (`stood_ms`), the part of that taken off -- all of it on a virtual
+///   machine, none on hardware (`taken_ms`) -- and the time it ran
+///   (`ran_ms`, the clock's time less the time taken off), by bash's own
+///   words: a processor stood still for the clock's time the kernel's
+///   accounting of it (`/proc/stat`: user, nice, system, idle, iowait, irq
+///   and softirq, in `getconf CLK_TCK`'s ticks) did not grow by, and the
+///   machine for the least of its processors' -- the hypervisor's steal time
+///   among it, and the time a host stopped the machine without saying so,
+///   which no steal time shows: a busy processor is accounted a tick for
+///   each timer interrupt it takes, and a stopped one takes none (the
+///   keeper's breaking run of 2026-12-29 on build18: its processor stood
+///   still 40 seconds in PID 1's write to the serial line, the two machines
+///   beside it, which ran no attack, 31 and 38 seconds in the same minute,
+///   and the base's start failed with 19.6 of its 20 seconds gone so). A
+///   processor idle when the host stopped it is accounted idle for the
+///   time, so a standstill is counted only where every processor was kept
+///   from work. A processor of a guest's own kept from its timer that long
+///   -- its interrupts off, which the kernel says as a soft lockup -- would
+///   be counted as well: the claim says the time it took off where it
+///   reached a second, so that a red or a hold beside one can be read;
+/// - `spawns` starts a process in the base, and waits for it
+///   [`STARTED_WITHIN`] seconds of the time the machine ran, which the
+///   time its host did not run it does not use up; a standstill taken off
+///   of a second or more is noted, with how long it was
+///   (`standstill_noted`), whether the start ended in time or not. Its
+///   start's end is the event it waits on, a pipe of the starting process
+///   that ends with it, the remaining time its bound: it asks nothing again,
+///   and no process but the start itself is started for it. While it
+///   waits, `spawning` is set, and a claim whose own time ends then (its
+///   `TERM`) reads what the start waits on first (`start_unended`, which
+///   runs `stuck`): the loaded run of measurement 0520 lost that reading to
+///   a claim out of its time with 202 seconds stood still. `sentinel` is
+///   the unit that stands for its services, and `stand_in` the one that
+///   stands for the workload's;
+/// - `stuck`, where a start in the base did not end within its
+///   [`STARTED_WITHIN`] seconds, notes once what it waited on: the
+///   processors' pressure, the
 ///   workload's tasks, memory and throttle, and the name, kernel wait
 ///   channel and kernel stack of PID 1, of the journal's and of the start's
 ///   own processes, four of a group at most, 8 KiB at most in all -- read by
@@ -194,7 +239,8 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}{}{}{}{PRELUDE_ENDS}",
+        starting_words(),
         attack_words(),
         gone_words(),
         freezing()
@@ -222,7 +268,7 @@ const PRELUDE_BEGINS: &str = "set -u; \
     -e \"$group\" ] || echo \"${group##*/}'s group ($(wc -l < \"$group/cgroup.procs\") \
     processes)\"; done; } | paste -sd ',' | sed 's/,/, /g'; }; \
     fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
-    trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
+    trap 'trap : TERM; cleanup' EXIT; trap 'start_unended; exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
     InvocationID \"$unit\")\"; done; }; \
@@ -270,8 +316,6 @@ const PRELUDE_BEGINS: &str = "set -u; \
     \"$base\"/*/atomos-layers-spawn.service/cgroup.procs; do [ -e \"$procs\" ] || continue; n=0; \
     while [ \"$n\" -lt 4 ] && read -r pid; do n=$((n + 1)); tasked \"$pid\"; done < \"$procs\"; \
     done; noted \"the base's start waited: ${waited:0:8192}\"; }; \
-    spawns() { timeout --foreground 20 systemd-run --quiet --wait --collect --slice=base-agent.slice \
-    --unit=atomos-layers-spawn /bin/true || { stuck; return 1; }; }; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
@@ -281,6 +325,47 @@ const PRELUDE_BEGINS: &str = "set -u; \
     FIFO at $fifo\"; { exec >/dev/null 2>&1; read -t \"$1\" -u \"$ending\" && exit; killed; echo \
     ended >&\"$ending\"; } & ender=$!; }; \
     ended_at_bound() { [ -n \"${ending:-}\" ] && read -t 0 -u \"$ending\"; }; ";
+
+/// How long the base is given to start a process, in seconds of the time
+/// its machine ran: `spawns`'s bound, the span the claims judge the base
+/// by while its upper layer is at its worst.
+pub(super) const STARTED_WITHIN: u32 = 20;
+
+/// [`prelude`]'s `run_time` and `spawns`, which judge the base's start by
+/// the time its machine ran ([`STARTED_WITHIN`]), never by the time a host
+/// that did not run it took away.
+fn starting_words() -> String {
+    format!(
+        "per_second=$(getconf CLK_TCK); proc_root=/proc; started_within={STARTED_WITHIN}; \
+         hypervised() {{ local line; while IFS= read -r line; do case $line in flags*) case \" \
+         $line \" in *' hypervisor '*) return 0 ;; esac; return 1 ;; esac; done < \
+         \"$proc_root/cpuinfo\"; return 1; }}; machine_kind() {{ virtual_machine=0; ! hypervised \
+         || virtual_machine=1; }}; machine_kind; run_time() {{ local uptime stat line; read -r \
+         uptime _ < \"$proc_root/uptime\"; IFS= read -r -d '' stat < \"$proc_root/stat\"; \
+         run_at=$(( 10#${{uptime/./}} * 10 )); while read -r -a line; do case ${{line[0]:-}} in \
+         cpu[0-9]*) run_at+=\" $(( (line[1] + line[2] + line[3] + line[4] + line[5] + line[6] + \
+         line[7]) * 1000 / per_second ))\" ;; esac; done <<< \"$stat\"; }}; ran_since() {{ local \
+         now was i lost least=; run_time; read -r -a now <<< \"$run_at\"; read -r -a was <<< \
+         \"$1\"; for (( i = 1; i < ${{#now[@]}}; i++ )); do [ -n \"${{was[i]:-}}\" ] || continue; \
+         lost=$(( now[0] - was[0] - now[i] + was[i] )); [ -n \"$least\" ] && [ \"$least\" -le \
+         \"$lost\" ] || least=$lost; done; stood_ms=${{least:-0}}; [ \"$stood_ms\" -gt 0 ] || \
+         stood_ms=0; taken_ms=0; [ \"$virtual_machine\" = 0 ] || taken_ms=$stood_ms; \
+         waited_ms=$(( now[0] - was[0] )); ran_ms=$(( waited_ms - taken_ms )); }}; \
+         standstill_noted() {{ [ \"$taken_ms\" -lt 1000 ] || noted \"the machine stood still \
+         $taken_ms ms of the base's start, its processors not run by its host, which its \
+         $started_within seconds do not count\"; }}; start_unended() {{ [ -z \"${{spawning:-}}\" ] \
+         || {{ spawning=; stuck; }}; }}; spawns() {{ local pid said left=$started_within asked_at; \
+         run_time; asked_at=$run_at; exec {{spawned}}< <(exec systemd-run --quiet --wait \
+         --collect --slice=base-agent.slice --unit=atomos-layers-spawn /bin/true); pid=$!; \
+         spawning=1; while :; do read -r -t \"$left\" -u \"$spawned\" _; said=$?; [ \"$said\" != 0 \
+         ] || continue; [ \"$said\" -gt 128 ] || break; ran_since \"$asked_at\"; [ \"$ran_ms\" -lt \
+         $(( started_within * 1000 )) ] || {{ spawning=; standstill_noted; stuck; kill \"$pid\" \
+         2>/dev/null; exec {{spawned}}<&-; return 1; }}; printf -v left '%d.%03d' $(( \
+         (started_within * 1000 - ran_ms) / 1000 )) $(( (started_within * 1000 - ran_ms) % 1000 \
+         )); done; spawning=; exec {{spawned}}<&-; ran_since \"$asked_at\"; standstill_noted; wait \
+         \"$pid\" || {{ stuck; return 1; }}; }}; "
+    )
+}
 
 /// [`prelude`]'s `attack`, its units ended [`ENDING`] seconds after their
 /// bound at the latest. It begins by taking away what any attack before it
@@ -311,17 +396,31 @@ fn attack_words() -> String {
 /// failed runs forgotten, so that the next claim's units may take their
 /// names; and whatever of them is left named in `$unended`, by the unit and
 /// its state and by the group and its processes: a stop that did not end
-/// within [`ENDING`], a group left after it. A claim out of its time has
+/// within [`ENDING`], a group left after it, and after it what was left:
+/// each process still in such a group, four of a group at most, by its
+/// number, name, state (`/proc/<pid>/status`) and kernel stack, 4 KiB at
+/// most in all, read by bash's own words (`left_read`) -- the stopped runs
+/// of measurement 0520 saw an attack unit's last process outlive the sixty
+/// seconds, and nothing then read what it was. A claim out of its time has
 /// this wait cut by its kill ([`KILLED_AFTER`]), its attack killed all the
 /// same; the next claim's first `cleanup` then waits for what is left.
 fn gone_words() -> String {
     format!(
-        "gone() {{ unended=$(remaining); [ -n \"$unended\" ] || return 0; timeout --foreground \
-         {ENDING} systemctl stop 'atomos-attack-*' 'atomos-layers-*' >/dev/null 2>&1; timeout \
-         --foreground 5 systemctl reset-failed 'atomos-attack-*' 'atomos-layers-*' >/dev/null \
-         2>&1; unended=$(remaining); [ -z \"$unended\" ] || unended=\"the attack's units and the \
-         claim's own were left after their stop, given {ENDING} seconds: $unended\"; [ -z \
-         \"$unended\" ]; }}; "
+        "left_task() {{ local comm state= key value; slurp \"/proc/$1/comm\"; comm=$slurped; {{ \
+         while read -r key value; do [ \"$key\" != State: ] || {{ state=$value; break; }}; done < \
+         \"/proc/$1/status\"; }} 2>/dev/null; slurp \"/proc/$1/stack\"; left+=\" | \
+         $1${{comm:+ $comm}} [${{state:-gone}}]: ${{slurped:-no stack}}\"; }}; left_read() {{ local group pid n; left=; \
+         for group in /sys/fs/cgroup/*/atomos-attack-*.service \
+         /sys/fs/cgroup/*/*/atomos-attack-*.service /sys/fs/cgroup/*/atomos-layers-*.service \
+         /sys/fs/cgroup/*/*/atomos-layers-*.service; do [ -e \"$group/cgroup.procs\" ] || \
+         continue; n=0; while [ \"$n\" -lt 4 ] && read -r pid; do n=$((n + 1)); left_task \
+         \"$pid\"; done < \"$group/cgroup.procs\"; done; }}; gone() {{ unended=$(remaining); [ -n \
+         \"$unended\" ] || return 0; timeout --foreground {ENDING} systemctl stop 'atomos-attack-*' \
+         'atomos-layers-*' >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
+         'atomos-attack-*' 'atomos-layers-*' >/dev/null 2>&1; unended=$(remaining); [ -z \
+         \"$unended\" ] || {{ left_read; unended=\"the attack's units and the claim's own were left \
+         after their stop, given {ENDING} seconds: $unended${{left:+; what was left: \
+         ${{left:3:4096}}}}\"; }}; [ -z \"$unended\" ]; }}; "
     )
 }
 
