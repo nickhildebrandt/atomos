@@ -252,9 +252,40 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5d.49",
     holds: "the desktop moves by one duration and two curves, atomos-motion's alone",
-    // A construction (decision 0279): the desktop's one motion is
-    // atomos-motion's and the kit's, and no other code bypasses it.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "Easing",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "SpringAnimation",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "TimedAnimation",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "ease",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "cubic-bezier",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        crate::Spelling {
+            text: "keyframes",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        crate::Spelling {
+            text: "transition",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs", "css"],

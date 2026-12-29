@@ -94,6 +94,16 @@ pub(crate) const RULE: Rule = Rule {
     // CONTRIBUTING §7): each target's record, and the debts' list, held to
     // the targets the manifest builds.
     class: Class::TestRegistry,
+    spellings: &[
+        crate::Spelling {
+            text: "bin",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "recomputed",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MANIFEST, "fuzz/targets/", DEBTS],

@@ -81,6 +81,10 @@ pub(crate) const API: Rule = Rule {
             its checks, and every rule it names is one of its rows",
     // The standard's table matched to its own form.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "withdrawn",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["docs/api/standard.md"],
@@ -188,6 +192,16 @@ pub(crate) const DATABASE: Rule = Rule {
             source and its checks, and every rule a page names is one of their rows",
     // The standards' tables matched to their own form.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "DAS",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "DDS",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[

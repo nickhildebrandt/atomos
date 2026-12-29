@@ -37,7 +37,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{Class, Day, Finding, Tree};
+use crate::{Class, Day, Finding, Spelling, Tree};
 
 /// One step of a change: the tree a commit holds, or the index, against
 /// the tree just before it.
@@ -200,6 +200,8 @@ pub struct ChangeRule {
     pub holds: &'static str,
     /// What kind of check it is.
     pub class: Class,
+    /// The literal texts it reads, as [`crate::Rule::spellings`].
+    pub spellings: &'static [Spelling],
     /// The places it reads, in every tree, as [`Tree::under`] takes them.
     pub places: &'static [&'static str],
     /// What it holds of each step against the tree before it, where it
@@ -648,6 +650,7 @@ mod tests {
         paragraph: "C-0",
         holds: "no file added under ours/ but by the base's grant, and no ours/bad",
         class: Class::Budget,
+        spellings: &[],
         places: &["ours/", "grants/"],
         compared: Some(Compared {
             subject: "ours/",

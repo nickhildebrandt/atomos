@@ -600,7 +600,7 @@ in the three runs; every run found nothing.
 | Rule | Clock | Least to most | Own | Handed | Lexed first | Parsed first | Trees walked | Streams walked | Lexemes read |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | C-OWNERS-1 | 5.04 s | 4.88 to 5.42 s | 1.87 s | 28,935 | 6,251 | 751 | 753 | 7,064 | 0 |
-| the compositor's one delegation | 4.09 s | 4.02 to 5.28 s | 0.15 s | 28,935 | 0 | 3,891 | 4,098 | 3,891 | 0 |
+| the compositor's one delegation (gone) | 4.09 s | 4.02 to 5.28 s | 0.15 s | 28,935 | 0 | 3,891 | 4,098 | 3,891 | 0 |
 | C-ORACLES-2 | 2.72 s | 2.54 to 2.75 s | 2.62 s | 28,935 | 0 | 270 | 5,831 | 270 | 0 |
 | C-DATA-1 | 2.44 s | 2.42 to 2.44 s | 2.44 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-NAMES-1 | 1.59 s | 1.44 to 1.70 s | 1.59 s | 28,935 | 0 | 0 | 0 | 6,312 | 0 |
@@ -670,7 +670,7 @@ in the three runs; every run found nothing.
 | C-FORM-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-SECRET-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
 | C-EXAMPLES-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 189 | 0 | 0 |
-| C-HARDENING-3 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 43 |
+| the hardening switches (gone) | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 43 |
 | C-BEHAVIOUR-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-DIGEST-1 | 0.01 s | 0.01 to 0.01 s | 0.00 s | 63 | 0 | 0 | 0 | 1 | 63 |
 | C-ACCURACY-1 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 53 | 0 | 0 |
@@ -683,7 +683,7 @@ in the three runs; every run found nothing.
 | C-HELPERS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 7 | 0 | 0 |
 | C-HELPERS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 1 | 43 |
 | C-BUDGETS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
-| C-GENERATED-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| generated code's directory (gone) | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-HARDENING-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
 | C-INVENTORY-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-MODULES-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
@@ -694,10 +694,13 @@ in the three runs; every run found nothing.
 
 The rows C-BUDGETS-3 and C-BUDGETS-2 carry the ids the one table of
 budgets gave the rules of processor time and of accepted slowdowns; they
-were measured under the ids those rules had before. The row of the
-compositor's one delegation is a rule withdrawn since, with the delegation
-itself, when the compositor came to serve its windows by a Wayland server
-of its own (2026-12-28).
+were measured under the ids those rules had before. Three rows name rules
+gone since: the compositor's one delegation, withdrawn with the delegation
+itself when the compositor came to serve its windows by a Wayland server
+of its own (2026-12-28); and, on 2026-12-29 (decision 0412 point 10, the
+block ruleclasses), the switches a unit's hardening was relaxed by, whose
+cases C-HARDENING-2 holds, and generated code's one directory, whose cases
+C-GENERATED-1 holds.
 
 **What each set's job holds.** The largest resident set of each set's
 job, the same build without the timer, on the same VM just before: over

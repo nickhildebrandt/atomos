@@ -50,6 +50,16 @@ pub(crate) const RULE: Rule = Rule {
             to atomos: its sources, its measurement and the day it was checked",
     // The pages matched to the modules in scope.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "systemd",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "to",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[SOURCES, PAGES],

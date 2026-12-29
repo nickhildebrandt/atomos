@@ -43,6 +43,10 @@ pub(crate) const NAMES: Rule = Rule {
     // Positive (decision 0279): every type's name, read from the syntax
     // tree, against the rule's form of it.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "Error",
+        unreached: Some(crate::classes::NAMED),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

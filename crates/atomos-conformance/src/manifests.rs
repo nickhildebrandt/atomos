@@ -4,9 +4,10 @@
 //! the table of crates (§5), every dependency from the workspace and the
 //! fuzz targets' lock at the workspace's versions (§5d rule 1), a member
 //! manifest's shape -- a program it builds answering `--version` with the
-//! others -- (§5d rule 2), and every crate named for atomos
-//! (C-WORKSPACE-1); and the reading of the tables of dependencies the
-//! dependency tables share (C-DEPS-1, [`crate::dependencies`]).
+//! others -- (§5d rule 2); and the reading of the tables of dependencies
+//! the dependency tables share (C-DEPS-1, [`crate::dependencies`]). Every
+//! crate named for atomos (C-WORKSPACE-1) is the module `workspace_names`'s,
+//! which reads the manifests through this module.
 //!
 //! The rules read what Cargo reads -- the manifests parsed as TOML, every
 //! spelling the format allows -- and the table of §5 as CONTRIBUTING.md
@@ -419,6 +420,10 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
     holds: "the table of §5 and the workspace's members are one list: a row a member, every crate under crates/ a member",
     // A table matched to the tree (measurement 0182).
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, ROOT, "crates/"],
@@ -757,6 +762,16 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
     paragraph: "§5d.1",
     holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "version",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
@@ -1089,6 +1104,10 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     paragraph: "§5d.2",
     holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version, or links atomos-desktop-kit and its main reaches the kit's program::application",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, "crates/"],
