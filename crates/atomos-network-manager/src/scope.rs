@@ -18,7 +18,9 @@
 //!   acknowledges.
 //! - **Root** reads everything, and alone asks for the whole model
 //!   (`Snapshot`): it is the administrator. It writes nothing: what an
-//!   administrator reaches on this socket only reads (A-10).
+//!   administrator reaches on this socket only reads (A-10). It, and whoever
+//!   reads the enforcement, asks what the firewall does with a packet
+//!   (`ExplainPacket`).
 //! - **Anyone else** in the group -- a readiness unit, a user of the
 //!   moment -- asks only whether a network is configured.
 //!
@@ -27,7 +29,7 @@
 //! of what it read: the reconciler's memory stays bounded whatever a peer
 //! does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_network_plan::{Addressing, Plan};
 use atomos_peer::Rule;
@@ -169,7 +171,27 @@ pub const ACCOUNTS: &[(&str, Scope)] = &[
     ),
 ];
 
+/// The sets the model's enforcement fills: every set a row of `accounts`
+/// asks for elements of. What such a set holds is the model's elements of
+/// it, and nothing else; every other set of the ruleset is filled by
+/// another (a threat feed's loader, k3s's unit) or by the ruleset itself.
+#[must_use]
+pub fn enforced_sets(accounts: &[(&'static str, Scope)]) -> BTreeSet<&'static str> {
+    accounts
+        .iter()
+        .flat_map(|(_, scope)| scope.sets.iter().copied())
+        .collect()
+}
+
 impl Scope {
+    /// Whether it may ask what the firewall does with a packet
+    /// (`ExplainPacket`): the administrator, and whoever reads the
+    /// enforcement whose elements decide it.
+    #[must_use]
+    pub fn explains_packets(&self) -> bool {
+        self.administers || self.reads(Kind::Enforcement)
+    }
+
     /// Whether it reads `kind`.
     #[must_use]
     pub fn reads(&self, kind: Kind) -> bool {

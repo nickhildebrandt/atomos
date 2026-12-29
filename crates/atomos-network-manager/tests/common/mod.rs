@@ -879,20 +879,21 @@ pub(crate) const EVERYTHING: Scope = Scope {
 /// A server on a socket in `directory`, the test's own account holding
 /// `scope`, and the socket's path.
 pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
+    let path = directory.join("socket");
+    let server = Server::bind(&path, scopes(scope)).expect("the socket");
+    (server, path)
+}
+
+/// The scopes of the tests' socket: the test's account holding `scope`,
+/// and the image's firewall's writer, of another uid -- enforcement is
+/// asked for at all only where one holds it.
+pub(crate) fn scopes(scope: Scope) -> Scopes {
     let uid = atomos_syscall::process::geteuid().as_raw();
-    // The image has a firewall's writer, of another uid: enforcement is
-    // asked for at all only where one holds it.
     let firewall = uid.wrapping_add(1).max(1);
     let passwd = format!(
         "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
     );
-    let path = directory.join("socket");
-    let server = Server::bind(
-        &path,
-        Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)]),
-    )
-    .expect("the socket");
-    (server, path)
+    Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)])
 }
 
 /// The fields of `value`, an object.
