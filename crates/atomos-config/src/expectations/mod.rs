@@ -109,7 +109,7 @@ pub use hardening::{
     ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
     researched, resolver_unit_file, udisks_declared, udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
-pub use health::CRASH_STORE;
+pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,
