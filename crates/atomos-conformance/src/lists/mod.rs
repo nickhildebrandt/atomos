@@ -7,20 +7,23 @@
 //! Every `ci/*.tsv` says in its header whether it is **data** -- each row
 //! states a fact a rule needs, with why -- or **exceptions** -- each row
 //! admits a breach of a rule -- and which columns its rows have
-//! ([`atomos_tsv::declaration`]). A row that admits a breach is a **debt**, its last day
-//! (`until:`, at most 92 days ahead -- seven in the quarantine of flaky
-//! tests, [`crate::quarantine`]) and the roadmap row whose work ends it
-//! (`row:`) in columns of their own, or stands by the owner's **grant**, a
+//! ([`atomos_tsv::declaration`]). A row that admits a breach is a
+//! **debt**, its last day (`until:`, at most three calendar months after
+//! the day of the commit that writes it, seven days in the quarantine of
+//! flaky tests,
+//! [`crate::quarantine`]) and the roadmap row whose work ends it (`row:`)
+//! in columns of their own, or stands by the owner's **grant**, a
 //! settled question (`granted: Q-<n>`), which carries its date (`row`).
 //!
 //! - `ROWS` holds each list to what it says it is: a list without its
 //!   declaration, a row not of its columns, a data row without its reason,
-//!   an exception that is neither a debt nor a grant, a debt past its day,
-//!   longer than its list's horizon or whose row is built (90 % or more: a
-//!   row built and landed waits there until stage 3) or closed unbuilt by
-//!   the roadmap's own mark -- dropped, or merged, superseded, replaced,
-//!   folded or absorbed into others -- and a grant that names no settled
-//!   question.
+//!   an exception that is neither a debt nor a grant, a debt whose row is
+//!   built (90 % or more: a row built and landed waits there until stage 3)
+//!   or closed unbuilt by the roadmap's own mark -- dropped, or merged,
+//!   superseded, replaced, folded or absorbed into others -- and a grant
+//!   that names no settled question; and, commit by commit, a last day a
+//!   commit writes longer than its list's horizon after the day the commit
+//!   was written.
 //! - `BASE` holds each commit of the change against the tree before it,
 //!   from the change's base: a breach added to a list the tree before has,
 //!   a debt's last day moved later or dropped, a debt tied to another
@@ -59,6 +62,15 @@
 //! and the lists a program writes are judged as the data it wrote
 //! (`WRITTEN`): their rows need no reason and admit no breach by hand, and
 //! their figures are held all the same.
+//!
+//! Whether a debt's day has passed is no question of the tree: the
+//! calendar answers it, and it is judged where work lands -- `cargo xtask
+//! fold check` -- and where a release is made, never in a block's stages,
+//! whose verdict must not change because a day came ([`expired`]; decision
+//! 0412 point 6, the toolchain's rule made general: the coordinator's
+//! rulings of 2026-12-23 22:09 and 2026-12-24 11:50). The driver says each
+//! debt in its last fourteen days ([`ending`]) and each past them
+//! ([`expired`]).
 
 mod cases;
 pub mod debt;
@@ -95,18 +107,50 @@ pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
 /// and from the index).
 pub(crate) const MANIFESTS: &str = ":(glob)crates/**/Cargo.toml";
 
-/// How many days ahead a debt's last day may be: about a quarter of a year
-/// (the owner's condition of 2026-12-22, a temporary exception goes soon).
-const HORIZON_DAYS: i64 = 92;
+/// How many calendar months after the day it is written a debt's last day
+/// may be: a quarter of a year (the owner's condition of 2026-12-22, a
+/// temporary exception goes soon), counted by the calendar from the day of
+/// the commit that writes it -- a row written on 27 December may end on 27
+/// March (the coordinator's ruling of 2026-12-29 on coretech-r53, D S-2).
+const HORIZON_MONTHS: i64 = 3;
 
-/// How many days ahead a debt of the list at `path` may end: each class of
-/// list its own bound (archreview-r34 R34-8) -- the quarantine of flaky
-/// tests seven (decision 0259 §9), every other list [`HORIZON_DAYS`].
-fn horizon(path: &str) -> i64 {
+/// How long after the day it is written a debt of a list may end.
+#[derive(Debug, Clone, Copy)]
+enum Horizon {
+    /// So many days.
+    Days(i64),
+    /// So many months of the calendar.
+    Months(i64),
+}
+
+impl Horizon {
+    /// The last day a debt written on `written` may end on.
+    fn after(self, written: Day) -> Day {
+        match self {
+            Self::Days(days) => written.plus(days),
+            Self::Months(months) => written.plus_months(months),
+        }
+    }
+}
+
+impl std::fmt::Display for Horizon {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Days(days) => write!(formatter, "{days} days"),
+            Self::Months(months) => write!(formatter, "{months} calendar months"),
+        }
+    }
+}
+
+/// How long after it is written a debt of the list at `path` may end: each
+/// class of list its own bound (archreview-r34 R34-8) -- the quarantine of
+/// flaky tests seven days (decision 0259 §9), every other list
+/// [`HORIZON_MONTHS`] calendar months.
+fn horizon(path: &str) -> Horizon {
     if path == quarantine::LIST {
-        quarantine::HORIZON_DAYS
+        Horizon::Days(quarantine::HORIZON_DAYS)
     } else {
-        HORIZON_DAYS
+        Horizon::Months(HORIZON_MONTHS)
     }
 }
 
@@ -377,13 +421,20 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
     id: ROWS_ID,
     paragraph: "\u{a7}10",
     holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
-            is of those columns; a data row says why; an exception is a debt -- its last day, at \
-            most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
-            ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
-            grant, a settled question",
+            is of those columns; a data row says why; an exception is a debt -- its last day, \
+            written by a commit at most 3 calendar months after the commit's own day (the \
+            quarantine's seven days), and the roadmap row that ends it, open: neither built nor closed by the \
+            roadmap's mark -- or the owner's grant, a settled question",
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS],
-    compared: None,
+    compared: Some(Compared {
+        subject: "ci/",
+        places: &["ci/"],
+        present: declares,
+        reads,
+        introduced: INTRODUCED,
+        grown: outside_horizon,
+    }),
     held: Some(held_rows),
     breakers: cases::ROWS_BREAKERS,
     passers: cases::ROWS_PASSERS,
@@ -658,9 +709,9 @@ fn unscoped(path: &str, unit: &str, declaration: &Declaration, rows: &[Row]) -> 
         .collect()
 }
 
-/// Every place of the change's last tree, `tree`, that breaks [`ROWS`] on
-/// `today`.
-fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
+/// Every place of the change's last tree, `tree`, that breaks [`ROWS`]:
+/// what the tree alone says, on any day.
+fn held_rows(tree: &Tree, _today: Day) -> Vec<Finding> {
     let listed = lists(tree);
     if listed.is_empty() {
         return vec![finding(
@@ -678,7 +729,6 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
     let records = Records {
         roadmap: text(ROADMAP).map(|text| atomos_roadmap::milestones(&text)),
         questions: text(QUESTIONS).map(|text| questions(&text)),
-        today,
     };
     let mut findings = Vec::new();
     for (path, text) in listed {
@@ -726,7 +776,7 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
             }
             findings.extend(
                 records
-                    .wrong(row, excepted, horizon(path))
+                    .wrong(row, excepted)
                     .into_iter()
                     .map(|why| finding(ROWS_ID, path, row.line, why)),
             );
@@ -742,15 +792,12 @@ struct Records {
     roadmap: Option<BTreeMap<String, Milestone>>,
     /// The owner's questions, where the tree has them.
     questions: Option<BTreeMap<String, Question>>,
-    /// The day of the run.
-    today: Day,
 }
 
 impl Records {
     /// What is wrong with `row`'s debt and grant, a row of an exception list
-    /// where `excepted`, of a list whose debts end at most `horizon` days
-    /// ahead.
-    fn wrong(&self, row: &Row, excepted: bool, horizon: i64) -> Vec<String> {
+    /// where `excepted`.
+    fn wrong(&self, row: &Row, excepted: bool) -> Vec<String> {
         let mut wrong = Vec::new();
         let subject = said(row);
         match (&row.until, &row.ended_by, &row.granted) {
@@ -768,8 +815,12 @@ impl Records {
             )),
             _ => {}
         }
-        if let Some(until) = &row.until {
-            wrong.extend(self.day_wrong(&subject, until, horizon));
+        if let Some(until) = row.until.as_deref()
+            && Day::written(until).is_none()
+        {
+            wrong.push(format!(
+                "until: {until} is no day of the calendar, written YYYY-MM-DD"
+            ));
         }
         if let Some(ended_by) = &row.ended_by {
             wrong.extend(self.row_wrong(&subject, ended_by));
@@ -778,27 +829,6 @@ impl Records {
             wrong.extend(self.grant_wrong(grant));
         }
         wrong
-    }
-
-    /// What is wrong with the last day `until` of `subject`, which ends at
-    /// most `days` ahead.
-    fn day_wrong(&self, subject: &str, until: &str, days: i64) -> Option<String> {
-        let horizon = self.today.plus(days);
-        match Day::written(until) {
-            None => Some(format!(
-                "until: {until} is no day of the calendar, written YYYY-MM-DD"
-            )),
-            Some(day) if day < self.today => Some(format!(
-                "{subject} expired on {until}: end the breach and take the row off -- a later day \
-                 is the owner's to grant (granted: Q-<n>)"
-            )),
-            Some(day) if day > horizon => Some(format!(
-                "{subject} stands until {until}, more than {days} days after {}: a debt of \
-                 this list ends soon, set until: no later than {horizon}",
-                self.today
-            )),
-            Some(_) => None,
-        }
     }
 
     /// What is wrong with the row `ended_by` that ends `subject`.
@@ -1607,6 +1637,116 @@ fn figures_risen(
         .collect()
 }
 
+/// Every last day the step `change` writes -- a row whose subject and day
+/// the list before has not -- before the day the step was written
+/// ([`Change::written`]), or later than its list's horizon after it: the
+/// tree's verdict, the same whatever day it is judged on. A day the step
+/// keeps -- in a list it leaves as it was, or a row it leaves -- was
+/// judged where it was written; the change as a whole, which no one day
+/// wrote, is judged by its steps alone.
+fn outside_horizon(change: &Change<'_>) -> Vec<Finding> {
+    let Some(written) = change.written else {
+        return Vec::new();
+    };
+    let before = read_lists(change.before);
+    let mut findings = Vec::new();
+    for (path, read) in read_lists(change.tree) {
+        if before.get(&path).is_some_and(|list| list.text == read.text) {
+            continue;
+        }
+        let kept: BTreeSet<(&str, &str)> = before.get(&path).map_or_else(BTreeSet::new, |list| {
+            list.rows
+                .iter()
+                .filter_map(|row| Some((row.subject.as_str(), row.until.as_deref()?)))
+                .collect()
+        });
+        let bound = horizon(&path);
+        let latest = bound.after(written);
+        for row in &read.rows {
+            let Some(until) = row.until.as_deref() else {
+                continue;
+            };
+            if kept.contains(&(row.subject.as_str(), until)) {
+                continue;
+            }
+            let why = match Day::written(until) {
+                Some(day) if day > latest => format!(
+                    "more than {bound} after {written}, the day it was written: a debt of this \
+                     list ends soon after it is written"
+                ),
+                Some(day) if day < written => format!(
+                    "before {written}, the day it was written: a debt ends on the day it is \
+                     written or after it, never before"
+                ),
+                _ => continue,
+            };
+            findings.push(finding(
+                ROWS_ID,
+                &path,
+                row.line,
+                format!(
+                    "{} stands until {until}, {why} -- set until: from {written} to {latest}",
+                    said(row)
+                ),
+            ));
+        }
+    }
+    findings
+}
+
+/// A debt past its last day: what a landing and a release refuse, never a
+/// block's stages (decision 0412 point 6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expired {
+    /// Its list.
+    pub path: String,
+    /// Its line there, from one.
+    pub line: usize,
+    /// What it excepts, said on one line.
+    pub subject: String,
+    /// Its keyed columns, which tell two rows of one subject apart.
+    pub keyed: Vec<String>,
+    /// Its last day.
+    pub until: Day,
+}
+
+impl std::fmt::Display for Expired {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{}:{}: {} expired on {}: end the breach and take the row off -- a later day is the \
+             owner's to grant (granted: Q-<n>)",
+            self.path, self.line, self.subject, self.until
+        )
+    }
+}
+
+/// Every debt of a list of `tree` whose last day was before `today`, in
+/// the order of the lists and their lines: the one judgement of the
+/// calendar over the lists, which `cargo xtask fold check` makes where a
+/// block lands and the release tier where a release is made (decision 0412
+/// point 6). A last day that is no day is C-LISTS-1's, in every stage.
+#[must_use]
+pub fn expired(tree: &Tree, today: Day) -> Vec<Expired> {
+    let mut found = Vec::new();
+    for (path, read) in read_lists(tree) {
+        for row in &read.rows {
+            if let Some(until) = row.until.as_deref().and_then(Day::written)
+                && until < today
+            {
+                found.push(Expired {
+                    path: path.clone(),
+                    line: row.line,
+                    subject: said(row),
+                    keyed: row.keyed.clone(),
+                    until,
+                });
+            }
+        }
+    }
+    found
+}
+
 /// Every debt of `tree` whose last day is within [`NOTICE_DAYS`] of
 /// `today`, said a line each: what the driver says before the day comes.
 #[must_use]
@@ -1670,6 +1810,7 @@ mod tests {
             earlier: &[&base],
             // The comparison counts no day: any day stands.
             today: crate::Day::from_unix_days(0),
+            written: None,
         };
         let grown = BASE.compared.expect("C-LISTS-2 compares").grown;
         grown(&change).iter().map(ToString::to_string).collect()
@@ -1728,7 +1869,7 @@ mod tests {
             let step = |name: &str, text: &str| {
                 let mut tree = Tree::new();
                 tree.insert("ci/a.tsv", text);
-                crate::Step { name: name.to_owned(), tree }
+                crate::Step { name: name.to_owned(), tree, day: Some(Day::from_unix_days(20_809)) }
             };
             let base = step("the base", &base);
             let history = crate::History {
@@ -1769,6 +1910,7 @@ mod tests {
             crate::Step {
                 name: name.to_owned(),
                 tree,
+                day: Some(Day::written("2026-12-22").expect("a day")),
             }
         };
         let said = |steps: Vec<crate::Step>| -> Vec<String> {
@@ -1841,6 +1983,7 @@ mod tests {
             crate::Step {
                 name: name.to_owned(),
                 tree,
+                day: Some(Day::written("2026-12-22").expect("a day")),
             }
         };
         let kept = figures([(0, 1, 2, false), (1, 1, 1, false)]);
@@ -1888,6 +2031,7 @@ mod tests {
             crate::Step {
                 name: name.to_owned(),
                 tree,
+                day: Some(Day::written("2026-12-22").expect("a day")),
             }
         };
         let base = step("the base", base);
@@ -2121,10 +2265,12 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            found(&ROWS, "a debt whose day has passed"),
+            found(&ROWS, "a debt one day past the horizon"),
             [
-                "ci/a.tsv:3:0: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
-              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1, \u{a7}10)"
+                "ci/a.tsv:3:0: a.rs stands until 2027-03-23, more than 3 calendar months after \
+              2026-12-22, the day it was written: a debt of this list ends soon after it is \
+              written -- set until: from 2026-12-22 to 2027-03-22 -- by the change, against the \
+              base (C-LISTS-1, \u{a7}10)"
             ]
         );
         assert_eq!(
@@ -2176,6 +2322,183 @@ mod tests {
             ),
             Vec::<(String, usize)>::new()
         );
+    }
+
+    /// What [`ROWS`] finds of a change of one commit, written on `written`,
+    /// that writes `list` as `ci/a.tsv` on a base that holds `base` there,
+    /// judged on `today`.
+    fn rows_of(base: &str, list: &str, written: &str, today: &str) -> Vec<String> {
+        let day = |text: &str| Day::written(text).expect("a day");
+        let step = |name: &str, list: &str, on: &str| {
+            let mut tree = Tree::new();
+            tree.insert("ci/a.tsv", list);
+            tree.insert(
+                "docs/planning/roadmap.md",
+                "| ID | Item | Days | Done | Source |\n|---|---|---|---|---|\n| M0.8 | x | 1 | 0 | x |\n",
+            );
+            crate::Step {
+                name: name.to_owned(),
+                tree,
+                day: Some(day(on)),
+            }
+        };
+        let base = step("the base", base, "2026-11-01");
+        let history = crate::History {
+            start: Some(base.clone()),
+            base,
+            steps: vec![step("the commit", list, written)],
+            today: day(today),
+        };
+        crate::check_history(&[ROWS], &history)
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// A list of `ci/` of one debt of `a.rs`, its last day `until`.
+    fn one(until: &str) -> String {
+        format!("# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: {until}\trow: M0.8\twhy\n")
+    }
+
+    /// Boundary values over the horizon, from the day of the commit that
+    /// writes a last day, judged on many days of the run (decision 0412
+    /// point 6): a commit of 2026-12-01 may write 2026-12-01 to 2027-03-01,
+    /// three calendar months later, and never 2026-11-30 nor 2027-03-02,
+    /// whether the run is on the commit's day,
+    /// weeks later or after the day itself has passed; a commit whose
+    /// author's day is ahead of the run is judged on the run's day; a day
+    /// the commit keeps from the base is not judged again. The oracle is
+    /// C-LISTS-1's statement in CONTRIBUTING §10.
+    /// Verifies: C-LISTS-1
+    #[test]
+    fn a_last_day_is_held_to_the_horizon_of_the_day_its_commit_was_written_whatever_the_run_s() {
+        let empty = "# kind: exceptions\n# columns:\tpath\twhy\n";
+        let refused = "ci/a.tsv:3:0: a.rs stands until 2027-03-02, more than 3 calendar months \
+                       after 2026-12-01, the day it was written: a debt of this list ends soon \
+                       after it is written -- set until: from 2026-12-01 to 2027-03-01 -- by the \
+                       commit, against the base (C-LISTS-1, \u{a7}10)";
+        let before = "ci/a.tsv:3:0: a.rs stands until 2026-11-30, before 2026-12-01, the day it \
+                      was written: a debt ends on the day it is written or after it, never before \
+                      -- set until: from 2026-12-01 to 2027-03-01 -- by the commit, against the \
+                      base (C-LISTS-1, \u{a7}10)";
+        for today in ["2026-12-01", "2027-01-15", "2027-03-01", "2027-06-01"] {
+            assert_eq!(
+                rows_of(empty, &one("2027-03-01"), "2026-12-01", today),
+                Vec::<String>::new(),
+                "{today}"
+            );
+            assert_eq!(
+                rows_of(empty, &one("2027-03-02"), "2026-12-01", today),
+                [refused],
+                "{today}"
+            );
+            assert_eq!(
+                rows_of(empty, &one("2026-12-01"), "2026-12-01", today),
+                Vec::<String>::new(),
+                "{today}"
+            );
+            assert_eq!(
+                rows_of(empty, &one("2026-11-30"), "2026-12-01", today),
+                [before],
+                "{today}"
+            );
+        }
+        // Kept from the base, its day long past the commit's.
+        assert_eq!(
+            rows_of(
+                &one("2026-11-15"),
+                &one("2026-11-15"),
+                "2026-12-01",
+                "2027-06-01"
+            ),
+            Vec::<String>::new()
+        );
+        // An author's day ahead of the run's: the run's day counts.
+        assert!(
+            rows_of(empty, &one("2027-03-10"), "2026-12-30", "2026-12-01")[0]
+                .contains("more than 3 calendar months after 2026-12-01, the day it was written"),
+        );
+        // Kept from the base, however far ahead of the commit's day.
+        assert_eq!(
+            rows_of(
+                &one("2027-06-01"),
+                &one("2027-06-01"),
+                "2026-12-01",
+                "2026-12-01"
+            ),
+            Vec::<String>::new()
+        );
+        // The same subject dated anew is written by the commit.
+        assert_eq!(
+            rows_of(
+                &one("2027-03-01"),
+                &one("2027-03-02"),
+                "2026-12-01",
+                "2027-06-01"
+            ),
+            [refused]
+        );
+    }
+
+    /// Boundary values over the run's day against each debt's last day, and
+    /// equivalence partitions over the lists: a debt is expired from the day
+    /// after its last, in every list the rules read -- the one the owner's
+    /// question leaves open and the obsolete tests' among them -- and a list
+    /// whose declaration does
+    /// not read, a grant, and a last day that is no day are no expiry (each
+    /// C-LISTS-1's in every stage). The oracle is decision 0412 point 6 and
+    /// CONTRIBUTING §10: the landing and the release refuse a debt past its
+    /// day.
+    /// Verifies: REQ-CI-6170
+    #[test]
+    fn a_debt_is_expired_from_the_day_after_its_last() {
+        let mut tree = Tree::new();
+        tree.insert(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\n\
+             a.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n\
+             b.rs\tuntil: 2026-12-22\trow: M0.8\twhy\n\
+             c.rs\tgranted: Q-1\twhy\n\
+             d.rs\tuntil: 2026-02-30\trow: M0.8\twhy\n",
+        );
+        tree.insert(
+            "ci/coverage-gaps.tsv",
+            "# kind: exceptions\n# columns:\tpath\t#lines\ne.rs\t3\tuntil: 2026-12-01\trow: M0.8\n",
+        );
+        tree.insert(
+            "ci/obsolete.tsv",
+            "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+             test\ta/lib/a/t\tQ-1\tuntil: 2026-12-20\trow: M0.8\tgranted: Q-2\twhy\n",
+        );
+        tree.insert("ci/unread.tsv", "x.rs\tuntil: 2026-12-01\trow: M0.8\twhy\n");
+        let today = Day::written("2026-12-22").expect("a day");
+        let found = super::expired(&tree, today);
+        assert_eq!(
+            found
+                .iter()
+                .map(|expired| (
+                    expired.path.as_str(),
+                    expired.line,
+                    expired.until.to_string()
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("ci/a.tsv", 3, "2026-12-21".to_owned()),
+                ("ci/coverage-gaps.tsv", 3, "2026-12-01".to_owned()),
+                ("ci/obsolete.tsv", 3, "2026-12-20".to_owned())
+            ]
+        );
+        assert_eq!(
+            found[0].to_string(),
+            "ci/a.tsv:3: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
+             later day is the owner's to grant (granted: Q-<n>)"
+        );
+        assert_eq!(
+            super::expired(&tree, Day::written("2026-12-01").expect("a day")),
+            Vec::new()
+        );
+        assert_eq!(super::expired(&Tree::new(), today), Vec::new());
     }
 
     /// Boundary: a debt is said from fourteen days before its last day to
@@ -2237,20 +2560,26 @@ mod tests {
 
     /// The specification of C-LISTS-1 and C-LISTS-2 over a register's
     /// list, written from CONTRIBUTING §10 and not from the rules: the
-    /// indices of `now`'s entries that fail against `base`'s. One fails
-    /// that ends before the run's day or more than 92 days after it, whose
-    /// row is built or closed, or that cites an open question; and,
-    /// unless it cites the question that names its list, settled on the
-    /// base (`settled`) and that the base's list cites nowhere, one whose
-    /// subject the base has not, or whose last day is later or row another
-    /// than the base's.
+    /// indices of `now`'s entries that fail against `base`'s, the change
+    /// written on the run's day. One fails whose row is built or closed,
+    /// that cites an open question, or whose last day the change writes --
+    /// its subject and day not the base's -- more than three calendar
+    /// months after the day it was written (2026-12-22's three months,
+    /// 2027-03-22, 90 days); one past its day does not, which the landing
+    /// judges; and, unless it cites the question that names its list,
+    /// settled on the base (`settled`) and that the base's list cites
+    /// nowhere, one whose subject the base has not, or whose last day is
+    /// later or row another than the base's.
     fn failing(base: &[Entry], now: &[Entry], settled: bool) -> BTreeSet<usize> {
         let cited: BTreeSet<usize> = base.iter().map(|entry| entry.3).collect();
         now.iter()
             .enumerate()
             .filter(|(_, (subject, days, row, grant))| {
                 let granted = *grant == 1 && settled && !cited.contains(&1);
-                let own = !(0..=92).contains(days) || *row >= 2 || *grant == 3;
+                let written = !base
+                    .iter()
+                    .any(|entry| entry.0 == *subject && entry.1 == *days);
+                let own = (written && !(0..=90).contains(days)) || *row >= 2 || *grant == 3;
                 let widened = match base.iter().find(|entry| entry.0 == *subject) {
                     None => true,
                     Some((_, was_days, was_row, _)) => days > was_days || row != was_row,
@@ -2325,6 +2654,7 @@ mod tests {
                 grants: &before,
                 earlier: &[&before],
                 today,
+                written: Some(today),
             };
             let rules = [ROWS, BASE];
             let grown = rules
