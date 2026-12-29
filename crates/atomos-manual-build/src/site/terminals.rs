@@ -2,15 +2,16 @@
 
 //! The start page's terminals: transcripts cut from the page `site.yaml`
 //! names for each -- `site/terminals.md`, whose `atomos validate`
-//! transcripts `atomos-cli`'s tests run and hold to what the program says;
-//! those that build, boot or reach a machine wait for stage 3's runs (the
-//! page says so). A transcript is shown as it is
+//! transcripts `atomos-cli`'s tests run and hold to what the program says,
+//! whose `atomos build` transcript a QEMU test writes of what a build
+//! printed, and whose others, which boot or reach a machine, wait for
+//! stage 3's runs (the page says so). A transcript is shown as it is
 //! written, but for three things: what the tests leave open (`[..]`) is
-//! shown as left out; a step's time is left out, as a transcript's times
-//! are one run's on one machine, which no test holds -- the site's times
-//! are its measured figures, each with its source; and the boxes and the
-//! steps' `cached`, `no answer` and `failed` the program pads to a wide
-//! terminal are drawn as wide as what they hold.
+//! shown as left out; a step's time is left out, said or left open, as a
+//! transcript's times are one run's on one machine, which no test holds --
+//! the site's times are its measured figures, each with its source; and
+//! the boxes and the steps' `cached`, `no answer` and `failed` the program
+//! pads to a wide terminal are drawn as wide as what they hold.
 
 use atomos_jinja::Value;
 
@@ -20,8 +21,9 @@ use super::pages::object;
 /// `command` to the one before the first line after it that starts with
 /// `until`, then `…` for the rest, or to the end of its block: each as a
 /// terminal shows it, the time a step took taken out, whether the
-/// transcript says it or leaves it open as `[..] s`, and anything else it
-/// leaves open shown as `…`.
+/// transcript says it or leaves it open -- as `[..] s`, or as `[..]` at the
+/// end of a step's line, where a whole duration is one field --, and
+/// anything else it leaves open shown as `…`.
 pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<String>> {
     let mut lines = text.lines().skip_while(|line| *line != command);
     let first = lines.next()?;
@@ -37,11 +39,26 @@ pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<
         let line = line
             .replace("failed after [..] s", "failed")
             .replace("no answer after [..] s", "no answer")
-            .replace(" [..] s", "")
-            .replace("[..]", "…");
+            .replace("failed after [..]", "failed")
+            .replace("no answer after [..]", "no answer")
+            .replace(" [..] s", "");
+        let line = time_left_open(&line).replace("[..]", "…");
         shown.push(untimed(&line).trim_end().to_owned());
     }
     None
+}
+
+/// `line` without the `[..]` at its end where it is a step's line -- its
+/// place on the route, `[ 8/67]`, after its mark, if any --: the time the
+/// step took, which a page a test writes leaves open as one field.
+fn time_left_open(line: &str) -> &str {
+    let (_, _, _, rest) = kind(line);
+    if !rest.starts_with('[') {
+        return line;
+    }
+    line.trim_end()
+        .strip_suffix("[..]")
+        .map_or(line, str::trim_end)
 }
 
 /// `line` without the time a step took, where it is a step's line that
@@ -228,9 +245,15 @@ mod tests {
                     note: it was not reached: [..]\n   [2/2] Check   failed after [..] s\n\
                     \x20  [2/2] Ask   no answer after [..] s\n\
                     \x20✓ [3/4] Sign it                0.0 s\n ✓ [4/4] Lay it      3 min 40 s\n\
-                    \x20✓ [5/4] Took  a while\n ✓ [6/4] Wait  ages s\n│ threats  │\n```\n";
-        // A step's time is taken out, said or left open; what is no time
-        // stays.
+                    \x20✓ [5/4] Took  a while\n ✓ [6/4] Wait  ages s\n\
+                    \x20✓ [ 7/10] Open build cache in [..] [..]\n\
+                    \x20  [ 8/10] Check   failed after [..]\n\
+                    \x20- [ 9/10] Lay it in [..]  [..]  \n\
+                    \x20  [10/10] Ask   no answer after [..]\n\
+                    note: the vault in [..]\n│ threats  │\n```\n";
+        // A step's time is taken out, said or left open as `[..] s` or as
+        // one field at its end; what is no time stays, and what a line
+        // that is no step leaves open is shown left out.
         assert_eq!(
             cut(page, "$ atomos validate x", Some("│ threats")).expect("found"),
             [
@@ -243,11 +266,16 @@ mod tests {
                 " ✓ [4/4] Lay it",
                 " ✓ [5/4] Took  a while",
                 " ✓ [6/4] Wait  ages s",
+                " ✓ [ 7/10] Open build cache in …",
+                "   [ 8/10] Check   failed",
+                " - [ 9/10] Lay it in …",
+                "   [10/10] Ask   no answer",
+                "note: the vault in …",
                 "…"
             ]
         );
         assert_eq!(
-            cut(page, "$ atomos validate x", None).expect("found")[9],
+            cut(page, "$ atomos validate x", None).expect("found")[14],
             "│ threats  │"
         );
         assert_eq!(super::untimed("  1.5 s"), "  1.5 s");
