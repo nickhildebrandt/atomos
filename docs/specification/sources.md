@@ -2500,6 +2500,7 @@ entered by the block that adds it.
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
 | M3.357 | - | in force | REQ-BUILD-770 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.18 |
+| M24.46 | amended 2026-12-29 | in force | REQ-JQ-1, REQ-JQ-2, REQ-JQ-3, REQ-JQ-4, REQ-JQ-5, REQ-JQ-6, REQ-JQ-7, REQ-JQ-8, REQ-JQ-9 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 
 ## Paragraphs of CONTRIBUTING

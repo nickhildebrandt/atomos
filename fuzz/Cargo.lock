@@ -1226,6 +1226,7 @@ dependencies = [
  "atomos-journal",
  "atomos-jpeg",
  "atomos-jpeg2000",
+ "atomos-jq",
  "atomos-json",
  "atomos-jsonpath",
  "atomos-kernel-modules",
@@ -1726,6 +1727,22 @@ name = "atomos-jpeg2000"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-jq"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-json",
+ "atomos-text-location",
+ "atomos-uri",
+ "atomos-version",
+ "jiff",
+ "serde",
  "thiserror",
 ]
 
