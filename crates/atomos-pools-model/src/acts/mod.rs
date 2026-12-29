@@ -8,10 +8,11 @@
 //! that every program that links this crate links no ZFS:
 //!
 //! - `create <pool> <disks> <survives> <internal|external>
-//!   [<property>=<value>...]`: the pool created at the machine's first
-//!   start with the pool's own properties, on the members
-//!   [`crate::creation`] decides, and its GUID kept ([`crate::kept`]);
-//!   nothing where it is kept already;
+//!   [<property>=<value>...] [<dataset>#<thing>...]`: the pool created at
+//!   the machine's first start with the pool's own properties, on the
+//!   members [`crate::creation`] decides, its record planning each thing
+//!   named ([`crate::datasets::things`]), and its GUID kept
+//!   ([`crate::kept`]); nothing where it is kept already;
 //! - `import <pool> <internal|external> [<property>=<value>...]
 //!   [<dataset>...]`: the pool imported by the GUID the machine created it
 //!   with, from its members alone, its root dataset given the properties,
@@ -26,6 +27,10 @@
 //!   the encryption -- one atomos makes ([`Encryption`]), any other no act;
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
 //!   <full>`: a pool looked after ([`upkeep`]);
+//! - `vault <pool> <dataset>`: the device vault's entry in the pool's
+//!   record, `<dataset>#vault`, read and its maker, the keyring, told what
+//!   it says -- recorded made once the keyring made it
+//!   ([`crate::datasets::things::made_once`]);
 //! - `lost <pool>`: each dataset the pool's acts found lost said as the
 //!   journal's catalogue's `dataset-missing`, by a unit without root ([`crate::datasets::held::said`]).
 //!
@@ -55,6 +60,9 @@ pub enum Act {
         /// The pool's own properties it is created with, each a name and
         /// its value.
         properties: Vec<Property>,
+        /// The things its record is created planning, each
+        /// `<dataset>#<thing>` ([`crate::datasets::things`]).
+        planned: Vec<String>,
     },
     /// The pool imported, its root dataset's properties set, and its
     /// datasets without a key of their own made.
@@ -102,6 +110,14 @@ pub enum Act {
     },
     /// Each dataset the pool's acts found lost, said as `dataset-missing`.
     Lost(String),
+    /// The device vault's entry in the pool's record read, and the
+    /// keyring told what it says.
+    Vault {
+        /// The pool.
+        pool: String,
+        /// The device vault's dataset, as ZFS names it.
+        dataset: String,
+    },
 }
 
 /// `words` owned.
@@ -142,21 +158,27 @@ impl Act {
     pub fn of(arguments: &[String]) -> Option<Self> {
         let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
         Some(match words.as_slice() {
-            ["create", _, _, _, _, rest @ ..] => {
-                let (properties, datasets) = split(rest)?;
+            ["create", pool, _, _, _, rest @ ..] => {
+                let (properties, planned) = split(rest)?;
                 // The block shift is the act's own, read from the members'
                 // disks (decision 0054, amended 2026-12-24): one given too
-                // would be set twice.
-                if !datasets.is_empty()
-                    || properties
+                // would be set twice. Beside the properties, things alone,
+                // each one its record may plan.
+                let begun = crate::datasets::Record::begun(pool);
+                if properties
+                    .iter()
+                    .any(|(name, _)| name == atomos_zfs_model::vdev::ASHIFT)
+                    || planned
                         .iter()
-                        .any(|(name, _)| name == atomos_zfs_model::vdev::ASHIFT)
+                        .try_fold(begun, |record, key| record.with_planned(pool, key))
+                        .is_none()
                 {
                     return None;
                 }
                 Self::Create {
                     pool: crate::Pool::of(&arguments[1..5]).ok()?,
                     properties,
+                    planned,
                 }
             }
             ["import", pool, carried, rest @ ..] => {
@@ -194,6 +216,19 @@ impl Act {
             ["trim", pool] => Self::Trim((*pool).to_owned()),
             ["health", pool] => Self::Health((*pool).to_owned()),
             ["lost", pool] => Self::Lost((*pool).to_owned()),
+            ["vault", pool, dataset]
+                if crate::datasets::Record::begun(pool)
+                    .with_planned(
+                        pool,
+                        &crate::datasets::things::key(dataset, crate::datasets::things::VAULT),
+                    )
+                    .is_some() =>
+            {
+                Self::Vault {
+                    pool: (*pool).to_owned(),
+                    dataset: (*dataset).to_owned(),
+                }
+            }
             ["room", pool, full] => Self::Room {
                 pool: (*pool).to_owned(),
                 full: full.parse().ok().filter(|full| *full <= 100)?,
@@ -506,9 +541,73 @@ mod tests {
                 properties: vec![
                     ("cachefile".to_owned(), "none".to_owned()),
                     ("autotrim".to_owned(), "off".to_owned())
-                ]
+                ],
+                planned: Vec::new(),
             })
         );
+    }
+
+    /// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: equivalence
+    /// partitioning of the things a creation plans and the device vault's
+    /// act. Oracle: the coordinator's ruling of 2026-12-29 (the creation
+    /// alone plans the device vault, in the record it creates the pool
+    /// with; one act reads it and tells the keyring).
+    #[test]
+    fn the_creation_plans_things_of_its_pool_and_the_vault_act_names_one() {
+        assert_eq!(
+            Act::of(&arguments(&[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "cachefile=none",
+                "data/atomos-keyring#vault"
+            ])),
+            Some(Act::Create {
+                pool: crate::Pool {
+                    name: "data".to_owned(),
+                    disks: 1,
+                    survives: 0,
+                    external: false
+                },
+                properties: vec![("cachefile".to_owned(), "none".to_owned())],
+                planned: vec!["data/atomos-keyring#vault".to_owned()],
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&["vault", "data", "data/atomos-keyring"])),
+            Some(Act::Vault {
+                pool: "data".to_owned(),
+                dataset: "data/atomos-keyring".to_owned()
+            })
+        );
+        for refused in [
+            // A dataset is no thing to plan, nor another pool's thing, nor
+            // one planned twice.
+            &[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "data/atomos-keyring",
+            ][..],
+            &["create", "data", "1", "0", "internal", "other/k#vault"][..],
+            &[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "data/k#vault",
+                "data/k#vault",
+            ][..],
+            &["vault", "data", "other/atomos-keyring"][..],
+            &["vault", "data"][..],
+        ] {
+            assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
+        }
     }
 
     /// Verifies: REQ-ZFS-9. Technique: error guessing, each malformed

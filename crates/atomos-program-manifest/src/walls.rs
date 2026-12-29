@@ -359,7 +359,9 @@ pub enum SystemCalls {
     /// that was granted none: the keyring's, a service of root's that holds
     /// keys, and the reflector of multicast DNS and SSDP, which parses what
     /// every client of a network sends (network-isolation research section
-    /// 5.2), so that no such call is even made.
+    /// 5.2), so that no such call is even made; and to the unit that reads
+    /// the device vault's record, whose one capability ZFS asks on the
+    /// ioctls of `/dev/zfs`, which are none of these.
     Privileged,
     /// `@resources`: changing what the kernel grants a process -- its
     /// limits, its priority, its memory's placement -- refused likewise.

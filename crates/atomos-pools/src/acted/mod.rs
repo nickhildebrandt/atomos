@@ -13,6 +13,7 @@ mod datasets;
 mod import;
 mod keys;
 mod upkeep;
+mod vault;
 
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::{Act, Told};
@@ -28,8 +29,12 @@ use atomos_zfs::Zfs;
 pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
     let opened = || Zfs::open().map_err(|error| atomos_error::said(&error));
     let done = match act {
-        Act::Create { pool, properties } => create::Held::off().and_then(|held| {
-            let creating = (pool, properties.as_slice());
+        Act::Create {
+            pool,
+            properties,
+            planned,
+        } => create::Held::off().and_then(|held| {
+            let creating = (pool, properties.as_slice(), planned.as_slice());
             opened().and_then(|zfs| create::created(&zfs, &held, machine, creating, &mut told))
         }),
         Act::Import {
@@ -55,6 +60,9 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Health(pool) => opened().and_then(|zfs| upkeep::checked(&zfs, pool, &mut told)),
         Act::Room { pool, full } => {
             opened().and_then(|zfs| upkeep::watched(&zfs, (pool, *full), &mut told))
+        }
+        Act::Vault { pool, dataset } => {
+            opened().map(|zfs| vault::told(&zfs, (pool, dataset), &mut told))
         }
         // Read from the facts the acts left: no ZFS, and no root.
         Act::Lost(pool) => {

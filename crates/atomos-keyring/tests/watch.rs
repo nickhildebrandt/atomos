@@ -7,6 +7,7 @@
 //! day from sixty days before. The days go by as the watch is told the time.
 
 mod common;
+mod made;
 
 use std::sync::{Arc, RwLock, mpsc};
 use std::time::{Duration, SystemTime};
@@ -35,6 +36,7 @@ use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
 use common::Bus;
+use made::opened_or_made;
 
 /// The system bus, of the test's own, named after `topic`: its policy lets
 /// the test alone own systemd's name, as an image's lets systemd.
@@ -539,13 +541,13 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     // place, gives it, and has systemd restart the member's Kea to take it.
     use std::sync::Mutex;
 
-    use atomos_keyring::device_vault::{Kept, Place};
+    use atomos_keyring::device_vault::Place;
 
     let bus = systemd_s_bus("watch-kept");
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);
-    let mut kept = Kept::open(
+    let mut kept = opened_or_made(
         Place::Memory,
         vault.device_vault_key().expect("a key"),
         &vault,
@@ -647,7 +649,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     // it is restarted.
     use std::sync::Mutex;
 
-    use atomos_keyring::device_vault::{FILE, Kept, Place};
+    use atomos_keyring::device_vault::{FILE, Place};
 
     let bus = systemd_s_bus("watch-unkept");
     let made = SystemTime::now();
@@ -659,7 +661,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         .expect("a directory of the test's own");
     let pool = temporary.path().join("pool");
     std::fs::create_dir(&pool).expect("a directory");
-    let mut kept = Kept::open(
+    let mut kept = opened_or_made(
         Place::File(pool.join(FILE)),
         vault.device_vault_key().expect("a key"),
         &vault,

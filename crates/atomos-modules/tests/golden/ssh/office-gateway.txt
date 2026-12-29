@@ -125,8 +125,10 @@ Match User nick
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Hold this machine's SSH host key, which sshd signs with and never holds
-After=sshd-keygen.service
+Requires=atomos-device-vault-kept.service
+After=sshd-keygen.service atomos-device-vault-kept.service
 Before=ssh.service
+ConditionPathIsDirectory=/run/atomos-keyring/kept
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
@@ -190,6 +192,20 @@ X-AtomosExposure=0.6
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
+== /etc/systemd/system/ssh.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of ssh.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The host key is the device vault's: where the keyring refuses that at this
+# start -- lost, not open, not made or not known -- the server is not started,
+# skipped and never failed, and no key is made anew in its place
+# (D-20261225-0413-3). The machine is reached at its console then.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionPathExists=!/etc/ssh/sshd_not_to_be_run
+ConditionPathIsDirectory=/run/atomos-keyring/kept
 == /etc/systemd/system/ssh.service.d/20-atomos-host-key.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of ssh.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -235,6 +251,9 @@ Description=Make this machine's SSH host key, which its vault keeps
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
+Requires=atomos-device-vault-kept.service
+After=atomos-device-vault-kept.service
+ConditionPathIsDirectory=/run/atomos-keyring/kept
 
 [Service]
 ExecStart=
@@ -333,6 +352,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

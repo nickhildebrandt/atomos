@@ -11,7 +11,11 @@ master key
 ([below](#amended-2026-12-24-d-20261224-0120-the-device-vaults-key-from-the-unlock-key))
 · **Amended by:** roadmap M3.33 (2026-12-25,
 from Q-356: the runtime vault named the device vault, its first line and
-its key's label with it)
+its key's label with it) · **Amended 2026-12-27** (D-20261225-0413-3, roadmap
+M19.69; as ported 2026-12-29 under the coordinator's rulings): the device
+vault is made once, where its pool's record holds it planned, and a missing
+one is refused and said, never made anew
+([below](#amended-2026-12-27-d-20261225-0413-3-made-once-a-missing-one-is-a-loss))
 
 > **Amended 2026-12-24** (the owner's D-20261224-0120; built by devicekey,
 > [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as
@@ -54,6 +58,16 @@ its key's label with it)
 > keyring makes none over it. Everything below that says "runtime vault"
 > and "runtime key" says the device vault and its key; the dataset, its
 > mount point and the keyring's sockets keep their names.
+
+> **Amended 2026-12-27** (the owner's D-20261225-0413-3, "never created
+> empty"; the coordinator's note of 2026-12-27 13:35 on coretech-r22; built
+> by vaultkept, roadmap M19.69; ported 2026-12-29 under the coordinator's
+> rulings of that day): the device vault's file is made once, where the
+> record of what its pool was given holds it planned, which the pool's
+> creation alone writes; a missing one is refused and said -- lost, not open,
+> not made or not known --, never made anew, and what takes from it is held;
+> a machine with a pool keeps no device vault in memory
+> ([below](#amended-2026-12-27-d-20261225-0413-3-made-once-a-missing-one-is-a-loss)).
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
@@ -221,3 +235,98 @@ label. Q-128 is amended with it, and REQ-VAULT-52 says so. The tests:
 `atomos-vault`'s `two_devices_of_one_image_open_its_vault_each_with_its_own_key_and_share_no_key`
 (each device's device vault opens under its own key alone) and the QEMU test
 `early_sealed::two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_of_the_other`.
+
+## Amended 2026-12-27 (D-20261225-0413-3): made once, a missing one is a loss
+
+As ported onto the line on 2026-12-29, under the coordinator's three
+rulings of that day to the port of vaultkept and ruling R with its two
+follow-ups.
+
+**One record says what was made.** Whether the device vault was made
+before is said by the record of what its pool was given, which the pool's
+root carries (the user property `atomos:made`,
+`atomos_pools_model::datasets`): atomos's one record of what was made, so
+that one way remains. Its entry is a thing made in the device vault's
+dataset, `<pool>/atomos-keyring#vault`. The pool's creation alone plans it,
+in the same root property it writes the pool's own entry with
+(`Record::with_planned`, the one writer of a planned entry), and only on
+the pool that keeps the device vault: so a start cut anywhere after the
+creation finds it planned, and an entry absent on a pool that has a record
+is a loss, as one recorded made is. The record cannot tell a start from an
+earlier one; it need not, as nothing but the creation plans.
+
+**Who asks, and who makes.** The keyring holds the key, so it makes the
+file: `atomos_keyring::device_vault::Kept::make` is the one maker, which
+atomos Setup calls once it makes the device vault at installation
+(06-setupseals). It never makes it over a file that is there, readable or
+not, and leaves that file as it is: a wrong or lost record never costs a
+device vault that is there. The keyring links no ZFS and its units read no
+pool (decision 0327 as amended 2026-12-27), so the pool's program reads the
+record: `atomos-pools vault`, in `atomos-device-vault-record.service`,
+after the keyring and before the device vault's gate. Where the record
+holds the device vault planned, it asks the keyring `make`, and once the
+keyring answers that it is made or kept, records it made; where the record
+holds it made or found, or holds nothing of it, it says `lost`. A start cut
+between the creation and the making finds the entry planned, and makes the
+device vault, said once at the info level (`keyring-device-vault-made`); one
+cut between the making and the record finds the file there and the entry
+planned, so the keyring opens it, answers it kept, and the entry is
+recorded made, nothing made. A record that cannot be read, or does not read
+as one, is said by the act at the error level, and nothing is asked.
+
+**A missing file is refused, never made anew.** "On a first boot, where
+there is none -- makes it" below no longer holds. The device vault's gate
+(`atomos-device-vault-kept.service`) asks the keyring whether it holds the
+device vault open, and the keyring answers by what it was told:
+
+- open: kept;
+- lost, only where the pool's act said `lost` -- the grave statement, which
+  a person restores or installs over, said only on that witness
+  (`keyring-device-vault-lost`);
+- not open, where the directory configured for it is not on its pool at
+  this start, the pool not imported or its dataset not mounted: nothing is
+  lost by it, and the remedy is the pool brought back
+  (`keyring-device-vault-not-open`);
+- not made, where the making failed at this start: the record still holds
+  it planned, and the next start makes it (`keyring-device-vault-not-made`);
+- not known, otherwise -- the pool's act failed, was not started, ran out
+  of its time or could not reach the keyring: the machine's storage gave no
+  answer, said naming that unit, whose journal says why, and never taken
+  for a loss (`keyring-device-vault-not-known`).
+
+Each refusal is said once at the error level on the console and in the
+journal, as its own message of the catalogue, which the alert and the
+keyring's status name (decision 0256: no field), and every give and keep
+that reaches the device vault is refused with it. Every unit that takes
+from the device vault or hands it something to keep --
+`sshd-keygen.service`, the SSH host key's agent and `ssh.service` --
+requires the gate and starts only where the keyring holds the device vault
+open (its marks' directory, `/run/atomos-keyring/kept`, there): no host key
+is made anew and said by nobody, and the rest of the machine runs. The gate
+declares a refusal its success (69) and the units are skipped by their
+condition, never failed, so that a version on trial is not taken for the
+machine's state (the ruling of 2026-12-24); an SSH server that fails for
+any other cause still holds the boot's assessment back. The condition is
+the marks' directory, not the socket that gives secrets: that socket is
+there wherever the vault is open, whatever the device vault's state, while
+the directory is made as the keyring opens or makes the device vault and is
+there only while it holds it open -- it is in the keyring's runtime
+directory, which goes when the keyring ends, so a stale one never lets the
+SSH server start (the coordinator's ruling of 2026-12-27). The gate fails
+only where the keyring does not answer.
+
+**No device vault in memory on a machine with a pool.** "A directory that
+is not on a pool ... the runtime vault is then held in memory for this
+boot" below no longer holds: such a directory refuses the device vault as
+not open. A machine with no pool at all still keeps it in memory, as
+Q-114 has it, and says so (`keyring-device-vault-in-memory`). The ways back
+are named in docs/boot/atomos-keyring.md; neither the restore of the device
+vault's dataset nor a person's act that gives it up exists yet.
+
+**Reached at its console until the host key is born in the TPM.** A pooled
+machine keeps its SSH host key in the device vault alone, so one whose
+device vault is refused serves no SSH: until 04-hostkeytpm1 gives such a
+machine its own unchanged key from its TPM, it is reached at its console
+and by Setup alone (the coordinator's ruling of 2026-12-27 to vaultkept).
+Every refusal says there the device vault's file or directory, that the SSH
+server is held and why, and the way back.

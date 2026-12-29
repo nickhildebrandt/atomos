@@ -1243,12 +1243,33 @@ pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(
 /// vault, or hands the keyring something to keep -- a package's unit is
 /// given no credential it starts without.
 fn needs_the_vault(changed: &Changed<'_>) -> bool {
-    let hands_over = std::iter::once(changed.start)
+    let optional: [&str; 0] = [];
+    super::needs_the_vault(
+        changed.credentials.iter().copied(),
+        &optional,
+        hands_over(changed),
+    )
+}
+
+/// Whether a package's unit under `changed` hands the keyring something to
+/// keep, which the device vault keeps.
+fn hands_over(changed: &Changed<'_>) -> bool {
+    std::iter::once(changed.start)
         .chain(changed.start_before.iter().copied())
         .chain(changed.then.iter().copied())
-        .any(super::hands_over);
-    let optional: [&str; 0] = [];
-    super::needs_the_vault(changed.credentials.iter().copied(), &optional, hands_over)
+        .any(super::hands_over)
+}
+
+/// The lines of a package's unit under `changed` given a secret of the
+/// vault, or handing it something to keep: as every unit written here, it
+/// waits for the vault and does not start without it (Q-499); and what it
+/// hands over, the device vault keeps, so that where that is refused it
+/// does not start (D-20261225-0413-3).
+fn vault_and_device_vault(part: &mut Part, changed: &Changed<'_>) {
+    super::vault_opened(part);
+    if hands_over(changed) {
+        super::device_vault_kept(part);
+    }
 }
 
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
@@ -1308,11 +1329,8 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
                 unit.directive(directive, units.join(" "));
             }
         }
-        // A package's unit given a secret of the vault, or handing it
-        // something to keep: as every unit written here, it waits for the
-        // vault and does not start without it (Q-499).
         if vault {
-            super::vault_opened(&mut unit);
+            vault_and_device_vault(&mut unit, changed);
         }
         drop_in.push(unit);
     }

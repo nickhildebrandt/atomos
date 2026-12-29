@@ -198,6 +198,16 @@ enum Error {
         /// The CA's entry.
         entry: String,
     },
+    /// Its entry is the device vault's, which is not open at this start.
+    #[error("{unit}'s credential {credential}: {}", atomos_error::said(why))]
+    Shut {
+        /// The unit.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// Why the device vault is not open.
+        why: crate::device_vault::Failure,
+    },
     /// The entry could not be had.
     #[error("{unit}'s credential {credential}: {why}")]
     Unopened {
@@ -287,6 +297,19 @@ fn handed(
         });
     } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        // An entry a unit keeps, where the device vault is not open: refused
+        // as the device vault is (D-20261225-0413-3), never looked for in
+        // the vault the image carries.
+        if let Some(why) = kept.shut()
+            && giver.table.kept_entry(entry)
+            && !giver.vault.holds(entry)
+        {
+            return Err(Error::Shut {
+                unit: unit.to_owned(),
+                credential: credential.to_owned(),
+                why,
+            });
+        }
         // A pool's key derived for the pool the table names, as it is asked
         // for; a kept entry from the device vault; any other the vault's.
         if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {

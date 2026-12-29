@@ -32,6 +32,8 @@ const CONTROL: &str = "/run/systemd/system.control";
 ///   Not started while broken: systemd refuses that start
 ///   (`status=231/APPARMOR`), and the kernel's record of it, which it does
 ///   not make every time, would be a refusal no breaker can declare.
+///   Its failed state is reset before that start, so that a unit started
+///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after its
 ///   profile's loader (STD-SEC-77's confinement half: a service starts
 ///   only once what confines it is loaded), as systemd holds it; broken by
@@ -50,7 +52,10 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("printf %s {profile} > {REMOVE} && systemctl stop {unit}"),
-                mends: format!("systemctl restart {loader} && systemctl restart {unit}"),
+                mends: format!(
+                    "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
+                     restart {unit}"
+                ),
             },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,

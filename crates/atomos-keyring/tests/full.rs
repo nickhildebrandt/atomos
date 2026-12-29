@@ -16,6 +16,7 @@
 //! tests (`--list`) enters nothing.
 
 mod holding;
+mod made;
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -23,7 +24,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_cryptography::password::Cost;
-use atomos_keyring::device_vault::{self, Kept, Place};
+use atomos_keyring::device_vault::{self, Place};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
@@ -33,6 +34,7 @@ use atomos_test_harness::{Arguments, Failed, Threads, Trial};
 use atomos_vault::Vault;
 
 use crate::holding::holds_exactly;
+use crate::made::opened_or_made;
 
 /// The pool's size: four pages, the device vault's file well within it.
 const POOL: &str = "size=16k,mode=0700";
@@ -117,7 +119,7 @@ fn a_full_pool_leaves_the_held_state_and_the_file_as_they_were(pool: &Path) {
     let secret = |text: &[u8]| Buffer::from(text);
     let file = pool.join(device_vault::FILE);
     let open = || {
-        Kept::open(
+        opened_or_made(
             Place::File(file.clone()),
             vault.device_vault_key().expect("a key"),
             &vault,
