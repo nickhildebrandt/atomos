@@ -246,6 +246,10 @@ pub(crate) const RULE: Rule = Rule {
     // A security invariant (decision 0279): no person's content in an
     // entry of the journal, the property of §12d itself.
     class: Class::Security,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

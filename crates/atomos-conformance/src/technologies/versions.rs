@@ -171,6 +171,52 @@ pub(crate) const RULE: Rule = Rule {
     // members are, read from their constants and types, and the list of the
     // formats that are not ours matched to the tree both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "FIRST_LINE",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "format",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "from",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "HEADER",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "MAGIC",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "matches",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "reads",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "serde",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+        crate::Spelling {
+            text: "to_vec",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "version",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "writes",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     // A member built in one file is defined in another of its crate.
     reach: Reach::Tree,
