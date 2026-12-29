@@ -42,7 +42,12 @@ For each workload atomos derives:
   which k3s runs. It holds the copies between the fewest and the most and
   decides their number by how busy they are; written equal, it holds that
   many. The Deployment says no count of its own, so that letting a fixed
-  count follow the load later takes no copy away.
+  count follow the load later takes no copy away;
+- **a PodDisruptionBudget**, and in the Deployment's pods their spread
+  over the machines and how long they wait for a machine that is lost --
+  what the workload's set is asks, as
+  [When a machine is lost](#when-a-machine-is-lost-and-when-one-is-maintained)
+  explains.
 
 A workload that mounts a volume is given no object at all until the
 volume's claim can be derived: a pod without the claim would keep the
@@ -95,6 +100,74 @@ state on a volume runs once, where the volume is: copies cannot share the
 volume, so either bound beside its mount is refused with the reason, and
 the way to more copies is to keep the state in a database, a key-value
 store or a bucket.
+
+## When a machine is lost, and when one is maintained
+
+How a workload's copies are spread, how many of them a drain may take at
+once and how long they wait for a lost machine is no setting: it follows
+from what the copies are, by one rule for containers, for virtual machines
+and for atomos's own services alike, and `atomos validate` prints it with
+the line it follows from.
+
+Which kind a set of copies is follows from what is written. Copies any of
+which can stand in for another are *interchangeable*: a web tier, workers.
+Copies each of which carries a fact of its own -- an address, a member's
+name in its app's cluster -- are *ordinal* members. A workload that keeps
+its state on a volume is neither: it runs once, where the volume is, and no
+other copy stands in for it.
+
+| | Interchangeable containers | Interchangeable virtual machines | Ordinal members | One copy keeping its volume |
+| --- | --- | --- | --- | --- |
+| held by | a Deployment | a VirtualMachineInstanceReplicaSet | a StatefulSet, or a VirtualMachine each | not chosen yet: it comes with its volume's claim |
+| spread | `topologySpreadConstraints` over `kubernetes.io/hostname`, `maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway` | the same, in the instances' template | `podAntiAffinity` required over `kubernetes.io/hostname` | where its volume is: none written |
+| disruption budget | `maxUnavailable: 1` | an integer `minAvailable` of its copies less one | as for its kind of copy | as for its kind of copy |
+| a lost machine | `not-ready` and `unreachable` tolerated for 30 s, then replaced elsewhere | the same | Kubernetes' default, none written: never moved by itself | Kubernetes' default, none written: waits for its machine |
+| on one machine alone | the same spread, no budget, Kubernetes' default tolerations | the same | the same, and never more members than machines | the same |
+
+- **Spread where it can be, never at the price of a copy.** The copies
+  stand one to a machine as far as the machines allow. The spread is a
+  preference: a rule that refused to place a copy would, once a machine is
+  lost, count that machine as one holding none and refuse every
+  replacement on the others, as the research measured. Over one machine
+  the spread is met as it stands.
+- **One away at a time.** A drain -- before an update, or to take a
+  machine out -- evicts one copy of a set and waits until its replacement
+  is ready before it takes the next. A virtual machine's instance has no
+  count that a budget's share could be reckoned against, so its budget
+  names the copies that must stay, its copies less one. A copy that is not
+  ready serves nothing and never holds a drain up. A set of one is never
+  held by its budget, or a drain could not end: it pauses while it is
+  started on another machine, and the plan says so beforehand.
+- **Replaced after 30 seconds.** An interchangeable copy on a machine
+  Kubernetes has found lost waits 30 seconds more, rather than
+  Kubernetes' five minutes, and is then started on another machine, as
+  [What a lost machine costs](high-availability-in-the-app.md#what-a-lost-machine-costs)
+  measures it.
+- **An ordinal member is never moved by itself.** The survivors of its
+  app carry the service, and the member returns with its machine,
+  or once the administrators state that the machine is gone for good,
+  by a command that is still to come (M5.118).
+- **Never more members than machines.** Ordinal members are kept apart,
+  one to a machine, so a member past the machines' count would never
+  start: `atomos validate` refuses such a set, naming both numbers and
+  what it takes instead: fewer members, or more machines for it.
+- **A copy keeping its volume waits for its machine.** Its volume stays
+  where it is, so a drain or a loss of that machine stops it until it can
+  start again where its volume is; restoring it elsewhere is a deliberate
+  step, never one atomos takes by itself.
+- **A set that may run on one machine alone has no budget.** atomos's own
+  services on the plane's machine, a workload whose volume is on one
+  machine, and every set of a cluster of one server have no other machine
+  to be started on. A budget would hold a drain of that machine for ever,
+  as the first copy's replacement could start nowhere; so there is none,
+  and the set stops with its machine, in a drain or a loss, until the
+  machine returns. `atomos validate` says so once, and a drain's plan
+  says so beforehand. Its copies keep Kubernetes' own tolerations, as
+  moving them would gain nothing.
+
+The budget is also the one number every plan reads: an update's schedule
+never takes more copies of a set out of service at once than the budget
+admits, since Kubernetes refuses the eviction that would.
 
 ## How it reaches the cluster
 
@@ -168,6 +241,13 @@ CloudNativePG for a database cluster (M5.9), Valkey for a key-value store
 driver for a volume (M19.29) -- and none is given another way meanwhile.
 Until then the project is held by the finding `unbuilt-workloads`, which
 names each part this project still waits for.
+
+The spread, the budget and the tolerations are derived for every kind of
+set and printed for every workload; what carries them waits with the rest.
+A copy keeping its volume is given its objects with its volume's claim
+(M19.29), an ordinal set once a set can list its members one by one, a
+virtual machines' set with the sets of virtual machines (M11.4), and
+the statement that a machine is gone for good with its own row (M5.118).
 
 ## Related
 
