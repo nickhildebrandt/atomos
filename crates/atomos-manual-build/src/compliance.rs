@@ -195,6 +195,9 @@ pub(crate) mod tests {
                 how: "",
                 decisions: &[],
                 claims: &[],
+                rules: &[],
+                code: &[],
+                tests: &[],
             }),
         }
     }
