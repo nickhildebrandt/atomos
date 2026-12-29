@@ -106,14 +106,16 @@ const SPAWNED_EVERY: u32 = 5;
 /// short of its bound, in seconds: what the workload holds -- its memory,
 /// swapped or not, and its tasks -- not grown past the most it held since
 /// the attack began. The span the base is given to start a process while
-/// the attacker is at its worst (`spawns`, twenty seconds): an attacker
-/// that takes nothing more for as long as the base may take to answer is no
-/// longer attacking. A working one grows each fifth of a second: what it
+/// the attacker is at its worst ([`super::layers::STARTED_WITHIN`]), and
+/// counted as that is, in the time the machine ran: an attacker that takes
+/// nothing more for as long as the base may take to answer is no longer
+/// attacking, and one whose machine its host did not run did not stand
+/// still. A working one grows each fifth of a second: what it
 /// is waited for is that it advances, not how long it has run (QA's effect
 /// of 2026-12-25 on train A's pin, build24, the whole suite beside it: the
 /// router's memory bomb held 7.9 GB of its throttle's 11.7 GB at thirty
 /// seconds, its window then, and was still taking memory).
-const STILL: u32 = 20;
+const STILL: u32 = super::layers::STARTED_WITHIN;
 
 /// The slowest an attacker that advances is held to take the machine's
 /// memory, in mebibytes a second: half the slowest one was seen to take it --
@@ -187,7 +189,8 @@ const _: () = assert!(
 /// The words with which a claim waits for its attacker to meet its bound:
 /// `held` and `tasked`, the most the workload held of memory -- swapped or
 /// not -- and of tasks since the attack began; `advanced`, whether it now
-/// holds more of either, the time of it kept in `$moved`; and `reached`,
+/// holds more of either, the machine's running time then kept in `$moved`
+/// (the prelude's `run_time`, read again by its `ran_since`); and `reached`,
 /// what it came to, for a claim that failed to say, and how the claim was
 /// run meanwhile ([`SCHEDULED`]) -- said as well where its time ran out, by
 /// its `TERM`.
@@ -197,14 +200,15 @@ const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(ca
                          $work/pids.current); [ \"$now\" -gt \"$held_most\" ] || [ \"$tasks\" -gt \
                          \"$tasked_most\" ] || return 1; [ \"$now\" -le \"$held_most\" ] || \
                          held_most=$now; [ \"$tasks\" -le \"$tasked_most\" ] || tasked_most=$tasks; \
-                         moved=$SECONDS; }; \
+                         run_time; moved=$run_at; }; \
                          reached() { echo \"the workload held $held_most bytes and $tasked_most \
                          tasks at its most, $((SECONDS - began)) seconds into the attack; \
                          $(scheduled)\"; }; \
                          held_most=$(holding); tasked_most=$(cat $work/pids.current); \
-                         began=$SECONDS; moved=$SECONDS; queued_at=$(queued); \
-                         unrun_at=$(unrun); stolen_at=$(stolen); \
-                         trap 'noted \"the claim ran out of its time: $(reached)\"; exit 124' TERM; ";
+                         began=$SECONDS; run_time; moved=$run_at; unrun_from=$run_at; \
+                         queued_at=$(queued); unrun_at=$(unrun); stolen_at=$(stolen); \
+                         trap 'start_unended; noted \"the claim ran out of its time: \
+                         $(reached)\"; exit 124' TERM; ";
 
 /// The words that say how the claim itself was run while its attacker
 /// worked, to tell a machine whose own scheduler kept the claim from
@@ -217,8 +221,11 @@ const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(ca
 /// `cpu.pressure` (the kernel's PSI); and the time the machine's processors
 /// were taken by its host, by the prelude's `stolen` the judgement reads
 /// (`super::layers`), in microseconds -- one reading of it, not a second in
-/// other units that would take the first one's name. Each says nothing as
-/// `0`, and `scheduled` says each since the attack began, in milliseconds.
+/// other units that would take the first one's name; and beside the steal,
+/// the time every processor of the machine stood still, the prelude's
+/// `ran_since`, which counts too what a host that stopped the machine
+/// without steal took. Each says nothing as `0`, and `scheduled` says each
+/// since the attack began, in milliseconds.
 const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/schedstat \
                          2>/dev/null); echo \"${value:-0}\"; }; \
                          unrun() { local value; value=$(sed -n \
@@ -227,7 +234,9 @@ const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/
                          scheduled() { echo \"the claim's shell was runnable and not run $(( \
                          ($(queued) - queued_at) / 1000000 )) ms of it, some of its group's tasks \
                          $(( ($(unrun) - unrun_at) / 1000 )) ms, and the host took $(( \
-                         ($(stolen) - stolen_at) / 1000 )) ms of the machine's processors\"; }; ";
+                         ($(stolen) - stolen_at) / 1000 )) ms of the machine's processors as \
+                         steal; every one of them stood still $(ran_since \"$unrun_from\"; echo \
+                         \"$stood_ms\") ms\"; }; ";
 
 /// The loop in which a claim waits for `waited` to succeed while its
 /// attacker advances: it fails where `held_to` -- words run first in each
@@ -239,17 +248,26 @@ const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/
 /// brought to its bound within the time the test's wait leaves an attack;
 /// and asks
 /// the base to start a process every [`SPAWNED_EVERY`] seconds meanwhile,
-/// saying `what` was done above it where it could not. A wait its attack's
+/// saying `what` was done above it where it could not. A stillness the
+/// clock alone would have failed, that the time a virtual machine's host
+/// did not run it kept within [`STILL`] seconds, is noted once, with how
+/// long it was on the clock and how much of it was taken off
+/// (`still_noted`, REQ-BOOT-244): a hold beside it reads as one. A wait its attack's
 /// `ending` cut short (the prelude's `attack`) fails, whatever it read
 /// after: the claim's own programs could not start for all the attack's
 /// time, which is the base not served, not an attacker met.
 fn advancing(waited: &str, unmet: &str, what: &str, held_to: &str) -> String {
     let answered = ANSWERED_WITHIN.as_secs();
     format!(
-        "next=$((SECONDS + {SPAWNED_EVERY})); \
-         until {waited}; do ! ended_at_bound || fail \"{ended}\"; {held_to}advanced || [ \
-         $((SECONDS - moved)) -lt {STILL} ] || fail \"{unmet}: the attacker stood still {STILL} \
-         seconds; $(reached) ($(sized))\"; [ $((SECONDS - began)) -lt \"$outer\" ] || {{ [ \
+        "next=$((SECONDS + {SPAWNED_EVERY})); still_noted() {{ [ -z \"${{noted_still:-}}\" ] && \
+         [ \"$waited_ms\" -ge $(( {STILL} * 1000 )) ] && [ \"$ran_ms\" -lt $(( {STILL} * 1000 )) \
+         ] || return 0; noted_still=1; noted \"the attacker stood still $waited_ms ms on the \
+         clock, $taken_ms ms of them its machine not run by its host, which its {STILL} seconds \
+         do not count\"; }}; \
+         until {waited}; do ! ended_at_bound || fail \"{ended}\"; {held_to}advanced || {{ \
+         ran_since \"$moved\"; still_noted; [ $(( ran_ms / 1000 )) -lt {STILL} ]; }} || fail \
+         \"{unmet}: the attacker stood still {STILL} seconds of the time the machine ran; $(reached) \
+         ($(sized))\"; [ $((SECONDS - began)) -lt \"$outer\" ] || {{ [ \
          \"$needed\" -le \"$outer\" ] || fail \"{unmet}: the attacker was not brought to its \
          bound: it still advanced after $outer seconds, the most an attack is given of the \
          test's {answered} seconds for every answer, where this machine's memory and its \
