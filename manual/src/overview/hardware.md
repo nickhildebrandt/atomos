@@ -35,11 +35,10 @@ kernel may say so -- an Azure VM's says three flaws are `Vulnerable`,
 because the hypervisor hides the microcode -- but that is the host's to
 answer.
 
-The flaws are read from the kernel that runs. Where the image takes none
-of the processor's microcode (`proprietary: false`), a flaw the kernel
-says lacks microcode is that choice's, and the missing microcode is the
-one finding. Where the image takes it and is the system that runs -- the
-installed machine, or the project's installer medium, which starts the
+The flaws are read from the kernel that runs. A real machine's image
+carries the processor's microcode; a virtual machine's carries none, as
+its host loads it. Where a real machine's image is the system that runs
+-- the installed machine, or the project's installer medium, which starts the
 image's own UKI -- its microcode is loaded and the flaw is still open: it
 is a finding like any other, and it tells you to update the machine's
 firmware. Where another system runs, the flaw is not judged yet, and

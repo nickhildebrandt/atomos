@@ -317,11 +317,11 @@ const DECLARED: [&[&str]; 3] = [
 
 /// The processor microcode, as the kernel's early loader looks for it.
 ///
-/// **On a real machine of a project that consents** to what is proprietary
-/// (Q-521, [`atomos_config::proprietary`]): almost every microcode update is
-/// a published processor vulnerability with a number. Both vendors -- the
-/// wrong one is inert, and an image does not know which processor it will
-/// run on. None on a virtual machine, where the kernel loads none.
+/// **On every real machine** ([`atomos_config::proprietary`]): almost every
+/// microcode update is a published processor vulnerability with a number.
+/// Both vendors -- the wrong one is inert, and an image does not know which
+/// processor it will run on. None on a virtual machine, where the kernel
+/// loads none.
 ///
 /// *Early*, which is what makes this more than a file in the root filesystem:
 /// the kernel applies an update before it does anything else, from an
@@ -1435,8 +1435,8 @@ fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Erro
                 what: "processor microcode",
                 path: format!("/{directory}"),
                 remedy: "the `kernel` module installs intel-microcode and amd64-microcode on a \
-                         real machine of a project that consents to what is proprietary, so such \
-                         an image without them is one in which that step did not run",
+                         real machine, so such an image without them is one in which that step \
+                         did not run",
             });
         }
         out.push((*name, joined));

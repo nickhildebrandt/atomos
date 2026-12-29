@@ -3,140 +3,92 @@ type: explanation
 area: building
 ---
 
-# What is not free: one consent
+# What is not free in an image
 
 Current hardware needs software atomos cannot ship as free software. A
 processor runs microcode its vendor updates to fix its own flaws. A
 wireless card, a graphics card or an audio processor starts only with
 firmware its vendor publishes under terms of its own. And the common video
 and audio formats, H.264, HEVC and AAC, are covered by patents that patent
-pools license. Every atomos project says once whether its images take
-these. This page explains what the consent covers, what each answer does,
-and why it is one consent and not three.
+pools license. Every atomos image carries what its hardware needs of these
+parts, where its maker keeps it well. Nothing asks for them and nothing
+switches them off: whoever builds an atomos image agrees to their terms.
+This page names each part, its maker and its terms.
 
-## The consent
+`atomos build` says so once, before it builds:
 
-The project file says it in one line, `proprietary`, here as `atomos init`
-writes it, with the explanation it writes before it:
-
-```yaml
-{{#include ../../listings/proprietary/taken/atomos.project.yaml}}
+```text
+note: an atomos image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms: manual/src/concepts/what-is-not-free.md
 ```
 
-A machine of that project names its hardware, and the consent takes each
-category's firmware:
+`atomos validate` says for each machine what it carries, among the
+decisions it prints, under `proprietary`.
 
-```yaml
-{{#include ../../listings/proprietary/taken/desk.atomos.yaml}}
-```
-
-The line has no default. A project without it does not validate, and the
-refusal shows the line to copy. `atomos init` asks the question when it
-makes a project, explains both answers and writes the line. Run without a
-person at the terminal, `atomos init --yes` needs the answer as
-`--proprietary true` or `--proprietary false`, because nobody consents for
-somebody else.
-
-`proprietary` is a choice of the project, not of a machine. Whether a
-project accepts somebody else's licences and patents is a decision of the
-organisation, and atomos writes it in one place. `true` is the recommended
-answer, because it fixes the processor's published flaws and lets the
-hardware start.
-
-## What `true` takes
+## What an image carries
 
 atomos takes what a machine's configuration says it needs, and nothing
 else:
 
-| Part | Where it goes |
-| --- | --- |
-| Microcode of both processor vendors | Every real machine. atomos loads it early from the unified kernel image, before the kernel uses the processor. The image does not know which processor the machine has, and the other vendor's microcode does nothing. |
-| The general firmware | Every real machine: network and storage cards that need a blob to start. |
-| A hardware category's firmware | A machine whose `hardware` names the category: graphics, audio or wireless. |
-| Hardware video decoding through VA-API | A machine with a graphics category. Debian builds Mesa's and Intel's drivers for it with H.264, HEVC and VC-1 in them. |
+| Part | From | Where it goes |
+| --- | --- | --- |
+| Microcode of both processor vendors | Intel and AMD | Every real machine. atomos loads it early from the unified kernel image, before the kernel uses the processor. The image does not know which processor the machine has, and the other vendor's microcode does nothing. |
+| The general firmware | The makers of network and storage cards, through linux-firmware | Every real machine: cards that need a blob to start. |
+| A hardware category's firmware | The category's makers -- AMD's and Intel's graphics firmware (an Intel GPU's GuC among it), Intel's audio firmware (Sound Open Firmware), the wireless and Bluetooth firmware of Intel, Realtek, Qualcomm Atheros, MediaTek, Marvell, Broadcom and Texas Instruments | A machine whose `hardware` names the category. |
+| Hardware video decoding through VA-API | Mesa's and Intel's VA-API drivers, which decode H.264, HEVC and VC-1 beside AV1 and VP9; Intel's media driver in the build with Intel's closed media kernels, which encode on older cards and process video | A machine with a graphics category; Intel's drivers where it is `intel_graphics`. |
+| The desktop session's codecs | GStreamer's bad, ugly and libav sets, with FFmpeg's decoders of H.264, HEVC and AAC | A machine with a desktop session. |
+| The browser's codecs | Chromium, built with H.264 and AAC | A machine with a desktop session, and a kiosk that shows a page. |
+| Vulkan Video decoding | Mesa's Vulkan drivers, which decode H.264 and HEVC | A machine with a graphics category, while the base is Debian's. |
 
 A virtual machine takes no microcode and no general firmware. The Linux
 kernel does not load microcode when it runs under a hypervisor, because the
 host applies its own processor's updates. Virtual hardware needs no
 firmware.
 
-## What `false` costs
+## Their terms
 
-With `false`, atomos takes the microcode, the firmware and the video
-drivers out, and says what each machine goes without in the warning
-`proprietary-left-out`:
+- **Microcode.** Intel's and AMD's licences let anybody pass the
+  microcode on in binary form, unmodified and with their notice, free of
+  charge. Both forbid reverse engineering, decompiling and disassembling
+  it.
+- **Firmware.** Each file is under its maker's licence, which
+  linux-firmware's `WHENCE` file names file by file. Most are licences of
+  binary redistribution: the file may be passed on unmodified, with its
+  notice, and not taken apart. atomos takes only firmware its maker allows
+  to be passed on.
+- **Intel's media kernels.** Compiled programs for the card's engines,
+  shipped without their source in Intel's media driver and under the
+  driver's own MIT licence, which lets anybody pass them on.
+- **Codecs under patent pools.** The decoders and encoders are free
+  software; the formats are not. Patents on H.264, HEVC, VC-1 and AAC are
+  licensed by patent pools and by holders outside them, and whether a use
+  of a device needs a patent licence depends on the country and the use.
+  That judgement is the project's: atomos ships the codecs and no patent
+  licence with them.
 
-- no microcode security fixes, so the processor keeps every flaw its
-  vendor fixed since the machine's own firmware was made;
-- no firmware, so most wireless cards, the acceleration of current
-  graphics cards and Intel's audio processors do not start;
-- no video decoded through VA-API. Debian builds these drivers
-  with H.264, HEVC and VC-1 in them and cannot split them, so AV1 and VP9
-  go with them.
+Until atomos builds its base itself, the parts come from Debian's archive,
+the firmware and the microcode from its `non-free-firmware` component, and
+each package's copyright file names its licence. Once the base is atomos's
+own, they come from their makers' official releases: firmware from
+linux-firmware's tagged releases, microcode from Intel's and AMD's.
 
-The warning is a build error until the project acknowledges it with a
-reason in its own file:
+## What is never in
 
-```yaml
-{{#include ../../listings/proprietary/left-out/atomos.project.yaml}}
-```
-
-atomos then holds every image of the project to the answer, whatever asks
-for a package, a module or the machine's own `packages`. The build refuses:
-
-- any package of Debian's `non-free` or `non-free-firmware` components;
-- any package of a codec under a patent pool. Debian ships these in `main`,
-  so atomos names them in a list of its own, which holds FFmpeg, x264, x265, OpenH264,
-  libde265, Kvazaar, FAAD2, VisualOn's AAC encoder, GStreamer's libav and
-  "ugly" plugin sets, Intel's two VA-API drivers and its oneVPL runtime,
-  Chromium, and Mesa's VA-API and VDPAU drivers;
-- any package whose origin it cannot tell.
-
-It refuses before the first step runs, naming each package, why, and what
-asks for it, and checks the finished image once more. A kiosk's page is
-refused by `atomos validate` already: Debian builds Chromium, which shows
-it, with H.264 and AAC. A kiosk that runs a program is not refused, on a
-graphical display or on the console: the atomos compositor, which draws the
-graphical one, links no codec.
-
-## What `false` cannot take out
-
-A graphics card has one set of free drivers, Mesa's, and Debian builds no
-Mesa without codecs under patent pools. Under `false`, a machine with a
-graphics category keeps two things, and the warning says both:
-
-- Mesa's Vulkan drivers decode H.264 and H.265 through Vulkan Video;
-- Mesa's shared library, which OpenGL needs, carries the same decoders.
-  No interface reaches them without the VA-API and VDPAU drivers, which
-  `false` leaves out.
-
-Only a build of Mesa of atomos's own would remove them. The free decoders
-of royalty-free formats, such as AV1's and VP9's, are nobody's consent.
-
-## Why one consent
-
-Microcode, firmware and codecs have one thing in common: each is somebody
-else's licence or patent that the project accepts so that its hardware
-works and its processors stay patched. A project that cannot accept one of
-them usually cannot accept the others either. One line is easier to read
-and to audit than three.
-
-The licences of the patent pools are the project's to hold under `true` as
-well: atomos ships Debian's decoders, and whether a commercial use needs a
-patent licence depends on the country and the use.
+- NVIDIA's own driver, and NVIDIA's graphics altogether: atomos 1.0
+  supports no NVIDIA graphics card (D-20261227-1051).
+- Anything whose maker does not allow it to be passed on.
+- Proprietary code in atomos's own programs: what atomos's own source
+  builds on is open source, whatever its image carries for the hardware.
 
 ## A licence a program asks to be accepted
 
-`proprietary` is the one consent atomos asks for, and it covers only what
-atomos itself takes from Debian. atomos has no mechanism for accepting any
-other licence and never accepts one for anybody. A program that wants its
-licence accepted reads the acceptance from a setting of its own, a file or
-a variable, and the person writes that setting like any other
-configuration. atomos neither checks it nor writes it.
+atomos has no mechanism for accepting a licence, and never accepts one for
+anybody. A program that wants its licence accepted reads the acceptance
+from a setting of its own, a file or a variable, and the person writes
+that setting like any other configuration. atomos neither checks it nor
+writes it.
 
 ## Related
 
 - [Debian underneath](debian-underneath.md)
 - [Expectations and claims](expectations-and-claims.md)
-- [Warnings](../reference/warnings.md)
 - [Configuration](../reference/configuration.md)

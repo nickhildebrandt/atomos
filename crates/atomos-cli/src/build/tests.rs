@@ -22,6 +22,26 @@ use super::{
     ran_because, sized, testable, toolchain, version_asked, why_ran,
 };
 
+/// Requirement: a build says once that an image carries the proprietary
+/// parts its hardware needs and that building one agrees to their terms,
+/// with the manual's page that names them (D-20261229-1147-10). Technique:
+/// the one line, as a person reads it. Oracle: the owner's words.
+#[test]
+fn a_build_says_what_is_proprietary_in_the_image_and_where_it_is_named() {
+    let (output, kept) = atomos_output::Output::kept(false);
+    super::proprietary_said(&output);
+    let said = kept.status();
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.contains(
+            "an atomos image carries the proprietary parts its hardware needs -- processor \
+             microcode, firmware, codecs under patent pools -- and building one agrees to their \
+             terms: manual/src/concepts/what-is-not-free.md"
+        ),
+        "{said}"
+    );
+}
+
 /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a
 /// compiler stated. Oracle: Q-328 -- a record names the compiler
 /// `atomos-version` states, its release as its release and its commit

@@ -17,7 +17,6 @@
 //! write the image to, and that is the only output.
 
 pub mod accounts;
-pub mod consent;
 pub(crate) mod copied;
 pub(crate) mod laid;
 pub mod udisks;
@@ -304,12 +303,6 @@ pub enum Error {
     /// makes, said with the index it was kept for.
     #[error(transparent)]
     Unread(#[from] crate::index::Unread),
-
-    /// The image is to hold packages only the project's consent for
-    /// everything proprietary takes, and its project takes nothing
-    /// proprietary (Q-521).
-    #[error(transparent)]
-    Proprietary(#[from] consent::Refusal),
 
     /// The image is to hold udisks, which its configuration does not
     /// install (decision 0203).
@@ -1320,7 +1313,7 @@ const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, held to the project's consent, what
+/// release, every package installed, udisks held to its declaration, what
 /// atomos laid itself ([`laid`]) and what the configuration copied, with
 /// the documents attached to each copy, read from `sources` ([`copied`]).
 fn inventory(
@@ -1333,12 +1326,11 @@ fn inventory(
         &assembled.rootfs,
         kernel,
         delivery.init,
-        atomos_config::proprietary::parts(config).microcode_and_firmware,
+        atomos_config::proprietary::microcode_and_firmware(config),
     )?;
     let (rootfs, catalogue) = (&assembled.rootfs, &assembled.catalogue);
     let release = debian(rootfs)?;
     let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
-    consent::held(config, catalogue, &packages)?;
     udisks::held(config, catalogue, &packages)?;
     let laid = laid::laid(
         rootfs,
@@ -1896,22 +1888,19 @@ fn root_names(universe: crate::resolve::Universe<'_>) -> Result<Vec<String>, Err
 }
 
 /// What the steps of `plan` would install, as the resolver chooses it --
-/// asked once, step after step -- held before the first of them runs: to
-/// the project's consent for everything proprietary, and udisks to its
-/// declaration (decision 0203).
+/// asked once, step after step -- held before the first of them runs:
+/// udisks to its declaration (decision 0203).
 ///
 /// # Errors
 ///
-/// [`Error::Proprietary`] and [`Error::Udisks`], as each refuses, and
-/// [`Error::Unread`] for relationships of a package chosen that do not
-/// read.
+/// [`Error::Udisks`], where it refuses, and [`Error::Unread`] for
+/// relationships of a package chosen that do not read.
 fn held_ahead(
     config: &Config,
     plan: &plan::Plan,
     (catalogue, universe): (&crate::index::Catalogue, &crate::resolve::Universe<'_>),
 ) -> Result<(), Error> {
     let planned = crate::supply::planned(plan, (catalogue, universe))?;
-    consent::ahead(config, plan, (catalogue, &planned))?;
     udisks::ahead(config, plan, (catalogue, &planned))?;
     Ok(())
 }
