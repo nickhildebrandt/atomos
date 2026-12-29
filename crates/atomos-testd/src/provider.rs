@@ -607,11 +607,19 @@ fn replied(
             if signed.key != *key || signed.signature.algorithm != tsig::hmac_sha256() {
                 return told(BADKEY);
             }
-            // A MAC that cannot be made is none the key made.
-            let made = tsig::covered(None, &signed.unsigned, &signed.key, &signed.signature)
+            // A MAC that cannot be made is none the key made; one that can
+            // is compared whole, in constant time (RFC 8945 section 5.2.2).
+            let held = tsig::covered(None, &signed.unsigned, &signed.key, &signed.signature)
                 .ok()
-                .and_then(|covered| mac(secret, &covered));
-            if made.as_deref() != Some(signed.signature.mac.as_slice()) {
+                .and_then(|covered| {
+                    keyed(secret)?
+                        .verify::<{ atomos_cryptography::mac::LENGTH }>(
+                            &covered,
+                            &signed.signature.mac,
+                        )
+                        .ok()
+                });
+            if held != Some(true) {
                 return told(BADSIG);
             }
             if signed.signature.signed.abs_diff(now) > u64::from(signed.signature.fudge) {
@@ -780,12 +788,17 @@ fn signing(
     tsig::signed(&unsigned, key, &signature)
 }
 
-/// HMAC-SHA256 of `data` with the key `secret`, hex: the policy's MAC. None
+/// The key of the secret `secret`, hex, of the policy's MAC, HMAC-SHA256.
+/// None where the secret is not hex, or the key is refused.
+fn keyed(secret: &str) -> Option<atomos_cryptography::mac::Key> {
+    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&unhex(secret)?)).ok()
+}
+
+/// HMAC-SHA256 of `data` with the key `secret`, hex: a reply's MAC. None
 /// where the secret is not hex, or the MAC is refused.
 fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
-    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&unhex(secret)?))
-        .and_then(|key| key.sign(data))
-        .ok()
+    let tag: [u8; atomos_cryptography::mac::LENGTH] = keyed(secret)?.sign(data).ok()?;
+    Some(tag.to_vec())
 }
 
 #[cfg(test)]
@@ -2013,6 +2026,39 @@ pub(crate) mod tests {
             );
             assert!(record(at).is_empty(), "unchanged");
         }
+    }
+
+    /// Verifies: a request's MAC is compared whole, in constant time.
+    /// Technique: boundary (the MAC right but for its last byte), the
+    /// breaker of a comparison of its first byte alone. Oracle: RFC 8945
+    /// section 5.2.2: a MAC that does not hold is answered BADSIG, and the
+    /// update changes nothing; the same request with its MAC whole is
+    /// taken.
+    #[test]
+    fn an_update_whose_mac_differs_in_its_last_byte_alone_is_told_badsig_and_changes_nothing() {
+        let temporary = workspace("lastbyte");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let update = changing(vec![domain_s(
+            CLASS_IN,
+            60,
+            Data::Address4(Ipv4Addr::new(203, 0, 113, 10)),
+        )]);
+        let (bytes, made) = signed_by(&update, ("office", SECRET, "hmac-sha256"), NOW - 5);
+        let read = tsig::read(&bytes).expect("a message").expect("signed");
+        let mut signature = read.signature;
+        assert_eq!(signature.mac, made);
+        let last = signature.mac.len() - 1;
+        signature.mac[last] ^= 1;
+        let forged = tsig::signed(&read.unsigned, &read.key, &signature).expect("signed");
+        let reply = answer(&forged, &terms, at, NOW).expect("an answer");
+        let (refused, unsigned) = told(&reply);
+        assert_eq!(refused.flags.rcode(), RCODE_NOTAUTH);
+        assert_eq!(unsigned.error, BADSIG);
+        assert!(record(at).is_empty(), "unchanged");
+        let reply = answer(&bytes, &terms, at, NOW).expect("an answer");
+        assert_eq!(said(&reply).0, RCODE_NOERROR);
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)]);
     }
 
     #[test]

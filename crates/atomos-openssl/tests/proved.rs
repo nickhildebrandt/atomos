@@ -130,6 +130,7 @@ fn every_algorithm_atomos_openssl_fetches_by_name_has_its_known_answer() {
         "SHA3-256",
         "SHAKE-256",
         "MD5",
+        "HMAC",
         "HKDF",
         "TLS13-KDF",
         "ARGON2ID",
