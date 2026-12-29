@@ -644,21 +644,21 @@ fn opened(
         opened
             .put_generated(BEGUN, &made)
             .context("putting the register's checkpoint key in")?;
-        kept_in(guard, &opened, BEGUN)?;
+        kept_in(guard, &opened, BEGUN, output)?;
     }
     let seed = seed_of(&opened, BEGUN, &path)?;
     let (signer, verifier) = signer(&read.name, &seed)?;
     let kept = Kept::open(&root, signer, &read.name)
         .with_context(|| format!("beginning the register in {}", root.display()))?;
     if !verifier_kept(&root, &verifier, BEGUN)? {
-        crate::material::replace_file(&root, VERIFIER, &format!("{verifier}\n"), 0o644)?;
+        crate::material::replace_file(&root, VERIFIER, &format!("{verifier}\n"), 0o644, output)?;
     }
     let held = opened.get(BEGUN)?;
     opened
         .put_generated(SEED, &held)
         .context("putting the register's checkpoint key in")?;
     opened.remove(BEGUN);
-    kept_in(guard, &opened, SEED)?;
+    kept_in(guard, &opened, SEED, output)?;
     Ok((kept, seed))
 }
 
@@ -673,10 +673,11 @@ fn kept_in(
     guard: &mut vault::Guard,
     opened: &atomos_vault::project::Vault,
     entry: &str,
+    output: &Output,
 ) -> Result<(), Error> {
     let path = guard.path().display().to_string();
     guard
-        .write(opened)
+        .write(opened, output)
         .with_context(|| format!("keeping {entry} in {path}"))
 }
 
@@ -1915,7 +1916,9 @@ mod tests {
         made.put_generated(SEED, &Buffer::from(&[1; 5][..]))
             .expect("put");
         let mut guard = vault::Guard::taken(&project).expect("taken");
-        guard.write_anew(&made).expect("written");
+        guard
+            .write_anew(&made, &atomos_output::Output::kept(false).0)
+            .expect("written");
         let opened = guard.opened_with(&key).expect("opened");
         let refused = seed_of(&opened, SEED, guard.path())
             .map(|_| ())
@@ -1942,9 +1945,11 @@ mod tests {
         made.put_generated(BEGUN, &Buffer::from(&[1; 5][..]))
             .expect("put");
         let mut guard = vault::Guard::taken(&file).expect("taken");
-        guard.write_anew(&made).expect("written");
+        guard
+            .write_anew(&made, &atomos_output::Output::kept(false).0)
+            .expect("written");
         let read = Project::read(&file).expect("the project");
-        let refused = opened(&mut guard, &read, &key, &Output::new(false))
+        let refused = opened(&mut guard, &read, &key, &Output::kept(false).0)
             .map(|_| ())
             .expect_err("a seed of five bytes");
         let said = atomos_error::said(refused.as_ref());
@@ -1985,7 +1990,9 @@ mod tests {
         made.anchored(&vault::anchor_now(&file).expect("an anchor"))
             .expect("anchored");
         let mut guard = vault::Guard::taken(&file).expect("taken");
-        guard.write_anew(&made).expect("written");
+        guard
+            .write_anew(&made, &atomos_output::Output::kept(false).0)
+            .expect("written");
         drop(guard);
         assert!(pushed().contains(super::NO_REGISTER_YET));
         assert!(!directory(&file).exists());
@@ -1994,7 +2001,9 @@ mod tests {
         begun
             .put_generated(BEGUN, &Buffer::from(&[7; 32][..]))
             .expect("put");
-        guard.write(&begun).expect("written");
+        guard
+            .write(&begun, &atomos_output::Output::kept(false).0)
+            .expect("written");
         drop(guard);
         assert!(!pushed().contains(super::NO_REGISTER_YET));
     }
@@ -2021,10 +2030,12 @@ mod tests {
         made.put_generated(SEED, &seeded).expect("put");
         made.put_generated(BEGUN, &seeded).expect("put");
         let mut guard = vault::Guard::taken(&file).expect("taken");
-        guard.write_anew(&made).expect("written");
+        guard
+            .write_anew(&made, &atomos_output::Output::kept(false).0)
+            .expect("written");
         drop(guard);
         for refused in [
-            super::pushable(&file, "gw", &Output::new(false)).expect_err("lost"),
+            super::pushable(&file, "gw", &Output::kept(false).0).expect_err("lost"),
             super::held(&file).expect_err("lost"),
         ] {
             let lost = refused.downcast_ref::<Lost>().expect("lost");
@@ -2141,7 +2152,7 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(&place, &place).expect("a loop");
             for refused in [
-                super::pushable(&file, "gw", &Output::new(false)).expect_err("refused"),
+                super::pushable(&file, "gw", &Output::kept(false).0).expect_err("refused"),
                 super::held(&file).expect_err("refused"),
             ] {
                 let text = atomos_error::said(refused.as_ref());
@@ -2152,7 +2163,7 @@ mod tests {
             }
             std::fs::remove_file(&place).expect("taken away");
         }
-        super::pushable(&file, "gw", &Output::new(false)).expect("no register: pushed");
+        super::pushable(&file, "gw", &Output::kept(false).0).expect("no register: pushed");
     }
 
     /// Verifies: D-20261225-0413-3. Technique: partition. Oracle: the
