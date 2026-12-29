@@ -11,8 +11,6 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::proprietary::{Parts, patent_pool};
-
 use common::index::{ARCHIVE, Index};
 
 /// The one thing this file cannot answer on its own: a name in a list is a name
@@ -42,7 +40,7 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Hardware::Wifi,
         Hardware::Bluetooth,
     ];
-    let names = atomos_modules::drivers::packages(&every, TAKEN);
+    let names = atomos_modules::drivers::packages(&every);
     assert!(names.len() > 20, "the categories name more than {names:?}");
 
     let mut missing = Vec::new();
@@ -89,148 +87,6 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         binding.is_empty(),
         "on {suite}, these bind the machine to the X server: {binding:?}"
     );
-}
-
-/// Every part of what is proprietary taken.
-const TAKEN: Parts = Parts {
-    microcode_and_firmware: true,
-    firmware: true,
-    codecs: true,
-};
-
-/// The line between what a category takes in a project that takes nothing
-/// proprietary and what it takes in one that consents (Q-521) is Debian's
-/// own: asked of Debian's index, nothing of the first is of a non-free
-/// component -- whose packages main never depends on -- what the firmware
-/// adds is all of `non-free-firmware`, and what the codecs add is each a
-/// package the build refuses without consent, by its source or its own
-/// name -- but for `vainfo`, the program that says whether decoding works.
-#[test]
-#[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
-fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
-    use atomos_config::schema::hardware::Hardware;
-
-    let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let every = [
-        Hardware::AmdGraphics,
-        Hardware::IntelGraphics,
-        Hardware::NvidiaGraphics,
-        Hardware::Audio,
-        Hardware::Wifi,
-        Hardware::Bluetooth,
-    ];
-    let section = |name: &str| {
-        let record = index.ask(&["show", "--no-all-versions", name]);
-        String::from_utf8_lossy(&record.stdout)
-            .lines()
-            .find_map(|line| line.strip_prefix("Section: ").map(str::to_owned))
-            .unwrap_or_else(|| panic!("{name} has a section"))
-    };
-    let source = |name: &str| {
-        let record = index.ask(&["show", "--no-all-versions", name]);
-        String::from_utf8_lossy(&record.stdout)
-            .lines()
-            .find_map(|line| line.strip_prefix("Source: "))
-            .and_then(|source| source.split(' ').next())
-            .map_or_else(|| name.to_owned(), str::to_owned)
-    };
-    let with = |firmware: bool, codecs: bool| {
-        atomos_modules::drivers::packages(
-            &every,
-            Parts {
-                microcode_and_firmware: false,
-                firmware,
-                codecs,
-            },
-        )
-    };
-    let free = with(false, false);
-    let non_free: Vec<String> = free
-        .iter()
-        .filter(|name| section(name).starts_with("non-free"))
-        .cloned()
-        .collect();
-    assert!(
-        non_free.is_empty(),
-        "non-free without consent: {non_free:?}"
-    );
-
-    let firmware: Vec<String> = with(true, false)
-        .into_iter()
-        .filter(|name| !free.contains(name))
-        .filter(|name| !section(name).starts_with("non-free-firmware/"))
-        .collect();
-    assert!(
-        firmware.is_empty(),
-        "taken as firmware, and not of non-free-firmware: {firmware:?}"
-    );
-    let unrefused: Vec<String> = with(false, true)
-        .into_iter()
-        .filter(|name| !free.contains(name))
-        .filter(|name| name != "vainfo")
-        .filter(|name| patent_pool(name, &source(name)).is_none())
-        .collect();
-    assert!(
-        unrefused.is_empty(),
-        "taken as codecs, and refused by neither list without consent: {unrefused:?}"
-    );
-}
-
-/// What `validate` says of a kiosk in a project that takes nothing
-/// proprietary (Q-521) is Debian's own: a page is Chromium's, a source the
-/// build refuses without consent; and what the atomos Desktop's compositor
-/// runs on -- all a graphical kiosk installs of the desktop -- carries
-/// nothing under a patent pool, by the records of every package it needs,
-/// so that an application on a graphical display is allowed without it
-/// (Weston, which needed `libavcodec` through its VNC backend, left every
-/// image with M22.15).
-#[test]
-#[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
-fn a_kiosk_carries_codecs_under_patent_pools_only_for_its_page_by_debian_s_own_records() {
-    let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let mut asked = vec![
-        "depends",
-        "--recurse",
-        "--no-recommends",
-        "--no-suggests",
-        "--no-conflicts",
-        "--no-breaks",
-        "--no-replaces",
-        "--no-enhances",
-    ];
-    asked.extend(atomos_modules::desktop::COMPOSITOR_PACKAGES);
-    let needed = index.ask(&asked);
-    let needed = String::from_utf8_lossy(&needed.stdout);
-    let names: Vec<&str> = needed
-        .lines()
-        .filter(|line| !line.starts_with(' ') && !line.starts_with('<'))
-        .collect();
-    assert!(
-        names.contains(&"libgl1-mesa-dri"),
-        "the compositor's closure, as apt answers it: {names:?}"
-    );
-    let built_from = |name: &str| {
-        let record = index.ask(&["show", "--no-all-versions", name]);
-        let record = String::from_utf8_lossy(&record.stdout).into_owned();
-        record
-            .lines()
-            .find_map(|line| line.strip_prefix("Source: "))
-            .and_then(|source| source.split(' ').next())
-            .unwrap_or(name)
-            .to_owned()
-    };
-    let pooled: Vec<&str> = names
-        .iter()
-        .copied()
-        .filter(|name| patent_pool(name, &built_from(name)).is_some())
-        .collect();
-    assert!(
-        pooled.is_empty(),
-        "the compositor needs what carries a codec under a patent pool, and \
-         coherence/kiosk.rs lets an application's kiosk take it without consent: {pooled:?}"
-    );
-    assert_eq!(built_from("chromium"), "chromium");
-    assert!(patent_pool("chromium", "chromium").is_some());
 }
 
 /// An index apt could not fetch whole fails as one it could not fetch, with
@@ -554,8 +410,7 @@ fn justified(
 /// in 1.0) is what a library it needs depends on, never something the
 /// modules name for X11's sake: for each graphics kind, the laptop's
 /// desktop -- its hardware with that kind in place of Intel's -- and a
-/// machine with that card alone, both consenting to what is proprietary,
-/// carry exactly the X11 members their tables name, each with the library
+/// machine with that card alone carry exactly the X11 members their tables name, each with the library
 /// of the image that needs it, every chain of needs ending at one that is
 /// no X11 member. So a machine with a card alone holds no GLX and no VDPAU,
 /// and the desktop GLX only through the `libgl1` of Chromium and GStreamer,
@@ -590,10 +445,7 @@ fn every_x11_member_of_an_image_is_needed_by_a_library_of_it() {
             DESKTOP_X11,
         );
 
-        let headless = common::on(
-            "proprietary: true\n",
-            &format!("hardware: [{}]\n", kind.word()),
-        );
+        let headless = common::on("", &format!("hardware: [{}]\n", kind.word()));
         let (members, kib) = x11_members(&index, &planned_packages(&headless, &sources));
         eprintln!(
             "MEASURED headless {}: {} X11 members, {kib} KiB",

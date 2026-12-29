@@ -438,7 +438,7 @@ mod tests {
     fn lab(at: &Path, pools: &str) {
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: lab\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: \
+            "name: lab\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: \
              Europe/Berlin\n    people: 4\nmachines:\n  - name: runner\n    instances: one\n  - name: desk\n    \
              instances: one\n\
              organisation: Example Studio\ntitle: The office's machines\nlanguage: en\n",

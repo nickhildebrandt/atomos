@@ -17,7 +17,8 @@ prototype, the corpus and every run's raw line kept outside the
 repository) · roadmap M22.214 · [Q-650](../QUESTIONS.md), Q-653 ·
 **Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md)
 (point 4: FFmpeg's native decoders read GIF, AVIF, HEIC and the rare
-still formats in the worker) ·
+still formats in the worker); the owner, 2026-12-29 (D-20261229-1147-10,
+roadmap M3.356: point 8's consent gone, below) ·
 **Supersedes in part:**
 [0111](0111-the-sound-recorder-records-through-gstreamer.md) (its means:
 GStreamer by `gstreamer-rs`) · **Amends:**
@@ -39,6 +40,19 @@ count; GStreamer's elements), [0318](0318-one-build-for-every-image.md)
 table's keys, the sound's encoder, the muxers), the rulebook's R22.18 and
 R22.19 (rewritten) and R22.1 and R6.3 (the exceptions named), CONTRIBUTING
 §3 and §15 (the exception of `atomos-media-codec`)
+
+> **Amended 2026-12-29** by the owner (D-20261229-1147-10; roadmap
+> M3.356, block closedparts; [decision
+> 0118](0118-one-consent-for-everything-proprietary.md) superseded in
+> part): no project consents to the proprietary parts any more; every image
+> carries the codecs its hardware and its programs need, and building it
+> agrees to their terms. Point 8 loses its reason: there is no
+> `proprietary: false` whose image the `_pool` build would have to stay out
+> of, and no format is refused by the consent's name. Whether FFmpeg stays
+> two builds or becomes one with every codec in it is the briefs
+> 01-ffmpegrecipe's and uimediahost1's to settle under decision 0318 (one
+> content per name); until then point 6's "follow the consent" reads
+> "are decoded on the card where its driver can".
 
 ## Context
 

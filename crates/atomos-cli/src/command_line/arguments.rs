@@ -1222,12 +1222,6 @@ pub struct InitArguments {
     /// Where the project's recovery key's words go, and its blank sheet.
     #[command(flatten)]
     pub writing: RecoveryWriting,
-    /// Whether the project's images take what is proprietary: processor
-    /// microcode, non-free firmware, codecs under patent pools -- `true` or
-    /// `false`. Asked where it is not given; under `--yes`, nobody is asked,
-    /// and it is to be given.
-    #[arg(long, value_name = "TRUE_OR_FALSE")]
-    pub proprietary: Option<bool>,
     /// How many people work from the project's site: a fact only you know,
     /// which the project's file states (decision 0084). Where it is not
     /// given, the site is written without it, and `atomos validate` asks

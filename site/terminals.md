@@ -17,7 +17,7 @@ until stage 3's runs give them.
 ## A project made
 
 ```
-$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true --people 12
+$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --people 12
 a passphrase for your new administrator key:
 the same passphrase again:
 ┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
@@ -109,7 +109,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision      Decided                          Why                                               │
-│ host name     gw01                             its name in the project, line 47                  │
+│ host name     gw01                             its name in the project, line 46                  │
 │ timezone      Europe/Berlin                    its site's `timezone`, line 14 of the project     │
 │                                                file                                              │
 │ plane         the project's Management Plane   the project's `plane`, the one place a managed    │
@@ -121,7 +121,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
 │               dns.quad9.net                    58, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
-│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 55 of its file)       │
+│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
 │               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
 │ api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com, dns.quad9.net,               │
@@ -167,10 +167,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                which atomos's standard bounds; the journal is    │
 │                                                security evidence, and the project's              │
 │                                                `retention.security_evidence` says 90 days, line  │
-│                                                41 of its file                                    │
-│ proprietary   both vendors' processor          the project's `proprietary: true`, line 39 of its │
-│               microcode, loaded early; the     file                                              │
-│               general firmware                                                                   │
+│                                                40 of its file                                    │
+│ proprietary   both vendors' processor          every image carries the proprietary parts its     │
+│               microcode, loaded early; the     hardware needs, and building it agrees to their   │
+│               general firmware                 terms (manual/src/concepts/what-is-not-free.md)   │
 │ address       192.168.10.1/24 on private       this machine provides private: its range's first  │
 │                                                host                                              │
 │ address       192.168.11.1/28 on admin         this machine provides admin: its range's first    │
@@ -328,19 +328,19 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
 │                                                  use ask, never more than the machines carry     │
 │                                                  beside what each keeps for itself (decision     │
-│                                                  0431) (line 152)                                │
+│                                                  0431) (line 151)                                │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 149)                      │
+│                                                  nothing runs it (line 148)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 149)                                │
+│                                                  limit (line 148)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  149)                                            │
+│                                                  148)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 137)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 136)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -350,7 +350,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 149)                           │
+│                        (examples/studio/atomos.project.yaml, line 148)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```

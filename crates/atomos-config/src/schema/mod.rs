@@ -310,12 +310,6 @@ pub struct Config {
     /// has a desktop session.
     pub location: Option<Spanned<location::Location>>,
 
-    /// Whether the machine's image takes what is proprietary -- codecs
-    /// under patent pools, non-free firmware, processor microcode: the
-    /// project's `proprietary`, taken from the project as the machine is
-    /// assembled; a choice every project writes (Q-521). What it takes on
-    /// this machine is [`crate::proprietary`]'s to say.
-    pub proprietary: Spanned<bool>,
     /// Where the project's telemetry is received (roadmap M7.5): its
     /// `telemetry`, taken from the project as the machine is assembled.
     pub telemetry: Option<Spanned<telemetry::Telemetry>>,

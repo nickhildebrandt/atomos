@@ -737,6 +737,20 @@ fn delivery<'a>(
     }
 }
 
+/// What is proprietary in an image, said once by `atomos build` before it
+/// reads its first machine, however many it builds -- not by the builds
+/// other commands make on their way, a test's prober among them -- with the
+/// page that names it part by part: building
+/// an image agrees to their terms (the owner, 2026-12-29,
+/// D-20261229-1147-10). `atomos validate` says what each machine carries.
+pub(crate) fn proprietary_said(output: &Output) {
+    output.note(&format!(
+        "{}: {}",
+        atomos_config::proprietary::SAID,
+        atomos_config::proprietary::PAGE
+    ));
+}
+
 /// Build the image a configuration describes -- `machine`, bound by the
 /// settings file the command gave it ([`crate::assignment`]) -- in the cache
 /// `command` holds, which the command collects once it ends
