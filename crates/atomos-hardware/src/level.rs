@@ -193,7 +193,7 @@ mod tests {
         let config = include_str!("../../../.cargo/config.toml");
         let word = BASELINE.word();
         assert!(
-            config.contains(&format!("rustflags = [\"-C\", \"target-cpu={word}\"]")),
+            config.contains(&format!("rustflags = [\"-C\", \"target-cpu={word}\", ")),
             "{config}"
         );
         assert!(

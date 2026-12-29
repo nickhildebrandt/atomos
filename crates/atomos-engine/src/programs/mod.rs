@@ -20,7 +20,7 @@
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
 //! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
-//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo::configuration`]) |
+//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor, and the debug sections' compression, which a stripped program has none for | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo::configuration`]) |
 //!
 //! ## How it runs
 //!

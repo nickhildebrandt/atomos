@@ -10,8 +10,9 @@
 //!
 //! The reader answers or refuses, never panics, and stops. Held to the
 //! baseline, as the build reads, what it answers chooses the processor and
-//! nothing more -- rustc's flags in pairs of `-C` and `target-cpu=`, C's
-//! each `-march=` or `-mtune=` -- the processor named, for both compilers,
+//! nothing more, but for the linker's compression of the debug sections --
+//! rustc's flags in pairs of `-C` and `target-cpu=` or that compression,
+//! C's each `-march=` or `-mtune=` -- the processor named, for both compilers,
 //! and named the baseline, no target feature beside it (decision 0301), and
 //! what it writes for cargo's home reads back as the same. Held to the keys
 //! alone, as the deps stage reads, it reads all the build reads, alike, and
@@ -36,18 +37,23 @@ fn exercise(data: &[u8]) {
         Ok(&settings),
         "the deps stage reads otherwise what the build reads"
     );
+    let mut processors = 0;
     for pair in settings.rustflags.chunks(2) {
         assert!(
             pair.len() == 2 && pair[0] == "-C",
             "a rustc flag that chooses more than the processor"
         );
+        if pair[1] == configuration::COMPRESSED_DEBUG_SECTIONS {
+            continue;
+        }
         assert_eq!(
             pair[1].strip_prefix("target-cpu="),
             Some(baseline),
-            "a rustc setting other than the baseline's processor"
+            "a rustc setting other than the baseline's processor or the compression"
         );
+        processors += 1;
     }
-    assert!(!settings.rustflags.is_empty(), "no processor for rustc");
+    assert!(processors > 0, "no processor for rustc");
     let mut marches = 0;
     for flag in settings.cflags.iter().flat_map(|flags| flags.split(' ')) {
         assert!(

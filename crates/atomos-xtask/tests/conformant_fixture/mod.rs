@@ -5,8 +5,8 @@
 //! pages the rules read, each at the least text its rule holds it to.
 
 /// The processor's level for Rust and for C, as §5's rule asks it of
-/// `.cargo/config.toml`.
-const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+/// `.cargo/config.toml`, and the debug sections' compression, as §2's.
+const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\", \"-C\", \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\n\
                          [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
@@ -82,7 +82,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     // \u{a7}5d rule 5).
     (
         "fuzz/Cargo.toml",
-        "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
+        "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
     ),
     (
         "ci/fuzz-checksums.tsv",

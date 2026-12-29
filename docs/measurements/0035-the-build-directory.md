@@ -15,6 +15,14 @@ time, 7 s after). **Debug information is half of a test build**: with line
 tables only, the workspace's tests are 6.3 GB built instead of 13.4 and build
 in 41 s instead of 45, and a backtrace still names every file and line.
 
+**Amended 2026-12-28** ([measurement
+0495](0495-the-test-programs-debug-information.md)): the profile stays line
+tables only, the dependencies' among them, and the linker compresses every
+test program's debug sections with zlib, which halves a test build of 119.4
+GB. The `.debug_info` this record put down to the standard library was
+mostly the workspace's and its dependencies': with split debug information
+2.3 MB of 14.8 stayed in a test program.
+
 ---
 
 ## Input

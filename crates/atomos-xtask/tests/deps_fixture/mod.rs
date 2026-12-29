@@ -116,7 +116,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -175,7 +175,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "fuzz/Cargo.toml",
-            "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
+            "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
         ),
         (
             "fuzz/src/lib.rs",
