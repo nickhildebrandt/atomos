@@ -26,8 +26,8 @@ use atomos_wayland_protocols::xdg_session_management::client::xdg_session_manage
 use atomos_wayland_protocols::xdg_session_management::client::xdg_session_v1::XdgSessionV1;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
 use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
-use wayland_client::protocol::wl_compositor;
 use atomos_wayland_server::Resource as _;
+use wayland_client::protocol::wl_compositor;
 
 use common::desktop::held;
 use common::world::{Window, World};

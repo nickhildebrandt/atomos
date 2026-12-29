@@ -25,11 +25,11 @@ use atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::{
     self, PresentationHint, WpTearingControlV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_server::protocol::WEnum;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
 use atomos_wayland_server::{ClientId, GlobalId};
-use atomos_wayland_server::protocol::WEnum;
 
 use crate::compositor::{is_alive, with_inner};
 
