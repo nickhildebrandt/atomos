@@ -41,19 +41,14 @@ pub struct Reading {
 impl Reading {
     /// The file in `directory` of the gate that names itself `gate` --
     /// "parse-level gate" --, `<gate>-reading` with each space a hyphen.
-    /// Its place is said as the workspace's tools say what they do
-    /// (atomos-output, CONTRIBUTING section 6b): on the standard error
-    /// itself, which a test harness does not capture -- it captures only
-    /// what its tests print -- so that an abort cannot take the line back.
+    /// Its place is said by the gate's documentation and `docs/ci.md`, not
+    /// by the gate: a line written past the test harness's capture would
+    /// stand in every job's log, a green run's too (CONTRIBUTING §6b).
     #[must_use]
-    pub fn said_in(directory: &Path, gate: &str) -> Self {
-        let path = directory.join(format!("{}-reading", gate.replace(' ', "-")));
-        atomos_output::Output::new(false).note(&format!(
-            "{gate}: the corpus file being read is named in {}; after an abort it names the \
-             file the gate was reading",
-            path.display()
-        ));
-        Self { path }
+    pub fn beneath(directory: &Path, gate: &str) -> Self {
+        Self {
+            path: directory.join(format!("{}-reading", gate.replace(' ', "-"))),
+        }
     }
 
     /// Where it is.

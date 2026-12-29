@@ -532,7 +532,16 @@ passed; a program a signal ended reads as 128 and the signal's number --
 `the program was ended by SIGSEGV`; a negative status is the stage's own
 death by that signal. 126 is a program the stage could not start, and
 says why. Such a failure names no test, so it is `unnamed`: a test that
-leaves a process on purpose is mended, never quarantined.
+leaves a process on purpose is mended, never quarantined. An abort --
+`ended with status 134`, a `SIGABRT`: a stack that overflowed, an
+allocation that failed -- ends the program before it can say what it was
+reading, and a test writes nothing past the harness's capture to say it
+beforehand (CONTRIBUTING §6b); a gate that reads input by input names the
+one it is on in a file of its own instead: the PDF parse gate's is
+`tmp/parse-level-gate-reading` beneath the target directory
+(`crates/atomos-pdf-syntax/tests/corpus.rs`), the interpretation gate's
+`tmp/interpretation-gate-reading` (`crates/atomos-pdf-interpret/tests/corpus.rs`),
+read on the machine the job ran on.
 
 **Each test of a test job, judged** (decision 0259 §9, Q-643; roadmap
 M0.134). As a job that runs the workspace's test programs ends --

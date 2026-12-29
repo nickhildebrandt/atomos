@@ -8264,25 +8264,37 @@ where no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
 
-**A test of the CI keeps what the work it runs says** (archreview-r69
-R69-7, REQ-CI-6115). Each task of `cargo xtask` shows what it does through
-the display its caller hands it, and answers through it (`Output::answer`,
-the summary too): the entry `cargo xtask`'s program calls makes the
-process's one display (`atomos_ci::task::main`, which hands it to
-`task::dispatch`; the frame-trace harness, handed its words before any
-display is made, makes that one itself, its verbosity its command line's),
-and a test of atomos-ci or atomos-xtask that
-runs the work in its own process -- a task, a run of stages, a judging --
-hands it a display that keeps (`atomos_output::Output::kept`) and reads
-what was said from it; a program such a test starts says what it says into
-a pipe or a file the test reads. A display of the process's own streams
-writes past libtest's capture into the CI job's log, which the verdict
-reads whole: a fixture's failed test said there is read as the job's own
-red, and its lines split libtest's. A test that reads what a child of its
-own says runs it by `atomos_testkit::run::test_output`. Held by review
-until roadmap M0.544's `disallowed-methods` guard: that guard, the other
-crates' tests that hand their work `Output::new`, and the free
-`atomos_output::answer` folded into `Output::answer` are M0.544's.
+**A test keeps what the work it runs says** (archreview-r69 R69-7,
+REQ-CI-6115, roadmap M0.544). A program makes its one display at its
+entry -- its `main`, or the one function `main` calls to make it:
+`atomos_ci::task::main`, which hands it to `task::dispatch`; the
+frame-trace harness, handed its words before any display is made, its
+verbosity its command line's; `atomos_test_harness::main` for every test
+program of `harness = false` -- and hands it to all that shows
+something, which shows what it does and answers through it
+(`Output::answer`, the summary too). A test that runs work in its own
+process -- a command, a task, a run of stages, a judging -- hands it a
+display that keeps (`atomos_output::Output::kept`) and, where the test is
+about what was said, reads it from there; a program a test starts says
+what it says into a pipe or a file the test reads, and a test that reads
+what a child of its own says runs it by `atomos_testkit::child_output::test_output`
+(or `test_unread`, where its oracle is how the child ends once its
+reader is gone). A display of the process's own streams writes past
+libtest's capture into the CI job's log, which the verdict reads whole: a
+fixture's failed test said there is read as the job's own red, and its
+lines split libtest's.
+
+**Enforcement:** `atomos_output::Output::new`, the display of the
+process's own streams, is a row of the owner table (§7a rule 17), refused
+by Clippy's `disallowed-methods` everywhere -- in `atomos-output`'s own
+tests too -- and granted to the entries alone, each with its `expect`,
+and to atomos-output's tests that run it in a child of their own and read
+its streams; atomos-output's
+test `a_display_s_maker_is_refused_where_no_entry_is` runs the real
+Clippy over a workspace of its own with the repository's `clippy.toml`.
+A command answers in one way, `Output::answer`: on standard output, kept
+where the display keeps, and a reader gone ends the command with the
+status a shell reports for a closed pipe (REQ-CLI-258).
 
 **A message keeps its shape** (the clarity review's round 6, 2026-12-28).
 Wherever it is said -- a pipe, a log, a terminal of forty columns or of
