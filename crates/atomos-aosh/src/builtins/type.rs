@@ -299,17 +299,23 @@ mod tests {
     /// process's too, is changed back once the script has run, and the
     /// functions the scripts define are erased.
     fn typed(script: &str) -> (Ran, String, String) {
-        use std::os::unix::fs::PermissionsExt as _;
         // The Shell first: it holds the process's working directory against
         // every other test that changes it.
         let mut shell = Shell::new();
         let first = atomos_aosh_tempfile::new_dir().expect("a directory");
         let second = atomos_aosh_tempfile::new_dir().expect("a directory");
         for directory in [&first, &second] {
+            // Written and made executable by a process of its own, never
+            // through a descriptor of this one, which a fork on another
+            // test's thread would hold open for writing (CONTRIBUTING §5d
+            // rule 36; the Shell links no atomos_testkit).
             let path = directory.path().join("g3_typed");
-            std::fs::write(&path, "#!/bin/sh\n").expect("a program");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("its mode");
+            let written = std::process::Command::new("/bin/sh")
+                .args(["-c", "printf '#!/bin/sh\\n' > \"$1\" && chmod 755 \"$1\"", "sh"])
+                .arg(&path)
+                .status()
+                .expect("a shell to write the program");
+            assert!(written.success(), "the program written: {written}");
         }
         std::fs::create_dir(first.path().join("g3_place")).expect("a directory");
         let first_path = first.path().to_str().expect("UTF-8").to_owned();
