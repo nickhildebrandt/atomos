@@ -52,7 +52,7 @@ because it fetches Debian's packages. A second build reuses them.
 Make a directory for the project, go into it, and let atomos write the first
 files:
 
-<!-- stage 3: atomos init asks whether the project takes what is proprietary and for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
+<!-- stage 3: atomos init asks for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
 ```console,ignore
 $ mkdir first-image
 $ cd first-image
@@ -70,14 +70,7 @@ names itself, and what the project is for a reader. They are facts only you
 know, so the project states them, and atomos builds no image of a project
 that leaves them out.
 
-First, `atomos init` asks whether the project's images may take what is not
-free: processor microcode, the firmware most wireless, graphics and audio
-hardware needs, and codecs such as H.264 that patents cover. Answer `true`,
-the recommended answer, or `false`. [What is not free: one
-consent](../concepts/what-is-not-free.md) explains what each answer takes
-and costs.
-
-Then `atomos init` asks you twice for a passphrase. The passphrase protects your
+`atomos init` asks you twice for a passphrase. The passphrase protects your
 administrator key, the key that opens the project's vault. Then it prints the
 project's recovery key, once. Write the recovery key down and keep the paper
 where you keep other important documents. atomos does not store it anywhere,
@@ -145,8 +138,8 @@ Validate ./first-image.atomos.yaml · 6 steps
 │ Name          first-image                                                                        │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  250                                                                                │
-│ Build steps   22                                                                                 │
+│ Expectations  252                                                                                │
+│ Build steps   23                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 ...
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -220,6 +213,14 @@ Build the machine's image:
 $ atomos build
 ...
 ```
+
+Before it builds, the build says in one line that an atomos image carries
+the proprietary parts its hardware needs -- processor microcode, firmware
+and codecs such as H.264 that patents cover -- and that building one agrees
+to their terms. Nothing asks you about them. [What is not free in an
+image](../concepts/what-is-not-free.md) names each part and why it is
+there, and `atomos validate` says which a machine carries; this virtual
+machine carries none.
 
 The build shows its route, every step it is going to take, and works through
 them one line each. The first build fetches Debian's packages
