@@ -35,6 +35,34 @@
 //! `CRYPTO_secure_malloc_init` cannot lock its arena under the 8 MiB
 //! `RLIMIT_MEMLOCK` of atomos's units.
 //!
+//! **A secret is its process's alone, never a forked child's.** Secret
+//! memory is withheld from a forked child (`MADV_DONTFORK`), and so is the
+//! shared region a process's secrets are cut of: a child that a `fork(2)`
+//! without an `exec` left running this program's code would find every
+//! secret its parent made gone, and the next secret it made would be cut
+//! of the parent's region -- a fault at its first touch (archreview-r124
+//! R124-6, measured in the one place atomos ran so: AFL's fork server,
+//! whose children run a fuzz target's inputs). No program atomos ships
+//! does -- a fuzz target's harness, which AFL forks, makes its secrets in
+//! the child (`fuzz/src/lib.rs`, C-FUZZ-1) --: every process that runs the
+//! product's code is a program executed anew, so its secret memory starts
+//! empty. A program is started by `pidfd_spawn`,
+//! whose child shares the parent's memory until it executes the program,
+//! or by the standard library's `Command`, whose child runs nothing of the
+//! program's before it executes; `fork`, `vfork`, `forkpty` and `clone`
+//! are refused by their resolved paths everywhere but `atomos-syscall`'s
+//! raw module (CONTRIBUTING §3's enforcement, the rows of
+//! `ci/owners.tsv`), their system-call numbers by rule C-PROCESS-2 (§3
+//! starters), and a closure run between a fork and its `exec`
+//! (`CommandExt::pre_exec`) by the `unsafe` it needs, which the crates
+//! that start programs forbid. A process that forks and runs on without an
+//! `exec` -- decision 0298's development environments, once they are
+//! built: the environment's init, which forks the environment's first
+//! process and executes nothing, and `atomos-environment enter` and `run`,
+//! whose child waits to be placed in its unit before it executes the
+//! command -- makes or holds no secret before its fork, and its child
+//! makes none before it executes.
+//!
 //! A [`SecretBox`] holds one of three forms ([`Form`]): an array of bytes or
 //! of another plain integer, bytes of any length, or text. It is read only
 //! by naming [`SecretBox::expose_secret`], which a review finds by that
