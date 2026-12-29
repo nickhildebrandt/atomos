@@ -79,6 +79,7 @@ static BOUNDS: Threshold = Threshold {
     window: "as told",
     source: "the tests",
     vectors: &[],
+    readers: &[],
 };
 
 /// What the tests' check says to do about each problem: its entry's text,
