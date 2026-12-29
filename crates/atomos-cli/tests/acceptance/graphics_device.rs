@@ -628,6 +628,58 @@ const PROGRAM: &str = "/run/atomos-console-race";
 /// documentation says each part's steps and lines).
 const CONSOLE_RACE: &str = "console_race";
 
+/// The first lines of a Perl program of the tests' that speaks to the
+/// system bus: a client of its own, by D-Bus's wire format, as the image
+/// has no binding for Perl -- connected and authenticated as the user it
+/// runs as, with descriptors agreed (the bus hands a message that carries
+/// one, as logind's answer to `TakeDevice` does, to no connection that did
+/// not agree to them; read as bytes here, the kernel closes the descriptor
+/// itself), `message` reading the next message whole (its type, its header
+/// fields and its body) and `call` sending a method call and reading on to
+/// its answer, `returned` or `failed:` with the error's fields and body as
+/// text (and, asked for a list, the answer's body after it), passing over
+/// the signals that come between.
+pub(crate) const SYSTEM_BUS_CLIENT: &str = r#"
+use strict; use warnings; use Socket;
+$| = 1;
+socket(my $bus, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
+connect($bus, pack_sockaddr_un('/run/dbus/system_bus_socket')) or die "connect: $!";
+syswrite($bus, "\0AUTH EXTERNAL " . unpack('H*', "$<") . "\r\n");
+sub said_ { my $line = ''; while ($line !~ /\r\n$/) { sysread($bus, $line, 1, length $line) or die 'eof' } $line }
+said_();
+syswrite($bus, "NEGOTIATE_UNIX_FD\r\n");
+said_() =~ /^AGREE_UNIX_FD/ or die 'the bus passes no descriptors';
+syswrite($bus, "BEGIN\r\n");
+my $serial = 0;
+sub pad { my ($b, $n) = @_; $$b .= "\0" x ((-length($$b)) % $n) }
+sub str_ { my ($b, $s) = @_; pad($b, 4); $$b .= pack('V', length $s) . $s . "\0" }
+sub sig_ { my ($b, $s) = @_; $$b .= pack('C', length $s) . $s . "\0" }
+sub field { my ($b, $code, $type, $val) = @_; pad($b, 8); $$b .= pack('C', $code); sig_($b, $type); if ($type eq 'g') { sig_($b, $val) } else { str_($b, $val) } }
+sub readn { my $n = shift; my $d = ''; while (length($d) < $n) { my $r = sysread($bus, $d, $n - length($d), length $d); die 'eof' unless $r } $d }
+sub message {
+    my (undef, $type, undef, undef, $blen, undef, $flen) = unpack('a1CCCVVV', readn(16));
+    my $fields = substr(readn($flen + ((-$flen) % 8)), 0, $flen);
+    ($type, $fields, readn($blen))
+}
+sub call {
+    my ($path, $iface, $member, $dest, $sig, $body) = @_;
+    $serial++;
+    my $m = pack('a1CCCVV', 'l', 1, 0, 1, length($body), $serial) . "\0\0\0\0";
+    field(\$m, 1, 'o', $path); field(\$m, 2, 's', $iface); field(\$m, 3, 's', $member); field(\$m, 6, 's', $dest);
+    field(\$m, 8, 'g', $sig) if length $sig;
+    substr($m, 12, 4) = pack('V', length($m) - 16);
+    pad(\$m, 8); $m .= $body;
+    syswrite($bus, $m);
+    while (1) {
+        my ($type, $fields, $answer) = message();
+        next if $type == 4;
+        (my $p = $fields . $answer) =~ s/[^ -~]+/ /g;
+        my $said = $type == 2 ? 'returned' : "failed:$p";
+        return wantarray ? ($said, $answer) : $said;
+    }
+}
+"#;
+
 /// The variable that names the part [`PROGRAM`] plays.
 const PART: &str = "ATOMOS_CONSOLE_RACE";
 
