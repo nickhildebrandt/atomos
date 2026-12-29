@@ -31,6 +31,23 @@ impl Digest {
         .then(|| Self(text.to_owned()))
     }
 
+    /// The SHA-256 of `bytes`, one value's own, by the driver's one
+    /// ([`crate::digest`]), written as a list writes it.
+    #[must_use]
+    pub fn of_content(bytes: &[u8]) -> Self {
+        Self(crate::digest::of_bytes(bytes))
+    }
+
+    /// The SHA-256 of the file at `path`, as [`Self::of_content`] of its
+    /// bytes, read a piece at a time.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be opened or read.
+    pub fn of_file(path: &std::path::Path) -> Result<Self, std::io::Error> {
+        crate::digest::of_file(path).map(Self)
+    }
+
     /// The digits.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -143,6 +160,20 @@ impl Sums {
         Ok(Self { entries })
     }
 
+    /// `entries`, listed in the order of their names; None where there is
+    /// none, or a name is no artefact's ([`valid_name`]) or is there twice
+    /// -- what no list in its one form holds.
+    #[must_use]
+    pub fn of(mut entries: Vec<Entry>) -> Option<Self> {
+        entries.sort();
+        let listed = !entries.is_empty()
+            && entries.iter().all(|entry| valid_name(&entry.name))
+            && entries
+                .windows(2)
+                .all(|pair| matches!(pair, [first, second] if first.name < second.name));
+        listed.then_some(Self { entries })
+    }
+
     /// Its artefacts, in the order of their names.
     #[must_use]
     pub fn entries(&self) -> &[Entry] {
@@ -223,6 +254,34 @@ mod tests {
             ]
         );
         assert_eq!(read.bytes(), bytes.as_bytes());
+    }
+
+    /// Verifies: REQ-SIGN-160. Technique: partition. Oracle: specification
+    /// -- the one form, and FIPS 180-4's SHA-256.
+    ///
+    /// Entries out of order, none, a name that is no artefact's, a name
+    /// twice: the list written is what reading its bytes gives, and FIPS
+    /// 180-4's SHA-256 of "abc" (example B.1) is written as a list writes it.
+    #[test]
+    fn entries_taken_are_listed_in_the_order_of_their_names_or_refused() {
+        let abc = Digest::of_content(b"abc");
+        assert_eq!(
+            abc.as_str(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let listed = Sums::of(vec![
+            entry("b", A),
+            Entry {
+                name: "a".to_owned(),
+                digest: abc.clone(),
+            },
+        ])
+        .expect("a list");
+        assert_eq!(listed.entries(), [entry("a", abc.as_str()), entry("b", A)]);
+        assert_eq!(Sums::read(&listed.bytes()), Ok(listed));
+        assert_eq!(Sums::of(Vec::new()), None);
+        assert_eq!(Sums::of(vec![entry("a", A), entry(".hidden", B)]), None);
+        assert_eq!(Sums::of(vec![entry("a", A), entry("a", B)]), None);
     }
 
     #[test]

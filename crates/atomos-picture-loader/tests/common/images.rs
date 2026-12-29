@@ -467,7 +467,7 @@ pub(crate) const GREY_ALPHA: u8 = 4;
 pub(crate) const RGBA: u8 = 6;
 
 /// A PNG chunk of `kind` and `data`, appended to `png`: framed by the one
-/// writer of a PNG's framing, its CRC-32 atomos-crc's (decisions 0251 and
+/// writer of a PNG's framing, its CRC-32 atomos-checksum's (decisions 0251 and
 /// 0234).
 pub(crate) fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     png.extend(atomos_png::framed(kind, data).expect("a chunk of four letters and a short length"));

@@ -84,7 +84,7 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
- "atomos-crc",
+ "atomos-checksum",
  "flate2",
  "thiserror",
 ]
@@ -130,7 +130,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
- "atomos-crc",
+ "atomos-checksum",
  "jiff",
  "thiserror",
 ]
@@ -271,7 +271,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -306,7 +306,7 @@ dependencies = [
 name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
- "atomos-crc",
+ "atomos-checksum",
  "atomos-json",
  "atomos-tsv",
  "thiserror",
@@ -341,13 +341,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-checksum"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-checksum",
  "atomos-conformance",
+ "atomos-cryptography",
  "atomos-debian",
  "atomos-diff",
  "atomos-directories",
@@ -368,6 +374,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
+ "hex",
  "jiff",
  "jobserver",
  "serde",
@@ -602,10 +609,6 @@ dependencies = [
  "atomos-uri",
  "thiserror",
 ]
-
-[[package]]
-name = "atomos-crc"
-version = "0.1.0"
 
 [[package]]
 name = "atomos-cryptography"
@@ -1098,6 +1101,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-cbor",
  "atomos-ccitt",
+ "atomos-checksum",
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-code-coverage",
@@ -1111,7 +1115,6 @@ dependencies = [
  "atomos-conformance",
  "atomos-console-host",
  "atomos-console-model",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-cyclonedx-form",
@@ -1447,7 +1450,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
  "atomos-fat",
@@ -2340,7 +2343,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
- "atomos-crc",
+ "atomos-checksum",
  "thiserror",
 ]
 
@@ -2965,6 +2968,9 @@ dependencies = [
 [[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+]
 
 [[package]]
 name = "atomos-syscall"
@@ -3070,9 +3076,9 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-checksum",
  "atomos-code-coverage",
  "atomos-confinement",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-desktop-entry",
@@ -3128,7 +3134,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-bus",
  "atomos-bus-policy",
- "atomos-crc",
+ "atomos-checksum",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-device-simulator",
