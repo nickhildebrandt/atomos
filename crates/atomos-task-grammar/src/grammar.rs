@@ -411,6 +411,7 @@ pub static VALIDATE: Command = Command {
         &crate::manual::VALIDATE_MANUAL,
         &crate::manual::VALIDATE_COMPLIANCE,
         &crate::sysroot::VALIDATE_SYSROOT,
+        &crate::admission::VALIDATE_DECLARATION,
     ],
     alone: true,
     examples: &[
