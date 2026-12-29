@@ -163,6 +163,8 @@ pub const fn is_desktop_gesture(gesture: Gesture, fingers: u32, keys: Keys, lock
 pub enum Request {
     /// Switch to the virtual terminal of this number.
     SwitchToTerminal(u32),
+    /// Lock the screen.
+    Lock,
 }
 
 /// Why the seat's devices could not be read.
@@ -650,6 +652,7 @@ impl Input {
                 }
             }
             Action::SwitchToTerminal(terminal) => return Some(Request::SwitchToTerminal(terminal)),
+            Action::Lock => return Some(Request::Lock),
             Action::Workspace { to, carry } => {
                 let workspaces = desktop.workspaces();
                 let target = workspace_target(workspaces, to);

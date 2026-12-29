@@ -206,6 +206,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-starts-locked`](#compositor-starts-locked) | `atomos-compositor` | The session starts locked |
 | [`compositor-lock-not-kept`](#compositor-lock-not-kept) | `atomos-compositor` | The session's lock is not kept across a restart |
 | [`compositor-lock-record-not-written`](#compositor-lock-record-not-written) | `atomos-compositor` | The record of the session's lock could not be written |
+| [`compositor-screen-locked`](#compositor-screen-locked) | `atomos-compositor` | The screen locked |
+| [`compositor-screen-unlocked`](#compositor-screen-unlocked) | `atomos-compositor` | The screen unlocked |
+| [`compositor-screen-not-locked`](#compositor-screen-not-locked) | `atomos-compositor` | The screen was not locked: the session has no lock screen |
+| [`compositor-unlock-waits`](#compositor-unlock-waits) | `atomos-compositor` | The unlock waits for the lock screen's lock to let go |
+| [`compositor-unlock-refused`](#compositor-unlock-refused) | `atomos-compositor` | logind's word to unlock the session was refused |
+| [`compositor-sleep-not-delayed`](#compositor-sleep-not-delayed) | `atomos-compositor` | The compositor cannot delay sleep until the screen is locked |
+| [`compositor-locked-hint-not-told`](#compositor-locked-hint-not-told) | `atomos-compositor` | logind was not told whether the session is locked |
 | [`compositor-state-not-hers`](#compositor-state-not-hers) | `atomos-compositor` | The windows' state directory is not the person's own |
 | [`compositor-bus-not-hers`](#compositor-bus-not-hers) | `atomos-compositor` | The session's bus handed to the compositor is not the person's |
 | [`compositor-layouts-not-read`](#compositor-layouts-not-read) | `atomos-compositor` | The windows' last layouts could not be read |
@@ -3397,6 +3404,90 @@ The compositor writes whether its session is locked into the record its unit kee
 ### What to do
 
 Report the entry as a defect of atomos.
+
+## compositor-screen-locked
+
+**The screen locked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c627d490acb24c5886e3b6ffcb815d17`
+
+### What it says
+
+The compositor locked the session itself, for the reason the entry says: logind asked, the machine is about to sleep, the person pressed Super+L, the compositor before this one left it locked, a lock client locked it -- the session then holds the lock as its own as well -- or an unlock came as the machine went to sleep. From the next frame on nothing of the session is drawn and no client of it takes input; a sleep waits until a frame of the lock was shown on every monitor.
+
+### What to do
+
+Nothing; the person unlocks the session.
+
+## compositor-screen-unlocked
+
+**The screen unlocked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5a8b787cffa04cf9ac5fd809dbbb4498`
+
+### What it says
+
+The person was authenticated, no lock screen's lock holds the session any more, and the compositor holds an inhibitor of sleep again, or logind refused one by its policy: the session is drawn and takes input again from the next frame on.
+
+### What to do
+
+Nothing.
+
+## compositor-screen-not-locked
+
+**The screen was not locked: the session has no lock screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=efcaf80877ca4230baf9b77960a46863`
+
+### What it says
+
+logind asked the session to lock, the machine is about to sleep or the person pressed Super+L, as the entry says, and the session has no lock screen: a kiosk's session is never locked, the login screen has no session to lock, and a desktop's screen cannot be locked in this version yet -- its image grants no unit the lock screen's role. The session is not locked, and says so once, the first time it is asked.
+
+### What to do
+
+Nothing.
+
+## compositor-unlock-waits
+
+**The unlock waits for the lock screen's lock to let go.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9aba57b9597e4e5c95935a90aa7fa314`
+
+### What it says
+
+The person was authenticated, and a lock client's lock still holds the session: the session stays locked, and logind is still told it is, until that lock unlocks. A lock taken meanwhile, or a sleep, gives the authentication up.
+
+### What to do
+
+Nothing; where the screen stays locked, the lock screen did not unlock its lock: read its entries around this one.
+
+## compositor-unlock-refused
+
+**logind's word to unlock the session was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=484fe5b5af9f4e5f9125104fe2943ab6`
+
+### What it says
+
+logind asked the session to unlock (`loginctl unlock-session`, or a program calling `UnlockSession`), which logind lets every process of the person's ask without a password. Only the person's authentication unlocks the session: the compositor refused, and the session stays as it is.
+
+### What to do
+
+Nothing, where the person asked. Otherwise find the program that asked: the entries of logind around this one name it.
+
+## compositor-sleep-not-delayed
+
+**The compositor cannot delay sleep until the screen is locked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c18db49af43541b99b42c566f6cfba21`
+
+### What it says
+
+The compositor holds an inhibitor of sleep while its session is in front and not shown locked, so that the machine sleeps only once the lock is on the screen. logind refused it, for the reason the entry says: a machine that sleeps now may wake showing the session for a moment, and an unlock goes ahead without it. It is asked for again at the next change of the lock.
+
+### What to do
+
+Read logind's entries around this one; where its policy refuses the person `delay` inhibitors of sleep, report the entry as a defect of atomos.
+
+## compositor-locked-hint-not-told
+
+**logind was not told whether the session is locked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a848e581652413aa93ff5751e96fce4`
+
+### What it says
+
+The compositor tells logind whether its session is shown locked (`SetLockedHint`), which every program asking logind reads. logind refused it, for the reason the entry says: until the next change, what logind says of the session's lock is not so.
+
+### What to do
+
+Read logind's entries around this one.
 
 ## compositor-state-not-hers
 
