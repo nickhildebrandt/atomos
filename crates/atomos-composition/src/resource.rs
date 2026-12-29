@@ -48,6 +48,14 @@ impl Mode {
         Ok(Self(mode))
     }
 
+    /// The permission bits of a file's whole mode as the kernel keeps it,
+    /// `st_mode`: its type's bits dropped.
+    #[must_use]
+    pub fn permissions(mode: u32) -> Self {
+        // At most 07777 once masked, which 16 bits hold.
+        Self(u16::try_from(mode & 0o7777).unwrap_or_default())
+    }
+
     /// The bits.
     #[must_use]
     pub const fn bits(self) -> u16 {
@@ -225,6 +233,11 @@ pub enum Content {
     Project(ProjectPath),
     /// A download's bytes, by its name, as the lock pins them.
     Download(Name),
+    /// The bytes a program action laid, by their SHA-256: what lifting
+    /// reads back of an action's layer (decision 0326 point 14, roadmap
+    /// M15.95), carried by an [`crate::Observed`] resource, which is never
+    /// realised again -- no realiser has bytes for it.
+    Laid([u8; 32]),
 }
 
 /// A file, whole.
@@ -646,6 +659,10 @@ mod tests {
     fn a_mode_is_four_octal_digits_up_to_07777() {
         // Boundary and partition. Oracle: chmod(2)'s permission bits.
         assert_eq!(Mode::new(0o7777).map(Mode::bits), Ok(0o7777));
+        // A kernel's whole mode, its type's bits dropped (inode(7)): a
+        // regular file's, a directory's with its sticky bit.
+        assert_eq!(Mode::permissions(0o100_644).bits(), 0o644);
+        assert_eq!(Mode::permissions(0o041_777).bits(), 0o1777);
         assert_eq!(
             Mode::new(0o10000).map_err(|error| (error.text, error.why)),
             Err(("10000".to_owned(), "it has a bit beyond 07777"))
@@ -710,7 +727,7 @@ mod tests {
             (
                 "(blob a)",
                 of::<Content>,
-                "blob is none of the words lines, structured, template, project, download",
+                "blob is none of the words lines, structured, template, project, download, laid",
             ),
             (
                 "(started-by a)",
